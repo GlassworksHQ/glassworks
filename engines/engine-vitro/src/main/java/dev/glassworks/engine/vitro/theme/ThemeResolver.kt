@@ -435,12 +435,6 @@ object ThemeResolver {
     private val TRANSLATE = Regex("""translate\(([^,)]+)(?:,([^)]+))?\)""")
     private val STOP_PERCENT = Regex("""\s+[\d.]+%$""")
     private val STOP_POSITION = Regex("""\s+[\d.]+(?:%|px)$""")
-    // One pattern per property name; the names are the literals below, so these stay small.
-    private val themeVarProps = java.util.concurrent.ConcurrentHashMap<String, Regex>()
-    private fun themeVarProp(name: String): Regex = themeVarProps.getOrPut(name) {
-        Regex("""(?:^|[;\n{])\s*$name\s*:\s*([^;!\n}]+)""", RegexOption.IGNORE_CASE)
-    }
-
     private val JINJA_PATTERN = Regex("""\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}""", RegexOption.DOT_MATCHES_ALL)
 
     /**
@@ -686,7 +680,9 @@ object ThemeResolver {
         // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
-        val cardMod = parseCardMod(resolved)
+        // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
+        val sheet = raw["card-mod-card"]?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
+        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to resolveValue(sheet, scope, 0)))
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
@@ -979,14 +975,18 @@ object ThemeResolver {
 
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. */
     fun parseCardMod(vars: Map<String, String>): CardModStyle {
-        val css = CardModClasses.defaults(vars["card-mod-card"].orEmpty())
-        if (css.isBlank()) return CardModStyle()
-        val complex = "$" in css || "::part" in css || "@keyframes" in css || "{{" in css || "ha-state-icon" in css
+        val sheet = vars["card-mod-card"].orEmpty()
+        val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
+        val css = CardModClasses.defaults(sheet)
+        if (css.isBlank()) return CardModStyle(hasComplexSelectors = complex)
         val lowerCss = css.lowercase(Locale.ROOT)
-        fun prop(name: String): String? = if (name !in lowerCss) null else
-            themeVarProp(name).find(css)?.groupValues?.get(1)?.trim()
+        // The cascade: the last `!important` one, else the last.
+        fun prop(vararg names: String): String? {
+            val all = names.filter { it in lowerCss }.flatMap { themeDecl(it).findAll(css) }.sortedBy { it.range.first }.map { it.groupValues[1] }
+            return (all.lastOrNull(IMPORTANT::containsMatchIn) ?: all.lastOrNull())?.replace(IMPORTANT, "")?.trim()
+        }
 
-        val bg = prop("background-color")?.let(CssColors::parse) ?: prop("background")?.let(CssColors::parse)
+        val bg = prop("background-color", "background")?.let(CssColors::parse)
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->

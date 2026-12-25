@@ -42,9 +42,9 @@ interface PanelExtensions {
     /**
      * The extensions' layer over [root]. [covered]: something of the panel's is over the dashboard. [hideMenu] closes
      * the settings menu, for a card that can't wait under it (a shard's call, as a notification does). [page]: the
-     * dashboard, for what a shard may ask of it (#2489).
+     * dashboard, for what a shard may ask of it (#2489). [idleCovered]: [covered], for the screensaver alone.
      */
-    fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}, page: Page? = null): Layer
+    fun attach(root: FrameLayout, covered: () -> Boolean, hideMenu: () -> Unit = {}, page: Page? = null, idleCovered: () -> Boolean = covered): Layer
 
     /** Android permissions the running extensions need, asked for with the panes' (`permissionsToAsk`). None by default. */
     fun permissions(): List<String> = emptyList()
@@ -76,6 +76,9 @@ interface PanelExtensions {
     interface Layer {
         /** The screensaver is on screen now. */
         val screensaverShowing: Boolean get() = false
+
+        /** A button in the dashboard view over the screensaver is here, in the window's px. */
+        fun takesTapOverIdle(x: Float, y: Float): Boolean = false
 
         fun bindIdle(prefs: KioskPrefs)
         fun pause()

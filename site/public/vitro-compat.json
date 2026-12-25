@@ -3267,13 +3267,7 @@
           "update-actions": {
             "keys": {
               "type": "any",
-              "backup": {
-                "values": [
-                  "yes",
-                  "no"
-                ],
-                "why": "HA asks about the backup in a dialog of its own"
-              }
+              "backup": "any"
             }
           },
           "vacuum-fan-speed": {
@@ -5863,11 +5857,13 @@
           },
           "show_color_temp_control": {
             "values": [
+              true,
               false
             ]
           },
           "show_color_control": {
             "values": [
+              true,
               false
             ]
           },
@@ -5948,11 +5944,13 @@
           },
           "show_oscillate_control": {
             "values": [
+              true,
               false
             ]
           },
           "show_direction_control": {
             "values": [
+              true,
               false
             ]
           },

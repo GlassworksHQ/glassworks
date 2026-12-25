@@ -104,6 +104,11 @@ public interface SendspinTokenSource {
  * @property webserverPort The port of the device's own web page, or 0 for none. Home Assistant then
  *   links the device page's "Visit" to `http://<host>:<port>` (`configuration_url`,
  *   components/esphome/manager.py).
+ * @property projectName The project the device's software belongs to, as `author.project`, or "" for none.
+ *   Home Assistant then shows the two parts as the manufacturer and the model, instead of [manufacturer]
+ *   and [model]. See [hasProject].
+ * @property projectVersion The project's version. Home Assistant then shows it as the firmware version,
+ *   with [esphomeVersion] behind it, instead of [compilationTime].
  */
 public data class DeviceIdentity(
     public val name: String,
@@ -115,9 +120,21 @@ public data class DeviceIdentity(
     public val model: String,
     public val voiceFeatures: Int,
     public val webserverPort: Int = 0,
+    public val projectName: String = "",
+    public val projectVersion: String = "",
 ) {
     /** Lowercase hex without separators, as in ESPHome's mDNS `mac` TXT and Noise ServerHello. */
     public val macHex: String get() = macAddress.replace(":", "").lowercase()
+
+    /**
+     * Whether the project is announced, in `DeviceInfoResponse` and over mDNS: both the name and the
+     * version are set, each at most 127 bytes (ESPHome's limit), and the name is `author.project`. Home
+     * Assistant takes the name apart at the dot and fails to set up a device whose name has none
+     * (components/esphome/manager.py), so any other name is left out.
+     */
+    public val hasProject: Boolean get() = projectVersion.isNotEmpty() &&
+        projectName.split(".").let { it.size > 1 && it[0].isNotEmpty() && it[1].isNotEmpty() } &&
+        listOf(projectName, projectVersion).all { it.toByteArray(Charsets.UTF_8).size <= 127 }
 }
 
 /**
@@ -1146,7 +1163,8 @@ public class ApiServer(
                     if (authenticated && onTimeZone != null) send(listOf(Frame(Msg.GET_TIME_REQUEST, ByteArray(0))))
                 }
                 Msg.LIGHT_COMMAND, Msg.SWITCH_COMMAND, Msg.NUMBER_COMMAND, Msg.SELECT_COMMAND,
-                Msg.BUTTON_COMMAND, Msg.TEXT_COMMAND, Msg.DATE_COMMAND, Msg.MEDIA_PLAYER_COMMAND, Msg.UPDATE_COMMAND -> {
+                Msg.BUTTON_COMMAND, Msg.TEXT_COMMAND, Msg.DATE_COMMAND, Msg.TIME_COMMAND, Msg.DATETIME_COMMAND,
+                Msg.MEDIA_PLAYER_COMMAND, Msg.UPDATE_COMMAND -> {
                     val e = byKey[m.fixed32(1)]
                     if (e == null || e.commandType != f.type) {
                         EspHomeLog.w("[$id] command type ${f.type} for unknown key ${m.fixed32(1)}")
@@ -1297,12 +1315,17 @@ public class ApiServer(
 
         private fun deviceInfo(): ProtoWriter {
             val d = identity()
+            if (!d.hasProject && (d.projectName.isNotEmpty() || d.projectVersion.isNotEmpty())) {
+                EspHomeLog.w("the project isn't announced: it needs a version, and a name like author.project, each at most 127 bytes")
+            }
             return ProtoWriter()
                 .string(2, d.name, force = true)
                 .string(3, d.macAddress, force = true)
                 .string(4, d.esphomeVersion, force = true)
                 .string(5, d.compilationTime, force = true)
                 .string(6, d.model, force = true)
+                .string(8, d.projectName.takeIf { d.hasProject })
+                .string(9, d.projectVersion.takeIf { d.hasProject })
                 .uint32(10, d.webserverPort)
                 .string(12, d.manufacturer, force = true)
                 .string(13, d.friendlyName, force = true)

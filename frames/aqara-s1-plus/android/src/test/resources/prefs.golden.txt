@@ -3,6 +3,9 @@ auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|null
+homes|homes|String|null
+homes|sign_ins|-|-
+homes|spaces_gone|String|null
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
@@ -34,6 +37,8 @@ kiosk|diagnostics_enabled|Boolean|true
 kiosk|dock_seen|Boolean|false
 kiosk|ha_seen|Boolean|false
 kiosk|ha_url|String|""
+kiosk|ha_url_chosen|Boolean|false
+kiosk|ha_url_id|String|null
 kiosk|ha_url_source|String|""
 kiosk|hide_header|Boolean|true
 kiosk|hide_sidebar|Boolean|true
@@ -78,6 +83,7 @@ kiosk|screen_rotation|String|null
 kiosk|screensaver|String|""
 kiosk|screensaver_dashboard|String|""
 kiosk|screensaver_sec|Int|60
+kiosk|screensaver_stays_on_approach|Boolean|false
 kiosk|screensaver_view|String|""
 kiosk|screensaver_view_at|String|null
 kiosk|screensaver_view_clear|Boolean|true
@@ -133,6 +139,7 @@ sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
 setup|dashboard_answered|Boolean|false
+setup|first_run|String|null
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
 timers|anchor|String|null

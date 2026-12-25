@@ -402,10 +402,12 @@ internal object EntityRowControls {
         val name = row.entity.substringAfter('.')
         val home = HaConfirmDialog.home
         val over = OpenWindows.spot(ctx.context)
+        ctx.scope.taps?.waits()
         ScriptServices.read(ctx, name) { services ->
+            ctx.scope.taps?.ended()
             val asks = services == null || ScriptServices.hasFields(ScriptServices.action(services, name))
-            val here = over == OpenWindows.spot(ctx.context) && OpenWindows.canOpen(ctx.context)
-            if (home != HaConfirmDialog.home || !here && (asks || row.confirmation?.let(ctx::asks) == true)) return@read
+            val opens = asks || row.confirmation?.let(ctx::asks) == true
+            if (home != HaConfirmDialog.home || opens && !(over == OpenWindows.spot(ctx.context) && OpenWindows.canOpen(ctx.context))) return@read
             if (asks) ctx.openMoreInfo(row.entity) else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }

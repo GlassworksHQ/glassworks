@@ -1,0 +1,160 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket.setup
+
+import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.HaAuth
+import dev.glassworks.auth.StoredAuth
+import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.HomesMove
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** What the setup writes as it goes, and that nothing of it is left behind. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SetupHomeTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val prefs get() = KioskPrefs(app)
+    private val base = "http://192.0.2.10:8123"
+    private val other = "http://192.0.2.11:8123"
+    private val ended = LinkedBlockingQueue<StoredAuth>()
+    private val real = SetupHome.revoke
+    private lateinit var haAuth: HaAuthForATest
+
+    private fun auth(at: String) = StoredAuth(at, "$at/glassworks/", "made-up-$at")
+
+    @Before fun setUp() {
+        haAuth = HaAuthForATest(app)
+        SetupHome.revoke = { ended += it }
+    }
+
+    @After fun tearDown() {
+        SetupHome.revoke = real
+        haAuth.end()
+    }
+
+    @Test fun eachStepIsThereAfterTheAppWasLeft() {
+        assertNull(SetupHome.saved(app))
+        val home = SetupHome(base, HaDiscovery.SOURCE_MDNS)
+        assertTrue(SetupHome.save(app, home))
+        assertNull(SetupHome.saved(app)!!.auth)
+        assertTrue(SetupHome.save(app, home.with(auth = auth(base))))
+        assertEquals(auth(base), SetupHome.saved(app)!!.auth)
+        assertTrue("the app is signed in with it", HaAuth.signedIn)
+        assertTrue(SetupHome.save(app, home.with(auth = auth(base), dashboard = "upstairs")))
+        assertEquals("$base/upstairs", prefs.url)
+        assertEquals(HaDiscovery.SOURCE_MDNS, prefs.haUrlSource)
+        assertTrue("the same sign-in all along", ended.isEmpty())
+    }
+
+    @Test fun theDefaultStaysHomeAssistantsToChoose() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MANUAL, auth = auth(base)))
+        assertTrue(prefs.isAutoUrl)
+        assertEquals("$base/", prefs.url)
+    }
+
+    @Test fun anotherHomeEndsTheSignInAtTheFirst() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base)))
+        SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS))
+        assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
+        assertNull(prefs.auth)
+        assertEquals(other, prefs.haBase)
+    }
+
+    @Test fun forgettingLeavesAFreshInstall() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), dashboard = "upstairs"))
+        SetupHome.forget(app)
+        assertNull(prefs.auth)
+        assertNull(prefs.haBase)
+        assertTrue(prefs.isAutoUrl)
+        assertEquals("", prefs.dashboardsJson)
+        assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
+    }
+
+    /** Someone sends the log with a question. A panel's says where its Home Assistant is, as ever. */
+    @Test fun aPhonesLogNamesNoAddressAlsoWhileItsBeingSetUp() {
+        /** What the sign-in's log says meanwhile: outside Android it goes to the output. */
+        fun said(work: () -> Unit): List<String> {
+            val real = System.out
+            val text = java.io.ByteArrayOutputStream()
+            System.setOut(java.io.PrintStream(text, true))
+            try { work() } finally { System.setOut(real) }
+            return text.toString().lines().filter { "setup-in" in it }.map { it.substringAfter(": ") }
+        }
+        FirstRun.pickPocket(app, true)
+        assertEquals(listOf("setup-in"), said { SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base))) })
+        FirstRun.done(app)
+        assertEquals(listOf("setup-in for $other"), said { SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS, auth = auth(other))) })
+    }
+
+    // ---- one more home, once the app is Pocket
+
+    private fun pocket() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base)))
+        assertTrue(HomesMove.toPocket(prefs))
+    }
+
+    @Test fun anotherHomeLeavesTheOpenOneAsItIs() {
+        pocket()
+        val homes = prefs.homes!!
+        val first = homes.current!!.id
+        val space = homes.newSpace()
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), space)!!
+        homes.endSpace()
+        assertEquals("not opened yet", first, prefs.homeId)
+        assertEquals("nobody is signed out", auth(base), prefs.auth)
+        assertEquals(space, homes.get(added.id!!)!!.space)
+
+        assertTrue(SetupHome.open(app, added.with(name = "Cabin", dashboard = "upstairs")))
+        assertEquals(added.id, prefs.homeId)
+        assertEquals("$other/upstairs", prefs.url)
+        assertEquals("Cabin", homes.current!!.title)
+        assertEquals(auth(base), homes.signIn(first))
+        assertTrue(ended.isEmpty())
+    }
+
+    @Test fun aHomeNobodySignedInToGoesAsAnotherOneOpens() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MANUAL))
+        assertTrue(HomesMove.toPocket(prefs))
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), prefs.homes!!.newSpace())!!
+        prefs.homes!!.endSpace()
+        assertTrue(SetupHome.open(app, added))
+        assertEquals(listOf(added.id), prefs.homes!!.all.map { it.id })
+    }
+
+    @Test fun onlyAHomeThatWasNeverOpenedIsUnfinished() {
+        pocket()
+        assertNull("the first run's is open", SetupHome.unfinished(app))
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, "Cabin", auth(other)), null)!!
+        val left = SetupHome.unfinished(app)!!
+        assertEquals(listOf(added.id, other, "Cabin", HaDiscovery.SOURCE_MANUAL, auth(other)), listOf(left.id, left.url, left.name, left.source, left.auth))
+        assertTrue(HaAuth.openHome(added.id!!))
+        assertNull(SetupHome.unfinished(app))
+        assertTrue("nothing to drop, and nothing went wrong", SetupHome.drop(app, added))
+        assertEquals(2, prefs.homes!!.all.size)
+        assertEquals(auth(other), prefs.auth)
+    }
+
+    @Test fun aHomeThatIsGoneIsntOpened() {
+        pocket()
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!
+        assertTrue(HaAuth.removeHome(added.id!!))
+        assertFalse(SetupHome.open(app, added))
+        assertEquals(base, prefs.haBase)
+    }
+}

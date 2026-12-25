@@ -109,11 +109,16 @@ class LineChartSpec(
     val timeAxisPeriod: String? = null,
     /** The part of the time axis that shows. */
     val zoom: ChartZoom = ChartZoom.WHOLE,
+    /** How it's drawn while fingers move it. */
+    val pan: ChartPan? = null,
 ) {
     /** This with another window, and its y axis at least [paddingYAxis] wide: the same lines, not a copy. */
-    fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis) = LineChartSpec(
-        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
+    fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis, pan: ChartPan? = null) = LineChartSpec(
+        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom, pan,
     )
+
+    /** This as it's drawn while fingers move it, or not ([ChartPan]). */
+    internal fun moved(pan: ChartPan?) = if (pan == null) this else at(zoom, pan = pan)
 
     /** This without the lines the legend has [hidden]: the value axis fits what's left. A climate's fills have no entry, and stay. */
     internal fun without(hidden: Set<String>) = if (hidden.isEmpty()) this else LineChartSpec(
@@ -178,12 +183,17 @@ object HaLineChart {
     fun scene(spec: LineChartSpec, widthCss: Float, ctx: VitroCardContext, heightCss: Float = spec.heightCss): ChartScene {
         val t = theme(ctx)
         val s = ChartScene()
-        val lines = spec.linesShown()
-        val (scale, labels, yWidth) = yAxis(spec, lines)
+        val pan = spec.pan
+        s.straight = pan != null
+        val lines = if (pan?.axis != null) emptyList() else spec.linesShown()
+        val axis = pan?.axis ?: yAxis(spec, lines)
+        pan?.axis = axis
+        val (scale, labels, yWidth) = axis
         // HA's state-history-chart-line mirrors its y-axis and grid margins in RTL (frontend 20261125.5), keeping
         // statistics-chart (containLabel) on the left and leaving the time x-axis running left to right.
         val rtl = !spec.containLabel && pageRtl()
-        val hasName = !spec.unit.isNullOrBlank()
+        // A unit of one space is a name as well, whose line stays free: a sensor's without a unit (`BLANK_UNIT`, data/history.ts).
+        val hasName = !spec.unit.isNullOrEmpty()
         var left: Float
         val top: Float
         var bottom: Float
@@ -300,7 +310,13 @@ object HaLineChart {
             line.lineTo(x, grid.bottom)
             if (line !== grids) s.stroke(ChartScene.Stroke(line, divider, 1f, null))
         }
-        s.stroke(ChartScene.Stroke(grids, divider, 1f, null))
+        if (pan == null) s.stroke(ChartScene.Stroke(grids, divider, 1f, null))
+        else s.lines(ChartScene.Lines(FloatArray((scale.ticks.size + ticks.size) * 4).also { a ->
+            var i = 0
+            fun add(x0: Float, y0: Float, x1: Float, y1: Float) { a[i++] = x0; a[i++] = y0; a[i++] = x1; a[i++] = y1 }
+            for (v in scale.ticks) snap(yOf(v)).let { add(grid.left, it, grid.right, it) }
+            for (tk in ticks) snap(xOf(tk.value.toDouble())).let { add(it, grid.top, it, grid.bottom) }
+        }, divider, 1f))
         // fixMinMaxLabelShow: the first and the last value label give way to their neighbour when the two overlap.
         val hidden = HashSet<Int>()
         val n = scale.ticks.size
@@ -344,8 +360,12 @@ object HaLineChart {
         // The series, clipped to the grid as ECharts clips a line series (createGridClipPath): all area fills (ECharts
         // LineView's `_polygon`, z2 = 0) under all line strokes (`_polyline`, z2 = 10), each in series order.
         val strokes = ArrayList<ChartScene.Stroke>()
-        for (l in lines) {
-            val clip = ECharts.lineClip(grid, l.width)
+        // Drawn apart, they go on past the plot, as far as their own window does.
+        val wide = pan?.drawn?.axis(from, to)
+        val drawn = if (pan == null) lines else pan.drawn?.let { spec.at(it).linesShown() }.orEmpty()
+        pan?.fits(drawn, xMin.toDouble(), xMax.toDouble(), scale.min, scale.max) { (it - from) / (to - from).toDouble() * 100 }
+        for (l in drawn) {
+            val clip = ECharts.lineClip(if (wide == null) grid else RectF(xOf(wide.first.toDouble()).toFloat(), grid.top, xOf(wide.second.toDouble()).toFloat(), grid.bottom), l.width)
             val xs = DoubleArray(l.xs.size) { xOf(l.xs[it]) }
             val ys = DoubleArray(l.ys.size) { if (l.ys[it].isNaN()) Double.NaN else yOf(l.ys[it]) }
             val (px, py) = if (l.step) ECharts.stepEnd(xs, ys) else xs to ys
@@ -365,7 +385,7 @@ object HaLineChart {
                     ECharts.polyline(bx.copyOfRange(from, i), by.copyOfRange(from, i), b.smooth, area, reverse = true, continuePath = true)
                     area.close()
                 }
-                s.fill(ChartScene.Fill(area.path, l.areaColor, clip))
+                ChartScene.Fill(area.path, l.areaColor, clip).let { if (pan == null) s.fill(it) else s.series += it }
             }
             if (l.areaToOrigin) {
                 // getValueStart: the axis' start when it's all positive, its end when all negative, else zero.
@@ -383,7 +403,7 @@ object HaLineChart {
                     area.lineTo(px[from].toFloat(), origin)
                     area.close()
                 }
-                s.fill(ChartScene.Fill(area.path, l.areaColor, clip))
+                ChartScene.Fill(area.path, l.areaColor, clip).let { if (pan == null) s.fill(it) else s.series += it }
             }
             if (l.width > 0f) {
                 val line = ChartPen(Path(), ctx.dp)
@@ -400,7 +420,7 @@ object HaLineChart {
                 }
             }
         }
-        for (st in strokes) s.stroke(st)
+        if (pan == null) for (st in strokes) s.stroke(st) else s.series.addAll(strokes)
 
         // Keep labels above the series, in value, name and time order.
         for (label in valueLabels) s.text(label)

@@ -46,6 +46,18 @@ class RemoteTouchTest {
         assertEquals(listOf<String?>(null), answers)
     }
 
+    /** An entity's details are on the page, opened from afar perhaps: Back leaves them, and nothing else gets through. */
+    @Test fun somethingPrivateOnThePageTakesOnlyBack() {
+        fun on(own: Boolean = false, page: Boolean = false, lit: Boolean = true) = RemoteView(inControl = true, ownPrivate = own, pagePrivate = page, lit = lit, front = true)
+        val private = on(page = true).refuses()!!
+        assertTrue(private, "Back closes an entity's details" in private)
+        val keys = PanelScreen.Key.entries
+        assertTrue("the dashboard takes them all", (keys + null).all { on().refuses(it) == null })
+        assertEquals(mapOf(PanelScreen.Key.BACK to null) + (keys - PanelScreen.Key.BACK).associateWith { private }, keys.associateWith { on(page = true).refuses(it) })
+        assertTrue("the panel's own menu takes none, Back neither", (keys + null).all { on(own = true).refuses(it) == private && on(own = true, page = true).refuses(it) == private })
+        assertTrue("nor does a dark screen", on(page = true, lit = false).refuses(PanelScreen.Key.BACK).let { it != null && it != private })
+    }
+
     @Test fun aSwipeKeepsItsPace() {
         play("0,1,0;0.5,0.5,100;1,0,250")
         pass(120)

@@ -269,7 +269,8 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
 
 internal object AlertCardSpec : CardSpec(
     type = "alert",
-    build = { SmallCardConfigs.alertError(card)?.let { HaErrorCardView(ctx, it) } ?: AlertCardView(ctx, card) },
+    configError = { SmallCardConfigs.alertError(raw, entity) },
+    build = { AlertCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optBoolean("vertical", false)) 2 else 1 },
     // hui-toggle-group-card, hui-shortcut-card, hui-alert-card: one row, two vertical.
     gridDefaults = { HaGridSize(6, if (raw.optBoolean("vertical", false)) 2 else 1) },

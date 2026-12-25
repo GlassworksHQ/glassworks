@@ -14,6 +14,9 @@ import dev.glassworks.esphome.ReadableNoiseKeyStore
 import dev.glassworks.esphome.StoredKey
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
+import dev.glassworks.pocket.HomeAddress
+import dev.glassworks.pocket.Homes
+import dev.glassworks.pocket.HomesMove
 import dev.glassworks.secrets.SecretPrefs
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.web.LocalName
@@ -31,7 +34,7 @@ private val T = Catalog("auth")
  */
 class KioskPrefs(
     context: Context,
-    secrets: SecretStore = SecretStore.keystore(),
+    private val secrets: SecretStore = SecretStore.keystore(),
     private val platform: PlatformApi = Platform,
 ) : ScreenSettings {
     private val appContext = context.applicationContext ?: context
@@ -40,6 +43,22 @@ class KioskPrefs(
 
     /** The underlying Android SharedPreferences for `kiosk.xml`, for listener deduplication in [dev.glassworks.device.PanelDevice]. */
     internal val rawFile: SharedPreferences get() = sp.raw
+
+    /** `kiosk.xml` and `auth.xml` with their secrets opened, for the move between a panel's settings and Pocket's homes. */
+    internal val settingsFile: SharedPreferences get() = sp
+    internal val signInFile: SharedPreferences get() = authSp
+    /** The homes on disk, whatever the app is now. For what is about them all the time ([Homes.spacesGone]): else [homes]. */
+    val homesFile: Homes by lazy { Homes(appContext, secrets) { platform.resolvesLocalNames } }
+
+    /**
+     * Glassworks Pocket's homes, null on a wall panel. In Pocket everything here that is about one Home Assistant (its
+     * address, dashboard, sign-in, renderer and colors) is the open home's ([Homes.current]), and no other setting is.
+     * Also null in Pocket while the key store is out and the homes were never made: these settings still have it all then.
+     */
+    val homes: Homes? get() = if (pocket) HomesMove.ready(this) else null
+
+    /** The open home's id: what a page, a token and an answer belong to in Pocket. Null on a wall panel, and with no home. */
+    val homeId: String? get() = homes?.current?.id
 
     fun registerListener(l: SharedPreferences.OnSharedPreferenceChangeListener) =
         sp.registerOnSharedPreferenceChangeListener(l)
@@ -52,10 +71,13 @@ class KioskPrefs(
      * discovered [haUrl]. A URL saved by an earlier version is kept as is.
      */
     var urlSetting: String
-        get() = sp.getString(KEY_URL, null)?.takeIf { it.isNotBlank() } ?: AUTO
+        get() = homes.let { h -> if (h != null) h.current?.dashboard else sp.getString(KEY_URL, null)?.takeIf { it.isNotBlank() } } ?: AUTO
         // commit(), not apply(): a URL change can be followed by an app restart (secure-context hosts),
         // and an async write could be lost with the process, leaving the old URL ("auto").
-        set(v) { sp.edit().putString(KEY_URL, v.trim().ifEmpty { AUTO }).commit() }
+        set(v) {
+            val url = v.trim().ifEmpty { AUTO }
+            homes?.run { changeCurrent(start = true) { it.copy(dashboard = url) } } ?: sp.edit().putString(KEY_URL, url).commit()
+        }
 
     val isAutoUrl: Boolean get() = urlSetting.equals(AUTO, ignoreCase = true)
 
@@ -91,13 +113,24 @@ class KioskPrefs(
         get() = isAutoUrl || dashboardRoute.let { it is LocalRoute.ByAddress || it is LocalRoute.NoAddressYet }
 
     /** Home Assistant base URL found by discovery or entered on the sign-in screen (`http://h:8123`). */
-    val haUrl: String get() = sp.getString("ha_url", "") ?: ""
+    val haUrl: String get() = homes.let { h -> if (h != null) h.current?.address?.url else sp.getString("ha_url", "") } ?: ""
 
     /** How [haUrl] was learnt: `mdns`, `esphome`, `manual` (HaDiscovery.SOURCE_*), or "". */
-    val haUrlSource: String get() = sp.getString("ha_url_source", "") ?: ""
+    val haUrlSource: String get() = homes.let { h -> if (h != null) h.current?.address?.source else sp.getString("ha_url_source", "") } ?: ""
 
-    fun setHaUrl(url: String, source: String) =
-        sp.edit().putString("ha_url", url).putString("ha_url_source", source).commit()
+    /** The id of the Home Assistant at [haUrl], as it announces it on the network; null while that isn't known. */
+    val haUrlId: String? get() = homes.let { h -> if (h != null) h.current?.address?.id else sp.getString("ha_url_id", null) }
+
+    /** Somebody chose the Home Assistant at [haUrl] over the panel's earlier one ([dev.glassworks.discovery.HaDiscovery.useOther]). */
+    val haUrlChosen: Boolean get() = homes.let { h -> if (h != null) h.current?.address?.chosen == true else sp.getBoolean("ha_url_chosen", false) }
+
+    /**
+     * [id] and [chosen] go with [url]: without them, an earlier address's aren't kept. [also]: saved in the same step, or not
+     * at all. It's for the panel's own settings, so nothing in Pocket.
+     */
+    fun setHaUrl(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
+        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source, id, chosen)) + it.addresses.drop(1)) } }
+            ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).putBoolean("ha_url_chosen", chosen).also(also).commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
@@ -107,8 +140,16 @@ class KioskPrefs(
         get() = baseOf(urlSetting)
 
     /** What [haBase] would be with [setting] as the address, as things are now. */
-    fun baseOf(setting: String): String? =
-        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(route(setting).url)) ?: haUrl.takeIf { it.isNotEmpty() }
+    fun baseOf(setting: String): String? = baseOf(setting, haUrl)
+
+    private fun baseOf(setting: String, found: String): String? =
+        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(LocalName.route(setting, found, platform.resolvesLocalNames).url)) ?: found.takeIf { it.isNotEmpty() }
+
+    /**
+     * Whether the panel would talk to the Home Assistant at [url] with that as [haUrl]: not with a typed address, nor with a
+     * typed `.local` name whose port is another one's, since a found address only stands in for the name.
+     */
+    fun wouldUse(url: String): Boolean = dev.glassworks.auth.FrontendUrls.sameOrigin(baseOf(urlSetting, url), url)
 
     /**
      * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
@@ -191,17 +232,19 @@ class KioskPrefs(
         get() = lanSetupOver && System.currentTimeMillis() < lanSetupUntil
 
     /**
-     * The app runs as Glassworks Pocket (dev.glassworks.pocket.PocketMode, which alone sets it) and not as a wall panel.
-     * Written with commit(): the app restarts for it. The crash guard's records go with the mode they were made in, since
-     * each has its own [vitroEnabled].
+     * The app runs as Glassworks Pocket (dev.glassworks.pocket.PocketMode, which alone sets it, through [HomesMove]) and not as a wall panel.
+     * Written with commit(): the app restarts for it. When that couldn't be saved, it stays what it was. The crash guard's
+     * records go with the mode they were made in, since each has its own [vitroEnabled].
      */
     var pocket: Boolean
         get() = sp.getBoolean(KEY_POCKET, false)
         internal set(v) {
             if (v == pocket) return
-            sp.edit().putBoolean(KEY_POCKET, v).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+            val saved = sp.edit().putBoolean(KEY_POCKET, v).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
                 .remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT).remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
                 .commit()
+            // Android keeps what it couldn't write in memory: this process would go on in a mode the next one doesn't know.
+            if (!saved) sp.edit().putBoolean(KEY_POCKET, !v).commit()
         }
 
     /** Pocket has said once where its settings are ([dev.glassworks.pocket.PocketTip]). */
@@ -209,7 +252,7 @@ class KioskPrefs(
         get() = sp.getBoolean(KEY_POCKET_TIP_SHOWN, false)
         internal set(v) = sp.edit().putBoolean(KEY_POCKET_TIP_SHOWN, v).apply()
 
-    /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own. */
+    /** Where [vitroEnabled] is kept: the panel's choice, or Pocket's own while no home is open. Each home has its own ([Home.vitro]). */
     private val vitroKey: String get() = if (pocket) KEY_POCKET_VITRO_ENABLED else KEY_VITRO_ENABLED
 
     /**
@@ -218,18 +261,23 @@ class KioskPrefs(
      * what [VitroSentinel] recorded, so Vitro starts again with a clean slate. Setting it to what it already is does nothing.
      */
     var vitroEnabled: Boolean
-        get() = sp.getBoolean(vitroKey, pocket)
+        get() = homes?.current?.let { it.vitro ?: true } ?: sp.getBoolean(vitroKey, pocket)
         set(v) {
             // Unchanged, nothing changes: MainActivity sets it on every intent that carries `vitro`, the activity's
             // recreate included, and clearing the marker and the strikes there would keep the crash guard from counting.
             if (v == vitroEnabled) return
-            val e = sp.edit().putBoolean(vitroKey, v)
+            val e = sp.edit()
+            keepVitro(e, v)
             if (v) e.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_OFF_REASON).remove(KEY_VITRO_OFF_AT)
                 .remove(KEY_VITRO_OFF_LATE).remove(KEY_VITRO_OFF_NOTICE)
             // On or off, the last start's marker goes: it belonged to the setting before this one.
             e.remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             e.commit()
         }
+
+    /** Writes [on] where [vitroEnabled] reads it: to the open home, or with none to [e], which isn't committed yet. False when it couldn't be. */
+    private fun keepVitro(e: android.content.SharedPreferences.Editor, on: Boolean): Boolean =
+        homes?.takeIf { it.current != null }?.changeCurrent { it.copy(vitro = on) } ?: true.also { e.putBoolean(vitroKey, on) }
 
     /** Seeds Vitro on once for a fresh install on a low-RAM frame, without overriding an explicit choice or sentinel disable. */
     fun defaultVitroEnabled() {
@@ -320,7 +368,7 @@ class KioskPrefs(
     fun turnVitroOffAfterLateCrashes(reason: String, atMs: Long): Boolean = turnVitroOff(reason, atMs, late = true)
 
     private fun turnVitroOff(reason: String, atMs: Long, late: Boolean): Boolean =
-        sp.edit().putBoolean(vitroKey, false).remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
+        sp.edit().also { e -> if (!keepVitro(e, false)) return false }.remove(KEY_VITRO_STRIKES).remove(KEY_VITRO_LATE_STRIKES).remove(KEY_VITRO_START).remove(KEY_VITRO_STARTS)
             .putString(KEY_VITRO_OFF_REASON, reason).putLong(KEY_VITRO_OFF_AT, atMs).putBoolean(KEY_VITRO_OFF_LATE, late)
             .putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
@@ -412,13 +460,14 @@ class KioskPrefs(
 
     /** Lovelace dashboards the "Dashboard" select was last built from (`[{url_path,title}]`). */
     var dashboardsJson: String
-        get() = sp.getString("dashboards", "") ?: ""
-        set(v) = sp.edit().putString("dashboards", v).apply()
+        get() = homes.let { h -> if (h != null) h.current?.dashboards else sp.getString("dashboards", "") } ?: ""
+        set(v) { homes?.run { changeCurrent { it.copy(dashboards = v) } } ?: sp.edit().putString("dashboards", v).apply() }
 
     // ---- Home Assistant sign-in (QR + OAuth, see auth/HaAuth.kt). Never log these values.
 
     var auth: StoredAuth?
         get() {
+            homes?.let { h -> return h.current?.let { h.signIn(it.id) } }
             val rt = authSp.getString("refresh_token", null) ?: return null
             val base = authSp.getString("ha_base", null) ?: return null
             val cid = authSp.getString("client_id", null) ?: return null
@@ -430,13 +479,22 @@ class KioskPrefs(
          * where the person sees it (the sign-in page says the panel couldn't store it), not silently.
          */
         set(v) {
+            homes?.let { h ->
+                // Signed in with no home there: its Home Assistant is the first one.
+                if (v != null && h.current == null && h.add(v.haBase, "") == null) throw SignInNotStored(T("auth.store.cant_store"))
+                h.current?.let { h.keepSignIn(it.id, v) }
+                return
+            }
             val e = authSp.edit()
             if (v == null) e.remove("refresh_token").remove("ha_base").remove("client_id")
             else e.putString("refresh_token", v.refreshToken).putString("ha_base", v.haBase).putString("client_id", v.clientId)
             if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
 
-    val hasAuth: Boolean get() = authSp.contains("refresh_token")
+    val hasAuth: Boolean get() = homes?.let { auth != null } ?: authSp.contains("refresh_token")
+
+    /** Where the stored sign-in is for, on a panel also while the key store can't open its token; null without one. */
+    val signedInAt: String? get() = homes.let { h -> if (h != null) auth?.haBase else if (hasAuth) authSp.getString("ha_base", null) else null }
 
     /**
      * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),
@@ -541,8 +599,8 @@ class KioskPrefs(
      * extension last read them, or null while it hasn't. Kept so the overlays have them from the start.
      */
     var haColors: dev.glassworks.theme.Themes.Palette?
-        get() = dev.glassworks.theme.Themes.decodePalette(sp.getString(KEY_HA_COLORS, null))
-        set(v) = sp.edit().apply { if (v == null) remove(KEY_HA_COLORS) else putString(KEY_HA_COLORS, dev.glassworks.theme.Themes.encode(v)) }.apply()
+        get() = dev.glassworks.theme.Themes.decodePalette(homes.let { h -> if (h != null) h.current?.colors else sp.getString(KEY_HA_COLORS, null) })
+        set(v) = homes?.run { changeCurrent { it.copy(colors = v?.let(dev.glassworks.theme.Themes::encode)) }; Unit } ?: sp.edit().apply { if (v == null) remove(KEY_HA_COLORS) else putString(KEY_HA_COLORS, dev.glassworks.theme.Themes.encode(v)) }.apply()
 
     /** [haColors] as a theme to pick, or null while the dashboard hasn't shown its colors. */
     val haTheme: dev.glassworks.theme.Themes.Theme? get() = haColors?.let(dev.glassworks.theme.Themes::ha)
@@ -552,8 +610,8 @@ class KioskPrefs(
      * kiosk extension), or null while it hasn't said. Kept so the overlays have it from the start.
      */
     var haDark: Boolean?
-        get() = when (sp.getString(KEY_HA_DARK, null)) { "dark" -> true; "light" -> false; else -> null }
-        set(v) = sp.edit().apply { if (v == null) remove(KEY_HA_DARK) else putString(KEY_HA_DARK, if (v) "dark" else "light") }.apply()
+        get() = homes.let { h -> if (h != null) h.current?.dark else darkOf(sp.getString(KEY_HA_DARK, null)) }
+        set(v) = homes?.run { changeCurrent { it.copy(dark = v) }; Unit } ?: sp.edit().apply { if (v == null) remove(KEY_HA_DARK) else putString(KEY_HA_DARK, darkText(v)) }.apply()
 
     var hideSidebar: Boolean
         get() = sp.getBoolean("hide_sidebar", true)
@@ -577,6 +635,11 @@ class KioskPrefs(
     var screensaverSec: Int
         get() = sp.getInt(SCREENSAVER_SEC, 60)
         set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
+
+    /** Only with a screensaver picked: without one there's nothing to keep. */
+    override var approachKeepsSaver: Boolean
+        get() = sp.getBoolean("screensaver_stays_on_approach", false) && screensaver.isNotEmpty()
+        set(v) = sp.edit().putBoolean("screensaver_stays_on_approach", v).apply()
 
     /** The dashboard whose view shows over the screensaver ([dev.glassworks.screen.SaverView]): its `url_path`, or empty for none. */
     var saverDashboard: String
@@ -757,6 +820,15 @@ class KioskPrefs(
      */
     fun engineStart(): List<String> = engineStart(secureHosts(), url)
 
+    /**
+     * [secureHosts] for the web engine to start with, which it reads once per process: in Pocket every home's host, and the
+     * one the app reaches it at ([Homes.reach], #449), so opening another home needs no restart. Which page is trusted with
+     * the microphone stays with [secureHosts].
+     */
+    fun engineHosts(): List<String> = homes?.let { h ->
+        (secureHosts() + h.all.flatMap { listOfNotNull(it.host, h.reach(it)?.let(Uri::parse)?.host) }.filter { it.isNotEmpty() }).distinct()
+    } ?: secureHosts()
+
     /** Hosts that Gecko should treat as a secure context, so getUserMedia/AudioWorklet work over http. */
     fun secureHosts(): List<String> {
         val hosts = mutableListOf<String>()
@@ -768,9 +840,10 @@ class KioskPrefs(
     /**
      * The settings part of a factory reset (#33, decided 2026-11-17): removes every setting in `kiosk.xml`, the core's
      * and the panes', except what [keptByReset] keeps. A secret that can't be opened now goes too. False when the file
-     * couldn't be written, and then nothing changed.
+     * couldn't be written, and then nothing changed. The homes Pocket knew go first, when there are any.
      */
     fun resetSettings(): Boolean {
+        if (homesFile.started && !homesFile.clear()) return false
         val keys = sp.all.keys + SecretFiles.SECRETS.getValue("kiosk")
         val e = sp.edit()
         for (k in keys) if (!keptByReset(k)) e.remove(k)
@@ -820,10 +893,13 @@ class KioskPrefs(
             null
         }
 
+        internal fun darkText(dark: Boolean) = if (dark) "dark" else "light"
+        internal fun darkOf(text: String?): Boolean? = when (text) { "dark" -> true; "light" -> false; else -> null }
+
         const val KEY_URL = "url"
         private const val KEY_POCKET = "pocket"
         const val KEY_VITRO_ENABLED = "vitro_enabled"
-        private const val KEY_POCKET_VITRO_ENABLED = "pocket_vitro_enabled"
+        internal const val KEY_POCKET_VITRO_ENABLED = "pocket_vitro_enabled"
         private const val KEY_POCKET_TIP_SHOWN = "pocket_tip_shown"
         private const val KEY_VITRO_STRIKES = "vitro_crash_strikes"
         private const val KEY_VITRO_LATE_STRIKES = "vitro_late_strikes"

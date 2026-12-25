@@ -32,6 +32,7 @@
     "@glassworks/rockusb": "0.1.0",
     "@glassworks/setup-channel": "0.0.0",
     "@glassworks/shelly-wall-display-x1i-installer": "0.0.0",
+    "@glassworks/shelly-wall-display-x2i-installer": "0.0.0",
     "@glassworks/shelly-wall-display-xl-installer": "0.0.0",
     "@glassworks/sonoff-nspanel-pro-120-installer": "0.0.0",
     "@glassworks/sonoff-nspanel-pro-gen2-installer": "0.0.0",

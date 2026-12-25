@@ -170,7 +170,7 @@ class HaCodeDialogTest {
         assertEquals("", view.code)
     }
 
-    /** The page going away (VitroEngine.dispose) closes its code dialog, runs neither callback and forgets the code. */
+    /** The page going away (VitroEngine.close) closes its code dialog, runs neither callback and forgets the code. */
     @Test fun closingForThePageDismissesItAndForgetsTheCode() {
         val (codes, cancels) = ask("number")
         val dialog = HaCodeDialog.lastShown!!

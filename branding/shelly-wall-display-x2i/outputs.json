@@ -1,0 +1,34 @@
+{
+  "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, its font and each output. Rebuild and commit them together; branding.test.ts compares.",
+  "target": {
+    "name": "Shelly Wall Display X2i",
+    "width": 1440,
+    "height": 720,
+    "android_api": 30,
+    "splash": "rockchip-rsce",
+    "zip_budget": null,
+    "rotate": null,
+    "compact_budget": null,
+    "fps": 15
+  },
+  "inputs": {
+    "branding/boot/generate.py": "662bbff05a34b5a1fa160772614c554f1a2b84c69a94e9f201af7cdb0e83dc11",
+    "branding/boot/stack.py": "bdc08a1f1691b17f8fbb871e28e80eb51a58571e2446b489511cbc0327b45e83",
+    "branding/boot/formats.py": "7e163a42d1026c0df68405dc92fa8b65ba25cf17879d2c9bc30fb3a4179eec5f",
+    "branding/boot/target.py": "b7210a459d9eca8d4a63a3ac7a240bedff2af37e16974825f31a80efe2710d41",
+    "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
+    "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+  },
+  "outputs": {
+    "bootlogo.bmp": "3d4ee2ae76213aa23d798fa3c58c7e3565cf50a37ed0386ea2272b44f6c547a9",
+    "bootanimation.zip": "2b75d9687ceb8be2f998233841585515bf05068bcf6d84eaecfa2ce12b1f9465",
+    "splash-landscape.png": "1ab0487a3112d22219e6f334d25007b2e085570b1d8ae15c2f7b99bc452a4680",
+    "preview.webp": "a31cd9023e457c4c0c63ef1894cd8117f3e24da016c72a7e644abdc6a32ef8d2"
+  },
+  "tools": {
+    "pillow": "13.0.0",
+    "numpy": "2.4.6",
+    "pyoxipng": "9.1.1",
+    "uharfbuzz": "0.57.0"
+  }
+}

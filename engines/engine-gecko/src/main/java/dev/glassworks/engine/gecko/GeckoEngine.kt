@@ -56,10 +56,19 @@ class GeckoEngine(
     private val generatedBy: String,
     /** Gecko prefs added after the app's own (a test's; the apps pass none). */
     private val extraPrefs: Map<String, Any> = emptyMap(),
+    /** Where a page that opens now keeps its cookies and storage: read for every session. Null: in Gecko's own one place. */
+    private val space: (Context) -> Space? = { null },
 ) : Engine {
 
     /** A built-in web extension the page gets, and the native app name its scripts connect to. */
     class Extension(val location: String, val id: String, val nativeApp: String)
+
+    /**
+     * Glassworks Pocket's homes each have cookies and page storage of their own, also two at one address. Gecko keeps what
+     * a session with a [name] stores apart from every other's (its contextId). [gone]: names no session has any more, whose
+     * storage Gecko clears now, and [cleared] hears of it.
+     */
+    class Space(val name: String?, val gone: List<String>, val cleared: (List<String>) -> Unit)
 
     @Volatile override var started: EngineSettings? = null
         private set
@@ -171,7 +180,7 @@ class GeckoEngine(
         }
         val f = File(context.filesDir, "geckoview-config.yaml")
         f.writeText(yaml)
-        Log.i(logTag, "Gecko config:\n$yaml")
+        Log.i(logTag, "Gecko config:\n${if (s.quiet) yaml.lines().filterNot { l -> s.secureHosts.any { it in l } }.joinToString("\n") else yaml}")
         return f
     }
 
@@ -204,7 +213,11 @@ class GeckoEngine(
             private set
         private val ports = mutableSetOf<Port>()
 
+        /** Runs once, when Gecko says that a page has loaded or failed: it has done by then what it was asked before. */
+        private var onceLoaded: (() -> Unit)? = null
+
         fun start() {
+            val space = space(activity.applicationContext)
             val s = GeckoSession(
                 GeckoSessionSettings.Builder()
                     .usePrivateMode(false)
@@ -212,6 +225,7 @@ class GeckoEngine(
                     .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
                     .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
                     .allowJavascript(true)
+                    .apply { space?.name?.let(::contextId) }
                     .build()
             )
             s.permissionDelegate = permissionDelegate
@@ -219,6 +233,11 @@ class GeckoEngine(
             s.navigationDelegate = navigationDelegate
             s.progressDelegate = progressDelegate
             s.open(runtime(activity))
+            if (space != null && space.gone.isNotEmpty()) runCatching {
+                space.gone.forEach(runtime(activity).storageController::clearDataForSessionContext)
+                // It says nothing when that's done, and while it starts it only takes note. Once a page has loaded it got to it.
+                onceLoaded = { space.cleared(space.gone) }
+            }
             forgetUntrustedGrants(runtime(activity), host)
             val answer = helper(activity)
             // A session opened once the helper was up (after a content process crash) has it from its first page.
@@ -437,7 +456,7 @@ class GeckoEngine(
             // target=_blank / window.open: keep it in the single kiosk session.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 if (guard?.allows(PageGuard.Load.WINDOW, uri) == false) return null
-                if (!host.allowsLoad(uri)) return null
+                if (host.opensWindow(uri) || !host.allowsLoad(uri)) return null
                 session.loadUri(uri)
                 return null
             }
@@ -481,6 +500,7 @@ class GeckoEngine(
                 host.onPageStart(url)
             }
             override fun onPageStop(session: GeckoSession, success: Boolean) {
+                onceLoaded?.let { onceLoaded = null; it() }
                 if (success || !replacing) host.onPageStop(success)
             }
         }
@@ -588,7 +608,7 @@ internal fun geckoPrefs(
         p["fission.autostart"] = false
         p["layers.gpu-process.enabled"] = false
     }
-    if (s.zoom > 0f) p["layout.css.devPixelsPerPx"] = s.zoom.toString()
+    if (s.densityDpi > 0) p["layout.css.devPixelsPerPx"] = (s.densityDpi / 160f).toString()
     guardPrefs?.let(p::putAll)
     p.putAll(extraPrefs)
     return p

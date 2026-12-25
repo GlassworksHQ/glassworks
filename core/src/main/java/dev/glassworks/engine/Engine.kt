@@ -92,7 +92,12 @@ data class EngineSettings(
      * [dashboard].
      */
     val localOrigin: String? = null,
-)
+    /** The log leaves out [secureHosts]: someone's phone, not a panel (dev.glassworks.pocket.PocketMode.keepsQuiet). */
+    val quiet: Boolean = false,
+) {
+    /** [zoom] as Android's `densityDpi`, 0 for the screen's own: every engine draws at this one, so their pages match. */
+    val densityDpi: Int get() = if (zoom > 0f) Math.round(zoom * 160f) else 0
+}
 
 /** A page in one activity. Call it on the main thread. */
 interface Page {
@@ -157,8 +162,8 @@ interface Page {
     fun setActive(active: Boolean) {}
 
     /**
-     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
-     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
+     * ([covered] true), or is about to go (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
      * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
      * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */
@@ -280,6 +285,12 @@ interface PageHost {
      * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
      */
     fun allowsLoad(url: String): Boolean = true
+
+    /**
+     * The page wants [url] in a window of its own (a link's `target`, `window.open`). True when the host opened it
+     * somewhere else, and the page stays where it is. False, as a panel has it: it loads in this page ([allowsLoad]).
+     */
+    fun opensWindow(url: String): Boolean = false
 
     /**
      * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in

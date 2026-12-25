@@ -26,9 +26,15 @@ class SetupPrefs(context: Context) {
 
     val dashboardMigrated: Boolean get() = sp.contains("dashboard_answered")
 
-    /** A factory reset (#33): forgets every answer, and keeps only that the once-per-install check ran. False when not written. */
+    /** Where a fresh install stands between Glassworks Pocket and a wall panel (dev.glassworks.pocket.FirstRun); null: nobody has looked yet. */
+    var firstRun: String?
+        get() = sp.getString("first_run", null)
+        set(v) { sp.edit().putString("first_run", v).commit() }
+
+    /** A factory reset (#33): forgets every answer, and keeps only what was settled once per install. False when not written. */
     fun reset(): Boolean = sp.edit().clear()
         .putBoolean("this_device_migrated", thisDeviceMigrated)
         .putBoolean("dashboard_answered", false)
+        .putString("first_run", firstRun) // a panel that starts over is still a panel
         .commit()
 }

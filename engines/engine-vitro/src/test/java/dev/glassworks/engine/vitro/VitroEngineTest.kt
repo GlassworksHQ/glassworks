@@ -197,7 +197,7 @@ class VitroEngineTest {
         assertFalse("not over the next", gap.isShowing)
         val last = date()
         page.setDark(true)
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page); idle()
+        page.close(); idle()
         assertTrue("dismissed with the page, hidden as it was", shadowOf(last).hasBeenDismissed())
     }
 
@@ -1357,7 +1357,7 @@ class VitroEngineTest {
         val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown!!
         assertTrue(dialog.isShowing)
 
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        page.close()
         idle()
         assertEquals("no surface kept", 0, hidden.count)
         assertFalse("the code dialog went with the page", dialog.isShowing)
@@ -1396,7 +1396,7 @@ class VitroEngineTest {
     @Test
     fun aNavigationQueuedBeforeTheActivityWentAwayStartsNothing() {
         val page = openPage(vitro())
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        page.close()
         page.load("$base/wall-test/living")
         idle()
         assertTrue("no connection for a disposed page", server.connectUrls.isEmpty())
@@ -1697,9 +1697,13 @@ class VitroEngineTest {
     @Test
     fun restartReconnectsToTheCurrentAddress() {
         val page = readyPage()
+        val session = vitroView(page).session!!
+        val before = session.connection()
+        assertTrue("the same while it lasts", before != null && before == session.connection())
         page.restart()
         awaitMain("second connection") { server.commands("auth").size == 2 }
         assertEquals(2, server.connectUrls.size)
+        assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
     @Test

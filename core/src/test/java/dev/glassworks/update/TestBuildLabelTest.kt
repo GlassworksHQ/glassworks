@@ -35,6 +35,7 @@ class TestBuildLabelTest {
             "dev/glassworks/generic/GenericApp.kt" + // the generic app's KioskApp (#23)
             "dev/glassworks/shellyxl/ShellyXlApp.kt" +
             "dev/glassworks/shellyx1i/ShellyX1iApp.kt" +
+            "dev/glassworks/shellyx2i/ShellyX2iApp.kt" +
             "dev/glassworks/nspanel120/NsPanelApp.kt" +
             "dev/glassworks/nspanelgen2/NsPanelGen2App.kt"
         val found = RepoFiles.sources(atLeast = 100, inModules = RepoFiles.appModules) { it.extension == "kt" }

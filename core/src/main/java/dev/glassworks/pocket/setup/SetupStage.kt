@@ -1,0 +1,289 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket.setup
+
+import android.animation.ValueAnimator
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Rect
+import android.view.Gravity
+import android.view.View
+import android.view.WindowInsets
+import android.view.animation.LinearInterpolator
+import android.view.animation.PathInterpolator
+import android.widget.FrameLayout
+import dev.glassworks.platform.Platform
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.PlateStack
+import kotlin.math.PI
+import kotlin.math.sin
+
+/**
+ * Where the setup happens: the sky over the whole window, and within what's clear of Android's bars and the keyboard the
+ * plates, one [SetupScene] at a time and the sign-in sheet. The plates stay where they're wanted if the words leave them
+ * room, get smaller where they don't, and leave where there's none. On a low, wide screen they stand beside the words.
+ */
+@SuppressLint("ViewConstructor")
+internal class SetupStage(context: Context) : FrameLayout(context) {
+    /** Where the plates are, in dp from the top of a phone 690 dp high, how large, and how many of the three are lit. */
+    enum class Pose(val y: Float, val scale: Float, val lit: Int) {
+        CHOOSE(84f, 1.65f, 0), FIND(172f, 1.45f, 0), FOUND(126f, 1.6f, 1), LOST(96f, 1.35f, 0), SIGN(34f, 0.68f, 1),
+        HELLO(92f, 1.6f, 2), PICK(-140f, 0.5f, 2), LAUNCH(232f, 1.9f, 2)
+    }
+
+    private val dp = resources.displayMetrics.density
+    val sky = SetupSky(context)
+    private val rings = SetupRings(context)
+    private val plates = PlateStack(context, 60f, 60f, 9f)
+    var sheet: SignInSheet? = null
+        set(v) { field?.let(::removeView); field = v; v?.let { addView(it, LayoutParams(0, 0)) } }
+    /** What stands beside the words on a low, wide screen, in the plates' place. It leaves with its scene. */
+    private var aside: View? = null
+    private var scene: SetupScene? = null
+    private var pose: Pose? = null
+    private var at = PlateStack.Place(0f, 0f, 1f)
+
+    /** Clear of the bars and the cutout; [keyboard] is the room it takes above them. */
+    val safe = Rect()
+    private var keyboard = 0
+
+    init {
+        unclipped()
+        addView(sky, fill())
+        addView(rings, LayoutParams((SetupRings.WIDTH_DP * dp).toInt(), (SetupRings.HEIGHT_DP * dp).toInt()))
+        addView(plates, fill())
+        plates.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        plates.plates.forEach { it.look.set(PlateStack.Look()) }
+    }
+
+    private val areaW get() = width - safe.left - safe.right
+    private val areaH get() = height - safe.top - safe.bottom
+
+    /** Low and wide, a phone on its side: the plates on one half, the words on the other. */
+    val beside: Boolean get() = areaW > areaH && areaH < 480 * dp
+
+    /** A tall window has room to spare above and below what a phone shows. */
+    private val spare get() = if (beside) 0f else maxOf(0f, (areaH - 790 * dp) / 2)
+
+    val wordsWidth get() = if (beside) minOf(areaW / 2, (440 * dp).toInt()) else minOf(areaW, (480 * dp).toInt())
+
+    /** Where the picked dashboard lies down on the stack: the corner of the top plate, and its side, in px. */
+    fun topPlate(): FloatArray = place(Pose.LAUNCH).let { floatArrayOf(it.left + 60 * it.unit, it.top + 11 * it.unit, 60 * it.unit) }
+
+    fun show(next: SetupScene, to: Pose, beside: View? = null) {
+        aside?.let(::removeView)
+        aside = beside
+        val old = scene
+        val still = !Motion.animatorsOn(context)
+        old?.let {
+            it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            it.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
+            if (still || !isLaidOut) removeView(it)
+            else it.animate().alpha(0f).translationY(8 * dp).setDuration(350).withEndAction { removeView(it) }.start()
+        }
+        scene = next
+        val above = sheet?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
+        addView(next, above, LayoutParams(0, 0))
+        beside?.let { addView(it, above, LayoutParams(0, 0)) }
+        if (!still) {
+            next.alpha = 0f
+            next.translationY = 16 * dp
+            next.animate().alpha(1f).translationY(0f).setStartDelay(if (old == null) 0 else 180).setDuration(600).setInterpolator(PathInterpolator(0.2f, 0.8f, 0.3f, 1f)).start()
+        }
+        val first = pose == null
+        pose = to
+        rings.going = to == Pose.FIND
+        seek(false)
+        next.onceLaidOut {
+            if (scene !== next) return@onceLaidOut
+            move(first)
+            // The keyboard, or a word on what went wrong, pushes the words up: the plates make room.
+            var top = next.contentTop
+            next.column.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (scene === next && next.contentTop != top) { top = next.contentTop; post { if (scene === next) move(false) } }
+            }
+        }
+    }
+
+    // ---- the plates
+
+    /** The mark's box for [to], in the window. */
+    private fun place(to: Pose): PlateStack.Place {
+        var u = to.scale * dp
+        if (beside) {
+            u = minOf(u, (areaH - 24 * dp) / 120)
+            val half = (areaW - wordsWidth) / 2f
+            val y = if (to == Pose.PICK) -140 * dp else (areaH - 120 * u) / 2
+            return PlateStack.Place(safe.left + half - 60 * u, safe.top + y, u)
+        }
+        // A phone's own place in the 690 dp the drawing was made on, moved with the height there is.
+        var y = spare + to.y * dp * minOf(1f, areaH / (690 * dp))
+        val words = scene?.contentTop?.toFloat() ?: areaH.toFloat()
+        if (to != Pose.PICK && to != Pose.SIGN && to != Pose.LAUNCH && y + BOTTOM * u > words - 14 * dp) {
+            y = minOf(y, 18 * dp)
+            u = minOf(u, (words - 14 * dp - y) / BOTTOM)
+        }
+        return PlateStack.Place(safe.left + areaW / 2f - 60 * u, safe.top + y, u)
+    }
+
+    private fun look(i: Int, to: Pose) = PlateStack.Look().apply {
+        val n = 3 - i // from the bottom up, as they light
+        when {
+            to == Pose.PICK || at.unit < LEAST * dp -> Unit // no room for them, or no part to play
+            n <= to.lit -> when (n) { 3 -> glassAt(1f); 2 -> { glass = 1f; lit = 0.42f; rim = 0.7f }; else -> { glass = 1f; lit = 0.3f; rim = 0.55f } }
+            to == Pose.LAUNCH -> Unit // the dashboard itself is the third
+            else -> ghost = 0.3f
+        }
+    }
+
+    private fun move(first: Boolean) {
+        val to = pose ?: return
+        val before = at.unit
+        at = place(to)
+        rings.translationX = at.left + 60 * at.unit - rings.width / 2f
+        rings.translationY = at.top + 41 * at.unit - rings.height / 2f
+        plates.plates.forEachIndexed { i, plate ->
+            val pose = plates.stacked(i, at)
+            val look = look(i, to)
+            if (first) { // they fall into place, the lowest first
+                plate.pose.set(pose).lift(150f)
+                plate.look.set(PlateStack.Look())
+            } else if (before < LEAST * dp) {
+                plate.pose.set(pose)
+            }
+            plate.to(pose, look, ms = if (first) 800 else 900, delay = if (first) (2 - i) * 90L else 0, ease = PlateStack.SETTLE) {
+                if (i == 0 && this.pose == to) seek(to == Pose.FIND)
+            }
+        }
+    }
+
+    /** A flash through the plate the dashboard just became. */
+    fun pop() = plates.plates.drop(1).forEach { p ->
+        val rest = PlateStack.Look().apply { set(p.look) }
+        p.look.flash = 0.35f
+        p.to(look = rest, ms = 500)
+    }
+
+    /** The plates give way to the dashboard that opens over them. */
+    fun clear() = plates.plates.forEach { it.to(look = PlateStack.Look(), ms = 600) }
+
+    private var seeking: ValueAnimator? = null
+
+    /** Each plate in turn lifts a little, from the top down, for as long as it looks for the home. */
+    private fun seek(on: Boolean) {
+        seeking?.cancel()
+        seeking = null
+        if (!on || !isAttachedToWindow || !Motion.animatorsOn(context)) return
+        seeking = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1_500
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val t = it.animatedValue as Float
+                plates.plates.forEachIndexed { i, p ->
+                    if (p.moving) return@forEachIndexed
+                    val k = sin(PI * ((t - (2 - i) * 0.107f + 1f) % 1f)).toFloat().let { s -> s * s }
+                    plates.stacked(i, at, p.pose).lift(4f * k)
+                    p.look.ghost = 0.18f + 0.22f * k
+                }
+                plates.invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        seek(false)
+        super.onDetachedFromWindow()
+    }
+
+    // ---- the room there is
+
+    override fun dispatchApplyWindowInsets(insets: WindowInsets): WindowInsets {
+        val (left, top, right, bottom, keys) = Platform.barsAndKeyboard(insets, rootView)
+        if (safe.left != left || safe.top != top || safe.right != right || safe.bottom != bottom || keyboard != keys) {
+            safe.set(left, top, right, bottom)
+            keyboard = keys
+            requestLayout()
+            post { move(false) }
+        }
+        return insets
+    }
+
+    override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+        val w = MeasureSpec.getSize(widthSpec)
+        val h = MeasureSpec.getSize(heightSpec)
+        setMeasuredDimension(w, h)
+        val areaW = w - safe.left - safe.right
+        val areaH = h - safe.top - safe.bottom
+        val low = areaW > areaH && areaH < 480 * dp
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val lp = child.layoutParams as LayoutParams
+            when (child) {
+                sheet -> {
+                    // A strip of the plates stays in view above it, unless the keyboard needs the room.
+                    val full = areaH - keyboard
+                    val high = if (low || keyboard > 0) full - (8 * dp).toInt() else minOf(full - (24 * dp).toInt(), (areaH * 0.81f).toInt())
+                    child.setPadding(0, 0, 0, if (keyboard > 0) 0 else safe.bottom)
+                    exactly(child, minOf(areaW, (560 * dp).toInt()), high + if (keyboard > 0) 0 else safe.bottom)
+                }
+                is SetupScene -> {
+                    val wide = if (low) minOf(areaW / 2, (440 * dp).toInt()) else minOf(areaW, (480 * dp).toInt())
+                    val gap = if (low) 0 else maxOf(0f, (areaH - 790 * dp) / 2).toInt()
+                    child.column.setPadding(0, (12 * dp).toInt(), 0, (26 * dp).toInt() + gap)
+                    if (low) child.column.gravity = Gravity.CENTER_VERTICAL
+                    else child.column.gravity = Gravity.BOTTOM
+                    exactly(child, wide, areaH - keyboard)
+                }
+                is DashboardLeaf -> exactly(child, areaW, areaH)
+                aside -> child.measure(MeasureSpec.makeMeasureSpec(maxOf(0, areaW - minOf(areaW / 2, (440 * dp).toInt())), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(areaH, MeasureSpec.AT_MOST))
+                else -> exactly(child, if (lp.width > 0) lp.width else w, if (lp.height > 0) lp.height else h)
+            }
+        }
+    }
+
+    private fun exactly(v: View, w: Int, h: Int) =
+        v.measure(MeasureSpec.makeMeasureSpec(w.coerceAtLeast(0), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h.coerceAtLeast(0), MeasureSpec.EXACTLY))
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for (i in 0 until childCount) {
+            val child = getChildAt(i)
+            val w = child.measuredWidth
+            val h = child.measuredHeight
+            when (child) {
+                sheet -> { val x = safe.left + (areaW - w) / 2; val y = height - h - if (keyboard > 0) keyboard + safe.bottom else 0; child.layout(x, y, x + w, y + h) }
+                is SetupScene -> { val x = if (beside) width - safe.right - w else safe.left + (areaW - w) / 2; child.layout(x, safe.top, x + w, safe.top + h) }
+                aside -> { val y = safe.top + (areaH - h) / 2; child.layout(safe.left, y, safe.left + w, y + h); child.clipBounds = Rect(0, -h, w, 2 * h) }
+                is DashboardLeaf -> child.layout(safe.left, safe.top, safe.left + w, safe.top + h)
+                else -> child.layout(0, 0, w, h)
+            }
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (oldw > 0) post { move(false) }
+    }
+
+    private companion object {
+        /** The lowest point of the plates in their box of 120. */
+        const val BOTTOM = 110f
+
+        /** Smaller than this they say nothing, and leave. */
+        const val LEAST = 0.5f
+    }
+}
+
+/** Runs [block] once, after this view's next layout, which it asks for. */
+internal fun View.onceLaidOut(block: () -> Unit) {
+    addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+            removeOnLayoutChangeListener(this)
+            post(block)
+        }
+    })
+    requestLayout()
+}

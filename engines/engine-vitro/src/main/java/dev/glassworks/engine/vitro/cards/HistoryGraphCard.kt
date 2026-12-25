@@ -517,7 +517,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
             host.says(taps, "timeline") { TimelineWords(ctx, rows, bars, names, showNames, insideLabels) }
         }
         fun line(host: ZoomableChart, i: Int, spec: LineChartSpec) {
-            host.draw(spec.heightCss) { z, w, h -> HaLineChart.scene(spec.at(z), w, ctx, h) }
+            host.draw(spec.heightCss) { z, w, h, pan -> HaLineChart.scene(spec.at(z, pan = pan), w, ctx, h) }
             host.says(taps, chartKey(history.line[i])) { z -> HistoryLineWords(ctx, history.line[i], spec.at(z)) }
         }
         taps.begin()
@@ -689,7 +689,7 @@ internal fun stateHistoryLineSpec(
         }
     }
     // The same bounds as the chart drawn, so the shared y-axis width is measured from its labels.
-    return LineChartSpec(lines, start, end, u.unit.takeIf { it.isNotBlank() }, defaultHistoryChartHeight(widthCss), false,
+    return LineChartSpec(lines, start, end, u.unit, defaultHistoryChartHeight(widthCss), false,
         minYAxis, maxYAxis, fitYData = fitYData, windowStart = historyWindowStart(u, start)) to legend
 }
 

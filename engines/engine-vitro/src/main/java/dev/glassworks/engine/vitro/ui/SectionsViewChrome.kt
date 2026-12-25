@@ -269,8 +269,8 @@ internal fun VitroView.buildViewHeader(view: ViewConfig, ctx: VitroCardContext, 
         h.layout == "center" -> Gravity.CENTER_HORIZONTAL
         else -> Gravity.START
     }
-    // `badges_wrap`: HA's default `wrap` goes on to more rows, `scroll` keeps one scrolling row.
-    val badges = if (view.badges.isEmpty()) null else buildBadgeBar(view.badges, ctx, gravity = badgeGravity or Gravity.CENTER_VERTICAL, wrap = h.badgesWrap != "scroll")
+    // `badges_wrap`: HA's default `wrap` goes on to more rows, `scroll` keeps one scrolling row, but not beside the card.
+    val badges = if (view.badges.isEmpty()) null else buildBadgeBar(view.badges, ctx, gravity = badgeGravity or Gravity.CENTER_VERTICAL, wrap = h.badgesWrap != "scroll" || row)
     return ViewHeaderLayout(
         context, heading, badges,
         center = h.layout == "center", row = row, badgesTop = h.badgesPosition == "top",

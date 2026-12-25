@@ -14,13 +14,15 @@ import org.json.JSONObject
 
 /**
  * The gear and the \u22ee menu in [header]: what [MoreInfoRows] gives the open entity, and where each leads (#2473). Home Assistant's
- * views of its dialog open in its frontend ([inFrontend]), its pages at their address. [leave] closes the dialog.
+ * views of its dialog open in its frontend ([inFrontend]), but for its details, which are Vitro's ([details]); its pages at their
+ * address. [leave] closes the dialog.
  */
 internal class MoreInfoActions(
     private val ctx: VitroCardContext,
     private val header: MoreInfoSheetHeader,
     private val inFrontend: () -> ((entityId: String, view: String, reason: String) -> Unit)?,
     private val leave: () -> Unit,
+    private val details: () -> Unit,
 ) {
     /** Home Assistant's sidebar is in view, so its settings are in reach anyway. */
     var sidebarInView = false
@@ -95,7 +97,7 @@ internal class MoreInfoActions(
         }
         Row.EDIT -> MoreInfoMenu.Item(row, "pencil-outline", edit(about.domain)) { about.edit?.let(::go) }
         Row.RELATED -> view(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related"), "related")
-        Row.DETAILS -> view(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details"), "details")
+        Row.DETAILS -> MoreInfoMenu.Item(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details"), details)
     }
 
     /** A row that opens Home Assistant's dialog on one of its views; its [label] says why in Settings, Labs. */

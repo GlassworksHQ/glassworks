@@ -13,6 +13,19 @@ export interface SilentWords { word: string; tone: 'y' | 'n' | 'w'; line: string
 
 export interface AskCopy { title: string; body: string; pick: string }
 
+/** One way to put a device into recovery mode when a frame offers more than one (e.g. ADB vs. hardware bridge). */
+export interface RecoveryMethod {
+  id: string;
+  title: string;
+  detail: string;
+  steps: string[];
+  note?: { title: string; body: string; link?: { text: string; href: string } };
+  /** Whether to show the frame's animated recovery diagram beside `steps` (defaults to false when methods are used). */
+  showRecovery?: boolean;
+  /** Optional browser-assisted action before Connect (`adb-loader` calls `Panel.rebootToLoader()` over WebUSB ADB). */
+  action?: 'adb-loader';
+}
+
 /** What Kiln's screens say for a frame: its installer.json `words`. */
 export interface FrameWords {
   name: string;
@@ -52,6 +65,11 @@ export interface FrameWords {
   recoverySteps?: string[];
   /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
   recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
+  /**
+   * Optional selectable ways to enter recovery mode (e.g. USB debugging on older vendor firmware vs. a hardware
+   * bridge for any version). The first entry is selected by default.
+   */
+  recoveryMethods?: RecoveryMethod[];
 }
 
 /** How long a frame's install usually takes (FrameWords `time`). `why`: where the times come from. */
@@ -236,6 +254,33 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.recoveryNote !== undefined) {
     need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
     if (o.recoveryNote.link !== undefined) need(o.recoveryNote.link, 'recoveryNote.link.', ['text', 'href']);
+  }
+  if (o.recoveryMethods !== undefined) {
+    if (!Array.isArray(o.recoveryMethods) || !o.recoveryMethods.length) {
+      throw new Error('installer.json words.recoveryMethods: at least one method');
+    }
+    const ids = new Set<string>();
+    for (const [i, m] of o.recoveryMethods.entries()) {
+      const p = `recoveryMethods[${i}].`;
+      need(m, p, ['id', 'title', 'detail']);
+      if (ids.has(m.id)) throw new Error(`installer.json words.recoveryMethods: duplicate id ${m.id}`);
+      ids.add(m.id);
+      if (!Array.isArray(m.steps) || !m.steps.length || m.steps.some((x) => typeof x !== 'string' || !x)) {
+        throw new Error(`installer.json words.${p}steps: one non-empty line per step`);
+      }
+      if (m.note !== undefined) {
+        need(m.note, `${p}note.`, ['title', 'body']);
+        if (m.note.link !== undefined) need(m.note.link, `${p}note.link.`, ['text', 'href']);
+      }
+      const showRecovery: unknown = m.showRecovery;
+      if (showRecovery !== undefined && typeof showRecovery !== 'boolean') {
+        throw new Error(`installer.json words.${p}showRecovery: must be boolean`);
+      }
+      const action: unknown = m.action;
+      if (action !== undefined && action !== 'adb-loader') {
+        throw new Error(`installer.json words.${p}action: unknown action ${String(action)}`);
+      }
+    }
   }
   return o;
 }

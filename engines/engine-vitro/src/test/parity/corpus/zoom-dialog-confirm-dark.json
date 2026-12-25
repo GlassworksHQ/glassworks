@@ -1,0 +1,34 @@
+{
+ "title": "Zoom 1.25: a confirmation dialog (#4239; a smaller screen: #4339)",
+ "frames": [],
+ "dark": true,
+ "dialog": "confirm",
+ "card": {
+  "type": "tile",
+  "entity": "light.hall_lamp",
+  "tap_action": {
+   "action": "toggle",
+   "confirmation": {
+    "text": "Turn the hall lamp off?"
+   }
+  }
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ },
+ "zoom": 1.25
+}

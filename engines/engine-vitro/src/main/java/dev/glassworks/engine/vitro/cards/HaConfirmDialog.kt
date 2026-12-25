@@ -155,7 +155,7 @@ internal object HaConfirmDialog {
 
     /**
      * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
-     * the page that asked is going away (`dispose`). Main thread.
+     * the page that asked is going away (`close`). Main thread.
      */
     fun closeFor(context: android.content.Context) {
         // The card's context may wrap the page's (a card's own fonts): any context in its chain is the page's.
@@ -243,7 +243,7 @@ internal object HaConfirmDialog {
         }
         val opened = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            view = ConfirmView(ctx, words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
+            view = ConfirmView(ctx.forDialog(), words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
             dialog.setContentView(view)
             // `preventScrimClose`: Back (Escape's equal) and the scrim leave it open.
             dialog.setCancelable(false)
@@ -385,12 +385,15 @@ internal object HaConfirmDialog {
             /** The Home Assistant version each server's names were read under ([noteVersion]). */
             private val versions = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-            fun of(haBase: String): ServiceNames = byServer.getOrPut(haBase) { ServiceNames() }
+            /** Two homes in Pocket may be at one address. On a wall panel the space is always "". */
+            private fun key(haBase: String) = dev.glassworks.web.HaPageData.space + haBase
+
+            fun of(haBase: String): ServiceNames = byServer.getOrPut(key(haBase)) { ServiceNames() }
 
             /** Forgets what [haBase]'s confirmations read: signed out, or the panel moved to another Home Assistant. */
             fun forget(haBase: String) {
-                byServer.remove(haBase)
-                versions.remove(haBase)
+                byServer.remove(key(haBase))
+                versions.remove(key(haBase))
             }
 
             /**
@@ -398,8 +401,8 @@ internal object HaConfirmDialog {
              * (an upgrade, or another Home Assistant at the same address) are forgotten, and read again when asked.
              */
             fun noteVersion(haBase: String, version: String) {
-                val before = versions.put(haBase, version)
-                if (before != null && before != version) byServer.remove(haBase)
+                val before = versions.put(key(haBase), version)
+                if (before != null && before != version) byServer.remove(key(haBase))
             }
 
             /** Forgets every server's (tests). */
@@ -428,7 +431,7 @@ internal class ConfirmView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, RADIUS * ctx.dp, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme))
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -485,7 +488,7 @@ internal class ConfirmView(
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
                 setColor(dialogSurface(theme))
-                cornerRadius = RADIUS * ctx.dp
+                cornerRadius = DialogCorners.dialog(theme) * ctx.dp
             }
             clipToOutline = true
         }
@@ -617,7 +620,6 @@ internal class ConfirmView(
 
     private companion object {
         const val WIDTH = 580f
-        const val RADIUS = 24f
         const val ENTER_SCALE = 0.94f
         const val ENTER_MS = 200L
         const val EXIT_MS = 180L

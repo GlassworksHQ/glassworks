@@ -4,8 +4,8 @@
 # is in docs/ci.md), and the nightly run runs them all.
 #
 #   app-tests  every module's JVM unit tests, in shards on runners of their own (kiosk; engine-vitro-parity, the
-#            Vitro parity harness; engine-vitro-transitions, Vitro's updates against fresh binds; engine-vitro-0 and
-#            engine-vitro-1, Vitro's other tests split by class hash; others, every other module)
+#            Vitro parity harness and Vitro's updates against fresh binds; engine-vitro-0 and engine-vitro-1, Vitro's other tests split by class hash; others,
+#            every other module)
 #   app-apk  when the libraries change: the ESPHome tests against the real aioesphomeapi client, and AirPlay, FCast
 #            and DLNA against real senders
 #   app      the required check: passes only when every app-tests shard, app-apk and size passed (each may
@@ -95,10 +95,6 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
-  # How many shards vitro-parity-generated splits the generated parity cases into: its command and
-  # vitro-parity-coverage's count of their reports read it. Its matrix can't (a matrix reads no env), so it lists
-  # 0 .. n-1, which tools/ci/test/test_changes.py checks, as ParityShardTest takes its count from here.
-  VITRO_GENERATED_SHARDS: 3
 
 # A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
 # results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
@@ -360,11 +356,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # And every transition case drawn through its change and drawn fresh, both ways, in the third test process.
           - shard: engine-vitro-parity
-            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest -PvitroParitySkip=s-*,x-*,t-*'
-          # Every transition case drawn through its change and drawn fresh, both ways: native cards only (no Chromium).
-          - shard: engine-vitro-transitions
-            tasks: ':engine-vitro:testDebugUnitTest --tests *.TransitionConsistencyTest'
+            tasks: ':engine-vitro:testDebugUnitTest --tests *.VitroParityHarnessTest --tests *.VitroA11yCorpusTest --tests *.TransitionConsistencyTest -PvitroParitySkip=s-*,x-*,t-*'
           - shard: engine-vitro-0
             tasks: ':engine-vitro:testDebugUnitTest -PvitroTestsExclude=*.VitroParityHarnessTest,*.VitroA11yCorpusTest,*.TransitionConsistencyTest -PvitroTestsShard=0/2'
           - shard: engine-vitro-1
@@ -391,7 +385,6 @@ jobs:
         run: sdkmanager --install "platforms;android-37.2"
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        if: matrix.shard != 'engine-vitro-transitions'
         with:
           node-version: '24'
           cache: npm
@@ -411,7 +404,7 @@ jobs:
 
       # The island end to end (IslandEndToEndTest, pinned to engine-vitro-0) and the parity harness's islands
       # (ParityIslands, in engine-vitro-parity): community cards drawn in island pages by headless Chromium.
-      # TransitionConsistencyTest and engine-vitro-1 need neither Chromium nor cards.
+      # engine-vitro-1 needs neither Chromium nor cards.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: vitro-islands
         if: matrix.shard == 'engine-vitro-parity' || matrix.shard == 'engine-vitro-0'
@@ -467,6 +460,7 @@ jobs:
           name: vitro-parity-report-${{ matrix.shard }}
           path: |
             engines/engine-vitro/build/reports/vitro-parity/
+            engines/engine-vitro/build/reports/vitro-transition-consistency/
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
@@ -621,14 +615,15 @@ jobs:
           results=$esphome_api/build/test-results/test
           reports="$results/TEST-dev.glassworks.esphome.EspHomeKeepaliveTest.xml $results/TEST-dev.glassworks.esphome.EspHomeActionsCameraTest.xml
             $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
-            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
+            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml $results/TEST-dev.glassworks.esphome.EspHomeTimesTest.xml
             $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
           # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the build cache holds these tests' results from a run without it.
           # On a failure, the report's message holds the Python client's output.
           ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --continue \
             :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
             --tests dev.glassworks.esphome.EspHomeActionsCameraTest --tests dev.glassworks.esphome.EspHomeHaEventTest \
-            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest --rerun \
+            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest \
+            --tests dev.glassworks.esphome.EspHomeTimesTest --rerun \
             :bluetooth-proxy:testDebugUnitTest --tests dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest --rerun \
             || { cat $reports; exit 1; }
           for report in $reports; do
@@ -708,21 +703,16 @@ jobs:
           over=$(jq -r '.size.outputs.over // ""' <<< "$NEEDS")
           [ -z "$over" ] || { echo "::error::Gate: $over"; exit 1; }
           jq -e 'del(.changes) | to_entries | all((.value.result | IN("success", "skipped")) or (.key == "size" and .value.outputs.own == "ok"))' <<< "$NEEDS" > /dev/null \
-            || { echo "::error::Gate: a unit test shard, a generated parity shard, an interop test or the release build didn't pass."; exit 1; }
+            || { echo "::error::Gate: a unit test shard, the generated parity cases, an interop test or the release build didn't pass."; exit 1; }
 
   # The parity harness's generated cases (tools/vitro-parity: the branch sweep s-*, the combinations x-*, the
-  # transitions t-*), beside app-tests-vitro, in VITRO_GENERATED_SHARDS shards side by side, one runner each (#1188).
+  # transitions t-*), beside app-tests-vitro: in shards that Gradle's test processes draw side by side on this one runner
+  # (ParityShards.kt), as on a runner each most of the time went to compiling Vitro again.
   vitro-parity-generated:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        # 0 .. VITRO_GENERATED_SHARDS - 1 (tools/ci/test/test_changes.py)
-        shard: [0, 1, 2]
-    name: vitro-parity-generated (${{ matrix.shard }} of ${{ strategy.job-total }})
     permissions:
       contents: read
       issues: read
@@ -787,38 +777,37 @@ jobs:
           fi
           python3 tools/vitro-parity/cards.py fetch
 
-      - name: Vitro parity, generated cases (shard ${{ matrix.shard }} of ${{ env.VITRO_GENERATED_SHARDS }})
+      - name: Vitro parity, generated cases
         env:
           GW_VITRO_ISLAND_E2E: '1'
-          SHARD: ${{ matrix.shard }}
         run: >-
-          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*VitroParityHarnessTest*' --tests '*VitroA11yCorpusTest*'
-          '-PvitroParityCases=s-*,x-*,t-*' "-PvitroParityShard=$SHARD/$VITRO_GENERATED_SHARDS"
+          ./gradlew --no-daemon :engine-vitro:testDebugUnitTest --tests '*.VitroParityHarnessShard*' --tests '*.VitroA11yCorpusShard*'
+          '-PvitroParityCases=s-*,x-*,t-*' -PvitroParityShards=true
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: always() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        if: always()
         with:
-          name: vitro-generated-results-${{ matrix.shard }}
-          path: engines/engine-vitro/build/reports/vitro-parity/report.json
+          name: vitro-generated-results
+          path: engines/engine-vitro/build/reports/vitro-parity/shard-*/report.json
           retention-days: 3
           if-no-files-found: ignore
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         id: parity-report
         if: failure() || (!cancelled() && github.event_name != 'pull_request')
         with:
-          name: vitro-parity-generated-report-${{ matrix.shard }}
+          name: vitro-parity-generated-report
           path: |
             engines/engine-vitro/build/reports/vitro-parity/
             engines/engine-vitro/build/test-results/testDebugUnitTest/TEST-dev.glassworks.engine.vitro.parity.*.xml
           retention-days: 7
           if-no-files-found: ignore
       - name: Vitro parity summary
-        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != ''
+        if: failure() && hashFiles('engines/engine-vitro/build/reports/vitro-parity/shard-*/report.json') != ''
         env:
           ARTIFACT_URL: ${{ steps.parity-report.outputs.artifact-url }}
         run: python3 tools/vitro-parity/summary.py engines/engine-vitro/build/reports/vitro-parity --artifact-url "$ARTIFACT_URL" >> "$GITHUB_STEP_SUMMARY"
       - name: Vitro parity issues (dry run)
-        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/report.json') != '' }}
+        if: ${{ !cancelled() && github.event_name == 'pull_request' && hashFiles('engines/engine-vitro/build/reports/vitro-parity/shard-*/report.json') != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 tools/vitro-parity/report_issues.py engines/engine-vitro/build/reports/vitro-parity >> "$GITHUB_STEP_SUMMARY"
@@ -826,8 +815,8 @@ jobs:
         if: failure()
         run: rm -rf ~/.gradle/caches/modules-2/metadata-*
 
-  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over every vitro-parity-generated shard's
-  # results, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA.
+  # The branch sweep's coverage per card (tools/vitro-parity/sweep.py) over the results of vitro-parity-generated's
+  # shards, merged: arms found in the upstream source, arms with a case, and arms whose case matches HA.
   vitro-parity-coverage:
     needs: [changes, vitro-parity-generated]
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.app_vitro != 'false') }}
@@ -840,16 +829,17 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         continue-on-error: true
         with:
-          pattern: vitro-generated-results-*
+          name: vitro-generated-results
           path: ${{ runner.temp }}/generated-results
       - name: Vitro branch coverage
         env:
           RESULTS: ${{ runner.temp }}/generated-results
           GENERATED: ${{ needs.vitro-parity-generated.result }}
+          SHARDS: 3 # ParityFiles.SHARDS
         run: |
           n=$(find "$RESULTS" -name report.json 2>/dev/null | wc -l)
-          if [ "$n" -ne "$VITRO_GENERATED_SHARDS" ]; then
-            echo "Coverage from $n of $VITRO_GENERATED_SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$n" -ne "$SHARDS" ]; then
+            echo "Coverage from $n of $SHARDS shards' results (vitro-parity-generated: $GENERATED): the arms of a shard that didn't report count as without a passing case." >> "$GITHUB_STEP_SUMMARY"
           fi
           [ "$n" -gt 0 ] || exit 0
           python3 tools/vitro-parity/sweep.py coverage --report "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
@@ -976,7 +966,7 @@ jobs:
   # (tools/vitro-parity/report_issues.py, tools/vitro-parity/README.md "Filing issues"), on pushes to main and
   # exp/vitro (where the harness lives until it reaches main) and the nightly: never on a pull request, where the
   # parity jobs print a dry run instead. The one job with issues: write. It reads every parity job's report in one
-  # pass (app-tests' engine-vitro shards, vitro-parity-generated's shards, the device run's vitro-parity-<shard>), so a family whose cases sit in two
+  # pass (app-tests' engine-vitro shards, vitro-parity-generated, the device run's vitro-parity-<shard>), so a family whose cases sit in two
   # jobs is filed once. At most 10 new issues a run (the reporter's --max-new); the rest wait for the next run.
   vitro-parity-issues:
     needs: [changes, app, vitro-parity-generated, vitro-parity]
@@ -1395,9 +1385,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      # On a pull request, the merge commit and its base: the brand image check reads which lines the change adds.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
+          fetch-depth: 2
       - name: frames/aqara-s1-plus/tools/install.sh off-device tests
         run: frames/aqara-s1-plus/tools/install/test/install-tests.sh
       # Whatever changed: the Manage page's script and the parity tools' node tests below always run.
@@ -1507,7 +1499,7 @@ jobs:
       - name: Library parity tables
         run: python3 tools/check-parity-tables.py
       - name: Brand images are live on glassworks.dev
-        run: python3 tools/check-brand-images.py
+        run: python3 tools/check-brand-images.py ${{ github.event_name == 'pull_request' && '--added-since HEAD^1' || '' }}
       - name: Pinned device-bins artifacts match the Refract allowlist
         run: python3 tools/check-device-bins.py
       - name: Mechanically enforced repository rules
@@ -1890,6 +1882,8 @@ jobs:
               wc = d.get("webCache")
               wcn = " (web cache: %d hit(s), %d miss(es), %d s saved, %d written)" % (wc["hits"], wc["misses"], wc["savedMs"] // 1000, wc["written"]) if wc else ""
               print("Shard %s: %d screens in %d s, %d app start(s), %d card(s) failed alone%s%s\n" % (d["shard"], d["screens"], d["ms"] // 1000, d["launches"], len(d["failures"]), of, wcn))
+              for note in d.get("emptied", []):
+                  print("- Drawn twice: %s\n" % note)
           PY
           d=engines/engine-vitro/build/reports/vitro-parity-device
           if [ -f "$d/report.json" ]; then python3 tools/vitro-parity/summary.py "$d" --artifact-url "$RUN_URL" >> "$GITHUB_STEP_SUMMARY"; fi
@@ -2311,6 +2305,11 @@ jobs:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x1i
         run: frames/shelly-wall-display-x1i/tools/root/test/run.sh
 
+      - name: Shelly Wall Display X2i root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x2i
+        run: frames/shelly-wall-display-x2i/tools/root/test/run.sh
+
       - name: lululemon Studio Mirror 1.1 root-side tests
         env:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
@@ -2728,6 +2727,8 @@ jobs:
             out: branding/shelly-wall-display-xl
           - frame: shelly-wall-display-x1i
             out: branding/shelly-wall-display-x1i
+          - frame: shelly-wall-display-x2i
+            out: branding/shelly-wall-display-x2i
           - frame: sonoff-nspanel-pro-120
             out: branding/sonoff-nspanel-pro-120
           - frame: sonoff-nspanel-pro-gen2
@@ -2752,12 +2753,19 @@ jobs:
 
       # The versions are the ones in branding/boot/README.md; the outputs are byte-identical on
       # macOS arm64 and in this image (checked 2026-11-13).
+      # The font the generator downloads. It's checked against its SHA-256 on every run (branding/boot/formats.py).
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: boot-fonts
+        with:
+          path: ~/.cache/boot-fonts
+          key: boot-fonts-${{ hashFiles('branding/boot/formats.py') }}
       - name: Rebuild the boot branding (${{ matrix.frame }})
         env:
           FRAME: ${{ matrix.frame }}
           OUT: ${{ matrix.out }}
         run: |
-          docker run --rm -v "$PWD":/w -w /w -e FRAME -e OUT \
+          mkdir -p ~/.cache/boot-fonts
+          docker run --rm -v "$PWD":/w -w /w -v ~/.cache/boot-fonts:/tmp/s1-unleashed-fonts -e FRAME -e OUT \
             python:3.11-slim@sha256:07d4824036af339fa1b6ef769cc99d9c10a141769538b52b3b597c84f7a7b535 sh -euc '
               apt-get -qq update && apt-get -qq install -y --no-install-recommends curl ca-certificates >/dev/null
               pip -q install --root-user-action=ignore pillow==13.0.0 numpy==2.4.6 uharfbuzz==0.57.0 pyoxipng==9.1.1
@@ -2770,6 +2778,11 @@ jobs:
           git status --short -- branding
           git diff --exit-code --stat -- branding
           test -z "$(git status --porcelain -- branding)"
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: matrix.frame == 'aqara-s1-plus' && steps.boot-fonts.outputs.cache-hit != 'true' && github.event_name != 'pull_request'
+        with:
+          path: ~/.cache/boot-fonts
+          key: ${{ steps.boot-fonts.outputs.cache-primary-key }}
 
   site:
     needs: changes
@@ -2794,7 +2807,7 @@ jobs:
         run: npm run typecheck -w site
       - name: Unit tests
         run: npm test -w site
-      # Prerendering /blueprints reads GitHub's API, and a dropped connection there ("fetch failed: other side closed")
+      # Prerendering /blueprints reads GitHub's API and files, and a dropped connection there ("fetch failed: other side closed")
       # failed about one site run in seven on 2026-11-18 and 19, and GitHub answers a 5xx now and then (HTTP 502 on
       # 2026-11-29). Then it builds once more; any other failure, a 403 or 404 included, fails.
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
@@ -2810,8 +2823,8 @@ jobs:
           set -o pipefail
           log="$RUNNER_TEMP/site-build.log"
           if npm run build -w site 2>&1 | tee "$log"; then exit 0; fi
-          grep -qE 'fetch failed|api\.github\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
-          echo "::warning::The site build lost a connection to GitHub's API (fetch failed or HTTP 5xx). Building once more."
+          grep -qE 'fetch failed|(api\.github|raw\.githubusercontent)\.com/[^ ]*: HTTP 5[0-9][0-9]' "$log" || exit 1
+          echo "::warning::The site build lost a connection to GitHub (fetch failed or HTTP 5xx). Building once more."
           npm run build -w site
         env:
           # The blueprints and the latest release read GitHub's Releases API. Unauthenticated, a shared runner

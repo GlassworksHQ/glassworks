@@ -21,6 +21,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -36,7 +37,7 @@ import kotlin.math.roundToInt
  * the track on both sides for the thumb. Letting go sends the value (`@change`), in the slider's own steps.
  */
 @SuppressLint("ViewConstructor")
-internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit: (Double) -> Unit) : View(ctx.context) {
+internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit: (Double) -> Unit) : View(ctx.context), DragControl {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
     var track: Int = Color.GRAY
@@ -229,10 +230,11 @@ internal class MmpSlider(private val ctx: VitroCardContext, private val onCommit
  * `rgba(100,100,100,.15)` and the elapsed share in [fill] (`--mmp-accent-color`, or `--disabled-text-color` while not
  * playing). The card's rounded corners clip it (`.mmp__container { overflow: hidden; border-radius }`).
  */
-internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.context) {
+internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.context), DragControl {
+    override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { onSeek != null && y >= height - strip }
+
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val clip = Path()
-    private val rect = RectF()
+    private val round = RoundClip(this)
     var heightCss = 6f
     var fill: Int = Color.RED
     var fraction = 0f
@@ -243,6 +245,8 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
     var onSeek: ((Float) -> Unit)? = null
     /** The share under the finger while pressed, then null when the gesture ends. */
     var onPreview: ((Float?) -> Unit)? = null
+    /** How far up from its bottom it takes a finger, px. */
+    private val strip: Float get() = (heightCss + 10f) * ctx.dp
     private var seeking: Float? = null
         set(v) { if (field != v) { field = v; onPreview?.invoke(v) } }
 
@@ -262,7 +266,6 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val seek = onSeek ?: return false
-        val strip = (heightCss + 10f) * ctx.dp
         val f = if (width > 0) (event.x / width).coerceIn(0f, 1f) else 0f
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -290,11 +293,8 @@ internal class MmpProgressBar(private val ctx: VitroCardContext) : View(ctx.cont
         val w = width.toFloat()
         val bottom = height.toFloat()
         val h = heightCss * ctx.dp
-        clip.reset()
-        rect.set(0f, 0f, w, bottom)
-        clip.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
         canvas.save()
-        canvas.clipPath(clip)
+        round.clip(canvas, radiusPx)
         paint.color = TRACK
         canvas.drawRect(0f, bottom - h, w, bottom, paint)
         paint.color = fill
