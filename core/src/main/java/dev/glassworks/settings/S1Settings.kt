@@ -62,7 +62,7 @@ object S1Settings {
         val core = CoreSettings(
             prefs, version,
             status = { runtime.screen.status(hardware) },
-            deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.DEVICE_SETTINGS_DETAIL) { c ->
+            deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.deviceSettingsDetail(frame)) { c ->
                 if (!frame.openSystemSettings(c)) Toast.makeText(c, settingsText("settings.device.unavailable"), Toast.LENGTH_LONG).show()
             },
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") { c -> (c as? Activity)?.let(Licences::show) },
@@ -107,7 +107,9 @@ object S1Settings {
             drawing = { runtime.engine.drawing() },
             device = device,
             deviceTitle = frameName(runtime),
+            pin = runtime.pinLock(context),
             brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
+            wifi = WifiSettings.item(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->

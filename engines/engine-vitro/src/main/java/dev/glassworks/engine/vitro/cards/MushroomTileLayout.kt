@@ -469,6 +469,8 @@ private val MUSHROOM_RGB_TRIPLET = Regex("""^[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*,[
 
 private fun TileCardView.templateCssColor(v: String): Int? {
     val s = v.trim().takeIf { it.isNotEmpty() && it != "none" } ?: return null
+    // Mushroom's list has one name more than HA's.
+    if (s == "disabled-text") return ctx.theme.disabledTextColor
     HaStateColor.cssColor(ctx, s)?.let { return it }
     MUSHROOM_RGB_TRIPLET.matchEntire(s)?.let { m ->
         val r = m.groupValues[1].toInt().coerceIn(0, 255)

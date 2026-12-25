@@ -116,6 +116,6 @@ class ImprovProtocolTest {
 
     @Test fun passwordIsNotInToString() {
         val s = RpcCommand.WifiSettings("Home", "hunter22").toString()
-        assertTrue("hunter22" !in s)
+        assertTrue("hunter22" !in s && "Home" !in s)
     }
 }

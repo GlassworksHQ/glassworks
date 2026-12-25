@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartZoom
 import dev.glassworks.engine.vitro.cards.ChartZoomSlider
+import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.StatisticsBarChart
 import dev.glassworks.engine.vitro.cards.StatisticsChartData
 import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
@@ -275,5 +276,99 @@ class StatisticsZoomTest {
         val s = out.bars!!.at(z)
         val said = StatisticsWords(chartTestContext(start), out, z).at(s, s.plot!!.right - 1, 100f)!!.tip.parts.single().rows.last()
         assertEquals("5\u00A0kWh", said.value)
+    }
+
+    // --- the legend's circle (#4220) --------------------------------------------------------------------------------
+
+    /** Statistics `a` from the start and `b` from hour 10 on, twenty hours of each. */
+    private fun two(types: List<String> = listOf("mean")) = StatisticsChartData.Input(
+        ids = listOf("sensor.a", "sensor.b"), statTypes = types, hideLegend = false, names = mapOf("sensor.a" to "A", "sensor.b" to "B"),
+        result = JSONObject().put("sensor.a", rows(20) { mapOf("mean" to 1.0 + it) })
+            .put("sensor.b", JSONArray((10 until 30).map { JSONObject().put("start", start + it * hour).put("end", start + (it + 1) * hour).put("mean", 500.0 + it) })),
+        current = emptyMap(), statUnits = emptyMap(), unit = "kWh", colors = listOf(0xFF4269D0.toInt(), 0xFFF4BD4A.toInt()),
+        nowMs = start + 9_000 * hour, minYAxis = null, maxYAxis = null, fitYData = false,
+    )
+
+    @Test fun oneOfSeveralStatisticsGoesWithItsTime() {
+        fun of(vararg hidden: String) = StatisticsChartData.prepare(two(), 466f, 1f, hidden.toSet())
+        val all = of()
+        assertEquals(listOf("sensor.a", "sensor.b"), all.legend.map { it.id })
+        val b = of("sensor.a")
+        assertEquals("the legend keeps it", listOf("sensor.a", "sensor.b"), b.legend.map { it.id })
+        assertEquals(listOf(true, false), b.lines.map { it.xs.isEmpty() })
+        assertEquals("from where the other starts", start + 10 * hour to all.maxX, b.minX to b.maxX)
+        assertEquals("its color stays", all.lines[1].color, b.lines[1].color)
+        val none = of("sensor.a", "sensor.b")
+        assertEquals(all.minX to all.maxX, none.minX to none.maxX)
+        val scene = HaLineChart.scene(none.spec(233f), 466f, chartTestContext(start), 233f)
+        assertTrue("no value axis: ${scene.texts.map { it.text }}", scene.texts.all { it.text.toDoubleOrNull() == null })
+    }
+
+    @Test fun aBandWithoutItsLowerEdgeIsALineAndWithoutItsUpperOneTheOther() {
+        val rows = rows(20) { mapOf("mean" to 5.0 + it, "min" to it.toDouble(), "max" to 9.0 + it) }
+        val input = prepare(rows, listOf("mean", "min", "max"), bars = false).input
+        fun of(hidden: String) = StatisticsChartData.build(input, setOf("sensor.t-$hidden")).series.associateBy { it.type }
+        assertTrue("a band", StatisticsChartData.build(input).series.single { it.type == "max" }.bandBottom != null)
+        val low = of("min")
+        assertTrue(low.getValue("min").xs.isEmpty() && low.getValue("max").bandBottom == null)
+        assertEquals("the line is where it was", 28.0, low.getValue("max").ys.max(), 0.0)
+        val high = of("max")
+        assertTrue(high.getValue("max").xs.isEmpty())
+        assertEquals(19.0, high.getValue("min").ys.max(), 0.0)
+        val mean = of("mean")
+        assertTrue("the band stays", mean.getValue("mean").xs.isEmpty() && mean.getValue("max").bandBottom != null)
+    }
+
+    @Test fun theCirclesOfAStatisticsGraphHideAndNewStatisticsKeepIt() {
+        for (type in listOf("line", "bar")) {
+            val card = card(type)
+            fun labels() = host(card).chart.builtScene!!.texts.mapNotNull { it.text.toDoubleOrNull() }
+            fun entry(of: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "T (${StatisticsGraphCardView.typeName(of)})" }.parent as View
+            val top = labels().max()
+            for (t in listOf("max", "mean")) { entry(t).performClick(); settle() }
+            assertTrue("$type: only the lowest are left: ${labels()} of $top", labels().max() <= 50 && top > 50)
+            again(card)
+            assertTrue("$type: with new statistics too: ${labels()}", labels().max() <= 50)
+            val s = host(card).chart
+            s.performClick(); settle()
+            val said = ChartTips.showing!!.words
+            assertTrue(said, StatisticsGraphCardView.typeName("min") in said && StatisticsGraphCardView.typeName("max") !in said)
+            ChartTips.close()
+            for (t in listOf("max", "mean")) { entry(t).performClick(); settle() }
+            assertEquals(type, top, labels().max(), 0.0)
+        }
+    }
+
+    /** With every entry hidden there isn't one value to fit an axis to: the chart stays, blank, with its legend and its height. */
+    @Test fun withAllOfAStatisticsGraphHiddenItStaysBlankUntilOneIsShown() {
+        for (type in listOf("line", "bar")) for (more in listOf(JSONObject(), JSONObject().put("min_y_axis", 0).put("max_y_axis", 80))) {
+            val card = card(type, more = more)
+            val fixed = more.has("min_y_axis")
+            fun scene() = host(card).chart.builtScene!!
+            fun labels() = scene().texts.mapNotNull { it.text.toDoubleOrNull() }
+            fun entry(of: String) = all(card).filterIsInstance<android.widget.TextView>().single { it.text.toString() == "T (${StatisticsGraphCardView.typeName(of)})" }.parent as View
+            val (tall, before) = card.height to labels()
+            fun times() = scene().let { s -> listOf(s.plot!!.left, s.plot!!.right).map { s.timeAt(it) / 60_000.0 } }
+            val (from, to) = times()
+            for (t in listOf("min", "mean", "max")) { entry(t).performClick(); settle() }
+            assertTrue("$type: nothing is drawn", scene().fills.isEmpty() && scene().strokes.none { it.clip != null && !it.path.isEmpty })
+            assertTrue("$type: ${labels()}", if (fixed) labels().isNotEmpty() else labels().isEmpty())
+            // Without a bar there's no half a place's room at the ends either (`axisBand.ts`).
+            val room = if (type == "bar") 30.0 else 0.0
+            assertEquals("$type: from the same minute", from + room, times()[0], 1.0)
+            assertEquals("$type: to the same minute", to - room, times()[1], 1.0)
+            assertEquals(tall, card.height)
+            host(card).show(40.0, 60.0); settle()
+            assertTrue("$type: zoomed as well", scene().fills.isEmpty())
+            host(card).show(0.0, 100.0); settle()
+            host(card).chart.performClick(); settle()
+            assertEquals("$type: a tap has nothing to say", null, ChartTips.showing)
+            again(card)
+            assertTrue("$type: with new statistics too", scene().fills.isEmpty())
+            entry("max").performClick(); settle()
+            assertTrue("$type: ${labels()}", labels().isNotEmpty())
+            for (t in listOf("min", "mean")) { entry(t).performClick(); settle() }
+            assertEquals(type, before, labels())
+        }
     }
 }

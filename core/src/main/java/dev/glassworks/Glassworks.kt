@@ -134,6 +134,12 @@ interface Glassworks {
     var setupHotspot: dev.glassworks.setup.SetupHotspot?
 
     /**
+     * Changing the panel's Wi-Fi after setup (#660), set while KioskService runs: the Network page's row draws and starts
+     * it. Main thread.
+     */
+    var wifiChange: dev.glassworks.net.WifiChange?
+
+    /**
      * Setup over the network (#34), set while the panel's web server runs (HaAuth.startServer): "Close setup over the
      * network" ends its paired browsers through it. Any thread.
      */
@@ -156,6 +162,9 @@ interface Glassworks {
 
     /** The code the panel shows for the Manage page (sign-in without HA, dangerous actions). KioskService draws it. */
     val panelCode: PanelCode
+
+    /** The optional PIN in front of the settings menu and the code sign-in: one for the app, so its count of wrong tries is too. */
+    fun pinLock(context: Context): dev.glassworks.settings.PinLock
 
     /** Last voice assistant state, exposed to the page via MainActivity.stateJson(). */
     var voiceState: String

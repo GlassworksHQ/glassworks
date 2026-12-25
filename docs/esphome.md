@@ -192,7 +192,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `select` **Dashboard** | `dashboard` | Lists `Default` plus every Lovelace dashboard fetched from Home Assistant (and `Custom` if a custom URL is saved). Selecting an option saves and reloads immediately. |
 | `number` **Zoom** (`0` = auto) | `zoom` | Overrides CSS display scale ratio and restarts the app. |
 | `button` **Reload dashboard** | `reload_dashboard` | Reloads the active dashboard web page. |
-| `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). |
+| `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). On the S1 Plus that's Aqara's: [don't open its WLAN page](manage.md#changing-the-panels-wi-fi). |
 | `button` **Restart app** | `restart_app` | Restarts the Glassworks kiosk process. |
 | `button` **Start Wi-Fi setup (Bluetooth)** | `improv_ble` | Starts Improv Wi-Fi provisioning over Bluetooth on demand (encrypted connection only). |
 | `button` **Allow setup over the network** | `lan_setup` | Opens `/setup` network pairing for 30 minutes ([Manage guide](manage.md#set-up-over-the-network)). |
