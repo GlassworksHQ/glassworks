@@ -30,8 +30,10 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
 import org.json.JSONObject
-import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal val LIGHT_COLOR_MODES = setOf("hs", "xy", "rgb", "rgbw", "rgbww")
 
@@ -109,17 +111,31 @@ internal class TileLightColor(
 
     private fun reported(): List<*>? = ctx.store.delivered(entityId)?.attributes?.get("hs_color") as? List<*>
 
-    /** Whether [hs] is [color], give or take what a light rounds. */
+    /**
+     * Whether [hs] is [color] as a light may report it back. Most work in xy, and Home Assistant rounds that: a pale color's hue
+     * comes back up to 31 degrees off. So it's how far apart the two are on the color wheel, where the saturation is the radius.
+     */
     private fun isIt(hs: List<*>?, color: List<Number>): Boolean {
-        val (h, s) = List(2) { (hs?.getOrNull(it) as? Number)?.toDouble() ?: return false }
-        val turn = abs(h - color[0].toDouble()) % 360
-        return minOf(turn, 360 - turn) <= ROUNDED && abs(s - color[1].toDouble()) <= ROUNDED
+        fun at(c: List<*>): Pair<Double, Double>? {
+            val turn = Math.toRadians((c.getOrNull(0) as? Number)?.toDouble() ?: return null)
+            val s = (c.getOrNull(1) as? Number)?.toDouble() ?: return null
+            return s * cos(turn) to s * sin(turn)
+        }
+        val (x, y) = hs?.let(::at) ?: return false
+        val (u, v) = at(color) ?: return false
+        return hypot(x - u, y - v) <= ROUNDED
     }
 
+    /** Whether [hs] came since [sent], from somewhere else. */
+    private fun elsewhere(hs: List<*>?): Boolean =
+        hs != before && (older + listOfNotNull(sent)).none { isIt(hs, it) }
+
     private fun checkSent() {
-        val last = sent ?: return
         val now = reported()
-        if (isIt(now, last) || now != before && older.none { isIt(now, it) }) forget() else before = now
+        // What the tile shows counts as well: a color picked in More Info stands there before the light reports it.
+        val shown = ctx.store[entityId]?.attributes?.get("hs_color") as? List<*>
+        if (sent == null) return
+        if (sent?.let { isIt(now, it) } == true || elsewhere(now) || elsewhere(shown)) forget() else before = now
     }
 
     private fun forget() {
@@ -416,8 +432,12 @@ internal class TileLightColor(
     }
 
     companion object {
-        /** Degrees of hue, and percent of saturation, a light may report off what it was sent. */
-        private const val ROUNDED = 1.5
+        /**
+         * How far on the color wheel, of a radius of 100, a light may report off what it was sent: 5.8 at most, over every hue and
+         * saturation through hs_to_xy and xy_to_hs of Home Assistant 2026.12.2's util/color.py. A lamp that can't show a
+         * strong color reports the nearest it can, which may be further off.
+         */
+        private const val ROUNDED = 6.0
 
         private val SPECTRUM = intArrayOf(Color.RED, Color.YELLOW, Color.GREEN, Color.CYAN, Color.BLUE, Color.MAGENTA, Color.RED)
     }

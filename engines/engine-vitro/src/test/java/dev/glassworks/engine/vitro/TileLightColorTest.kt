@@ -150,10 +150,10 @@ class TileLightColorTest {
      * A hue, a saturation and a hue again, one right after the other; [between] runs before the last, with the two sent so far.
      * Home Assistant answers a call when told to ([answers]).
      */
-    private fun quickEdits(between: (first: List<Double>, second: List<Double>) -> Unit): List<List<Double>> {
+    private fun quickEdits(saturated: Double = 63.5, between: (first: List<Double>, second: List<Double>) -> Unit): List<List<Double>> {
         val row = tile("")
         val (hue, saturation) = row.getChildAt(0) to row.getChildAt(1)
-        store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [330, 63.5]}}}}"""))
+        store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [330, $saturated]}}}}"""))
         fun sent() = calls.map { it.substringAfter('[').substringBefore(']').split(',').map(String::toDouble) }
         hue.tap(200)
         saturation.performClick()
@@ -201,6 +201,25 @@ class TileLightColorTest {
         answers.clear()
         val (_, _, early) = quickEdits { _, _ -> report(listOf(120, 80)) }
         assertEquals("before an answer too: it's what the tile shows", 80.0, early[1], 0.0)
+    }
+
+    /** A color picked in More Info: the tile shows it at once, and Home Assistant hasn't reported it yet. */
+    @Test fun aColorPickedElsewhereOnThePanelCountsToo() {
+        val (_, _, third) = quickEdits { _, _ ->
+            store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("hs_color" to listOf(120, 80))))
+        }
+        assertEquals(80.0, third[1], 0.0)
+    }
+
+    /** A light in xy: Home Assistant 2026.12.2 reports [25, 3] back as [26.667, 3.529] (color_hs_to_xy, color_xy_to_hs). */
+    @Test fun aPaleColorComesBackWithAnotherHue() {
+        val (first, second, third) = quickEdits(saturated = 3.0) { first, _ -> report(listOf(26.667, 3.529)).also { assertEquals(listOf(25.0, 3.0), first) } }
+        assertEquals("the first edit's report is still its own", second[1], third[1], 0.0)
+        assertEquals(25.0, first[0], 0.0)
+        calls.clear()
+        answers.clear()
+        val (_, _, last) = quickEdits(saturated = 3.0) { _, _ -> report(listOf(200, 10)) }
+        assertEquals("a pale color that's really another one", 10.0, last[1], 0.0)
     }
 
     @Test fun oneThatIsRefusedOrNeverReportedIsForgotten() {
@@ -569,7 +588,7 @@ class TileLightColorTest {
         row.size(414)
         hue.tap(180)
         assertEquals(listOf("[30,63.5]", "[30,25]", "[30,25]").map { "light.turn_on light.desk $it" }, calls)
-        store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [75, 40]}}}}"""))
+        store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("hs_color" to listOf(75, 40))))
         sat.performClick()
         row.size(414)
         sat.tap(180)
