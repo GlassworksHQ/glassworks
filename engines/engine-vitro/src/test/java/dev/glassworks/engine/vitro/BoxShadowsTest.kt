@@ -250,7 +250,7 @@ class BoxShadowsTest {
 
     /** A card that grows (a pop-up opens) draws its shadow in place until its size is final, and only then keeps a bitmap. */
     @Test fun aGrowingCardKeepsOneBitmap() {
-        val card = tile("ha-card { background: #202020; box-shadow: 0 4px 18px rgb(0,1,0); }")
+        val card = tile("ha-card { background: transparent; box-shadow: 0 4px 18px rgb(0,1,0); }")
         val host = FrameLayout(activity).apply { clipChildren = false; addView(card, FrameLayout.LayoutParams(200, 60)) }
         activity.setContentView(host)
         fun draw(h: Int): Bitmap {
