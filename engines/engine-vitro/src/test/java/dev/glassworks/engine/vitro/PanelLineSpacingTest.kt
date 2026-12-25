@@ -78,7 +78,7 @@ class PanelLineSpacingTest {
 
     /** Every view is made with the dashboard's context, never with the bare activity or the app, whose texts have the panel's spacing. */
     @Test fun noTextIsMadeWithAnotherContext() {
-        val other = Regex("""(?<![.\w])[A-Z]\w*(Text|TextView|Button|Label)\((this@\w+\.)?(activity|[\w.]*applicationContext|\w*[dD]ialog\.context|window\.context)\b""")
+        val other = Regex("""(?<![.\w])(?=[A-Z])\w*(Text|TextView|Button|Label)\((this@\w+\.)?(activity|[\w.]*applicationContext|\w*[dD]ialog\.context|window\.context)\b""")
         for (bad in listOf("TextView(activity)", "add(GeckoCutText(context.applicationContext))", "EditText(dialog.context)")) assertTrue(bad, other.containsMatchIn(bad))
         for (fine in listOf("TextView(ctx.context)", "Toast.makeText(activity, words, 1)")) assertTrue(fine, !other.containsMatchIn(fine))
         val found = File("src/main/java").walkTopDown().filter { it.extension == "kt" }.flatMap { f -> f.readLines().filter(other::containsMatchIn).map { "${f.name}: ${it.trim()}" } }
