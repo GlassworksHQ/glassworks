@@ -74,6 +74,7 @@ internal object HomesMove {
             put(KioskPrefs.KEY_URL, home?.dashboard)
             put(HA_URL, home?.address?.url)
             put(HA_URL_SOURCE, home?.address?.source)
+            put(HA_URL_ID, home?.address?.id) // never another one's left behind: the panel would follow that one (HaChoice)
             put(DASHBOARDS, home?.dashboards)
             put(KioskPrefs.KEY_HA_COLORS, home?.colors)
             put(KioskPrefs.KEY_HA_DARK, home?.dark?.let(KioskPrefs::darkText))
@@ -122,7 +123,7 @@ internal object HomesMove {
         if (address == null && dashboard.let { it == null || it.equals(KioskPrefs.AUTO, ignoreCase = true) } && auth == null) return null to null
         val home = Home(
             UUID.randomUUID().toString(), dashboard = dashboard ?: KioskPrefs.AUTO,
-            addresses = listOfNotNull((address ?: auth?.haBase?.takeIf { dashboard == null })?.let { HomeAddress(it, text(HA_URL_SOURCE, "").orEmpty()) }),
+            addresses = listOfNotNull((address ?: auth?.haBase?.takeIf { dashboard == null })?.let { HomeAddress(it, text(HA_URL_SOURCE, "").orEmpty(), text(HA_URL_ID).takeIf { address != null }) }),
             vitro = sp.getBoolean(KioskPrefs.KEY_POCKET_VITRO_ENABLED, true).takeIf { sp.contains(KioskPrefs.KEY_POCKET_VITRO_ENABLED) },
             colors = text(KioskPrefs.KEY_HA_COLORS), dark = KioskPrefs.darkOf(text(KioskPrefs.KEY_HA_DARK)), dashboards = text(DASHBOARDS, "").orEmpty(),
             space = "", used = auth != null,
@@ -139,6 +140,7 @@ internal object HomesMove {
 
     private const val HA_URL = "ha_url"
     private const val HA_URL_SOURCE = "ha_url_source"
+    private const val HA_URL_ID = "ha_url_id"
     private const val DASHBOARDS = "dashboards"
     private const val REFRESH_TOKEN = "refresh_token"
     private const val HA_BASE = "ha_base"

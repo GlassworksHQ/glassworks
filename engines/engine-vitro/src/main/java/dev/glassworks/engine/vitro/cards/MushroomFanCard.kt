@@ -54,7 +54,7 @@ class MushroomFanCardView(ctx: VitroCardContext, config: CardConfig) : MushroomS
             s.with("percentage", (Math.round(at * 100.0 / step) * step).coerceAtMost(100.0))
         }) { setSecondary(mushroomStateLine(config.type, it)) }
         listOfNotNull(oscillate, direction).forEach { b ->
-            row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(controlHeight), ctx.px(controlHeight), if (slider == null) 1f else 0f).apply {
+            row.addView(b, LinearLayout.LayoutParams(if (slider == null) 0 else ctx.px(controlButtonWidth), ctx.px(controlHeight), if (slider == null) 1f else 0f).apply {
                 if (row.childCount > 0) marginStart = ctx.px(controlGap)
             })
         }

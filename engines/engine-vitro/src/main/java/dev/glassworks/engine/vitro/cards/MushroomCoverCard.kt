@@ -81,7 +81,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             setSecondary(mushroomStateLine(config.type, it))
         }
         tiltSlider?.let { addCell(row, it, fill = true) }
-        nextButton?.let { row.addView(it, LinearLayout.LayoutParams(ctx.px(controlHeight), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) }) }
+        nextButton?.let { row.addView(it, LinearLayout.LayoutParams(ctx.px(controlButtonWidth), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) }) }
         showActive()
         start()
     }
@@ -155,7 +155,7 @@ class MushroomCoverCardView(ctx: VitroCardContext, config: CardConfig) : Mushroo
             if (!shown || s == null) continue
             // mushroom-button-group: no gap where a button isn't drawn.
             (b.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-                val start = if (first) 0 else ctx.px(10f)
+                val start = if (first) 0 else ctx.px(sizes.spacingDp)
                 if (lp.marginStart != start) { lp.marginStart = start; b.layoutParams = lp }
             }
             first = false

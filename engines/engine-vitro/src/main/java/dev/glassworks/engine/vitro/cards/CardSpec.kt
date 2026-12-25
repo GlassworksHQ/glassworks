@@ -47,8 +47,9 @@ internal abstract class CardSpec(
     /** A card that starts a build chunk of its own (BuildScheduler.isHeavyCard). Null: its children decide. */
     val heavy: ((CardConfig) -> Boolean)? = null,
     /**
-     * HA's setConfig throw ([HaConfigErrors]), which HA's layouts size as `hui-error-card`. The error cards some types
-     * build inside [build] stay there on purpose: HA's layouts keep sizing those as the card itself.
+     * HA's setConfig throw ([HaConfigErrors]), which HA's layouts size as `hui-error-card` and `VitroCardBuilder`
+     * renders as [HaErrorCardView]. Every card type whose `setConfig` throws puts its check here, never only inside
+     * [build] (guarded by `HaConfigErrorsTest`).
      */
     val configError: (HaConfigErrors.ConfigProbe.() -> String?)? = null,
     /** Mushroom's entity cards: no `entity`, an EmptyCardView in the slot (checked after [configError], before [build]). */

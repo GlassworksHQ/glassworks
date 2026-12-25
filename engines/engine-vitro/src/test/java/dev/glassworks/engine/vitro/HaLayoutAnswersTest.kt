@@ -41,11 +41,7 @@ class HaLayoutAnswersTest {
      * Known differences, by `<case> <card type>` (`#2` and on for the case's next card of that type), with the issue
      * that owns each.
      */
-    private val OPEN: Map<String, String> = mapOf(
-        // Mushroom's template card with no icon, picture, primary or secondary is 0 rows tall in HA's grid (#1034).
-        "s-mushroom-template-primary-empty custom:mushroom-template-card" to "#1033",
-        "s-mushroom-template-primary-unset custom:mushroom-template-card" to "#1033",
-    )
+    private val OPEN: Map<String, String> = emptyMap()
 
     /** Cards Vitro never draws natively, whose answers come from their islands at run time (IslandCardSizes). */
     private fun islandOnly(type: String) = type.startsWith("custom:") && type !in VITRO_SIZED
@@ -62,12 +58,14 @@ class HaLayoutAnswersTest {
         return ButtonCardTemplates.expandDashboard(dashboard).getJSONArray("views").getJSONObject(0).getJSONArray("cards").getJSONObject(0)
     }
 
-    /** The states HA's page held for the case, from its reference (any frame's: states don't depend on the frame). */
-    private fun statesOf(case: String): EntityStore {
+    /** The states and pinned clock HA's page held for the case, from its reference (any frame's). */
+    private fun statesOf(case: String): Pair<EntityStore, Long> {
         val store = EntityStore()
         val ref = listOf("s1", "tablet", "mirror").map { File(corpus, "refs/$it/$case.json") }.firstOrNull { it.isFile }
-        ref?.let { JSONObject(it.readText()).optJSONObject("states") }?.let { store.applyCompressedEvent(JSONObject().put("a", it)) }
-        return store
+        val json = ref?.let { JSONObject(it.readText()) }
+        json?.optJSONObject("states")?.let { store.applyCompressedEvent(JSONObject().put("a", it)) }
+        val now = json?.optLong("now", 0L)?.takeIf { it > 0L } ?: System.currentTimeMillis()
+        return store to now
     }
 
     @Test fun fractionalMarkdownSizesFillAColumnBeforeTheNextCard() {
@@ -97,10 +95,17 @@ class HaLayoutAnswersTest {
         assertEquals(3.0, size("""{"type":"custom:weather-card","entity":"weather.a"}"""), 0.0)
     }
 
+    /** #3462: null `primary` on a Mushroom template card counts as empty (size 0, 0-row grid cell), never `"null"`. */
+    @Test fun mushroomTemplateWithNullPrimaryHasZeroSize() {
+        val c = LovelaceParser.parseCard(JSONObject("""{"type":"custom:mushroom-template-card","entity":"light.a","primary":null}"""))
+        assertEquals(0.0, HaCardSize.of(c), 0.0)
+        assertEquals(HaGridSize(6, 1, 0.0), HaGridSize.of(c))
+    }
+
     @Test fun everyCardAnswersAsHaDoes() {
         val cards = answers.getJSONArray("cards")
         assertTrue("layout.json has no cards: run tools/vitro-parity/layout-probe.mjs --all", cards.length() > 100)
-        val stores = HashMap<String, EntityStore>()
+        val stores = HashMap<String, Pair<EntityStore, Long>>()
         val diffs = LinkedHashMap<String, String>()
         val seenInCase = HashMap<String, Int>()
         for (i in 0 until cards.length()) {
@@ -109,20 +114,20 @@ class HaLayoutAnswersTest {
             val type = config.optString("type")
             if (type.isEmpty() || islandOnly(type)) continue
             val case = a.getString("case")
-            val store = stores.getOrPut(case) { statesOf(case) }
+            val (store, now) = stores.getOrPut(case) { statesOf(case) }
             val card = LovelaceParser.parseCard(merged(case, config))
             val n = seenInCase.merge("$case $type", 1, Int::plus)!!
             val key = "$case $type" + if (n > 1) "#$n" else ""
             val what = ArrayList<String>()
             (a.opt("size") as? Number)?.toDouble()?.let { haSize ->
-                val mine = HaCardSize.of(card, { true }, CardStates(store))
+                val mine = HaCardSize.of(card, { true }, CardStates(store, now = { now }))
                 if (Math.abs(mine - haSize) > 1e-9) what += "getCardSize $mine, HA $haSize"
             }
             a.optJSONObject("grid")?.let { g ->
                 val (haCols, haRows) = computeCardGridSize(g)
                 val mine = HaGridSize.of(card, card.entity?.let { store[it] })
                 val cols = mine.columns?.toString() ?: "full"
-                val rows = mine.rows?.toString() ?: "auto"
+                val rows = if (mine.rowSize == 0.0) "0" else mine.rows?.toString() ?: "auto"
                 if (cols != haCols || rows != haRows) what += "grid $cols x $rows, HA $haCols x $haRows"
             }
             if (what.isNotEmpty()) diffs[key] = "${config.optString("type")}: ${what.joinToString("; ")} ($config)"

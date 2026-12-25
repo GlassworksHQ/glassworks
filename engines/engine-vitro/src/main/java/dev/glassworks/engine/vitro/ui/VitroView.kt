@@ -387,7 +387,7 @@ class VitroView(
      */
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
-        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
+        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration, ::headerTheme)
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebar = SidebarNow({ sidebar.docked }, { sidebar.dock })))
     }
 
@@ -1120,9 +1120,9 @@ class VitroView(
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                // hui-masonry-view's `hui-view-badges`: on as many rows as they need, 8 px under the top (4 and 4) and 8
-                // over the first card (4 and the card's own 4, which the cards' container has above them).
-                addView(buildBadgeBar(view.badges, ctx, wrap = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+                // hui-masonry-view's `hui-view-badges` (hui-sidebar-view's too), `margin: 4px 8px`: on as many rows as they
+                // need, 8 px under the top (4 and 4) and 8 over the first card (4 and the card's own 4, which the cards' container has above them).
+                addView(buildBadgeBar(view.badges, ctx, wrap = true, side = px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
                 addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         } else {

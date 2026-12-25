@@ -75,6 +75,33 @@ class DiscoveryStoppedTest {
         assertEquals("", KioskPrefs(app).haUrl)
     }
 
+    /** Someone picks a home on a phone that has one already: #4358's choice is a wall panel's. */
+    @Test fun theFinderOnlyTellsAndChoosesNothing() {
+        dev.glassworks.testing.FakeAndroidKeyStore.install()
+        try {
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+            val prefs = KioskPrefs(app)
+            prefs.setHaUrl("http://192.0.2.20:8123", "manual", "id-mine") // typed: a panel wouldn't look any further
+            prefs.auth = dev.glassworks.auth.StoredAuth("http://192.0.2.20:8123", "http://192.0.2.20:8123/glassworks/", "made-up")
+            val before = prefs.homes!!.all
+            val found = LinkedBlockingQueue<HaDiscovery.Found>()
+            val changed = LinkedBlockingQueue<String>()
+            val d = HaDiscovery(app, homeAssistant, found = { found += it }) { url, _ -> changed += url }
+            d.start()
+            listener().onServiceFound(service)
+            resolver().onServiceResolved(service)
+            assertEquals(HaDiscovery.Found("Harbour House", "http://192.0.2.10:8123"), found.poll(10, TimeUnit.SECONDS))
+            assertNull(d.other)
+            assertTrue(changed.isEmpty())
+            assertEquals(before, prefs.homes!!.all)
+            d.stop()
+        } finally {
+            app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+            app.getSharedPreferences("homes", 0).edit().clear().commit()
+            dev.glassworks.testing.FakeAndroidKeyStore.uninstall()
+        }
+    }
+
     @Test fun onAPhoneTheLogNamesNoHomeAndNoAddress() {
         val found = LinkedBlockingQueue<HaDiscovery.Found>()
         val d = HaDiscovery(app, homeAssistant, found = { found += it }) { _, _ -> }

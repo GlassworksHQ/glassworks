@@ -339,6 +339,12 @@ This page is the index of every note. Notes about one device live with its frame
 | [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, locked WebUSB fastboot RAM staging, and live RAM-only Magisk v31.1 (`arm64-v8a`, `u:r:magisk:s0`) + stock `vendor.keymaster-3-0-software` + authorized WebUSB ADB boot (`sys.boot_completed=1`, SELinux Enforcing, `/dev/block/ram0` `/data` leaving `mmcblk2p9` untouched) plus full live hardware recon (verified, 2026-12-12) |
 | [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Offline `super.img` recon: slot parity (`product_b` missing `AVBf` footer), `co.mirror.elevator` + `com.mirror.services` (`KioskController`) kiosk enforcer, unmodified AOSP `adbd`/`AdbDebuggingManager`, and `/product/media/bootanimation.zip` + `framework-res` RRO branding targets (read, 2026-12-12) |
 
+### Apolosign Digital Calendar ([`frames/apolosign-calendar/`](../../frames/apolosign-calendar/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/apolosign-calendar/research/hardware.md) | Phase 0 hardware research for the Apolosign 15.6", 21.5", and 27" Digital Calendar family (`FA1569T`/`FA158AT`/`WF1589T`, `FA2169T`/`WF2189T`, `FA2769T`/`FA2769T4K`): RK3576, 4 GB RAM, 64 GB storage, Google EDLA-certified Android 15–16, zero-collision Play Console device codenames, live 21.5" owner logs (no camera, no battery, ambient light sensor, RK3576 mic HAL noise gate, `com.elclcd.screensaver` overlay), and Day-1 verification checklist (read, untested) |
+
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 
 | Note | Question |
@@ -366,6 +372,12 @@ This page is the index of every note. Notes about one device live with its frame
 | File | What's in it |
 |---|---|
 | [hardware.md](../../frames/shelly-wall-display-x1i/research/hardware.md) | Day-1 bench bring-up on the RK3326-based Shelly Wall Display X1i (`SAWD-6A1XX10EU0`, codename `Cally`): rear pinhole RockUSB Loader (`2207:330d`), unsigned dual-copy legacy `LOADER` U-Boot with 32 MiB read wall lifted by `@glassworks/rockusb`, verified full stock backup + restore, Stargate 2.7.1 Device Owner guard, and hardware interface inventory (active-high `/sys/class/strelay/relay1..2`, inverted proximity, `event5` `KEY_F11`/`KEY_F12`, `/dev/ttyS5`, upright 720×720 RSCE splash, FBE `/data`) (verified, 2026-12-20) |
+
+### Shelly Wall Display X2i ([`frames/shelly-wall-display-x2i/`](../../frames/shelly-wall-display-x2i/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/shelly-wall-display-x2i/research/hardware.md) | Day-1 bench bring-up on the RK3326-S Shelly Wall Display X2i (`SAWD-5A1XX10EU0`, codename `Jenna`): bottom pinhole `G` = hardware `nRESET` dead end, `adb reboot loader` entry (while `adb reboot bootloader` enters locked U-Boot Fastboot), unsigned dual-copy legacy `LOADER` U-Boot with 32 MiB read wall lifted by `@glassworks/rockusb` + `autoLoader`, verified stock backup + U-Boot restore, U-Boot disassembly of the predicted (cold-boot untested) `DOWN` pin (`SARADC CH1`, 1420–1520 mV → `rockusb 0 mmc 0`) Loader path, 4-orientation `RSCE` boot logos, `Jenna-Security` `/odm` OTA audit, and hardware inventory (2 GB RAM + 1 GB zram, 1440×720 + `gs_msa311` accelerometer, active-high dual relays, inverted STK3A5x proximity) (verified, 2026-12-25) |
 
 ### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
 

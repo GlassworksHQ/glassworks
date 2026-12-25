@@ -36,6 +36,7 @@ import dev.glassworks.manage.SessionStore
 import dev.glassworks.manage.Tile
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
 import dev.glassworks.platform.Platform
@@ -60,6 +61,7 @@ import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
+import dev.glassworks.settings.WifiSettings
 import dev.glassworks.setup.SetupState
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.update.UpdateModel
@@ -347,7 +349,9 @@ open class AppManage(
                 else if (v(i.title) == CoreSettings.STAR_TITLE) emptyList()
                 else listOf("${v(i.title)}: ${v(i.detail)}")
             is SettingsItem.Note -> listOf(v(i.text))
-            is SettingsItem.Group -> listOf("${i.title}:") + itemLines(i.items).map { "  $it" }
+            // The saved networks: how many, never their names (#460).
+            is SettingsItem.Group -> if (i.copyKey == WifiSettings.SAVED) listOf("${i.title}: ${i.items.size}")
+                else listOf("${i.title}:") + itemLines(i.items).map { "  $it" }
             is SettingsItem.Choice -> listOf("${i.title}: ${v(i.value)}")
             // Its password is shown on request only (Show), never here: whether one is set.
             is SettingsItem.SignIn -> listOf("${i.title}: ${v { i.shown(i.isSet()) }}")
@@ -358,7 +362,7 @@ open class AppManage(
             // What each button does now, without its links (they carry the Home Assistant address).
             is SettingsItem.Blueprints -> listOf("${dev.glassworks.pane.BLUEPRINTS}:") + runCatching { i.card(dev.glassworks.pane.BlueprintSurface.PANEL) }.getOrNull()
                 ?.let { c -> listOfNotNull(c.note?.let { "  $it" }) + c.rows.map { (bp, a) -> "  ${bp.name}: ${a::class.simpleName}" } }.orEmpty()
-            is SettingsItem.Action -> listOf("${i.title}: ${v(i.detail)}")
+            is SettingsItem.Action -> listOf(if (i.copyKey == CoreSettings.OTHER_HOME) i.title else "${i.title}: ${v(i.detail)}")
             // Never a network's name (#460): whether a change is under way, and whether the last one didn't work.
             is SettingsItem.Wifi -> listOf("${i.title}: " + listOfNotNull(if (runCatching { i.open() }.getOrDefault(true)) "idle" else "changing",
                 "failed".takeIf { runCatching { i.problem() }.getOrDefault(false) }).joinToString())

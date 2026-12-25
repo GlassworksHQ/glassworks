@@ -304,6 +304,66 @@ public class WifiProvisioner(
         return ok
     }
 
+    /** How [forget] ended. */
+    public enum class Forgot {
+        /** Not saved any more. */
+        DONE,
+
+        /** Forgotten, but Android 7 or earlier didn't save that: the network may be back after a restart. */
+        UNTIL_RESTART,
+
+        /** Android refused: only the app that saved a network, or a device owner, may forget it. */
+        REFUSED,
+
+        /** The device is on that network. */
+        IN_USE,
+
+        /** A [connect], [useSaved] or [goBack] is under way. */
+        BUSY,
+
+        /** Wi-Fi is off, the device is on no network, or Android doesn't say which one or what is saved. */
+        UNKNOWN,
+    }
+
+    /**
+     * The names of the saved networks the device isn't on, each once, in Android's order. Empty when there is none, and
+     * also while [forget] would answer [Forgot.UNKNOWN].
+     */
+    @Suppress("DEPRECATION")
+    public fun savedElsewhere(): List<String> {
+        val (here, saved) = hereAndSaved() ?: return emptyList()
+        return saved.mapNotNull { WifiSecurityRules.unquote(it.SSID) }.filter { it.isNotEmpty() && it != here.name }.distinct()
+    }
+
+    /**
+     * Forgets the saved network called [name], with every kind of security it is saved with. Never the one the device is
+     * on, nor while it can't tell which that is: the device stays connected throughout. The name isn't logged. Main thread.
+     */
+    @Suppress("DEPRECATION")
+    public fun forget(name: String): Forgot {
+        if (job != null || selecting != null) return Forgot.BUSY
+        val (here, saved) = hereAndSaved() ?: return Forgot.UNKNOWN
+        if (here.name == name) return Forgot.IN_USE
+        val removed = saved.filter { named(it, name) }.map { it.networkId }.distinct().map { it to runCatching { wm.removeNetwork(it) }.getOrDefault(false) }
+        if (Compat.mustSaveNetworks) for ((id, ok) in removed) if (ok) saveGate.removed(id)
+        val kept = !Compat.mustSaveNetworks || removed.isEmpty() || saveNetworks(here.netId)
+        val result = when {
+            removed.any { !it.second } -> Forgot.REFUSED
+            kept -> Forgot.DONE
+            else -> Forgot.UNTIL_RESTART
+        }
+        Log.i(TAG, "forget saved network ${removed.map { it.first }} -> $result")
+        return result
+    }
+
+    /** The network the device is on and all that are saved, or null when either can't be told. */
+    @Suppress("DEPRECATION")
+    private fun hereAndSaved(): Pair<OnNetwork, List<WifiConfiguration>>? {
+        val here = (if (isWifiOn) onNetwork() else null) ?: return null
+        // A list without the network the device is on isn't all of it.
+        return listed()?.takeIf { l -> l.any { it.networkId == here.netId } }?.let { here to it }
+    }
+
     /** Android 7 and earlier: selecting a network switched every other one off. Those that were on, but [b]'s. */
     @Suppress("DEPRECATION")
     private fun switchOthersOn(b: Before, saved: List<WifiConfiguration>) {

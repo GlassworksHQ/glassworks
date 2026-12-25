@@ -583,7 +583,8 @@ internal object ButtonCardSpec : CardSpec(
 internal object EntityButtonCardSpec : CardSpec(
     type = "entity-button",
     // HA's legacy alias: `hui-entity-button-card` is the button card, and without an entity HA shows its error.
-    build = { if (card.entity != null) ButtonCardView(ctx, card) else HaErrorCardView(ctx, "Entity must be specified") },
+    configError = { if (entity == null) "Entity must be specified" else null },
+    build = { ButtonCardView(ctx, card) },
     masonry = MasonrySize.Static { (if (raw.defaultOn("show_icon")) 4 else 0) + (if (raw.defaultOn("show_name")) 1 else 0) },
     // hui-button-card: `min_columns` 2, `min_rows` its rows.
     gridMinimums = { HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1) },

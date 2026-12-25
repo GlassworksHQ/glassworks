@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.VitroClock
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -13,6 +14,7 @@ import dev.glassworks.engine.vitro.model.HaCardSize
 internal class CardStates(
     val store: EntityStore,
     private val read: (CardConfig) -> EntityState? = { c -> c.entity?.let(store::get) },
+    val now: () -> Long = VitroClock::now,
 ) : (CardConfig) -> EntityState? {
     override fun invoke(card: CardConfig): EntityState? = read(card)
 }
@@ -22,8 +24,8 @@ internal class CardStates(
  * include rules, and 5 without any.
  */
 internal fun HaCardSize.LiveSizeProbe.autoEntitiesSize(): Double {
-    val store = (state as? CardStates)?.store
-    val matches = if (store == null) emptyList() else AutoEntitiesFilter.evaluate(raw, store.ordered(), store::get)
+    val states = state as? CardStates
+    val matches = if (states == null) emptyList() else AutoEntitiesFilter.evaluate(raw, states.store.ordered(), states.store::get, now = states.now)
     var size = of(AutoEntitiesFilter.innerCard(raw, matches))
     if (size == 1.0 && matches.isNotEmpty()) size = matches.size.toDouble()
     if (size == 0.0) size = (raw.optJSONObject("filter")?.optJSONArray("include")?.length() ?: 0).toDouble()

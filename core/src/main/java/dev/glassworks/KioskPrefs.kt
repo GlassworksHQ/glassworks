@@ -118,9 +118,16 @@ class KioskPrefs(
     /** How [haUrl] was learnt: `mdns`, `esphome`, `manual` (HaDiscovery.SOURCE_*), or "". */
     val haUrlSource: String get() = homes.let { h -> if (h != null) h.current?.address?.source else sp.getString("ha_url_source", "") } ?: ""
 
-    fun setHaUrl(url: String, source: String): Boolean =
-        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source)) + it.addresses.drop(1)) } }
-            ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).commit()
+    /** The id of the Home Assistant at [haUrl], as it announces it on the network; null while that isn't known. */
+    val haUrlId: String? get() = homes.let { h -> if (h != null) h.current?.address?.id else sp.getString("ha_url_id", null) }
+
+    /**
+     * [id] goes with [url]: without one, an earlier address's isn't kept. [also]: saved in the same step, or not at all. It's
+     * for the panel's own settings, so nothing in Pocket.
+     */
+    fun setHaUrl(url: String, source: String, id: String? = null, also: (SharedPreferences.Editor) -> Unit = {}): Boolean =
+        homes?.run { changeCurrent(start = true) { it.copy(addresses = listOf(HomeAddress(url, source, id)) + it.addresses.drop(1)) } }
+            ?: sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).also(also).commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
@@ -130,8 +137,16 @@ class KioskPrefs(
         get() = baseOf(urlSetting)
 
     /** What [haBase] would be with [setting] as the address, as things are now. */
-    fun baseOf(setting: String): String? =
-        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(route(setting).url)) ?: haUrl.takeIf { it.isNotEmpty() }
+    fun baseOf(setting: String): String? = baseOf(setting, haUrl)
+
+    private fun baseOf(setting: String, found: String): String? =
+        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(LocalName.route(setting, found, platform.resolvesLocalNames).url)) ?: found.takeIf { it.isNotEmpty() }
+
+    /**
+     * Whether the panel would talk to the Home Assistant at [url] with that as [haUrl]: not with a typed address, nor with a
+     * typed `.local` name whose port is another one's, since a found address only stands in for the name.
+     */
+    fun wouldUse(url: String): Boolean = dev.glassworks.auth.FrontendUrls.sameOrigin(baseOf(urlSetting, url), url)
 
     /**
      * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
@@ -474,6 +489,9 @@ class KioskPrefs(
         }
 
     val hasAuth: Boolean get() = homes?.let { auth != null } ?: authSp.contains("refresh_token")
+
+    /** Where the stored sign-in is for, on a panel also while the key store can't open its token; null without one. */
+    val signedInAt: String? get() = homes.let { h -> if (h != null) auth?.haBase else if (hasAuth) authSp.getString("ha_base", null) else null }
 
     /**
      * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),

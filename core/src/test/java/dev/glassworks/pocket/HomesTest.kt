@@ -11,6 +11,8 @@ import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
+import dev.glassworks.discovery.HaChoice
+import dev.glassworks.discovery.HaService
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.settings.PinLock
 import dev.glassworks.theme.Themes
@@ -54,7 +56,7 @@ class HomesTest {
     /** A panel, or Pocket before it knew homes, set up to the last setting that is about its Home Assistant. */
     private fun setUp(p: KioskPrefs = prefs()) = p.apply {
         urlSetting = "$local/lovelace/hall"
-        setHaUrl("http://192.0.2.10:8123", "mdns")
+        setHaUrl("http://192.0.2.10:8123", "mdns", "id-one")
         dashboardsJson = """[{"url_path":"garden","title":"Garden"}]"""
         haColors = Themes.GLASSWORKS.dark
         haDark = true
@@ -62,7 +64,7 @@ class HomesTest {
     }
 
     /** All that [KioskPrefs] says of its Home Assistant. */
-    private fun all(p: KioskPrefs) = listOf(p.urlSetting, p.haUrl, p.haUrlSource, p.url, p.haBase, p.dashboardsJson, p.haColors, p.haDark, p.auth, p.hasAuth)
+    private fun all(p: KioskPrefs) = listOf(p.urlSetting, p.haUrl, p.haUrlSource, p.haUrlId, p.signedInAt, p.wouldUse("http://192.0.2.10:8123"), p.url, p.haBase, p.dashboardsJson, p.haColors, p.haDark, p.auth, p.hasAuth)
     private fun rawPocket() = app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
 
     // ---- the one Home Assistant becomes the first home
@@ -235,6 +237,54 @@ class HomesTest {
         assertEquals(signIn("two-again"), prefs().auth)
         assertEquals(signIn("one"), prefs().homes!!.signIn(one))
         assertEquals(2, prefs().homes!!.all.size)
+    }
+
+    /**
+     * A panel follows the Home Assistant with the id it remembers when that one moves (HaChoice). So the id goes where the
+     * address goes, both ways: one left behind from another home would take the panel to that one.
+     */
+    @Test fun theIdOfAHomeAssistantStaysWithItsAddress() {
+        val away = "http://192.0.2.20:8123"
+        val moved = HaService("id-one", "Harbour House", listOf("http://192.0.2.11:8123"))
+        fun step() = prefs().run { HaChoice.of(moved, haUrl, haUrlId, signedInAt, fromMdns = haUrlSource == "mdns") }
+        setUp()
+        assertTrue("its own, at a new address", step() is HaChoice.Step.Own)
+        assertTrue(HomesMove.toPocket(prefs()))
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val two = homes.add(away, "mdns", signIn = signIn("two", away))!!.id
+        assertEquals("id-one", prefs().haUrlId)
+        assertTrue(homes.open(two))
+        assertNull("this one's isn't known, whatever the panel had", prefs().haUrlId)
+        assertEquals(away, prefs().signedInAt)
+        assertTrue(prefs().wouldUse(away))
+
+        assertTrue(HomesMove.toPanel(prefs()))
+        assertEquals(away, prefs().haUrl)
+        assertNull(prefs().haUrlId)
+        assertFalse("nor left on disk", app.getSharedPreferences("kiosk", 0).contains("ha_url_id"))
+        assertEquals("another one", HaChoice.Step.Other, step())
+
+        prefs().setHaUrl(away, "mdns", "id-two") // the panel heard it
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals("id-two", prefs().homes!!.get(two)!!.address!!.id)
+        assertEquals("id-one", prefs().homes!!.get(one)!!.address!!.id)
+        assertTrue(prefs().homes!!.open(one) && HomesMove.toPanel(prefs()))
+        assertEquals("id-one", prefs().haUrlId)
+        assertTrue("its own again", step() is HaChoice.Step.Own)
+    }
+
+    @Test fun inPocketWithNoHomeNothingOfThePanelsAnswers() {
+        setUp()
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertTrue(prefs().homes!!.remove(prefs().homeId!!))
+        assertEquals("on disk for the panel", "id-one", app.getSharedPreferences("kiosk", 0).getString("ha_url_id", null))
+        assertNull(prefs().haUrlId)
+        assertNull(prefs().signedInAt)
+        assertTrue("any address will do, as before the first one", prefs().wouldUse("http://192.0.2.66:8123"))
+        assertTrue("a new address starts a home", prefs().setHaUrl("http://192.0.2.20:8123", "mdns", "id-two"))
+        assertEquals(HomeAddress("http://192.0.2.20:8123", "mdns", "id-two"), prefs().homes!!.current!!.address)
+        assertEquals("the panel's settings stay", "id-one", app.getSharedPreferences("kiosk", 0).getString("ha_url_id", null))
     }
 
     /** Someone gets to another Home Assistant through Pocket, and not around the PIN in front of the panel's settings. */

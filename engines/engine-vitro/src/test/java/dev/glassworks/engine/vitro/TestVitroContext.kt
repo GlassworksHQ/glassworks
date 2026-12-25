@@ -55,6 +55,7 @@ fun testSession(
     callServiceThen: (domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) -> Unit =
         { domain, service, data, target, done -> callService(domain, service, data, target); done(true) },
     callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+    connection: () -> Any? = { null },
     navigate: (path: String) -> Unit = {},
     openMoreInfo: (entityId: String) -> Unit = {},
     fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit = { _, _, _ -> },
@@ -112,6 +113,7 @@ fun testSession(
     callService = callService,
     callServiceThen = callServiceThen,
     callWs = callWs,
+    connection = connection,
     navigate = navigate,
     openMoreInfo = openMoreInfo,
     fetchHistory = fetchHistory,

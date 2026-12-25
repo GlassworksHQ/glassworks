@@ -1,0 +1,89 @@
+{
+ "title": "layout-card grid view: two cards placed in the same named area",
+ "frames": [
+  "s1"
+ ],
+ "view_config": {
+  "type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "1fr 1fr",
+   "grid-template-rows": "auto",
+   "grid-gap": "8px",
+   "grid-template-areas": "\"a b\""
+  },
+  "cards": [
+   {
+    "type": "button",
+    "entity": "light.hall_lamp",
+    "show_name": false,
+    "show_state": false,
+    "icon": "mdi:lightbulb",
+    "icon_height": "120px",
+    "view_layout": {
+     "grid-area": "a"
+    }
+   },
+   {
+    "type": "button",
+    "entity": "light.desk_lamp",
+    "show_name": false,
+    "show_state": false,
+    "icon": "mdi:desk-lamp",
+    "icon_height": "48px",
+    "view_layout": {
+     "grid-area": "a"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.reading_lamp",
+    "view_layout": {
+     "grid-area": "b"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 40
+    }
+   },
+   "light.reading_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 210,
+     "friendly_name": "Reading Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}
