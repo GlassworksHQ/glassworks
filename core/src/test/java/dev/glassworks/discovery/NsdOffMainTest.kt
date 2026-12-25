@@ -57,6 +57,17 @@ class NsdOffMainTest {
         assertEquals(listOf("ha-discovery"), ctx.threads.toList())
     }
 
+    /** Android's mDNS client and Home Assistant's own connection don't know that it was stopped. The app went down with it. */
+    @Test
+    fun whatAnswersAfterItWasStoppedIsDropped() {
+        val d = HaDiscovery(Recording(RuntimeEnvironment.getApplication()), noHttp) { _, _ -> }
+        d.start()
+        d.stop()
+        d.onApiHello("Home Assistant 2026.12.0", java.net.InetAddress.getByName("192.0.2.10"))
+        d.findAgain()
+        d.stop()
+    }
+
     @Test
     fun theEspHomeAdvertiserAsksForNothingUntilItStarts() {
         val ctx = Recording(RuntimeEnvironment.getApplication())
