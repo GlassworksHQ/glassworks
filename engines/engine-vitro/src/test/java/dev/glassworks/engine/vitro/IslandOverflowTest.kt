@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ReachingScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
@@ -139,8 +140,8 @@ class IslandOverflowTest {
      * [v] in a 504 px slot that measures it exactly, as a sections grid's fixed rows do, with the next row's card
      * ([nextRow], [nextHeight] px) under it, in a scrolling view whose content ends with that row.
      */
-    private fun showInSlot(v: View, nextHeight: Int = 300) {
-        scroll = ScrollView(activity)
+    private fun showInSlot(v: View, nextHeight: Int = 300, scroller: ScrollView = ScrollView(activity)) {
+        scroll = scroller
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -729,6 +730,86 @@ class IslandOverflowTest {
         relayoutScroll()
         assertEquals(120, island.overflowBottomPx)
         island.release()
+    }
+
+    /** In a dashboard's view (#4240): it scrolls on to the end of a last card that runs past its slot, as Home Assistant's page does. */
+    @Test fun aViewScrollsToTheEndOfItsLastCard() {
+        val island = gridIsland()
+        showInSlot(island, nextHeight = 40, scroller = ReachingScrollView(activity).apply { isFillViewport = true })
+        connect()
+        val content = scroll.getChildAt(0)
+        resizeBelow(island, 1500.0)
+        relayoutScroll()
+        assertEquals("504 px of slot and 1500 past it", 2004, content.height)
+        assertEquals("the card shows all of it", 1500, island.overflowBottomPx)
+        assertEquals("and its slot stays", 504, island.height)
+        resizeBelow(island, 1200.0)
+        relayoutScroll()
+        assertEquals("a shorter card, a shorter view", 1704, content.height)
+        assertEquals(1200, island.overflowBottomPx)
+        resizeBelow(island, 0.0)
+        relayoutScroll()
+        assertEquals("the screen's height again", 1600, content.height)
+        island.release()
+    }
+
+    /** A card 1500 px past its 504 px slot, with 1300 px under it, in a dashboard's view: 1804 px of slots, 2004 with the card. */
+    private fun runner(): WebIslandCardView {
+        val island = gridIsland()
+        showInSlot(island, nextHeight = 1300, scroller = ReachingScrollView(activity).apply { isFillViewport = true })
+        connect()
+        resizeBelow(island, 1500.0)
+        relayoutScroll()
+        assertEquals(2004, scroll.getChildAt(0).height)
+        return island
+    }
+
+    private fun WebIslandCardView.hears(type: String, vararg more: Pair<String, Any>): Int {
+        handleIslandMessage(JSONObject().put("type", type).apply { more.forEach { (k, v) -> put(k, v) } }) {}
+        idle()
+        relayoutScroll()
+        relayoutScroll()
+        return scroll.getChildAt(0).height
+    }
+
+    @Test fun aCardThatFailsNoLongerNeedsTheRoom() {
+        val island = runner()
+        assertEquals("the slots' height: the error tile fills its own", 1804, island.hears("cardError", "message" to "No entity"))
+        assertEquals(0, island.runsPastSlotPx)
+    }
+
+    @Test fun aReleasedPageLeavesNoRoomBehind() {
+        val island = runner()
+        island.release()
+        relayoutScroll()
+        relayoutScroll()
+        assertEquals(1804, scroll.getChildAt(0).height)
+    }
+
+    /** HA's error card stands in while the script is late, and the card comes back with it. Its page doesn't say its size again. */
+    @Test fun aCardThatComesBackHasItsRoomAgain() {
+        val island = runner()
+        assertEquals("the error card fills the slot", 1804, island.hears("cardError", "message" to "Custom element doesn't exist", "waiting" to true))
+        assertEquals("the card is back, as long as it was", 2004, island.hears("cardDefined"))
+        assertEquals(1500, island.overflowBottomPx)
+        island.release()
+    }
+
+    /** Built again, the next card takes the page and what it said: the view keeps its height, and so where it's scrolled to. */
+    @Test fun theNextBuildKeepsTheRoom() {
+        val old = runner()
+        val kept = old.handOff()
+        relayoutScroll()
+        assertEquals("until then, too", 2004, scroll.getChildAt(0).height)
+        val column = scroll.getChildAt(0) as LinearLayout
+        column.removeView(old)
+        val next = gridIsland(adopted = kept)
+        column.addView(next, 0, LinearLayout.LayoutParams(150, 504))
+        relayoutScroll()
+        relayoutScroll()
+        assertEquals(2004, column.height)
+        assertEquals(1500, next.overflowBottomPx)
+        next.release()
     }
 
     @Test fun bothReachesAtOnceAndEachGoesOnItsOwn() {
