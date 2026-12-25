@@ -5768,6 +5768,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -5847,6 +5848,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -5925,6 +5927,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -6002,6 +6005,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -6077,6 +6081,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -9460,6 +9465,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -9469,7 +9475,7 @@
         }
       },
       "custom:mushroom-person-card": {
-        "note": "Mushroom 5.3.0's person-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the icon in mushroom-shape-icon's own colors while active, and the state badge (getStateIcon, getStateColor) from the zones Vitro follows (MushroomPersonCardView). A person or device tracker only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's person-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the icon in mushroom-shape-icon's own colors while active, and the state badge (getStateIcon, getStateColor) from the zones Vitro follows (MushroomPersonCardView). A person or device tracker only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -9753,7 +9759,7 @@
         }
       },
       "custom:mushroom-media-player-card": {
-        "note": "Mushroom 5.3.0's media-player-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView); utils.ts's name, state and icon with use_media_info, show_volume_level, computeMediaControls and handleMediaControlClick, one control at a time with a button for the other, and controls/media-player-volume-control.ts's slider, mute and volume buttons (MushroomMediaPlayerCardView). A media player only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's media-player-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView); utils.ts's name, state and icon with use_media_info, show_volume_level, computeMediaControls and handleMediaControlClick, one control at a time with a button for the other, and controls/media-player-volume-control.ts's slider, mute and volume buttons (MushroomMediaPlayerCardView). A media player only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -9875,7 +9881,7 @@
         }
       },
       "custom:mushroom-lock-card": {
-        "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -10007,6 +10013,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -10076,6 +10083,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -10103,7 +10111,7 @@
         }
       },
       "custom:mushroom-humidifier-card": {
-        "note": "Mushroom 5.3.0's humidifier-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the state and current humidity line, the action badge, the toggle tap and the target slider of controls/humidifier-humidity-control.ts (MushroomHumidifierCardView). A humidifier only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's humidifier-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the state and current humidity line, the action badge, the toggle tap and the target slider of controls/humidifier-humidity-control.ts (MushroomHumidifierCardView). A humidifier only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -10248,6 +10256,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -10263,7 +10272,7 @@
         }
       },
       "custom:mushroom-select-card": {
-        "note": "Mushroom 5.3.0's select-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), icon_color as computeRgbColor reads it (MushroomSelectCardView). An entity of another domain draws its `options` (none: an empty select), as Mushroom does; no entity draws nothing. fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's select-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), icon_color as computeRgbColor reads it (MushroomSelectCardView). An entity of another domain draws its `options` (none: an empty select), as Mushroom does; no entity draws nothing. fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": "text",
           "name": "@name",
