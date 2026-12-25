@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PANES } from "@glassworks/frame-card";
-import { describe, expect, it } from "vitest";
-import { ASSET, OLD_ASSET, appReleases, fetchReleases, findBlueprints, fromAsset, isCore, releaseName, type GithubRelease } from "./blueprints";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ASSET, OLD_ASSET, WAITS_S, appReleases, fetchReleases, findBlueprints, fromAsset, isCore, releaseName, type GithubRelease } from "./blueprints";
 
 // The app's own list, as this commit has it: what the site reads from GitHub at a release.
 const asset = readFileSync(join(import.meta.dirname, "../../..", ASSET), "utf8");
@@ -133,6 +133,70 @@ describe("the release the blueprints come from", () => {
     await expect(fetchReleases(get, "t0ken")).rejects.toThrow("HTTP 403");
     expect(auth).toBe("Bearer t0ken");
     await expect(findBlueprints(get)).rejects.toThrow("set GITHUB_TOKEN");
+  });
+
+  describe("when GitHub is busy", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    // GitHub with the asset at v0.4.4 alone, whose requests to [host] go wrong first, one of [faults] each.
+    function busy(host: string, faults: (number | "dropped" | "cut off")[]) {
+      const good = github([rel("v0.4.4", "2026-11-19T00:00:00Z")], ["v0.4.4"]);
+      const signals: (AbortSignal | null | undefined)[] = [];
+      let tries = 0;
+      const get = (async (input: string | URL | Request, init?: RequestInit) => {
+        if (!String(input).startsWith(host)) return good.get(input, init);
+        signals.push(init?.signal);
+        const fault = faults[tries++];
+        if (fault === "dropped") throw new TypeError("fetch failed");
+        if (fault === "cut off") return new Response(new ReadableStream({ start: (c) => c.error(new TypeError("terminated")) }));
+        return fault === undefined ? good.get(input, init) : new Response("busy", { status: fault });
+      }) as typeof fetch;
+      return { get, signals, tries: () => tries };
+    }
+    const RAW = "https://raw.githubusercontent.com/";
+    const API = "https://api.github.com/";
+    const minute = WAITS_S.reduce((a, b) => a + b) * 1000;
+
+    it("waits a minute at most, longer each time", () => {
+      expect(minute).toBe(60_000);
+      expect(WAITS_S).toEqual([...WAITS_S].sort((a, b) => a - b));
+    });
+
+    it.each([RAW, API])("tries %s again after a 5xx, a 429 or a connection that broke", async (host) => {
+      const { get, signals, tries } = busy(host, [503, "dropped", 429, "cut off"]);
+      const found = findBlueprints(get);
+      await vi.advanceTimersByTimeAsync(minute);
+      expect((await found).ref).toBe("v0.4.4");
+      expect(tries()).toBe(5);
+      // Next answers the same request from memory, the first failure included, unless each one has its own signal.
+      expect(new Set(signals.filter(Boolean)).size).toBe(5);
+    });
+
+    it.each([RAW, API])("stops the build when %s stays down, never with an empty list", async (host) => {
+      for (const [fault, message] of [[503, "HTTP 503"], ["dropped", "fetch failed"]] as const) {
+        const { get, tries } = busy(host, Array(9).fill(fault));
+        const found = expect(findBlueprints(get)).rejects.toThrow(message);
+        await vi.advanceTimersByTimeAsync(minute);
+        await found;
+        expect(tries()).toBe(5);
+      }
+    });
+
+    it("takes a 404 for a release without the list, and a 403 for a refusal, at once", async () => {
+      const none = busy(RAW, [404, 404]);
+      expect(await findBlueprints(none.get)).toEqual({ ref: null, list: [] });
+      expect(none.tries()).toBe(2);
+      const refused = busy(API, [403]);
+      await expect(findBlueprints(refused.get)).rejects.toThrow("HTTP 403");
+      expect(refused.tries()).toBe(1);
+    });
   });
 
   it("names the release by its frame", () => {
