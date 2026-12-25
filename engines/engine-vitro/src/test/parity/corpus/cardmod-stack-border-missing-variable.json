@@ -1,0 +1,76 @@
+{
+ "title": "card_mod: a stack's own border names a variable that doesn't exist, so it has none and takes no room",
+ "frames": [],
+ "card": {
+  "type": "horizontal-stack",
+  "card_mod": {
+   "style": ":host { display: block; margin-top: 24px; background: rgba(30,90,30,.85); border: 1px solid var(--not-there); border-radius: 22px; padding: 4px 6px; }"
+  },
+  "cards": [
+   {
+    "type": "entities",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.light_on_dimmed",
+     "switch.switch_on"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.light_on_dimmed": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Kitchen Pendant"
+    }
+   },
+   "switch.switch_on": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Patio Heater"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.light_on_dimmed",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   },
+   {
+    "ei": "switch.switch_on",
+    "pl": "demo",
+    "di": "dev-patio",
+    "en": "Heater",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "id": "dev-patio",
+    "name": "Patio"
+   }
+  ]
+ }
+}
