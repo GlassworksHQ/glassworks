@@ -1,0 +1,242 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
+import dev.glassworks.engine.vitro.cards.MediaControlCardView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import java.io.File
+import java.util.concurrent.TimeUnit
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLooper
+
+/** "Media players", Home Assistant's dialog that groups speakers (`dialog-join-media-players.ts`, #4416). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h600dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class GroupSpeakersDialogTest {
+    private var activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val store = EntityStore()
+    private val calls = ArrayList<String>()
+    private val answers = ArrayDeque<(ServiceCallOutcome, JSONObject?) -> Unit>()
+    private val followed = ArrayList<Set<String>>()
+    private var following = 0
+    private val opened = ArrayList<String>()
+    private val session = testSession(
+        store = store, haConfig = { JSONObject().put("version", "2026.12.2") }, openMoreInfo = { opened += it },
+        callServiceWithError = { d, s, data, target, done -> calls += "$d.$s ${target!!["entity_id"]} ${data!!.optJSONArray("group_members") ?: ""}".trim(); answers += done },
+        followWhile = { ids -> followed += ids; following++; { following-- } },
+    )
+
+    @Before fun home() {
+        val entities = listOf(
+            entity("media_player.kitchen", "sonos", "Kitchen", "a1", "kitchen"), entity("media_player.bath", "sonos", "Bath speaker", "a2", "bath"),
+            entity("media_player.den", "sonos", null, "a3", null), entity("media_player.tv", "cast", "TV", null, null),
+            entity("media_player.old", "sonos", "Old one", null, null), entity("media_player.gone", "sonos", "Gone", null, null), entity("sensor.kitchen", "sonos", "Level", null, null),
+        )
+        HaDisplay.applyDevices(JSONArray("""[{"id":"a1","name":"One SL"},{"id":"a2","name":"Move"},{"id":"a3","name":"Den speaker"}]"""))
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"kitchen","name":"Kitchen"},{"area_id":"bath","name":"Bathroom"}]"""))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(entities)))
+        speaker("media_player.kitchen", "playing", "group_members" to listOf("media_player.kitchen", "media_player.bath", "media_player.elsewhere"))
+        speaker("media_player.bath", "paused")
+        speaker("media_player.den", "idle")
+        speaker("media_player.tv", "idle")
+        speaker("media_player.old", "idle", features = 4)
+        store.putLocal(EntityState("sensor.kitchen", "1", mapOf("supported_features" to GROUPING)))
+    }
+
+    @After fun close() {
+        ShadowDialog.getShownDialogs().forEach { runCatching { it.dismiss() } }
+        HaDisplay.reset()
+    }
+
+    private fun entity(id: String, platform: String, name: String?, device: String?, area: String?) =
+        JSONObject().put("ei", id).put("pl", platform).apply { name?.let { put("en", it) }; device?.let { put("di", it) }; area?.let { put("ai", it) } }
+
+    private fun speaker(id: String, state: String, vararg more: Pair<String, Any?>, features: Int = GROUPING) {
+        store.putLocal(EntityState(id, state, mapOf<String, Any?>("friendly_name" to id, "supported_features" to features) + more))
+        idle()
+    }
+
+    private fun idle() = ShadowLooper.idleMainLooper(600, TimeUnit.MILLISECONDS)
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+    private val isOpen get() = GroupSpeakersDialog.lastShown?.isShowing == true
+    private fun open(id: String = "media_player.kitchen", dark: Boolean = true): GroupSpeakersDialog.Speakers {
+        GroupSpeakersDialog.show(testContext(activity, store, session = session, theme = ThemeResolver.resolve(ThemeCatalog(), dark)), id)
+        idle()
+        assertTrue(isOpen)
+        return GroupSpeakersDialog.lastView!!
+    }
+
+    private fun GroupSpeakersDialog.Speakers.on() = rows.filter { it.value.switch.isOn }.keys.map { it.substringAfter('.') }
+    private fun answer(outcome: ServiceCallOutcome = ServiceCallOutcome.ACCEPTED, words: String? = null) {
+        answers.removeFirst()(outcome, words?.let { JSONObject().put("message", it) })
+        idle()
+    }
+
+    @Test fun itListsTheSpeakersThatCanPlayAlong() {
+        val d = open()
+        assertEquals("this one first, then its integration's that can be grouped", listOf("kitchen", "bath", "den"), d.rows.keys.map { it.substringAfter('.') })
+        assertEquals("on as the group is", listOf("kitchen", "bath"), d.on())
+        assertFalse("this one stays in it", d.rows.getValue("media_player.kitchen").switch.isEnabled)
+        assertEquals(listOf("Kitchen", "Bath speaker", "Den speaker"), d.rows.values.map { it.name.text.toString() })
+        assertEquals(listOf("Kitchen ▸ One SL", "Bathroom ▸ Move", ""), d.rows.values.map { it.place.text.toString() })
+        assertEquals("a name without a place is alone", View.GONE, d.rows.getValue("media_player.den").place.visibility)
+        assertEquals("the dashboard may not show them", setOf("kitchen", "bath", "den", "old", "gone").map { "media_player.$it" }.toSet(), followed.single())
+    }
+
+    @Test fun aSpeakerOutsideTheRegistryIsAlone() {
+        speaker("media_player.new", "idle")
+        assertEquals(setOf("media_player.new"), open("media_player.new").rows.keys)
+    }
+
+    @Test fun applyJoinsThenTakesOutWhoLeft() {
+        val d = open()
+        d.rows.getValue("media_player.den").switch.performClick()
+        d.rows.getValue("media_player.bath").switch.performClick()
+        d.apply.performClick()
+        assertEquals("who has no row stays in it", listOf("""media_player.join media_player.kitchen ["media_player.elsewhere","media_player.den"]"""), calls)
+        assertFalse("once", d.apply.isEnabled)
+        assertTrue(isOpen)
+        answer()
+        assertEquals("media_player.unjoin media_player.bath", calls.last())
+        assertTrue("until it's out too", isOpen)
+        answer()
+        assertFalse(isOpen)
+        assertEquals(2, calls.size)
+        assertEquals("nothing is followed any more", 0, following)
+    }
+
+    @Test fun aRefusedJoinTakesNobodyOut() {
+        val d = open()
+        d.rows.getValue("media_player.bath").switch.performClick()
+        d.apply.performClick()
+        answer(ServiceCallOutcome.REFUSED, "Not now")
+        assertEquals("no unjoin", 1, calls.size)
+        assertTrue(isOpen)
+        assertEquals(View.VISIBLE, d.error.visibility)
+        assertEquals("Not now", d.error.contentDescription)
+        assertTrue("and it can be tried again", d.apply.isEnabled)
+        d.apply.performClick()
+        assertEquals("the words go meanwhile", View.GONE, d.error.visibility)
+        answer(ServiceCallOutcome.UNKNOWN)
+        assertEquals(HaText.ui("ui.notification_toast.connection_lost"), d.error.contentDescription)
+        assertEquals(2, calls.size)
+    }
+
+    @Test fun closedBeforeTheAnswerNothingMoreIsSent() {
+        val d = open()
+        d.rows.getValue("media_player.bath").switch.performClick()
+        d.apply.performClick()
+        d.cancel.performClick()
+        idle()
+        assertFalse(isOpen)
+        answer()
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun selectAllAndClosingInAnyWay() {
+        val ways = mapOf<String, (GroupSpeakersDialog.Speakers) -> Unit>(
+            "Cancel" to { it.cancel.performClick() }, "the close button" to { it.closeButton.performClick() }, "the scrim" to { it.performClick() },
+            "Back" to { d -> for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) d.dispatchKeyEvent(KeyEvent(a, KeyEvent.KEYCODE_BACK)) },
+            "its window gone" to { GroupSpeakersDialog.lastShown!!.dismiss() },
+        )
+        for ((how, way) in ways) {
+            val d = open()
+            d.selectAll.performClick()
+            assertEquals(listOf("kitchen", "bath", "den"), d.on())
+            way(d)
+            idle()
+            assertFalse("$how closes it", isOpen)
+            assertEquals("$how sends nothing", emptyList<String>(), calls)
+            assertEquals(how, 0, following)
+        }
+    }
+
+    @Test fun theStatesChangeNamesAndIconsAndNoSwitch() {
+        val d = open()
+        speaker("media_player.kitchen", "unavailable", "group_members" to listOf("media_player.kitchen", "media_player.den"))
+        speaker("media_player.bath", "playing")
+        assertEquals("as they were", listOf("kitchen", "bath"), d.on())
+        assertEquals("one that's unavailable keeps its row", 3, d.rows.size)
+        store.applyCompressedEvent(JSONObject("""{"r":["media_player.bath"]}"""))
+        idle()
+        assertEquals("one that's gone doesn't", listOf("kitchen", "den"), d.rows.keys.map { it.substringAfter('.') })
+        speaker("media_player.gone", "idle")
+        assertEquals("one that comes gets one", listOf("kitchen", "den", "gone"), d.rows.keys.map { it.substringAfter('.') })
+        d.apply.performClick()
+        assertEquals("but was on, so it's in the call", """media_player.join media_player.kitchen ["media_player.bath","media_player.elsewhere"]""", calls.single())
+    }
+
+    @Test fun moreInfoAndTheMediaCardOpenIt() {
+        val sheet = MoreInfoSheet(testContext(activity, store, session = session)) {}
+        activity.setContentView(sheet)
+        sheet.show("media_player.kitchen")
+        idle()
+        val card = MediaControlCardView(testContext(activity, store, session = session), LovelaceParser.parseCard(JSONObject("""{"type":"media-control","entity":"media_player.kitchen"}""")))
+        all(sheet).single { it.isClickable && it.contentDescription == HaText.ui("ui.card.media_player.join") }.performClick()
+        idle()
+        assertTrue(isOpen)
+        GroupSpeakersDialog.lastView!!.cancel.performClick()
+        idle()
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(700, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        idle()
+        all(card).single { it.isClickable && it.contentDescription == HaText.ui("ui.card.media_player.join") }.performClick()
+        idle()
+        assertTrue(isOpen)
+        assertEquals("no way round by More Info", emptyList<String>(), opened)
+    }
+
+    /** For the PR and beside Home Assistant's own, only with `-PvitroMockupDir=<dir>`. */
+    @Test fun pictures() {
+        val dir = System.getProperty("vitro.mockupDir")
+        assumeTrue(dir != null)
+        for ((name, qualifiers) in listOf("s1" to "w960dp-h480dp-land-hdpi", "big" to "w1200dp-h900dp-land-mdpi", "tall" to "w411dp-h800dp-port-xhdpi")) for (dark in listOf(true, false)) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val d = open(dark = dark)
+            val bitmap = Bitmap.createBitmap(d.width, d.height, Bitmap.Config.ARGB_8888)
+            d.draw(Canvas(bitmap))
+            File(dir!!, "speakers-$name-${if (dark) "dark" else "light"}.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            d.cancel.performClick()
+            idle()
+        }
+    }
+
+    private companion object {
+        const val GROUPING = 524288
+    }
+}
