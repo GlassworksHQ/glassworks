@@ -969,13 +969,22 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** A failed load without a network: "Connecting to Wi-Fi…" while a join is underway or expected. */
     private fun showOffline() {
-        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input)
+        val t = OfflineText.decide(offlineFacts(), ImprovController.BOOT_GRACE_MS, setupOverlay.input, offlineHint())
         offlineShown = true
         showLoadingScreen(
             if (t.connecting) LoadingOverlay.State.Connecting(t.title, t.detail, host = false)
             else LoadingOverlay.State.Offline(t.title, t.detail, t.action),
         )
     }
+
+    /** Where the way on is Bluetooth, and it didn't start: only this screen can say so, and what else there is. */
+    private fun offlineHint(): String {
+        val why = ImprovController.setupFacts.startError
+        if (why == null || wifiSettingsWay() != WifiSettingsWay.SEND) return OfflineText.SETUP_HINT
+        return OfflineText.noBluetooth(why, SettingsMenu.deviceSettingsTitle(glassworks.frame))
+    }
+
+    private fun wifiSettingsWay() = WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())
 
     /** Every setup tick while the no-network text is up: network back -> load now; else keep the text current. */
     private fun refreshOffline() {
@@ -1029,12 +1038,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }.getOrDefault(false)
 
     private fun openWifiSettings() {
-        when (WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())) {
+        when (wifiSettingsWay()) {
             WifiSettingsWay.DEVICE -> {}
             WifiSettingsWay.MENU -> return showSettings()
             WifiSettingsWay.SEND -> {
-                Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
-                return onImprovAction(WifiStep.Action.START)
+                onImprovAction(WifiStep.Action.START)
+                // Not started: the screen says so itself ([offlineHint]), and a toast that offers Bluetooth would be wrong.
+                if (ImprovController.setupFacts.startError != null) return refreshOffline()
+                return Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
             }
         }
         for (i in glassworks.frame.wifiSettingsIntents()) {

@@ -185,6 +185,7 @@
   "onboarding.offline.connecting.detail": "Home Assistant loads as soon as it's connected",
   "onboarding.offline.no_network": "No network yet",
   "onboarding.offline.wifi_off": "Wi-Fi is off",
+  "onboarding.offline.no_bluetooth": "{why}. Connect the panel to a computer and use Kiln instead. As a last resort, open {settings} in the panel's settings, but its Wi-Fi page forgets the saved networks.",
   "onboarding.offline.setup_hint": "Set it up from the setup screen, or from Home Assistant.",
   "onboarding.offline.setup_action": "Set up Wi-Fi",
   "onboarding.wifi.reason.radio_didnt_come_back": "The Wi-Fi radio didn't come back. Try again",
