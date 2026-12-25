@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.webrtc
 import android.view.View
 import dev.glassworks.engine.vitro.camera.CameraStream
 import dev.glassworks.engine.vitro.camera.CameraMicrophone
+import dev.glassworks.engine.vitro.camera.CameraSound
 import dev.glassworks.hawebrtc.MicrophoneState
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamFactory
@@ -52,14 +53,15 @@ object VitroWebRtc {
     internal class Factory(private val host: CameraStreamHost) : CameraStreamFactory {
         override val supportsTalk = true
 
-        // Only the two-way dialog plays sound. HA leaves playback on while the microphone sends audio.
+        // Only the two-way dialog plays sound, once it says so ([CameraSound]). HA leaves playback on while the microphone
+        // sends audio.
         override fun createForTalk(entityId: String): CameraStream {
             val options = HaWebRtcPlayer.Options(
                 stream = HaWebRtcStream.Options(audio = true, idleTeardownMs = 0),
                 scaling = VideoScaling.STRETCH, view = VideoViewKind.TEXTURE_VIEW,
             )
             val player = HaWebRtcPlayer(host.context, HostChannel(host), entityId, options)
-            return WebRtcCameraStream(player, ReturnAudio(player))
+            return WebRtcCameraStream(player, ReturnAudio(player), PlayerSound(player))
         }
 
         override fun create(entityId: String, kind: CameraStreamKind): CameraStream? =
@@ -105,6 +107,7 @@ internal class HostChannel(private val host: CameraStreamHost) : HaCommandChanne
 internal class WebRtcCameraStream(
     private val player: HaWebRtcPlayer,
     override val microphone: CameraMicrophone? = null,
+    override val sound: CameraSound? = null,
     /** The picture's size now, (width, height): the player's, as it reports a frame (tests give their own). */
     private val size: () -> Pair<Int, Int> = { player.videoWidth to player.videoHeight },
 ) : CameraStream, CameraStreamVideoSize {
@@ -171,6 +174,17 @@ internal class WebRtcCameraStream(
         listener = null
         player.close()
     }
+}
+
+private class PlayerSound(private val player: HaWebRtcPlayer) : CameraSound {
+    init { player.muted = true }
+    override val hasSound: Boolean get() = player.hasSound
+    override var muted: Boolean by player::muted
+    override var onSound: (() -> Unit)? = null
+        set(value) {
+            field = value
+            player.onSound = value?.let { told -> { told() } }
+        }
 }
 
 private class ReturnAudio(private val player: HaWebRtcPlayer) : CameraMicrophone {

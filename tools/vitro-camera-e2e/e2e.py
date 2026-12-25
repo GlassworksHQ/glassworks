@@ -527,8 +527,10 @@ def check_silent(name, threads, dumpsys_audio, cams, cam):
     sound = max([s.get("sound", 0) for s in cams["webrtc"] if s["camera"] == cam] or [0])
     if name == "doorbell" and not sound:
         raise Fail(f"{name}: the camera sends no sound, so its silence can't be checked")
-    if name == "webrtc" and sound:
-        raise Fail(f"{name}: a silent camera was asked for its sound ({sound} frames)")
+    # Over every session it had: one that got sound and closed counts, whatever the one after it asked for.
+    asked = cams["webrtc_sound"].get(cam, 0)
+    if name == "webrtc" and asked:
+        raise Fail(f"{name}: a silent camera was asked for its sound ({asked} frames)")
     open_audio = sorted({t for t in threads if AUDIO_THREADS.search(t)})
     if open_audio:
         raise Fail(f"{name}: a silent camera opened audio: {open_audio}")

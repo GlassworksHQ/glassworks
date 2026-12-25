@@ -47,6 +47,7 @@ internal object InputRows {
     fun text(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
         lateinit var field: HaInputField
         field = HaInputField(ctx) { given -> textWidth(rowContentWidth(), given, field.naturalWidth) }
+        field.typedName = row.entity
         field.onChange = { value ->
             ctx.callService(row.entity.substringBefore('.'), "set_value", JSONObject().put("entity_id", row.entity).put("value", value), null)
         }
@@ -77,6 +78,7 @@ internal object InputRows {
     fun dateTime(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): EntityRowControls.Control {
         val domain = row.entity.substringBefore('.')
         val fields = DateTimeFields(ctx, domain, rowContentWidth)
+        fields.time.typedName = row.entity
         fun send(service: String, vararg data: Pair<String, String?>) {
             val json = JSONObject().put("entity_id", row.entity)
             for ((key, value) in data) if (value != null) json.put(key, value)

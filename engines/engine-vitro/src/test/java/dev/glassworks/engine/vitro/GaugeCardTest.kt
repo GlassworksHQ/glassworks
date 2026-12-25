@@ -21,6 +21,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -37,7 +38,7 @@ class GaugeCardTest {
     @After
     fun forget() = HaDisplay.reset()
 
-    private fun card(config: String, state: String = "74", attrs: Map<String, Any?> = mapOf("unit_of_measurement" to "%")): GaugeCardView {
+    private fun card(config: String, state: String = "74", attrs: Map<String, Any?> = mapOf("unit_of_measurement" to "%"), layout: String? = null): GaugeCardView {
         store.putLocal(EntityState("sensor.ink", state, mapOf("friendly_name" to "Ink") + attrs))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -45,12 +46,38 @@ class GaugeCardTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
+        ctx.cardLayout = layout
         return GaugeCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
     private fun value(c: View) = all(c).single { it !is ViewGroup && it !is TextView && it.contentDescription != null }.contentDescription.toString()
     private fun name(c: View) = all(c).filterIsInstance<TextView>().single().text.toString()
+
+    /** `ha-card.fixed-height`: the name at the card's end, the gauge in the middle of what's left. Any other gauge: both together, centered. */
+    @Test
+    fun aSectionsFixedHeightKeepsTheNameAtTheEnd() {
+        /** From the card's top to the gauge's middle, and from the name's end to the card's end. */
+        fun places(rows: String, layout: String?, height: Int): Pair<Float, Int> {
+            val c = card("""{"type": "gauge", "entity": "sensor.ink", "grid_options": {"rows": $rows}}""", layout = layout)
+            c.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            // Twice: a second pass finds them where the first left them.
+            repeat(2) { c.layout(0, 0, 300, height) }
+            fun top(v: View): Int = generateSequence(v) { (it.parent as? View)?.takeIf { p -> p !== c } }.sumOf { it.top }
+            val dial = all(c).single { it !is ViewGroup && it !is TextView }
+            val label = all(c).filterIsInstance<TextView>().single()
+            return top(dial) + dial.height / 2f to height - top(label) - label.height
+        }
+        val border = card("""{"type": "gauge", "entity": "sensor.ink"}""").paddingTop
+        for (height in listOf(120, 312)) {
+            val (middle, end) = places("2", "grid", height)
+            assertEquals("$height: the name", 12 + border, end)
+            assertEquals("$height: the gauge", (12 + border + height - 12 - border - 28) / 2f, middle, 1f)
+        }
+        for ((rows, layout) in listOf("\"auto\"" to "grid", "4" to null)) {
+            assertTrue("$rows in $layout: both centered", places(rows, layout, 312).second > 40)
+        }
+    }
 
     @Test
     fun ofTwoEqualThresholdsTheOneWrittenLastCounts() {

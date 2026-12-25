@@ -897,6 +897,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     const cases: [Record<string, unknown>, string, boolean][] = [
       [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-title-font-size: 20px", false],
       [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-title-font-size: 20px", true],
+      [{"type": "heading", "heading": "Hall"}, "--ha-heading-card-subtitle-color: red", true],
+      [{"type": "heading", "heading": "Hall", "heading_style": "subtitle"}, "--ha-heading-card-subtitle-color: red; --ha-heading-card-subtitle-line-height: 2", false],
+      [{"type": "picture-glance", "image": "/local/a.png", "entities": ["light.a"]}, "--ha-picture-card-text-color: red; --ha-picture-icon-button-on-color: red", false],
+      [{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}, "--ha-picture-card-background-color: red", false],
+      [{"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"}, "--ha-picture-icon-button-color: red", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-tile-info-primary-color: red", false],
       [{"type": "button", "entity": "light.a"}, "--ha-tile-info-primary-color: red", true],
       [{"type": "entities", "entities": ["light.a"]}, "--ha-switch-thumb-border-color: red; --ha-slider-thumb-color: red; --ha-card-header-font-family: serif", false],
@@ -1027,8 +1032,10 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     // Mushroom's cards draw them too (#4013), but its title card has no card of its own.
     for (const type of ["entity", "template", "light"]) expect(native({ type: `custom:mushroom-${type}-card`, entity: "light.a", card_mod: { style: stripe } })).toEqual([]);
     island({ type: "custom:mushroom-title-card", title: "Hi", card_mod: { style: "ha-card { border-left: 4px solid red !important; }" } }, "`border-left: 4px solid");
-    // The tile, laid out from its outer edge, notes it.
-    noted(style(stripe), "`border-left: 4px solid");
+    // So do HA's tile and the cards built like it.
+    expect(native(style(stripe))).toEqual([]);
+    for (const card of [{ type: "toggle-group", entities: ["light.a"] }, { type: "shortcut", label: "A" }, { type: "alert", entity: "lock.a" }, { type: "home-summary", summary: "light" }, { type: "updates" }, { type: "repairs" }, { type: "discovered-devices" }])
+      expect(native({ ...card, card_mod: { style: stripe } })).toEqual([]);
   });
 
   it("keeps a built-in card native for its card_mod and notes what it would have fallen back for", () => {
@@ -1325,5 +1332,32 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     );
     expect(safe.ok).toBe(true);
     expect(safe.triggers).toHaveLength(0);
+  });
+
+  it("keeps primitive mini-media-player idle_view and featureless mushroom-template-card ha-card font-weight native", () => {
+    for (const idle of [true, false, null, "on", 5]) {
+      native({ type: "custom:mini-media-player", entity: "media_player.kitchen", idle_view: idle });
+    }
+    island({ type: "custom:mini-media-player", entity: "media_player.kitchen", idle_view: [] }, "`idle_view`");
+    island({ type: "custom:mini-media-player", entity: "media_player.kitchen", idle_view: { after: 5 } }, "`idle_view.after`");
+
+    const fw = { style: "ha-card { font-weight: 600; }" };
+    native({ type: "custom:mushroom-template-card", primary: "Alert", secondary: "Check", card_mod: fw });
+    native({
+      type: "custom:mushroom-template-card",
+      primary: "Alert",
+      secondary: "A\nB",
+      vertical: true,
+      multiline_secondary: true,
+      icon: "mdi:alert",
+      badge_text: "!",
+      card_mod: { style: "ha-card { font-weight: bold; }" },
+    });
+    native({ type: "custom:mushroom-template-card", primary: "Empty", features: [], card_mod: fw });
+    island(
+      { type: "custom:mushroom-template-card", entity: "light.a", primary: "Lamp", features: [{ type: "toggle" }], card_mod: fw },
+      "font-weight",
+    );
+    island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
   });
 });

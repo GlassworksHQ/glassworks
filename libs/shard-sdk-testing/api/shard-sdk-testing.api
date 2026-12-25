@@ -307,6 +307,7 @@ public final class dev/glassworks/shard/testing/FakeWords : dev/glassworks/shard
 public final class dev/glassworks/shard/testing/PanelRunKt {
 	public static final fun cameraFrame (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/CameraFrame;)V
 	public static synthetic fun cameraFrame$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/CameraFrame;ILjava/lang/Object;)V
+	public static final fun gestureMade (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/TouchGesture;)V
 	public static final fun keyPressed (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;)V
 	public static synthetic fun keyPressed$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;ILjava/lang/Object;)V
 	public static final fun nowPlaying (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V

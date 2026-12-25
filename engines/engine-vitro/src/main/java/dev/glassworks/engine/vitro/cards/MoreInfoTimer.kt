@@ -292,10 +292,7 @@ internal class MoreInfoTimerView(
     /** `timer-finished-pulse`: the header's color to `--error-color` and back, twice over a second (none when still). */
     private fun pulse() {
         finishedPulse?.cancel()
-        val still = runCatching {
-            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
-        if (still) return
+        if (!AnimatorScale.animating(context)) return
         val error = ctx.theme.color("error-color")
         val base = ctx.theme.primaryTextColor
         finishedPulse = ValueAnimator.ofFloat(0f, 1f).apply {

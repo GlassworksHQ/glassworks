@@ -532,9 +532,7 @@ internal open class HaIconToggleGroup<T>(private val ctx: VitroCardContext, priv
         tint()
         val target = ctx.dp * (4f + 48f * items.indexOfFirst { it.third == value }.coerceAtLeast(0))
         thumbAnimator?.cancel()
-        val animate = !first && thumbX >= 0f && runCatching {
-            android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) != 0f
-        }.getOrDefault(true)
+        val animate = !first && thumbX >= 0f && AnimatorScale.animating(context)
         if (!animate) {
             thumbX = target
             invalidate()
