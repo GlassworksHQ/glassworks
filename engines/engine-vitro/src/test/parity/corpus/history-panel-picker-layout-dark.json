@@ -34,5 +34,10 @@
    "name": "area-row",
    "row": "Hall"
   }
+ ],
+ "device_viewports": [
+  "compact",
+  "narrow",
+  "wide"
  ]
 }

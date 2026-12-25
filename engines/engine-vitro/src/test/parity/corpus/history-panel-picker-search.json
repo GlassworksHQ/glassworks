@@ -152,5 +152,10 @@
     "description": null
    }
   ]
- }
+ },
+ "device_viewports": [
+  "compact",
+  "narrow",
+  "wide"
+ ]
 }
