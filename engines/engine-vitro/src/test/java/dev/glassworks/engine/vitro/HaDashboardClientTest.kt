@@ -1777,6 +1777,7 @@ class HaDashboardClientTest {
     @Test
     fun aReconnectSubscribesTheWholeSetOnce() {
         val c = newClient()
+        assertEquals("none to send on yet, so no number a later one could have", null, c.connection)
         c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp"), first = setOf("light.lounge_lamp"), additive = true)
         c.start(null)
         awaitCondition("first connection's parts") { server.commands("subscribe_entities").size == 2 }

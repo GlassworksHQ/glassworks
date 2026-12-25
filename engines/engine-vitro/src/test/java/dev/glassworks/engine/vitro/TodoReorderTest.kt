@@ -386,7 +386,6 @@ class TodoReorderTest {
         move("a", 1f)
         connection = null
         move("c", -9f)
-        connection = 2
         val open = lists.size
         answer()
         assertEquals(1 to open + 1, sent.size to lists.size)
