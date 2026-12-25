@@ -40,13 +40,15 @@ import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.Typed
+import dev.glassworks.engine.vitro.ui.TypedField
 
 /**
  * Native HA `alarm-panel` card (`hui-alarm-panel-card`), at HA's measured sizes: a 24 px title with the state chip
  * (32 px, the state's color, its shield icon), the arm or disarm buttons centered under it (32 px tonal pills), and
  * when the panel takes a code, a 150 x 56 code field over a keypad of 56 px round keys 16 px apart.
  */
-class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, TypedField {
     // A plain text node in HA's flex header: it wraps between words, on the header's 1.2 line height ([AlarmHeader]).
     // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
     // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
@@ -568,6 +570,25 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         if (code.isEmpty() && textCode.text.isNullOrEmpty()) return
         code.setLength(0)
         textCode.setText("")
+        renderCode()
+    }
+
+    private val typesText get() = textCode.visibility == VISIBLE
+
+    /** A code in the text field is none for the keypad. */
+    override val typedName get() = if (typesText) "text" else "keypad"
+
+    override fun typed(): Typed? = when {
+        typesText -> Typed.of(listOf(textCode), unsent = textCode.length() > 0, secret = true)
+        code.isEmpty() -> null
+        else -> Typed(listOf(code.toString()), secret = true)
+    }
+
+    override fun putBack(typed: Typed) {
+        if (typesText) return typed.putIn(listOf(textCode)) { v, text -> v.setText(text) }
+        if (keypad.visibility != VISIBLE) return
+        code.setLength(0)
+        code.append(typed.texts?.singleOrNull().orEmpty())
         renderCode()
     }
 

@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyData
@@ -21,7 +22,6 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.WhileShown
 import org.json.JSONArray
 import org.json.JSONObject
@@ -51,7 +51,11 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private var period: Any = asked ?: "hour"
     private var metadata: Map<String, JSONObject>? = null
     private val statTypes: List<String> = readStatTypes(config.raw.opt("stat_types"))
-    private val chart = ChartView(ctx.context, ctx.dp)
+
+    /** The chart, which zooms by itself (#3784), and its place: it's a new one once it has gone, as HA's element is. */
+    private val chartBox = FrameLayout(ctx.context)
+    private var host = ZoomableChart(ctx).also(chartBox::addView)
+    private val chart get() = host.chart
     private val legend = ChartLegendView(ctx)
 
     /** The legend in its scroller ([scrollingLegend]): what the card lays out and a fixed slot caps. */
@@ -75,7 +79,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         get() {
             val natural = paddingTop + paddingBottom + col.measuredHeight + (titleRow?.exactExtraPx ?: 0f)
             if (fixedHeight) return Float.NaN
-            if (chart.visibility == GONE) return natural
+            if (chartBox.visibility == GONE) return natural
             val width = ExactOrigin.exactWidthOf(this) ?: return Float.NaN
             return natural - chart.measuredHeight + exactChartPx(width)
         }
@@ -85,7 +89,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
 
     /** How far the legend's exact top is from its whole px: the card's, the title's line's, and its default chart's. */
     private fun legendFrom(): Float {
-        val width = if (fixedHeight || chart.visibility == GONE) null else ExactOrigin.exactWidthOf(this)
+        val width = if (fixedHeight || chartBox.visibility == GONE) null else ExactOrigin.exactWidthOf(this)
         return ExactOrigin.ofY(this) + (titleRow?.exactExtraPx ?: 0f) + (width?.let { exactChartPx(it) - chart.height } ?: 0f)
     }
 
@@ -105,10 +109,11 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         info.gravity = Gravity.CENTER
         info.visibility = GONE
         content.addView(info, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(60f * ctx.dp)))
-        content.addView(chart, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(chartBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         content.addView(legendBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         legend.origin = ::legendFrom
         legend.onLabel = { id -> ctx.openMoreInfo(id.substringBeforeLast('-').takeIf { ctx.store[it] != null } ?: id) }
+        legend.onToggle = ::toggle
         legend.expanded = config.raw.optBoolean("expand_legend", false)
         col.addView(content, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         addView(col, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -234,10 +239,18 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         taps.close()
         legend.setItems(emptyList())
         legend.padWhenEmpty = false
-        chart.setScene { ChartScene() }
-        chart.visibility = GONE
+        newChart()
+        chartBox.visibility = GONE
         info.text = words
         info.visibility = VISIBLE
+    }
+
+    /** An empty chart, with nothing left of the last one's zoom, data or hidden entries. */
+    private fun newChart() {
+        hidden = HiddenSeries()
+        chartBox.removeAllViews()
+        host = ZoomableChart(ctx).also(chartBox::addView)
+        taps.begin()
     }
 
     /** `getDisplayUnit`: the entity's unit, else the statistic's display unit. */
@@ -256,7 +269,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
      * A hidden chart ("No statistics found.") keeps the width of its last layout, which a resize since has outdated.
      */
     private fun chartWidthCss(): Float? =
-        chart.width.takeIf { it > 0 && chart.visibility != GONE }?.let { it / ctx.dp }
+        chart.width.takeIf { it > 0 && chartBox.visibility != GONE }?.let { it / ctx.dp }
             ?: width.takeIf { it > 0 }?.let { (it - drawnBorderAcrossPx) / ctx.dp - 32f }
 
     /** `_getDefaultHeight`: half the chart's width, at least 200, at most `--chart-max-height` (350). */
@@ -265,7 +278,7 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
     private val fixedHeight = hasFixedHeight(config)
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (fixedHeight && chart.visibility == VISIBLE && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+        if (fixedHeight && chartBox.visibility == VISIBLE && MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             val natural = chartWidthCss()?.let(::defaultChartHeight) ?: chart.heightCss
             measureInSlot(this, listOf(SlotChart(chart, legendBox, natural)), widthMeasureSpec, heightMeasureSpec, ctx.dp, titleRow) { w, h -> super.measureCard(w, h) }
         } else {
@@ -332,11 +345,28 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         if (w == preparedWidth) return
         preparedWidth = w
         val gen = ++prepareGeneration
-        val typeface = VitroFonts.system(400)
         val dp = ctx.dp
-        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, typeface) }) { out ->
+        val hide = hidden.ids
+        GraphWork.run(ctx.main, { StatisticsChartData.prepare(input, w, dp, hide) }) { out ->
             if (gen == prepareGeneration && input === lastInput) apply(out)
         }
+    }
+
+    /** The entries the legend has hidden: new statistics keep them, a new chart doesn't. */
+    private var hidden = HiddenSeries()
+    private var legendItems: List<LegendItem> = emptyList()
+
+    private fun showLegend() {
+        legend.hidden = hidden.ids
+        legend.setItems(legendItems)
+    }
+
+    /** The circle changes at once, the chart as soon as it's prepared without the entry, or with it. */
+    private fun toggle(id: String, solo: Boolean) {
+        hidden.toggle(id, solo, legendItems)
+        showLegend()
+        preparedWidth = Float.NaN
+        prepare()
     }
 
     private fun apply(out: StatisticsChartData.Prepared) {
@@ -345,15 +375,18 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
             // A successful answer with no statistic in it: HA's "No statistics found." in place of the chart.
             return say(HaText.ui("ui.components.statistics_charts.no_statistics_found"))
         }
-        chart.visibility = VISIBLE
+        chartBox.visibility = VISIBLE
         info.visibility = GONE
-        legend.setItems(out.legend)
+        legendItems = out.legend
+        showLegend()
         if (out.empty && input?.picked == null) {
             // Statistics whose rows hold none of the types asked for: HA draws the chart anyway, with blank axes and
             // its legend's empty list (still 12 px of padding unless `hide_legend`).
             legend.padWhenEmpty = !hideLegend
             taps.close()
             val unit = input?.unit
+            // Blank axes have nothing to zoom.
+            newChart()
             chart.heightCss = defaultChartHeight(preparedWidth)
             chart.setSizedScene { w, h -> HaLineChart.blankStatisticsScene(unit, w, h, ctx) }
             chart.requestLayout()
@@ -362,16 +395,10 @@ class StatisticsGraphCardView(ctx: VitroCardContext, private val config: CardCon
         // Over a picked period only the values' axis is blank.
         legend.padWhenEmpty = out.empty && !hideLegend
         val height = defaultChartHeight(preparedWidth)
-        chart.heightCss = height
         val bars = out.bars
         taps.begin()
-        if (bars != null) {
-            chart.setSizedScene { w, h -> bars.scene(w, h, ctx) }
-        } else {
-            val spec = out.spec(height)
-            chart.setSizedScene { w, h -> HaLineChart.scene(spec, w, ctx, h) }
-        }
-        taps.add(chart, "statistics", StatisticsWords(ctx, out))
+        host.draw(height) { z, w, h -> bars?.scene(w, h, ctx, z) ?: HaLineChart.scene(out.spec(height, z), w, ctx, h) }
+        host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
         chart.requestLayout()
         taps.done()
     }

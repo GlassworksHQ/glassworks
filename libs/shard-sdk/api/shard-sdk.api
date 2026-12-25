@@ -171,6 +171,7 @@ public abstract interface class dev/glassworks/shard/PanelControls {
 }
 
 public final class dev/glassworks/shard/PanelEventKind : java/lang/Enum {
+	public static final field GESTURES Ldev/glassworks/shard/PanelEventKind;
 	public static final field KEYS Ldev/glassworks/shard/PanelEventKind;
 	public static final field NOW_PLAYING Ldev/glassworks/shard/PanelEventKind;
 	public static final field PRESENCE Ldev/glassworks/shard/PanelEventKind;
@@ -207,6 +208,16 @@ public final class dev/glassworks/shard/PlaybackState : java/lang/Enum {
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/PlaybackState;
 	public static fun values ()[Ldev/glassworks/shard/PlaybackState;
+}
+
+public final class dev/glassworks/shard/ScreenCorner : java/lang/Enum {
+	public static final field BOTTOM_LEFT Ldev/glassworks/shard/ScreenCorner;
+	public static final field BOTTOM_RIGHT Ldev/glassworks/shard/ScreenCorner;
+	public static final field TOP_LEFT Ldev/glassworks/shard/ScreenCorner;
+	public static final field TOP_RIGHT Ldev/glassworks/shard/ScreenCorner;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/ScreenCorner;
+	public static fun values ()[Ldev/glassworks/shard/ScreenCorner;
 }
 
 public abstract interface class dev/glassworks/shard/Screensaver {
@@ -423,6 +434,12 @@ public final class dev/glassworks/shard/ShardEvent$ClaimHeld : dev/glassworks/sh
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class dev/glassworks/shard/ShardEvent$GestureMade : dev/glassworks/shard/ShardEvent {
+	public fun <init> (Ldev/glassworks/shard/TouchGesture;)V
+	public final fun getGesture ()Ldev/glassworks/shard/TouchGesture;
+	public fun toString ()Ljava/lang/String;
+}
+
 public final class dev/glassworks/shard/ShardEvent$HomeAssistantConnected : dev/glassworks/shard/ShardEvent {
 	public fun <init> (Z)V
 	public final fun getAuthenticated ()Z
@@ -528,6 +545,50 @@ public abstract interface class dev/glassworks/shard/ShardTheme {
 	public abstract fun getTextPrimary ()I
 	public abstract fun getTextSecondary ()I
 	public abstract fun title (Landroid/content/Context;Ljava/lang/String;)Landroid/widget/TextView;
+}
+
+public final class dev/glassworks/shard/SwipeDirection : java/lang/Enum {
+	public static final field DOWN Ldev/glassworks/shard/SwipeDirection;
+	public static final field LEFT Ldev/glassworks/shard/SwipeDirection;
+	public static final field RIGHT Ldev/glassworks/shard/SwipeDirection;
+	public static final field UP Ldev/glassworks/shard/SwipeDirection;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/shard/SwipeDirection;
+	public static fun values ()[Ldev/glassworks/shard/SwipeDirection;
+}
+
+public abstract class dev/glassworks/shard/TouchGesture {
+}
+
+public final class dev/glassworks/shard/TouchGesture$CornerHold : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ldev/glassworks/shard/ScreenCorner;)V
+	public final fun getCorner ()Ldev/glassworks/shard/ScreenCorner;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$CornerSequence : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ljava/util/List;)V
+	public final fun getCorners ()Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$CornerTaps : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ldev/glassworks/shard/ScreenCorner;I)V
+	public final fun getCorner ()Ldev/glassworks/shard/ScreenCorner;
+	public final fun getCount ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$FingerHold : dev/glassworks/shard/TouchGesture {
+	public fun <init> (I)V
+	public final fun getFingers ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/shard/TouchGesture$TwoFingerSwipe : dev/glassworks/shard/TouchGesture {
+	public fun <init> (Ldev/glassworks/shard/SwipeDirection;)V
+	public final fun getDirection ()Ldev/glassworks/shard/SwipeDirection;
+	public fun toString ()Ljava/lang/String;
 }
 
 public final class dev/glassworks/shard/VoiceState : java/lang/Enum {

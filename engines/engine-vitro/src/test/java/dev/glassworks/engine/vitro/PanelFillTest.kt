@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.PanelScrollView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -189,6 +190,24 @@ class PanelFillTest {
     }
 
     /** The row at the end of a card lower than its content is cut there, not squeezed into what's left (`panel-entities-height`). */
+    /** HA's stacks have no `ha-card` for a rule to match: neither its height, nor its margin or variables, changes anything (#4281). */
+    @Test
+    fun aRuleForHaCardDoesNothingOnAStack() {
+        for (stack in listOf(""""type":"horizontal-stack"""", """"type":"grid","columns":2,"square":false""")) {
+            fun height(css: String): Int {
+                var h = 0
+                panel("""{$stack,"card_mod":{"style":"$css"},"cards":[{"type":"entities","entities":["light.a"]},{"type":"entities","entities":["light.a"]}]}""") { h = cards(it).first().height }
+                return h
+            }
+            for (css in listOf("ha-card { height: 200px !important; }", ":host ha-card, ha-card.x { height: 200px !important; margin: 40px; }")) assertEquals("$stack $css", 480, height(css))
+            if ("horizontal" in stack) assertEquals("`:host` is the stack", 200, height("ha-card { height: 90px !important; } :host { height: 200px !important; }"))
+        }
+        val css = "ha-card { --ha-card-border-radius: 1px; margin: 9px; } :host, ha-card { --vertical-stack-card-gap: 40px; }"
+        fun mod(type: String) = ThemeResolver.cardStyleForLayout(JSONObject().put("type", type).put("card_mod", JSONObject().put("style", css)), emptyMap())
+        assertEquals(setOf("vertical-stack-card-gap"), mod("vertical-stack").customProperties.keys)
+        assertEquals(setOf("ha-card-border-radius", "vertical-stack-card-gap"), mod("entities").customProperties.keys)
+    }
+
     @Test
     fun aLowCardCutsItsRowsAndKeepsTheirHeight() {
         val five = List(5) { "\"light.a\"" }.joinToString()

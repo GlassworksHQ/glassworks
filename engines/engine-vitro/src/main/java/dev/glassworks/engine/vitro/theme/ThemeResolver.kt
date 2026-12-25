@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.theme
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
+import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
 import kotlin.math.abs
@@ -918,39 +919,8 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
-    fun parseColor(raw: String?): Int? {
-        val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        NAMED_COLORS[s]?.let { return it }
-        if (s.startsWith("#")) {
-            val hex = s.substring(1)
-            return when (hex.length) {
-                3 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    argb(255, r * 17, g * 17, b * 17)
-                }
-                4 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    val a = hex[3].digitToIntOrNull(16) ?: return null
-                    argb(a * 17, r * 17, g * 17, b * 17)
-                }
-                6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
-                8 -> {
-                    // CSS #RRGGBBAA -> Android 0xAARRGGBB
-                    val v = hex.toLongOrNull(16) ?: return null
-                    val rrggbb = (v ushr 8) and 0xFFFFFFL
-                    val aa = v and 0xFFL
-                    ((aa shl 24) or rrggbb).toInt()
-                }
-                else -> null
-            }
-        }
-        return CssColor4.parseFunction(s)
-    }
+    /** [CssColors.parse]: a name is the browser's. A card's color option (`color: red`) goes through [dev.glassworks.engine.vitro.cards.HaStateColor.cssColor]. */
+    fun parseColor(raw: String?): Int? = raw?.let(CssColors::parse)
 
     fun parseDimensionDp(raw: String?, defaultDp: Float): Float {
         val text = raw.orEmpty()
@@ -1122,7 +1092,7 @@ object ThemeResolver {
     fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
         val key = CardModKey(css, vars, theme)
         synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, vars, it) } ?: vars)
+        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, CardModUnset.declaredVars(css, vars, it), it) } ?: vars, theme != null)
         synchronized(cardModCache) { cardModCache[key] = parsed }
         return parsed
     }
@@ -1154,7 +1124,11 @@ object ThemeResolver {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CardModKey, CardModStyle>?) = size > CARD_MOD_CACHE
     }
 
-    private fun parseCardModUncached(css: String, vars: Map<String, String>): CardModStyle {
+    /**
+     * [css] with [vars], which are all there are when [complete]: then a declaration whose `var()` has neither a value nor a
+     * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
+     */
+    private fun parseCardModUncached(css: String, vars: Map<String, String>, complete: Boolean): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1182,11 +1156,15 @@ object ThemeResolver {
         val rawScope = if (rawCustom.isEmpty()) vars else (vars + rawCustom).let { if (cyclic.isEmpty()) it else it - cyclic }
         val custom = rawCustom.mapValues { resolveValue(it.value, rawScope, 0) }
         val scope = if (custom.isEmpty()) vars else (vars + custom).let { if (cyclic.isEmpty()) it else it - cyclic }
+        // A style still holding a template isn't what the card gets: Home Assistant's answer is.
+        val knowsAll = complete && !JINJA_PATTERN.containsMatchIn(css)
+        fun computed(name: String, value: String): String? = CardModUnset.computed(name, value, scope, knowsAll)
+
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
             val values = declList.filter { it.first == name }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
-            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { resolveValue(it, scope, 0) }
+            return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
 
         /**
@@ -1207,7 +1185,9 @@ object ThemeResolver {
                 }
             }
             val (name, raw) = best ?: return null
-            return raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() }?.let { name to resolveValue(it, scope, 0) }
+            val value = raw.replace(IMPORTANT, "").trim().takeIf { it.isNotEmpty() } ?: return null
+            // A border's sides see to a missing variable themselves ([parseBorderSides]).
+            return name to if (name.startsWith("border")) resolveValue(value, scope, 0) else computed(name, value) ?: return null
         }
 
         // `background` resets the image and the color; `background-image` and `background-color` set one each. Which
@@ -1567,7 +1547,22 @@ object ThemeResolver {
     }
 
     fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
-        cardStyle(raw, vars)?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+        cardStyle(raw, vars)?.let { if (raw.text("type") in NO_HA_CARD) withoutHaCard(it) else it }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+
+    /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
+    private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")
+    private val HA_CARD = Regex("""(?i)(?<![\w.#-])ha-card(?![\w-])""")
+
+    /** [css] without what it says of an `ha-card`: on such a card only `:host` is the card (#4281). */
+    private fun withoutHaCard(css: String): String {
+        if (!HA_CARD.containsMatchIn(css)) return css
+        val kept = StringBuilder()
+        forEachRule(stripCssComments(css)) { selector, sheet, start, end ->
+            val left = selectorList(selector).filterNot(HA_CARD::containsMatchIn)
+            if (left.isNotEmpty()) kept.append(left.joinToString(",")).append('{').append(sheet, start, end).append('}')
+        }
+        return kept.toString()
+    }
 
     internal fun selectorList(selector: String) = CssSelector.splitTopLevel(selector, ',')
 
@@ -1700,9 +1695,6 @@ object ThemeResolver {
         return out
     }
 
-    private fun argb(a: Int, r: Int, g: Int, b: Int): Int =
-        ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
-
     private fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
@@ -1720,24 +1712,4 @@ object ThemeResolver {
         if (start < s.length) out += s.substring(start)
         return out
     }
-
-    private val NAMED_COLORS = mapOf(
-        "transparent" to 0x00000000,
-        "black" to 0xFF000000.toInt(),
-        "white" to 0xFFFFFFFF.toInt(),
-        "red" to 0xFFF44336.toInt(),
-        "pink" to 0xFFE91E63.toInt(),
-        "purple" to 0xFF926BC7.toInt(),
-        "indigo" to 0xFF3F51B5.toInt(),
-        "blue" to 0xFF2196F3.toInt(),
-        "cyan" to 0xFF00BCD4.toInt(),
-        "teal" to 0xFF009688.toInt(),
-        "green" to 0xFF4CAF50.toInt(),
-        "lime" to 0xFFCDDC39.toInt(),
-        "yellow" to 0xFFFFEB3B.toInt(),
-        "amber" to 0xFFFFC107.toInt(),
-        "orange" to 0xFFFF9800.toInt(),
-        "grey" to 0xFF9E9E9E.toInt(),
-        "gray" to 0xFF9E9E9E.toInt(),
-    )
 }

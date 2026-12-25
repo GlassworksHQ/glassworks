@@ -231,9 +231,9 @@ internal class BubbleMediaCover(
         val w = b.width / ctx.dp
         val h = b.height / ctx.dp
         if (w <= 0f || h <= 0f) return
-        ImagePool.executor.execute {
-            val made = runCatching { blurred(from, w, h) }.getOrNull()
-            ctx.main.post { if (small === from) if (fades) b.show(made) else b.replace(made) }
+        // Counted while it runs, so that a parity picture waits for it.
+        GraphWork.run(ctx.main, { runCatching { blurred(from, w, h) }.getOrNull() }, ImagePool.executor) { made ->
+            if (small === from) if (fades) b.show(made) else b.replace(made)
         }
     }
 

@@ -105,10 +105,16 @@ class HandoffCurtainTest {
             tick.run()
         }
 
-        /** Frames asked for over [ms], each display frame drawn as the panel would when one is. */
-        fun over(ms: Long): Int {
+        private val began = android.os.SystemClock.uptimeMillis()
+
+        /**
+         * Frames asked for until [ms] after it began, each display frame drawn as the panel would when one is. By the clock, not
+         * so many steps on: each frame Android draws here moves the clock too (Robolectric's `ShadowChoreographer`, 15 ms), and
+         * steps added up drift from what the curtain waits for.
+         */
+        fun until(ms: Long): Int {
             var frames = 0
-            for (i in 0 until ms / HandoffCurtain.FRAME_MS) {
+            while (android.os.SystemClock.uptimeMillis() < began + ms) {
                 asked = 0
                 after(HandoffCurtain.FRAME_MS)
                 if (asked == 0 && !box.isLayoutRequested) continue
@@ -128,17 +134,17 @@ class HandoffCurtainTest {
             val f = Frames()
             f.curtain.forward(nativeShown = true, title = "Energy", cancel = {}) { f.native.visibility = View.GONE }
             f.curtain.loading()
-            assertTrue("the counting works: the dashboard moves until the veil is there", f.over(HandoffCurtain.VEIL_DELAY_MS) >= 8)
-            f.over(HandoffCurtain.VEIL_FADE_IN_MS + 100)
+            assertTrue("the counting works: the dashboard moves until the veil is there", f.until(HandoffCurtain.VEIL_DELAY_MS) > 5)
+            f.until(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 100)
             val drawn = f.nativeDraws
-            assertEquals("from the solid veil to the Cancel", 0, f.over(HandoffCurtain.CANCEL_AFTER_MS - 550))
-            assertTrue("the Cancel, a frame or two", f.over(1_000) in 1..3)
-            assertEquals("on to the slow word", 0, f.over(HandoffCurtain.SLOW_AFTER_MS - HandoffCurtain.CANCEL_AFTER_MS - 1_000))
-            assertTrue("the slow word, too", f.over(1_000) in 1..3)
-            assertEquals("and to the end of a long start", 0, f.over(20_000))
+            assertEquals("from the solid veil to the Cancel", 0, f.until(HandoffCurtain.CANCEL_AFTER_MS - 100))
+            assertTrue("the Cancel, a frame or two", f.until(HandoffCurtain.CANCEL_AFTER_MS + 500) in 1..3)
+            assertEquals("on to the slow word", 0, f.until(HandoffCurtain.SLOW_AFTER_MS - 100))
+            assertTrue("the slow word, too", f.until(HandoffCurtain.SLOW_AFTER_MS + 500) in 1..3)
+            assertEquals("and to the end of a long start", 0, f.until(HandoffCurtain.SLOW_AFTER_MS + 20_000))
             assertEquals("the dashboard under the veil: never", drawn, f.nativeDraws)
             f.curtain.reveal()
-            assertEquals("a reveal fades the veil", moving, f.over(HandoffCurtain.FADE_MS + 50) > 5)
+            assertEquals("a reveal fades the veil", moving, f.until(HandoffCurtain.SLOW_AFTER_MS + 20_000 + HandoffCurtain.FADE_MS + 100) > 5)
             assertEquals("and never the dashboard again", drawn, f.nativeDraws)
             assertEquals(View.GONE, f.native.visibility)
             assertEquals(1f, f.native.alpha)

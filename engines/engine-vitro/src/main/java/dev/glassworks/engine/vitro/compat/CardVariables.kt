@@ -13,8 +13,9 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 internal object CardVariables {
     private val SET = Regex("""--(ha-[a-z0-9-]+)\s*:""")
 
-    /** A title's variables: a subtitle has its own, which Vitro doesn't read. */
+    /** A heading reads a title's variables or a subtitle's, by its `heading_style`. */
     private const val HEADING_TITLE = "ha-heading-card-title-"
+    private const val HEADING_SUBTITLE = "ha-heading-card-subtitle-"
 
     /** Cards whose own rows come from an entities card when they name no `card`. */
     private val HOLDS_ENTITIES = setOf("custom:auto-entities", "entity-filter")
@@ -22,10 +23,10 @@ internal object CardVariables {
     /** The variables Vitro knows that [css], a sheet of [card]'s own, sets where neither it nor a card in it reads them. */
     fun unread(card: CardConfig, css: String): List<String> {
         if ("--ha-" !in css || passesOn(card)) return emptyList()
-        val subtitle = card.raw.text("heading_style") == "subtitle"
+        val otherStyle = if (card.raw.text("heading_style") == "subtitle") HEADING_TITLE else HEADING_SUBTITLE
         return SET.findAll(ThemeResolver.stripCssComments(css)).map { it.groupValues[1] }.distinct().filter { name ->
             val readers = VitroSupport.CARD_VARIABLE_READERS.entries.firstOrNull { name.startsWith(it.key) }?.value
-            name in VitroSupport.CARD_VARIABLES && readers != null && (card.type !in readers || (subtitle && name.startsWith(HEADING_TITLE)))
+            name in VitroSupport.CARD_VARIABLES && readers != null && (card.type !in readers || name.startsWith(otherStyle))
         }.toList()
     }
 
