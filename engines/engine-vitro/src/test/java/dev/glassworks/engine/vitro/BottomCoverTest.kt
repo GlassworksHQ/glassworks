@@ -211,6 +211,18 @@ class BottomCoverTest {
         }
     }
 
+    /** Over Android's own bar the footer's card is higher up: from 360 to 416 px here, 8 px over the tab. */
+    @Test fun aFooterThatsClearOfTheTabAlreadyStays() {
+        show(sections(40).put("footer", JSONObject().put("card", tile(1))),
+            insets = WindowInsets.Builder().setInsets(WindowInsets.Type.systemBars(), Insets.of(0, 0, 0, 40)).build())
+        val footer = find<ViewFooterLayout>()
+        val was = bottom(footer.card)
+        assertEquals(h - 24 - 40, was)
+        tab()
+        assertEquals(was, bottom(footer.card))
+        assertEquals("nor does it push a pinned card", null, find<SectionsViewLayout>().footerLifted())
+    }
+
     @Test fun aFooterBesideTheTabStays() {
         show(sections(40).put("footer", JSONObject().put("card", tile(1)).put("max_width", 200)))
         tab(center = 120)
@@ -335,6 +347,41 @@ class BottomCoverTest {
         touch(MotionEvent.ACTION_CANCEL)
         idle(500)
         assertEquals(h - 56, bottom(footer))
+    }
+
+    /** A down that nothing on the page takes: Android sends it no up, and no cancel either. */
+    @Test fun aTouchThePageDoesntTakeHoldsNothingUp() {
+        vv = VitroView(activity, store, 0)
+        activity.setContentView(FrameLayout(activity).also { it.addView(vv, FrameLayout.LayoutParams(w, h)) })
+        layout()
+        val down = MotionEvent.obtain(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), MotionEvent.ACTION_DOWN, 5f, 5f, 0)
+        assertEquals("nothing there yet", false, vv.dispatchTouchEvent(down))
+        down.recycle()
+        val area = area(w / 2)
+        vv.bottomCover.set(area)
+        idle(500)
+        assertEquals(area, vv.bottomCover.area)
+    }
+
+    /** A mouse wheel moves the page for a person, however long. */
+    @Test fun nothingMovesWhileAWheelScrollsThePage() {
+        show(sections(40).put("footer", JSONObject().put("card", tile(1))))
+        val footer = find<ViewFooterLayout>()
+        idle(500)
+        vv.bottomCover.set(null)
+        fun wheel() {
+            val at = MotionEvent.PointerCoords().apply { x = 50f; y = 50f; setAxisValue(MotionEvent.AXIS_VSCROLL, -1f) }
+            val mouse = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_MOUSE }
+            val now = SystemClock.uptimeMillis()
+            MotionEvent.obtain(now, now, MotionEvent.ACTION_SCROLL, 1, arrayOf(mouse), arrayOf(at), 0, 0, 1f, 1f, 0, 0, android.view.InputDevice.SOURCE_MOUSE, 0)
+                .let { vv.dispatchGenericMotionEvent(it); it.recycle() }
+        }
+        wheel()
+        vv.bottomCover.set(area(w / 2))
+        repeat(80) { idle(100); wheel(); scrolled() }
+        assertEquals("after eight seconds", h - 24, bottom(footer))
+        idle(300)
+        assertEquals("it stands still", h - 56, bottom(footer))
     }
 
     @Test fun aTitleThatAlwaysRunsHoldsItUpForFiveSecondsAtMost() {

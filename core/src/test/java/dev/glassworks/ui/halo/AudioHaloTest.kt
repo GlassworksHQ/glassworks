@@ -478,6 +478,18 @@ class AudioHaloTest {
         assertEquals("the Mirror has no tab", before, heard.size)
     }
 
+    /** A timer that moves makes the halo say once more that there's no tab: the page hears it's gone three seconds after it went. */
+    @Test fun sayingTwiceThatTheTabIsGoneDoesntHoldItLonger() {
+        val heard = ArrayList<android.graphics.Rect?>()
+        lights.onCover = { heard += it }
+        halo.update(null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        lights.dockBounds = RectF(10 * d, 10 * d, 90 * d, 40 * d)
+        assertFalse(null in heard)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_500))
+        assertTrue("3.5 s after it went: $heard", null in heard)
+    }
+
     @Test fun timersWithNoRoomBesideThemHideTheTab() {
         lights.dockBounds = RectF(40 * d, h - 70 * d, w - 40 * d, h - 18 * d)
         layout()
