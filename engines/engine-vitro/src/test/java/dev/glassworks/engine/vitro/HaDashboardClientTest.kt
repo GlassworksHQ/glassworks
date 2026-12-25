@@ -131,6 +131,8 @@ class HaDashboardClientTest {
         private val inner: HaSocket,
         private val before: (JSONObject) -> Unit = {},
         private val after: (JSONObject) -> Unit = {},
+        /** The server's close is read, and not yet told. */
+        private val ending: () -> Unit = {},
     ) : HaSocket {
         override fun send(text: String) {
             val msg = JSONObject(text)
@@ -139,8 +141,9 @@ class HaDashboardClientTest {
             after(msg)
         }
 
-        override fun receive(): String? = inner.receive()
+        override fun receive(): String? = inner.receive().also { if (it == null) ending() }
         override fun close() = inner.close()
+        override val isClosed get() = inner.isClosed
     }
 
     private fun newClient(
@@ -2322,6 +2325,28 @@ class HaDashboardClientTest {
         val done = CompletableFuture<Boolean>()
         c.callService("light", "turn_on") { done.complete(it) }
         assertFalse(done.get(10, TimeUnit.SECONDS))
+        awaitCondition("disconnect reported") { listener.disconnected.isNotEmpty() }
+        assertEquals("ours, not Home Assistant's doing", "Sending failed: IOException: Broken pipe", listener.disconnected[0])
+    }
+
+    @Test
+    fun aWriteThatFailsBecauseHomeAssistantClosedIsntBlamedForIt() {
+        val failed = CompletableFuture<Boolean>()
+        lateinit var c: HaDashboardClient
+        c = connected(connect = { url ->
+            SpySocket(server.connect(url), ending = {
+                if (!failed.isDone) {
+                    c.callService("light", "turn_on") {}
+                    // One after the other on the writer's thread: at this one's answer, the first is done with.
+                    c.callService("light", "turn_off") { failed.complete(it) }
+                    failed.get(10, TimeUnit.SECONDS)
+                }
+            })
+        })
+        server.dropConnection()
+        awaitCondition("disconnect reported") { listener.disconnected.isNotEmpty() }
+        assertFalse("the write came to nothing", failed.get())
+        assertEquals("Closed by Home Assistant", listener.disconnected[0])
     }
 
     @Test

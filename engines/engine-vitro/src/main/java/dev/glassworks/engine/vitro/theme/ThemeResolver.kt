@@ -209,6 +209,8 @@ data class ResolvedTheme(
      * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
      */
     val cardShape: Map<String, String> = emptyMap(),
+    /** What stands for `--card-background-color` where Vitro itself takes the cards' surface off, over the photos; null: the variable's. */
+    val solidCardColor: Int? = null,
     /** The gradients over [cardBackgroundColor]. */
     val cardBackgroundLayers: CssBackground? = null,
     /** The border as drawn, where [cardBorderWidthDp] is what the variable gives a `calc()` (nothing, for `thick`). */

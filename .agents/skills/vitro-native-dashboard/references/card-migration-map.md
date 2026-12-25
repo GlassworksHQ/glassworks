@@ -532,8 +532,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
-| `defs.layoutCardGrid.keys.grid-gap.why` | one px value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
+| `defs.layoutCardGap.why` | one px value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |

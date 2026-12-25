@@ -847,7 +847,11 @@ class DeviceParityRun {
                     ready = awaitReady(1, otherSlots = null)
                 }
                 if (engine == "vitro" && ready && (actionDialog == "code-number" || actionDialog == "code-text")) {
-                    onMain { VitroDump.holdCodeDialogKeyboardDown() }
+                    val down = KeyboardDown.await(
+                        keyboardUp = { KeyboardDown.shown(shell("dumpsys input_method")) }, hold = { onMain { VitroDump.holdCodeDialogKeyboardDown() } },
+                        place = { onMain { VitroDump.codeDialogPlace() } },
+                    )
+                    if (!down) Log.w(TAG, "$id: the code dialog's keyboard didn't stay down, or the dialog never came to rest")
                 }
                 if ((last?.optJSONArray("slots")?.length() ?: 0) == 0) Log.w(TAG, "$id $engine: action dialog '$actionDialog' didn't open")
             }
@@ -1477,6 +1481,10 @@ class DeviceParityRun {
         if (IslandComposite.slotPartlyComposited(b.width, b.height, r, islands.map { it.rect }, inset, pixels)) return true
         return islands.any { IslandComposite.reachSeam(b.width, b.height, it.rect, it.reach, inset, pixels) }
     }
+
+    /** What [command] prints, run as adb's shell. */
+    private fun shell(command: String): String =
+        android.os.ParcelFileDescriptor.AutoCloseInputStream(instrumentation.uiAutomation.executeShellCommand(command)).use { it.readBytes().decodeToString() }
 
     private fun screenshot(): Bitmap {
         val b = instrumentation.uiAutomation.takeScreenshot() ?: throw IllegalStateException("no screenshot")

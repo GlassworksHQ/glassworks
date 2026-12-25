@@ -155,7 +155,6 @@ internal class LogbookRows(
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            cutsAtExactBox = true
             text = subject
         }
         val valueView = label(14f, ctx.theme.primaryTextColor).apply {

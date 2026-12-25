@@ -41,6 +41,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
 
@@ -402,11 +403,7 @@ internal object SpecialRows {
         }
         layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.halves = listOf(name, value)
-        // A half of half a px more than its view keeps the letter that fits only there (#3882).
-        for (half in layout.halves) {
-            half.cutsAtExactBox = true
-            half.pageParagraph = true
-        }
+        for (half in layout.halves) half.pageParagraph = true
         return layout
     }
 
@@ -462,10 +459,7 @@ internal object SpecialRows {
         top: Float,
         bottom: Float,
     ): View {
-        val metrics = ctx.context.resources.displayMetrics
-        val widthDp = metrics.widthPixels / ctx.dp
-        val heightDp = metrics.heightPixels / ctx.dp
-        val oneLine = widthDp <= 450f || heightDp <= 500f
+        val oneLine = ctx.viewport.phoneSized
         val gap = ctx.px(8f)
         val chips = buttons.map { chip(ctx, it, observe) }
         val box: ViewGroup = if (oneLine) {

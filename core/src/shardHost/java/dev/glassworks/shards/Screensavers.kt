@@ -50,8 +50,8 @@ internal class IdleHost(
         val layer = FrameLayout(root.context).apply {
             elevation = 6f * resources.displayMetrics.density
             setBackgroundColor(android.graphics.Color.BLACK)
-            // Core takes a gesture that starts here ([WakeTouch]). One that began on the dashboard goes on, and a second finger
-            // that joins it stops at this layer: what it would hit is out of sight.
+            // Core takes a gesture that starts here ([WakeTouch]), and ends one that began on the dashboard. What still gets here
+            // stops at this layer: what it would hit is out of sight.
             setOnClickListener { wake() }
             // TalkBack's double tap comes as a click, not a touch. It says "Screensaver, double-tap to close".
             contentDescription = panelText("panel.screensaver.name")
@@ -69,6 +69,8 @@ internal class IdleHost(
             if (frame === layer) {
                 layer.addView(view, -1, -1)
                 root.addView(layer, -1, -1)
+                // TalkBack goes on here: it could still press what it stood on.
+                layer.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
             }
         }
         if (layer.parent == null) hide() else over = above(layer)

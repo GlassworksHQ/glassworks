@@ -37,7 +37,8 @@ private val T = Catalog("vitro")
  * - `{"keys": {"key": spec}, "required": ["key"]}`: an object; a key the spec doesn't list isn't drawn, and neither is
  *   an object without a `required` key. A null value counts as absent, except for a key `"notNull": ["key"]` names:
  *   HA reads that one's null as a value of its own (`{default, ...config}` keeps it), so it isn't drawn. `"others": spec` checks every key it doesn't
- *   list instead (a card a container holds, whose own keys its own spec checks).
+ *   list instead (a card a container holds, whose own keys its own spec checks), and with `"names": spec` each such key
+ *   passes that one itself (the media queries of layout-card's grid); reasons call it `*`.
  * - `{"list": spec}`: a list whose items each pass `spec` (a single value that isn't a list is checked as one item).
  *   With `"array": true` a single value isn't drawn: the card itself expects a list (bar-card's `severity.forEach`).
  * - `{"anyOf": [spec, ...]}`: passes when one of them does.
@@ -170,6 +171,9 @@ object NativeOptions {
             }
         }
 
+        /** Whether [value] passes [spec], which says why not if it doesn't. */
+        private fun passes(value: Any, spec: Any, path: String): Boolean = reasons.size.let { check(value, spec, path, null); it == reasons.size }
+
         private fun checkObject(value: Any, spec: JSONObject, path: String, extra: JSONObject?) {
             val why = spec.optString("why", "").ifEmpty { null }
             when {
@@ -217,6 +221,7 @@ object NativeOptions {
                         }
                     }
                     val notNull = spec.optJSONArray("notNull")
+                    val names = spec.opt("names")
                     for (k in obj.keys()) {
                         if (obj.isNull(k)) {
                             if (notNull != null && (0 until notNull.length()).any { notNull.optString(it) == k }) {
@@ -225,7 +230,9 @@ object NativeOptions {
                             continue
                         }
                         val sub = keys.opt(k) ?: extra?.opt(k) ?: spec.opt("others")
-                        val at = if (path.isEmpty()) k else "$path.$k"
+                        val named = names != null && !keys.has(k)
+                        val at = if (named) "$path.*" else if (path.isEmpty()) k else "$path.$k"
+                        if (named && !passes(k, names!!, at)) continue
                         // A top-level key HA never reads: HA ignores it, and so does Vitro.
                         if (sub == null && path.isEmpty() && read != null && k !in read) continue
                         if (sub == null && ignored?.has(path, k) == true) continue

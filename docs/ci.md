@@ -121,10 +121,9 @@ One emulator job runs on pull requests: `pr.yml`'s `vitro-parity`, Vitro's devic
 ([On the device](../tools/vitro-parity/README.md#on-the-device)). The maintainer's call (2026-11-29): CI minutes are
 free, so every PR that touches Vitro, the engines, the parity corpus or the harness draws on API 29 emulators, every
 card at four card widths on one canvas, in shards that each build, draw and compare on their own, behind the `changes`
-job like every PR job. Draft pull requests skip the device parity run (`vitro-parity-select`, `vitro-parity-apk` and
-`vitro-parity`) while still running unit tests, generated host parity, and every required check; `changes` notes the
-skip in its job summary. Marking a draft PR ready for review (`ready_for_review`) triggers a fresh run that includes
-the device parity run, or you can run it on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
+job like every PR job. A draft pull request runs only `scripts`, and `app` is red on it so that nobody merges it by
+mistake. Marking it ready for review (`ready_for_review`) starts the full run, the device parity run included, or you can
+run everything on a branch by hand with `workflow_dispatch`. A non-draft PR draws only the
 cases its change can affect and a smoke set, in as few shards as they need,
 or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)). A shared change on a PR also runs its directly
@@ -358,6 +357,7 @@ A gate job, such as `app` over the `app-tests` shards, `app-apk` and `size`, fai
 | Robolectric's jars | `java.lang.AssertionError at MavenArtifactFetcher.java:130` |
 | apt | `Failed to fetch … 503  Service Unavailable`, `Unable to fetch some archives` |
 | apt, a mirror that hangs | `::error::apt-install: the download timed out after 120 s` |
+| Community cards, a busy server | `lovelace-auto-entities/auto-entities.js: HTTP Error 503: Backend.max_conn reached; not cached` |
 | Docker, a refused pull | `toomanyrequests: …`, then `::error::couldn't pull Immich's images after 12 tries` |
 | A dropped connection | `TypeError: fetch failed` with `other side closed`, `ECONNRESET`, `ETIMEDOUT`, `EAI_AGAIN` |
 

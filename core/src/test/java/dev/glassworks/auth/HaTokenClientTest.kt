@@ -42,6 +42,8 @@ class HaTokenClientTest {
         val denied = renew(403, "{\"error\":\"access_denied\",\"error_description\":\"User is not active\"}")
         assertFalse("access_denied: kept", denied.refused)
         assertFalse(denied.unreachable)
+        assertTrue("and it's no outage either", denied.denied)
+        assertFalse("a proxy's 502 with that body", renew(502, "{\"error\":\"access_denied\"}").denied)
         assertTrue("no answer", renew(-1, "").unreachable)
     }
 }

@@ -82,6 +82,13 @@ export class Walk {
     return s;
   }
 
+  /** Whether `value` passes `spec`, which says why not if it doesn't. */
+  private passes(value: unknown, spec: Spec, path: string): boolean {
+    const before = this.reasons.size;
+    this.check(value, spec, path, null);
+    return this.reasons.size === before;
+  }
+
   /** Checks `value` (never null: the caller skips those) against `spec` at `path`. */
   check(value: unknown, rawSpec: Spec, path: string, extra: Obj | null) {
     const spec = this.resolve(rawSpec);
@@ -166,7 +173,10 @@ export class Walk {
         if (v === null && notNull.includes(k)) this.fail(path === "" ? k : `${path}.${k}`, "null", why);
         if (v === null || v === undefined) continue;
         const sub = has(keys, k) ? keys[k] : extra && has(extra, k) ? extra[k] : has(spec, "others") ? (spec.others as Spec) : undefined;
-        const at = path === "" ? k : `${path}.${k}`;
+        // `"names"`: a key the spec doesn't list passes this itself (NativeOptions.kt).
+        const named = has(spec, "names") && !has(keys, k);
+        const at = named ? `${path}.*` : path === "" ? k : `${path}.${k}`;
+        if (named && !this.passes(k, spec.names as Spec, at)) continue;
         // A top-level key HA never reads: HA ignores it, and so does Vitro.
         if (sub === undefined && path === "" && this.read !== null && !this.read.has(k)) continue;
         if (sub === undefined && this.ignores?.(path, k)) continue;

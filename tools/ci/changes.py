@@ -475,6 +475,7 @@ def main(argv):
     g.add_argument('--table', action='store_true')
     ap.add_argument('--head', default='HEAD')
     ap.add_argument('--pull-request', action='store_true', help='a pr.yml change may run only the jobs it touches')
+    ap.add_argument('--draft', action='store_true', help='a draft: nothing but `app`, which says so, and `scripts`, which has no rule')
     ap.add_argument('--summary', help='append a Markdown table of what runs and why')
     a = ap.parse_args(argv)
     if a.table:
@@ -482,6 +483,8 @@ def main(argv):
         return 0
     result = (everything('every job on this event') if a.all else select(a.files) if a.files
               else from_git(a.base, a.head, a.pull_request))
+    if a.draft:
+        result = {key: (key == 'app', 'a draft: mark it ready for review') for key in result}
     for key, (runs, why) in result.items():
         print(f'{key}={"true" if runs else "false"}')
     if a.summary:

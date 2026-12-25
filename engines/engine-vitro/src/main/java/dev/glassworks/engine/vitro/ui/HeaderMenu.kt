@@ -92,7 +92,7 @@ internal class HaDropdown(
     private var selectedTrigger = false
     val triggerSelected: Boolean get() = selectedTrigger
     private val radius = (styled?.radius ?: ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f)) * dp
-    private val fill = styled?.background ?: theme.cardBackgroundColor
+    private val fill = styled?.background ?: theme.plainCardColor
     private val iconColor = theme.color("ha-color-on-neutral-normal")
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
     private val itemInset = px(if (sourceUnit == null) size else 10f)

@@ -40,6 +40,9 @@ internal class BlackoutLayer(context: Context, private val wake: () -> Unit, pri
         }
     }
 
+    /** The view itself once it has joined the window: a picture of the screen leaves it out ([dev.glassworks.manage.ScreenPicture]). */
+    fun cover(): View? = view.takeIf { it.parent != null }
+
     /**
      * Shows or hides it in [root]. It joins the window, on top, only at the first blackout, so a frame that never has one
      * (every SleepMode.LOCK frame) keeps its layers exactly as they were.

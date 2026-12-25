@@ -59,7 +59,7 @@ class MoreInfoRowsTest {
     }
 
     @Test fun onlyWhatHasAPageOfItsOwnCanBeEdited() {
-        fun path(id: String, uniqueId: String? = null, vararg attributes: Pair<String, Any?>) = MoreInfoRows.editPath(EntityState(id, "on", mapOf(*attributes)), uniqueId)
+        fun path(id: String, uniqueId: String? = null, vararg attributes: Pair<String, Any?>) = MoreInfoRows.editPath(EntityState(id, "on", attributes.toMap()), uniqueId)
         assertEquals("/config/automation/edit/1700000000000", path("automation.night", null, "id" to "1700000000000"))
         assertEquals("/config/scene/edit/a%20b%2Fc", path("scene.film", null, "id" to "a b/c"))
         assertNull("written in YAML without an id", path("automation.night", "x"))

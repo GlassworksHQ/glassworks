@@ -20,11 +20,11 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.ZigbeeStack
 import dev.glassworks.radio.ui.RadioFollowUp.Action
@@ -259,7 +259,7 @@ class RadioSectionView(
         setPadding(0, s.px(6f), 0, s.px(6f))
         setOnClickListener { datasetOpen = !datasetOpen; rebind() }
     }
-    private val datasetEdit = EditText(context).apply {
+    private val datasetEdit = TypingField(context).apply {
         textSize = 15f
         setTextColor(SetupStyle.TX)
         setHintTextColor(SetupStyle.FA)

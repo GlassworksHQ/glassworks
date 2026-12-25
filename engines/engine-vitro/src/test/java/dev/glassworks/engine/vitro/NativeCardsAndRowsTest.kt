@@ -541,40 +541,53 @@ class NativeCardsAndRowsTest {
         assertEquals("kept", CardRouter.producedCards(custom).single().value.raw.opt("null"))
     }
 
+    /** A theme with a color under the word a blank option could be read as, and its own `red`, which is a name of HA's. */
     private fun nullColorContext(): VitroCardContext {
         val base = ctx()
-        val theme = base.theme.copy(vars = base.theme.vars + ("null-color" to "#ff0000"))
+        val theme = base.theme.copy(vars = base.theme.vars + ("null-color" to "#ff0000") + ("red-color" to "#00ff00"))
         return VitroCardContext(base.session, base.scope.withTheme(theme))
+    }
+
+    /** `color: "null"` as a word isn't blank: HA's computeCssColor hands it to the browser as it is, so HA's page draws the card. */
+    private fun assertTheWordNullIsTheBrowsers(json: (String) -> String) {
+        assertNull("blank", WebFallback.cardReason(card(json("null"))))
+        assertTrue(WebFallback.cardReason(card(json("\"null\""))).orEmpty().contains("color"))
     }
 
     // hui-area-card.ts:662–664, hui-gauge-card.ts:295–297,343–345 and hui-cover-position-card-feature.ts:121–123.
     @Test fun blankAreaColorDoesNotResolveTheThemeColorNamedNull() {
         val context = nullColorContext()
         HaDisplay.applyAreas(JSONArray().put(JSONObject().put("area_id", "kitchen").put("name", "Kitchen").put("icon", "mdi:stove")))
+        fun json(color: String) = """{"type":"area","area":"kitchen","color":$color}"""
         fun tint(color: String): Int {
-            val v = AreaCardView(context, card("""{"type":"area","area":"kitchen","color":$color}"""))
+            val v = AreaCardView(context, card(json(color)))
             return all(v).filterIsInstance<MdiIconView>().first { it.icon == "mdi:stove" }.tintColor
         }
         assertEquals(context.theme.stateIconColor, tint("null"))
-        assertEquals(Color.RED, tint("\"null\""))
+        assertEquals("a name of HA's is the theme's", Color.GREEN, tint("\"red\""))
+        assertTheWordNullIsTheBrowsers(::json)
     }
 
     @Test fun blankGaugeColorUsesInfoForTheArcAndNeedle() {
         val context = nullColorContext()
-        fun gauge(color: String) = GaugeCardView(context, card("""{"type":"gauge","entity":"sensor.power","color":$color}"""))
+        fun json(color: String) = """{"type":"gauge","entity":"sensor.power","color":$color}"""
+        fun gauge(color: String) = GaugeCardView(context, card(json(color)))
         val blank = gauge("null")
         val info = gauge("\"\"").severityOf(10.0)
         assertEquals(info, blank.severityOf(10.0))
         assertEquals(info, blank.levels().single().color)
-        assertEquals(Color.RED, gauge("\"null\"").severityOf(10.0))
+        assertEquals("a name of HA's is the theme's", Color.GREEN, gauge("\"red\"").severityOf(10.0))
+        assertTheWordNullIsTheBrowsers(::json)
     }
 
     @Test fun blankTileColorLeavesTheCoverPositionColorToTheState() {
         val context = nullColorContext()
-        fun color(value: String) = TileCardView(context, card("""{"type":"tile","entity":"cover.office",
-            "features":[{"type":"cover-position"}],"color":$value}""")).featureCssColor()
+        fun json(value: String) = """{"type":"tile","entity":"cover.office",
+            "features":[{"type":"cover-position"}],"color":$value}"""
+        fun color(value: String) = TileCardView(context, card(json(value))).featureCssColor()
         assertNull(color("null"))
-        assertEquals(Color.RED, color("\"null\""))
+        assertEquals("a name of HA's is the theme's", Color.GREEN, color("\"red\""))
+        assertTheWordNullIsTheBrowsers(::json)
     }
 
     @Test fun aStatisticCardAsksTheRecorderForItsPeriodAndShowsTheValue() {
@@ -1000,7 +1013,7 @@ class NativeCardsAndRowsTest {
     }
 
     @Test fun aMasonryColumnWithNoShownCardTakesNoRoom() {
-        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity, 10_000)
+        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity) { 10_000 }
         val cols = List(2) { android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL } }
         cols.forEach { row.addView(it, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT)) }
         val a = View(activity).also { cols[0].addView(it, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 10)) }
@@ -1017,7 +1030,7 @@ class NativeCardsAndRowsTest {
         // The view's ScrollView fills the screen, so a short view hands the row an exact height. HA's column never
         // limits a card's height: a card whose background matches its parent (media control's) stays its own height
         // instead of taking the room left, and the card under it shows right below it.
-        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity, 10_000)
+        val row = dev.glassworks.engine.vitro.ui.MasonryColumnsLayout(activity) { 10_000 }
         val col = dev.glassworks.engine.vitro.ui.CardColumn(activity, 0, 0)
         row.addView(col, android.widget.LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT))
         val card = android.widget.FrameLayout(activity).apply {

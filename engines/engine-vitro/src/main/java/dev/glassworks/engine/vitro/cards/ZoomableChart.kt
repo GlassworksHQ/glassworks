@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 
 /**
  * A chart that zooms by itself (`ha-chart-base` with `zoom-slider="auto"`, #3784): by two taps or a pinch, and then by the
@@ -221,7 +222,7 @@ internal class ZoomableChart(
         return reset(if (grows) 16f else 24f, ctx.theme.primaryColor, LayoutParams(0, 0, Gravity.CENTER)).apply {
             background = GradientDrawable().apply {
                 cornerRadius = ctx.px(4f).toFloat()
-                setColor(ctx.theme.cardBackgroundColor)
+                setColor(ctx.theme.plainCardColor)
                 setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
             }
             val end = if (pageRtl()) Gravity.LEFT else Gravity.RIGHT
