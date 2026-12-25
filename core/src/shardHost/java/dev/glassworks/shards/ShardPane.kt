@@ -54,6 +54,10 @@ class ShardServices(
     val camera: ShardCameraClaim = ShardCameraClaim { null },
     /** Home Assistant's entities, for an entity picker setting ([ShardEntityList]); none in tests and previews. */
     val entities: ShardEntityList = ShardEntityList.NONE,
+    /** The shards' full screen ([FullScreens]). */
+    val fullScreens: FullScreens = FullScreens(),
+    /** Home Assistant's media players ([HaMediaPlayers]); none by default (tests, previews). */
+    val mediaPlayers: HaMediaPlayers = HaMediaPlayers(dev.glassworks.device.HomeAssistantLink.None, { _, _, _ -> false }),
 )
 
 /** Controls for a panel without a screen of its own (tests, previews): it hears nothing and says no to each. */
@@ -179,6 +183,8 @@ class ShardPane(
         session.microphone.stop()
         session.camera.stop()
         session.overlays.stop()
+        session.fullScreen.stop()
+        session.mediaPlayers.stop()
         speaker.release()
         checked = emptyList()
         settingItems = emptyList()
@@ -202,6 +208,8 @@ class ShardPane(
             session.microphone.stop()
             session.camera.stop()
             session.overlays.stop()
+            session.fullScreen.stop()
+            session.mediaPlayers.stop()
             speaker.release()
             status.stop()
             buttonLines.clear()
@@ -351,6 +359,8 @@ class ShardPane(
         override val screensaver = IdleHost(loaded.id, loaded.name, "network" in loaded.uses,
             starting = { starting }, guard = { block -> guard("screensaver", block) })
         override val overlays = services.overlays.Host(loaded.id, loaded.name) { guard("onDismissed", it) }
+        override val fullScreen = services.fullScreens.Host(loaded.id) { guard("fullScreen", it) }
+        override val mediaPlayers = services.mediaPlayers.Host { guard("mediaPlayers", it) }
         override val apiVersion: Int get() = ShardSdk.API_VERSION
         override val id: String get() = loaded.id
         override val appContext: android.content.Context get() = services.context.applicationContext

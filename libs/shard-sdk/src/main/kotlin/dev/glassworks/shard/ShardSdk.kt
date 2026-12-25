@@ -12,5 +12,5 @@ public object ShardSdk {
      *
      * Not a `const`: a constant would be copied into each shard when it's built, and then say the shard's SDK.
      */
-    public val API_VERSION: Int = 1
+    public val API_VERSION: Int = 2
 }

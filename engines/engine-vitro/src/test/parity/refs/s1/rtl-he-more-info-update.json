@@ -1,0 +1,567 @@
+{
+ "case": "rtl-he-more-info-update",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "a927029b88d8624143c7226199cb0ed7bd60902283f982b3aa0defc9e03d4128",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 40,
+  "width": 960,
+  "height": 440
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 0,
+   "y": 48,
+   "w": 960,
+   "h": 432,
+   "type": "ha-more-info-dialog",
+   "mode": "bottom-sheet",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Hallway Display",
+   "x": 56,
+   "y": 18,
+   "w": 98.55,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Firmware",
+   "x": 820.2,
+   "y": 34,
+   "w": 83.8,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "Firmware",
+   "x": 829.69,
+   "y": 92.41,
+   "w": 58.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "לפני שעתיים",
+   "x": 815.23,
+   "y": 112.2,
+   "w": 72.77,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "עדכון זמין",
+   "x": 24,
+   "y": 103.8,
+   "w": 55.14,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "Hallway Display",
+   "x": 820.23,
+   "y": 165.38,
+   "w": 115.77,
+   "h": 19,
+   "size": 16.38,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "גירסה מותקנת",
+   "x": 851.69,
+   "y": 203.75,
+   "w": 84.31,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "2026.10.1",
+   "x": 24,
+   "y": 202.75,
+   "w": 62.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "הגירסה העדכנית",
+   "x": 837.95,
+   "y": 222.75,
+   "w": 98.05,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "2026.11.0",
+   "x": 24,
+   "y": 221.75,
+   "w": 62.41,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "קריאת הודעת השחרור",
+   "x": 806.94,
+   "y": 241.75,
+   "w": 129.06,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "What's new",
+   "x": 24,
+   "y": 292.75,
+   "w": 100.47,
+   "h": 24,
+   "size": 20,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "The display now wakes faster and dims at night.",
+   "x": 24,
+   "y": 336.34,
+   "w": 298.66,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "Faster",
+   "x": 64,
+   "y": 368.34,
+   "w": 39.55,
+   "h": 16,
+   "size": 14,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "start",
+   "x": 107,
+   "y": 368.34,
+   "w": 29.08,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "Fixed the",
+   "x": 64,
+   "y": 386.34,
+   "w": 56.42,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "backlight",
+   "x": 123.89,
+   "y": 386.34,
+   "w": 56.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(0, 154, 199)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "flicker",
+   "x": 184.17,
+   "y": 386.34,
+   "w": 37.81,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
+   "text": "Thanks",
+   "x": 24,
+   "y": 420.72,
+   "w": 54.36,
+   "h": 19,
+   "size": 16.38,
+   "weight": 700,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "דילוג",
+   "x": 105.53,
+   "y": 388,
+   "w": 28.38,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "עדכון",
+   "x": 33,
+   "y": 388,
+   "w": 30.53,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(255, 255, 255)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "update.hallway_display_firmware": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Hallway Display Firmware",
+    "title": "Hallway Display",
+    "auto_update": false,
+    "display_precision": 0,
+    "in_progress": false,
+    "update_percentage": null,
+    "skipped_version": null,
+    "release_summary": null,
+    "release_url": "https://homeassistant.local/releases/2026.11.0",
+    "entity_picture": null,
+    "supported_features": 21,
+    "installed_version": "2026.10.1",
+    "latest_version": "2026.11.0"
+   },
+   "lc": 1794492480,
+   "lu": 1794492480
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "update.hallway_display_firmware",
+    "pl": "esphome",
+    "di": "device-1",
+    "en": "Firmware",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Hallway Display"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "update"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "update": {
+     "_": {
+      "default": "mdi:package-up",
+      "state": {
+       "off": "mdi:package"
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.update.entity_component._.state.off": "עדכני",
+    "component.update.entity_component._.state.on": "עדכון זמין",
+    "component.update.entity_component._.state_attributes.auto_update.name": "עדכון אוטומטי",
+    "component.update.entity_component._.state_attributes.auto_update.state.false": "לא",
+    "component.update.entity_component._.state_attributes.auto_update.state.true": "כן",
+    "component.update.entity_component._.state_attributes.in_progress.name": "בתהליך",
+    "component.update.entity_component._.state_attributes.in_progress.state.false": "לא",
+    "component.update.entity_component._.state_attributes.in_progress.state.true": "כן",
+    "component.update.entity_component._.state_attributes.installed_version.name": "גירסה מותקנת",
+    "component.update.entity_component._.state_attributes.latest_version.name": "הגירסה העדכנית",
+    "component.update.entity_component._.state_attributes.release_summary.name": "תקציר שחרור",
+    "component.update.entity_component._.state_attributes.release_url.name": "כתובת אתר של שחרור",
+    "component.update.entity_component._.state_attributes.skipped_version.name": "גרסה מדולגת",
+    "component.update.entity_component._.state_attributes.title.name": "כותרת"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "update.hallway_display_firmware"
+   },
+   "events": [],
+   "result": {
+    "area_id": null,
+    "categories": {},
+    "config_entry_id": null,
+    "config_subentry_id": null,
+    "created_at": 0,
+    "device_id": "dev-hallway-display",
+    "disabled_by": null,
+    "entity_category": null,
+    "entity_id": "update.hallway_display_firmware",
+    "has_entity_name": false,
+    "hidden_by": null,
+    "icon": null,
+    "id": "reg-update-hallway_display_firmware",
+    "labels": [],
+    "modified_at": 0,
+    "name": null,
+    "options": {},
+    "original_name": "Firmware",
+    "platform": "esphome",
+    "translation_key": null,
+    "unique_id": "update.hallway_display_firmware",
+    "aliases": [],
+    "capabilities": null,
+    "device_class": null,
+    "original_device_class": null,
+    "original_icon": null
+   }
+  },
+  {
+   "request": {
+    "type": "update/release_notes",
+    "entity_id": "update.hallway_display_firmware",
+    "language": "he"
+   },
+   "events": [],
+   "result": {
+    "release_notes": "## What's new\n\nThe display now wakes faster\nand dims at night.\n\n- **Faster** start\n- Fixed the [backlight](https://homeassistant.local/notes) flicker\n\n### Thanks\n\nTo everyone who tested it.",
+    "messages": []
+   }
+  }
+ ]
+}

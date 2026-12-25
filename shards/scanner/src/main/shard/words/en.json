@@ -1,0 +1,11 @@
+{
+  "scanner.scan": "Scan a code",
+  "scanner.code": "Last code",
+  "scanner.scanned": "Code scanned",
+  "scanner.opening": "Opening the camera…",
+  "scanner.hold": "Hold a barcode or QR code up to the panel",
+  "scanner.nocamera": "The camera isn't available. Is its privacy switch on?",
+  "scanner.mirror": "Mirror the picture",
+  "scanner.mirror.detail": "Your hand moves the way it looks. It reads codes either way.",
+  "scanner.note": "The camera is on only while the scan card shows. No picture is kept or sent."
+}

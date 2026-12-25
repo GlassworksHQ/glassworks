@@ -1,0 +1,178 @@
+{
+ "title": "A panel view with two cards side by side, each as tall as the view (#3904)",
+ "frames": [
+  "s1"
+ ],
+ "fixture": {
+  "states": {
+   "binary_sensor.fridge_door": {
+    "state": "off",
+    "last_changed": "-277m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "Fridge Door"
+    }
+   },
+   "input_boolean.vacation_mode": {
+    "state": "off",
+    "last_changed": "-172m",
+    "attributes": {
+     "editable": true,
+     "icon": "mdi:account-multiple",
+     "friendly_name": "Vacation mode"
+    }
+   },
+   "light.bedroom_accent": {
+    "state": "off",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "xy"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "hs_color": null,
+     "rgb_color": null,
+     "xy_color": null,
+     "off_with_transition": false,
+     "off_brightness": 254,
+     "icon": "mdi:led-strip-variant",
+     "friendly_name": "Bedroom Strip Accent",
+     "supported_features": 40
+    }
+   },
+   "sensor.fridge_power": {
+    "state": "48.6",
+    "last_changed": "-199m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Fridge Power"
+    }
+   },
+   "sensor.fridge_temperature": {
+    "state": "3.4",
+    "last_changed": "-93m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "icon": "mdi:thermometer",
+     "friendly_name": "Fridge Temperature"
+    }
+   },
+   "climate.heat_pump": {
+    "state": "off",
+    "last_changed": "-292m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "auto",
+      "dry",
+      "fan_only"
+     ],
+     "min_temp": 16,
+     "max_temp": 31,
+     "target_temp_step": 0.5,
+     "fan_modes": [
+      "low",
+      "medium",
+      "high",
+      "auto"
+     ],
+     "current_temperature": 17.5,
+     "temperature": null,
+     "target_temp_high": null,
+     "target_temp_low": null,
+     "fan_mode": "auto",
+     "hvac_action": "off",
+     "friendly_name": "Heat Pump",
+     "supported_features": 395
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "binary_sensor.fridge_door",
+    "pl": "demo",
+    "di": "dev-fridge",
+    "en": "Door",
+    "np": "device"
+   },
+   {
+    "ei": "input_boolean.vacation_mode",
+    "pl": "input_boolean",
+    "en": "Vacation mode"
+   },
+   {
+    "ei": "light.bedroom_accent",
+    "pl": "zha",
+    "tk": "light",
+    "ic": "mdi:led-strip-variant",
+    "di": "dev-bedroom-strip",
+    "en": "Accent",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.fridge_power",
+    "pl": "demo",
+    "dp": 0,
+    "di": "dev-fridge",
+    "en": "Power",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.fridge_temperature",
+    "pl": "demo",
+    "dp": 1,
+    "di": "dev-fridge",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-fridge",
+    "name": "Fridge"
+   },
+   {
+    "id": "dev-bedroom-strip",
+    "name": "Bedroom Strip"
+   }
+  ]
+ },
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "entities",
+      "title": "Kitchen",
+      "entities": [
+       "sensor.fridge_temperature",
+       "sensor.fridge_power",
+       "binary_sensor.fridge_door",
+       {
+        "type": "divider"
+       },
+       "input_boolean.vacation_mode",
+       {
+        "entity": "light.bedroom_accent",
+        "name": "Accent"
+       }
+      ]
+     },
+     {
+      "type": "thermostat",
+      "entity": "climate.heat_pump"
+     }
+    ]
+   }
+  ]
+ }
+}

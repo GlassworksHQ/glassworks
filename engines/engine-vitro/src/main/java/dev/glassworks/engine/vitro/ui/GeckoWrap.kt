@@ -162,8 +162,10 @@ internal object GeckoWrap {
      * (`-webkit-line-clamp`), the last of them ending in "…" when more text follows. A clamp of 0 or less is no clamp:
      * CSS takes only a positive count, and drops any other as invalid. A line that fits is centered or not as the
      * block's `text-align` says (the caller's); a cut line, or one still wider than the box, starts at the box's start.
+     * In a right-to-left paragraph ([rtl]) that's its right, and what's cut is at its left: an English line loses its first
+     * letters there ([GeckoTextCut.rtlPrefix]).
      */
-    fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false, breakHyphens: Boolean = false): List<Shown> {
+    fun show(source: CharSequence, paint: Paint, box: Float, density: Float, clamp: Int, preLine: Boolean, nowrap: Boolean, breakWord: Boolean = false, breakHyphens: Boolean = false, rtl: Boolean = false): List<Shown> {
         @Suppress("NAME_SHADOWING") val clamp = if (clamp <= 0) Int.MAX_VALUE else clamp
         val text = collapse(source, preLine)
         if (text.isEmpty()) return emptyList()
@@ -177,6 +179,10 @@ internal object GeckoWrap {
             if (index >= clamp) break
             val part = text.subSequence(line.start, line.end)
             val partAdv = adv.copyOfRange(line.start, line.end)
+            if (rtl) {
+                shown += rightToLeft(part, partAdv, boxAu, marker, more = index == clamp - 1 && lines.size > clamp)
+                continue
+            }
             if (index == clamp - 1 && lines.size > clamp) {
                 val keep = GeckoTextCut.keepForClamp(part, partAdv, boxAu, marker)
                 shown += Shown(part.substring(0, keep.coerceAtMost(part.length)).trimEnd() + GeckoTextCut.ELLIPSIS, true, cut = true)
@@ -189,6 +195,15 @@ internal object GeckoWrap {
             }
         }
         return shown
+    }
+
+    /** [show]'s line in a right-to-left paragraph; [more]: text follows that isn't shown. */
+    private fun rightToLeft(part: CharSequence, adv: IntArray, box: Long, marker: Int, more: Boolean): Shown {
+        val width = adv.sumOf { it.toLong() }
+        if (width + (if (more) marker else 0) <= box) return if (more) Shown("$part${GeckoTextCut.ELLIPSIS}", true, cut = true) else Shown(part.toString(), false)
+        val kept = GeckoTextCut.visualPrefix(part, adv, box - marker, rtl = true)
+        if (kept.isNotEmpty()) return Shown(kept + GeckoTextCut.ELLIPSIS, true, cut = true)
+        return Shown(GeckoTextCut.visualPrefix(part, adv, box, rtl = true).ifEmpty { clipped(part, adv, box) }, true)
     }
 
     /** A line with no room for a character and the "…": Gecko draws it clipped at the box; the chars that end inside it. */
@@ -368,7 +383,7 @@ open class GeckoWrapText(context: Context) : TextView(context) {
             set(paint)
             run.updateMeasureState(this)
         }
-        val lines = GeckoWrap.show(text, measure, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord, breakHyphens)
+        val lines = GeckoWrap.show(text, measure, box, resources.displayMetrics.density, clampLines, preLine, nowrap, breakWord, breakHyphens, rtl = pageParagraph && pageRtl(this))
         if (run == null) return lines
         return lines.map { line ->
             if (!line.cut || !GeckoTextCut.hasRtl(line.text)) line else fitMarker(line, measure, box)

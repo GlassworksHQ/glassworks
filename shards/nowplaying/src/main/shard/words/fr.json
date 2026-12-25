@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Lecteurs multimédias",
+  "nowplaying.playersHint": "Affiche celui qui est en lecture",
+  "nowplaying.auto": "Ouvrir quand la musique démarre",
+  "nowplaying.wake": "Garder l’écran allumé pendant la musique",
+  "nowplaying.lyrics": "Afficher les paroles",
+  "nowplaying.lyricsHint": "Cherche chaque morceau sur lrclib.net, qui reçoit le titre, l’artiste, l’album et la durée",
+  "nowplaying.controlsHint": "Pour utiliser les boutons de lecture, ouvrez ce panneau sous ESPHome dans Home Assistant, choisissez Configurer et autorisez l’appareil à effectuer des actions Home Assistant.",
+  "nowplaying.show": "Afficher Now Playing",
+  "nowplaying.chooseFirst": "Choisissez un lecteur multimédia",
+  "nowplaying.waiting": "En attente de Home Assistant",
+  "nowplaying.ready": "S’ouvre quand la musique démarre",
+  "nowplaying.showing": "Affiche {player}",
+  "nowplaying.play": "Lecture",
+  "nowplaying.pause": "Pause",
+  "nowplaying.previous": "Précédent",
+  "nowplaying.next": "Suivant",
+  "nowplaying.close": "Fermer",
+  "nowplaying.position": "Position",
+  "nowplaying.notAllowed": "Home Assistant n’a pas répondu. Dans les options ESPHome de ce panneau, autorisez l’appareil à effectuer des actions Home Assistant.",
+  "nowplaying.failed": "Cela n’a pas fonctionné. Réessayez."
+}
