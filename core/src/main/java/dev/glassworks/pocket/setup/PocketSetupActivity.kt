@@ -481,7 +481,6 @@ class PocketSetupActivity : Activity() {
         if (page == null) {
             engineMade = !adding
             if (adding) space = KioskPrefs(this).homes?.newSpace()
-            PocketActivity.engineOpens(glassworksRuntime, KioskPrefs(this))
             page = glassworksRuntime.engine.open(this, loginHost, sheet.color).also { sheet.page(it.view) }
         }
         VitroSentinel.setupShown() // no dashboard on this start
@@ -698,7 +697,8 @@ class PocketSetupActivity : Activity() {
     /** To the dashboard of the home that's open now, with [art] on the screen until it's there. */
     private fun leaveFor(art: OutlineArt?) {
         engineMade = false
-        if (PocketActivity.needsRestart(glassworksRuntime, KioskPrefs(this))) return restart(PocketActivity::class.java)
+        // Its address, new to the browser or not, is Pocket's to see to as it opens.
+        if (PocketActivity.otherEngine(glassworksRuntime, KioskPrefs(this))) return restart(PocketActivity::class.java)
         curtain = art
         openPocket()
     }

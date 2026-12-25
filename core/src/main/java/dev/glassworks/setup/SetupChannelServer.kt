@@ -150,10 +150,8 @@ object SetupChannelServer {
 
         /**
          * As the `url` intent extra (MainActivity.applyIntent): saves the dashboard URL setting, then
-         * reloads the dashboard, or restarts the process when what the engine starts with changed: the
-         * secure-context hosts, or the dashboard's origin (KioskPrefs.engineStart; the legacy engine holds
-         * pages to it for the life of the process, #198). The setting is saved first so the reply already has
-         * it; the reload/restart runs after the reply.
+         * loads it, which restarts the app where its engine takes an address only at its start (#198). The setting is saved
+         * first so the reply already has it; the rest runs after the reply.
          *
          * With a settings PIN, the setup page gets this far only once someone past it allowed it ([KioskPrefs.lanSetupLimited]),
          * so the PIN goes with the new address as from the settings, under the same conditions. Over USB nobody was asked for it:
@@ -163,18 +161,18 @@ object SetupChannelServer {
             val pin = runtime.pinLock(ctx).takeIf { via == ImprovDone.Via.SETUP_PAGE && it.isSet }
             val base = prefs.baseOf(url)
             if (pin != null) dev.glassworks.settings.PinLock.homeProblem(base)?.let { return SetupChannel.Change(error = it) }
-            val restart = InstallerGlue.onMain {
+            val moved = InstallerGlue.onMain {
                 val before = prefs.engineStart()
                 prefs.urlSetting = url
                 pin?.trustHome(base)
                 prefs.engineStart() != before
             } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))
-            Log.i(TAG, "Home Assistant address set from the installer: $url${if (restart) " (restarting: the engine starts with it)" else ""}")
+            Log.i(TAG, "Home Assistant address set from the installer: $url")
             return SetupChannel.Change(afterReply = {
-                InstallerGlue.post(if (restart) 300L else 0L) {
+                InstallerGlue.post(if (moved) 300L else 0L) {
                     val sink = runtime.commandSink
                     if (sink == null) Log.i(TAG, "dashboard not running; it loads the new address when it starts")
-                    else sink(if (restart) Intent().putExtra("restart", true) else Intent().putExtra("url", url))
+                    else sink(Intent().putExtra("url", prefs.urlSetting)) // as it is by now: another may have come since
                 }
             })
         }

@@ -66,7 +66,7 @@ import org.robolectric.shadows.ShadowChoreographer
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
-        GeckoShadows.ShadowStorageController::class,
+        GeckoShadows.ShadowStorageController::class, GeckoShadows.ShadowPreferences::class,
     ],
 )
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -544,6 +544,123 @@ class PocketModeTest {
         assertNull("nor is it kept for its own", KioskPrefs(app).haDark)
     }
 
+    /** [act] with the app's own end counted instead of taken. */
+    private fun ends(act: () -> Unit): Int {
+        val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
+        val real = exit.get(null)
+        var ended = 0
+        exit.set(null, { ended++; Unit })
+        try { act(); pass(6_000) } finally { exit.set(null, real) }
+        return ended
+    }
+
+    /** A home that came after the browser started: it learns the new address while it runs, and forgets one that went. */
+    @Test fun aHomeAtANewAddressOpensWithoutAnotherStart() {
+        val a = pocket()
+        val there = "http://192.0.2.77:8123"
+        val homes = KioskPrefs(app).homes!!
+        val second = homes.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
+        homes.change(second.id) { it.copy(vitro = false) }
+        fun prefs() = GeckoShadows.events.filter { it.startsWith("pref ") }
+        assertEquals(emptyList<String>(), prefs())
+        assertEquals(0, ends { settings(); tap(a, "192.0.2.10"); tap(a, "The other house") })
+        assertEquals(second.id, KioskPrefs(app).homeId)
+        assertEquals("$there/?external_auth=1", loads().last())
+        assertEquals("both, as a start would have it", setOf("192.0.2.10", "192.0.2.77"), GeckoShadows.secureHosts.split(",").toSet())
+        val order = GeckoShadows.events
+        assertTrue("first the address, then the page", order.indexOfLast { it.startsWith("pref ") } < order.indexOfLast { ".load $there" in it })
+        assertEquals(1, prefs().size)
+
+        assertEquals("and back: it has both", 0, ends { HaAuth.openHome(homes.all.first { it.id != second.id }.id) })
+        assertEquals(1, prefs().size)
+    }
+
+    /** On Vitro too, which Pocket starts out with. */
+    @Test fun onVitroAHomeAtANewAddressNeedsNoOtherStartEither() {
+        KioskPrefs(app).auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        val a = vitroPocket()
+        val there = "http://192.0.2.77:8123"
+        val second = KioskPrefs(app).homes!!.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
+        val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
+        assertEquals(0, ends { changeHome.invoke(a, { HaAuth.openHome(second.id); Unit }); idle() })
+        assertEquals(second.id, KioskPrefs(app).homeId)
+        assertTrue("192.0.2.77" in app.glassworks.engine.started!!.secureHosts)
+    }
+
+    @Test fun aBrowserThatWontTakeTheAddressStartsTheAppAgain() {
+        val a = pocket()
+        val there = "http://192.0.2.77:8123"
+        val homes = KioskPrefs(app).homes!!
+        val second = homes.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
+        homes.change(second.id) { it.copy(vitro = false) }
+        GeckoShadows.prefAnswer = "never"
+        settings()
+        tap(a, "192.0.2.10")
+        val before = loads().size
+        assertEquals(1, ends { tap(a, "The other house") })
+        assertEquals("no page before that", before, loads().size)
+    }
+
+    /** adb moves a shown dashboard to an address the browser already takes for a safe one: nobody sees the empty page between. */
+    @Test fun anotherAddressOverAdbIsCoveredUntilItsPageComes() {
+        val a = pocket()
+        drawn()
+        pass(1_000)
+        assertFalse(covered(a))
+        val there = "https://ha.example"
+        opened!!.newIntent(Intent(app, PocketActivity::class.java).putExtra("url", "$there/lovelace/0"))
+        session.progressDelegate!!.onPageStart(session, "$there/lovelace/0")
+        pass(100)
+        assertTrue("the connecting screen", covered(a))
+        assertTrue(loads().last(), loads().last().startsWith(there))
+    }
+
+    /** From one home to the next and on, as a swipe does it, before the browser has answered: only the last one opens. */
+    @Test fun twoHomesFurtherWhileTheBrowserTakesItsTimeOpensOnlyTheSecond() {
+        val a = pocket()
+        val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
+        fun open(id: String) { changeHome.invoke(a, { HaAuth.openHome(id); Unit }); idle() }
+        val homes = KioskPrefs(app).homes!!
+        val (second, third) = listOf("192.0.2.77", "192.0.2.78").map { host ->
+            homes.add("http://$host:8123", "manual", host, signIn = StoredAuth("http://$host:8123", "http://$host:8123/glassworks/", "made-up-$host"))!!
+                .also { h -> homes.change(h.id) { it.copy(vitro = false) } }
+        }
+        GeckoShadows.prefAnswer = "never"
+        val before = loads().size
+        assertEquals(0, ends {
+            open(second.id)
+            assertTrue("the last home's page is gone meanwhile", GeckoShadows.events.last { it.endsWith(".close") || ".load " in it }.endsWith(".close"))
+            GeckoShadows.prefAnswer = "ok"
+            open(third.id)
+        })
+        assertEquals(listOf("http://192.0.2.78:8123/?external_auth=1"), loads().drop(before))
+        assertEquals(third.id, KioskPrefs(app).homeId)
+        assertEquals(setOf("192.0.2.10", "192.0.2.77", "192.0.2.78"), GeckoShadows.secureHosts.split(",").toSet())
+    }
+
+    /** Someone adds a home and backs out before the browser has answered: its address isn't left on the list. */
+    @Test fun aHomeAddedAndGoneAgainLeavesNoAddressBehind() {
+        val a = pocket()
+        val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
+        fun open(id: String) { changeHome.invoke(a, { HaAuth.openHome(id); Unit }); idle() }
+        val homes = KioskPrefs(app).homes!!
+        val first = homes.current!!.id
+        val second = homes.add("http://192.0.2.77:8123", "manual", "The other house")!!
+        fun prefs() = GeckoShadows.events.filter { it.startsWith("pref ") }.map { it.substringAfter("=").split(",").toSet() }
+        GeckoShadows.prefAnswer = "never"
+        val before = loads().size
+        assertEquals(0, ends {
+            open(second.id)
+            assertEquals(listOf(setOf("192.0.2.10", "192.0.2.77")), prefs())
+            assertEquals("its page waits", before, loads().size)
+            GeckoShadows.prefAnswer = "ok"
+            open(first)
+        })
+        assertNull("nobody signed in to it: gone", KioskPrefs(app).homes!!.get(second.id))
+        assertEquals("the browser was told again", setOf("192.0.2.10"), prefs().last())
+        assertEquals("192.0.2.10", GeckoShadows.secureHosts)
+    }
+
     @Test fun aHomeWithTheOtherRendererStartsTheAppAgain() {
         val a = pocket()
         secondHome() // Vitro's, as a home starts out
@@ -983,7 +1100,7 @@ class PocketModeTest {
         try { test { ended } } finally { exit.set(null, real) }
     }
 
-    /** The one the page is on: the app goes there, signed in as before. The browser has to know a plain http one from its start. */
+    /** The one the page is on: the app goes there, signed in as before. The browser learns a plain http one while it runs. */
     @Test fun theAddressItWasSignedInAtCanMove() = withHomeAssistant {
         countingEnds { ended ->
             val a = signedInByName()
@@ -1000,9 +1117,32 @@ class PocketModeTest {
             assertTrue(texts(a).toString(), "You typed this" in texts(a) && "You signed in here" !in texts(a))
             tap(a, "Away from home")
             type(a, "http://harbour.example:8123")
-            await("the app starts again") { pass(1_000); true.takeIf { ended() == 1 } }
+            await("the page moved: ${loads()}") { idle(); true.takeIf { loads().last() == "http://harbour.example:8123/lovelace/0?external_auth=1" } }
             assertEquals("http://harbour.example:8123", KioskPrefs(app).haBase)
+            assertTrue(GeckoShadows.secureHosts, "harbour.example" in GeckoShadows.secureHosts.split(","))
+            val order = GeckoShadows.events
+            assertTrue("first the address, then the page", order.indexOfLast { it.startsWith("pref ") } < order.indexOfLast { ".load http://harbour.example" in it })
+            pass(6_000)
+            assertEquals("the app never started again", 0, ended())
         }
+    }
+
+    /** A page waits for the browser to know its address, and someone goes to sign in at another one: that page doesn't come over it. */
+    @Test fun theLoginPageAtANewAddressIsntCoveredByAPageThatWaited() {
+        val a = pocket()
+        val there = "http://192.0.2.77:8123"
+        val homes = KioskPrefs(app).homes!!
+        val second = homes.add(there, "manual", "The other house", signIn = StoredAuth(there, "$there/glassworks/", "made-up-second"))!!
+        homes.change(second.id) { it.copy(vitro = false) }
+        val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
+        val signInThere = PocketActivity::class.java.getDeclaredMethod("signInThere", String::class.java, Boolean::class.java).apply { isAccessible = true }
+        GeckoShadows.prefAnswer = "never"
+        assertEquals(0, ends {
+            changeHome.invoke(a, { HaAuth.openHome(second.id); Unit })
+            signInThere.invoke(a, "https://harbour.example", false)
+        })
+        assertTrue(loads().last(), loads().last().startsWith("https://harbour.example/auth/authorize?"))
+        assertEquals("the browser wasn't asked for that one", 1, GeckoShadows.events.count { it.startsWith("pref ") })
     }
 
     /** Nothing answers at the old address, so nothing can say whether it's the same one. No sign-in goes there: someone makes a new one. */
@@ -1324,8 +1464,8 @@ class PocketModeTest {
         tap(a, "Open another home")
         tap(a, "The other house")
         assertEquals(second.id, KioskPrefs(app).homeId)
-        pass(48)
-        assertEquals("the browser started without that home's address", 1, ended())
+        assertTrue(loads().last(), loads().last().startsWith("$base/"))
+        assertEquals("the browser learns that home's address", 0, ended())
     }
 
     private fun failsToLoad() { session.progressDelegate!!.onPageStart(session, loads().last()); session.progressDelegate!!.onPageStop(session, false); idle() }
@@ -1695,18 +1835,42 @@ class PocketModeTest {
         assertEquals(1, vitro())
     }
 
-    /** The browser learns once which plain http addresses are safe ones, for the microphone. */
-    @Test fun movingInToAnAddressTheBrowserDoesntKnowStartsTheAppAgain() = countingEnds { ended ->
+    /** At home its Home Assistant has an address that the browser, which started somewhere else, hasn't heard of. */
+    private fun atHomeSomewhereNew() {
         on(null)
         atHome(outside = remote)
         drawn()
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(dashboard = "http://nas.local:8123/lovelace/0", other = HomeAddress(remote, "manual", checked = true), baseAt = dev.glassworks.pocket.Where.AT_HOME, sure = HOME) }
         KioskPrefs(app).homes!!.keepSignIn(KioskPrefs(app).homeId!!, StoredAuth("http://nas.local:8123", "http://nas.local:8123/glassworks/", "made-up-refresh"))
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = HomeAddress(remote, "manual", checked = true)) }
-        assertEquals(0, ended())
+    }
+
+    /** The browser has to know which plain http addresses are safe ones, for the microphone. */
+    @Test fun movingInTheBrowserLearnsTheAddressFirstAndThenThePageComes() = countingEnds { ended ->
+        atHomeSomewhereNew()
         leaveAndComeBack { on("home") }
+        assertTrue(loads().last(), loads().last().startsWith("http://nas.local:8123/lovelace/0"))
+        assertTrue(GeckoShadows.secureHosts, "nas.local" in GeckoShadows.secureHosts.split(","))
+        val order = GeckoShadows.events
+        assertTrue(order.indexOfLast { it.startsWith("pref ") } < order.indexOfLast { ".load http://nas.local" in it })
         pass(6_000)
-        assertEquals(1, ended())
+        assertEquals(0, ended())
+    }
+
+    /** The phone goes on to another network while the browser still takes its time: only the page that's right there opens. */
+    @Test fun aPageThatWaitsForTheBrowserGivesWayWhenThePhoneMovesOn() = countingEnds { ended ->
+        atHomeSomewhereNew()
+        GeckoShadows.prefAnswer = "never"
+        leaveAndComeBack { on("home") }
+        assertTrue("it waits", loads().none { "nas.local" in it })
+        GeckoShadows.prefAnswer = "ok"
+        on(null)
+        networkSays()
+        pass(1_300)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+        pass(6_000)
+        assertTrue(loads().toString(), loads().none { "nas.local" in it })
+        assertEquals(0, ended())
     }
 
     @Test fun aVpnLeadsHomeOnceSomeoneSaysSo() {

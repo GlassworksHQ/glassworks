@@ -103,6 +103,7 @@ class PocketActivity : Activity() {
      * its own, or a new process if this one's engine isn't the home's.
      */
     private fun changeHome(change: () -> Unit) {
+        addressing = null // whatever waited to open goes with the last home
         swipe.stop()
         // Nothing the loading screen says of the last home is about the next one.
         failed = false
@@ -122,10 +123,30 @@ class PocketActivity : Activity() {
         if (before != null && before != prefs.homeId && prefs.homes?.get(before)?.used == false) HaAuth.removeHome(before)
         auth.redirectGuard.reset()
         showConnecting(prefs.url)
-        if (needsRestart(runtime, prefs)) return restart()
-        newPage()
-        open()
+        if (otherEngine(runtime, prefs)) return restart()
+        withItsAddresses { newPage(); open() }
     }
+
+    /** The dashboard that's about to open needs an address the browser doesn't have as a safe one ([KioskPrefs.engineHosts]). */
+    private fun lacksAddress(): Boolean {
+        val home = prefs.homes?.current ?: return false
+        return HaAuth.signedIn && prefs.haBase?.startsWith("http://") == true && runtime.engine.started?.secureHosts?.containsAll(prefs.secureHosts() + home.host) == false
+    }
+
+    /**
+     * [then] once the browser has the addresses of the homes there are now, one that was just added too, and none that went.
+     * It learns them while it runs. Where it can't, the app starts again if the page needs them, in a new process.
+     */
+    private fun withItsAddresses(then: () -> Unit) {
+        val turn = Any().also { addressing = it }
+        val engine = runtime.engine
+        if (!engine.addressOpen && engine.started?.secureHosts.let { it == null || it.toSet() == prefs.engineHosts().toSet() }) return then()
+        engine.readdress(this) { taken ->
+            if (addressing !== turn || isDestroyed) return@readdress // another home since
+            if (!taken && lacksAddress()) handler.post(::restart) else then()
+        }
+    }
+    private var addressing: Any? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -175,7 +196,7 @@ class PocketActivity : Activity() {
         HaAuth.mayBeHere = ::mayBeHere
         network.start() // as long as there's a page, also behind other apps
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
-        if (savedInstanceState != null || !applyIntent(intent)) open()
+        if (savedInstanceState != null || !applyIntent(intent)) withItsAddresses(::open) // a home may have come or gone since the browser started
     }
 
     /** Says to the next one, made for another language or font size, that no splash comes before it. */
@@ -198,7 +219,8 @@ class PocketActivity : Activity() {
         val panel = intent.getStringExtra("mode") == MODE_PANEL
         val vitro = intent.getBooleanExtra("vitro", prefs.vitroEnabled)
         for (extra in listOf("url", "mode", "vitro")) intent.removeExtra(extra) // not again when the activity is recreated
-        val before = prefs.engineStart() to prefs.vitroEnabled
+        val vitroBefore = prefs.vitroEnabled
+        val before = prefs.engineStart()
         if (url != null) {
             val old = prefs.urlSetting
             prefs.urlSetting = url
@@ -208,13 +230,20 @@ class PocketActivity : Activity() {
             }
         }
         prefs.vitroEnabled = vitro
-        val engineChanged = before != prefs.engineStart() to prefs.vitroEnabled
+        val engineChanged = vitro != vitroBefore
         if ((panel && PocketMode.choose(this, runtime, pocket = false)) || engineChanged) {
             // Posted: only an activity in front may start the app again, and a cold start isn't there yet.
             handler.post(::restart)
             return true
         }
-        if (url != null) { left = null; open() }
+        if (url != null) {
+            left = null
+            val moved = before != prefs.engineStart()
+            withItsAddresses {
+                if (moved) { showConnecting(prefs.url); newPage() } // no way back to the old address, and nobody sees the empty page
+                open()
+            }
+        }
         return url != null
     }
 
@@ -232,7 +261,6 @@ class PocketActivity : Activity() {
         closePage()
         loaded = false
         auth.pageOpened()
-        engineOpens(runtime, prefs)
         page = runtime.engine.open(this, PageOfItsHome(pageHost).also { thisPage = it }, BACKGROUND).also { root.addView(it.view, 0, FrameLayout.LayoutParams(-1, -1)) }
     }
 
@@ -357,10 +385,10 @@ class PocketActivity : Activity() {
         withHome { homes, home -> HomeReach.settle(this, homes, home) }
         swipe.stop() // the page goes
         showConnecting(prefs.url)
+        handler.removeCallbacks(retry) // a page that waits takes its place
         closePage()
-        if (needsRestart(runtime, prefs)) { handler.post(::restart); return } // an address the browser doesn't have as a safe one: no microphone there
-        newPage()
-        open()
+        loaded = false
+        withItsAddresses { newPage(); open() }
     }
 
     /** The page of the open home that someone has in front of them. */
@@ -435,8 +463,7 @@ class PocketActivity : Activity() {
     /** At once, on a page of its own: the old one's connection may be waiting up to 10 s before its next try. */
     private fun tryNow() {
         HaAuth.lookAgain() // a refused home too
-        newPage()
-        open()
+        withItsAddresses { newPage(); open() } // not ahead of an address the browser is still taking on
     }
 
     override fun onStart() {
@@ -495,6 +522,7 @@ class PocketActivity : Activity() {
     }
 
     private fun end() {
+        addressing = null
         if (up?.get() === this) up = null
         HaAuth.removeListener(authListener)
         HaAuth.removeRefusedListener(refusedListener)
@@ -652,6 +680,7 @@ class PocketActivity : Activity() {
 
     /** The open home's Home Assistant is somewhere else now, at [url]: its login page there. The home stays as it is until someone signs in. */
     private fun signInThere(where: Where, url: String, plain: Boolean) {
+        addressing = null // a page that still waits for the browser to know its address mustn't come over this one, which needs none
         closeFinder()
         newPage()
         failed = false
@@ -1076,23 +1105,10 @@ class PocketActivity : Activity() {
         /** [backToQuestion], clear of what Home Assistant has at the bottom of that page. */
         private const val QUESTION_BOTTOM_DP = 112
 
-        /** The addresses this process's browser started with as safe ones, by the runtime it's in. */
-        private var hosts: Pair<GlassworksRuntime, List<String>>? = null
-
-        /** A page is about to open. The browser reads [hosts] once. */
-        internal fun engineOpens(runtime: GlassworksRuntime, prefs: KioskPrefs) { if (hosts?.first !== runtime) hosts = runtime to prefs.engineHosts() }
-
-        /**
-         * The home that's open is drawn by the other engine, or the browser started without its address as a safe one
-         * ([KioskPrefs.engineHosts]). Not for a login page, which either engine shows: once someone is signed in.
-         */
-        internal fun needsRestart(runtime: GlassworksRuntime, prefs: KioskPrefs): Boolean {
-            val home = prefs.homes?.current ?: return false
-            if (!HaAuth.signedIn) return false
-            val opened = hosts?.takeIf { it.first === runtime }?.second ?: return false // no page yet: the next one is the engine's first
-            if ((runtime.engine.drawing() != null) != prefs.vitroEnabled) return true
-            return prefs.haBase?.startsWith("http://") == true && !opened.containsAll(prefs.secureHosts() + home.host)
-        }
+        /** The home that's open is drawn by the other engine. Not for a login page, which either one shows: once someone is signed in. */
+        internal fun otherEngine(runtime: GlassworksRuntime, prefs: KioskPrefs): Boolean =
+            prefs.homes?.current != null && HaAuth.signedIn && runtime.engine.started != null && // no page yet: the next one is the engine's first
+                (runtime.engine.drawing() != null) != prefs.vitroEnabled
 
         /** The one that's up, or waits under the setup while a home is added. */
         private var up: WeakReference<PocketActivity>? = null
