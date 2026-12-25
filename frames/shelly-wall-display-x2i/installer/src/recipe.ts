@@ -1,6 +1,6 @@
 // The Shelly Wall Display X2i for Kiln's wizard, over its RockUSB Loader (legacy LOADER U-Boot + Android 11 boot v2).
 import {
-  bootSecond, isMagiskPatched, isRsce, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceLogos,
+  bootSecond, checkSplashBmp, isMagiskPatched, isRsce, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceEntries,
   type PatchInput, type PatchResult,
 } from '@glassworks/bootpatch';
 import {
@@ -11,6 +11,7 @@ import { inspectLoaderImage, patchLoaderReadLimit } from '@glassworks/rockusb';
 import { X2I_LAYOUT } from './layout';
 import { X2I_RROS, x2iOverlay } from './overlay';
 import { provision, type ProvisionOptions } from './provision';
+import { buildX2iSplashes } from './splash';
 
 export type AssetName =
   | 'magisk' | 'x2i-rc' | 'x2i-frame-sh' | 'shelly-stargate-lib-sh'
@@ -43,9 +44,14 @@ export function assertX2iBootRsce(boot: Uint8Array): void {
   }
 }
 
-/** Replaces all four orientation splash entries in X2i's RSCE container (reclaiming ~6 MiB from stock's 24-bit BMPs). */
+/**
+ * Replaces all four orientation splash entries in X2i's RSCE container (reclaiming ~6 MiB from stock's 24-bit BMPs)
+ * with properly rotated BMPs matching U-Boot's 0°/90°/180°/270° accelerometer selection.
+ */
 export async function replaceX2iRsceLogos(boot: Uint8Array, bmp: Uint8Array): Promise<Uint8Array> {
-  return replaceBootRsceLogos(boot, bmp, X2I_RSCE_LOGOS, { forbid: ['logo_kernel.bmp'] });
+  assertX2iBootRsce(boot);
+  checkSplashBmp(bmp);
+  return replaceBootRsceEntries(boot, buildX2iSplashes(bmp));
 }
 
 /** Temporary Copy A loader: unsigned legacy LOADER with 32 MiB read wall lifted and auto-Loader on reset. */

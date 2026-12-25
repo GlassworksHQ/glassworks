@@ -145,6 +145,9 @@ class EntitiesCardView(
         }
     }
 
+    /** `#states`' own padding and the header's are inside `ha-card`, whose padding a card_mod sets: they stay. */
+    override fun clearDefaultInnerPadding() = Unit
+
     private fun build(config: CardConfig) {
         // hui-entities-card: a 20 / 16 / 24 header (24 px title) whose content is pulled up 8 px, then 40 px rows
         // 8 px apart in a `0 16px 16px` box (16 px all round without a header). `#states` stacks them at their

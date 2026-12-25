@@ -82,6 +82,15 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
       expect(inside(f.button.bridge.to), 'second pad').toBe(true);
       expect(f.button.bridge.to).not.toEqual(f.button.at);
       expect(f.button.bridge.labels).toEqual([expect.stringMatching(/\S/), expect.stringMatching(/\S/)]);
+      const h = f.button.bridge.header;
+      if (h) {
+        expect(h.orientation).toMatch(/\S/);
+        expect(h.rows.length).toBeGreaterThan(0);
+        for (const [r, c] of h.connect) {
+          expect(h.rows[r]?.[c], `bridge.header.connect [${r},${c}]`).toMatch(/\S/);
+        }
+        expect(h.connect[0]).not.toEqual(h.connect[1]);
+      }
     }
     if (f.uart) {
       expect(inside(f.uart.at)).toBe(true);
