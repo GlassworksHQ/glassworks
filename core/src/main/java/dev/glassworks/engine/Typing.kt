@@ -98,8 +98,9 @@ class TypingField(context: Context) : EditText(context) {
         context.dialogInput()?.typed()
     }
 
-    /** A real keyboard's keys: the activity counted them on their way here. */
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = super.onKeyDown(keyCode, event).also { if (it) typedAt = SystemClock.uptimeMillis() }
+    /** A real keyboard's keys: the activity counted them on their way here. One that's held down was typed once. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean =
+        super.onKeyDown(keyCode, event).also { if (it && event?.repeatCount == 0) typedAt = SystemClock.uptimeMillis() }
 }
 
 /**
