@@ -641,6 +641,41 @@ class WifiChangeTest {
         assertEquals(home, radio.on)
     }
 
+    /** Location switched off meanwhile: which network the panel is on can't be told, so it stays where it is. */
+    @Test fun whileTheNetworkCantBeToldThePanelIsntMoved() {
+        store.saved = pending
+        radio.on = null
+        radio.backOk = false
+        c.resume()
+        advance(3 * 60_000)
+        assertTrue((c.state as State.Idle).last is Last.Stuck)
+        radio.block = WifiChange.Block.NO_LOCATION
+        val (backs, used) = radio.backs.size to radio.savedUsed.size
+        advance(60 * 60_000)
+        assertEquals("left alone", backs to used, radio.backs.size to radio.savedUsed.size)
+        radio.block = null
+        radio.on = home
+        advance(60_000)
+        assertEquals("settled once it can be told again", Last.Back("Garden Shed", home.name, Why.INTERRUPTED), (c.state as State.Idle).last)
+    }
+
+    /** A restart part way through a newer join, and Wi-Fi off for long: that network comes up by itself, not the change's. */
+    @Test fun aNewerJoinsNetworkGetsItsTimeOnceWifiIsBack() {
+        store.saved = pending.copy(step = WifiChange.Step.OTHER, other = "Attic")
+        radio.saved += listOf("Garden Shed", "Attic")
+        radio.wifiOn = false
+        radio.on = null
+        c.resume()
+        advance(10 * 60_000)
+        radio.wifiOn = true
+        advance(60_000)
+        assertTrue("nothing selected yet", radio.savedUsed.isEmpty() && radio.backs.isEmpty())
+        radio.on = Network("Attic", 9)
+        advance(60_000)
+        assertNull("it is the panel's network now", store.saved)
+        assertTrue(radio.savedUsed.isEmpty() && radio.backs.isEmpty())
+    }
+
     /** After a reboot the hotspot can open while the change is still being finished: arming it again would close it. */
     @Test fun aHotspotSomeoneIsUsingIsntClosed() {
         store.saved = pending
@@ -895,9 +930,9 @@ class WifiChangeTest {
     }
 
     @Test fun noLogLineHasANetworkNameOrThePassword() {
-        startAndJoin(password = "correct horse")
+        startAndJoin("Garden Shed", "correct horse")
         radio.joinDone!!(Joined.Failed(Why.PASSWORD))
-        startAndJoin(name = "Attic", password = "battery staple")
+        startAndJoin("Attic", "battery staple")
         radio.joinDone!!(Joined.Ok)
         advance(120_000)
         assertTrue(logs.isNotEmpty())

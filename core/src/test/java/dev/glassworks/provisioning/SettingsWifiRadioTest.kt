@@ -38,9 +38,9 @@ class SettingsWifiRadioTest {
     private val asked = ArrayList<Network>()
     private var answers = true
 
-    private fun on(vararg transports: Int): List<Network> = onEach(*transports.map { listOf(it) }.toTypedArray())
+    private fun on(vararg transports: Int): List<Network> = onEach(transports.map { listOf(it) })
 
-    private fun onEach(vararg networks: List<Int>): List<Network> {
+    private fun onEach(networks: List<List<Int>>): List<Network> {
         shadowOf(cm).clearAllNetworks()
         return networks.mapIndexed { i, t ->
             ShadowNetwork.newInstance(200 + i).also { n ->
@@ -79,7 +79,7 @@ class SettingsWifiRadioTest {
 
     /** A VPN over Wi-Fi lists Wi-Fi's transport too, and may come first. */
     @Test fun aVpnIsNotTheWifiNetwork() {
-        val (_, wifi) = onEach(listOf(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI), listOf(NetworkCapabilities.TRANSPORT_WIFI))
+        val (_, wifi) = onEach(listOf(listOf(NetworkCapabilities.TRANSPORT_VPN, NetworkCapabilities.TRANSPORT_WIFI), listOf(NetworkCapabilities.TRANSPORT_WIFI)))
         assertTrue(reaches("http://homeassistant.local:8123"))
         assertEquals(listOf(wifi), asked)
     }
