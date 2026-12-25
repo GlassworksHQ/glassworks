@@ -428,8 +428,9 @@ class ZoomableChartTest {
             override fun at(scene: ChartScene, x: Float, y: Float) = ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part("20 °C", emptyList()))), ChartScene(), false)
             override fun last(scene: ChartScene) = at(scene, 0f, 0f)
         }
-        fun draw(host: ZoomableChart) {
+        fun draw(host: ZoomableChart, place: () -> Unit = {}) {
             taps.begin()
+            place()
             host.draw(200f) { _, _, _ -> drawn }
             host.says(taps, "line") { words }
             taps.done()
@@ -447,8 +448,7 @@ class ZoomableChartTest {
         // Its chart gone for another one, though: that's no finger taken away, and the box waits for the new one.
         go(host.chart, 90.0, steps = 2)
         val next = ZoomableChart(ctx)
-        draw(next)
-        (host.parent as ViewGroup).let { page -> page.removeView(host); page.addView(next, 0, LinearLayout.LayoutParams(500, ViewGroup.LayoutParams.WRAP_CONTENT)) }
+        draw(next) { (host.parent as ViewGroup).let { page -> page.removeView(host); page.addView(next, 0, LinearLayout.LayoutParams(500, ViewGroup.LayoutParams.WRAP_CONTENT)) } }
         idle()
         assertNotNull("on the chart that came", box())
     }
