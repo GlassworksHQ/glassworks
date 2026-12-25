@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import dev.glassworks.engine.vitro.cards.CalendarFeed
 import dev.glassworks.engine.vitro.cards.HaGraphColors
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.of
@@ -69,6 +70,16 @@ class ColorNamesTest {
         check("the second array's", 0xFFF44336, EnergyColor("--energy-solar-color", 1).of(named))
         check("--energy-gas-color", 0xFFDC143C, EnergyColor("--energy-gas-color").of(named))
         check("the same variable where a card reads it as CSS", 0xFF0000FF, named.color("energy-solar-color"))
+    }
+
+    @Test
+    fun aCalendarTakesThePlainColorNotTheGraphs() {
+        val ctx = testContext(activity, theme = theme("graph-color-1" to "#ff00ff", "graph-color-3" to "#ff00ff", "color-1" to "#00c853", "color-2" to "red"))
+        val feed = CalendarFeed(ctx, listOf("calendar.a", "calendar.b", "calendar.c")) {}
+        check("--color-1", 0xFF00C853, feed.colorOf("calendar.a"))
+        check("a name", 0xFFF44336, feed.colorOf("calendar.b"))
+        check("Home Assistant's default", 0xFFFF725C, feed.colorOf("calendar.c"))
+        check("a graph's", 0xFFFF00FF, HaGraphColors.byIndex(ctx.theme, 0))
     }
 
     @Test
