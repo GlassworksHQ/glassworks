@@ -228,11 +228,30 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         return pictures.fits(this, long * long * min(w, h) / max(w, h) * (if (config == Bitmap.Config.RGB_565) 2 else 4) * 101 / 100)
     }
 
+    /** The key the usual, small picture of this address is cached under, as [VitroCardContext.loadImage] has it; null for one it doesn't cache there. */
+    private fun smallKey(): String? = url?.trim()?.takeUnless { it.startsWith("data:", ignoreCase = true) || MediaSourceResolver.isMediaSource(it) || VitroCardContext.isLive(it) }?.let(ctx::absoluteUrl)
+
     /**
-     * Shows a copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. Made off the
+     * Shows a copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. The one the
+     * cache still has, else a new one, which goes there: twenty photos were in memory twice as small ones (S1, 2026-12-25). Made off the
      * main thread, as this runs while somebody scrolls: what's shown stays until it's there, and counts for nothing meanwhile.
      */
     private fun small(bitmap: Bitmap) {
+        val key = smallKey()
+        val generation = VitroImageCache.generation
+        val trim = VitroImageCache.trimEpoch
+        key?.let(VitroImageCache::getBitmap)?.takeIf { max(it.width, it.height) <= VitroCardContext.MAX_IMAGE_DIM }?.let { cached ->
+            held = null
+            // Not while the one that asked is still counting what it holds ([BigPictures.hold]).
+            val (ask, turn) = asked to ++step
+            SharpPictures.copying(bitmap)
+            ctx.main.post {
+                if (ask == asked && turn == step) put(cached)
+                SharpPictures.copiedFrom(bitmap, view)
+            }
+            pictures.await(this)
+            return
+        }
         val own = natural?.let { (w, h) -> max(w, h) } ?: max(bitmap.width, bitmap.height)
         val scale = own.toFloat() / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM) / max(bitmap.width, bitmap.height)
         held = null
@@ -250,6 +269,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             }
             ctx.main.post {
                 // Unless another picture, or this one sharp again, came first.
+                if (copy != null && key != null) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (ask == asked && turn == step) {
                     natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
                     put(copy ?: bitmap)

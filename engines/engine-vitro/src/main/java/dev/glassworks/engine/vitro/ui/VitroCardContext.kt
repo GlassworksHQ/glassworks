@@ -671,7 +671,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     /** [rawUrl] as the browser resolves it on HA's page ([ImageBody.resolve]); null for none it would load. */
-    private fun absoluteUrl(rawUrl: String): String? = ImageBody.resolve(rawUrl, haBase)
+    internal fun absoluteUrl(rawUrl: String): String? = ImageBody.resolve(rawUrl, haBase)
 
     companion object {
         /**

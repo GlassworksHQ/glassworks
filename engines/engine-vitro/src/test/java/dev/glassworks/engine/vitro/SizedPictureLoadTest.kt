@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.LinearLayout
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -101,6 +102,35 @@ class SizedPictureLoadTest {
     }
 
     /** A camera's still (picture-elements' `camera_image`, an area's) is read as before, however large its card. */
+    /** A photo there's no room for goes back to one small copy, which every card and the cache share: not one each. */
+    @Test fun theSmallCopyIsSharedAndKept() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        files["/one.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        val store = EntityStore()
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { _: JSONObject, done -> done(false, null, null) },
+        )
+        val ctx = testContext(a.get(), store, session = session)
+        session.big = BigPictures(1024) // room for none
+        val row = LinearLayout(a.get())
+        a.get().setContentView(row)
+        val seen = HashMap<Int, Bitmap>()
+        fun card(i: Int, w: Int) {
+            val v = View(a.get()).also { row.addView(it, LinearLayout.LayoutParams(w, 100)) }
+            SizedPicture(ctx, v) { PictureBox(v.width, 0, fills = true, most = 1440) }.load("/one.jpg") { b -> if (b != null) seen[i] = b }
+            val end = System.currentTimeMillis() + 20_000
+            while (seen[i] == null && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) }
+        }
+        card(0, 1400)
+        assertEquals("no room: the small one", 960, seen[0]!!.width)
+        card(1, 1390)
+        assertEquals("the second card's is the first one's", System.identityHashCode(seen[0]), System.identityHashCode(seen[1]))
+        val fetched = asked.size
+        card(2, 40)
+        assertEquals("and a small card's, from the cache", System.identityHashCode(seen[0]), System.identityHashCode(seen[2]))
+        assertEquals(fetched, asked.size)
+    }
+
     @Test fun aCamerasStillIsNeverReadLarge() {
         files["/api/camera_proxy/camera.porch"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
         assertEquals(listOf(480, 480), shown("/api/camera_proxy/camera.porch?token=a", listOf(700, 200)))
