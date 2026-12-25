@@ -8,12 +8,12 @@ import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.widget.LinearLayout
-import dev.glassworks.core.R
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LineIcon
 import org.json.JSONObject
 
 /**
@@ -50,7 +50,7 @@ class CameraSetupStep(
         private var asked = false
         private var wasGranted = granted()
         private var language = cameraText.language()
-        private val tiles = listOf(CameraUse.PRESENCE to R.drawable.setup_person, CameraUse.PRESENCE_AND_SNAPSHOTS to R.drawable.setup_camera).map { (use, icon) ->
+        private val tiles = listOf(CameraUse.PRESENCE to LineIcon.PERSON, CameraUse.PRESENCE_AND_SNAPSHOTS to LineIcon.CAMERA).map { (use, icon) ->
             use to ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply { onTap = { chosen = use; host.redraw() } }
         }
         private val content = LinearLayout(context).apply {

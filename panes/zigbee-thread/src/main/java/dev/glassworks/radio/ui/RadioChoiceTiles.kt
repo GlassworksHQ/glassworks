@@ -8,12 +8,12 @@ import android.content.Context
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.core.R
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.radioText
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.SetupLight
 
 /**
@@ -26,7 +26,7 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
     var chosen: RadioMode = RadioMode.ZIGBEE_TCP
         set(v) { field = v; rebind() }
 
-    private inner class Tech(icon: Int, val name: String, val line: () -> String, val roles: List<Pair<RadioMode, () -> String>>) {
+    private inner class Tech(icon: LineIcon, val name: String, val line: () -> String, val roles: List<Pair<RadioMode, () -> String>>) {
         val chips = roles.takeIf { it.size > 1 }.orEmpty().map { (mode, words) ->
             mode to TextView(context).apply {
                 text = words()
@@ -77,11 +77,11 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
         offered = modes
         removeAllViews()
         techs = listOf(
-            Tech(R.drawable.setup_zigbee, RoleStyle.tileLines(RadioMode.ZIGBEE_TCP).first, { radioText("radio.setup.zigbee") },
+            Tech(LineIcon.ZIGBEE, RoleStyle.tileLines(RadioMode.ZIGBEE_TCP).first, { radioText("radio.setup.zigbee") },
                 listOf(RadioMode.ZIGBEE_TCP to { radioText("radio.coordChip") }, RadioMode.ZIGBEE_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in modes }),
-            Tech(R.drawable.setup_thread, RoleStyle.tileLines(RadioMode.THREAD).first, { if (chosen == RadioMode.THREAD_ROUTER) radioText("radio.setup.threadJoins") else radioText("radio.setup.thread") },
+            Tech(LineIcon.THREAD, RoleStyle.tileLines(RadioMode.THREAD).first, { if (chosen == RadioMode.THREAD_ROUTER) radioText("radio.setup.threadJoins") else radioText("radio.setup.thread") },
                 listOf(RadioMode.THREAD to { radioText("radio.borderChip") }, RadioMode.THREAD_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in modes }),
-            Tech(R.drawable.setup_off, radioText("radio.setup.off"), { radioText("radio.setup.off.detail") }, listOf(RadioMode.OFF to { "" })),
+            Tech(LineIcon.OFF, radioText("radio.setup.off"), { radioText("radio.setup.off.detail") }, listOf(RadioMode.OFF to { "" })),
         ).filter { it.roles.isNotEmpty() }
         techs.forEachIndexed { i, t -> addView(t.tile, LayoutParams(-1, -2).apply { if (i > 0) topMargin = g.px(10f) }) }
         rebind()

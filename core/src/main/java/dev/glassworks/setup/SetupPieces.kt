@@ -21,9 +21,9 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.core.R
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.SetupLight
 
@@ -50,21 +50,6 @@ internal class SetupPieces(val context: Context) {
         typeface = Inter.typeface(context, Inter.REGULAR, 16f)
         minHeight = px(48f)
         setPadding(0, px(12f), 0, px(12f))
-    }
-
-    companion object {
-        /** A pane's icon, from the one its Home Assistant switch has. */
-        fun icon(mdi: String): Int = when (mdi.removePrefix("mdi:")) {
-            "microphone-message", "microphone" -> R.drawable.setup_mic
-            "music", "speaker" -> R.drawable.setup_play
-            "bluetooth" -> R.drawable.setup_bluetooth
-            "cctv", "camera" -> R.drawable.setup_camera
-            "bell-outline" -> R.drawable.setup_bell
-            "light-switch", "electric-switch" -> R.drawable.setup_switch
-            "play-box-outline" -> R.drawable.setup_video
-            "zigbee", "radio-tower" -> R.drawable.setup_thread
-            else -> R.drawable.setup_plates
-        }
     }
 }
 
@@ -179,7 +164,7 @@ internal class SetupList(context: Context) : LinearLayout(context) {
 
     /** One row: [icon], [name] and a [line] under it, a [word] or a sign at its end. [tap] null: nothing to press. */
     data class Row(
-        val icon: Int,
+        val icon: LineIcon,
         val name: String,
         val line: String? = null,
         val word: String? = null,
@@ -203,6 +188,7 @@ internal class SetupList(context: Context) : LinearLayout(context) {
         private val dot = SetupSpinner(context)
         private val tone = View(context)
         private var clickable = false
+        private var shownIcon: LineIcon? = null
 
         init {
             orientation = HORIZONTAL
@@ -226,8 +212,7 @@ internal class SetupList(context: Context) : LinearLayout(context) {
         }
 
         fun bind(r: Row) {
-            image.setImageResource(r.icon)
-            image.setColorFilter(Glass.MU)
+            if (shownIcon != r.icon) { shownIcon = r.icon; image.setImageDrawable(r.icon.drawable(Glass.MU)) }
             name.say(r.name); line.say(r.line); word.say(r.word)
             dot.visibility = if (r.busy) VISIBLE else GONE
             tone.visibility = if (r.tone == null || r.busy) GONE else VISIBLE

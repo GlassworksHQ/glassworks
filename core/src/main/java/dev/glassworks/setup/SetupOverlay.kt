@@ -30,7 +30,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.auth.OAuth
-import dev.glassworks.core.R
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
@@ -49,6 +48,7 @@ import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.QrCode
@@ -242,9 +242,8 @@ class SetupOverlay(
     private val leaving = ImageView(context).apply { visibility = View.GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     private val back = ImageView(context).apply {
-        setImageResource(R.drawable.setup_back)
-        setColorFilter(MU)
-        scaleType = ImageView.ScaleType.CENTER
+        setImageDrawable(LineIcon.BACK.drawable(MU))
+        setPadding(px(14f), px(14f), px(14f), px(14f))
         isFocusable = true
         setOnClickListener { goBack() }
         visibility = View.GONE
@@ -879,7 +878,7 @@ class SetupOverlay(
         cardTitle.text = T("onboarding.found.title")
         cardBody.text = T("onboarding.found.body")
         status.visibility = View.GONE
-        list.rows(listOf(SetupList.Row(R.drawable.setup_home, "Home Assistant", line = host(m.haUrl), tone = GREEN)))
+        list.rows(listOf(SetupList.Row(LineIcon.HOME, "Home Assistant", line = host(m.haUrl), tone = GREEN)))
         setContent(list)
         primary.shows(T("onboarding.found.go")) { homeSeen = true; model?.let { bind(it, true) } }
     }
@@ -920,7 +919,8 @@ class SetupOverlay(
         // settings, as Choose a network does, so it stands in for that way too.
         val turnOnWifi = spot?.action?.takeIf { plan.lead != WifiWays.Way.HOTSPOT && it == HotspotStep.Action.WIFI_SETTINGS }
         when {
-            spot?.status != null -> showStatus(spot.status, tone(spot.tone))
+            // A line about opening the hotspot is its row's own while another way leads (#468).
+            spot?.status != null && (spot.action !in WifiWays.OPENS || plan.lead == WifiWays.Way.HOTSPOT) -> showStatus(spot.status, tone(spot.tone))
             inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
             w.message != null -> showStatus(w.message, AMBER)
             m.improv.expired && plan.lead != WifiWays.Way.IMPROV -> showStatus(T("onboarding.wifi.improv.timed_out"), MU)
@@ -930,7 +930,7 @@ class SetupOverlay(
             // The computer is setting it up (Kiln, over USB): nothing to choose here.
             cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
             cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
-            list.rows(listOf(SetupList.Row(R.drawable.setup_wifi, inst.ssid, busy = true)))
+            list.rows(listOf(SetupList.Row(LineIcon.WIFI, inst.ssid, busy = true)))
             return list
         }
         val joining = w.state == WifiSetupStatus.State.CONNECTING
@@ -939,7 +939,7 @@ class SetupOverlay(
         cardBody.text = if (firstTime) T("onboarding.wifi.body") else T("onboarding.wifi.improv.body")
         if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) label(m.improv.label)
         // Every way there is, the one it leads with first (#468).
-        list.rows(listOfNotNull(SetupList.Row(R.drawable.setup_wifi, network(w.ssid), busy = true).takeIf { joining }) +
+        list.rows(listOfNotNull(SetupList.Row(LineIcon.WIFI, network(w.ssid), busy = true).takeIf { joining }) +
             (listOf(plan.lead) + plan.others).map { way -> wayRow(way, m.improv, spot, turnOnWifi, leads = way == plan.lead) })
         // Not now and Stop end the Bluetooth window: the quietest words on the card.
         if (plan.lead == WifiWays.Way.IMPROV) m.improv.actions.firstOrNull { it == WifiStep.Action.NOT_NOW || it == WifiStep.Action.STOP }?.let { a ->
@@ -958,16 +958,16 @@ class SetupOverlay(
                 a == WifiStep.Action.RETRY && !leads -> T("onboarding.wifi.improv.try_again")
                 else -> a?.label
             }
-            if (leads) SetupList.Row(R.drawable.setup_bluetooth, improv.title, improv.detail, word = word, tone = tone(improv.tone).takeIf { word == null }, tap = a?.let { x -> { onImprovAction?.invoke(x) } })
-            else SetupList.Row(R.drawable.setup_bluetooth, word.orEmpty(), tap = a?.let { x -> { onImprovAction?.invoke(x) } })
+            if (leads) SetupList.Row(LineIcon.BLUETOOTH, improv.title, improv.detail, word = word, tone = tone(improv.tone).takeIf { word == null }, tap = a?.let { x -> { onImprovAction?.invoke(x) } })
+            else SetupList.Row(LineIcon.BLUETOOTH, word.orEmpty(), tap = a?.let { x -> { onImprovAction?.invoke(x) } })
         }
         WifiWays.Way.HOTSPOT -> {
             val a = spot?.action ?: HotspotStep.Action.OPEN
-            SetupList.Row(R.drawable.setup_phone, HotspotStep.Action.OPEN.label, T("onboarding.wifi.hotspot.short").takeIf { leads }, word = a.label.takeIf { a == HotspotStep.Action.ALLOW }) { onHotspotAction?.invoke(a) }
+            SetupList.Row(LineIcon.PHONE, HotspotStep.Action.OPEN.label, if (leads) T("onboarding.wifi.hotspot.short") else spot?.status, word = a.label.takeIf { a == HotspotStep.Action.ALLOW }) { onHotspotAction?.invoke(a) }
         }
         WifiWays.Way.MANUAL ->
-            if (turnOnWifi != null) SetupList.Row(R.drawable.setup_wifi, turnOnWifi.label) { onHotspotAction?.invoke(turnOnWifi) }
-            else SetupList.Row(R.drawable.setup_wifi, T("onboarding.wifi.choose")) { onChooseNetwork?.invoke() }
+            if (turnOnWifi != null) SetupList.Row(LineIcon.WIFI, turnOnWifi.label) { onHotspotAction?.invoke(turnOnWifi) }
+            else SetupList.Row(LineIcon.WIFI, T("onboarding.wifi.choose")) { onChooseNetwork?.invoke() }
     }
 
     private fun tone(t: WifiStep.Tone) = when (t) {
@@ -1178,7 +1178,7 @@ class SetupOverlay(
         val chosen: Boolean get() = panesStep.chosen
 
         private val tiles = choices.mapIndexed { i, c ->
-            ChoiceTile(context, SetupPieces.icon(c.icon), wide = false, ChoiceTile.Role.SWITCH).apply {
+            ChoiceTile(context, LineIcon.ofPane(c.icon), wide = false, ChoiceTile.Role.SWITCH).apply {
                 say(c.title, c.detail)
                 onTap = { if (!applying) { on[i] = !on[i]; sync(); model?.let(::bindStage) } } // locked while Continue applies
             }

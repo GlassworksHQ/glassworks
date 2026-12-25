@@ -6,7 +6,6 @@ package dev.glassworks.setup
 
 import android.content.Context
 import android.widget.LinearLayout
-import dev.glassworks.core.R
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
@@ -15,6 +14,7 @@ import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LineIcon
 
 private val T = Catalog("onboarding")
 
@@ -54,15 +54,15 @@ class DashboardStep(
         private var problem: String? = null
         private var carousel: Pair<List<String>, DashboardCarousel>? = null
 
-        private val browser = tile(R.drawable.setup_browser, DisplayEngine.BROWSER)
-        private val vitro = tile(R.drawable.setup_vitro, DisplayEngine.VITRO)
+        private val browser = tile(LineIcon.BROWSER, DisplayEngine.BROWSER)
+        private val vitro = tile(LineIcon.VITRO, DisplayEngine.VITRO)
         private val modes = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(browser, LinearLayout.LayoutParams(-1, -2))
             addView(vitro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * resources.displayMetrics.density).toInt() })
         }
 
-        private fun tile(icon: Int, mode: DisplayEngine) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
+        private fun tile(icon: LineIcon, mode: DisplayEngine) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
             onTap = { engine = mode.wire; problem = null; host.redraw() }
         }
 

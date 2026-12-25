@@ -29,8 +29,8 @@ class PaneChoice(
      */
     val asksItself: Boolean = false,
 ) {
-    constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?) :
-        this({ title }, detail, on, apply)
+    constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?, icon: String = "", asksItself: Boolean = false) :
+        this({ title }, detail, on, apply, icon, asksItself)
 
     /** Read on each panel bind and setup channel poll, even when the card is cached. */
     val title: String get() = titleProvider()

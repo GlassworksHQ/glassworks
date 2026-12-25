@@ -44,7 +44,7 @@ class OnboardingLanguageTest {
         assertEquals("Die Bluetooth-Einrichtung ist bereit", WifiStep.improv(on).title)
         assertEquals("Wrong password. Prüfe das Passwort und sende es erneut.", WifiStep.failureText("wrong password"))
         assertEquals("Das WLAN ist aus", OfflineText.WIFI_OFF_TITLE)
-        assertEquals("Als Startbildschirm festlegen", ThisDeviceStep.MAKE_HOME)
+        assertEquals("Stille Updates", ThisDeviceStep.UPDATES)
 
         Language.setProfile(null)
         assertEquals("Join the panel's Wi-Fi", HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null).title)
@@ -84,7 +84,7 @@ class OnboardingLanguageTest {
     @Test
     fun anUnsupportedProfileUsesAndroidEnglish() {
         Language.setProfile("qaa") // Reserved for private use, so adding a translation cannot change this test.
-        assertEquals("Set as home screen", ThisDeviceStep.MAKE_HOME)
+        assertEquals("Silent updates", ThisDeviceStep.UPDATES)
         assertEquals("2 minutes", HotspotStep.minutes(60_001))
     }
 }

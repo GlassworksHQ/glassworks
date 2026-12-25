@@ -7,7 +7,6 @@ package dev.glassworks.setup
 import android.content.Context
 import android.view.View
 import android.widget.LinearLayout
-import dev.glassworks.core.R
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
@@ -15,6 +14,7 @@ import dev.glassworks.pane.SetupOp
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.update.SilentUpdatesStep
 import org.json.JSONObject
 
@@ -69,9 +69,9 @@ class ThisDeviceStep(
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
     private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
-        private val home = tile(R.drawable.setup_home) { if (grants()?.home != true) noHome = !askHome(context) }
-        private val admin = tile(R.drawable.setup_moon) { if (grants()?.admin != true) noAdmin = !askAdmin(context) }
-        private val updates = tile(R.drawable.setup_download) { if (silent?.row() == false) noUpdates = !silent.openSettings(context) }
+        private val home = tile(LineIcon.HOME) { if (grants()?.home != true) noHome = !askHome(context) }
+        private val admin = tile(LineIcon.MOON) { if (grants()?.admin != true) noAdmin = !askAdmin(context) }
+        private val updates = tile(LineIcon.DOWNLOAD) { if (silent?.row() == false) noUpdates = !silent.openSettings(context) }
         private val rows = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             listOf(home, admin, updates).forEachIndexed { i, t ->
@@ -86,7 +86,7 @@ class ThisDeviceStep(
         private var noUpdates = false
 
         /** One thing to allow. A tap asks Android for it; allowed already, it does nothing. */
-        private fun tile(icon: Int, ask: () -> Unit) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.BUTTON).apply {
+        private fun tile(icon: LineIcon, ask: () -> Unit) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.BUTTON).apply {
             onTap = { if (!host.preview) ask(); host.redraw() }
         }
 

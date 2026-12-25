@@ -20,12 +20,13 @@ import android.widget.LinearLayout
  * One choice on setup's screens (#1878): an icon, a name and a line on glass, lit in [SetupLight] while it's [on]. A
  * [wide] one takes the whole row and has room for a word at its end and a view under its line. Main thread.
  */
-class ChoiceTile(context: Context, icon: Int, private val wide: Boolean, private val role: Role) : LinearLayout(context) {
+class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, private val role: Role) : LinearLayout(context) {
     /** What it is to someone who can't see it: on or off, one of several, or something to press. */
     enum class Role { SWITCH, ONE_OF, BUTTON }
 
     private val g = Glass(context)
-    private val image = ImageView(context).apply { setImageResource(icon); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private val picture = icon.drawable(Glass.MU)
+    private val image = ImageView(context).apply { setImageDrawable(picture); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     val name = g.text(if (wide) 16f else 15f, Glass.TX, 600).silent()
     val line = g.text(if (wide) 13.5f else 13f, Glass.MU).apply { setLineSpacing(0f, 1.12f) }.silent()
 
@@ -79,7 +80,7 @@ class ChoiceTile(context: Context, icon: Int, private val wide: Boolean, private
     fun relight() {
         val a = SetupLight.now.a
         glass.lit(if (on) a else null)
-        image.setColorFilter(if (on) a else Glass.MU)
+        picture.color = if (on) a else Glass.MU
         word.setTextColor(if (on) a else WORD)
         isSelected = on
     }

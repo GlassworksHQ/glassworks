@@ -73,7 +73,7 @@ class SigninMovedTest {
 
     @Test fun aFirstSignInKeepsItsUsualLine() {
         val t = texts(screen(Input.TOUCH, signinMoved = false))
-        assertTrue(t.toString(), "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen." in t)
+        assertTrue(t.toString(), "Your phone does the typing." in t)
         assertFalse(t.toString(), moved in t)
     }
 
