@@ -8,6 +8,7 @@ import dev.glassworks.shard.PanelEventKind
 import dev.glassworks.shard.PlaybackState
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardEvent
+import dev.glassworks.shard.TouchGesture
 import dev.glassworks.shard.VoiceState
 
 // The panel's own events (PanelControls.listen), sent as the panel sends them: only to a shard that listens for their
@@ -48,6 +49,11 @@ public fun FakeShardContext.nowPlaying(
     album: String? = null,
 ) {
     deliver(shard, PanelEventKind.NOW_PLAYING, ShardEvent.NowPlaying(state, title, artist, album))
+}
+
+/** Someone made [gesture] on the panel's touchscreen, such as `TouchGesture.FingerHold(2)`: tells [shard]. */
+public fun FakeShardContext.gestureMade(shard: Shard, gesture: TouchGesture) {
+    deliver(shard, PanelEventKind.GESTURES, ShardEvent.GestureMade(gesture))
 }
 
 private fun FakeShardContext.deliver(shard: Shard, kind: PanelEventKind, event: ShardEvent) {

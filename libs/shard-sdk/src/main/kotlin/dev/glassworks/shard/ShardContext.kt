@@ -64,6 +64,12 @@ public interface ShardContext {
     /** Overlays over the dashboard. They stay below voice, timers and the setup screens. */
     public val overlays: OverlayHost
 
+    /** The whole screen, above the dashboard and the screensaver ([FullScreenHost]). Since `apiVersion` 2. */
+    public val fullScreen: FullScreenHost
+
+    /** Home Assistant's media players: what they play, and play, pause and skip ([MediaPlayers]). Since `apiVersion` 2. */
+    public val mediaPlayers: MediaPlayers
+
     /** The panel's master volume. Changing it changes the panel's volume for everyone. */
     public val volume: PanelVolume
 

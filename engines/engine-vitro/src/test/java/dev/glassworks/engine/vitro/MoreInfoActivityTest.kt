@@ -152,6 +152,73 @@ class MoreInfoActivityTest {
         assertTrue(subs.none { it.message().getString("type") == "logbook/event_stream" })
     }
 
+    /** An automation's Activity says what set it off: an entity the dashboard needn't have. It stood there by its id. */
+    @Test
+    fun whatSetAnAutomationOffIsAskedForAndGetsItsName() {
+        val store = store(EntityState("automation.hall", "on", mapOf("friendly_name" to "Hall lights")))
+        val sheet = open(store, "automation.hall")
+        // An automation has a dialog of its own: its Activity is behind its History button.
+        all(sheet).single { it.contentDescription == "History" }.performClick()
+        idle()
+        logbook().onEvent(message(row("automation.hall", null, 60.0, "domain" to "automation", "name" to "Hall lights",
+            "message" to "triggered by state of binary_sensor.motion", "source" to "state of binary_sensor.motion")), true)
+        idle()
+        fun said() = all(sheet.activityView()).flatMap { listOfNotNull((it as? TextView)?.text?.toString(), it.contentDescription?.toString()) }
+        assertTrue("${said()}", said().any { "binary_sensor.motion" in it })
+        assertTrue("$watched", "binary_sensor.motion" in watched)
+        store.putLocal(EntityState("binary_sensor.motion", "on", mapOf("device_class" to "motion", "friendly_name" to "Hall motion")))
+        idle()
+        assertTrue("${said()}", said().any { "Hall motion" in it } && said().none { "binary_sensor.motion" in it })
+    }
+
+    @Test
+    fun whatTheRowsNameIsLetGoWithTheList() {
+        val followed = ArrayList<String>()
+        val session = testSession(now = { now }, followWhile = { ids -> followed += ids; ({ followed -= ids }) }, subscribeWsFresh = { message, onEvent, onError ->
+            val sub = Sub(message, onEvent, onError)
+            subs += sub
+            ({ sub.closed = true })
+        })
+        val view = MoreInfoLogbookView(testContext(activity, session.store, session = session, viewIndex = -1), "automation.hall", true, { _, _ -> }, {})
+        val box = android.widget.FrameLayout(activity).apply { addView(view) }
+        activity.setContentView(box)
+        idle()
+        logbook().onEvent(message(row("automation.hall", null, 60.0, "domain" to "automation", "name" to "Hall lights",
+            "message" to "triggered by state of binary_sensor.motion", "source" to "state of binary_sensor.motion")), true)
+        idle()
+        assertEquals(listOf("binary_sensor.motion"), followed)
+        box.removeView(view)
+        idle()
+        assertEquals(emptyList<String>(), followed)
+    }
+
+    /** A hundred rows are drawn at once, and a few show: only what those name is asked for, and more as the list scrolls. */
+    @Test
+    fun onlyWhatTheRowsInViewNameIsAskedFor() {
+        val store = store(EntityState("automation.hall", "on", mapOf("friendly_name" to "Hall lights")))
+        val sheet = open(store, "automation.hall")
+        // An automation has a dialog of its own: its Activity is behind its History button.
+        all(sheet).single { it.contentDescription == "History" }.performClick()
+        idle()
+        logbook().onEvent(message((100 downTo 1).map { row("automation.hall", null, 60.0 * it, "domain" to "automation", "name" to "Hall lights",
+            "message" to "triggered by state of binary_sensor.motion_$it", "source" to "state of binary_sensor.motion_$it") }), true)
+        idle()
+        fun asked() = watched.count { it.startsWith("binary_sensor.motion_") }
+        val first = asked()
+        assertTrue("$first of 100", first in 1..20)
+        assertTrue("the newest", "binary_sensor.motion_1" in watched && "binary_sensor.motion_100" !in watched)
+        // The list in its box, or on a small screen the sheet round it.
+        val own = all(sheet.activityView()).filterIsInstance<android.widget.ScrollView>().single()
+        val scroller = generateSequence<View>(own) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first { it.canScrollVertically(1) }
+        scroller.scrollTo(0, scroller.getChildAt(0).height)
+        idle()
+        // What the next frame does.
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroller.viewTreeObserver, "dispatchOnScrollChanged")
+        idle()
+        assertTrue("the oldest, once it's in view", "binary_sensor.motion_100" in watched)
+        assertTrue("${asked()} of 100", asked() < 50)
+    }
+
     @Test
     fun withoutHasLogbookIntegrationThereIsNoActivitySection() {
         val sheet = open(store(door()), DOOR, components = listOf("history", "binary_sensor"))

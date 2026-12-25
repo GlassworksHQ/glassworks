@@ -21,6 +21,8 @@ scratch_git.leave_the_real_one()
 SHARDS = {
     'shard-photos': 'shards/photos/src/main/shard/words',
     'shard-intercom': 'shards/intercom/src/main/shard/words',
+    'shard-gestures': 'shards/gestures/src/main/shard/words',
+    'shard-nowplaying': 'shards/nowplaying/src/main/shard/words',
 }
 
 
@@ -96,7 +98,7 @@ class Pull(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'flat JSON'):
             tolgee.apply_export(self.root, self.export)
 
-    def test_shard_pull_keeps_the_two_words_folders_separate_and_skips_hello(self):
+    def test_shard_pull_keeps_the_words_folders_separate_and_skips_hello(self):
         hello = 'shards/hello/src/main/shard/words'
         for folder in [*SHARDS.values(), hello]:
             write(self.root, f'{folder}/en.json', {'title': 'Title', 'other': 'Other'})
