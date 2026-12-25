@@ -402,8 +402,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.multiValue.cases.true.keys.name.why` | a name that is a template or picked from its parts |
 | `defs.multiValue.cases.true.keys.state_color.why` | a map of colors |
 | `defs.multiRow.cases.true.keys.state_color.why` | a map of colors |
+| `defs.multiRow.cases.true.keys.entities.why` | the card throws on entities that aren't a list |
 | `defs.multiRowPlain.keys.name.why` | a name that is a template or picked from its parts |
 | `defs.multiRowPlain.keys.state_color.why` | a map of colors |
+| `defs.multiRowPlain.keys.entities.why` | the card throws on entities that aren't a list |
 | `defs.multiInfo.anyOf[1].keys.name.why` | a name that is a template or picked from its parts |
 | `defs.multiInfo.why` | a second line that is a template |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |

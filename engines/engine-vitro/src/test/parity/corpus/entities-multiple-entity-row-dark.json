@@ -9,7 +9,6 @@
     "type": "custom:multiple-entity-row",
     "entity": "switch.pump",
     "toggle": true,
-    "state_color": true,
     "secondary_info": "last-changed",
     "entities": [
      {

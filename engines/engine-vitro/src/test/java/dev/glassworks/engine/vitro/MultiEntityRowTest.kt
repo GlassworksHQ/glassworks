@@ -255,6 +255,57 @@ class MultiEntityRowTest {
         assertEquals("the clock", 0 to 0, asked to measured)
     }
 
+    /** With no color option the card asks for the state's color (`resolveColor`), for its own icon and the values'. */
+    @Test fun iconsTakeTheStatesColorUnlessTheConfigSaysNo() {
+        put("switch.pump", "on")
+        fun tints(more: String) = Shown(""""entity": "switch.pump", "entities": [{"entity": "switch.pump", "icon": true}]$more""").let { r ->
+            ParityViews.all(r.card).filterIsInstance<MdiIconView>().filter { it.isShown }.map { it.tintColor }.toList()
+        }
+        val plain = tints(", \"state_color\": false")
+        assertEquals(2, plain.size)
+        for (more in listOf("", ", \"state_color\": true", ", \"state_color\": null")) assertTrue(more, tints(more).zip(plain).all { (a, b) -> a != b })
+    }
+
+    @Test fun emptyValuesAndMoreGapsThanRoom() {
+        garden()
+        val r = Shown(""""entity": "sensor.main", "name": "Main", "show_state": false, "entities": [${List(9) { """{"attribute": "missing", "unit": false, "name": false}""" }.joinToString()}]""", width = 150)
+        assertEquals(9, r.cells.size)
+        assertTrue(r.view.isLaidOut)
+        assertEquals("the card is there, and no error in its place", "Main", r.texts.first { it.isNotBlank() })
+    }
+
+    /** A value that changes while an entity filter hides the row is right as it's shown again. */
+    @Test fun aRowShownAgainHasTodaysValues() {
+        garden()
+        put("input_boolean.show", "on")
+        val config = """{"type": "entity-filter", "entities": [{"type": "custom:multiple-entity-row", "entity": "sensor.main", "entities": [{"entity": "sensor.rain", "name": false}]}],
+            "conditions": [{"condition": "state", "entity": "input_boolean.show", "state": "on"}]}"""
+        val card = dev.glassworks.engine.vitro.cards.EntityFilterCardView(ctx(), LovelaceParser.parseCard(JSONObject(config))) { EntitiesCardView(ctx(), it) }
+        val page = FrameLayout(activity)
+        activity.setContentView(page)
+        page.addView(card, FrameLayout.LayoutParams(500, FrameLayout.LayoutParams.WRAP_CONTENT))
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        fun rain() = ParityViews.all(card).filterIsInstance<MultiEntityRowView>().filter { it.isShown }.flatMap { ParityViews.all(it) }.filterIsInstance<TextView>()
+            .map { it.text.toString().replace('\u00a0', ' ') }.firstOrNull { "mm" in it }
+        assertEquals("12 mm", rain())
+        put("input_boolean.show", "off")
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals(null, rain())
+        put("sensor.rain", "99", "unit_of_measurement" to "mm")
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        put("input_boolean.show", "on")
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        assertEquals("99 mm", rain())
+    }
+
+    /** The card refuses an entry that is neither an id nor a map, and Home Assistant shows its error in the row's place. */
+    @Test fun anEmptyEntryIsTheCardsError() {
+        garden()
+        val config = JSONObject("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "sensor.main", "entities": ["sensor.rain", null]}]}""")
+        val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(config))
+        assertEquals(0, ParityViews.all(card).filterIsInstance<MultiEntityRowView>().count())
+    }
+
     /** Whatever the row's width: a name cut to nothing keeps its padding, and the values start right after it. */
     @Test fun valuesTooWideForTheRowStartWhereTheNameEnds() {
         garden()

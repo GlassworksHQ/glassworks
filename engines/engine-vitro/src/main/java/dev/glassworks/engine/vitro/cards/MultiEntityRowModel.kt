@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
+import dev.glassworks.engine.vitro.model.actionOf
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.pow
@@ -29,17 +30,20 @@ internal class MultiEntityRowModel(raw: JSONObject, val entityId: String) {
         val stateColor: Boolean? = o.opt("state_color") as? Boolean
         val hidesUnavailable = o.opt("hide_unavailable") == true
         val styles: Map<String, String> = o.optJSONObject("styles")?.let { s -> s.keys().asSequence().associateWith { s.opt(it).toString() } }.orEmpty()
-        val tap: ActionConfig? = ActionConfig.parse(o.optJSONObject("tap_action"), "more-info")
-        val hold: ActionConfig? = o.optJSONObject("hold_action")?.let { ActionConfig.parse(it, "none") }
+        val tap: ActionConfig? = ActionConfig.parse(o.actionOf("tap_action"), "more-info")
+        val hold: ActionConfig? = o.actionOf("hold_action")?.let { ActionConfig.parse(it, "none") }
         val doubleTap: ActionConfig? = ActionConfig.doubleTap(o)
 
-        /** `unit`: false hides it, a text replaces the entity's; [hasUnit] when it's written at all. */
+        /** `unit`: false hides it, a text replaces the entity's; [hasUnit] when it's written at all, as null too. */
         val hasUnit = o.has("unit")
-        private val unit: Any? = o.opt("unit")
+        private val unit: Any? = o.opt("unit").takeUnless { it == JSONObject.NULL }
+
+        /** `attribute:` with nothing in it: the state shows, but without the entity's unit (`config.attribute !== undefined`). */
+        val blankAttribute = attribute == null && o.has("attribute")
 
         fun unitOf(s: EntityState): String? = when {
             unit == false -> null
-            attribute != null -> unit?.toString()?.ifEmpty { null }
+            attribute != null || blankAttribute -> unit?.toString()?.ifEmpty { null }
             else -> unit?.toString()?.ifEmpty { null } ?: s.unit
         }
 
@@ -48,7 +52,7 @@ internal class MultiEntityRowModel(raw: JSONObject, val entityId: String) {
             val name = o.opt("name")
             if (name is String && name.isNotEmpty()) return name.takeIf { it.isNotBlank() }
             if (name == false || named == null || s == null) return null
-            return s.friendlyName?.ifBlank { null } ?: named.substringAfter('.')
+            return s.displayName?.ifBlank { null } ?: named.substringAfter('.')
         }
 
         /** Whether it has a header whatever its state, for the line the others keep free. */
@@ -88,7 +92,7 @@ internal class MultiEntityRowModel(raw: JSONObject, val entityId: String) {
     }.orEmpty()
 
     /** Without a name and a second line the name's place goes to the values. */
-    val hidesName: Boolean = raw.opt("name") == false && !raw.has("secondary_info")
+    val hidesName: Boolean = raw.opt("name") == false && raw.opt("secondary_info").let { it == null || it == JSONObject.NULL || it == "" }
 
     private val info: Any? = raw.opt("secondary_info")
     private val infoValue: Value? = (info as? JSONObject)?.let { Value(it, entityId) }
@@ -155,6 +159,7 @@ internal class MultiEntityRowModel(raw: JSONObject, val entityId: String) {
                 MultiEntityRowFormat.number(value, digits, digits) + end
             }
             v.hasUnit -> s.plainState() + end
+            v.blankAttribute -> breakable(s.copy(attributes = s.attributes - "unit_of_measurement").plainState())
             else -> breakable(s.plainState())
         }
 

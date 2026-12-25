@@ -663,7 +663,7 @@ class EntitiesCardView(
                 }
             }
             observe(rowCfg.entity, numbersWait, onEntity)
-            (control?.view as? ReadsMore)?.reads?.forEach { id -> observe(id, numbersWait) { ctx.store[rowCfg.entity].let { s -> if (s != null && shell.visibility != GONE) row.updateContent { renderRow(s) } } } }
+            (control?.view as? ReadsMore)?.reads?.forEach { id -> observe(id, numbersWait) { ctx.store[rowCfg.entity].let { s -> if (s != null && (rowFilter == null || rowVisible[idx])) row.updateContent { renderRow(s) } } } }
             gapRows += shell
             return shell
         }

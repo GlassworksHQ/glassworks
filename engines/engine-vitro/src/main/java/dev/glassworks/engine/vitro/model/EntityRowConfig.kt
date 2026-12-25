@@ -292,9 +292,10 @@ data class EntityRowConfig(
                     ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }
                     ?: noEntity(item)
                 // Its setConfig throws without an entity, and HA draws its error card as the row.
-                MULTI_ROW -> item.str("entity")?.let { entityRowConfig(it, item, if (item.opt("name") == false) "" else name, nameSpec, icon, type) }
+                MULTI_ROW -> if (item.optJSONArray("entities")?.let { a -> (0 until a.length()).any(a::isNull) } == true) errorRow(T("vitro.error.row_entity"), item) else item.str("entity")?.let { entityRowConfig(it, item, if (item.opt("name") == false) "" else name, nameSpec, icon, type) }
                     // A `time_format` that is the card's own `format`, renamed by HA's editor, isn't the second line's.
-                    ?.let { it.copy(timeFormat = it.timeFormat?.takeIf(MULTI_TIMES::contains)) } ?: errorRow(T("vitro.error.main_entity"), item)
+                    // With no color option it asks for the state's color (`resolveColor`), a blank `state_color` included.
+                    ?.let { it.copy(timeFormat = it.timeFormat?.takeIf(MULTI_TIMES::contains), stateColor = if (item.opt("state_color") == false) RowStateColor.NONE else RowStateColor.STATE) } ?: errorRow(T("vitro.error.main_entity"), item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

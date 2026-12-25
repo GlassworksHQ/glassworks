@@ -81,6 +81,41 @@ class MultiEntityRowModelTest {
         assertEquals("58 %", shown(MultiEntityRowModel.Value(JSONObject().put("unit", "%"), "sensor.air"), air))
     }
 
+    /** A key left empty in YAML is null. The card's own code answers for each (v4.13.1, src/entity.js, src/index.js). */
+    @Test fun optionsLeftEmpty() {
+        val power = EntityState("sensor.a", "20", mapOf("unit_of_measurement" to "W", "v" to 7))
+        fun one(json: String) = shown(MultiEntityRowModel.Value(JSONObject(json), "sensor.a"), power).replace('\u00a0', ' ')
+        assertEquals("the entity's own unit", "20 W", one("""{"unit": null}"""))
+        assertEquals("an attribute has none", "7", one("""{"attribute": "v", "unit": null}"""))
+        assertEquals("20.0 W", one("""{"unit": null, "format": "precision1"}"""))
+        assertEquals("an attribute that's empty still counts as one for the unit", "20", one("""{"attribute": null}"""))
+        assertEquals("20", one("""{"attribute": ""}"""))
+        assertEquals("20 kW", one("""{"attribute": null, "unit": "kW"}"""))
+        assertEquals("20 W", one("""{"format": null, "name": null, "icon": null, "toggle": null, "hide_unavailable": null, "styles": null}"""))
+        assertTrue(row("""{"name": false, "secondary_info": ""}""").hidesName)
+        assertTrue(row("""{"name": false, "secondary_info": null}""").hidesName)
+        assertFalse(row("""{"name": false, "secondary_info": {}}""").hidesName)
+        assertFalse(row("""{"name": false, "secondary_info": "last-changed"}""").hidesName)
+        assertEquals(null, row("""{"state_header": null}""").stateHeader)
+    }
+
+    /** `hass.formatEntityName`: the registry's name, not `friendly_name` alone (`entityName`, from Home Assistant 2026.4 on). */
+    @Test fun aHeaderIsHomeAssistantsNameForTheEntity() {
+        val power = EntityState("sensor.power", "5", mapOf("friendly_name" to "Garden pump Power"))
+        assertEquals("Garden pump Power", MultiEntityRowModel.Value(JSONObject("""{"entity": "sensor.power"}"""), "sensor.main").header(power))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray("""[{"ei": "sensor.power", "en": "Power", "di": "d1"}]""")))
+        HaDisplay.applyDevices(JSONArray("""[{"id": "d1", "name": "Pump"}]"""))
+        assertEquals(power.displayName, MultiEntityRowModel.Value(JSONObject("""{"entity": "sensor.power"}"""), "sensor.main").header(power))
+        assertTrue(power.displayName, power.displayName != "Garden pump Power")
+    }
+
+    /** One written as text replaces the card's default and holds no `action` to run. */
+    @Test fun anActionWrittenAsText() {
+        val v = MultiEntityRowModel.Value(JSONObject("""{"entity": "light.a", "tap_action": "toggle", "hold_action": "toggle", "double_tap_action": "toggle"}"""), "sensor.main")
+        assertEquals(listOf("", "", ""), listOf(v.tap?.action, v.hold?.action, v.doubleTap?.action))
+        assertEquals(null, MultiEntityRowModel.Value(JSONObject("""{"hold_action": null}"""), "sensor.main").hold)
+    }
+
     @Test fun whatHides() {
         val gone = EntityState("sensor.a", "unavailable", emptyMap())
         val m = row("""{"show_state": false, "entities": [{"entity": "sensor.a", "hide_unavailable": true}, {"entity": "sensor.a"}, {"entity": "sensor.a", "attribute": "v", "hide_unavailable": true}]}""")

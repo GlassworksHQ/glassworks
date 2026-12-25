@@ -337,6 +337,8 @@ internal class MultiEntityRowView(
             val over = now.sumOf { it.box.toDouble() }.toFloat() - room
             if (over <= 1f) return
             val sum = open.sumOf { it.natural.toDouble() }.toFloat()
+            // Empty values: only the gaps are too wide, and they don't give way.
+            if (sum <= 0f) return
             open.forEach { it.box -= over * it.natural / sum }
             val stuck = open.filter { it.box <= it.least }
             stuck.forEach { it.box = it.least }

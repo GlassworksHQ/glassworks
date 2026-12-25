@@ -7397,7 +7397,9 @@
                     },
                     "@multiValue"
                   ]
-                }
+                },
+                "array": true,
+                "why": "the card throws on entities that aren't a list"
               },
               "tap_action": "@multiSwitchTap",
               "hold_action": "@haAction",
@@ -7462,7 +7464,9 @@
                 },
                 "@multiValue"
               ]
-            }
+            },
+            "array": true,
+            "why": "the card throws on entities that aren't a list"
           },
           "tap_action": "@haAction",
           "hold_action": "@haAction",
