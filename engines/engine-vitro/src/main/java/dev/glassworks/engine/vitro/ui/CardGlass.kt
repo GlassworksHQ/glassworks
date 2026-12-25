@@ -216,9 +216,10 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
 
         /** Works out [box], [clip], [radius] and [alpha]. False for a card that isn't shown, or isn't straight over the background. */
         private fun place(s: HaCardDrawable, space: View): Boolean {
-            val b = s.bounds
-            if (b.isEmpty) return false
-            box.set(b)
+            // The surface's own bounds are set as it's drawn, a frame too late.
+            val h = card.height - s.bottomInset
+            if (card.width == 0 || h <= 0) return false
+            box.set(0f, 0f, card.width.toFloat(), h.toFloat())
             clip.set(-HUGE, -HUGE, HUGE, HUGE)
             alpha = s.alpha / 255f
             var v: View = card
@@ -236,7 +237,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return false
                 v = parent
             }
-            radius = s.glassRadius * (box.width() / b.width())
+            radius = s.glassRadius * (box.width() / card.width)
             return alpha > 0f && RectF.intersects(box, clip)
         }
 

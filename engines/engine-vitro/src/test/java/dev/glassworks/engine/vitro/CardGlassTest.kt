@@ -242,7 +242,7 @@ class CardGlassTest {
         show(tiles)
         frame()
         assertNotNull(glass.picture)
-        glass.trim()
+        @Suppress("DEPRECATION") vv.keptViews.lowMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         assertNull(glass.picture)
         assertTrue("the cards have their fill at once", cards.none { it.surface.fillElsewhere })
         frame(); idle(); frame()
@@ -254,7 +254,6 @@ class CardGlassTest {
         parent.addView(vv, FrameLayout.LayoutParams(600, 400))
         idle(1000); frame()
         assertNotNull("back on screen", glass.picture)
-        assertTrue(ComponentCallbacks2.TRIM_MEMORY_MODERATE > 0)
     }
 
     @Test fun whatTheThemeSays() {
