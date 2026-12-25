@@ -432,13 +432,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      *
      * With an [owner], the picture is fetched once the view shows, and again when Home Assistant is back if nothing answered
      * ([PictureAsk]): [done] then runs a second time, with the picture. A card checks there that it still wants this one.
+     * [refused] runs before it when there's no such picture ([LoadedPicture.refused]).
      */
     fun loadImage(
         rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, maxDim: Int = MAX_IMAGE_DIM,
-        done: (Bitmap?) -> Unit,
+        refused: () -> Unit = {}, done: (Bitmap?) -> Unit,
     ) {
         val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim) }
-        if (owner == null) fetch { done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done).start()
+        if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done, refused).start()
     }
 
     /** Runs [action] at the first frame that shows [view], or [dropped] when it leaves the page before that. */
@@ -480,7 +481,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, done = done)
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
-        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null)) }; return }
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null, refused = true)) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
         // going to HA's frontend, nothing to fetch.
         if (SvgFallback.reason(fullUrl) != null) {
@@ -524,8 +525,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             }
         }
         var answered = true
-        val finish = { got: Bitmap? ->
-            val end = LoadedPicture(got, answered)
+        val finish = { got: Bitmap?, refused: Boolean ->
+            val end = LoadedPicture(got, answered, refused)
             if (cacheable) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
                 // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
@@ -550,7 +551,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }, snapshot = snapshot) { fetch(until) }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null, false) }, snapshot = snapshot) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()
@@ -558,13 +559,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 val draw = svg
                 when {
                     requeued -> Unit
-                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
-                    else -> finish(bmp)
+                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, { finish(it, false) }) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                    else -> finish(bmp, bmp == null && answered && SvgFallback.reason(fullUrl) == null)
                 }
             }
         }
         if (snapshot == null) IMAGE_POOL.execute { fetch(null) }
-        else snapshot.enqueue(onDrop = { finish(null) }) { fetch(null) }
+        else snapshot.enqueue(onDrop = { finish(null, false) }) { fetch(null) }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
@@ -572,7 +573,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
         DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context, maxDim) { bmp ->
-            try { done(LoadedPicture(bmp?.takeIf { generation == VitroImageCache.generation })) } finally { ImageLoads.end(load) }
+            try { (generation == VitroImageCache.generation).let { done(LoadedPicture(bmp?.takeIf { _ -> it }, refused = it && bmp == null)) } } finally { ImageLoads.end(load) }
         }
     }
 
