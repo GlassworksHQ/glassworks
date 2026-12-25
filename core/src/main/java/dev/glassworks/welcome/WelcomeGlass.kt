@@ -21,6 +21,7 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
 import kotlin.math.abs
+import kotlin.math.exp
 
 /**
  * A [WelcomeShow] on screen: a thread of its own with an OpenGL ES 3 context, and the one clock of the scene. The words
@@ -32,7 +33,7 @@ import kotlin.math.abs
  */
 class WelcomeGlass(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
     /** Seconds since the boot screen, and since "Get started", below zero before that. */
-    @Volatile var time = 0f
+    @Volatile var time = WelcomeMotion.START
         private set
     @Volatile var gone = -1f
         private set
@@ -177,7 +178,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         motion.layout = layout ?: return false
         val l = level ?: return false
         if (!egl.use(l, 1f)) return false
-        motion.at(0f)
+        motion.at(motion.start)
         egl.renderer.draw(motion, 0)
         return egl.show()
     }
@@ -204,7 +205,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         override fun doFrame(now: Long) {
             if (!runs) return
             vsync.postFrameCallback(this)
-            val still = time > motion.busy.endInclusive && !leaving && motion.sweepLight == 0f && !leans()
+            val still = time > motion.settled && !leaving && !leans()
             if (still && n++ % 2 == 1) return
             val ms = if (last == 0L) 0f else (now - last) / 1e6f
             last = now
@@ -221,22 +222,15 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             egl.show()
         }
 
-        private var speedX = 0f
-        private var speedY = 0f
+        private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) > 0.004f
 
-        private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) + abs(speedX) + abs(speedY) > 0.004f
-
-        /** On a soft spring after the finger, in small steps: a late frame doesn't throw them. */
+        /** Softly after the finger, however far apart the frames are. */
         private fun follow(step: Float) {
             val free = time >= motion.ready && !leaving
             val x = if (free) toX else 0f; val y = if (free) toY else 0f
-            repeat(4) {
-                val s = step / 4f
-                speedX += ((x - motion.leanX) * 130f - speedX * 15f) * s
-                speedY += ((y - motion.leanY) * 130f - speedY * 15f) * s
-                motion.leanX += speedX * s
-                motion.leanY += speedY * s
-            }
+            val k = 1f - exp(-5.66f * step)
+            motion.leanX += (x - motion.leanX) * k
+            motion.leanY += (y - motion.leanY) * k
         }
 
         /** Less of it from here on where a dozen frames in a row came below thirty a second. */
@@ -388,7 +382,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
         /** The clock never jumps further than this in one frame. */
         private const val LONGEST = 0.05f
-        private val MOMENTS = listOf(0f, 1.8f, 2.1f, 2.35f, 2.8f, 3.6f, 4.4f, 4.7f, 6f)
+        private val MOMENTS = listOf(0.6f, 1.8f, 2.1f, 2.35f, 2.8f, 3.6f, 4.4f, 4.7f, 6f)
 
         /** The device says it has OpenGL ES 3. Whether it's fast enough shows on [start]. */
         fun possible(context: Context): Boolean =

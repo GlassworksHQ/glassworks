@@ -1,9 +1,9 @@
 /* This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
-// Everything over the night: the corners' light, the glass, its halo. BURST adds the rings, which bend what's behind them,
-// the flare and the flash; S is the light that runs over the glass; RAYS that many steps along each ray; SPLIT parts the colors behind a ring.
-in vec2 v; out vec4 o; uniform sampler2D T, G, H; uniform vec2 Z, C; uniform float I, Y, F, X, M, W; uniform vec4 N[4], L; uniform vec3 J, S;
+// Everything over the night: the corners' light, the glass, T, and what's soft, G (glow.frag). BURST adds the rings, which
+// bend what's behind them, the flare and the flash; SPLIT parts the colors behind a ring.
+in vec2 v; out vec4 o; uniform sampler2D T, G; uniform vec2 Z, C; uniform float I, F, X, M; uniform vec4 N[4], L; uniform vec3 J;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec2 uv(vec2 p) { return vec2(p.x, Z.y - p.y) / Z; }
 void main() {
@@ -19,15 +19,7 @@ void main() {
 #ifdef SPLIT
   s.r = texture(T, uv(w - D * .35)).r; s.b = texture(T, uv(w + D * .35)).b;
 #endif
-  vec3 c = b * (1. - s.a) + s.rgb + texture(G, g).rgb * .42 + texture(H, g).rgb * W;
-  float y = (dot(q, vec2(.8, .6)) - S.x) / S.y; c += s.a * exp(-y * y) * S.z * vec3(.86, .93, 1.);
-#ifdef RAYS
-  if (Y > .003) {
-    vec3 y = vec3(0.); vec2 st = (uv(C) - g) / (float(RAYS) + 2.), a = g + st * hash(p); float e = 1., f = pow(.92, 16. / float(RAYS));
-    for (int i = 0; i < RAYS; i++) { y += texture(H, a).rgb * e; a += st; e *= f; }
-    c += y * Y * .16 * 16. / float(RAYS);
-  }
-#endif
+  vec3 c = b * (1. - s.a) + s.rgb + texture(G, g).rgb * 4.;
 #ifdef BURST
   float f0 = I * (exp(-l / (m * .035)) * 1.4 + exp(-l / (m * .16)) * .55) + I * .5 * exp(-abs(q.y) / (m * .008)) * exp(-abs(q.x) / (m * .5));
   c += mix(grad(clamp(.5 + q.x / m * .8 + q.y / m * .25, 0., 1.)), vec3(1.), clamp(f0 * .34 - .16, 0., .85)) * f0 * 1.05;

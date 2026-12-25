@@ -13,25 +13,21 @@ import android.graphics.Paint
 import android.text.TextPaint
 import android.view.View
 import android.widget.TextView
-import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.floor
 
 /**
- * The welcome's words as they fly, over [WelcomeGlass] and by its clock: the boot's wordmark bursts with the stack, and
- * the title's letters come out of the light. Each letter is a picture made once, sharp and twice blurred, so moving one
- * costs what a small picture costs, and they're sharp however small the glass is drawn. The words themselves, for a
- * screen reader and a device without the glass, are the text views they're made from. Main thread, but for [make].
+ * The boot screen's words, over [WelcomeGlass] and by its clock: its wordmark draws breath and bursts with the stack, its
+ * line fades. Each letter is a picture made once, sharp and twice blurred, so moving one costs what a small picture costs,
+ * and it's sharp however small the glass is drawn. Main thread, but for [make].
  */
 class WelcomeLetters(context: Context) : View(context) {
-    private class Letter(val left: Float, val top: Float, val middle: Float, val center: Float, val pictures: List<Bitmap>)
+    private class Letter(val left: Float, val top: Float, val middle: Float, val pictures: List<Bitmap>)
     private class Asked(val letter: String, val x: Float, val baseline: Float, val width: Float, val top: Float, val bottom: Float)
 
     private var word = emptyList<Letter>()
-    private var title = emptyList<Letter>()
     private var line = emptyList<Letter>()
     private var time = 0f
-    private var gone = -1f
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val matrix = Matrix()
@@ -59,16 +55,16 @@ class WelcomeLetters(context: Context) : View(context) {
     }
 
     /** The pictures, on any thread. */
-    class Made internal constructor(internal val word: List<Any>, internal val title: List<Any>, internal val line: List<Any>)
+    class Made internal constructor(internal val word: List<Any>, internal val line: List<Any>)
 
-    fun make(word: Source?, title: Source, line: Source?, width: Int): Made = Made(letters(word, width), letters(title, width), letters(line, width, blurred = false))
+    fun make(word: Source?, line: Source?): Made = Made(letters(word), letters(line, blurred = false))
 
     fun use(made: Made) {
-        @Suppress("UNCHECKED_CAST") run { word = made.word as List<Letter>; title = made.title as List<Letter>; line = made.line as List<Letter> }
+        @Suppress("UNCHECKED_CAST") run { word = made.word as List<Letter>; line = made.line as List<Letter> }
         invalidate()
     }
 
-    private fun letters(s: Source?, width: Int, blurred: Boolean = true): List<Letter> = s?.letters.orEmpty().filterIsInstance<Asked>().map { a ->
+    private fun letters(s: Source?, blurred: Boolean = true): List<Letter> = s?.letters.orEmpty().filterIsInstance<Asked>().map { a ->
         val p = TextPaint(s!!.paint)
         val left = floor(a.x - pad); val top = floor(a.top - pad)
         val w = (a.width + 2 * pad + 2).toInt().coerceAtLeast(1); val h = (a.bottom - a.top + 2 * pad + 2).toInt().coerceAtLeast(1)
@@ -76,14 +72,15 @@ class WelcomeLetters(context: Context) : View(context) {
             p.maskFilter = if (r > 0f) BlurMaskFilter(r * dp, BlurMaskFilter.Blur.NORMAL) else null
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { Canvas(it).drawText(a.letter, a.x - left, a.baseline - top, p) }
         }
-        val middle = a.x + a.width / 2f
-        Letter(left, top, middle, (middle - width / 2f) / (width / 2f), pictures)
+        Letter(left, top, a.x + a.width / 2f, pictures)
     }
 
-    fun at(time: Float, gone: Float) { this.time = time; this.gone = gone; invalidate() }
+    fun at(time: Float) {
+        this.time = time
+        if (time < WelcomeMotion.BURST + 0.5f) invalidate() else if (word.isNotEmpty() || line.isNotEmpty()) free()
+    }
 
-    /** The title is all there and still: the text view can take over, and the pictures go. */
-    fun free() { word = emptyList(); title = emptyList(); line = emptyList(); invalidate() }
+    fun free() { word = emptyList(); line = emptyList(); invalidate() }
 
     override fun onDraw(canvas: Canvas) {
         val t = time
@@ -91,7 +88,7 @@ class WelcomeLetters(context: Context) : View(context) {
         val inhale = WelcomeMotion.smooth(WelcomeMotion.part(t, 1.12f, WelcomeMotion.BURST - 0.06f))
         val n = word.size
         if (since < 0.45f) word.forEachIndexed { i, l ->
-            val a = l.center.let { c -> if (n < 2) 0f else (i - (n - 1) / 2f) / ((n - 1) / 2f) }
+            val a = if (n < 2) 0f else (i - (n - 1) / 2f) / ((n - 1) / 2f)
             if (since < 0f) draw(canvas, l, 1f - 0.55f * inhale, -a * 21f * inhale * dp, 0f, 1f - 0.19f * inhale, 0f, 0f)
             else {
                 val o = 1f - exp(-5f * since)
@@ -102,23 +99,6 @@ class WelcomeLetters(context: Context) : View(context) {
         }
         val fades = 1f - WelcomeMotion.part(t, 1.1f, 1.5f)
         if (fades > 0f) for (l in line) draw(canvas, l, fades, 0f, 0f, 1f, 0f, 0f)
-
-        if (since < 0.5f) return
-        val out = if (gone < 0f) 0f else WelcomeMotion.part(gone, 0f, 0.42f)
-        if (out >= 1f) return
-        val sweep = (t - WelcomeMotion.LANDS[0] - 0.02f) * 2.6f - 1.2f
-        for (l in title) {
-            val from = WelcomeMotion.BURST + 0.52f + abs(l.center) * 0.42f
-            val u = WelcomeMotion.part(t, from, from + 1.05f)
-            if (u <= 0f) continue
-            val q = WelcomeMotion.outExpo(u)
-            val y = (-(1f - q) * 70f - 26f * WelcomeMotion.inOut(out)) * dp
-            draw(canvas, l, (u * 3.2f).coerceAtMost(1f) * (1f - out), l.center * width * 0.34f * (1f - q), y, 1f + (1f - q) * 1.5f, 0f, (1f - q) * 16f + out * 8f)
-            // The light runs along it as the last plate lands.
-            val d = (l.center - sweep) * 4.5f
-            val glow = if (t > WelcomeMotion.LANDS[0]) exp(-d * d) * (1f - out) else 0f
-            if (glow > 0.02f) picture(canvas, l, l.pictures[1], glow * 0.8f, 0f, y, 1f, 0f)
-        }
     }
 
     /** [blur] in dp: between the two pictures nearest to it. */

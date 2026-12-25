@@ -10,8 +10,17 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.ColorFilter
 import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.TextPaint
+import android.text.style.ForegroundColorSpan
+import android.text.style.MetricAffectingSpan
 import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
@@ -21,6 +30,7 @@ import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.TextView
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.SetupPieces
 import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Glass
@@ -29,6 +39,8 @@ import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
 import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -38,7 +50,8 @@ private val T = Catalog("onboarding")
 /**
  * "Welcome to Glassworks" (#1878), the first thing a new panel shows, and the phone's setup too. From the boot screen on,
  * without a cut: its stack draws breath, bursts, and its pieces come back together as the mark ([WelcomeGlass], with
- * [WelcomeLetters] over it). [leave] takes the mark along to where the next scene has its stack.
+ * [WelcomeLetters] over it). Then its words come. [leave] lets the light run out of the mark and takes its outlines along
+ * to where the next scene has its stack.
  *
  * Without OpenGL ES 3, or on a device too slow for it, it's a plain one: a phone, a tablet and a wall panel come up, front
  * on; each turns, lies back and drops onto the one before, and they are the mark. With animations off it's the finished
@@ -69,9 +82,15 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private val g = Glass(context)
     private val dp = g.dp
     private val stack = PlateStack(context, SIDE, SIDE, CORNER).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-    private val title = g.text(44f, Glass.TX, 650).apply { gravity = Gravity.CENTER; letterSpacing = -0.03f; setLineSpacing(0f, 1.02f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    /** The title, twice in one place: "Welcome to" shows in one, "Glassworks" in the other, so each can come by itself. */
+    private val title = heading().apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val name = heading().apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private fun heading() = g.text(46f, Glass.TX).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.02f) }
+
+    /** Where nobody can tap: how long until it goes on. */
+    private val bar = View(context).apply { background = Countdown(); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     private val start = SetupPieces(context).go().apply { setOnClickListener { onStart?.invoke() } }
-    private val words = listOf<TextView>(title, start)
+    private val words = listOf(title, name, start, bar)
 
     init {
         clipChildren = false
@@ -93,17 +112,21 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /**
      * Sets the words, and plays as soon as it has a size. [button]: someone can tap it. [still]: only the finished picture.
      * [boot]: what it goes on from, asked once it's laid out; null and it starts with the plain one. [only]: how much of
-     * the glass to draw, however slow that is, to look at it and to measure.
+     * the glass to draw, however slow that is, to look at it and to measure. [goesOn]: without a button, how many
+     * milliseconds after [onReady] its holder goes on, which a thin bar shows.
      */
-    fun show(button: Boolean, still: Boolean = false, only: WelcomeLevel? = null, boot: (() -> Boot?)? = null) {
+    fun show(button: Boolean, goesOn: Long = 0, still: Boolean = false, only: WelcomeLevel? = null, boot: (() -> Boot?)? = null) {
         stop()
         dropGlass()
-        title.text = T("onboarding.welcome.title")
-        title.setTextColor(Glass.TX)
+        said = T("onboarding.welcome.title")
+        requestLayout()
         start.text = T("onboarding.welcome.go")
         start.visibility = if (button) VISIBLE else GONE
         start.isEnabled = true
-        for (v in words) { v.scaleX = 1f; v.scaleY = 1f; v.translationY = 0f }
+        bar.visibility = if (button || goesOn <= 0) GONE else VISIBLE
+        counts = if (bar.visibility == VISIBLE) goesOn else 0L
+        (bar.background as Countdown).reset()
+        for (v in words) v.translationY = 0f
         this.boot = boot
         this.only = only
         drawsAll = boot != null && !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
@@ -200,10 +223,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     private var runs = false
     private var told = false
+    private var counts = 0L
 
     private fun readyOnce() {
         if (told) return
         told = true
+        if (counts > 0) (bar.background as Countdown).run(counts)
         // Beside the event log's times of the boot (tools/perf/welcome.py).
         Log.i(WelcomeGlass.TAG, "its words are there at ${SystemClock.uptimeMillis()}")
         onReady?.invoke()
@@ -248,37 +273,92 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val h = MeasureSpec.getSize(heightMeasureSpec)
         fun exact(v: Int) = MeasureSpec.makeMeasureSpec(v, MeasureSpec.EXACTLY)
         for (v in arrayOf<View?>(stack, glass, letters)) v?.measure(exact(w), exact(h))
-        val short = min(w, h) / dp
-        size(title, when { short >= 700f -> 60f; w / dp >= 700f -> 52f; w / dp >= 440f -> 44f; else -> 40f })
-        val wide = MeasureSpec.makeMeasureSpec((min(w - 2 * SIDES * dp, 680f * dp)).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
-        words.forEach { it.measure(wide, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)) }
+        val shape = WelcomeShape.of(w / dp, h / dp)
+        val sp = (shape.size * shape.scale(w / dp, h / dp)).coerceIn(30f, 64f)
+        val key = Triple(said, sp, shape.lines)
+        if (title.tag != key) { title.tag = key; for (v in arrayOf(title, name)) write(v, sp, shape.lines) }
+        val wide = MeasureSpec.makeMeasureSpec((w - 2 * SIDES * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
+        for (v in arrayOf(title, name, start)) v.measure(wide, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        bar.measure(exact((BAR_W * dp).toInt()), exact((BAR_H * dp).toInt().coerceAtLeast(2)))
         setMeasuredDimension(w, h)
     }
 
-    private fun size(v: TextView, sp: Float) {
-        if (v.tag == sp) return
-        v.tag = sp
+    private var said = ""
+
+    /** Both have all of the title, so both break and stand alike; each shows its own part of it. */
+    private fun write(v: TextView, sp: Float, lines: Boolean) {
+        val at = said.indexOf(NAME)
+        val apart = at > 0 && said[at - 1] == ' '
+        val text = SpannableString(if (lines && apart) said.substring(0, at - 1) + "\n" + said.substring(at) else said)
         v.textSize = sp
-        v.typeface = Inter.typeface(context, 600, sp)
+        v.typeface = Inter.typeface(context, 450, sp)
+        v.letterSpacing = -0.022f
+        // Without the name in it, a translation of its own is one part.
+        val from = if (at >= 0) at else 0
+        val to = if (at >= 0) at + NAME.length else said.length
+        text.setSpan(Weight(Inter.typeface(context, 640, sp), -0.03f), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        fun ink(color: Int, a: Int, b: Int) { if (b > a) text.setSpan(ForegroundColorSpan(color), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
+        ink(if (v === title) SOFT else 0, 0, from)
+        ink(if (v === title) 0 else BRIGHT, from, to)
+        ink(if (v === title) SOFT else 0, to, text.length)
+        v.text = text
+    }
+
+    private class Weight(private val face: Typeface, private val spacing: Float) : MetricAffectingSpan() {
+        override fun updateMeasureState(p: TextPaint) { p.typeface = face; p.letterSpacing = spacing }
+        override fun updateDrawState(p: TextPaint) = updateMeasureState(p)
+    }
+
+    /** A thin line that fills. Its own clock: it has as long as whoever holds this waits. */
+    private inner class Countdown : Drawable() {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private var from = 0L
+        private var takes = 0L
+        fun run(ms: Long) { from = SystemClock.uptimeMillis(); takes = ms; invalidateSelf() }
+        fun reset() { takes = 0L; invalidateSelf() }
+        override fun draw(c: Canvas) {
+            val r = bounds.height() / 2f
+            val k = if (takes <= 0L) 0f else ((SystemClock.uptimeMillis() - from) / takes.toFloat()).coerceIn(0f, 1f)
+            paint.color = 0x1FFFFFFF
+            c.drawRoundRect(0f, 0f, bounds.width().toFloat(), 2 * r, r, r, paint)
+            paint.color = Glass.TX
+            if (k > 0f) c.drawRoundRect(0f, 0f, max(bounds.width() * k, 2 * r), 2 * r, r, r, paint)
+            // Animations off: it only says that it goes on.
+            if (k > 0f && k < 1f && Motion.animatorsOn(context)) bar.postInvalidateOnAnimation()
+        }
+        override fun setAlpha(alpha: Int) = Unit
+        override fun setColorFilter(filter: ColorFilter?) = Unit
+        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = (r - l).toFloat()
         val h = (b - t).toFloat()
         for (v in arrayOf<View?>(stack, glass, letters)) v?.layout(0, 0, r - l, b - t)
-        val button = start.visibility != GONE
-        val text = title.measuredHeight + if (button) BUTTON_GAP * dp + start.measuredHeight else 0f
-        // The mark takes what the words leave, up to a good size, and goes where that's too little to see it by.
-        val room = h - text - (2 * EDGE + MARK_GAP) * dp
-        val unit = min(min(room, h * 0.4f) / TALL, w * 0.5f / BOX)
-        val mark = if (unit * TALL >= 56f * dp) unit * TALL else 0f
-        var y = max((h - text - mark - (if (mark > 0f) MARK_GAP * dp else 0f)) / 2f, 0f)
-        box = PlateStack.Place(w / 2f - BOX / 2f * unit, y - TOP * unit, unit.coerceAtLeast(0.01f))
-        stack.visibility = if (mark > 0f && !drawsAll) VISIBLE else INVISIBLE
-        if (mark > 0f) y += mark + MARK_GAP * dp
-        fun put(v: View, top: Float) = v.layout(((w - v.measuredWidth) / 2f).toInt(), top.toInt(), ((w + v.measuredWidth) / 2f).toInt(), (top + v.measuredHeight).toInt())
-        put(title, y); y += title.measuredHeight + BUTTON_GAP * dp
-        put(start, y)
+        val shape = WelcomeShape.of(w / dp, h / dp)
+        val scale = shape.scale(w / dp, h / dp)
+        // Where the shape has them; closer together, and up, where large letters need more room.
+        val under = if (start.visibility != GONE) start else bar
+        val tall = if (under.visibility != GONE) under.measuredHeight.toFloat() else 0f
+        val edge = EDGE * dp
+        val words = title.measuredHeight.toFloat()
+        var y = h * shape.button - tall / 2f
+        var top = h * shape.title - words / 2f
+        if (top + words + APART * dp > y) y = top + words + APART * dp
+        y = min(y, h - edge - tall)
+        top = min(top, y - APART * dp - words)
+        // The mark takes what the words leave, up to its size, and goes where that's too little to see it by.
+        val room = top - (EDGE + MARK_GAP) * dp
+        val whole = shape.unit * scale * dp
+        val unit = min(whole, room / TALL)
+        val shown = unit * TALL >= 56f * dp
+        val middle = min(h * shape.mark, top - MARK_GAP * dp - (TOP + TALL - BOX / 2f) * unit)
+        box = PlateStack.Place(w / 2f - BOX / 2f * unit, middle - BOX / 2f * unit, unit.coerceAtLeast(0.01f))
+        stack.visibility = if (shown && !drawsAll) VISIBLE else INVISIBLE
+        fun put(v: View, top: Float) = v.layout(((w - v.measuredWidth) / 2f).toInt(), top.toInt(), ((w - v.measuredWidth) / 2f).toInt() + v.measuredWidth, top.toInt() + v.measuredHeight)
+        put(title, top); put(name, top)
+        put(start, y + tall / 2f - start.measuredHeight / 2f)
+        put(bar, y + tall / 2f - bar.measuredHeight / 2f)
         poses(w)
         when (stage) {
             Stage.WAITING -> if (visibility == VISIBLE && w > 0) begin()
@@ -332,21 +412,16 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             fun go() {
                 if (this.glass !== glass || !ok) return
                 letters.use(made ?: return)
-                // The title is its letters' from here on; a screen reader still reads the view.
-                title.setTextColor(0)
-                title.alpha = 1f
                 stage = Stage.GLASS
                 letters.visibility = VISIBLE
-                letters.at(0f, -1f)
+                letters.at(WelcomeMotion.START)
                 glass.play()
                 Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - from} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
                 vsync.postFrameCallback(frames)
             }
             val word = at.word?.let(letters::source)
             val line = at.line?.let(letters::source)
-            val heading = letters.source(title)
-            val w = width
-            Bakery.bake("the welcome's letters", { letters.make(word, heading, line, w) }) { made = it; go() }
+            Bakery.bake("the welcome's letters", { letters.make(word, line) }) { made = it; go() }
             glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain() } }
             glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain() }
         }
@@ -357,9 +432,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val under = stage == Stage.GLASS
         dropGlass()
         drawsAll = false
-        title.setTextColor(Glass.TX)
         stack.visibility = VISIBLE
-        for (v in words) { v.scaleX = 1f; v.scaleY = 1f }
         onPlain?.invoke()
         if (under || !isAttachedToWindow) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
         requestLayout()
@@ -387,41 +460,47 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             val t = glass.time
             val x = glass.gone
             // Over the boot's own last picture, which it starts from.
-            glass.alpha = (if (x < GONE_AT) WelcomeMotion.part(t, 0f, 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + 0.22f))
-            letters?.at(t, x)
-            val c = WelcomeMotion.part(t, glass.ready, glass.ready + 0.6f)
-            val out = if (x < 0f) 0f else WelcomeMotion.part(x, 0f, 0.42f)
-            val s = back(c)
-            start.alpha = min(1f, c * 2.4f) * (1f - out)
-            start.scaleX = (0.86f + 0.14f * s) * (1f - out * 0.08f)
-            start.scaleY = start.scaleX
-            start.translationY = ((1f - s) * 26f + out * 8f) * dp
-            if (c >= 1f) readyOnce()
+            glass.alpha = if (x < GONE_AT) WelcomeMotion.part(t, WelcomeMotion.START, WelcomeMotion.START + 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + FADES)
+            letters?.at(t)
+            val out = if (x < 0f) 0f else WelcomeMotion.smooth(WelcomeMotion.part(x, 0f, 0.17f))
+            comes(title, t - WelcomeMotion.TITLE, 0.28f, out)
+            comes(name, t - WelcomeMotion.TITLE - 0.05f, 0.28f, out)
+            val c = t - glass.ready
+            for (v in arrayOf(start, bar)) {
+                v.alpha = WelcomeMotion.smooth(WelcomeMotion.part(c, 0f, 0.22f)) * (1f - out)
+                // On a soft spring, a little past its place.
+                val k = WelcomeMotion.part(c, 0f, 0.5f)
+                v.translationY = (exp(-7.5f * k) * cos(8.5f * k) * 12f + out * 6f) * dp
+            }
+            if (c >= 0.3f) readyOnce()
             if (x < 0f) return
             if (x >= NEXT_AT) onNext?.also { onNext = null }?.invoke()
             onArriving(WelcomeMotion.part(x, GONE_AT - 0.15f, GONE_AT + 0.1f))
-            if (x >= GONE_AT + 0.22f) finish()
+            if (x >= GONE_AT + FADES) finish()
         }
     }
 
-    /** A finger anywhere on the scene leans the panes towards it, as a plate would under it. */
+    /** A line of the title rises into its place. */
+    private fun comes(v: View, t: Float, fades: Float, out: Float) {
+        v.alpha = WelcomeMotion.smooth(WelcomeMotion.part(t, 0f, fades)) * (1f - out)
+        v.translationY = ((1f - WelcomeMotion.outQuint(WelcomeMotion.part(t, 0f, 0.5f))) * 10f - 8f * out) * dp
+    }
+
+    /** A finger drawn over the scene leans the panes, and slides them over each other. */
     @SuppressLint("ClickableViewAccessibility") // nothing to click: "Get started" is a button of its own
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val glass = glass
         if (glass == null || stage != Stage.GLASS || !told) return super.onTouchEvent(e)
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                val reach = min(width, height) * 0.4f
-                glass.lean((e.x - box.left - BOX / 2f * box.unit) / reach, (e.y - box.top - BOX / 2f * box.unit) / reach)
-                onTouched?.invoke()
-            }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> glass.lean(0f, 0f)
+            MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; onTouched?.invoke() }
+            MotionEvent.ACTION_MOVE -> glass.lean((e.x - downX) / width * 3f, (e.y - downY) / height * 2.4f)
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { glass.lean(0f, 0f); onTouched?.invoke() }
         }
         return true
     }
 
-    /** Past its end a little, and back. */
-    private fun back(x: Float): Float { val y = x - 1f; return 1f + 2.4f * y * y * y + 1.4f * y * y }
+    private var downX = 0f
+    private var downY = 0f
 
     private fun finish() {
         val done = after
@@ -449,7 +528,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private val fromLook = List(3) { PlateStack.Look() }
     private val toPose = PlateStack.Pose()
     private val viaPose = PlateStack.Pose()
-    private val wordsFrom = FloatArray(2)
+    private val wordsFrom = FloatArray(4)
 
     /** Every pose a plate goes through, for a view [w] wide. */
     private fun poses(w: Float) {
@@ -503,7 +582,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         stack.climbing = if (run <= 0f || run >= 1f) 0f else sin(PI.toFloat() * run)
         stack.phase = 2f * PI.toFloat() * run
         for (i in words.indices) {
-            val k = PlateStack.OUT.getInterpolation(part(ms, WORDS_AT + i * 110f, 460f))
+            val k = PlateStack.OUT.getInterpolation(part(ms, WORDS_AT + ORDER[i] * 110f, 460f))
             words[i].alpha = k
             words[i].translationY = (1f - k) * 16f * dp
         }
@@ -583,6 +662,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         private const val SETTLE_MS = 420f
         private const val DROP = 15f
         private const val WORDS_AT = 1_480f
+        private val ORDER = intArrayOf(0, 0, 1, 1) // the title, then what's under it
         private const val LIGHT_AT = 2_100f
         private const val LIGHT_MS = 1_500f
 
@@ -594,16 +674,24 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         private const val READY_MS = WORDS_AT + 110f + 460f
 
         // The glass's way out, seconds after the tap: the next scene's words, and its own stack.
-        private const val NEXT_AT = 0.42f
-        private const val GONE_AT = 1.36f
+        private const val NEXT_AT = 0.38f
+        private const val GONE_AT = 0.86f
+        private const val FADES = 0.2f
+
+        /** In every language's title, and the one part of it that's bright. */
+        private const val NAME = LoadingOverlay.WORDMARK
+        private const val BRIGHT = 0xFFF4F6FA.toInt()
+        private const val SOFT = 0xA6F4F6FA.toInt()
 
         private const val STEP_MS = 34f
         private const val SLOWEST = 4f
 
         private const val SIDES = 24f
         private const val EDGE = 20f
-        private const val MARK_GAP = 26f
-        private const val BUTTON_GAP = 26f
+        private const val MARK_GAP = 8f
+        private const val APART = 16f
+        private const val BAR_W = 120f
+        private const val BAR_H = 3f
 
         /** How far [ms] is on the way that starts at [from] and takes [over], 0 to 1. */
         private fun part(ms: Float, from: Float, over: Float) = ((ms - from) / over).coerceIn(0f, 1f)

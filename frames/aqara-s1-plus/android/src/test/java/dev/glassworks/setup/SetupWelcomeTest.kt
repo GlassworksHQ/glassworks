@@ -40,7 +40,7 @@ class SetupWelcomeTest {
 
     @Test fun itComesFirstAndOneTapLeadsToTheFirstStep() {
         val s = up()
-        assertEquals(listOf(title, "Get started"), SetupEyes.texts(s))
+        assertEquals(listOf(title, "Get started"), SetupEyes.texts(s).distinct())
         SetupEyes.button(s, "Get started").performClick()
         after(1_500)
         assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))

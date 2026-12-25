@@ -26,7 +26,9 @@ import kotlin.math.sqrt
 class WelcomeMotion : WelcomeShow() {
     override val dearest = BURST + 0.3f
     override val busy = 1f..STILL
+    override val start = START
     override val ready = READY
+    override val settled = SWEEP + 1.4f
 
     // ---- the pieces, the same every time
 
@@ -123,9 +125,10 @@ class WelcomeMotion : WelcomeShow() {
      * A square of glass around [c], [size] to each side along [a1] and [a2]. [body]: how solid it is; [color]: its color
      * over the dark; [light]; [alpha]. [round] and [edge]: its corners and its edge's weight, as parts of its half;
      * [soft]: out of focus; [edgeAlpha]. [u], [v], [part]: which part of a plate it is, for the color across it; [glint]:
-     * the light it throws back, below zero the kind of outline instead. [mirror]: how much it glints as it turns.
+     * the light it throws back, or one of the kinds below. [mirror]: how much it glints as it turns. [over]: which of the
+     * whole plates is on top, where none is nearer.
      */
-    private fun put(size: Float, body: Float, color: Float, light: Float, alpha: Float, round: Float, edge: Float, soft: Float, edgeAlpha: Float, u: Float, v: Float, part: Float, glint: Float, mirror: Float) {
+    private fun put(size: Float, body: Float, color: Float, light: Float, alpha: Float, round: Float, edge: Float, soft: Float, edgeAlpha: Float, u: Float, v: Float, part: Float, glint: Float, mirror: Float, over: Int = 0) {
         val z = c[2] * depth
         if (FOCUS - z < 90f || panesLeft >= MOST_GLASS) return
         val k = FOCUS / (FOCUS - z)
@@ -135,7 +138,7 @@ class WelcomeMotion : WelcomeShow() {
         val blur = soft + if (depth > 0f) max(0f, abs(z) - 140f) / 2600f * min(1f, 30f / (size * k)) else 0f
         val near = if (z > 430f) 1f - part(z, 430f, 780f) else 1f
         val i = panesLeft++
-        far[i] = z
+        far[i] = z + over * 0.01f
         order[i] = i
         write(glass, i, size, body, color, light, alpha * near, round, edge, blur, edgeAlpha, u, v, part, if (glint < 0f) glint else glint + g * mirror)
     }
@@ -182,7 +185,7 @@ class WelcomeMotion : WelcomeShow() {
         val w = s.width; val hh = s.height
         val since = t - BURST
         val left = gone >= 0f
-        val go = if (left) inOut(part(gone, 0.12f, 1.05f)) else 0f
+        val go = if (left) smoother(part(gone, 0.04f, 0.84f)) else 0f
         val inhale = smooth(part(t, 1.12f, BURST - 0.06f))
         val blown = t >= BURST
         val rest = smooth(part(t, HANG, 4.5f))
@@ -193,16 +196,17 @@ class WelcomeMotion : WelcomeShow() {
         val unit = mix(mix(s.boot.unit, s.rest.unit, rest), s.next.unit, go)
         val shake = if (blown) 9f * exp(-5.5f * since) else inhale * inhale * 1.6f
         cx += shake * sin(t * 97f)
-        cy += shake * sin(t * 83f + 1f) * if (t > 0f) 1f else 0f
+        cy += shake * sin(t * 83f + 1f)
         depth = if (blown) mix(1f, 0.32f, rest) * (1f - go) else inhale * 0.25f
         val settle = part(t, 4.6f, 5.6f) * (1f - go)
         val yaw = (if (blown) -PI.toFloat() / 2f * (1f - inOut(part(t, BURST + 0.05f, 4.6f))) else 0f) + settle * 0.05f * sin(t * 0.7f)
         val pitch = if (blown) -0.42f * exp(-1.1f * since) * smooth(part(since, 0f, 0.35f)) * (1f - rest) else 0f
-        turnCamera(yaw + leanX * LEAN * (1f - go), pitch + leanY * LEAN * (1f - go))
+        turnCamera(yaw + settle * leanX * 0.46f, pitch - settle * leanY * 0.26f)
         // The light the pieces throw back: half way between where it comes from and who looks.
-        val lx = -0.5f + 0.5f * sin(t * 1.3f)
-        val ll = sqrt(lx * lx + 0.75f * 0.75f + 0.8f * 0.8f)
-        half[0] = lx / ll; half[1] = -0.75f / ll; half[2] = 0.8f / ll + 1f
+        val lx = -0.5f + 0.5f * sin(t * 1.3f) + settle * leanX * 0.9f
+        val ly = -0.75f + settle * leanY * 0.6f
+        val ll = sqrt(lx * lx + ly * ly + 0.8f * 0.8f)
+        half[0] = lx / ll; half[1] = ly / ll; half[2] = 0.8f / ll + 1f
         val hl = sqrt(half[0] * half[0] + half[1] * half[1] + half[2] * half[2])
         for (k in 0..2) half[k] /= hl
         see(E1, e1); see(E2, e2); see(UP, up)
@@ -217,15 +221,15 @@ class WelcomeMotion : WelcomeShow() {
         whole(t, gone, left, unit, blown, inhale, settle, go)
         if (blown) flying(t, since, gone, unit, w, hh)
         sortGlass()
-        if (blown) drift(t, since, go, w, hh)
-        light(t, since, blown, inhale, rest, go, w, hh)
+        if (blown) drift(t, since, go, settle, w, hh)
+        light(t, since, blown, inhale, rest, go, settle, w, hh)
     }
 
     /** How far the lower plate [i]'s own float has it, in units: the boot's, on from where it stood still, and slower later. */
     private fun afloat(i: Int, t: Float, blown: Boolean, inhale: Float, settle: Float, go: Float): Float {
         if (blown) return settle * ((2 - i) * 2.6f * (0.5f - 0.5f * cos(t * 1.745f - i * 0.6f)) + 3f * sin(t * 0.87f)) * (1f - go)
-        val ease = smooth(part(t, 0f, 0.7f))
-        return (bootFloat(i, BOOT_AT) + ease * (bootFloat(i, BOOT_AT + t) - bootFloat(i, BOOT_AT))) * (1f - inhale)
+        val ease = smooth(part(t, START, START + 0.7f))
+        return (bootFloat(i, BOOT_AT) + ease * (bootFloat(i, BOOT_AT + t - START) - bootFloat(i, BOOT_AT))) * (1f - inhale)
     }
 
     /** The three plates, whole. */
@@ -233,7 +237,7 @@ class WelcomeMotion : WelcomeShow() {
         for (i in 0..2) {
             val u = t - LANDS[i]
             if (blown && u < 0f) continue
-            var lift: Float; var size = 30f; val body: Float; val color: Float; val edge: Float; var shine = 1f; val glint: Float; var ghost = 0f
+            var lift: Float; var size = 30f; val body: Float; val color: Float; val edge: Float; var shine = 1f; var glint: Float; var empty = 0f
             var weight = 0.037f; var ink = false
             if (!blown) {
                 lift = (1 - i) * mix(GAP, 4.2f, inhale) + afloat(i, t, false, inhale, settle, go)
@@ -249,16 +253,20 @@ class WelcomeMotion : WelcomeShow() {
                 var dip = 0f
                 for (j in 0..i) dip += spring(t - LANDS[j]) * if (j == i) 3.2f else 2f
                 lift = (1 - i) * GAP + afloat(i, t, true, inhale, settle, go) - dip
-                if (left) { ghost = smooth(part(gone, 0.25f + 0.16f * i, 0.8f + 0.16f * i)); lift += sin(PI.toFloat() * ghost) * (26f - 6f * i) }
-                body = 1f - ghost
+                if (left) empty = smooth(part(gone, 0.02f + 0.075f * i, 0.22f + 0.075f * i))
+                body = 1f
                 color = SOLID[i]
                 edge = 1f
-                glint = 0.95f * exp(-4.5f * u)
-                shine = 1f + 0.25f * exp(-5f * u)
+                glint = 0.42f * exp(-5f * u)
+                shine = 1f + 0.16f * exp(-5f * u)
             }
             for (k in 0..2) { c[k] = up[k] * lift * unit; a1[k] = e1[k]; a2[k] = e2[k] }
-            if (ghost < 1f) put(size * unit, body, color, shine, 1f, 0.3f, weight, 0f, edge * (1f - ghost), 0f, 0f, 1f, if (ink) INK else glint, 0.05f)
-            if (ghost > 0f) put(size * unit, 0f, 0f, 1f, 1f, 0.3f, 0.02f, 0f, 0.28f * ghost, 0f, 0f, 1f, DASHED, 0f)
+            // They slide over each other as they lean.
+            if (blown) { c[0] -= leanX * (1 - i) * 1.7f * unit * settle; c[1] -= leanY * (1 - i) * 1.1f * unit * settle }
+            // The light runs out of a plate, and leaves its outline.
+            if (ink) glint = INK else if (empty > 0f) glint = RUNS_OUT + empty
+            if (empty < 1f) put(size * unit, body, color, shine, 1f, 0.3f, weight, 0f, edge, 0f, 0f, 1f, glint, 0f, if (blown) 2 - i else 0)
+            if (empty > 0f) put(size * unit, 0f, 0f, 1f, 1f, 0.3f, EMPTY_WIDTH, 0f, EMPTY, 0f, 0f, 1f, EMPTIES - empty, 0f, 2 - i)
         }
     }
 
@@ -314,12 +322,13 @@ class WelcomeMotion : WelcomeShow() {
             val r = k.far * (1f + (1f - around) * 1.6f + part(ex, 0f, 0.6f) * 2f)
             for (j in 0..2) h[j] = (E1[j] * r * cos(at) * 0.8f + E2[j] * r * sin(at) * 0.8f + UP[j] * k.up) * unit
             see(h, c)
+            if (c[1] > 0f) c[1] *= 0.5f // off the title
             turn(e1, k.axis, t * k.spin, a1); turn(e2, k.axis, t * k.spin, a2)
             put(k.size * unit, 0.55f, 1f, 1f, around * 0.8f, 0.3f, 0.1f, 0f, 0.9f, 0f, 0f, 0.4f, 0f, 0.8f)
         }
     }
 
-    private fun drift(t: Float, since: Float, go: Float, w: Float, hh: Float) {
+    private fun drift(t: Float, since: Float, go: Float, settle: Float, w: Float, hh: Float) {
         val out = 1f - exp(-4.4f * since)
         val v = 4.4f * exp(-4.4f * since) * 0.02f
         val leaves = part(t, 3f, 4.4f)
@@ -331,28 +340,24 @@ class WelcomeMotion : WelcomeShow() {
             val q = k.far * (out + 0.035f * since)
             val z = 1f + k.z * 0.35f * out
             val sway = if (k.stays) 6f else 0f
-            spark(k.x * w * 0.62f * q * z + sway * sin(t * 0.3f + k.phase), k.y * hh * 0.7f * q * z + sway * cos(t * 0.27f + k.phase),
+            spark(k.x * w * 0.62f * q * z + sway * sin(t * 0.3f + k.phase) - leanX * settle * 14f * (1f + k.z), k.y * hh * 0.7f * q * z + sway * cos(t * 0.27f + k.phase) - leanY * settle * 10f * (1f + k.z),
                 k.x * w * k.far * v, k.y * hh * k.far * v, k.size * (1f + 0.35f * k.z), k.hue, 0.55f, i * 0.9f)
         }
     }
 
-    private fun light(t: Float, since: Float, blown: Boolean, inhale: Float, rest: Float, go: Float, w: Float, hh: Float) {
+    private fun light(t: Float, since: Float, blown: Boolean, inhale: Float, rest: Float, go: Float, settle: Float, w: Float, hh: Float) {
         ring(0, t - BURST, 2.1f, 34f, 58f, 0.95f, w, hh)
         ring(1, t - BURST - 0.09f, 1.5f, 70f, 26f, 0.22f, w, hh)
         ring(2, t - LANDS[1], 1.5f, 26f, 9f, 0.10f, w, hh)
         ring(3, t - LANDS[0], 1.8f, 30f, 20f, 0.30f, w, hh)
         val landed = max(0f, t - LANDS[0])
         val there = if (t > LANDS[0]) 1f else 0f
-        flare = if (blown) 1.25f * exp(-3.4f * since) + 0.2f * exp(-5f * landed) * there else inhale * inhale * 0.5f
-        rays = if (blown) 1.7f * exp(-1.5f * since) * (1f - rest) + 0.3f * exp(-4f * landed) * there else inhale * 0.3f
+        flare = if (blown) 1.25f * exp(-3.4f * since) + 0.06f * exp(-5f * landed) * there else inhale * inhale * 0.5f
+        rays = if (blown) 1.7f * exp(-1.5f * since) * (1f - rest) + 0.34f * exp(-4f * landed) * there else inhale * 0.3f
         flash = if (blown) 0.5f * exp(-14f * since) else 0f
         exposure = if (blown) 1f else 1f - 0.12f * inhale
         halo = if (blown) 0.55f else 0.45f
-        val run = part(t, SWEEP, SWEEP + 1.1f)
-        val far = 74f * layout.rest.unit
-        sweep = mix(-far, far, smooth(run))
-        sweepWidth = 11f * layout.rest.unit
-        sweepLight = if (run <= 0f || run >= 1f) 0f else 0.5f * sin(PI.toFloat() * run) * (1f - go)
+        sweep = if (t < LANDS[0]) -9f else mix(-1.55f, 2.05f, smooth(part(t, SWEEP, SWEEP + 1.3f))) + leanX * 1.9f * settle
         val apart = inOut(part(since, -0.02f, 1.5f))
         lights[0] = mix(cx, 0f, apart); lights[1] = mix(cy, 0f, apart)
         lights[2] = mix(cx, w, apart); lights[3] = mix(cy, hh, apart)
@@ -384,25 +389,26 @@ class WelcomeMotion : WelcomeShow() {
         val LANDS = floatArrayOf(4.67f, 4.49f, 4.32f)
         private val BACK = floatArrayOf(3.5f, 3.32f, 3.15f)
 
-        /** The words and the button are there; nothing but a slow float after [STILL]. */
-        const val READY = 4.5f
+        /** Where the boot screen's last picture is: it's on screen for a while already, so it needn't stand much longer. */
+        const val START = 0.6f
+
+        /** Once the mark is whole: the title, the button, and one light that runs over the plates. Little moves after [STILL]. */
+        const val TITLE = 4.72f
+        const val READY = 4.98f
         const val STILL = 5.6f
+        const val SWEEP = 4.72f
 
-        /** Then one light runs over the glass. */
-        const val SWEEP = 5.7f
-
-        /** As far as a finger leans the panes, in radians. */
-        private const val LEAN = 0.34f
-
-        /** The way out, from the tap to the next scene's stack. */
-        const val OUT = 1.6f
+        /** An empty layer's outline: how strong, and its half width as a part of the plate's half. Setup's stack draws the same. */
+        const val EMPTY = 0.36f
+        const val EMPTY_WIDTH = 0.017f
 
         /** The camera's distance, dp. */
         const val FOCUS = 900f
 
-        /** Outlines instead of glass: in the light ink, and dashed. */
+        /** Instead of a glint (piece.frag): an outline in the light ink, one that comes as its plate runs empty, and that plate. */
         const val INK = -0.25f
-        const val DASHED = -1f
+        const val EMPTIES = -1f
+        const val RUNS_OUT = 2f
 
         // The stack in space: a plate's two edges, its upright, and that upright as a direction.
         private val E1 = floatArrayOf(0.866f, 0.5f, 0.7071f)
@@ -436,8 +442,9 @@ class WelcomeMotion : WelcomeShow() {
         /** How far [t] is from [a] to [b], 0 to 1. */
         fun part(t: Float, a: Float, b: Float) = ((t - a) / (b - a)).coerceIn(0f, 1f)
         fun smooth(x: Float) = x * x * (3f - 2f * x)
+        fun smoother(x: Float) = x * x * x * (x * (x * 6f - 15f) + 10f)
         fun inOut(x: Float) = if (x < 0.5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f
-        fun outExpo(x: Float) = if (x >= 1f) 1f else 1f - 2f.pow(-10f * x)
+        fun outQuint(x: Float) = 1f - (1f - x).pow(5)
         private fun spring(u: Float) = if (u <= 0f) 0f else exp(-7f * u) * sin(u * 19f)
     }
 }

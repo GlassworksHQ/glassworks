@@ -20,7 +20,7 @@ class WelcomeMotionTest {
 
     /** The first moment is the boot's last picture: three plates, each as high over its place as the boot left it, dead still. */
     @Test fun itStartsWhereTheBootStands() {
-        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(0f) }
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(start) }
         assertEquals(3, m.count)
         assertEquals(480f, m.cx, 0f)
         for (n in 0..2) { // back to front: the lowest first
@@ -29,7 +29,7 @@ class WelcomeMotionTest {
             assertEquals("front on to the light, no depth", 0.866f * 30f * 1.25f, m.at(n, 3), 0.02f)
         }
         val still = FloatArray(3) { m.at(it, 1) }
-        m.at(0.016f)
+        m.at(m.start + 0.016f)
         for (n in 0..2) assertEquals("it sets off slowly", still[n], m.at(n, 1), 0.02f)
         for (k in 0..3) assertEquals("no ring yet", 0f, m.rings[k * 4 + 3], 0f)
         assertEquals("nor light", 0f, m.lit.sum() + m.flare + m.flash, 0f)
@@ -37,10 +37,10 @@ class WelcomeMotionTest {
 
     /** It never jumps: from one frame to the next no whole plate moves further than an eye takes for a move. */
     @Test fun theStackDrawsBreathWithoutAJump() {
-        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(0f) }
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(start) }
         var last = FloatArray(3) { m.at(it, 1) }
-        for (f in 1..100) { // up to just before the burst
-            m.at(f / 50f)
+        for (f in 1..70) { // up to just before the burst
+            m.at(m.start + f / 50f)
             val glass = (0 until m.count).filter { m.at(it, 13) >= 0f }
             val now = FloatArray(3) { m.at(glass[it], 1) }
             for (n in 0..2) assertTrue("frame $f: ${last[n]} to ${now[n]}", abs(now[n] - last[n]) < 2.5f)
@@ -56,13 +56,22 @@ class WelcomeMotionTest {
         assertEquals(480f * 0.33f, m.cy, 0.1f)
     }
 
+    /** "Get started": the light runs out of one plate after the other, the top one first, and their outlines go along. */
     @Test fun theWayOutEndsAsTheNextScenesOutlines() {
-        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f, 1.4f) }
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f, 0.12f) }
+        fun kinds() = (0 until m.count).filter { m.at(it, 13) == 0.3f && m.at(it, 19) == 1f }.map { m.at(it, 20) }
+        assertTrue("some half empty: ${kinds()}", kinds().any { it > WelcomeMotion.RUNS_OUT && it < 3f })
+        m.at(8f, 0.86f)
         assertEquals(240f, m.cx, 0.01f)
         assertEquals(240f, m.cy, 0.01f)
-        val plates = (0 until m.count).filter { m.at(it, 13) == 0.3f }
-        assertEquals(3, plates.size)
-        for (p in plates) { assertEquals("dashed", WelcomeMotion.DASHED, m.at(p, 20), 0f); assertEquals("no glass", 0f, m.at(p, 9), 0f) }
+        assertEquals("three outlines, whole, and no glass", List(3) { WelcomeMotion.EMPTIES - 1f }, kinds())
+    }
+
+    /** The one on top is drawn last, also where all three lie equally near. */
+    @Test fun thePlatesLieOnEachOther() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f, 0.8f) }
+        val y = (0 until m.count).filter { m.at(it, 13) == 0.3f && m.at(it, 19) == 1f }.map { m.at(it, 1) }
+        assertEquals(y.sortedDescending(), y)
     }
 
     /** The three panes lean after a finger, to either side, and stay where they stand. */
@@ -80,17 +89,17 @@ class WelcomeMotionTest {
         assertEquals(x, m.cx, 0f); assertEquals(y, m.cy, 0f)
     }
 
-    /** One light runs over the glass, once, from one side of it to the other, after everything has settled. */
+    /** One light runs over the plates, once, from one corner to the other, once the last one has landed. */
     @Test fun oneLightRunsOverIt() {
         val m = WelcomeMotion().apply { layout = layout(960f, 480f) }
-        val lit = (0..1200).map { it / 60f }.filter { m.at(it); m.sweepLight > 0f }
-        assertTrue("${lit.first()}", lit.first() >= m.busy.endInclusive)
-        assertTrue("once: ${lit.size} frames from ${lit.first()} to ${lit.last()}", lit.size / 60f > lit.last() - lit.first() - 0.05f)
-        m.at(lit.first()); val from = m.sweep
-        m.at(lit.last())
-        assertTrue("from $from to ${m.sweep}", from < -100f && m.sweep > 100f)
-        m.at(lit[lit.size / 2], 0.9f)
-        assertTrue("not on the way out", m.sweepLight < 0.2f)
+        var last = -9f
+        for (f in 0..600) {
+            m.at(m.start + f / 60f)
+            if (m.start + f / 60f < WelcomeMotion.LANDS[0]) { assertEquals("before", -9f, m.sweep, 0f); continue }
+            assertTrue("only on: ${m.sweep} after $last", m.sweep >= last)
+            last = m.sweep
+        }
+        assertTrue("past the other corner: $last", last > 1.5f)
     }
 
     /** Every moment on every screen at every level: only numbers, and never more pieces than there's room for. */
@@ -99,7 +108,7 @@ class WelcomeMotionTest {
             val m = WelcomeMotion().apply { layout = layout(w, h); level = l }
             var most = 0
             for (f in 0..420) {
-                val t = f / 60f
+                val t = m.start + f / 60f
                 m.at(t, if (t > 6f) t - 6f else -1f)
                 most = maxOf(most, m.count)
                 for (k in 0 until m.count * WelcomeShow.FLOATS) assertTrue("$l $w x $h at $t: number $k is ${m.pieces[k]}", m.pieces[k].isFinite())
@@ -112,7 +121,7 @@ class WelcomeMotionTest {
     /** The same moment is the same picture, whatever came before it. */
     @Test fun aMomentIsAMoment() {
         val a = WelcomeMotion().apply { at(3f) }
-        val b = WelcomeMotion().apply { for (f in 0..400) at(f / 60f); at(3f) }
+        val b = WelcomeMotion().apply { for (f in 0..400) at(start + f / 60f); at(3f) }
         assertEquals(a.count, b.count)
         for (k in 0 until a.count * WelcomeShow.FLOATS) assertEquals("$k", a.pieces[k], b.pieces[k], 0f)
     }

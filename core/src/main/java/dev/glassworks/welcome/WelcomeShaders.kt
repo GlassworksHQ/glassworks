@@ -22,6 +22,8 @@ internal object WelcomeShaders {
     fun blur() = program("blur.frag")
 
     /** The last pass. Without [burst], for the calm moments, none of what costs. */
-    fun light(burst: Boolean, rays: Int = 0, split: Boolean = false) = program("light.frag",
-        *listOfNotNull("BURST 1".takeIf { burst }, "RAYS $rays".takeIf { burst && rays > 0 }, "SPLIT 1".takeIf { burst && split }).toTypedArray())
+    fun light(burst: Boolean, split: Boolean = false) = program("light.frag", *listOfNotNull("BURST".takeIf { burst }, "SPLIT".takeIf { burst && split }).toTypedArray())
+
+    /** What's soft, all in one small picture. */
+    fun glow() = program("glow.frag")
 }

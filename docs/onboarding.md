@@ -565,7 +565,7 @@ loads behind.
 
 Before the first step, once, a new panel says **Welcome to Glassworks** (`welcome/`). It goes on from the boot screen's
 last picture: `LoadingOverlay.hold` keeps that one, and `WelcomeScene` takes its stack, wordmark and line from where they
-are. Everything goes on under it: Wi-Fi, discovery and Improv wait for nothing, and a restart that Home Assistant's
+are. The stack bursts, its pieces come back as the mark, and only then the words come. A finger drawn over it leans the plates. Everything goes on under it: Wi-Fi, discovery and Improv wait for nothing, and a restart that Home Assistant's
 address needs waits until it's over. It leaves with **Get started**. By itself it leaves 3 seconds after its words are there where
 nobody can tap, or where Kiln or a phone is setting the panel up already; and after 20 seconds without a touch (a
 minute with TalkBack). `SetupPrefs.welcomed` remembers it. A panel with any trace of an earlier setup never sees it, and

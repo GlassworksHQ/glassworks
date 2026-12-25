@@ -19,7 +19,11 @@ abstract class WelcomeShow {
     class Layout(val width: Float, val height: Float, val boot: Spot, val rest: Spot, val next: Spot) {
         companion object {
             /** About where they'll be, on a screen of this size: to measure by, before anything is laid out. */
-            fun about(w: Float, h: Float) = minOf(w, h).let { Layout(w, h, Spot(w / 2, h * 0.37f, it * 0.0026f), Spot(w / 2, h * 0.33f, it * 0.0039f), Spot(w / 4, h / 2, it * 0.004f)) }
+            fun about(w: Float, h: Float): Layout {
+                val shape = WelcomeShape.of(w, h)
+                val s = shape.scale(w, h)
+                return Layout(w, h, Spot(w / 2, h * 0.37f, 1.17f * s), Spot(w / 2, h * shape.mark, shape.unit * s), Spot(w / 4, h / 2, 1.9f * s))
+            }
         }
     }
 
@@ -35,8 +39,14 @@ abstract class WelcomeShow {
     abstract val dearest: Float
     abstract val busy: ClosedFloatingPointRange<Float>
 
+    /** Its first moment: the boot screen's last picture. */
+    abstract val start: Float
+
     /** From when on the button can be tapped, and the panes lean after a finger. */
     abstract val ready: Float
+
+    /** From when on nothing moves but a slow float, unless a finger leans the panes: every other frame will do. */
+    abstract val settled: Float
 
     /** How far the panes lean after a finger, -1 to 1 across and down ([WelcomeGlass.lean]). */
     var leanX = 0f
@@ -67,12 +77,10 @@ abstract class WelcomeShow {
     var halo = 0f; protected set
 
     /**
-     * The light that runs once over the glass, and only the glass, from its upper left to its lower right: where it is, dp
-     * from the stack's middle, how wide, and how bright. 0 without.
+     * Where the light is that runs once over the whole plates, from their left corner, -1, to their right one, 1. It also
+     * moves as they lean.
      */
-    var sweep = 0f; protected set
-    var sweepWidth = 1f; protected set
-    var sweepLight = 0f; protected set
+    var sweep = -9f; protected set
 
     /** Where the two corners' lights are (x, y each), and how bright they and the middle are. */
     val lights = FloatArray(4)

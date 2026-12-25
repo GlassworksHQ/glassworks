@@ -464,7 +464,7 @@ class SetupOverlay(
         welcomeReady = false
         welcomeSince = SystemClock.uptimeMillis()
         stage.alpha = 0f
-        welcome.show(button = input == Input.TOUCH, still = still, only = only, boot = boot)
+        welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot)
     }
 
     /** The welcome comes with this start, on a screen of [width] by [height] pixels: it gets ready beside everything else. */

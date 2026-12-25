@@ -20,14 +20,14 @@ class WelcomeRenderer {
     }
 
     /** A picture to draw into. */
-    private class Sheet(val width: Int, val height: Int) {
+    private class Sheet(val width: Int, val height: Int, format: Int = GLES30.GL_RGBA8) {
         val texture: Int
         val frame: Int
         init {
             val n = IntArray(1)
             GLES30.glGenTextures(1, n, 0); texture = n[0]
             GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texture)
-            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, GLES30.GL_RGBA8, width, height)
+            GLES30.glTexStorage2D(GLES30.GL_TEXTURE_2D, 1, format, width, height)
             for (p in intArrayOf(GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, p, GLES30.GL_LINEAR)
             for (p in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, p, GLES30.GL_CLAMP_TO_EDGE)
             GLES30.glGenFramebuffers(1, n, 0); frame = n[0]
@@ -47,20 +47,23 @@ class WelcomeRenderer {
     }
 
     /** The pictures one size of the scene needs. */
-    private class Set(val width: Int, val height: Int, wide: Boolean) {
+    private class Set(val width: Int, val height: Int) {
         val scene = Sheet(width, height)
         val near = List(2) { Sheet(maxOf(width / 4, 1), maxOf(height / 4, 1)) }
-        val far = if (wide) List(2) { Sheet(maxOf(width / 14, 1), maxOf(height / 14, 1)) } else emptyList()
-        fun free() { scene.free(); (near + far).forEach { it.free() } }
+        val far = List(2) { Sheet(maxOf(width / 14, 1), maxOf(height / 14, 1)) }
+        /** Ten bits a color: it's dark, and read at four times its brightness. */
+        val glow = Sheet(near[0].width, near[0].height, GLES30.GL_RGB10_A2)
+        fun free() { scene.free(); glow.free(); (near + far).forEach { it.free() } }
     }
 
     private val instances: FloatBuffer = ByteBuffer.allocateDirect(4 * WelcomeShow.FLOATS * WelcomeShow.MOST).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private var level = WelcomeLevel.FULL
     private lateinit var piece: Program
     private lateinit var soften: Program
+    private lateinit var glow: Program
     private lateinit var calm: Program
     private lateinit var burst: Program
-    private val burstOf = HashMap<WelcomeLevel, Program>()
+    private val bursts = HashMap<Boolean, Program>()
     private val buffers = IntArray(3)
     private val arrays = IntArray(2)
     private var set: Set? = null
@@ -73,6 +76,7 @@ class WelcomeRenderer {
     fun make(): Boolean = try {
         piece = program(WelcomeShaders.pieceVertex(), WelcomeShaders.piece())
         soften = program(WelcomeShaders.wholeVertex(), WelcomeShaders.blur())
+        glow = program(WelcomeShaders.wholeVertex(), WelcomeShaders.glow())
         calm = program(WelcomeShaders.wholeVertex(), WelcomeShaders.light(burst = false))
         GLES30.glGenBuffers(3, buffers, 0)
         GLES30.glGenVertexArrays(2, arrays, 0)
@@ -133,10 +137,10 @@ class WelcomeRenderer {
 
     /** From now on this much is drawn, [width] by [height] pixels. */
     fun use(level: WelcomeLevel, width: Int, height: Int): Boolean = try {
-        burst = burstOf.getOrPut(level) { program(WelcomeShaders.wholeVertex(), WelcomeShaders.light(burst = true, rays = level.rays, split = level.split)) }
-        if (set?.let { it.width == width && it.height == height && it.far.isNotEmpty() == level.wide } != true) {
+        burst = bursts.getOrPut(level.split) { program(WelcomeShaders.wholeVertex(), WelcomeShaders.light(burst = true, split = level.split)) }
+        if (set?.let { it.width == width && it.height == height } != true) {
             set?.free()
-            set = Set(width, height, level.wide)
+            set = Set(width, height)
         }
         this.level = level
         checked("$level-$width-$height")
@@ -155,6 +159,7 @@ class WelcomeRenderer {
         GLES30.glUniform2f(piece["Z"], w, h)
         GLES30.glUniform2f(piece["O"], m.cx, m.cy)
         GLES30.glUniform1f(piece["P"], m.depth)
+        GLES30.glUniform1f(piece["V"], m.sweep)
         GLES30.glBindVertexArray(arrays[0])
         GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, buffers[2])
         instances.clear()
@@ -170,29 +175,33 @@ class WelcomeRenderer {
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         val (n0, n1) = set.near
         blur(set.scene, n0, 1f, 0f, bright = true); blur(n0, n1, 0f, 1f); blur(n1, n0, 2f, 0f); blur(n0, n1, 0f, 2f)
-        if (set.far.isNotEmpty()) {
-            val (f0, f1) = set.far
-            blur(n1, f0, 1f, 0f); blur(f0, f1, 0f, 1f); blur(f1, f0, 2f, 0f); blur(f0, f1, 0f, 2f)
-        }
+        val (f0, f1) = set.far
+        blur(n1, f0, 1f, 0f); blur(f0, f1, 0f, 1f); blur(f1, f0, 2f, 0f); blur(f0, f1, 0f, 2f)
 
-        val bursts = m.flare > 0.004f || m.rays > 0.004f || m.flash > 0.004f || (0..3).any { m.rings[it * 4 + 3] > 0.004f || m.rings[it * 4 + 2] > 0.05f }
-        val p = if (bursts) burst else calm
+        set.glow.into()
+        GLES30.glUseProgram(glow.id)
+        texture(0, n1); texture(1, f1)
+        GLES30.glUniform1i(glow["G"], 0); GLES30.glUniform1i(glow["H"], 1)
+        GLES30.glUniform2f(glow["C"], m.cx / w, 1f - m.cy / h)
+        GLES30.glUniform1f(glow["W"], m.halo)
+        GLES30.glUniform1f(glow["Y"], m.rays)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
+
+        val bursting = m.flare > 0.004f || m.flash > 0.004f || (0..3).any { m.rings[it * 4 + 3] > 0.004f || m.rings[it * 4 + 2] > 0.05f }
+        val p = if (bursting) burst else calm
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
         GLES30.glViewport(0, 0, set.width, set.height)
         GLES30.glUseProgram(p.id)
-        texture(0, set.scene); texture(1, n1); texture(2, set.far.lastOrNull() ?: n1)
-        GLES30.glUniform1i(p["T"], 0); GLES30.glUniform1i(p["G"], 1); GLES30.glUniform1i(p["H"], 2)
+        texture(0, set.scene); texture(1, set.glow)
+        GLES30.glUniform1i(p["T"], 0); GLES30.glUniform1i(p["G"], 1)
         GLES30.glUniform2f(p["Z"], w, h)
         GLES30.glUniform2f(p["C"], m.cx, m.cy)
         GLES30.glUniform4fv(p["L"], 1, m.lights, 0)
         GLES30.glUniform3fv(p["J"], 1, m.lit, 0)
         GLES30.glUniform1f(p["X"], m.exposure)
         GLES30.glUniform1f(p["M"], (grain % 97).toFloat())
-        GLES30.glUniform1f(p["W"], m.halo)
-        GLES30.glUniform3f(p["S"], m.sweep, m.sweepWidth, m.sweepLight)
-        if (bursts) {
+        if (bursting) {
             GLES30.glUniform1f(p["I"], m.flare)
-            GLES30.glUniform1f(p["Y"], m.rays)
             GLES30.glUniform1f(p["F"], m.flash)
             GLES30.glUniform4fv(p["N"], 4, m.rings, 0)
         }
@@ -244,8 +253,9 @@ class WelcomeRenderer {
         if (::piece.isInitialized) GLES30.glDeleteProgram(piece.id)
         if (::soften.isInitialized) GLES30.glDeleteProgram(soften.id)
         if (::calm.isInitialized) GLES30.glDeleteProgram(calm.id)
-        burstOf.values.forEach { GLES30.glDeleteProgram(it.id) }
-        burstOf.clear()
+        if (::glow.isInitialized) GLES30.glDeleteProgram(glow.id)
+        bursts.values.forEach { GLES30.glDeleteProgram(it.id) }
+        bursts.clear()
         GLES30.glDeleteBuffers(3, buffers, 0)
         GLES30.glDeleteVertexArrays(2, arrays, 0)
     }
