@@ -411,6 +411,7 @@ class ScreenPolicy(
             // Due whenever the screen went off: also soon after somebody used it.
             nearAt = now
             lastActivity = now - DUE_MS
+            idleHandledFor = -1L // the next time it goes off is a new one
         }
         onIdle?.invoke(if (toSaver) DUE_MS else 0)
         endArrival(now)
