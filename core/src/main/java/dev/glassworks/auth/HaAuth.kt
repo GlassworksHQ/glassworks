@@ -483,7 +483,8 @@ object HaAuth {
     /**
      * Gets an access token (cached until 60 s before `expires_in`, or refreshed with
      * `grant_type=refresh_token`); [force] skips the cache. [done] runs on the auth thread.
-     * An `invalid_grant` / `access_denied` reply (token revoked in HA) deletes the refresh token.
+     * An `invalid_grant` / `access_denied` reply (token revoked in HA) deletes the refresh token, but not a home's whose
+     * address another home has too ([dev.glassworks.pocket.Homes.sharesAddress]).
      * In Pocket the token is the home's that is open now, as this is called, or none if another one opened meanwhile.
      */
     fun accessToken(force: Boolean, done: (Access) -> Unit) = accessToken(force, home(), done)
@@ -519,7 +520,11 @@ object HaAuth {
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
-                    if (r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)) {
+                    val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
+                    if (refused && home != null && prefs.homes?.sharesAddress(home) == true) {
+                        // Maybe only the other house's Home Assistant, which never knew it: the sign-in stays for its own.
+                        done(Access.Failed(r.code, signedOut = false))
+                    } else if (refused) {
                         // invalid_request = client_id mismatch; the token can't be used either way.
                         if (home == null) clearLocal() else clearHome(home, signIn)
                         done(Access.Failed(r.code, signedOut = true))

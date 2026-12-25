@@ -8,6 +8,7 @@ import android.content.Context
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SecretFiles
 import dev.glassworks.SignInNotStored
+import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.i18n.Catalog
@@ -189,6 +190,15 @@ class Homes internal constructor(
     /** The home's Home Assistant as the app reaches it now: [Home.base], or its address in place of a `.local` name (#449). */
     fun reach(home: Home): String? =
         (if (home.isAuto) null else OAuth.origin(LocalName.route(home.dashboard, home.address?.url.orEmpty(), resolvesLocalNames()).url)) ?: home.address?.url?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Another home has the same address as [id]: two houses' `homeassistant.local`, say. Which of the two Home Assistants
+     * answers there depends on where the phone is, and nothing tells them apart before a token is sent.
+     */
+    fun sharesAddress(id: String): Boolean = state().let { s ->
+        val here = s.home(id)?.let(::reach) ?: return false
+        s.homes.any { it.id != id && FrontendUrls.sameOrigin(reach(it), here) }
+    }
 
     /** The browser storage of removed homes that is still to be cleared: the browser may not have run since. */
     val spacesGone: List<String> get() = state().gone

@@ -148,7 +148,7 @@ class HomesSignInTest {
     }
 
     @Test fun aLateRefusalEndsOnlyItsOwnHomesSignIn() {
-        val (a, b) = two()
+        val (a, b) = two(second = y.signIn("two"))
         x.slow = "x-one"
         x.ended += "x-one"
         val late = ask()
@@ -157,9 +157,26 @@ class HomesSignInTest {
         x.go.countDown()
         assertTrue(late.get() is HaAuth.Access.Failed)
         assertNull("Home Assistant ended it", homes.signIn(a))
-        assertEquals(x.signIn("two"), prefs.auth)
+        assertEquals(y.signIn("two"), prefs.auth)
         assertTrue(HaAuth.signedIn)
-        assertEquals("x for x-two", token())
+        assertEquals("y for y-two", token())
+    }
+
+    /** Two houses, one address: in the wrong one, a Home Assistant answers that never knew this sign-in. */
+    @Test fun theOtherHousesHomeAssistantDoesNotEndASignInItNeverKnew() {
+        val (a, b) = two()
+        x.ended += "x-one"
+        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask(force = true).get())
+        assertEquals("kept for when the phone is back there", x.signIn("one"), homes.signIn(a))
+        assertTrue(HaAuth.signedIn)
+        x.ended.clear()
+        assertEquals("x for x-one", token())
+
+        // Alone at its address again, a refusal means what it says.
+        assertTrue(HaAuth.removeHome(b))
+        x.ended += "x-one"
+        assertTrue((ask(force = true).get() as HaAuth.Access.Failed).signedOut)
+        assertNull(homes.signIn(a))
     }
 
     @Test fun aLateListOfDashboardsIsDropped() {
@@ -244,7 +261,7 @@ class HomesSignInTest {
     }
 
     @Test fun aSignInHomeAssistantEndedIsNotSomeoneLeaving() {
-        two()
+        two(second = y.signIn("two"))
         x.ended += "x-one"
         assertTrue((ask().get() as HaAuth.Access.Failed).signedOut)
         assertFalse(HaAuth.signedIn)
