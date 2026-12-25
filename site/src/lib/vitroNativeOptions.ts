@@ -356,35 +356,37 @@ function autoGridColumnReason(schema: NativeOptionsSchema, subject: string, layo
   const cardObjs = cards.filter(isObj);
   if (!cardObjs.length) return null;
   const allowed = new Set(schema.autoGridWidthCards ?? []);
-  const layouts: Obj[] = [layout];
-  if (isObj(layout.mediaquery)) {
-    for (const over of Object.values(layout.mediaquery)) {
-      if (!isObj(over)) continue;
-      const merged: Obj = { ...layout };
-      for (const [k, v] of Object.entries(over)) {
-        if (k.startsWith("grid") || k === "place-items" || k === "place-content") merged[k] = v;
-      }
-      layouts.push(merged);
-    }
+  const areas = parseAreaInfo(layout["grid-template-areas"]);
+  const colTokens = expandColumnTokens(layout["grid-template-columns"]);
+  const areaCols = areas ? areas[0] : 0;
+  const totalCols = Math.max(colTokens.length, areaCols);
+  const multiAuto = totalCols >= 2 && (colTokens.some((t) => t.toLowerCase() === "auto") || colTokens.length < areaCols);
+  if (multiAuto && cardObjs.some((c) => !isAutoGridMeasurable(c, allowed))) {
+    return `${subject} \`layout.grid-template-columns\` isn't drawn natively: an \`auto\` column with a card whose width Vitro doesn't measure`;
   }
-  for (const eff of layouts) {
-    const areas = parseAreaInfo(eff["grid-template-areas"]);
-    const colTokens = expandColumnTokens(eff["grid-template-columns"]);
-    const areaCols = areas ? areas[0] : 0;
-    const totalCols = Math.max(colTokens.length, areaCols);
-    const multiAuto = totalCols >= 2 && (colTokens.some((t) => t.toLowerCase() === "auto") || colTokens.length < areaCols);
-    if (multiAuto && cardObjs.some((c) => !isAutoGridMeasurable(c, allowed))) {
-      return `${subject} \`layout.grid-template-columns\` isn't drawn natively: an \`auto\` column with a card whose width Vitro doesn't measure`;
-    }
-    const names = areas ? areas[1] : new Set<string>();
-    for (const c of cardObjs) {
-      const ga = isObj(c.view_layout) && typeof c.view_layout["grid-area"] === "string" ? c.view_layout["grid-area"].trim() : "";
-      if (ga && ga !== "auto" && !ga.includes("/") && !names.has(ga) && !isAutoGridMeasurable(c, allowed)) {
-        return `${subject} \`layout.grid-template-areas\` isn't drawn natively: an unknown \`grid-area\` with a card whose width Vitro doesn't measure`;
-      }
+  const names = areas ? areas[1] : new Set<string>();
+  for (const c of cardObjs) {
+    const ga = isObj(c.view_layout) && typeof c.view_layout["grid-area"] === "string" ? c.view_layout["grid-area"].trim() : "";
+    if (ga && ga !== "auto" && !ga.includes("/") && !names.has(ga) && !isAutoGridMeasurable(c, allowed)) {
+      return `${subject} \`layout.grid-template-areas\` isn't drawn natively: an unknown \`grid-area\` with a card whose width Vitro doesn't measure`;
     }
   }
   return null;
+}
+
+/** What a layout-card grid with a `mediaquery` is native on (the engine's LayoutGridRoute.kt decides as the view opens). */
+export const GRID_QUERY_NOTE =
+  "layout-card: while a `mediaquery` of the grid matches that puts a card Vitro can't measure in a column as wide as the card, the view opens in Home Assistant's frontend";
+
+/** GRID_QUERY_NOTE for a native grid that one of its queries sends to HA's frontend, else null. */
+export function gridQueryNote(schema: NativeOptionsSchema, layout: unknown, cards: unknown): string | null {
+  if (!isObj(layout) || !isObj(layout.mediaquery)) return null;
+  const sends = Object.values(layout.mediaquery).some((over) => {
+    if (!isObj(over)) return false;
+    const read = Object.entries(over).filter(([k]) => k.startsWith("grid") || k === "place-items" || k === "place-content");
+    return autoGridColumnReason(schema, "", { ...layout, ...Object.fromEntries(read) }, cards) !== null;
+  });
+  return sends ? GRID_QUERY_NOTE : null;
 }
 
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */

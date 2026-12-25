@@ -10,7 +10,7 @@ import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, gridQueryNote, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -2732,6 +2732,9 @@ export function auditDashboard(input: string): VitroAuditResult {
     if (own.length > 0) {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });
+    } else if (v.type === "custom:grid-layout") {
+      const note = gridQueryNote(NATIVE_OPTIONS, v.layout, v.cards);
+      if (note) view.warnings.push(`${name}: ${note}`);
     }
     const roots: [Obj, string][] = [];
     const root = (card: Obj, loc: string) => {

@@ -61,6 +61,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
         ?: iconThemeDecision(view)
         ?: analogFaceThemeDecision(view)
+        ?: layoutGridDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)

@@ -15,6 +15,7 @@ import android.widget.Space
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaCardSize
+import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -225,8 +226,8 @@ class LayoutCardView(
         clipChildren = false
         clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
-        val layout = layoutCardLayout(config.raw)
-        val gap = parseGap(layout) ?: ctx.theme.cardGapDp
+        val layout = LayoutGrids.layoutOf(config.raw)
+        val gap = rowGap(gapText(layout, ctx.theme.vars)) ?: ctx.theme.cardGapDp
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
             UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
@@ -262,8 +263,8 @@ class LayoutCardView(
                 grid = layout
                 place = {
                     val now = layoutCardGridNow(ctx, layout).also { gridPlaced = it }
-                    val gapNow = now.text("grid-gap") ?: now.text("gap")
-                    gridRowGap = parseGap(now, emFontDp) ?: 0f
+                    val gapNow = gapText(now, ctx.theme.vars)
+                    gridRowGap = rowGap(gapNow, emFontDp) ?: 0f
                     val rowsNow = now.text("grid-template-rows")
                     if (gapNow != null && !PX_GAPS.matches(gapNow) ||
                         (rowsNow != null && !LayoutCardAreaGrid.isModelledRowTracks(rowsNow)) ||

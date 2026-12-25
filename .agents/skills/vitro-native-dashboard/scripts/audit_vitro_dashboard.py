@@ -954,31 +954,35 @@ def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if not card_objs:
         return None
     allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
-    layouts = [layout]
-    mq = layout.get("mediaquery")
-    if isinstance(mq, dict):
-        for over in mq.values():
-            if not isinstance(over, dict):
-                continue
-            merged = dict(layout)
-            for k, v in over.items():
-                if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content")):
-                    merged[k] = v
-            layouts.append(merged)
-    for eff in layouts:
-        areas = _parse_area_info(eff.get("grid-template-areas"))
-        col_tokens = _expand_column_tokens(eff.get("grid-template-columns"))
-        area_cols = areas[0] if areas else 0
-        total_cols = max(len(col_tokens), area_cols)
-        multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
-        if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
-            return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
-        names = areas[1] if areas else set()
-        for c in card_objs:
-            vl = c.get("view_layout")
-            ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
-            if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
-                return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    areas = _parse_area_info(layout.get("grid-template-areas"))
+    col_tokens = _expand_column_tokens(layout.get("grid-template-columns"))
+    area_cols = areas[0] if areas else 0
+    total_cols = max(len(col_tokens), area_cols)
+    multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
+    if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
+        return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+    names = areas[1] if areas else set()
+    for c in card_objs:
+        vl = c.get("view_layout")
+        ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
+        if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+            return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    return None
+
+
+# What a layout-card grid with a `mediaquery` is native on (the engine's LayoutGridRoute.kt decides as the view opens).
+GRID_QUERY_NOTE = ("layout-card: while a `mediaquery` of the grid matches that puts a card Vitro can't measure in a column as wide as "
+                   "the card, the view opens in Home Assistant's frontend")
+
+
+def grid_query_note(layout, cards) -> str | None:
+    """GRID_QUERY_NOTE for a native grid that one of its queries sends to HA's frontend, else None."""
+    queries = layout.get("mediaquery") if isinstance(layout, dict) else None
+    for over in queries.values() if isinstance(queries, dict) else ():
+        if isinstance(over, dict):
+            now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
+            if _auto_grid_column_reason("", now, cards):
+                return GRID_QUERY_NOTE
     return None
 
 
@@ -3141,6 +3145,8 @@ def audit(data: dict) -> int:
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
+        elif view.get("type") == "custom:grid-layout" and (note := grid_query_note(view.get("layout"), view.get("cards"))):
+            vwarnings.append(f"  WARN  {vname}: {note}")
         roots = view_roots(view, vname)
         for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)

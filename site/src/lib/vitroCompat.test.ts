@@ -14,7 +14,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { cssPaint } from "./vitroCssPaint";
-import { confirmationNotes } from "./vitroNativeOptions";
+import { GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -696,6 +696,18 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+    expect(literals(python, "GRID_QUERY_NOTE")).toBe(GRID_QUERY_NOTE);
+  });
+
+  it("notes a layout-card grid that one of its queries sends to Home Assistant", () => {
+    const grid = (columns: string) => auditDashboard(JSON.stringify({ views: [{
+      type: "custom:grid-layout",
+      layout: { "grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"', mediaquery: { "(max-width: 800px)": { "grid-template-areas": columns } } },
+      cards: [{ type: "markdown", content: "Hi", view_layout: { "grid-area": "b" } }],
+    }] }));
+    expect(grid('"a a"').triggers).toEqual([]);
+    expect(grid('"a a"').warnings).toContain(`view_0: ${GRID_QUERY_NOTE}`);
+    expect(grid('"b a"').warnings.join()).not.toContain(GRID_QUERY_NOTE);
   });
 
   it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
