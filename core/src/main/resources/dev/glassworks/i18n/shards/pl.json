@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Gesty dotykowe, które powiadamiają Home Assistant, zmieniają widok lub uruchamiają Assist.",
   "shards.add.description.intercom": "Zmienia panel w domofon: panele dzwonią do siebie bez konfigurowania serwera, a stacja drzwiowa SIP też może do niego dzwonić.",
   "shards.add.description.nowplaying": "Pokazuje na pełnym ekranie, co gra odtwarzacz multimedialny, z okładką, sterowaniem i tekstem utworu.",
-  "shards.add.description.photos": "Zegar na pełnym ekranie na tle zdjęć z Moich multimediów w Home Assistant lub z albumu Immich, jako wygaszacz ekranu panelu.",
+  "shards.add.description.photos": "Twoje zdjęcia i filmy z Immich jako wygaszacz ekranu panelu, z zegarem i trybem nocnym, albo tylko duży zegar.",
   "shards.add.failed": "Nie udało się zainstalować. Spróbuj ponownie.",
   "shards.add.fetch": "Nie udało się pobrać. Sprawdź połączenie panelu z internetem i spróbuj ponownie.",
   "shards.add.heading": "Dodaj shard",
