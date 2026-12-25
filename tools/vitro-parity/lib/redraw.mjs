@@ -41,6 +41,9 @@ export function splitBatch(b, byId, why, named = []) {
  * result. Each screen is drawn again at most once, whatever the reason ([batch].redrawn holds the first one's):
  * - `blank`: a capture stayed one flat fill though its page held cards, on either side ([batch].blank, set by the
  *   result that said so);
+ * - `dialog`: a dialog screen's Vitro capture holds no slots: Vitro drops a dialog's slots when its page leaves sight,
+ *   and System UI's restart can close the dialog between "ready" and the capture (#4342). Once more; a second empty
+ *   capture is kept, and ScreenGuard fails its cards as captured no slots;
  * - `texts`: HA's page went on without its texts ([batch].textsLate, set by the web result: lib/confighold.mjs,
  *   textsMissing), so its cards may keep an empty or a raw one (#3777). Never compared: see [vitroStep].
  * - `count`: a whole view was taken early on either side for holding a known count of slots (`byCount`,
@@ -58,6 +61,7 @@ export function splitBatch(b, byId, why, named = []) {
 export function redrawReason(batch, r) {
   if (batch.redrawn) return null;
   if (batch.blank) return 'blank';
+  if (batch.dialog && r?.dump && !(r.dump.slots?.length)) return 'dialog';
   if (batch.textsLate) return 'texts';
   if (r?.ready && r.dump?.native !== false && (batch.webDraw?.byCount || r.byCount) && batch.webDraw?.slots !== (r?.dump?.slots?.length ?? 0)) return 'count';
   if (r && r.ready && Array.isArray(r.missedIslands) && r.missedIslands.length) return 'islands';
@@ -78,6 +82,7 @@ export function unsettledWait(w) {
 export function redrawNote(id, why, r, counts) {
   const changes = counts ? `, ${mountChangesNote(counts)}` : '';
   if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
+  if (why === 'dialog') return `${id}: its dialog is gone at the capture: drawing it once more${changes}`;
   if (why === 'texts') return `${id}: HA's page went on without its texts: drawing it once more${changes}`;
   if (why === 'count') return `${id}: Vitro drew ${r?.dump?.slots?.length ?? 0} slots, HA's page another count, after one side was taken as soon as its known count was there: drawing it once more, with the full wait${changes}`;
   if (why === 'reuse') return `${id}: it differs from the reused picture: drawing it once more, to tell an old picture from one bad draw${changes}`;
@@ -92,6 +97,7 @@ export function redrawNote(id, why, r, counts) {
 /**
  * What device.mjs does with Vitro's result [r] for screen [batch], in this order (the first that applies):
  * - `blank`: draw it once more ([redrawReason]), before anything else, since a blank capture shows nothing to split by;
+ * - `dialog`: a dialog screen's capture holds no slots (its dialog was gone): draw it once more, before any split;
  * - `texts`: HA's page went on without its texts: draw it once more, before any split by what it shows;
  * - `count`: the two sides' counts of a view taken early differ: draw it once more with the full wait;
  * - `untexted`: and again on that second draw: its cards are reported as not judged, never compared;
@@ -105,7 +111,7 @@ export function redrawNote(id, why, r, counts) {
  */
 export function vitroStep(batch, r, { unframedSpent = false } = {}) {
   const why = redrawReason(batch, r);
-  if (why === 'blank' || why === 'texts' || why === 'count') return why;
+  if (why === 'blank' || why === 'dialog' || why === 'texts' || why === 'count') return why;
   if (batch.textsLate) return 'untexted';
   if (batch.overflow) return 'overflow';
   const many = batch.cases.length > 1;
@@ -153,7 +159,7 @@ export function mountChangesNote(counts) {
  * their islands (`islandIds`) and section; [sections] the screen's ({case}, by section: batches.mjs's batchSections), or
  * null for a whole view, whose one case is the screen's. A looping island no slot names fails every card on the screen.
  */
-const REDRAWS = ['blank', 'texts', 'count', 'islands', 'unsettled'];
+const REDRAWS = ['blank', 'dialog', 'texts', 'count', 'islands', 'unsettled'];
 
 export function widthLoopFailures({ batch, step, r, counts, sections }) {
   const draw = REDRAWS.includes(step) ? 'first' : batch.redrawn ? 'second' : null;

@@ -965,7 +965,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           };
-          if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
+          if (step === 'blank' || step === 'dialog' || step === 'texts' || step === 'count') return redraw(step);
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
             Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));

@@ -122,6 +122,19 @@ test('a blank capture is drawn once more before anything else', () => {
   assert.equal(vitroStep(screen({ blank: true, overflow: true }), vitro({ framed: false, missedIslands: [1] })), 'blank');
 });
 
+test('a dialog screen whose dialog is gone at the capture is drawn once more', () => {
+  const gone = vitro({ dump: { native: true, slots: [] } });
+  const dialog = screen({ dialog: 'code-number' });
+  assert.equal(redrawReason(dialog, gone), 'dialog');
+  assert.equal(vitroStep(dialog, gone), 'dialog');
+  assert.equal(redrawNote('b129', 'dialog', gone), 'b129: its dialog is gone at the capture: drawing it once more');
+  // The second empty capture is kept: ScreenGuard fails its cards as captured no slots.
+  assert.equal(vitroStep(screen({ dialog: 'code-number', redrawn: 'dialog' }), gone), 'keep');
+  // A dialog that drew its slots, or a screen without a dialog, isn't drawn again for it.
+  assert.equal(vitroStep(dialog, vitro({ dump: { native: true, slots: [{}] } })), 'keep');
+  assert.equal(vitroStep(screen(), gone), 'keep');
+});
+
 test('a split for an overflow, no frame or HA\'s frontend comes before an island redraw', () => {
   assert.equal(vitroStep(screen({ overflow: true }), vitro({ missedIslands: [1] })), 'overflow');
   assert.equal(vitroStep(screen(), vitro({ framed: false, missedIslands: [1] })), 'unframed');
