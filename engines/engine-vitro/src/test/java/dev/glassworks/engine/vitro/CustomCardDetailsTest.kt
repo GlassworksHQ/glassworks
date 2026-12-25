@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HostViewport
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -66,7 +67,10 @@ class CustomCardDetailsTest {
         return ThemeResolver.resolve(ThemeCatalog.parse(themes), true)
     }
 
-    private fun ctx(vars: Map<String, String> = emptyMap()) = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it }),
+    /** The page the cards are in; null: the display's size. */
+    private var page: HostViewport? = null
+
+    private fun ctx(vars: Map<String, String> = emptyMap()) = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it }).also { it.viewport = page },
         theme = if (vars.isEmpty()) testTheme() else theme(vars))
 
     private fun <V : View> show(v: V, width: Int): V {
@@ -119,8 +123,7 @@ class CustomCardDetailsTest {
         sunny()
         fun sizes(): List<Float> = show(LegacyWeatherCardView(ctx(), weather()), 400).let { c -> shown(c).filter { it.text.toString() in listOf("Home", "21.5") }.map { Math.round(it.textSize * 10) / 10f } }
         assertEquals(listOf(42f, 56f), sizes())
-        val narrow = android.content.res.Configuration(activity.resources.configuration).apply { screenWidthDp = 460 }
-        @Suppress("DEPRECATION") activity.resources.updateConfiguration(narrow, activity.resources.displayMetrics)
+        page = HostViewport(activity.resources).apply { resized(460, 800) }
         assertEquals("2.2em and 3em", listOf(30.8f, 42f), sizes())
         val card = show(LegacyWeatherCardView(ctx(), weather()), 400)
         val inner = card.paddingLeft

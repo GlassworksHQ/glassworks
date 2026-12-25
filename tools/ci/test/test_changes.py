@@ -1,5 +1,7 @@
 """tools/ci/changes.py: which of pr.yml's jobs a change runs, and that pr.yml and docs/ci.md follow its table."""
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -631,23 +633,36 @@ class PrYmlFollowsTheTable(unittest.TestCase):
             self.assertIn("(github.event_name != 'push' || github.ref != 'refs/heads/main')", job_if, job)
         self.assertIn('Device parity skipped: push to main', self.jobs['changes'])
 
-    def test_draft_prs_skip_device_parity_and_ready_for_review_runs_it(self):
+    def test_a_draft_runs_only_scripts_and_ready_for_review_runs_the_rest(self):
         on = self.yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
         self.assertIn('  pull_request:\n    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]\n', on)
+        self.assertIn('set -- "$@" --draft ;;', self.jobs['changes'])
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            changes.main(['--files', 'core/src/main/java/a/B.kt', 'docs/ci.md', '--draft'])
+        self.assertEqual(sorted(out.getvalue().split()), sorted(f'{key}={"true" if key == "app" else "false"}' for key in changes.RULES))
+        # With those, every job but `app` and `scripts` is skipped: by its own rule, the event, or a job it needs.
         for job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
             self.assertIn('github.event.pull_request.draft != true', job_if, job)
+        for job, body in self.jobs.items():
+            if job not in ('changes', 'app', 'scripts'):
+                self.assertRegex(re.search(r'^    if: (.*)$', body, re.M).group(1), r'needs\.changes\.outputs|github\.ref|needs\.vitro-parity-', job)
         for job in ('vitro-parity-apk', 'vitro-parity'):
             job_if = re.search(r'^    if: (.*)$', self.jobs[job], re.M).group(1)
             self.assertIn("needs.vitro-parity-select.outputs.mode != 'skip'", job_if, job)
-        self.assertIn('Device parity skipped: draft PR. Mark it ready for review to run it.', self.jobs['changes'])
-        # Required checks and host parity jobs still run on drafts and never wait on the device run.
+        # The required checks never wait on the device run.
         for job in ('app', 'web', 'scripts', 'root', 'wake-word', 'app-tests-vitro', 'vitro-parity-generated', 'vitro-parity-coverage'):
-            body = self.jobs[job]
-            self.assertNotIn('pull_request.draft', body, job)
-            needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', body, re.M).group(1))
+            needs = re.findall(r'[a-z0-9-]+', re.search(r'^    needs: (.*)$', self.jobs[job], re.M).group(1))
             for dev_job in ('vitro-parity-select', 'vitro-parity-apk', 'vitro-parity', 'vitro-parity-go', 'vitro-parity-big'):
                 self.assertNotIn(dev_job, needs, f'{job} must not depend on {dev_job}')
+        # A draft's size comment stays: nobody said that its change no longer touches the APKs.
+        self.assertEqual(self.jobs['changes'].count("github.event.pull_request.draft != true && steps.pick.outputs.size == 'false'"), 2)
+
+    def test_the_base_is_built_without_lint_and_the_branch_with_it(self):
+        for job, module in (('size', ':kiosk'), ('size-generic', ':generic-android')):
+            calls = re.findall(rf'\./gradlew --stacktrace {module}:assembleRelease[^\n;]*', self.jobs[job])
+            self.assertEqual([' -x lintVitalRelease ' in c for c in calls], [False, True], job)
 
     def test_a_pull_requests_big_draw_waits_for_the_app_tests(self):
         def job_if(job):
@@ -725,6 +740,12 @@ class WhatAPushIsComparedWith(unittest.TestCase):
                 os.environ, PATH=f'{tmp}:{os.environ["PATH"]}', EVENT=event, BRANCH=branch, BEFORE='before', REPO='o/r', DISPATCH_BASE='',
                 FINISHED=finished, FETCHES=' '.join(fetches), GITHUB_OUTPUT=str(tmp / 'out'), GITHUB_STEP_SUMMARY=str(tmp / 'md')))
             return (tmp / 'out').read_text().split(' --summary')[0]
+
+    def test_only_a_draft_asks_for_nothing_but_scripts(self):
+        for draft, args in (('true', '--base HEAD^1 --pull-request --draft'), ('false', '--base HEAD^1 --pull-request')):
+            with patch.dict(os.environ, DRAFT=draft):
+                self.assertEqual(self.picked('pull_request'), args)
+                self.assertEqual(self.picked('schedule'), '--all')
 
     def test_main_compares_with_its_last_finished_run_or_runs_everything(self):
         self.assertEqual(self.picked('push', finished='done', fetches=('done', 'before')), '--base done')
@@ -889,14 +910,17 @@ class PrYmlSpeedUps(unittest.TestCase):
 
     def test_the_app_check_stops_on_the_sizes_own_verdict_and_not_on_its_report(self):
         script = self.step('app', 'Every shard passed')
-        def gate(size, outputs=None, **others):
+        def gate(size, outputs=None, draft='false', **others):
             needs = {'changes': {'result': 'success', 'outputs': {}}, 'app-tests-kiosk': {'result': 'success', 'outputs': {}}, 'app-apk': {'result': 'skipped', 'outputs': {}},
                      'size': {'result': size, 'outputs': outputs or {}}}
             needs |= {k.replace('_', '-'): {'result': v, 'outputs': {}} for k, v in others.items()}
-            done = subprocess.run(['bash', '-e', '-c', script], env={**os.environ, 'NEEDS': json.dumps(needs)}, capture_output=True, text=True)
+            done = subprocess.run(['bash', '-e', '-c', script], env={**os.environ, 'NEEDS': json.dumps(needs), 'DRAFT': draft}, capture_output=True, text=True)
             return done.returncode == 0, done.stdout
         self.assertTrue(gate('success', {'own': 'ok'})[0])
         self.assertTrue(gate('skipped')[0])
+        passed, says = gate('skipped', draft='true')
+        self.assertFalse(passed, 'a skipped or green check would let a draft just marked ready be merged')
+        self.assertIn('Mark it ready for review', says)
         self.assertTrue(gate('failure', {'own': 'ok', 'over': ''})[0], 'the base or the report failed, not this branch')
         self.assertFalse(gate('failure')[0], "the release build or the update check didn't get through")
         self.assertFalse(gate('cancelled')[0])
