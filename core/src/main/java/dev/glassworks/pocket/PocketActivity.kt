@@ -39,7 +39,6 @@ import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.setup.LoadingBar
-import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.OverlayLook
@@ -62,7 +61,7 @@ class PocketActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var prefs: KioskPrefs
     private lateinit var root: FrameLayout
-    private lateinit var loading: LoadingOverlay
+    private lateinit var loading: PocketLoading
     private lateinit var bar: LoadingBar
     private lateinit var menu: PocketMenu
     private var tip: PocketTip? = null
@@ -104,17 +103,17 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        // Its layout follows a wall panel's screen: at least the phone's density, or its one line of text is too small to read.
-        loading = LoadingOverlay(this, scaleFloor = resources.displayMetrics.density)
+        loading = PocketLoading(this, page = { page?.view }, tryNow = ::open)
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
         menu = PocketMenu(this)
         newPage()
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
-        root.addView(loading, FrameLayout.LayoutParams(-1, -1))
         val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
+        addContentView(loading, FrameLayout.LayoutParams(-1, -1)) // over the whole screen, Android's bars too
+        loading.startFrom(this)
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
@@ -273,7 +272,7 @@ class PocketActivity : Activity() {
             home = prefs.shownHost(prefs.url),
             dashboard = { DashboardOptions.currentOption(prefs.urlSetting, prefs.settingBase, it) },
             vitro = prefs.vitroEnabled,
-            version = runtime.build.versionName,
+            version = runtime.build.shown,
             homeAssistantApp = from == null && homeAssistantApp,
         )
         menu.open(PocketSettings(this, now, OverlayLook(prefs.haColors ?: NIGHT), settingsActions), from)
@@ -355,13 +354,13 @@ class PocketActivity : Activity() {
     }
     private var currentUrl: String? = null
 
-    private fun showConnecting(url: String) = cover(LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, prefs.shownHost(url)))
+    private fun showConnecting(url: String) = cover { loading.connecting(prefs.shownHost(url)) }
 
-    private fun cover(state: LoadingOverlay.State) {
+    private fun cover(show: () -> Unit) {
         menu.finish()
         pageShown = false
         hideBar()
-        loading.show(state)
+        show()
     }
 
     private fun hideBar() {
@@ -443,7 +442,7 @@ class PocketActivity : Activity() {
             handler.removeCallbacks(showAnyway)
             failed = true
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")
-            cover(LoadingOverlay.State.Unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS))
+            cover { loading.unreachable(prefs.shownHost(currentUrl ?: prefs.url), SystemClock.elapsedRealtime() + RETRY_MS) }
             handler.removeCallbacks(retry)
             if (visible) handler.postDelayed(retry, RETRY_MS) // else as it comes back ([onStart])
         }
