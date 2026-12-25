@@ -22,9 +22,9 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -507,7 +507,7 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
     /** The floating label's color, as HA's page draws it (155 dark, 94 light). */
     private fun labelColor() = if (ctx.theme.dark) 0xFF9B9B9B.toInt() else 0xFF5E5E5E.toInt()
 
-    private fun input(index: Int) = EditText(ctx.context).apply {
+    private fun input(index: Int) = TypingField(ctx.context).apply {
         background = null
         setPadding(0, 0, 0, 0)
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale)

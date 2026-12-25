@@ -108,6 +108,22 @@ class BadgeOverScreensaverTest {
         assertEquals("as much activity as on the page", counted.size - asleep - dialog, dialog)
     }
 
+    /** #4190: a key wakes the dashboard as a touch does, and presses nothing there. The volume is no reason to wake it. */
+    @Test
+    fun aKeyOverTheScreensaverOnlyDismissesIt() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+        val saver = Saver()
+        MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
+        ScreenPolicy::class.java.getDeclaredField("onIdle").apply { isAccessible = true }
+            .set(h.activity.glassworks.screen, { ms: Long -> if (ms == 0L) saver.dismiss() })
+        saver.screensaverShowing = true
+        fun key(action: Int, code: Int) = h.activity.takesDialogKey(KeyEvent(action, code))
+        assertFalse("the system's", key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
+        assertTrue(saver.screensaverShowing)
+        assertEquals("the waking press", listOf(true, true), listOf(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER), key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+        assertFalse(saver.screensaverShowing)
+        assertEquals("the next one", listOf(false, false), listOf(key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER), key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)))
+    }
+
     /** #4119: with the backlight off the panel is dark, and nobody sees what they press. */
     @Test
     fun aTouchThatWakesADarkPanelDoesNothingInADialogEither() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->

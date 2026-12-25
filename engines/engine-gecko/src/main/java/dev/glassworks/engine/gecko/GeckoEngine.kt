@@ -195,7 +195,7 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
-        override val view = GeckoView(activity)
+        override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
         private val main = Handler(Looper.getMainLooper())
         private var session: GeckoSession? = null
         override var canGoBack = false

@@ -1,0 +1,93 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine
+
+import android.annotation.SuppressLint
+import android.annotation.TargetApi
+import android.content.Context
+import android.content.ContextWrapper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.CompletionInfo
+import android.view.inputmethod.CorrectionInfo
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
+import android.view.inputmethod.InputMethodManager
+import android.view.inputmethod.TextAttribute
+import android.widget.EditText
+import dev.glassworks.platform.Platform
+
+/**
+ * Typing counts as using the panel (#4190). The on-screen keyboard is another app's window: its touches never reach ours. What it
+ * types reaches every field, a web page's too, through the field's [InputConnection], and only the keyboard calls that. Text the app
+ * or a page's script puts in a field goes another way and isn't typing. [typed] hears that a call came, never what's in it: it may be
+ * a password. On the thread the connection is called on.
+ */
+fun InputConnection.countTyping(typed: () -> Unit): InputConnection =
+    if (Platform.hasTextAttributes) TypingConnection33(this, typed) else TypingConnection(this, typed)
+
+/**
+ * Calls somebody causes count. Those a keyboard makes by itself while it's merely open don't (what's around the cursor, a selection,
+ * the end of a composed word), or an open keyboard would keep a panel awake all night.
+ */
+private open class TypingConnection(field: InputConnection, private val typed: () -> Unit) : InputConnectionWrapper(field, false) {
+    protected inline fun counted(call: () -> Boolean): Boolean {
+        heard()
+        return call()
+    }
+
+    protected fun heard() = typed()
+
+    override fun commitText(text: CharSequence?, newCursorPosition: Int) = counted { super.commitText(text, newCursorPosition) }
+    override fun setComposingText(text: CharSequence?, newCursorPosition: Int) = counted { super.setComposingText(text, newCursorPosition) }
+    override fun deleteSurroundingText(beforeLength: Int, afterLength: Int) = counted { super.deleteSurroundingText(beforeLength, afterLength) }
+    override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int) = counted { super.deleteSurroundingTextInCodePoints(beforeLength, afterLength) }
+    override fun sendKeyEvent(event: KeyEvent?) = counted { super.sendKeyEvent(event) }
+    override fun performEditorAction(editorAction: Int) = counted { super.performEditorAction(editorAction) }
+    override fun commitCompletion(text: CompletionInfo?) = counted { super.commitCompletion(text) }
+    override fun commitCorrection(correctionInfo: CorrectionInfo?) = counted { super.commitCorrection(correctionInfo) }
+    override fun performContextMenuAction(id: Int) = counted { super.performContextMenuAction(id) }
+}
+
+/** Android 13's keyboards may say more of a text, by calls of their own, which the wrapper hands on past the ones above. */
+@TargetApi(33)
+private class TypingConnection33(field: InputConnection, typed: () -> Unit) : TypingConnection(field, typed) {
+    override fun commitText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
+        counted { super.commitText(text, newCursorPosition, textAttribute) }
+    override fun setComposingText(text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
+        counted { super.setComposingText(text, newCursorPosition, textAttribute) }
+
+    @TargetApi(34)
+    override fun replaceText(start: Int, end: Int, text: CharSequence, newCursorPosition: Int, textAttribute: TextAttribute?) =
+        counted { super.replaceText(start, end, text, newCursorPosition, textAttribute) }
+}
+
+/** Every field of ours somebody types in: the panel hears of it ([DialogInput.typed]), whatever window it's in. Main thread. */
+@SuppressLint("AppCompatCustomView", "ViewConstructor")
+class TypingField(context: Context) : EditText(context) {
+    /** When somebody last typed in it, or in the field it took over from: [SystemClock.uptimeMillis], 0 if never. */
+    var typedAt = 0L
+
+    override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection? = super.onCreateInputConnection(outAttrs)?.countTyping {
+        typedAt = SystemClock.uptimeMillis()
+        context.dialogInput()?.typed()
+    }
+
+    /** A real keyboard's keys: the activity counted them on their way here. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean = super.onKeyDown(keyCode, event).also { if (it) typedAt = SystemClock.uptimeMillis() }
+}
+
+/** The page's activity under this context, a card's own wrapped one too, when it asks for its dialogs' input. */
+fun Context.dialogInput(): DialogInput? = generateSequence(this) { (it as? ContextWrapper)?.baseContext }.firstNotNullOfOrNull { it as? DialogInput }
+
+/**
+ * Closes the on-screen keyboard, if a field in this view's window has it. It lies over everything of the panel's, and nothing tells it
+ * to go when its field is only hidden, or under the photos or the black of a sleeping panel.
+ */
+fun View.hideKeyboard() {
+    context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
+}

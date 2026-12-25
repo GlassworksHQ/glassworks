@@ -22,6 +22,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemProperties
 
@@ -83,6 +84,75 @@ class SleepUnderBlackTest {
         }
         h.advance(25_000)
         assertTrue("nobody there", screen.blackout)
+    }
+
+    private fun GeckoPinHarness.keyboard(): android.view.inputmethod.InputConnection =
+        rootChildren().first().onCreateInputConnection(android.view.inputmethod.EditorInfo())
+
+    /** #4190: what somebody types in Home Assistant's own page reaches it past the panel's window, on Gecko's thread. */
+    @Test fun typingInThePageKeepsThePanelAwake() = awake(60) { h ->
+        val screen = h.app.glassworksRuntime.screen
+        repeat(4) {
+            Thread { h.keyboard().commitText("a", 1) }.apply { start(); join() }
+            h.advance(45_000)
+            assertFalse("awake after ${(it + 1) * 45} s", screen.blackout)
+        }
+        h.advance(25_000)
+        assertTrue("nobody there", screen.blackout)
+    }
+
+    /** All a keyboard does by itself while it's open, every second. */
+    @Test fun anOpenKeyboardThatNobodyTypesOnLetsThePanelSleep() = awake(60) { h ->
+        repeat(65) {
+            h.keyboard().run { beginBatchEdit(); getTextBeforeCursor(10, 0); setSelection(0, 0); finishComposingText(); endBatchEdit() }
+            h.advance(1_000)
+        }
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+    }
+
+    @Test fun aFieldOfOursAndARealKeyboardCountTheSame() = awake(60) { h ->
+        val screen = h.app.glassworksRuntime.screen
+        val field = dev.glassworks.engine.TypingField(h.activity).also { h.activity.addContentView(it, android.view.ViewGroup.LayoutParams(200, 60)) }
+        fun key(code: Int) = listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { h.activity.dispatchKeyEvent(KeyEvent(it, code)) }
+        val ways = listOf<Pair<String, () -> Unit>>(
+            "our own field" to { field.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.commitText("a", 1) },
+            "a key" to { key(KeyEvent.KEYCODE_A) },
+            "a key in a dialog" to { h.activity.takesDialogKey(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)) },
+        )
+        for ((what, type) in ways) {
+            h.advance(45_000)
+            type()
+            h.advance(45_000)
+            assertFalse(what, screen.blackout)
+            type()
+        }
+        h.advance(45_000)
+        repeat(40) { h.activity.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, it + 1)) }
+        key(KeyEvent.KEYCODE_VOLUME_UP)
+        h.advance(25_000)
+        assertTrue("a key something lies on, and the system's own", screen.blackout)
+    }
+
+    /** #4190: the keyboard lies over everything of the panel's. It goes as the black or the photos come, and isn't back after. */
+    @Test fun theKeyboardGoesWithTheBlackAndThePhotos() = awake(20) { h ->
+        val field = dev.glassworks.engine.TypingField(h.activity).also { h.activity.addContentView(it, android.view.ViewGroup.LayoutParams(200, 60)) }
+        val input = h.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        fun open() { field.requestFocus(); input.showSoftInput(field, 0); h.advance(100); assertTrue("open", shadowOf(input).isSoftInputVisible) }
+        open()
+        h.advance(25_000)
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+        assertFalse("the black", shadowOf(input).isSoftInputVisible)
+        h.app.glassworksRuntime.screen.wake("test")
+        h.advance(100)
+        assertFalse("awake again", shadowOf(input).isSoftInputVisible)
+
+        val page = MainActivity::class.java.declaredFields.single { dev.glassworks.PanelExtensions.Page::class.java.isAssignableFrom(it.type) }
+            .apply { isAccessible = true }.get(h.activity) as dev.glassworks.PanelExtensions.Page
+        open()
+        page.setCovered(false)
+        assertTrue("the photos go: one opened meanwhile stays", shadowOf(input).isSoftInputVisible)
+        page.setCovered(true)
+        assertFalse("the photos come", shadowOf(input).isSoftInputVisible)
     }
 
     private fun GeckoPinHarness.touch(action: Int) = MotionEvent.obtain(0, 0, action, 200f, 200f, 0).let { activity.dispatchTouchEvent(it); it.recycle(); advance(10) }

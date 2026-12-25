@@ -33,11 +33,12 @@ internal class IslandPages(
 
     /**
      * What one island's page reports: its own host, so a crashed or killed content process names the island it
-     * took. Only permissions go on to the activity's host.
+     * took. Only permissions, and that somebody types, go on to the activity's host.
      */
     inner class Host : PageHost {
         /** The page this host is for, set once the engine opened it. */
         var page: Page? = null
+        override fun onTyped() = host.onTyped()
         override fun onPageStart(url: String) {}
         override fun onPageStop(success: Boolean) {}
         override fun onFirstPaint() {}

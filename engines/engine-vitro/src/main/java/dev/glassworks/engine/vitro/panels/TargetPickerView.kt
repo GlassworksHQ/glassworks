@@ -23,6 +23,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
@@ -162,7 +163,7 @@ internal class TargetPickerView(
                 topMargin = (fieldHeight - iconSize) % 2
                 marginEnd = ctx.px(4f)
             })
-        search = EditText(ctx.context).apply {
+        search = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
             hint = HaText.ui("ui.common.search").ifEmpty { "Search" }

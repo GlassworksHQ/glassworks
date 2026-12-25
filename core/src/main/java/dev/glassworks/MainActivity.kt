@@ -44,6 +44,7 @@ import dev.glassworks.setup.SetupHotspot
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
 import dev.glassworks.frame.openSystemSettings
@@ -415,7 +416,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
-        glassworks.screen.onBlackout = { blackout.show(it, root) }
+        glassworks.screen.onBlackout = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
@@ -543,7 +544,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             return assist.openAssist(this@MainActivity, startListening = true, typeInstead = {})
         }
 
-        override fun setCovered(covered: Boolean) { page?.setCovered(covered) }
+        override fun setCovered(covered: Boolean) {
+            if (covered) root.hideKeyboard()
+            page?.setCovered(covered)
+        }
 
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
             page?.openBlock(block, done)
@@ -1334,22 +1338,30 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private var wakeKeyCode: Int? = null
 
-    /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
+    /**
+     * A key wakes a screen that sleeps with its backlight off, or the page under the photos, and its repeats/release do nothing else
+     * (ScreenPolicy.blackout). Any other press counts as use, as a touch does (#4190). The system's keys (volume, Back) don't.
+     */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
+        val down = event.action == android.view.KeyEvent.ACTION_DOWN
         if (glassworks.screen.blackout) {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
+            if (down) {
                 wakeKeyCode = event.keyCode
                 glassworks.screen.wake("key")
             }
             return true
         }
         // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
-        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) wakeKeyCode = null
+        if (down && event.repeatCount == 0) wakeKeyCode = null
         if (wakeKeyCode == event.keyCode) {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
         }
-        return false
+        if (!down || event.repeatCount > 0 || event.isSystem) return false
+        val photos = extensionLayer?.screensaverShowing == true
+        glassworks.screen.userActivity()
+        if (photos) wakeKeyCode = event.keyCode
+        return photos
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
@@ -1408,6 +1420,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun takesDialogKey(event: android.view.KeyEvent) = wakesByKey(event)
+    override fun typed() = glassworks.screen.userActivity()
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it
@@ -1630,6 +1643,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
+        override fun onTyped() = typed()
         private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
         override val hasAssistPane: Boolean get() = assist != null
         override fun isAssistDevice(device: JSONObject): Boolean {

@@ -241,6 +241,9 @@ open class PlatformApi(
     /** `WindowInsetsController` and `setDecorFitsSystemWindows` exist (Android 11). */
     val hasWindowInsetsController: Boolean get() = apiLevel >= 30
 
+    /** A keyboard can give a field a text with a `TextAttribute`, by calls of its own (Android 13). */
+    val hasTextAttributes: Boolean get() = apiLevel >= 33
+
     /** Enter immersive mode on Android 11 and up. False leaves the window to its caller's legacy flags. */
     fun hideSystemBarsWithInsets(window: Window): Boolean {
         if (!hasWindowInsetsController) return false
