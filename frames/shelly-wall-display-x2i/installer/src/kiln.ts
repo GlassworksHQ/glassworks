@@ -28,9 +28,11 @@ export const code = {
   updateStates: Object.keys(UPDATE_STATES),
   // X2i has no external Loader button (bottom pinhole G is nRESET). On Jenna, `adb reboot bootloader` enters
   // locked U-Boot Fastboot, whereas `adb reboot loader` (`reboot:loader`) lands straight in RockUSB Loader.
+  // Only reboot when ADB stayed responsive after re-enabling Stargate; if Stargate dropped ADB first, do not
+  // report `inRecovery: true` because the reboot command could not be delivered.
   giveBack: async (p: PanelShell, on: (step: string, detail?: string) => void) => {
     const r = await unprovision(p, on);
-    if (r.app !== 'removed' || !p.rebootToLoader) return r;
+    if (r.app === 'running' || r.adbDropped || !p.rebootToLoader) return r;
     on('Restart into recovery mode');
     await p.rebootToLoader();
     return { ...r, inRecovery: true };

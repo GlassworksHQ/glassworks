@@ -337,12 +337,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Orientation.ANY -> Backdrop.prewarm(real.x, real.y)
             }
         }
-        // The baked frame only lines up in the screen's original orientation.
+        // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
             else -> ScreenRotation.LANDSCAPE
         }
-        val bootRest = glassworks.frame.bootRest.takeIf { rotation == ScreenRotation.DEFAULT || rotation == bootRotation }
+        val bootRest = glassworks.frame.bootRest.takeIf {
+            (rotation == ScreenRotation.DEFAULT && (orientation != Orientation.ANY || real.x >= real.y)) ||
+                rotation == bootRotation
+        }
         loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)

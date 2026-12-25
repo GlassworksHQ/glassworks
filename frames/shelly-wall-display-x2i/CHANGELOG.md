@@ -11,5 +11,6 @@ Home Assistant shows on the update card.
 
 - **Initial alpha release for the Shelly Wall Display X2i (`Jenna`).** Supports the 6.95-inch 1440×720 display
   with accelerometer auto-rotate, interchangeable 1- and 2-output active-high relay bases, wired wall switch
-  input, ambient light and proximity sensors, speaker/mic Assist, Sendspin, Bluetooth proxy, and reversible
-  Kiln installation.
+  input, ambient light and proximity sensors, speaker/mic Assist, Sendspin, Bluetooth proxy, and Kiln browser
+  installation (experimental alpha; full post-unprovision stock boot restore and cold-boot resistor recovery
+  pending final bench verification).

@@ -71,17 +71,23 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
 export const LAST_MS = 15_000;
 
 export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (ms: number) => Promise<void> = (ms) => new Promise((res) => setTimeout(res, ms)), lastMs = LAST_MS):
-  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string }> {
+  Promise<{ app: 'removed' | 'disabled' | 'running'; note: string; adbDropped?: boolean }> {
   const r = new Steps(p, on);
   r.step('Glassworks');
   if (!(await dropAdmin(p, sleep, X2I_APP))) return { app: 'running', note: 'Glassworks kept its device admin, so Android won\'t remove it yet.' };
-  const removed = /Success/.test(await r.try(`pm uninstall ${X2I_APP.package}`));
+  let removed = /Success/.test(await r.try(`pm uninstall ${X2I_APP.package}`));
   if (!removed) {
-    const disOut = await r.try(`pm disable-user --user 0 ${X2I_APP.package}`);
-    const isDisabled = /new state: disabled/i.test(disOut) ||
-      (await r.try(`pm list packages -d ${X2I_APP.package}`)).includes(`package:${X2I_APP.package}`);
-    if (!isDisabled) {
-      return { app: 'running', note: 'Glassworks could not be removed or turned off.' };
+    // A retry after an earlier partial Undo finds the package already uninstalled; treat an empty `pm path` as removed.
+    const pathOut = await r.try(`pm path ${X2I_APP.package}`);
+    if (!pathOut.includes('package:')) {
+      removed = true;
+    } else {
+      const disOut = await r.try(`pm disable-user --user 0 ${X2I_APP.package}`);
+      const isDisabled = /new state: disabled/i.test(disOut) ||
+        (await r.try(`pm list packages -d ${X2I_APP.package}`)).includes(`package:${X2I_APP.package}`);
+      if (!isDisabled) {
+        return { app: 'running', note: 'Glassworks could not be removed or turned off.' };
+      }
     }
   }
   r.step('Shelly\'s apps');
@@ -98,7 +104,8 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
     stop = () => { clearTimeout(t); };
   });
   const outcome = await Promise.race([p.run(back).then((x) => x.out), gone]).finally(() => { stop(); });
-  if (outcome === 'timeout') {
+  const adbDropped = outcome === 'timeout';
+  if (adbDropped) {
     r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
   } else {
     const enabled = outcome.includes('Package cloud.shelly.stargate new state: enabled');
@@ -106,7 +113,8 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
     if (!enabled) throw new Error('Shelly\'s launcher could not be re-enabled; reconnect and try again.');
     r.detail(outcome.includes('Success: Device owner set') ? 'device owner: restored to Shelly' : 'device owner: skipped (older Shelly firmware or already set)');
   }
-  return removed
-    ? { app: 'removed', note: 'Glassworks is removed, and Shelly\'s launcher is ready once the original software is restored.' }
-    : { app: 'disabled', note: 'Glassworks is turned off, and Shelly\'s launcher is ready once the original software is restored.' };
+  const base = removed
+    ? { app: 'removed' as const, note: 'Glassworks is removed, and Shelly\'s launcher is ready once the original software is restored.' }
+    : { app: 'disabled' as const, note: 'Glassworks is turned off, and Shelly\'s launcher is ready once the original software is restored.' };
+  return adbDropped ? { ...base, adbDropped: true } : base;
 }

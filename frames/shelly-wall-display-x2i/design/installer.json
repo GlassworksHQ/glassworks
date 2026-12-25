@@ -9,7 +9,7 @@
   "flows": {
     "install": {
       "steps": [
-        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (2.7.4–2.8.5) or a ~240 kΩ resistor between DOWN and GND on the rear 12-pin power-base connector (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (verified on shipping 2.7.4). Cold recovery via a ~240 kΩ resistor between DOWN and GND on the rear 12-pin power-base connector is disassembly-verified in U-Boot but untested on hardware (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
         { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
         { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["x2i-bootanimation", "x2i-splash"] },
         { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, masks Stargate's owner templates, closes TCP ADB, and enforces ro.adb.secure=1 before adbd starts." } },
@@ -52,12 +52,12 @@
     },
     "recoveryNote": {
       "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
-      "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. On shipping Shelly 2.7.4–2.8.5, run `adb reboot loader` over USB. On 2.8.6+ or cold recovery, bridge DOWN and GND on the rear 12-pin connector through a 220–270 kΩ resistor while plugging in USB."
+      "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. On shipping Shelly 2.7.4, run `adb reboot loader` over USB. During Undo, Kiln restarts into Loader over ADB automatically. Note: cold-boot recovery via a 220–270 kΩ resistor across DOWN and GND on the rear 12-pin connector is disassembly-verified in U-Boot but not yet bench-tested on hardware."
     },
     "recoverySteps": [
       "**Detach the display from its power base** so only USB powers the panel.",
       "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port.",
-      "**Enter RockUSB Loader:** on Shelly 2.7.4–2.8.5 with USB debugging on, run `adb reboot loader` (or hold a **220–270 kΩ resistor** across **DOWN** and **GND** on the rear 12-pin connector as you plug in USB-C).",
+      "**Enter RockUSB Loader:** on shipping Shelly 2.7.4 with USB debugging on, run `adb reboot loader` (cold recovery via a **220–270 kΩ resistor** across **DOWN** and **GND** on the rear 12-pin connector is U-Boot disassembly-verified only and untested on hardware).",
       "**Wait ~2 seconds.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
     ],
     "felPick": "Rockchip Loader (2207:330d)",
@@ -111,9 +111,9 @@
   "picker": {
     "needs": [
       "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
-      "Shipping Shelly 2.7.4–2.8.5 with USB debugging (or a ~240 kΩ resistor on the rear connector's DOWN pin)"
+      "Shipping Shelly 2.7.4 with USB debugging enabled (cold ~240 kΩ DOWN-pin recovery is untested)"
     ],
-    "wayBack": "Kiln backs up the panel before writing anything, and Undo automatically reboots into Loader to restore its original software.",
-    "why": "The picker's What you'll need bar, verified on a real X2i on 2026-12-25 (adb reboot loader + DOWN SARADC CH1 U-Boot disassembly)."
+    "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots into Loader over ADB to restore its original software (alpha: full stock boot restore pending final bench check).",
+    "why": "The picker's What you'll need bar: adb reboot loader and live DOWN/SARADC CH1 2 kΩ calibration verified on a real X2i on 2026-12-25; 240 kΩ cold-boot resistor path is disassembly-verified only (untested)."
   }
 }

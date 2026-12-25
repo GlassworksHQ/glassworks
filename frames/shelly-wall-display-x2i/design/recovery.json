@@ -8,8 +8,8 @@
   ],
   "button": {
     "at": [42, 56],
-    "bridge": { "to": [55, 53], "labels": ["DOWN", "GND (240 kΩ)"] },
-    "what": "the rear 12-pin power-base connector: on Shelly 2.7.4–2.8.5 run adb reboot loader over USB, or bridge DOWN to GND through a 220–270 kΩ resistor while plugging in USB-C"
+    "bridge": { "to": [55, 53], "labels": ["DOWN", "GND (240 kΩ, untested)"] },
+    "what": "the rear 12-pin power-base connector: on shipping Shelly 2.7.4 run adb reboot loader over USB (cold recovery via a 220–270 kΩ resistor between DOWN and GND is U-Boot disassembly-verified only and untested on hardware)"
   },
   "port": { "edge": "right", "at": 43.5, "kind": "usb-c" },
   "steps": ["hold", "plug"],

@@ -37,24 +37,27 @@ Wi-Fi 6 / Bluetooth 5.0.
 
 ## Status
 
-**Alpha.** Core bring-up, stock backup, patched boot, and full Undo are built from Day-1 bench work on a real
-X2i (`vJenna.7e9d5e6`, stock Shelly `2.7.4`).
+**Alpha (experimental).** Stock backup, stock U-Boot Copy-A restore, patched boot install, app provisioning,
+reboot persistence, overlays, dual active-high relays, sensors, and Android-side Undo are verified on a real
+X2i (`vJenna.7e9d5e6`, shipping Shelly `2.7.4`). Full end-to-end post-unprovision stock `boot.img` restore
+and visual confirmation of boot-splash orientation across all four mountings are still pending on hardware.
 
 ### Entering RockUSB Loader (no disassembly)
 
 Unlike the Shelly Wall Display X1i (which has a rear pinhole wired to `VOL+`), the X2i's bottom pinhole (`G`)
-is hardware `nRESET` and the front glass is glued. Two non-invasive ways enter Rockchip RockUSB Loader
+is hardware `nRESET` and the front glass is glued. Two non-invasive paths exist for Rockchip RockUSB Loader
 (`2207:330d`):
 
-1. **Over USB ADB (shipping `2.7.4` through `2.8.5`):** Connect a **USB-C to USB-A data cable** (USB-C to
-   USB-C cables do not enumerate this panel) and run `adb reboot loader` (note: `adb reboot bootloader` enters
-   locked U-Boot Fastboot, not RockUSB Loader). Out of the box on `2.7.4`, USB debugging is already open
-   (`ro.adb.secure=0`). On `2.8.4`–`2.8.5`, enable USB debugging in Developer Options first (and allow the RSA
-   prompt if `Jenna-Security` is installed). During Undo, Kiln automatically runs `reboot:loader` over ADB.
-2. **Cold hardware `DOWN` pin (any firmware, including `2.8.6+` and recovery):** Disassembly of stock U-Boot
-   confirmed a factory download trigger on `SARADC CH1` wired to the `DOWN` pin of the rear 12-pin power-base
-   connector (`1.42`–`1.52 V`, ~`220`–`270 kΩ` resistor between `DOWN` and `GND` while plugging in USB-A→USB-C).
-   Keep the mains power base detached.
+1. **Over USB ADB (verified on shipping `2.7.4`; `2.8.4`–`2.8.5` reported with USB debugging enabled):**
+   Connect a **USB-C to USB-A data cable** (USB-C to USB-C cables do not enumerate this panel) and run
+   `adb reboot loader` (note: `adb reboot bootloader` enters locked U-Boot Fastboot, not RockUSB Loader). Out
+   of the box on `2.7.4`, USB debugging is already open (`ro.adb.secure=0`). During Undo, Kiln automatically
+   runs `reboot:loader` over ADB when ADB stays open.
+2. **Cold hardware `DOWN` pin (U-Boot disassembly verified; cold boot untested on hardware):** Disassembly of
+   stock U-Boot found a factory download trigger on `SARADC CH1` wired to the `DOWN` pin of the rear 12-pin
+   power-base connector (`1.42`–`1.52 V`, ~`220`–`270 kΩ` resistor between `DOWN` and `GND` while plugging in
+   USB-A→USB-C, with the mains power base detached). Because this cold-boot resistor path has not yet been
+   bench-tested end-to-end, treat X2i recovery from a non-booting image as **unproven** during alpha.
 
 ### Hardware support
 

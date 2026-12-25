@@ -325,22 +325,23 @@ export function checkSplashBmp(bmp: Uint8Array): BmpInfo {
 /**
  * The boot image with `logo` as its splashes in the resource image.
  * Defaults to `RSCE_LOGOS` (`logo.bmp` and `logo_kernel.bmp`), requiring every named entry to exist.
- * With `options.presentOnly`, replaces every listed entry that exists in the container (requiring at least one).
+ * When `options.forbid` is given, refuses the image if any forbidden entry is present (guards against cross-flashing
+ * panels that share a chip and GPT layout).
  */
 export async function replaceBootRsceLogos(
   bootImg: Uint8Array,
   logo: Uint8Array,
   names: readonly string[] = RSCE_LOGOS,
-  options?: { presentOnly?: boolean },
+  options?: { forbid?: readonly string[] },
 ): Promise<Uint8Array> {
   checkSplashBmp(logo);
-  if (!options?.presentOnly) {
-    return replaceBootRsceEntries(bootImg, Object.fromEntries(names.map((n) => [n, logo])));
+  if (options?.forbid?.length) {
+    const present = new Set(readBootRsce(bootImg).entries.map((e) => e.path));
+    const bad = options.forbid.filter((n) => present.has(n));
+    if (bad.length) {
+      throw new Error(`The resource image contains ${bad.join(', ')}, which belongs to a different panel. Nothing was written.`);
+    }
   }
-  const rsce = readBootRsce(bootImg);
-  const present = new Set(rsce.entries.map((e) => e.path));
-  const targets = names.filter((n) => present.has(n));
-  if (!targets.length) throw new Error(`The resource image has no known logo entries to replace (found ${[...present].join(', ')}).`);
-  return replaceBootRsceEntries(bootImg, Object.fromEntries(targets.map((n) => [n, logo])));
+  return replaceBootRsceEntries(bootImg, Object.fromEntries(names.map((n) => [n, logo])));
 }
 

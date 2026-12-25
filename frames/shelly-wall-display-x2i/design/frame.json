@@ -130,17 +130,17 @@
     }
   },
   "install": {
-    "compatibility": "Alpha: verified on shipping Shelly 2.7.4 via adb reboot loader (works through 2.8.5 with USB debugging enabled). Panels already on 2.8.6+ with ADB disabled need a ~240 kΩ resistor between the rear connector's DOWN and GND pins to enter RockUSB Loader cold.",
-    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via adb reboot loader (or a ~240 kΩ resistor on the rear DOWN pin), and Kiln backs up your stock software first, installs Glassworks, and gives you one-click Undo anytime."
+    "compatibility": "Alpha: verified on shipping Shelly 2.7.4 via adb reboot loader (later versions through 2.8.5 with USB debugging are reported/untested). Cold recovery without ADB via a ~240 kΩ resistor between the rear connector's DOWN and GND pins is disassembly-verified but untested on hardware.",
+    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via adb reboot loader, and Kiln backs up your stock software first and installs Glassworks. Note: cold-boot recovery from a non-booting image (via the rear DOWN resistor) and full post-unprovision stock boot restore are not yet bench-verified."
   },
   "ratings": {
     "difficulty": {
       "value": "easy",
-      "detail": "Browser install over USB; enter RockUSB Loader via adb reboot loader (≤2.8.5) or a ~240 kΩ resistor on the rear connector's DOWN pin"
+      "detail": "Browser install over USB on shipping 2.7.4 via adb reboot loader (cold ~240 kΩ DOWN-pin recovery is untested)"
     },
     "reversible": {
       "value": "yes",
-      "detail": "One-click Undo in Kiln automatically reboots into Loader and restores your stock Shelly software from backup"
+      "detail": "Kiln Undo removes Glassworks, re-enables Shelly, and reboots to Loader to restore stock boot/U-Boot (Android-side Undo and U-Boot restore verified; full stock boot restore pending bench pass)"
     },
     "modifiesAndroid": {
       "value": "yes",

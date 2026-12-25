@@ -71,6 +71,7 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
 | Property / Interface | Verified Value |
 |---|---|
 | `ro.product.model` / `device` / `name` | `Jenna` (`ro.product.brand = Shelly`) |
+| `ro.hardware` | `rk30board` |
 | `ro.build.fingerprint` | `Shelly/Jenna/Jenna:11/RD2A.211001.002/vJenna.7e9d5e6:user/release-keys` |
 | `ro.product.version` | `shelly_x2_1.0.0` |
 | Android / Kernel / ABI | Android 11 (API 30), `4.19.232 aarch64`, `arm64-v8a` |
@@ -182,7 +183,7 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
   - **Confidence:** Firmware path `read` (exact disassembly), `DOWN` → `SARADC CH1` mapping and 2 kΩ calibration
     `verified` live; cold boot with a 240 kΩ resistor `untested` (predicted 1.47 V, pending resistor on bench).
 
-### 6. End-to-end patched boot, app provisioning, reboot persistence, and Undo verification (2026-12-25, verified)
+### 6. Patched boot, app provisioning, reboot persistence, and partial Undo verification (2026-12-25, verified except stock `boot.img` restore & splash rotation visual check)
 
 - **Offline dry-run + live flash (`x2iRecipe().patchBoot()`):**
   - Patched real stock `boot-1.img` (`41,943,040` B, header v2) with Magisk v31.1 (`arm64-v8a`, `preinitDevice=cache`),

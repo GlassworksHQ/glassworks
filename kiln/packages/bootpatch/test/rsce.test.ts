@@ -296,7 +296,7 @@ describe('replaceBootRsceLogos', () => {
     await expect(replaceBootRsceEntries(boot(2, pattern(4096, 1)), {})).rejects.toThrow(/not a Rockchip resource image/);
   });
 
-  it('replaces only the present orientation splashes when presentOnly is set', async () => {
+  it('replaces custom splash names and rejects forbidden entries (guards against cross-flashing)', async () => {
     const x2iStyle = boot(2, rsce([
       FILES[0]!,
       { name: 'logo.bmp', data: STOCK_LOGO },
@@ -305,16 +305,20 @@ describe('replaceBootRsceLogos', () => {
       { name: 'logo270.bmp', data: bmp24(16, 16) },
     ]));
     const ours = rle8Bmp(80, 128, 7);
-    const out = await replaceBootRsceLogos(x2iStyle, ours, ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp', 'logo_kernel.bmp'], { presentOnly: true });
+    const x2iNames = ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp'];
+    const out = await replaceBootRsceLogos(x2iStyle, ours, x2iNames, { forbid: ['logo_kernel.bmp'] });
     const r = readBootRsce(out);
-    for (const n of ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp']) {
+    for (const n of x2iNames) {
       expect(r.entries.find((e) => e.path === n)!.data).toEqual(ours);
     }
-    expect(r.entries.find((e) => e.path === 'logo_kernel.bmp')).toBeUndefined();
     expect(await rsceHashMismatches(r)).toEqual([]);
-    const noMatch = boot(2, rsce([FILES[0]!]));
-    await expect(replaceBootRsceLogos(noMatch, ours, ['logo.bmp', 'logo90.bmp'], { presentOnly: true }))
-      .rejects.toThrow(/no known logo entries to replace/);
+    // An X1i/XL image (which has logo_kernel.bmp) must be refused by X2i's forbid list.
+    await expect(replaceBootRsceLogos(boot(2, STOCK), ours, x2iNames, { forbid: ['logo_kernel.bmp'] }))
+      .rejects.toThrow(/logo_kernel\.bmp/);
+    // Missing any required X2i logo must fail instead of silently leaving stock splashes behind.
+    const partial = boot(2, rsce([FILES[0]!, { name: 'logo.bmp', data: STOCK_LOGO }]));
+    await expect(replaceBootRsceLogos(partial, ours, x2iNames, { forbid: ['logo_kernel.bmp'] }))
+      .rejects.toThrow(/no logo90\.bmp/);
   });
 
   it('takes only BMPs the bootloader draws', async () => {

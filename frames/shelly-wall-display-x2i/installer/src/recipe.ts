@@ -1,6 +1,6 @@
 // The Shelly Wall Display X2i for Kiln's wizard, over its RockUSB Loader (legacy LOADER U-Boot + Android 11 boot v2).
 import {
-  isMagiskPatched, magiskBusybox, patchBoot, replaceBootRsceLogos,
+  bootSecond, isMagiskPatched, isRsce, magiskBusybox, patchBoot, readBootRsce, replaceBootRsceLogos,
   type PatchInput, type PatchResult,
 } from '@glassworks/bootpatch';
 import {
@@ -22,11 +22,30 @@ export type AssetName =
 export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
 
 /** Orientation splash entries X2i's U-Boot selects from RSCE (no logo_kernel.bmp on stock Jenna, checked 2026-12-25). */
-export const X2I_RSCE_LOGOS = ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp', 'logo_kernel.bmp'] as const;
+export const X2I_RSCE_LOGOS = ['logo.bmp', 'logo90.bmp', 'logo180.bmp', 'logo270.bmp'] as const;
 
-/** Replaces every splash entry present in X2i's RSCE container (reclaiming ~6 MiB from stock's 24-bit orientation BMPs). */
+/**
+ * Verifies a Rockchip RSCE boot image matches the X2i's 4-logo layout (and not the X1i's logo_kernel.bmp layout).
+ * Both panels report RK3326 with an identical GPT, so checking the RSCE entries prevents cross-flashing in Loader mode.
+ */
+export function assertX2iBootRsce(boot: Uint8Array): void {
+  if (boot.length < 2048) return;
+  let sec: Uint8Array;
+  try { sec = bootSecond(boot); } catch { return; }
+  if (!isRsce(sec)) return;
+  const present = new Set(readBootRsce(boot).entries.map((e) => e.path));
+  if (present.has('logo_kernel.bmp')) {
+    throw new Error('This boot image has logo_kernel.bmp (looks like a Shelly Wall Display X1i or XL, not an X2i). Use that panel\'s installer — nothing was written.');
+  }
+  const missing = X2I_RSCE_LOGOS.filter((n) => !present.has(n));
+  if (missing.length) {
+    throw new Error(`This boot image is missing X2i splash entries (${missing.join(', ')}). Nothing was written.`);
+  }
+}
+
+/** Replaces all four orientation splash entries in X2i's RSCE container (reclaiming ~6 MiB from stock's 24-bit BMPs). */
 export async function replaceX2iRsceLogos(boot: Uint8Array, bmp: Uint8Array): Promise<Uint8Array> {
-  return replaceBootRsceLogos(boot, bmp, X2I_RSCE_LOGOS, { presentOnly: true });
+  return replaceBootRsceLogos(boot, bmp, X2I_RSCE_LOGOS, { forbid: ['logo_kernel.bmp'] });
 }
 
 /** Temporary Copy A loader: unsigned legacy LOADER with 32 MiB read wall lifted and auto-Loader on reset. */
@@ -117,6 +136,7 @@ export function x2iRecipe(o: X2iRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       });
       let boot = backup.get('boot');
       if (!boot || boot.length === 0) throw new Error('The boot backup is missing or empty; refusing to patch.');
+      assertX2iBootRsce(boot);
       if (branding && (await has('x2i-splash'))) {
         boot = await (o.splash ?? replaceX2iRsceLogos)(boot, await asset('x2i-splash'));
         log('splash: boot logos replaced in the boot image\'s resources');
