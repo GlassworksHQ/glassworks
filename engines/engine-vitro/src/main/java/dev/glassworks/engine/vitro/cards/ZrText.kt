@@ -37,7 +37,7 @@ internal object ZrText {
         if (ch.code > 127) return sizeCss.toDouble()
         // Asked for each letter of each name on every draw, at sizes that follow the readings: worked out once for them all.
         if (asciiWidths[ch.code].isNaN()) asciiWidths[ch.code] = ChartView.width(ch.toString(), EM)
-        val raw = asciiWidths[ch.code].toDouble() * sizeCss / EM
+        val raw = (asciiWidths[ch.code] * sizeCss / EM).toDouble()
         return if (au > 0) floor(raw * au + 0.5) / au else raw
     }
 
