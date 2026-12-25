@@ -448,6 +448,23 @@ class MiniMediaPlayerCardTest {
     }
 
     @Test
+    fun aMutedSliderFadesAsOneLayerSoTrackDoesNotShowThroughKnob() {
+        // #4274: fading track, fill and thumb individually makes the track bleed through the knob and lightens the fill.
+        val v = laidOut(card(store(entity("playing", *playing, "is_volume_muted" to true))), 500f)
+        val s = v.all().filterIsInstance<MmpSlider>().single()
+        val bmp = android.graphics.Bitmap.createBitmap(s.width, s.height, android.graphics.Bitmap.Config.ARGB_8888)
+        s.draw(android.graphics.Canvas(bmp))
+        val dp = activity.resources.displayMetrics.density
+        val x = (8f * dp + (s.width - 16f * dp) * 0.31f).toInt()
+        val cy = s.height / 2
+        val knobTop = bmp.getPixel(x, (cy - 5f * dp).toInt())
+        val knobCenter = bmp.getPixel(x, cy)
+        val filledTrack = bmp.getPixel((8f * dp + 12f * dp).toInt(), cy)
+        assertEquals("track must not bleed through muted knob", knobTop, knobCenter)
+        assertEquals("muted filled track must match muted knob color", knobTop, filledTrack)
+    }
+
+    @Test
     fun aShortLineHoldsOnlyItsPartsCharacters() {
         // The " - " between the parts is each span's `::before`, not text: the device run read the page's cut line as
         // "Evening TideThe Placeholder T…" (mini-media-player-hide-controls, -idle-view-paused, s-…-info-short).

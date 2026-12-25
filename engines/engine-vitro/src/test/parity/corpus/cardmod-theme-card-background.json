@@ -1,0 +1,43 @@
+{
+ "title": "card_mod that names ha-card's own variables, which the theme sets (#4293)",
+ "theme": "Vitro Glass",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "card_mod": {
+     "style": "ha-card { background: var(--ha-card-background); }"
+    }
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ],
+    "card_mod": {
+     "style": "ha-card { background: var(--ha-card-background); border-radius: var(--ha-card-border-radius); }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}
