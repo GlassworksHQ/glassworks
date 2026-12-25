@@ -13,19 +13,19 @@ bit-for-bit stock U-Boot restore completed on a real Shelly Wall Display X2i (`S
 Key hardware findings:
 - **No external Loader button on the chassis:** pinhole `G` on the bottom edge is wired directly to hardware
   `nRESET` (dead end for RockUSB Loader), and the front glass is glued with no exterior screws.
-- **Two verified non-invasive RockUSB Loader (`2207:330d`) entry paths:**
-  1. **USB ADB (`adb reboot loader` / `reboot:loader`):** works out of the box on shipping `2.7.4`
-     (`ro.adb.secure=0`, `adb_enabled=1`) and through `2.8.5` once USB debugging is enabled in Developer
-     Options (or via `Shelly.UninstallAllUpdates`). Note: `adb reboot bootloader` enters **locked U-Boot
-     Fastboot** (`18d1:d00d`, `unlocked:no`), *not* RockUSB Loader — Kiln's Undo uses `Panel.rebootToLoader()`
-     (`reboot:loader`) explicitly.
-  2. **Cold hardware `DOWN` pin on the 12-pin rear connector (`J1`, `SARADC CH1`):** disassembling stock
-     `uboot.img` (`rockchip_dnl_key_pressed` @ `0x20308c`) revealed a custom X2i check on `saradc` channel 1
-     that prints `"st download key pressed\n"` when `DOWN` sits between **1420 mV and 1520 mV** (raw ADC
-     `808`–`864`). With USB-C VBUS present (`rockchip_u2phy_vbus_detect > 0`), U-Boot executes `download` →
-     `rockusb 0 mmc 0` (the exact same RockUSB Loader `2207:330d`, completely independent of Android, ADB,
-     `Jenna-Security`, and Shelly `2.8.6+`). Two-resistor calibration measured an internal ~53 kΩ pull-up on
-     `DOWN`, predicting ~220–270 kΩ to `GND` (`240 kΩ` nominal).
+- **Non-invasive RockUSB Loader (`2207:330d`) entry paths (one verified, one predicted from U-Boot disassembly):**
+  1. **USB ADB (`adb reboot loader` / `reboot:loader`, verified on shipping `2.7.4`):** works out of the box on
+     shipping `2.7.4` (`ro.adb.secure=0`, `adb_enabled=1`); `2.8.4`–`2.8.5` with USB debugging enabled are
+     reported/untested on X2i. Note: `adb reboot bootloader` enters **locked U-Boot Fastboot** (`18d1:d00d`,
+     `unlocked:no`), *not* RockUSB Loader — Kiln's Undo uses `Panel.rebootToLoader()` (`reboot:loader`) explicitly.
+  2. **Cold hardware `DOWN` pin on the 12-pin rear connector (`J1`, `SARADC CH1`, disassembly-verified; cold boot
+     untested):** disassembling stock `uboot.img` (`rockchip_dnl_key_pressed` @ `0x20308c`) revealed a custom X2i
+     check on `saradc` channel 1 that prints `"st download key pressed\n"` when `DOWN` sits between **1420 mV and
+     1520 mV** (raw ADC `808`–`864`). With USB-C VBUS present (`rockchip_u2phy_vbus_detect > 0`), U-Boot executes
+     `download` → `rockusb 0 mmc 0` (the exact same RockUSB Loader `2207:330d`, completely independent of Android,
+     ADB, `Jenna-Security`, and Shelly `2.8.6+`). Two-resistor live ADC calibration measured an internal ~53 kΩ
+     pull-up on `DOWN`, predicting ~220–270 kΩ to `GND` (`240 kΩ` nominal); actual cold-boot entry with a 240 kΩ
+     resistor has not yet been tested on hardware.
 - **Unsigned legacy `LOADER  ` U-Boot + 32 MiB read wall:** identical dual-copy 2 MiB format and GPT partition
   map to the Shelly Wall Display X1i (`Cally`). `@glassworks/rockusb`'s `patchLoaderReadLimit(copyA, { autoLoader: true })`
   lifted the 32 MiB `0xCC` wall on Copy A and auto-re-entered RockUSB Loader on `rkdeveloptool rd` in 1 s with

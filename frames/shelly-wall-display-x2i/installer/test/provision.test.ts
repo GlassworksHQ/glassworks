@@ -114,4 +114,24 @@ describe('x2i provision & unprovision', () => {
     expect((r as { inRecovery?: boolean }).inRecovery).toBeUndefined();
     expect(reboot).not.toHaveBeenCalled();
   });
+
+  it('throws when pm enable cloud.shelly.stargate times out without confirming Stargate started', async () => {
+    const base = new FakeX2iAndroid();
+    await provision(base, { apk: APK });
+    const hung: PanelShell = {
+      push: () => Promise.resolve(),
+      run: async (cmd) => (cmd === 'pm enable cloud.shelly.stargate' ? new Promise(() => {}) : base.run(cmd)),
+    };
+    await expect(unprovision(hung, () => {}, async () => {}, 25)).rejects.toThrow(/Timed out waiting to re-enable/);
+  });
+
+  it('giveBack does not claim inRecovery when rebootToLoader is refused by adbd', async () => {
+    const panel = new FakeX2iAndroid();
+    await provision(panel, { apk: APK });
+    const reboot = vi.fn(async () => { throw new Error('Socket open failed'); });
+    const r = await code.giveBack(Object.assign(panel, { rebootToLoader: reboot }), () => {});
+    expect(r.app).toBe('removed');
+    expect((r as { inRecovery?: boolean }).inRecovery).toBeUndefined();
+    expect(reboot).toHaveBeenCalledTimes(1);
+  });
 });

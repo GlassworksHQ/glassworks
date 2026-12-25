@@ -150,7 +150,11 @@ export class FakeX2iAndroid implements PanelShell {
       return { out, code: 0 };
     }
     this.cmds.push(cmd);
-    if (cmd === 'pm enable cloud.shelly.stargate' && this.o.stargateKillsAdb) { this.disabled.delete('cloud.shelly.stargate'); this.adbOff = true; }
+    if (cmd === 'pm enable cloud.shelly.stargate' && this.o.stargateKillsAdb) {
+      this.disabled.delete('cloud.shelly.stargate');
+      this.adbOff = true;
+      return { out: 'Package cloud.shelly.stargate new state: enabled\n', code: 0 };
+    }
     const ok = (out = '') => ({ out, code: 0 });
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }

@@ -17,6 +17,7 @@ const UPDATE_STATES: Record<RootUpdates['state'], true> = { on: true, missing: t
 export const code = {
   recipe: shellyX2i,
   appId: X2I_APP,
+  offersKeyboard: false,
   appOptions: (s: AppSettings, _confirm: (q: string) => boolean, onPhase: (p: AppPhase) => void): SetUpOptions => ({
     locale: s.locale, timezone: s.timezone, clock24: s.clock24, now: Date.now(), onPhase,
   }),
@@ -28,13 +29,18 @@ export const code = {
   updateStates: Object.keys(UPDATE_STATES),
   // X2i has no external Loader button (bottom pinhole G is nRESET). On Jenna, `adb reboot bootloader` enters
   // locked U-Boot Fastboot, whereas `adb reboot loader` (`reboot:loader`) lands straight in RockUSB Loader.
-  // Only reboot when ADB stayed responsive after re-enabling Stargate; if Stargate dropped ADB first, do not
-  // report `inRecovery: true` because the reboot command could not be delivered.
+  // Only reboot when ADB stayed responsive after re-enabling Stargate; if Stargate dropped ADB first or ADB
+  // refuses the reboot service, do not report `inRecovery: true`.
   giveBack: async (p: PanelShell, on: (step: string, detail?: string) => void) => {
     const r = await unprovision(p, on);
     if (r.app === 'running' || r.adbDropped || !p.rebootToLoader) return r;
     on('Restart into recovery mode');
-    await p.rebootToLoader();
+    try {
+      await p.rebootToLoader();
+    } catch {
+      on('Restart into recovery mode', 'panel refused automatic restart; enter RockUSB Loader manually');
+      return r;
+    }
     return { ...r, inRecovery: true };
   },
 };

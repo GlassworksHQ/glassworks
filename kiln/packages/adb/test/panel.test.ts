@@ -120,6 +120,14 @@ describe('Panel.connect with authMs', () => {
     }
   });
 
+  it('a restart into RockUSB loader propagates Socket open failed when adbd refuses the service', async () => {
+    const close = vi.fn(async () => {});
+    const adb = { power: { reboot: async () => { throw new Error('Socket open failed'); } }, close };
+    const panel = Object.assign(Object.create(Panel.prototype), { adb }) as { rebootToLoader(): Promise<void> };
+    await expect(panel.rebootToLoader()).rejects.toThrow('Socket open failed');
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
   it('close lets go within a second even when the release never settles', async () => {
     vi.useFakeTimers();
     try {

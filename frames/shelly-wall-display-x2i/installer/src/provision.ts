@@ -96,22 +96,43 @@ export async function unprovision(p: PanelShell, on: StepFn = () => {}, sleep: (
     const res = await p.run(`pm enable ${pkg}`);
     r.detail(`${res.out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
   }
+  const runBounded = async (cmd: string): Promise<{ out: string; code: number } | 'timeout'> => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => { ctrl.abort(); }, lastMs);
+    try {
+      return await Promise.race([
+        p.run(cmd, ctrl.signal),
+        new Promise<'timeout'>((res) => {
+          ctrl.signal.addEventListener('abort', () => { res('timeout'); }, { once: true });
+        }),
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  // Enable Stargate first and require explicit confirmation: a timeout before confirmation cannot prove Stargate was re-enabled.
+  const enableRes = await runBounded('pm enable cloud.shelly.stargate');
+  if (enableRes === 'timeout') {
+    throw new Error('Timed out waiting to re-enable Shelly\'s launcher; reconnect and try again.');
+  }
+  const enabled = enableRes.out.includes('Package cloud.shelly.stargate new state: enabled');
+  r.detail(`${enabled ? 'enabled  ' : 'skip/err '} cloud.shelly.stargate`);
+  if (!enabled) throw new Error('Shelly\'s launcher could not be re-enabled; reconnect and try again.');
+
+  // Restore Stargate Device Owner next. If Stargate already started and disabled USB debugging, treat a timeout/disconnect here as adbDropped.
   const dpmVendor = `CLASSPATH=/system/framework/dpm.jar app_process /system/bin com.android.commands.dpm.Dpm set-device-owner ${VENDOR_ADMIN}`;
-  const back = `pm enable cloud.shelly.stargate; ${dpmVendor}`;
-  let stop = () => {};
-  const gone = new Promise<'timeout'>((res) => {
-    const t = setTimeout(() => { res('timeout'); }, lastMs);
-    stop = () => { clearTimeout(t); };
-  });
-  const outcome = await Promise.race([p.run(back).then((x) => x.out), gone]).finally(() => { stop(); });
-  const adbDropped = outcome === 'timeout';
-  if (adbDropped) {
-    r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
-  } else {
-    const enabled = outcome.includes('Package cloud.shelly.stargate new state: enabled');
-    r.detail(`${enabled ? 'enabled  ' : 'skip/err '} cloud.shelly.stargate`);
-    if (!enabled) throw new Error('Shelly\'s launcher could not be re-enabled; reconnect and try again.');
-    r.detail(outcome.includes('Success: Device owner set') ? 'device owner: restored to Shelly' : 'device owner: skipped (older Shelly firmware or already set)');
+  let adbDropped = false;
+  try {
+    const dpmRes = await runBounded(dpmVendor);
+    if (dpmRes === 'timeout') {
+      adbDropped = true;
+      r.detail('adb went quiet as Shelly\'s launcher started (it turns USB debugging off)');
+    } else {
+      r.detail(dpmRes.out.includes('Success: Device owner set') ? 'device owner: restored to Shelly' : 'device owner: skipped (older Shelly firmware or already set)');
+    }
+  } catch {
+    adbDropped = true;
+    r.detail('adb disconnected as Shelly\'s launcher started');
   }
   const base = removed
     ? { app: 'removed' as const, note: 'Glassworks is removed, and Shelly\'s launcher is ready once the original software is restored.' }
