@@ -254,6 +254,7 @@ class HaCardDrawable : GradientDrawable {
         val b = bounds
         if (b.isEmpty) return
         if (pathsDirty || b != pathBounds) buildPaths(b)
+        if (!Platform.hasDoubleRoundRect && drawRounds(canvas)) return
         val a = alpha
         val filter = colorFilter
         if (Color.alpha(fill) > 0) {
@@ -266,6 +267,31 @@ class HaCardDrawable : GradientDrawable {
             ringPaint.colorFilter = filter
             drawRing(canvas)
         }
+    }
+
+    /**
+     * Below Android 10, the plain case without a path: an opaque card with one radius all round is a round rect in the
+     * border's color, and the fill as a smaller one on it. HWUI keeps each path as a mask in a cache of a few MB, and
+     * tiles scrolling by overran it, so masks were made anew in every frame (#2800). Over an opaque fill a see-through
+     * border is one mixed color. False, with nothing drawn, for a card this can't draw the same.
+     */
+    private fun drawRounds(canvas: Canvas): Boolean {
+        if (Color.alpha(fill) < 255 || alpha < 255 || colorFilter != null) return false
+        val radius = ringOuterRadii[0]
+        if (ringOuterRadii.any { it != radius }) return false
+        val bordered = Color.alpha(stroke) > 0 && !borderHidden
+        if (bordered && ringInner.isEmpty) return false
+        fillPaint.color = fill
+        fillPaint.colorFilter = null
+        if (!bordered) {
+            canvas.drawRoundRect(ringOuter, radius, radius, fillPaint)
+            return true
+        }
+        ringPaint.color = over(stroke, fill)
+        ringPaint.colorFilter = null
+        canvas.drawRoundRect(ringOuter, radius, radius, ringPaint)
+        canvas.drawRoundRect(ringInner, ringInnerRadii[0], ringInnerRadii[0], fillPaint)
+        return true
     }
 
     /**
@@ -426,6 +452,13 @@ class HaCardDrawable : GradientDrawable {
         limit(box.height(), r[3], r[5])
         if (f < 1f) for (i in r.indices) r[i] *= f
         return r
+    }
+
+    /** [top] painted on the opaque [under]. */
+    private fun over(top: Int, under: Int): Int {
+        val k = Color.alpha(top) / 255f
+        fun mix(a: Int, b: Int) = Math.round(a * k + b * (1f - k))
+        return Color.rgb(mix(Color.red(top), Color.red(under)), mix(Color.green(top), Color.green(under)), mix(Color.blue(top), Color.blue(under)))
     }
 
     private fun modulate(color: Int, alpha: Int): Int =
