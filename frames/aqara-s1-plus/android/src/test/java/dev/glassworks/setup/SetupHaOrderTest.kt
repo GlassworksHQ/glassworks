@@ -106,7 +106,12 @@ class SetupHaOrderTest {
         SetupEyes.tap(s, "That's my home")
         val m = s.model!!
         s.render(m.copy(step = SetupFlow.PANES, done = m.done + SetupFlow.SIGNIN, signedIn = true))
+        assertEquals("before the name is known", true, "Signed in" in texts(s))
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
         s.greet("Alex Rivera", null)
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
+        val face = SetupEyes.shown(s).single { it.text.toString() == "A" }
+        assertEquals("the face is on screen, though there was nothing under the heading before it", true, face.width > 0 && SetupEyes.whole(s, face))
         val seen = ArrayList<String>()
         repeat(40) {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
