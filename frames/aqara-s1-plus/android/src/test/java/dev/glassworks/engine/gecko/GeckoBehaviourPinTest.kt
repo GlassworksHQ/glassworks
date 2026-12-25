@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.MotionEvent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -168,8 +172,35 @@ class GeckoBehaviourPinTest {
         h.at("$dash?external_auth=1")
         val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/lovelace/0")) }
         assertEquals("pref dom.securecontext.allowlist=192.0.2.30", ev.first())
-        assertEquals("s2.load http://192.0.2.30:8123/lovelace/0", ev.last())
+        assertEquals(ev.toString(), "s2.load http://192.0.2.30:8123/lovelace/0", ev.last { ".load " in it })
         assertTrue(ev.toString(), "s1.close" in ev)
+        assertTrue("what the old address's page was allowed is looked at again: $ev", "permissions.read" in ev)
+    }
+
+    /** Away and back before Gecko has answered: neither the page nor the list stays with the one in between. */
+    @Test
+    fun `back at the first address before Gecko answered the second, only the first is on the list`() = harness().use { h ->
+        h.at("$dash?external_auth=1")
+        GeckoShadows.prefAnswer = "never"
+        assertEquals("nothing loads yet", emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/")) }.filter { ".load " in it })
+        GeckoShadows.prefAnswer = "ok"
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", dash)) }
+        assertEquals("said again, though it had it", listOf("pref dom.securecontext.allowlist=192.0.2.10", "s1.load $dash"), ev)
+        assertEquals("192.0.2.10", GeckoShadows.secureHosts)
+        assertEquals(listOf("192.0.2.10"), h.app.glassworks.engine.started!!.secureHosts)
+        h.advance(3_000)
+        assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
+        assertEquals("settled: a path needs nothing", listOf("s1.load $base/lovelace/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$base/lovelace/1")) })
+    }
+
+    /** The settings changed without a page (the address typed in Settings): the next activity in this process sees to it. */
+    @Test
+    fun `an activity that starts in a running engine loads once the engine has the address`() = harness().use { h ->
+        val other = "http://192.0.2.30:8123/lovelace/0"
+        KioskPrefs(h.app).urlSetting = other
+        val ev = h.eventsDuring { h.controller.recreate() }
+        assertTrue(ev.toString(), ev.indexOf("pref dom.securecontext.allowlist=192.0.2.30") in 0 until ev.indexOfLast { it.endsWith(".load $other") })
+        assertEquals("one load", 1, ev.count { ".load " in it })
     }
 
     /** What the list always is: the hosts a start would write, the extra ones too, and none that went. */
@@ -423,12 +454,25 @@ class GeckoBehaviourPinTest {
 
     /** The restart this used to take held the Sign in step until the page said whether one is needed: it still does. */
     @Test
-    fun `setup holds the sign-in step while Home Assistant's first page loads`() = harness(prefs = {}).use { h ->
+    fun `setup holds the sign-in step while Home Assistant's first page loads`() = harness(prefs = { online() }).use { h ->
         h.advance(60_000) // looking for a while already
         KioskPrefs(h.app).setHaUrl(base, "mdns")
         h.newIntent(Intent().putExtra("ha_discovered", base))
+        fun checks() = h.logs("Glassworks").count { "(checking the sign-in)" in it }
         h.advance(2_500)
-        assertTrue(h.logs("Glassworks").toString(), h.logs("Glassworks").any { "(checking the sign-in)" in it })
+        assertEquals(h.logs("Glassworks").toString(), 1, checks())
+        h.controller.recreate()
+        h.advance(2_500)
+        assertEquals("also in an activity made anew: ${h.logs("Glassworks")}", 2, checks())
+    }
+
+    /** Wi-Fi with a way out: setup goes on to finding Home Assistant. */
+    private fun online() {
+        val cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     }
 
     @Test

@@ -557,6 +557,29 @@ class PocketModeTest {
         assertEquals("no page before that", before, loads().size)
     }
 
+    /** Someone adds a home and backs out before the browser has answered: its address isn't left on the list. */
+    @Test fun aHomeAddedAndGoneAgainLeavesNoAddressBehind() {
+        val a = pocket()
+        val changeHome = PocketActivity::class.java.getDeclaredMethod("changeHome", Function0::class.java).apply { isAccessible = true }
+        fun open(id: String) { changeHome.invoke(a, { HaAuth.openHome(id); Unit }); idle() }
+        val homes = KioskPrefs(app).homes!!
+        val first = homes.current!!.id
+        val second = homes.add("http://192.0.2.77:8123", "manual", "The other house")!!
+        fun prefs() = GeckoShadows.events.filter { it.startsWith("pref ") }.map { it.substringAfter("=").split(",").toSet() }
+        GeckoShadows.prefAnswer = "never"
+        val before = loads().size
+        assertEquals(0, ends {
+            open(second.id)
+            assertEquals(listOf(setOf("192.0.2.10", "192.0.2.77")), prefs())
+            assertEquals("its page waits", before, loads().size)
+            GeckoShadows.prefAnswer = "ok"
+            open(first)
+        })
+        assertNull("nobody signed in to it: gone", KioskPrefs(app).homes!!.get(second.id))
+        assertEquals("the browser was told again", setOf("192.0.2.10"), prefs().last())
+        assertEquals("192.0.2.10", GeckoShadows.secureHosts)
+    }
+
     @Test fun aHomeWithTheOtherRendererStartsTheAppAgain() {
         val a = pocket()
         secondHome() // Vitro's, as a home starts out

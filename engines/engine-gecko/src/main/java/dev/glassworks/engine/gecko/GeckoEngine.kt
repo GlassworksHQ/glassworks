@@ -103,6 +103,9 @@ class GeckoEngine(
     /** The last [readdress], while Gecko hasn't answered it. */
     private var readdressing: Any? = null
 
+    override var addressOpen = false
+        private set
+
     /**
      * The hosts Gecko treats as secure contexts change while it runs, and the prefs file with them, as a restart would
      * write it. A page keeps what it loaded with, so the app loads the dashboard after [done].
@@ -118,22 +121,26 @@ class GeckoEngine(
         val turn = Any()
         val from = SystemClock.elapsedRealtime()
         readdressing = turn
+        addressOpen = true
         fun answered(problem: Throwable?) {
             if (readdressing !== turn) return // answered already, or another address since
             readdressing = null
-            if (problem == null) started = s
             val took = SystemClock.elapsedRealtime() - from
-            if (problem == null) Log.i(logTag, "New dashboard address: Gecko took it on in $took ms, no restart")
-            else Log.w(logTag, "New dashboard address: Gecko didn't take it on after $took ms", problem)
+            if (problem == null) {
+                started = s
+                addressOpen = false
+                grantsChecked = false // what a page of the old address was allowed goes with the next page
+                Log.i(logTag, "New dashboard address: Gecko took it on in $took ms, no restart")
+            } else {
+                Log.w(logTag, "New dashboard address: Gecko didn't take it on after $took ms", problem)
+            }
             done(problem == null)
         }
         main.postDelayed({ answered(TimeoutException("no answer")) }, READDRESS_MAX_MS)
-        try {
+        runCatching {
             writeConfig(app, s) // what the next start reads anyway, also if this process ends before it can say so
             hosts.allow(SecureHosts.listOf(s)) { problem -> main.post { answered(problem) } }
-        } catch (e: Exception) {
-            answered(e)
-        }
+        }.onFailure(::answered)
     }
 
     @Volatile private var grantsChecked = false

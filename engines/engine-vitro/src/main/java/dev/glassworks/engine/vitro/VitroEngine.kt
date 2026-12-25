@@ -204,6 +204,8 @@ class VitroEngine(
     override fun readdress(context: Context, done: (Boolean) -> Unit) =
         if (activeInProcess == true) done(false) else fallback.readdress(context, done)
 
+    override val addressOpen: Boolean get() = activeInProcess != true && fallback.addressOpen
+
     /** HA's profile language as Vitro's own connection hears it, live: one listener per engine ([VitroLanguageWatch]). */
     override fun watchLanguage(changed: (String) -> Unit): AutoCloseable = languageWatch.watch(changed)
     private val languageWatch = VitroLanguageWatch()

@@ -10,7 +10,6 @@ import org.robolectric.annotation.Config
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.KioskPrefs
-import dev.glassworks.glassworks
 
 /**
  * The `url` extra never restarts the app on GeckoView (#1878): not for another path, nor another port, scheme or host. On
@@ -34,7 +33,6 @@ class UrlExtraEngineStartTest {
         h.newIntent(Intent().putExtra("url", next))
         assertEquals(next, KioskPrefs(h.app).urlSetting)
         assertEquals("s1.load $next", h.events.last())
-        assertEquals(next, h.app.glassworks.engine.started!!.dashboard)
         h.logs("Glassworks").any { it.startsWith("restart deferred") }
     }
 

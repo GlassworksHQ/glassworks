@@ -393,9 +393,8 @@ contexts (the microphone over plain http), and Gecko takes a new list while it r
 `SecureHosts`): `dom.securecontext.allowlist`, on the **default** branch only. A value on the user branch is
 saved in Gecko's profile and would count for more than the app's own list at every later start. The same list
 goes into the prefs file. The page loads once Gecko has confirmed it, and if it doesn't within 2 seconds the
-app restarts as before. Verified on GeckoView 159 on an Android 10 emulator (2026-12-25) with Gecko's default
-processes, with Fission and with everything in one process: the microphone, AudioWorklet and service workers
-work after the next load, and other hosts stay off.
+app restarts as before. How Gecko behaves was tried in a small app of its own around GeckoView 159, not in this
+one: [gecko-live-secure-hosts.md](research/gecko-live-secure-hosts.md).
 
 It does restart the app on Vitro, which takes its dashboard once, and on the legacy engine, which holds every
 page to the origin it starts with. When the setup screen is up at that restart, the new process puts it up

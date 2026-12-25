@@ -96,6 +96,7 @@ class PocketActivity : Activity() {
      * its own, or a new process if this one's engine isn't the home's.
      */
     private fun changeHome(change: () -> Unit) {
+        addressing = null // whatever waited to open goes with the last home
         // Nothing the loading screen says of the last home is about the next one.
         failed = false
         unreached = false
@@ -131,7 +132,7 @@ class PocketActivity : Activity() {
     private fun withItsAddresses(then: () -> Unit) {
         val turn = Any().also { addressing = it }
         val engine = runtime.engine
-        if (engine.started?.secureHosts.let { it == null || it.toSet() == prefs.engineHosts().toSet() }) return then()
+        if (!engine.addressOpen && engine.started?.secureHosts.let { it == null || it.toSet() == prefs.engineHosts().toSet() }) return then()
         engine.readdress(this) { taken ->
             if (addressing !== turn || isDestroyed) return@readdress // another home since
             if (!taken && lacksAddress()) handler.post(::restart) else then()
@@ -172,7 +173,7 @@ class PocketActivity : Activity() {
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
-        if (savedInstanceState != null || !applyIntent(intent)) open()
+        if (savedInstanceState != null || !applyIntent(intent)) withItsAddresses(::open) // a home may have come or gone since the browser started
     }
 
     /** Says to the next one, made for another language or font size, that no splash comes before it. */

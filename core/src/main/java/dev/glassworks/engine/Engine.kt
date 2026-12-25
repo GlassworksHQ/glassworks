@@ -78,6 +78,12 @@ interface Engine {
      * engines, or where it failed. A call before the last one's answer takes its place, and only its [done] runs.
      */
     fun readdress(context: Context, done: (Boolean) -> Unit) = done(false)
+
+    /**
+     * An address was asked for ([readdress]) and the engine hasn't confirmed it, or couldn't. [started] may not be what it
+     * goes by then, so also a dashboard back at the address [started] has needs a [readdress].
+     */
+    val addressOpen: Boolean get() = false
 }
 
 /** What an engine starts with. */
