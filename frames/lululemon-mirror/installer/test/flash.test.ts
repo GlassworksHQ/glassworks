@@ -175,6 +175,7 @@ describe('first boot', () => {
       `pm grant ${pkg} android.permission.CAMERA`,
       `pm grant ${pkg} android.permission.WRITE_SECURE_SETTINGS`,
       `appops set ${pkg} SYSTEM_ALERT_WINDOW allow`,
+      `appops get ${pkg} SYSTEM_ALERT_WINDOW`,
       `pm grant ${pkg} android.permission.CHANGE_CONFIGURATION`,
       `dpm set-active-admin ${pkg}/dev.glassworks.AdminReceiver`,
       `pm grant ${pkg} android.permission.ACCESS_FINE_LOCATION`,

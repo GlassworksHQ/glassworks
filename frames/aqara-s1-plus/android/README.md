@@ -138,8 +138,10 @@ The APK is ~98 MB (debug, unminified, Gecko native libs for `armeabi-v7a` only).
 export ANDROID_SERIAL=<your panel serial>
 adb install -r -g frames/aqara-s1-plus/android/build/outputs/apk/debug/kiosk-debug.apk
 adb shell cmd package set-home-activity sh.edm.s1kiosk/.MainActivity
-# optional: lets the BootReceiver start the activity from the background on Android 10
+# draw over other apps: needed to change Wi-Fi in Glassworks and to show the code Manage asks for,
+# and lets the BootReceiver start the activity from the background on Android 10
 adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow
+adb shell appops get sh.edm.s1kiosk SYSTEM_ALERT_WINDOW   # should say "allow"
 ```
 
 Optional extras (recommended):

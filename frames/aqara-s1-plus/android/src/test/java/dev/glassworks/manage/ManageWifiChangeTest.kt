@@ -189,6 +189,16 @@ class ManageWifiChangeTest {
         assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
     }
 
+    @Test fun aPanelThatMissesAPermissionSaysWhichAndHowToAllowIt() {
+        for ((block, needs) in listOf(WifiChange.Block.NO_OVERLAY to "draw over other apps", WifiChange.Block.NO_LOCATION to "location access")) {
+            radio.block = block
+            val page = b.get("/network").text()
+            assertTrue(needs, page.contains(needs) && page.contains("Finish setting up"))
+            assertFalse(page.contains(""">Change</button>"""))
+            assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
+        }
+    }
+
     @Test fun anotherPanelsPageCantChangeIt() {
         val listed = ManageApi.settings(f.statusFn!!()).toString()
         assertFalse("not in the settings API's list, so not in Copy settings", "Wi-Fi" in listed || "Brightside" in listed || "\"network\"" in listed)

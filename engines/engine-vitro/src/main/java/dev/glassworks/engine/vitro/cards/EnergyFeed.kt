@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.web.HaPageStorage
+import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.viewport
 
 /**
  * A card's subscription to its energy collection, as HA's `EnergyCollectionController`: from [start] (the card is on a
@@ -97,7 +99,7 @@ internal class EnergyFeed(
  * A card that shows its energy collection's data ([show]): it follows the collection while its view is shown, as HA's
  * does while it's in the page. A cached view behind another one stays attached, hidden, and lets it go. Main thread.
  */
-abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config: CardConfig, parts: Set<EnergyPart> = emptySet()) : CardSurface(ctx) {
+abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config: CardConfig, parts: Set<EnergyPart> = emptySet()) : CardSurface(ctx), FollowsViewport {
     // A card that fails on its data mustn't keep the collection's other cards from theirs.
     private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts) { d -> guarded("energy") { receive(d, parts.filter { it in d.missing }) } }
 
@@ -158,7 +160,7 @@ abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         // What the window did while the card was out of it.
-        guarded("resize") { resized(resources.configuration) }
+        guarded("resize") { resized() }
         follow()
     }
 
@@ -182,22 +184,24 @@ abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config
     }
 
     /** HA's `_isMobileSize` (mobile-aware-mixin.ts): the window is no wider or no taller than a phone's. */
-    protected var mobileSize: Boolean = mobile(resources.configuration)
+    protected var mobileSize: Boolean = mobile()
         private set
 
-    private fun mobile(window: Configuration) = window.screenWidthDp <= 450 || window.screenHeightDp <= 500
+    private fun mobile() = ctx.viewport.phoneSized
 
     /** [mobileSize] is another now: the window was turned, resized or split. Any other step of a resize isn't told. */
     protected open fun onMobileSize() {}
 
-    private fun resized(window: Configuration) {
-        if (mobile(window) == mobileSize) return
+    private fun resized() {
+        if (mobile() == mobileSize) return
         mobileSize = !mobileSize
         onMobileSize()
     }
 
+    override fun viewportChanged() { guarded("resize") { resized() } }
+
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
-        guarded("resize") { resized(newConfig ?: resources.configuration) }
+        viewportChanged()
     }
 }

@@ -87,7 +87,7 @@ object MenuFixture {
     ): KioskSettingsOverlay.Model {
         val core = CoreSettings(
             KioskPrefs(context), version, status = { status },
-            deviceSettings = if (deviceSettings) SettingsItem.Link(AqaraS1Plus.SETTINGS_TITLE, SettingsMenu.DEVICE_SETTINGS_DETAIL) {} else null,
+            deviceSettings = if (deviceSettings) SettingsItem.Link(AqaraS1Plus.SETTINGS_TITLE, AqaraS1Plus.SETTINGS_NOTE) {} else null,
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             live = live,
             hardware = hardware,

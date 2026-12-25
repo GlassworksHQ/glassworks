@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro
 
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.InputMethodManager
 
 /**
  * Keys and TalkBack while the hand-off covers both views ([HandoffCurtain]): neither the native view nor HA's page takes
@@ -58,9 +57,4 @@ internal class HandoffFocus(private val container: ViewGroup) {
         // Android gives the focus to the first view that can take it again as [open] runs, which may be the page behind.
         if (was.isShown) was.requestFocus() else if (!container.hasFocus()) container.requestFocus()
     }
-}
-
-/** The keyboard goes with the page whose text field had it: nothing tells it to when that page is only hidden, and not every one closes on Back. */
-internal fun View.hideKeyboard() {
-    context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(windowToken, 0)
 }

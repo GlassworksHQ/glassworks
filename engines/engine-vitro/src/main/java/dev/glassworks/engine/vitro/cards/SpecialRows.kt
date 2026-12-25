@@ -41,6 +41,7 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
 
@@ -458,10 +459,7 @@ internal object SpecialRows {
         top: Float,
         bottom: Float,
     ): View {
-        val metrics = ctx.context.resources.displayMetrics
-        val widthDp = metrics.widthPixels / ctx.dp
-        val heightDp = metrics.heightPixels / ctx.dp
-        val oneLine = widthDp <= 450f || heightDp <= 500f
+        val oneLine = ctx.viewport.phoneSized
         val gap = ctx.px(8f)
         val chips = buttons.map { chip(ctx, it, observe) }
         val box: ViewGroup = if (oneLine) {

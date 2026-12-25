@@ -338,6 +338,7 @@ public final class dev/glassworks/improv/WifiProvisioner$Outcome$Failed : dev/gl
 
 public final class dev/glassworks/improv/WifiProvisioner$SwitchBlock : java/lang/Enum {
 	public static final field NO_LOCATION Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
+	public static final field NO_OVERLAY Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
 	public static final field SUGGESTIONS_ONLY Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;
 	public static fun valueOf (Ljava/lang/String;)Ldev/glassworks/improv/WifiProvisioner$SwitchBlock;
