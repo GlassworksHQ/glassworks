@@ -594,8 +594,9 @@ class Cli(unittest.TestCase):
                 for name in there:
                     with open(os.path.join(d, name), "w"):
                         pass
-                out = subprocess.run(["bash", "-c", pick + '; echo "${who#"$in"/}"'], env={**os.environ, "in": d},
-                                     capture_output=True, text=True, check=True)
+                with open(os.path.join(d, "pick.sh"), "w", newline="\n") as f:
+                    f.write(f'in=.\n{pick}\necho "${{who#./}}"\n')
+                out = subprocess.run(["bash", "-e", "pick.sh"], cwd=d, capture_output=True, text=True, check=True)
                 self.assertEqual(out.stdout.strip(), want)
 
     def test_both_size_jobs_build_the_commit_the_pull_request_merges_into(self):

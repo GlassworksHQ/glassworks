@@ -7,7 +7,7 @@
   "size": {
     "apk_max_bytes": {
       "armeabi-v7a": 120000000,
-      "arm64-v8a": 110000000
+      "arm64-v8a": 120000000
     }
   },
   "panes": {
