@@ -257,6 +257,81 @@ class ScreenPolicyTest {
         } finally { screen.stop() }
     }
 
+    /**
+     * A display that lights up shows the window's last frame first. On a device where only Android's own timeout turns it off
+     * that frame was the dashboard, for a tenth of a second. Every frame from the idle timeout on is the screensaver or black.
+     */
+    @Test fun aDisplayAndroidTurnsOffNeverKeepsTheDashboardAsItsLastFrame() {
+        val presence = FakeSource()
+        val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
+        val saver = Kept(screen)
+        val seen = mutableListOf<String>()
+        var dark = false
+        fun frame() { seen += if (dark) "black" else if (saver.showing) "screensaver" else "dashboard" }
+        screen.onDarkPage = { dark = it; frame() }
+        screen.start(context)
+        try {
+            seen.clear()
+            advance(130_000)
+            assertTrue("it waits for Android with the screensaver up", saver.showing)
+            presence.presence!!(true, 1f)
+            advance(200_000)
+            assertTrue("and stays for who comes by then", saver.showing && screen.screenOn)
+            presence.presence!!(false, 0f)
+            advance(125_000)
+            frame()
+            // Off: the activity pauses, and takes its screensaver along.
+            shadowOf(context.getSystemService(Context.POWER_SERVICE) as PowerManager).setIsInteractive(false)
+            screen.darkenPage()
+            screen.onIdle = null
+            saver.showing = false
+            frame()
+            power(false)
+            presence.presence!!(true, 1f)
+            assertTrue("still black: the activity isn't back", dark)
+            power(true)
+            assertTrue(dark)
+            screen.onIdle = saver.idle
+            screen.pageInFront()
+            assertFalse(dark)
+            assertEquals(listOf("screensaver", "black", "black", "screensaver"), seen)
+        } finally { screen.stop() }
+    }
+
+    @Test fun theBlackOverAPageThatIsOffAlwaysLifts() {
+        val presence = FakeSource()
+        val settings = Settings().apply { approachKeepsSaver = true }
+        val screen = policy(presence, settings = settings)
+        val saver = Kept(screen)
+        var dark = false
+        screen.onDarkPage = { dark = it }
+        fun off() {
+            presence.presence!!(false, 0f)
+            screen.onIdle = null
+            saver.showing = false
+            power(false)
+            assertTrue(dark)
+        }
+        screen.start(context)
+        try {
+            off()
+            power(true)
+            assertFalse("the power key", dark)
+            off()
+            screen.wake("home assistant")
+            assertFalse(dark)
+            power(true)
+            off()
+            presence.presence!!(true, 1f)
+            power(true)
+            advance(10_000)
+            assertFalse("another app is in front, or the screensaver doesn't come", dark)
+            settings.approachKeepsSaver = false
+            power(false)
+            assertFalse("not for who finds the dashboard", dark)
+        } finally { screen.stop() }
+    }
+
     @Test fun anArrivalEndsWithoutTheScreensaverToo() {
         val presence = FakeSource()
         val screen = policy(presence, settings = Settings().apply { approachKeepsSaver = true })
