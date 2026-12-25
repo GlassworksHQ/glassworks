@@ -7,6 +7,7 @@
   "onboarding.step.label": "{group} · {step}",
   "onboarding.group.ha": "Home Assistant",
   "onboarding.group.panes": "Panes",
+  "onboarding.pin": "This panel has a settings PIN, so this can't be changed here. Open the panel's settings to change it, or choose Allow setup over the network there, under Security.",
   "onboarding.preview.close": "Preview · Close",
   "onboarding.continue": "Continue",
   "onboarding.skip": "Skip",
