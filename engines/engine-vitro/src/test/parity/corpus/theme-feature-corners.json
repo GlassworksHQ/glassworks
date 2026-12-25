@@ -1,0 +1,116 @@
+{
+ "title": "A theme that gives tile features square corners, and card_mods with a percentage and two values (#3878)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-card-features-border-radius": "0"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "features": [
+     {
+      "type": "light-brightness"
+     },
+     {
+      "type": "toggle"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "lock.front",
+    "features": [
+     {
+      "type": "lock-commands"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-features-border-radius: 50%; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "climate.hall",
+    "features": [
+     {
+      "type": "climate-hvac-modes"
+     },
+     {
+      "type": "target-temperature"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-features-border-radius: 20px 4px; }"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.fuel",
+    "features": [
+     {
+      "type": "bar-gauge"
+     }
+    ],
+    "card_mod": {
+     "style": "ha-card { --ha-card-features-border-radius: calc(6px * 3); }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "lock.front": {
+    "state": "locked",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Front door",
+     "supported_features": 1
+    }
+   },
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ],
+     "temperature": 20.5,
+     "current_temperature": 19,
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "supported_features": 1
+    }
+   },
+   "sensor.fuel": {
+    "state": "64",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Fuel",
+     "unit_of_measurement": "%",
+     "state_class": "measurement"
+    }
+   }
+  }
+ }
+}

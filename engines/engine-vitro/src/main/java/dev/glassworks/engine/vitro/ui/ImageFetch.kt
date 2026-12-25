@@ -87,6 +87,7 @@ internal fun VitroCardContext.fetchBitmap(
     naturalSizeOut: IntArray? = null,
     diagnosticUrl: String = fullUrl,
     onHttpStatus: ((Int) -> Unit)? = null,
+    noAnswer: () -> Unit = {},
     drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
@@ -94,26 +95,34 @@ internal fun VitroCardContext.fetchBitmap(
         try {
             val code = conn.responseCode
             onHttpStatus?.invoke(code)
+            // A proxy's word that Home Assistant isn't there (a restart), not an answer of its own.
+            if (code in 502..504) noAnswer()
             // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
             // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
             // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
             if (code in 200..299) {
                 val declared = SvgPicture.declaredSvg(diagnosticUrl, conn.contentType)
-                conn.inputStream.use {
-                    ImageBody.decode(
-                        snapshot?.cancellable(it) ?: it,
-                        conn.contentLength.toLong(),
-                        context.cacheDir,
-                        fullColor = fullColor,
-                        maxDim = maxDim,
-                        naturalSizeOut = naturalSizeOut,
-                    ) { bytes, length, total ->
-                        // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
-                        SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
-                            ?.let(drawSvg)
-                        null
+                val length = conn.contentLength.toLong()
+                val body = CountedInput(conn.inputStream, length)
+                body.use {
+                    try {
+                        ImageBody.decode(
+                            snapshot?.cancellable(it) ?: it,
+                            length,
+                            context.cacheDir,
+                            fullColor = fullColor,
+                            maxDim = maxDim,
+                            naturalSizeOut = naturalSizeOut,
+                        ) { bytes, length, total ->
+                            // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
+                            SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                                ?.let(drawSvg)
+                            null
+                        }
+                    } finally {
+                        if (body.cutShort) noAnswer()
                     }
-                }
+                }.takeUnless { body.cutShort } // Half a picture is none, and never one to keep.
             } else {
                 null
             }
@@ -121,4 +130,26 @@ internal fun VitroCardContext.fetchBitmap(
             snapshot?.release()
             conn.disconnect()
         }
-    }.getOrElse { if (it is ImageBody.SpoolBusy) throw it else null }
+    }.getOrElse {
+        if (it is ImageBody.SpoolBusy) throw it
+        if (it is java.io.IOException) noAnswer()
+        null
+    }
+
+/** A body of [length] bytes (-1: unknown), counted. */
+private class CountedInput(input: InputStream, private val length: Long) : FilterInputStream(input) {
+    private var count = 0L
+    private var ended = false
+
+    /** It ended, or failed, before all of it came. */
+    val cutShort: Boolean get() = ended && count < length
+
+    override fun read(): Int = guarded { super.read().also { if (it < 0) ended = true else count++ } }
+
+    override fun read(buffer: ByteArray, offset: Int, length: Int): Int =
+        guarded { `in`.read(buffer, offset, length).also { if (it < 0) ended = true else count += it } }
+
+    override fun skip(n: Long): Long = super.skip(n).also { count += it }
+
+    private inline fun guarded(read: () -> Int): Int = try { read() } catch (e: java.io.IOException) { ended = true; throw e }
+}

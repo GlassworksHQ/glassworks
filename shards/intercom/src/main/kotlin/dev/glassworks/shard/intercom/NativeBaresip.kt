@@ -12,8 +12,8 @@ class NativeBaresip : Sip {
     override fun start(config: String): Int = nativeStart(config)
     override fun stop() = nativeStop()
     override fun account(aor: String?, password: String?): Int = nativeAccount(aor, password)
-    override fun dial(uri: String): Int = nativeDial(uri)
-    override fun answer(id: String): Int = nativeCall(id, ANSWER)
+    override fun dial(uri: String, camera: Boolean): Int = nativeDial(uri, camera)
+    override fun answer(id: String, camera: Boolean): Int = nativeCall(id, if (camera) ANSWER_WITH_CAMERA else ANSWER)
     override fun decline(id: String): Int = nativeCall(id, DECLINE)
     override fun hangUp(id: String): Int = nativeCall(id, HANG_UP)
     override fun mute(id: String, muted: Boolean): Int = nativeCall(id, if (muted) MUTE else UNMUTE)
@@ -23,14 +23,17 @@ class NativeBaresip : Sip {
     override fun register(): Int = nativeRegister()
     override fun display(id: String, surface: android.view.Surface?) = nativeDisplay(id, surface)
     override fun local(aor: String?): Int = nativeLocal(aor)
-    override fun answer(id: String, header: String): Int = nativeAnswerWith(id, header)
+    override fun answer(id: String, header: String, camera: Boolean): Int = nativeAnswerWith(id, header, camera)
+    override fun camera(id: String, on: Boolean): Int = nativeCall(id, if (on) CAMERA_ON else CAMERA_OFF)
+    override fun picture(id: String, picture: Picture): Boolean =
+        nativePicture(id, picture.data, picture.size, picture.key, picture.ptsUs) == EAGAIN
     override fun refuse(id: String, clocksDisagree: Boolean): Int = nativeRefuse(id, clocksDisagree)
     override fun localFingerprint(id: String): String? = nativeLocalFingerprint(id)
     override fun message(uri: String, body: String): Int = nativeMessage(uri, body)
 
     /** Two steps around the signing: the call exists (its Call-ID and this panel's fingerprint), then the INVITE goes. */
-    override fun dialPanel(uri: String, sign: (callId: String, fingerprint: String) -> String): Int {
-        val fingerprint = nativePanelPrepare()?.takeIf { it.isNotEmpty() } ?: return ENOENT
+    override fun dialPanel(uri: String, camera: Boolean, sign: (callId: String, fingerprint: String) -> String): Int {
+        val fingerprint = nativePanelPrepare(camera)?.takeIf { it.isNotEmpty() } ?: return ENOENT
         // baresip makes the Call-ID inside the connect; the bridge asks for the proof then (panelProof).
         signing = { callId -> sign(callId, fingerprint) }
         return try { nativePanelConnect(uri) } finally { signing = null }
@@ -49,16 +52,17 @@ class NativeBaresip : Sip {
         val e = when (code) {
             1 -> SipEvent.Registered(text.orEmpty())
             2 -> SipEvent.RegisterFailed(text.orEmpty())
-            3 -> SipEvent.Incoming(id ?: return, peer.orEmpty(), name?.takeIf { it.isNotBlank() }, panelCall(extra))
+            3 -> SipEvent.Incoming(id ?: return, peer.orEmpty(), name?.takeIf { it.isNotBlank() }, panelCall(extra), Media.parse(text))
             4 -> SipEvent.Outgoing(id ?: return, peer.orEmpty())
             5 -> SipEvent.Ringing(id ?: return)
-            6 -> SipEvent.Established(id ?: return, panelCall(extra), video = text == "video")
+            6 -> SipEvent.Established(id ?: return, panelCall(extra), Media.parse(text))
             7 -> SipEvent.Closed(id ?: return, text.orEmpty())
             8 -> SipEvent.AudioError(id.orEmpty(), text.orEmpty())
             9 -> SipEvent.Secure(id ?: return)
             10 -> SipEvent.Message(extra ?: return, text ?: return)
-            11 -> SipEvent.Video(id ?: return, text == "video")
+            11 -> SipEvent.Video(id ?: return, Media.parse(text))
             12 -> SipEvent.VideoSize(id ?: return, text?.toIntOrNull() ?: return, extra?.toIntOrNull() ?: return)
+            13 -> SipEvent.CameraRefused(id ?: return)
             else -> return
         }
         listener(e)
@@ -67,19 +71,20 @@ class NativeBaresip : Sip {
     private external fun nativeStart(config: String): Int
     private external fun nativeStop()
     private external fun nativeAccount(aor: String?, password: String?): Int
-    private external fun nativeDial(uri: String): Int
+    private external fun nativeDial(uri: String, camera: Boolean): Int
     private external fun nativeCall(id: String, op: Int): Int
     private external fun nativeAddresses(ips: Array<String>): Int
     private external fun nativeSync()
     private external fun nativeGain(gain: Float)
     private external fun nativeRegister(): Int
     private external fun nativeLocal(aor: String?): Int
-    private external fun nativeAnswerWith(id: String, header: String): Int
+    private external fun nativeAnswerWith(id: String, header: String, camera: Boolean): Int
     private external fun nativeRefuse(id: String, clocksDisagree: Boolean): Int
-    private external fun nativePanelPrepare(): String?
+    private external fun nativePanelPrepare(camera: Boolean): String?
     private external fun nativePanelConnect(uri: String): Int
     private external fun nativeLocalFingerprint(id: String): String?
     private external fun nativeMessage(uri: String, body: String): Int
+    private external fun nativePicture(id: String, data: ByteArray, size: Int, key: Boolean, ptsUs: Long): Int
     private external fun nativeDisplay(id: String, surface: android.view.Surface?)
 
     companion object {
@@ -88,7 +93,11 @@ class NativeBaresip : Sip {
         private const val HANG_UP = 3
         private const val MUTE = 4
         private const val UNMUTE = 5
+        private const val ANSWER_WITH_CAMERA = 6
+        private const val CAMERA_ON = 7
+        private const val CAMERA_OFF = 8
         private const val ENOENT = 2
+        private const val EAGAIN = 11
 
         /**
          * intercom.c's "<source>\t<fingerprint>\t<header>" for a call on the panel account, or null for a server call

@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
 import android.app.Dialog
+import android.content.res.Configuration
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -222,6 +223,39 @@ class HiddenWindowsTest {
         assertEquals("Bread", one<TodoListCardView>().editDialog!!.view!!.summaryField.text)
         w.press(); idle()
         assertTrue("and saves: $did", "update_item" in did)
+    }
+
+    /** Android turned dark meanwhile. The new cards would close a to-do's editor with its text, so they wait for that, and for nothing else out of sight. */
+    @Test fun ofWhatsHiddenOnlyUnsavedTextHoldsATheme() {
+        fun android(night: Boolean) {
+            val c = Configuration(activity.resources.configuration)
+            c.uiMode = (c.uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or if (night) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+            @Suppress("DEPRECATION") activity.resources.updateConfiguration(c, null)
+            vv.dispatchConfigurationChanged(c)
+            idle(5_000)
+        }
+        val unsaved = todo("Bread"); val editor = one<TodoListCardView>().editDialog!!
+        vv.cover.set(true); idle(600)
+        android(true)
+        assertFalse("its text is out of sight, not gone", vv.darkMode)
+        vv.cover.set(false); idle(5_000)
+        assertFalse("in sight again", vv.darkMode)
+        assertEquals("Bread", editor.view!!.summaryField.text)
+        unsaved.press(); idle(5_000)
+        assertTrue("saved: $did", "update_item" in did)
+        unsaved.dialog!!.dismiss(); idle(5_000)
+        assertTrue("then the theme comes", vv.darkMode)
+
+        todo(null)
+        vv.cover.setDark(true); idle(600)
+        android(false)
+        assertFalse("a to-do nobody changed, hidden by the black", vv.darkMode)
+        vv.cover.setDark(false); idle(600)
+
+        confirmation()
+        vv.cover.set(true); idle(600)
+        android(true)
+        assertTrue("a question the photos closed", vv.darkMode)
     }
 
     @Test fun tooltipsAndTheCameraMenuCloseEveryWay() {

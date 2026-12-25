@@ -1,0 +1,120 @@
+{
+ "title": "The narrow glance cards of five columns on a Hebrew dashboard: lines start on the right (#3712)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "glance",
+    "columns": 5,
+    "show_name": false,
+    "show_state": false,
+    "entities": [
+     "light.n0",
+     "light.n1",
+     "light.n2",
+     "light.n0",
+     "light.n1"
+    ]
+   },
+   {
+    "type": "glance",
+    "columns": 5,
+    "show_name": false,
+    "entities": [
+     "light.n1",
+     "light.n1",
+     "light.n1",
+     "light.n1",
+     "light.n1"
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "admin": false,
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.office_blind",
+    "pl": "template",
+    "en": "Office Blind"
+   },
+   {
+    "ei": "light.desk_lamp",
+    "pl": "switch_as_x",
+    "di": "dev-desk-lamp",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "dev-living-room-sensor",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "dev-living-room-sensor",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk-lamp",
+    "name": "Desk Lamp"
+   },
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   }
+  ],
+  "states": {
+   "light.n0": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   },
+   "light.n1": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.n2": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Porch",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null
+    }
+   }
+  }
+ }
+}

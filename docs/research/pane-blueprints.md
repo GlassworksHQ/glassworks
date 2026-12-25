@@ -107,6 +107,16 @@ approval of 2026-11-15; this note keeps the evidence.
    50% and 300 s alone; no writes on the later runs. Without the kind check the stand-in at 120 would have
    gone to 20.
 
+10. **The screensaver's night mode follows the night** (2026-12-24, verified, Home Assistant core 2026.12.3,
+   Python 3.14, #3922). The Photos screensaver's *Screensaver night mode* is a switch. A number has a third
+   value to show it was set by hand; a switch doesn't. Its last change doesn't tell either: "off since this
+   morning" and "turned off by hand tonight" look the same without knowing when night began, and night can be
+   any condition. So the blueprint keeps the switch in step with the night, and a change by hand goes back
+   within a minute. The run script has two template switches for it. At night it turned on only the one that
+   was off, by day it turned off only the one that was on, it skipped a missing one, and it wrote nothing on
+   the later runs. *Idle timeout* is optional since then: at its night default of 20 s the screen is off
+   before a screensaver starts, so a panel with a clock for the night has to be left out of it.
+
 ## Result
 
 | Question | Answer |

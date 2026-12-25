@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Lettori multimediali",
+  "nowplaying.playersHint": "Mostra quello in riproduzione",
+  "nowplaying.auto": "Apri quando parte la musica",
+  "nowplaying.wake": "Tieni lo schermo acceso durante la musica",
+  "nowplaying.lyrics": "Mostra i testi",
+  "nowplaying.lyricsHint": "Cerca ogni brano su lrclib.net, che riceve titolo, artista, album e durata",
+  "nowplaying.controlsHint": "Per usare i pulsanti di riproduzione, apri questo pannello in ESPHome dentro Home Assistant, scegli Configura e consenti al dispositivo di eseguire azioni di Home Assistant.",
+  "nowplaying.show": "Mostra Now Playing",
+  "nowplaying.chooseFirst": "Scegli un lettore multimediale",
+  "nowplaying.waiting": "In attesa di Home Assistant",
+  "nowplaying.ready": "Si apre quando parte la musica",
+  "nowplaying.showing": "Mostra {player}",
+  "nowplaying.play": "Riproduci",
+  "nowplaying.pause": "Pausa",
+  "nowplaying.previous": "Precedente",
+  "nowplaying.next": "Successivo",
+  "nowplaying.close": "Chiudi",
+  "nowplaying.position": "Posizione",
+  "nowplaying.notAllowed": "Home Assistant non ha risposto. Nelle opzioni ESPHome di questo pannello, consenti al dispositivo di eseguire azioni di Home Assistant.",
+  "nowplaying.failed": "Non ha funzionato. Riprova."
+}

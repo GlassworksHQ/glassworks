@@ -77,7 +77,7 @@ class DeviceHostTest {
                     if (value.singleOrNull() === first) replacement.initEntities(identity)
                 }
             override val extensions = object : PanelExtensions by requireNotNull(runtime.extensions) {
-                override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane> {
+                override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?, homeAssistant: HomeAssistantLink): List<Pane> {
                     received += voice
                     return emptyList()
                 }

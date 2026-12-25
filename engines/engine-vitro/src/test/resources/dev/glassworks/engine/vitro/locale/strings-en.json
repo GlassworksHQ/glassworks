@@ -314,6 +314,7 @@
  "ui.components.climate-control.temperature_up": "Increase temperature",
  "ui.components.climate-control.upper_temperature_down": "Decrease upper target temperature",
  "ui.components.climate-control.upper_temperature_up": "Increase upper target temperature",
+ "ui.components.data-table.load_error": "Failed to load data",
  "ui.components.date-range-picker.ranges.now-12m": "Last 12 months",
  "ui.components.date-range-picker.ranges.now-30d": "Last 30 days",
  "ui.components.date-range-picker.ranges.now-365d": "Last 365 days",

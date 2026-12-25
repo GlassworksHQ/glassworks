@@ -314,6 +314,7 @@
  "ui.components.climate-control.temperature_up": "הגברת טמפרטורה",
  "ui.components.climate-control.upper_temperature_down": "הורדת טמפרטורת היעד העליונה",
  "ui.components.climate-control.upper_temperature_up": "הגדלת טמפרטורת היעד העליונה",
+ "ui.components.data-table.load_error": "טעינת הנתונים נכשלה",
  "ui.components.date-range-picker.ranges.now-12m": "12 חודשים אחרונים",
  "ui.components.date-range-picker.ranges.now-30d": "30 ימים אחרונים",
  "ui.components.date-range-picker.ranges.now-365d": "365 הימים האחרונים",

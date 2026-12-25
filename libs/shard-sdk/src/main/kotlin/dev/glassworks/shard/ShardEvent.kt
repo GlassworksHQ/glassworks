@@ -167,4 +167,20 @@ public abstract class ShardEvent internal constructor() {
         /** A short description, for logs. */
         override fun toString(): String = "NowPlaying($state, $title, $artist, $album)"
     }
+
+    /**
+     * Someone made a deliberate gesture on the touchscreen ([PanelEventKind.GESTURES]). The dashboard got the touches
+     * too; this only tells you. Not sent for the touch that wakes the screen or ends the screensaver, for one on
+     * a shard's card, nor while setup, the settings menu, a pane's card or an urgent shard card is in front.
+     *
+     * The first [PanelControls] control you use right after it, within two seconds, answers the person, so it doesn't
+     * count toward that control's limit a minute.
+     */
+    public class GestureMade(
+        /** Which gesture. */
+        public val gesture: TouchGesture,
+    ) : ShardEvent() {
+        /** A short description, for logs. */
+        override fun toString(): String = "GestureMade($gesture)"
+    }
 }

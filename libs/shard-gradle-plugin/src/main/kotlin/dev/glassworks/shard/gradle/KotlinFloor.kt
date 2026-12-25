@@ -40,6 +40,11 @@ internal object KotlinFloor {
         }
     }
 
+    /** The version of the build's Kotlin, or null when it has none or doesn't say. */
+    fun version(): String? = if (!available()) null else runCatching {
+        KotlinVersion::class.java.classLoader.getResourceAsStream("project.properties")?.use { s -> java.util.Properties().apply { load(s) }.getProperty("project.version") }
+    }.getOrNull()
+
     /** Whether the Kotlin Gradle plugin is on the plugin's class path (the shard's build compiles Kotlin). */
     fun available(): Boolean = try {
         Class.forName("org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile", false, KotlinFloor::class.java.classLoader)

@@ -492,13 +492,11 @@ them offer G.711, which is enough; G.722 is common too, but stays out (see Next 
   STAP-A, FU-A) into access units with start codes, and queues each into an NDK `AMediaCodec` H.264 decoder
   (`video/avc`, API 21+), configured with the SPS/PPS from the stream or from `sprop-parameter-sets` in the SDP.
 - The decoder renders straight to an `ANativeWindow` from the call overlay's `TextureView`. `dech` returns without
-  a frame. We register a no-op `vidisp` because baresip otherwise disables reception. There is no `vidsrc` or
-  encoder. Both the offer and the answer restrict video to `recvonly`.
+  a frame. We register a no-op `vidisp` because baresip otherwise disables reception. Both the offer and the answer
+  restrict video to `recvonly` unless this panel's camera is on for the call ([below](#video-the-panels-camera)).
 - It needs a keyframe to start: on loss, send RTCP PLI/FIR and wait for the next IDR. baresip's video stream already
   sends one whenever the decoder's `dech` returns an error (`request_picture_update` in `src/video.c`).
 - The shard ships no H.264 decoder. Android supplies the device's decoder.
-- Sending video (a panel camera to the door) is out of scope for the first shard; the same module could later wrap
-  an `AMediaCodec` encoder.
 
 **Verified on Linux** with baresip and re 4.14.0. The intercom CI job runs
 [`video_loopback.py`](../../shards/intercom/native/test/video_loopback.py) against the same receiver as Android,
@@ -506,8 +504,8 @@ with a byte sink in place of MediaCodec. FFmpeg generates a 720p Baseline pictur
 delivered the 19,043-byte IDR intact as a single mode 0 packet with parameter sets in SDP. Mode 1 delivered the
 same bytes with in-band STAP-A and FU-A. An orphan fragment triggered an RTCP PLI. A payload switch selected
 the second H.264 format and its SDP-only parameter sets. Three re-INVITEs added, paused and resumed video on
-the same call. The test also checks the outgoing offer and audio fallback. The separate account for encrypted panel calls disables video even if the
-caller offers H.264. No generated stream or host codec goes into the shard.
+the same call. The test also checks the outgoing offer and audio fallback. No generated stream or host codec goes into
+the shard.
 
 The default receive size in baresip's `stream.c` is 8,192 bytes. Raising the kernel socket buffer alone would
 still truncate a large NAL. We call `udp_rxsz_set` on the video RTP socket before reception. The getter
@@ -565,6 +563,77 @@ four PLIs. The measured build treated a busy input buffer as a lost picture. The
 1 ms for a slot, then holds up to three compressed pictures in order and retries on the re timer. Overflow
 breaks the reference chain and requests a fresh IDR. A fake codec in `native/test/video_test.c` withholds
 input slots through both a short stall and overflow. We did not repeat the device measurements with this queue.
+
+### Video: the panel's camera
+
+**Status (2026-12-24): verified on loopback and an emulator, not on a panel yet.** The Linux tests below run the shard's
+own native code on real calls, and an emulator ran Android's software encoder. A real camera, a panel's own hardware
+encoder and a call between two real panels are untested.
+
+**How it sends.** The panel's shared camera (`ShardContext.camera`) gives YUV frames at up to 15 fps. The shard turns
+them upright and shrinks them if the other side's level asks for it (`native/jni/turn.c`), and Android's encoder makes
+H.264 Baseline from them. baresip takes encoded pictures as they are: a `vidsrc` hands it a `struct vidpacket`, and the
+codec's `packetizeh` splits it with re's `h264_packetize` (FU-A in mode 1; one whole NAL a packet in mode 0). When the
+other side sends a PLI or FIR, baresip sets `picup` on the next picture, and the encoder is asked for a keyframe.
+
+**Who may see it.** SDP says so: `sendrecv` only on a call placed or answered with the camera, `recvonly` otherwise.
+Start and Stop video send a re-INVITE, which re retries by itself when both sides do it at once (491). The camera
+opens once both sides agreed, and for a panel only after its answer is proven. baresip quietly sends nothing while an
+earlier offer is still being answered, and nobody hears when an offer is refused, so the bridge looks after both: the
+last tap is sent once it can be, and a camera the other side doesn't take goes back to off after about 4 seconds.
+
+**What we found in baresip 4.14.0** (each has a pinned patch and a test that fails without it, except the first, which
+is a race read in the source):
+
+| Patch | What happened |
+|---|---|
+| `0003` | `vtx_thread` could miss its stop signal and wait for good, with re's loop waiting on it. Only a sender runs that thread. |
+| `0004` | A stream started when its RTCP handshake ended, even if RTP's hadn't. The SRTP layer comes with RTP's keys, so the first packets went out unencrypted. |
+| `0005` | A stream that only sends dropped all RTCP, so a lost picture was never asked for again once the other side stopped its own camera. |
+| `0006` | A finished DTLS handshake is compared with whatever the SDP says at that moment, even one the application refused. |
+
+**Whose keys a panel call has** (in the shard since 1.0). SIP between panels is plain UDP, so someone on the network
+path can change it. The proof signs one fingerprint, but it was compared with the SDP, and so was the handshake, each at
+its own time. Three ways around it: a media line's own `a=fingerprint`, which baresip takes first; a change with another
+fingerprint, which counted even when refused; and an early answer (183), which started the call before any proof. Now a
+panel call is bound to the first fingerprint it's given (`native/jni/fingerprint.c`): the proof is checked against that
+one, every handshake must match it (`0006`), and any SDP with another is refused, in every state. The microphone on a
+placed call is muted from the start until the answer is proven.
+
+**One call to a Call-ID** (in the shard since 1.0). Kotlin knows a call by its Call-ID, and baresip accepts a second
+call with one that's taken if its From tag differs. Refusing the newcomer then ended the first call's card while that
+call, and its microphone, went on. The newcomer now gets a 482 before Kotlin hears of it (`native/jni/calls.c`).
+
+**Verified on Linux** (`native/test/run.sh`, also in CI):
+
+- A plain SIP peer gets the camera in both packetization modes, byte for byte, and a fresh keyframe when it sends a PLI.
+- Two panels on a DTLS-SRTP call see each other. One stops its camera and starts it again while the other's keeps
+  coming. The test holds RTP's handshake back until RTCP's is done, and checks that no picture leaves before RTP has
+  its keys.
+- A panel on Intercom 1.0, whose panel account has no video, still gets the call, with sound.
+- Someone between two panels sends on an INVITE with the real panel's fingerprint, then a change with their own, and
+  holds the handshakes back until that change was refused. They don't get the call. Without `0006`'s check they do.
+- Someone answers a placed panel call early with their own keys, then sends on the real answer. The microphone stays
+  muted and the call ends.
+- Two taps before the first is answered end on the last one, on both sides. A refused camera goes back to off, and one
+  that clashed with the other side's change goes out on the retry.
+- A second call with the first one's Call-ID is refused and the first goes on. Calls dropped before they ring leave
+  nothing behind. A camera stopped while the other side has no video line stays off when the line comes back.
+- Four runs in a row passed, and so did two with AddressSanitizer and UBSan.
+
+**Verified on an emulator** (x86_64, API 29, `VideoOnDeviceTest`, run by hand): `OMX.google.h264.encoder` took frames
+with interleaved chroma and padded rows at 1280×720, 640×352, 640×480, 720×1280 and 480×640, for all four turns. The
+device's decoder gave back the right color in each corner. Every stream was Baseline, had its parameter sets before each
+keyframe, and had a keyframe right after one was asked for.
+
+**A stop that never ended** (found by the same test, in the bridge since 1.0). `nativeStop` called `re_cancel` between
+`re_thread_enter` and `re_thread_leave`, and `re_thread_leave` returns without unlocking once the loop is cancelled
+(`re/src/main/main.c`), so the loop waited for its own lock for good. The stack showed `intercom-sip` in `mtx_lock` under
+`re_main`, and the caller in `pthread_join`. On a panel, turning the shard off ends the process, which hid it. The loop
+now cancels itself from a timer. It also says itself when it's running, as `re_thread_enter` doesn't lock before that.
+
+**Next on hardware:** two panels, one with a camera, for the encoder's own quirks, the time to the first picture, and
+CPU and memory during a call each way.
 
 ### Microphone and speaker: what the shard needs from Core
 

@@ -91,6 +91,7 @@ internal fun TileCardView.buildFeatures(
     }
     // HA's tile: the info row takes the height the features leave (centered in it), the features sit at the bottom.
     val rootCol = FeatureColumn(ctx.context, row).apply {
+        keepsInfoHeight = isTile
         addView(row, LinearLayout.LayoutParams(MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
     }
 
@@ -112,7 +113,7 @@ internal fun TileCardView.buildFeatures(
         inlineFeatures = slot
     }
     val views = TileFeatureViews(rootCol, inlinePairs)
-    if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && it is CoverRow) }) featureTracks = views
+    if (built.any { it is TileLightColor || it is CoverTiltPositionSlider || (isTile && (it is CoverRow || it is ForecastFeatureView)) }) featureTracks = views
     refreshFeatureLayout = rootCol::syncRows
     return views
 }
@@ -129,17 +130,19 @@ internal fun TileCardView.layoutFeatureTracks(features: TileFeatureViews) {
     if (container.childCount < 2) return
     val margin = FEATURE_SIDE_PAD_CSS.toDouble() * ctx.dp + containerMarginPx
     val cardWidth = ExactOrigin.exactWidthOf(this) ?: width.toFloat()
-    val inset = paddingLeft + margin
+    val (moreLeft, moreRight) = borderEndsPastTopPx
+    val inset = paddingLeft + margin + moreLeft
     val start = trackOrigin() + inset - container.left
-    val track = (cardWidth - paddingRight - margin - inset).coerceAtLeast(0.0)
+    val track = (cardWidth - paddingRight - margin - moreRight - inset).coerceAtLeast(0.0)
     for (i in 1 until container.childCount) {
         val row = container.getChildAt(i)
-        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverTiltPositionSlider && row !is CoverRow)) continue
+        if (row.visibility == GONE || (row !is TileLightColor && row !is CoverTiltPositionSlider && row !is CoverRow && row !is ForecastFeatureView)) continue
         val origin = row.snapTrack(start, track)
         when (row) {
             is CoverRow -> row.layoutButtons(origin, track)
             is TileLightColor -> row.layoutAxes(origin, track)
             is CoverTiltPositionSlider -> row.setTrack(origin, track)
+            is ForecastFeatureView -> row.setTrack(origin, track)
         }
     }
     for (pair in features.inlinePairs) pair.layoutColorAxes(start, track)
@@ -349,7 +352,7 @@ private fun TileCardView.buildFeatureView(
                 val btn = LinearLayout(ctx.context).apply {
                     gravity = Gravity.CENTER
                     background = featureFill(ctx)
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                    featureRipple(ctx)
                     contentDescription = HaText.ui(label)
                     addView(icon, LinearLayout.LayoutParams(size, size))
                     setGuardedClickListener { v -> if (v.isEnabled) ctx.callService("cover", service, data(), null) }
@@ -513,11 +516,11 @@ private fun TileCardView.buildFeatureView(
             // HA's features box keeps its padding round a feature that draws nothing ([bindFeatures]).
             if (domain !in TOGGLE_FEATURE_DOMAINS) return View(ctx.context).apply { visibility = GONE }
             val knob = FrameLayout(ctx.context).apply {
-                background = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+                background = ctx.featureKnobShape()
             }
             // ha-control-switch's `.switch` is a flex row: off on the right in a right-to-left page, and the checked
             // knob's `translateX(-100%)` (`:dir(rtl)`) puts on on the left (#3104).
-            val track = GradientDrawable().apply { cornerRadius = 12f * ctx.dp }
+            val track = ctx.featureShape()
             var switchChecked = false
             val bar = object : MirrorFrameLayout(ctx.context) {
                 override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -528,7 +531,7 @@ private fun TileCardView.buildFeatureView(
                 background = track
                 isClickable = true
                 isFocusable = true
-                applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                featureRipple(ctx)
                 contentDescription = HaText.ui("ui.card.common.toggle")
                 VitroAccess.role(this, A11yRole.SWITCH) { switchChecked }
             }

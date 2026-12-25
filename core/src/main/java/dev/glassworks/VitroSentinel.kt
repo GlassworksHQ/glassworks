@@ -468,6 +468,15 @@ class VitroSentinel(
             runCatching { current?.onSetupShown() }
         }
 
+        /**
+         * The app isn't on screen any more, in Glassworks Pocket, where that's how every visit ends: Android may freeze or
+         * end it from here, and neither is a failed start. An exception still counts, also once the app is back. A native
+         * crash or an ANR no longer does in this process: those count until someone first leaves.
+         */
+        fun leftScreen() {
+            runCatching { current?.settle("hidden") }
+        }
+
         /** The app is about to restart itself ([beforeRestart]). */
         fun restarting() {
             runCatching { current?.beforeRestart() }

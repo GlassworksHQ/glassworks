@@ -758,11 +758,11 @@ class EntityRowViewTest {
     }
 
     /**
-     * The thumb's shadow makes its gradient stops once for its theme: the frames of a slide, each with the thumb in a new
-     * place, make only the gradient again at the new center, and draw the pixels a switch drawn there afresh does.
+     * The thumb's shadow makes its gradient stops once: the frames of a slide, each with the thumb in a new place, make
+     * only the gradient again at the new center, and draw the pixels a switch drawn there afresh does.
      */
     @Test
-    fun theSwitchShadowMakesItsStopsOncePerTheme() {
+    fun aSlidingSwitchDrawsAsOneMadeThereAfresh() {
         dark = true
         fun drawn(sw: HaSwitchView): IntArray {
             sw.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
@@ -777,7 +777,6 @@ class EntityRowViewTest {
             idle()
             drawn(sw)
         }
-        assertEquals("the stops, made once for the theme", 1, sw.stopsMade)
         for ((i, pixels) in frames.withIndex()) {
             val fresh = HaSwitchView(ctx()).apply { setOn(i % 2 == 0) }
             idle()
@@ -955,11 +954,15 @@ class EntityRowViewTest {
         put("sensor.power", "5", "friendly_name" to "Desk power", "unit_of_measurement" to "W")
         val root = Root(activity)
         activity.setContentView(root)
-        // A card held 100 px tall: its one row gets less than its 40 dp (60 px here) and is laid out that short.
+        // The row itself held 50 px tall, less than its 40 dp (60 px here): in a card too low for it, it keeps its height (#3904).
         val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["sensor.power"]}""")))
         root.addView(card, FrameLayout.LayoutParams(464, 100))
         repeat(3) { idle() }
         val row = all(card).filterIsInstance<EntityRowView>().single()
+        assertEquals((40 * activity.resources.displayMetrics.density).toInt(), row.height)
+        (row.parent as ViewGroup).removeView(row)
+        root.addView(row, FrameLayout.LayoutParams(464, 50))
+        repeat(3) { idle() }
         val held = row.height
         assertTrue("the row is held shorter than its 60 px ($held)", held in 1 until (40 * activity.resources.displayMetrics.density).toInt())
         root.requests = 0

@@ -1,0 +1,130 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.util.Log
+import dev.glassworks.engine.vitro.theme.CssLength
+
+/**
+ * A `border-radius` a theme sets: one to four lengths, from the top left clockwise. A percentage is of the box's width
+ * across and of its height down, so its corners are only known once the box is.
+ */
+internal class CssCorners private constructor(
+    /** Each in CSS px or `%`. */
+    private val at: CssLength.Box,
+    /** Written as several values, alike or not: none of CSS's functions takes such a variable. */
+    private val list: Boolean = false,
+    private val most: Float = Float.MAX_VALUE,
+) {
+    private val all = arrayOf(at.top, at.right, at.bottom, at.left)
+
+    /** The one length every corner has, CSS px; null when they differ, or for a percentage. */
+    val even: Float? = at.top.takeIf { !it.isPercent && all.all { c -> c == it } }?.amount?.coerceAtMost(most)
+
+    /** [even], or NaN: for a view's drawing, which boxes no number. */
+    private val one = even ?: Float.NaN
+
+    private var known: FloatArray? = null
+    private var knownWidth = 0f
+    private var knownHeight = 0f
+    private var knownDp = 0f
+
+    /**
+     * The corners of a box of [w] by [h] px, as [Path.addRoundRect] takes them, made smaller together where they'd overlap.
+     * The last box's are kept: a control draws in one size, frame after frame.
+     */
+    fun radii(w: Float, h: Float, dp: Float): FloatArray {
+        known?.let { if (w == knownWidth && h == knownHeight && dp == knownDp) return it }
+        val out = FloatArray(8) { i ->
+            val c = all[i / 2]
+            minOf(most, if (c.isPercent) c.amount / 100f * (if (i % 2 == 0) w else h) / dp else c.amount) * dp
+        }
+        fun fit(room: Float, a: Int, b: Int) = (out[a] + out[b]).let { if (it > room) room / it else 1f }
+        val scale = minOf(fit(w, 0, 2), fit(h, 3, 5), minOf(fit(w, 4, 6), fit(h, 7, 1)))
+        if (scale < 1f) for (i in out.indices) out[i] *= scale
+        known = out
+        knownWidth = w
+        knownHeight = h
+        knownDp = dp
+        return out
+    }
+
+    private var capped: CssCorners? = null
+
+    /** `min(…, [css]px)`, as HA has it for parts of a control: square with several values, as for [alone]. */
+    fun atMost(css: Float): CssCorners =
+        capped?.takeIf { it.most == css } ?: (if (list) SQUARE else CssCorners(at, most = css)).also { capped = it }
+
+    /** `calc(…)` of it, as HA's switch has it for its knob: a function takes no list, so with several values the box is square. */
+    fun alone(): CssCorners = if (list) SQUARE else this
+
+    private var mirror: CssCorners? = null
+
+    /** These corners in a canvas that draws mirrored, where they have to stay as they are: CSS doesn't turn them in a right-to-left page. */
+    fun flipped(): CssCorners =
+        if (even != null) this else mirror ?: CssCorners(CssLength.Box(at.right, at.top, at.left, at.bottom), list, most).also { mirror = it }
+
+    /** These corners round [box], in [into]. */
+    fun path(box: RectF, dp: Float, into: Path): Path = into.apply {
+        rewind()
+        add(this, box, dp)
+    }
+
+    /** Adds [box] with these corners to [path]. */
+    fun add(path: Path, box: RectF, dp: Float) {
+        val r = one * dp
+        if (!r.isNaN()) path.addRoundRect(box, r, r, Path.Direction.CW) else path.addRoundRect(box, radii(box.width(), box.height(), dp), Path.Direction.CW)
+    }
+
+    private val scratch by lazy(LazyThreadSafetyMode.NONE) { Path() }
+
+    /** Fills [box] with [paint]. */
+    fun draw(canvas: Canvas, box: RectF, dp: Float, paint: Paint) {
+        val r = one * dp
+        if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp, scratch), paint)
+    }
+
+    companion object {
+        fun of(css: Float): CssCorners = CssLength.Value(css, "px").let { CssCorners(CssLength.Box(it, it, it, it)) }
+
+        val SQUARE = of(0f)
+
+        /**
+         * [value] as corners. One the browser can't read makes the box square there and here; null for one that only Vitro
+         * can't ([CssRadiusReader]). [emCss] is the size of the text around it.
+         */
+        fun parse(value: String, emCss: Float): CssCorners? {
+            val reader = CssRadiusReader(value, emCss)
+            val v = reader.read() ?: return SQUARE
+            if (reader.unread) return null
+            return CssCorners(
+                when (v.size) {
+                    1 -> CssLength.Box(v[0], v[0], v[0], v[0])
+                    2 -> CssLength.Box(v[0], v[1], v[0], v[1])
+                    3 -> CssLength.Box(v[0], v[1], v[2], v[1])
+                    else -> CssLength.Box(v[0], v[1], v[2], v[3])
+                },
+                list = v.size > 1,
+            )
+        }
+    }
+}
+
+/** The values of a theme's variables that a browser reads and Vitro doesn't, each told to the log once: which ones to add. */
+internal object UnreadCss {
+    private val told = HashSet<String>()
+
+    /** Whether this is the first time. */
+    @Synchronized
+    fun note(name: String, value: String): Boolean =
+        (told.size < MOST && told.add("$name: ${value.take(LONG)}")).also { if (it) Log.i("Vitro", "theme: --$name isn't read: ${value.take(LONG)}") }
+
+    private const val MOST = 50
+    private const val LONG = 80
+}

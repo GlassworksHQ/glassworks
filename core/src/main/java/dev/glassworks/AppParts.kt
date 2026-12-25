@@ -8,12 +8,13 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
-import dev.glassworks.manage.ManagePage
-import dev.glassworks.pane.Pane
-import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.SignInServer
 import dev.glassworks.device.DeviceHost
+import dev.glassworks.manage.ManagePage
+import dev.glassworks.pane.Pane
+import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.pocket.PocketParts
 
 /**
  * What an app adds to the [GlassworksRuntime] it runs: its panes and their layers over the dashboard, where
@@ -40,6 +41,9 @@ interface AppParts {
 
     /** The classes the app's manifest declares for the core's components ([AppComponents]). */
     val components: AppComponents
+
+    /** Glassworks Pocket's own activity and launcher entries, in an app that offers it (#1878). Null: a wall panel only. */
+    val pocket: PocketParts? get() = null
 
     /**
      * Whether the extras of [intent], which started or reached the app's activity, may change settings. Only a
