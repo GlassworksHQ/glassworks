@@ -659,20 +659,21 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Puts [list]'s rows in [box]; their heights, CSS px. */
     private fun fill(box: LinearLayout, list: List<TodoItem>): FloatArray {
+        val here = (0 until box.childCount).mapTo(HashSet(), box::getChildAt)
         val views = list.map(rows::row)
+        // One that stays has its lines counted: it needn't be measured at another height first.
+        val css = FloatArray(list.size) { i -> (if (views[i] in here) rows.wrappedHeightCss(views[i]) else null) ?: rows.rowHeightCss(list[i]) }
         val stay = views.toHashSet()
         for (i in box.childCount - 1 downTo 0) if (box.getChildAt(i) !in stay) box.removeViewAt(i)
         for ((i, v) in views.withIndex()) {
-            val height = rows.rowHeight(list[i])
             // The one that moved on goes, and comes in at its new place. All others stay where they are.
             if (box.getChildAt(i) !== v && box.getChildAt(i + 1) === v) box.removeViewAt(i)
             if (box.getChildAt(i) !== v) {
                 (v.parent as? ViewGroup)?.removeView(v)
-                box.addView(v, i, v.layoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, height))
+                box.addView(v, i, v.layoutParams ?: LinearLayout.LayoutParams(MATCH_PARENT, rows.rowHeight(list[i])))
             }
-            if (v.layoutParams.height != height) { v.layoutParams.height = height; v.requestLayout() }
         }
-        return FloatArray(list.size) { rows.rowHeightCss(list[it]) }
+        return css
     }
 
     /**

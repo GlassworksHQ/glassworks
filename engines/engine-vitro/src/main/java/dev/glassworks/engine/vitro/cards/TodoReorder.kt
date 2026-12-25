@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.widget.FrameLayout
@@ -359,9 +360,11 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         grip = downY - at[1] - v.top
         plain = Look(v.background, v.foreground, v.layerType)
         val radius = 4f * ctx.dp
-        // `.sortable-drag`: on the card's color, with a shadow; the ring is `.sortable-ghost`'s.
+        // `.sortable-drag`'s card color and `.sortable-ghost`'s ring. No shadow: with a finger Home Assistant shows none either.
         v.background = GradientDrawable().apply { setColor(ctx.theme.plainCardColor); cornerRadius = radius }
         v.foreground = GradientDrawable().apply { setStroke(ctx.px(2f), ctx.theme.primaryColor); cornerRadius = radius }
+        // Over the others all the same.
+        v.outlineProvider = null
         v.elevation = 6f * ctx.dp
         // Its texts are drawn once, however far it goes.
         v.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -375,6 +378,7 @@ internal class TodoDrag(private val ctx: VitroCardContext, private val box: Line
         row?.run {
             plain?.let { background = it.background; foreground = it.foreground; setLayerType(it.layer, null) }
             elevation = 0f
+            outlineProvider = ViewOutlineProvider.BACKGROUND
         }
         rows = emptyList()
         row = null
