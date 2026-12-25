@@ -97,7 +97,14 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     /** Where nobody can tap: how long until it goes on. */
     private val bar = View(context).apply { background = Countdown(); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
-    private val start = SetupPieces(context).go().apply { setOnClickListener { onStart?.invoke() } }
+    private val start = SetupPieces(context).go().apply {
+        textSize = 17f
+        typeface = Inter.typeface(context, 600, 17f, opticalSize = 14)
+        letterSpacing = -0.01f
+        minHeight = (52 * dp).toInt()
+        setPadding((32 * dp).toInt(), (12 * dp).toInt(), (32 * dp).toInt(), (12 * dp).toInt())
+        setOnClickListener { onStart?.invoke() }
+    }
     private val words = listOf(title, name, start, bar)
 
     init {
@@ -202,7 +209,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (glass != null && was == Stage.GLASS) {
             if (to != null) glass.moved(space(WelcomeShow.Spot(to, dp)))
             glass.leave()
-            postDelayed(stuck, STUCK_MS)
+            if (untilGone == Float.MAX_VALUE) postDelayed(stuck, STUCK_MS)
             return
         }
         target = to
@@ -350,12 +357,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val apart = at > 0 && said[at - 1] == ' '
         val text = SpannableString(if (lines && apart) said.substring(0, at - 1) + "\n" + said.substring(at) else said)
         v.textSize = sp
-        v.typeface = Inter.typeface(context, 450, sp)
+        // The cut for small text, as the boot's own words have it.
+        v.typeface = Inter.typeface(context, 450, sp, opticalSize = 14)
         v.letterSpacing = -0.022f
         // Without the name in it, a translation of its own is one part.
         val from = if (at >= 0) at else 0
         val to = if (at >= 0) at + NAME.length else said.length
-        text.setSpan(Weight(Inter.typeface(context, 640, sp), -0.03f), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        text.setSpan(Weight(Inter.typeface(context, 640, sp, opticalSize = 14), -0.03f), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         fun ink(color: Int, a: Int, b: Int) { if (b > a) text.setSpan(ForegroundColorSpan(color), a, b, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
         ink(if (v === title) SOFT else 0, 0, from)
         ink(if (v === title) 0 else BRIGHT, from, to)
