@@ -1,0 +1,87 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import dev.glassworks.engine.vitro.theme.CssBackground
+import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** A page's `background` layer by layer: each with its own position, size, repeat and attachment (#4396). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class BackgroundLayersTest {
+    private val red = "linear-gradient(#ff0000, #ff0000)"
+    private val blue = "linear-gradient(#0000ff, #0000ff)"
+
+    private fun drawn(css: String, w: Int = 60, h: Int = 40, scale: Float = 1f): Bitmap {
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        CssBackgroundDrawable(CssBackground.parse(css)!!, scale).apply { setBounds(0, 0, w, h) }.draw(Canvas(b))
+        return b
+    }
+    private fun Bitmap.at(x: Int, y: Int) = Integer.toHexString(getPixel(x, y))
+
+    @Test fun whatStandsBehindAGradientDoesntTakeItAway() {
+        val opal = CssBackground.parse(
+            "radial-gradient(circle at 8% 0%, rgba(124, 156, 255, 0.50) 0%, rgba(124, 156, 255, 0) 45%) fixed,\n radial-gradient(circle at 96% 42%, rgba(45, 212, 191, 0.34) 0%, rgba(45, 212, 191, 0) 40%) fixed, #070B1A",
+        )!!
+        assertEquals(2, opal.layers.size)
+        assertEquals(0xFF070B1A.toInt(), opal.color)
+        for (more in listOf("fixed", "scroll", "local", "no-repeat", "repeat", "center", "center / cover", "0 0 / 100% 100%", "top left / auto no-repeat fixed", "border-box", "center / cover no-repeat fixed")) {
+            for (css in listOf("$red $more", "$more $red")) assertEquals(css, "ffff0000", drawn("$css, #00ff00").at(30, 20))
+        }
+    }
+
+    @Test fun aLayerVitroCantDrawIsLeftOutAlone() {
+        for (bad in listOf("url('/local/a.png')", "url(a.png) 0 0 / 28px 48px repeat", "repeating-linear-gradient(#fff 0 1px, #000 1px 2px)", "conic-gradient(#fff, #000)", "$blue bogus", "$blue 0 0 / 3vh 3vh", "$blue #123456")) {
+            assertEquals(bad, "ffff0000", drawn("$bad, $red").at(30, 20))
+            assertEquals("$bad, last", "ffff0000", drawn("$red, ${bad.removeSuffix(" #123456")}").at(30, 20))
+        }
+        // And with none left the page keeps the color the value ends in.
+        for (css in listOf("repeating-conic-gradient(#fff 0% 25%, #000 0% 50%) 0 0 / 2px 2px #123456", "conic-gradient(#fff, #000) fixed, #123456")) {
+            assertNull(css, CssBackground.parse(css))
+            assertEquals(css, ThemeBackground.Solid(0xFF123456.toInt()), ThemeResolver.parseBackground(css, 0))
+        }
+    }
+
+    /** Cyber and JI draw a grid of thin lines so. */
+    @Test fun aGradientWithASizeRepeats() {
+        val b = drawn("linear-gradient(#ff0000 0 1px, transparent 1px) 0 0 / 10px 10px, linear-gradient(90deg, #0000ff 1px, transparent 1px) 0 0/20px 20px, #ffffff")
+        assertEquals("a line every 10 px down", listOf("ffff0000", "ffffffff", "ffff0000", "ffffffff", "ffff0000"), listOf(0, 5, 10, 15, 30).map { b.at(7, it) })
+        assertEquals("and every 20 px across", listOf("ff0000ff", "ffffffff", "ff0000ff", "ff0000ff"), listOf(0, 10, 20, 40).map { b.at(it, 5) })
+        val half = drawn("linear-gradient(#ff0000 0 1px, transparent 1px) 0 0 / 10px 10px, #ffffff", 120, 80, 2f)
+        assertEquals("in CSS px", listOf("ffff0000", "ffff0000", "ffffffff", "ffff0000"), listOf(0, 1, 10, 20).map { half.at(7, it) })
+    }
+
+    @Test fun aGradientThatStandsOnce() {
+        val strip = drawn("$red left 0 top 0 / 100% 5px no-repeat, #ffffff".replace("left 0 top 0", "left top"))
+        assertEquals(listOf("ffff0000", "ffff0000", "ffffffff", "ffffffff"), listOf(0, 4, 5, 39).map { strip.at(30, it) })
+        val corner = drawn("$red right bottom / 20px 10px no-repeat, #ffffff")
+        assertEquals(listOf("ffff0000", "ffffffff", "ffffffff"), listOf(corner.at(45, 35), corner.at(35, 35), corner.at(45, 25)))
+        val across = drawn("$red 0 10px / 10px 10px repeat-x, #ffffff")
+        assertEquals(listOf("ffff0000", "ffffffff", "ffffffff"), listOf(across.at(55, 15), across.at(55, 5), across.at(55, 25)))
+    }
+
+    /** What a card is given stays with what every card draws: no size of its own, and nothing that stands on the screen. */
+    @Test fun aCardsGradientIsAsBefore() {
+        fun strict(css: String) = CssBackground.parse(css, strict = true)
+        assertNotNull(strict("$red, $blue"))
+        assertNotNull(strict("$red, #123456"))
+        assertNotNull(strict("$red #123456"))
+        for (css in listOf("$red 0 0 / 10px 10px", "$red fixed", "$red, url(a.png)", "$red bogus", "$red #123456, $blue", "$red,, $blue", "repeating-$red, $blue")) assertNull(css, strict(css))
+    }
+}

@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
@@ -16,6 +18,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import dev.glassworks.engine.vitro.theme.CssBackground
+import dev.glassworks.engine.vitro.theme.ViewImageBackground
+import kotlin.math.roundToInt
 
 /**
  * Paints a [CssBackground]: the color, then each gradient layer from the last to the first, as the browser stacks
@@ -28,7 +32,7 @@ class CssBackgroundDrawable(
     private var cornerRadiusPx: Float = 0f,
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
-    private var shaders: List<Shader> = emptyList()
+    private var shaders: List<Fill> = emptyList()
     private val rect = RectF()
 
     /** [setAlpha]'s value, applied over each fill's own alpha when drawing (the fills set the paint's color). */
@@ -40,24 +44,52 @@ class CssBackgroundDrawable(
         val h = bounds.height().toFloat()
         rect.set(bounds)
         if (w <= 0f || h <= 0f) { shaders = emptyList(); return }
-        shaders = bg.layers.asReversed().mapNotNull { layer ->
-            val g = bg.geometry(layer, w, h, scale) ?: return@mapNotNull null
-            val shader: Shader = if (layer is CssBackground.Linear) {
-                LinearGradient(g.x0, g.y0, g.x1, g.y1, g.colors, g.positions, Shader.TileMode.CLAMP)
-            } else {
-                // An ellipse is a circle of radius rx squeezed to ry.
-                RadialGradient(0f, 0f, g.rx, g.colors, g.positions, Shader.TileMode.CLAMP).apply {
-                    setLocalMatrix(Matrix().apply { setScale(1f, g.ry / g.rx); postTranslate(g.x0, g.y0) })
-                }
-            }
-            if (bounds.left != 0 || bounds.top != 0) {
-                val m = Matrix()
-                shader.getLocalMatrix(m)
-                m.postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
-                shader.setLocalMatrix(m)
-            }
-            shader
+        shaders = bg.layers.asReversed().mapNotNull { layer -> layer.tile?.let { tiled(layer, it, w, h) } ?: if (layer.tile == null) shader(layer, w, h)?.let(::Fill) else null }
+        if (bounds.left != 0 || bounds.top != 0) for (f in shaders) {
+            val m = Matrix()
+            f.shader.getLocalMatrix(m)
+            m.postTranslate(bounds.left.toFloat(), bounds.top.toFloat())
+            f.shader.setLocalMatrix(m)
+            f.only?.offset(bounds.left.toFloat(), bounds.top.toFloat())
         }
+    }
+
+    /** One layer as it's painted; [only]: the part of the box it's in, for one that doesn't repeat all over it. */
+    private class Fill(val shader: Shader, val only: RectF? = null)
+
+    /** [layer] over a box of [w] by [h] px. */
+    private fun shader(layer: CssBackground.Layer, w: Float, h: Float): Shader? {
+        val g = bg.geometry(layer, w, h, scale) ?: return null
+        if (layer is CssBackground.Linear) return LinearGradient(g.x0, g.y0, g.x1, g.y1, g.colors, g.positions, Shader.TileMode.CLAMP)
+        // An ellipse is a circle of radius rx squeezed to ry.
+        return RadialGradient(0f, 0f, g.rx, g.colors, g.positions, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(1f, g.ry / g.rx); postTranslate(g.x0, g.y0) })
+        }
+    }
+
+    /** [layer] in its own size: once where it stands, or drawn once into a small picture that repeats. */
+    private fun tiled(layer: CssBackground.Layer, tile: CssBackground.Tile, w: Float, h: Float): Fill? {
+        val place = ViewImageBackground("", 0, size = tile.size, alignX = tile.alignX, alignY = tile.alignY)
+        // A gradient has no size of its own: a missing height is the box's, not the width's share.
+        val size = tile.size.copy(height = tile.size.height ?: ViewImageBackground.Length.Percent(1f), width = tile.size.width ?: ViewImageBackground.Length.Percent(1f))
+        val (x, y, tw, th) = place.copy(size = size).place(w, h, 1f, 1f, scale) ?: return null
+        val only = RectF(if (tile.repeatX) 0f else x, if (tile.repeatY) 0f else y, if (tile.repeatX) w else x + tw, if (tile.repeatY) h else y + th)
+        if (!only.intersect(0f, 0f, w, h)) return null
+        val shader = shader(layer, tw, th) ?: return null
+        if (!tile.repeatX && !tile.repeatY || x <= 0f && y <= 0f && x + tw >= w && y + th >= h) {
+            val m = Matrix()
+            shader.getLocalMatrix(m)
+            m.postTranslate(x, y)
+            shader.setLocalMatrix(m)
+            return Fill(shader, only)
+        }
+        val bw = tw.roundToInt().coerceAtLeast(1)
+        val bh = th.roundToInt().coerceAtLeast(1)
+        if (bw.toLong() * bh > MAX_TILE_PX) return null
+        val one = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
+        Canvas(one).drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint(Paint.DITHER_FLAG).also { it.shader = shader })
+        fun mode(repeat: Boolean) = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
+        return Fill(BitmapShader(one, mode(tile.repeatX), mode(tile.repeatY)).apply { setLocalMatrix(Matrix().apply { setTranslate(x.roundToInt().toFloat(), y.roundToInt().toFloat()) }) }, only)
     }
 
     override fun draw(canvas: Canvas) {
@@ -70,9 +102,13 @@ class CssBackgroundDrawable(
         }
         paint.color = 0xFF000000.toInt()
         paint.alpha = drawableAlpha
-        for (s in shaders) {
-            paint.shader = s
+        for (f in shaders) {
+            paint.shader = f.shader
+            if (f.only == null) { fill(canvas); continue }
+            canvas.save()
+            canvas.clipRect(f.only)
             fill(canvas)
+            canvas.restore()
         }
         paint.shader = null
     }
@@ -111,4 +147,9 @@ class CssBackgroundDrawable(
     }
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+
+    private companion object {
+        /** A tile larger than this isn't a pattern: 4 MB. */
+        const val MAX_TILE_PX = 1024L * 1024
+    }
 }
