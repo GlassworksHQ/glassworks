@@ -19,6 +19,10 @@ object TestHold {
 
     internal fun file(context: Context) = TestHoldFile(File(context.applicationContext.noBackupFilesDir, "test_hold"))
 
-    /** Which boot this is: a hold saved in another boot is not this one's. Android 7 added the count (-1 before). */
-    internal fun boot(c: Context): Long = android.provider.Settings.Global.getInt(c.contentResolver, "boot_count", -1).toLong()
+    /**
+     * Which boot this is: a hold saved in another boot is not this one's. Android 7 added the count
+     * ([TestHoldFile.NO_BOOT] before, and whenever the settings can't be read, as while their provider is starting).
+     */
+    internal fun boot(c: Context): Long =
+        runCatching { android.provider.Settings.Global.getInt(c.contentResolver, "boot_count", -1).toLong() }.getOrDefault(TestHoldFile.NO_BOOT)
 }

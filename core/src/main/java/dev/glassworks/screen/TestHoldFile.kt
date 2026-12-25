@@ -17,33 +17,49 @@ import java.net.URI
  * in `noBackupFilesDir`, outside SharedPreferences and backups.
  */
 internal class TestHoldFile(private val file: File) {
-    data class Saved(val end: Long, val dashboard: String?)
+    data class Saved(val end: Long, val boot: Long, val dashboard: String?)
 
     /**
-     * The hold, if it is from this boot, not over, and no further than [maxMs] ahead (a boot count
-     * Android doesn't have, -1, can't tell boots apart; a reboot resets elapsedRealtime, so an old end
-     * would look far ahead). Anything else is deleted.
+     * The hold, if it is from this boot, not over, and no further than [maxMs] ahead (an Android without a
+     * boot count, [NO_BOOT] both then and now, can't tell boots apart; a reboot resets elapsedRealtime, so an
+     * old end would look far ahead). Anything else is deleted, but for one whose boot Android doesn't say now
+     * ([unproven]): it isn't given, and it stays.
      */
     fun read(now: Long, boot: Long, maxMs: Long): Saved? {
+        val saved = parse(now, maxMs)
+        if (saved?.boot == boot) return saved
+        if (saved == null || boot != NO_BOOT) clear()
+        return null
+    }
+
+    /**
+     * The hold [read] kept back because Android didn't say which boot this is (#1609), or null. It may be another
+     * boot's, so nothing is done with it until the count is known.
+     */
+    fun unproven(now: Long, maxMs: Long): Saved? = parse(now, maxMs)?.takeIf { it.boot != NO_BOOT }
+
+    private fun parse(now: Long, maxMs: Long): Saved? {
         val parts = runCatching { file.readText().trim().split(" ") }.getOrNull().orEmpty()
-        val end = parts.getOrNull(0)?.toLongOrNull()
-        val ok = parts.size in 2..3 && end != null && parts[1].toLongOrNull() == boot && end > now && end - now <= maxMs
-        if (!ok) {
-            clear()
-            return null
-        }
-        return Saved(end!!, parts.getOrNull(2)?.takeIf(::isTestDashboard))
+        val end = parts.getOrNull(0)?.toLongOrNull() ?: return null
+        val boot = parts.getOrNull(1)?.toLongOrNull() ?: return null
+        if (parts.size > 3 || end <= now || end - now > maxMs) return null
+        return Saved(end, boot, parts.getOrNull(2)?.takeIf(::isTestDashboard))
     }
 
     fun write(end: Long, boot: Long, dashboard: String? = null) {
         runCatching { file.writeText(listOfNotNull("$end", "$boot", dashboard).joinToString(" ")) }
     }
 
+    fun write(saved: Saved) = write(saved.end, saved.boot, saved.dashboard)
+
     fun clear() {
         file.delete()
     }
 
     companion object {
+        /** The boot when Android has no count of them (Android 6), or doesn't say it now. */
+        const val NO_BOOT = -1L
+
         /**
          * A test's dashboard is on this device or the local network: http(s) on a loopback address, where Clarity
          * serves its fake Home Assistant through `adb reverse`, or on a local network IP address (private, link-local
