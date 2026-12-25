@@ -45,6 +45,7 @@
   "pocket.signOut.body": "Volverás a iniciar sesión en la página de Home Assistant.",
   "pocket.signOut.body.another": "Se abrirá tu otra casa. Puedes volver a iniciar sesión en esta más tarde.",
   "pocket.notNow": "Ahora no",
+  "pocket.notDone": "No funcionó. Inténtalo de nuevo.",
   "pocket.version": "Versión {version}",
   "pocket.tip": "Los ajustes de Home Assistant y los de Glassworks están en este menú.",
   "pocket.haApp.failed": "No se pudo abrir la app de Home Assistant",

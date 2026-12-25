@@ -45,6 +45,7 @@
   "pocket.signOut.body": "Du loggar in igen på Home Assistants egen sida.",
   "pocket.signOut.body.another": "Ditt andra hem öppnas. Du kan logga in på det här igen senare.",
   "pocket.notNow": "Inte nu",
+  "pocket.notDone": "Det gick inte. Försök igen.",
   "pocket.version": "Version {version}",
   "pocket.tip": "Inställningarna för Home Assistant och Glassworks finns båda i den här menyn.",
   "pocket.haApp.failed": "Home Assistant-appen öppnades inte",

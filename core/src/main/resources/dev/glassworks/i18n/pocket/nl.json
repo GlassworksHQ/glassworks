@@ -45,6 +45,7 @@
   "pocket.signOut.body": "Je meldt je weer aan op de pagina van Home Assistant.",
   "pocket.signOut.body.another": "Je andere huis opent. Je kunt je later weer bij dit huis aanmelden.",
   "pocket.notNow": "Niet nu",
+  "pocket.notDone": "Dat is niet gelukt. Probeer het opnieuw.",
   "pocket.version": "Versie {version}",
   "pocket.tip": "De instellingen van Home Assistant en van Glassworks staan allebei in dit menu.",
   "pocket.haApp.failed": "De Home Assistant-app ging niet open",

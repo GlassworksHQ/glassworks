@@ -98,6 +98,7 @@ class PocketActivity : Activity() {
     private fun changeHome(change: () -> Unit) {
         // Nothing the loading screen says of the last home is about the next one.
         failed = false
+        unreached = false
         retryAt = 0
         currentUrl = null
         loading.startOver()
@@ -318,6 +319,8 @@ class PocketActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         finder?.let {
+            // The sign-in works again: there's nothing left to ask, however far someone went on from the question.
+            if (it.why == HomeFinder.Why.REFUSED && !HaAuth.homeRefused) return closeFinder()
             if (it.back()) return
             // Behind it is only the login page someone came back from, or nothing at all.
             if (it.why != HomeFinder.Why.LOGIN && prefs.homeId != null) return closeFinder()
@@ -379,7 +382,7 @@ class PocketActivity : Activity() {
         }
 
         override fun openHomeAssistantApp() = this@PocketActivity.openHomeAssistantApp()
-        override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() }
+        override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() else toast(T("pocket.notDone")) }
         override fun signOut() = HaAuth.signOut("pocket-settings")
         override fun openHome(id: String) = changeHome { HaAuth.openHome(id) }
         override fun addHome() = findHome(HomeFinder.Why.ADD)
@@ -408,7 +411,7 @@ class PocketActivity : Activity() {
         val look = OverlayLook(NIGHT)
         val view = HomeFinder(this, look, why, homes?.current, homes?.all.orEmpty(), object : HomeFinder.Actions {
             override fun open(id: String) = changeHome { HaAuth.openHome(id) }
-            override fun signInAgain() = HaAuth.signInAgain() // its login page comes as it's signed out
+            override fun signInAgain() = HaAuth.signInAgain { toast(T("pocket.notDone")) } // its login page comes as it's signed out
             override fun close() = closeFinder()
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
             override fun add(address: String, source: String, name: String?) {
@@ -480,7 +483,7 @@ class PocketActivity : Activity() {
             several -> T("pocket.homes.others")
             else -> T("pocket.homes.otherAddress")
         }
-        loading.elsewhere(words, offered = finder == null && (refused || failed || several && loading.saysWhy))
+        loading.elsewhere(words, offered = finder == null && (refused || unreached || several && loading.saysWhy))
         backToQuestion.text = words
         backToQuestion.visibility = if (finder == null && refused && !loading.isShowing) View.VISIBLE else View.GONE
     }
@@ -516,6 +519,9 @@ class PocketActivity : Activity() {
 
     /** The last load failed and [loading] says so. */
     private var failed = false
+
+    /** The open home has failed to load, and nothing was on screen since: each new try starts without [failed]. */
+    private var unreached = false
 
     /** When [retry] comes, in SystemClock.elapsedRealtime. */
     private var retryAt = 0L
@@ -566,6 +572,7 @@ class PocketActivity : Activity() {
     /** The page is on screen. [shown]: one to keep there through the next page change, so not a login page. */
     private fun reveal(why: String, shown: Boolean) {
         frontendLoading = false
+        unreached = false
         failed = false // Vitro connects again by itself: the page is here, and a try still waiting would load it over
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
@@ -594,6 +601,12 @@ class PocketActivity : Activity() {
         var closed = false
         override fun redirect(url: String) = if (closed) null else host.redirect(url)
         override fun trusts(url: String) = !closed && host.trusts(url)
+        override fun onPageStart(url: String) { if (!closed) host.onPageStart(url) }
+        override fun onPageStop(success: Boolean) { if (!closed) host.onPageStop(success) }
+        override fun onFirstPaint() { if (!closed) host.onFirstPaint() }
+        override fun onLocationChange(url: String?) { if (!closed) host.onLocationChange(url) }
+        override fun onContentGone(killed: Boolean) { if (!closed) host.onContentGone(killed) }
+        override fun onBlocked(reason: String) { if (!closed) host.onBlocked(reason) }
         override fun onConnect(port: PagePort) { if (!closed) host.onConnect(port) }
         override fun onPortMessage(port: PagePort, message: JSONObject) { if (!closed) host.onPortMessage(port, message) }
     }
@@ -647,6 +660,7 @@ class PocketActivity : Activity() {
             // Vitro also says it for each try of its own connection, seconds apart: the countdown goes on from where it is.
             val counting = failed && visible && SystemClock.elapsedRealtime() < retryAt
             failed = true
+            unreached = true
             showWayOut()
             if (counting) return
             Log.i(TAG, "Pocket: the page didn't load${if (hasNetwork()) "" else ", no network"}")

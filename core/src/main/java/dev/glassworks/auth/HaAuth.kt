@@ -450,10 +450,18 @@ object HaAuth {
     /** Someone is looking at the app again, maybe in the right house: the next token request asks at once. */
     fun lookAgain() = synchronized(homeLock) { if (refused != null) refused = clock() - REFUSED_WAIT_MS }
 
-    /** Someone says that it's the right house: the refused sign-in goes, and Home Assistant's login page comes up. */
-    fun signInAgain() {
+    /**
+     * Someone says that it's the right house: the refused sign-in goes, and Home Assistant's login page comes up. [failed]
+     * runs on the main thread when the sign-in couldn't be deleted (the key store is down).
+     */
+    fun signInAgain(failed: () -> Unit = {}) {
         val home = home() ?: return
-        apart { if (homeRefused) prefs.homes?.signIn(home)?.let { clearHome(home, it) } }
+        apart {
+            if (!homeRefused) return@apart
+            val homes = prefs.homes
+            val auth = homes?.signIn(home)
+            if (!(if (auth == null) homes?.signInsReadable == true else clearHome(home, auth))) main.post(failed)
+        }
     }
 
     /** Under [homeLock]: another home is open, and nothing here is about the last one any more. */

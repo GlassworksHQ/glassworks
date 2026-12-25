@@ -45,6 +45,7 @@
   "pocket.signOut.body": "You'll sign in again on Home Assistant's own page.",
   "pocket.signOut.body.another": "Your other home opens. You can sign in to this one again later.",
   "pocket.notNow": "Not now",
+  "pocket.notDone": "That didn't work. Try again.",
   "pocket.version": "Version {version}",
   "pocket.tip": "Home Assistant's settings and Glassworks' own are both in this menu.",
   "pocket.haApp.failed": "The Home Assistant app didn't open",

@@ -329,6 +329,18 @@ class HomesSignInTest {
         }
     }
 
+    @Test fun aSignInThatCantBeDeletedNowIsSaidAndStays() {
+        val (a, _) = two()
+        x.ended += "x-one"
+        ask(force = true).get()
+        dev.glassworks.testing.FakeAndroidKeyStore.down = true
+        var failed = 0
+        HaAuth.signInAgain { failed++ }
+        until("someone hears of it") { shadowOf(Looper.getMainLooper()).idle(); failed == 1 }
+        dev.glassworks.testing.FakeAndroidKeyStore.down = false
+        assertEquals(x.signIn("one"), homes.signIn(a))
+    }
+
     @Test fun aLateListOfDashboardsIsDropped() {
         val (a, b) = two()
         val go = CountDownLatch(1)

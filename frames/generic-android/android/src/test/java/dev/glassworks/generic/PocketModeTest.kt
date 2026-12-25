@@ -481,6 +481,7 @@ class PocketModeTest {
         val second = secondInBrowser()
         KioskPrefs(app).homes!!.change(second.id) { it.copy(dashboard = "$base/cabin") }
         val old = settings()
+        val (oldSession, late) = session to session.progressDelegate!!
         tap(a, "192.0.2.10")
         tap(a, "The other house")
         assertEquals(second.id, KioskPrefs(app).homeId)
@@ -489,6 +490,9 @@ class PocketModeTest {
         assertFalse("the settings are gone", "Add a home" in anywhere(a))
 
         // What the last home's page still had to say.
+        late.onPageStop(oldSession, false)
+        pass(2_000)
+        assertFalse(texts(a).toString(), texts(a).any { it.startsWith("Can't reach") })
         old.delegate!!.onPortMessage(JSONObject().put("type", "haTheme").put("dark", true), old)
         old.delegate!!.onPortMessage(JSONObject().put("type", "settings"), old)
         idle()
@@ -621,6 +625,40 @@ class PocketModeTest {
         assertNotNull("the other house's stays", KioskPrefs(app).homes!!.signIn(second.id))
     }
 
+    /** Home again while someone is on the way to another one: the question behind that is no longer one. */
+    @Test fun backClosesTheQuestionOnceItAnsweredItself() {
+        val a = pocket()
+        var here = false
+        val server = dev.glassworks.web.HttpServer(0, {
+            if (here) dev.glassworks.web.HttpResponse.text(200, """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}""")
+            else dev.glassworks.web.HttpResponse.text(400, """{"error":"invalid_grant"}""")
+        }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        fun token(force: Boolean) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            HaAuth.accessToken(force) { done.countDown() }
+            assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            idle()
+        }
+        try {
+            moveTo("http://127.0.0.1:${server.localPort}", second = null, shared = false)
+            token(force = true)
+            tap(a, "Add a home")
+            assertTrue("Continue" in texts(a))
+            back(a)
+            assertTrue("still to be answered", "Sign in here again" in texts(a))
+            tap(a, "Add a home")
+            here = true
+            HaAuth.lookAgain()
+            token(force = false)
+            assertTrue("what someone is at stays", "Continue" in texts(a))
+            back(a)
+            assertNull("no question whose answer does nothing", finder(a))
+        } finally {
+            server.stop()
+        }
+    }
+
     /** Someone may be home by now, and says so: that's no time to wait for the next look. */
     @Test fun tryNowAsksARefusedHomeAgainToo() {
         val a = pocket()
@@ -728,6 +766,10 @@ class PocketModeTest {
         @Suppress("DEPRECATION") a.onBackPressed()
         idle()
         assertTrue("back where it was", "Use another address" in texts(a))
+        session.progressDelegate!!.onPageStart(session, "$base/lovelace/0?external_auth=1")
+        pass(3_000)
+        assertFalse("it tries again", "Try now" in texts(a))
+        assertTrue("which may take long, and there's still a way out", "Use another address" in texts(a))
         val second = secondInBrowser()
         fail()
         tap(a, "Open another home")
@@ -1095,6 +1137,21 @@ class PocketModeTest {
         assertNotNull("still signed in", KioskPrefs(app).auth)
         tap(a, "Use as a wall panel")
         assertTrue("Switch" in texts(a)) // tapping it ends the process
+    }
+
+    @Test fun whatCouldntBeDoneIsSaid() {
+        dev.glassworks.testing.FakeAndroidKeyStore.install()
+        try {
+            val a = pocket()
+            settings()
+            tap(a, "Use as a wall panel")
+            dev.glassworks.testing.FakeAndroidKeyStore.down = true
+            tap(a, "Switch")
+            assertTrue("still Pocket", KioskPrefs(app).pocket)
+            assertEquals("That didn't work. Try again.", org.robolectric.shadows.ShadowToast.getTextOfLatestToast())
+        } finally {
+            dev.glassworks.testing.FakeAndroidKeyStore.uninstall()
+        }
     }
 
     @Test fun theHomeAssistantAppOpensOnTheSamePageOnTopOfItsOwnStart() {
