@@ -274,7 +274,7 @@ class WelcomeMotion : WelcomeShow() {
             if (blown) { c[0] -= leanX * (1 - i) * 1.7f * unit * settle; c[1] -= leanY * (1 - i) * 1.1f * unit * settle }
             // The light runs out of a plate, and leaves its outline.
             if (ink) glint = INK else if (empty > 0f) glint = RUNS_OUT + empty
-            if (empty < 1f) put(size * unit, body, color, shine, 1f, 0.3f, weight, 0f, edge, 0f, 0f, 1f, glint, 0f, if (blown) 2 - i else 0)
+            if (empty < 1f) put(size * unit, body, color, shine, 1f, 0.3f, weight, 0f, edge, 0f, 0f, 1f, glint, 0f, 2 - i)
             if (empty > 0f) put(size * unit, 0f, 0f, 1f, 1f, 0.3f, EMPTY_WIDTH, 0f, EMPTY, 0f, 0f, 1f, EMPTIES - empty, 0f, 2 - i)
         }
     }

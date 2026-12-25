@@ -50,7 +50,7 @@ class WelcomeMotionTest {
 
     @Test fun itEndsAsTheMark() {
         val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(5.6f) }
-        val plates = (0 until m.count).filter { m.at(it, 13) == 0.3f && abs(m.at(it, 3)) > 30f }
+        val plates = (0 until m.count).filter { m.at(it, 13) == 0.3f && m.at(it, 19) == 1f }
         assertEquals("three whole plates", 3, plates.size)
         assertEquals(480f, m.cx, 0.1f)
         assertEquals(480f * 0.33f, m.cy, 0.1f)
@@ -99,7 +99,7 @@ class WelcomeMotionTest {
     /** The three panes lean after a finger, to either side, and stay where they stand. */
     @Test fun thePanesLeanAfterAFinger() {
         val m = WelcomeMotion().apply { layout = layout(960f, 480f); at(8f) }
-        fun edge(k: Int) = (0 until m.count).first { m.at(it, 13) == 0.3f && abs(m.at(it, 3)) > 30f }.let { m.at(it, k) }
+        fun edge(k: Int) = (0 until m.count).first { m.at(it, 13) == 0.3f && m.at(it, 19) == 1f }.let { m.at(it, k) }
         val width = edge(3); val high = edge(4); val x = m.cx; val y = m.cy
         m.leanX = 1f; m.at(8f)
         val right = edge(3)

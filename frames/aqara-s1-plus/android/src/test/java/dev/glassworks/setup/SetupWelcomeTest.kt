@@ -10,11 +10,14 @@ import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 
 /** "Welcome to Glassworks" (#1878): one tap to the first step, and never a place to be stuck in. */
 @RunWith(RobolectricTestRunner::class)
@@ -26,7 +29,11 @@ class SetupWelcomeTest {
     private val found = offline.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10",
         wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"))
 
-    private fun after(ms: Long) = repeat((ms / 100).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100)) }
+    /** Frames 16 ms apart: by itself a test's animation runs to its end at once. */
+    @Before fun frames() { ShadowChoreographer.setPaused(true); ShadowChoreographer.setFrameDelay(Duration.ofMillis(16)) }
+    @After fun noFrames() { ShadowChoreographer.setPaused(false); ShadowChoreographer.setFrameDelay(Duration.ofMillis(1)) }
+
+    private fun after(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
 
     private fun up(m: SetupOverlay.Model = offline, touch: Boolean = true): SetupOverlay {
         val a = Mockup.activity()
