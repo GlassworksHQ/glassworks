@@ -294,6 +294,7 @@ class PocketActivity : Activity() {
         super.onStop()
         visible = false
         tip?.goAway()
+        if (!handedOver) swipe.stop()
         handler.removeCallbacks(retry) // nobody is looking: no more tries until someone is
         if (!isChangingConfigurations) VitroSentinel.leftScreen()
     }
@@ -437,6 +438,16 @@ class PocketActivity : Activity() {
         showWayOut()
     }
 
+    /** Three fingers to the next home, or the one before. Not under the settings or [finder], which have ways of their own. */
+    private val swipe by lazy {
+        HomeSwipe(root.parent as ViewGroup, listOf(root, loading), beside = { step ->
+            val all = prefs.homes?.all.orEmpty()
+            val here = all.indexOfFirst { it.id == prefs.homeId }
+            if (all.size < 2 || here < 0 || finder != null || menu.isOpen) null
+            else all[(here + step).mod(all.size)].let { it to all.names().getValue(it.id) }
+        }, open = { changeHome { HaAuth.openHome(it.id) } }, all = { findHome(HomeFinder.Why.OTHERS) })
+    }
+
     private fun toast(words: String) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()
 
     /**
@@ -509,7 +520,13 @@ class PocketActivity : Activity() {
     /** The tip did its job once someone reaches for the header it points at, and must not lie over the menu that opens. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_DP * resources.displayMetrics.density) tip?.goAway()
-        return super.dispatchTouchEvent(event)
+        val own = !handedOver && swipe.onTouch(event) {
+            tip?.goAway()
+            val over = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
+            super.dispatchTouchEvent(over)
+            over.recycle()
+        }
+        return own || super.dispatchTouchEvent(event)
     }
 
     // ---- the loading screen
@@ -729,7 +746,7 @@ class PocketActivity : Activity() {
 
     companion object {
         private const val TAG = "Glassworks"
-        private const val BACKGROUND = 0xFF0A0B0F.toInt()
+        internal const val BACKGROUND = 0xFF0A0B0F.toInt()
         /** The settings' colors until the dashboard has said its own: the panel's own screens'. */
         private val NIGHT = Themes.Palette(Glass.SKY, Glass.VIOLET, Glass.BG)
         private const val MODE_PANEL = "panel"

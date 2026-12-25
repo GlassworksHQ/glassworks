@@ -789,6 +789,88 @@ class PocketModeTest {
         assertFalse(texts(a).toString(), "Open another home" in texts(a))
     }
 
+    // ---- three fingers
+
+    private fun fingers(a: Activity) = dev.glassworks.testing.Fingers(a::dispatchTouchEvent)
+    private fun page(a: Activity) = (loading(a).parent as android.view.ViewGroup).getChildAt(0)
+    private fun homes(vararg names: String): List<String> {
+        val homes = KioskPrefs(app).homes!!
+        homes.change(homes.current!!.id) { it.copy(name = names[0]) }
+        for (n in names.drop(1)) homes.add(base, "manual", n, signIn = StoredAuth(base, "$base/glassworks/", "made-up-$n"))!!.also { h -> homes.change(h.id) { it.copy(vitro = false) } }
+        return homes.all.map { it.id }
+    }
+
+    @Test fun threeFingersGoFromHomeToHomeAndRound() {
+        val a = pocket()
+        val (one, two, three) = homes("Harbour House", "Cabin", "Workshop")
+        drawn()
+        val width = a.window.decorView.width.toFloat()
+        val f = fingers(a).down(3).move(100f, 0f).move(width / 2, 0f)
+        assertEquals("the page goes with them", width / 2, page(a).translationX, 1f)
+        assertTrue("and the next one comes in from the left: ${anywhere(a)}", "Cabin" in anywhere(a))
+        val coming = views(a.window.decorView).last { it.javaClass.name.endsWith("HomeSwipe\$Next") }
+        assertEquals(width / 2 - width, coming.translationX, 1f)
+        f.lift()
+        pass(1_000)
+        assertEquals(two, KioskPrefs(app).homeId)
+        assertEquals(two, session.settings.contextId)
+        assertEquals("nothing is left aside", 0f, page(a).translationX)
+        assertFalse(views(a.window.decorView).any { it.javaClass.name.endsWith("HomeSwipe\$Next") })
+        fingers(a).down(3).move(-100f, 0f).move(-width / 2, 0f).lift()
+        pass(1_000)
+        assertEquals("to the left, back", one, KioskPrefs(app).homeId)
+        fingers(a).down(3).move(-100f, 0f).move(-width / 2, 0f).lift()
+        pass(1_000)
+        assertEquals("and before the first comes the last, also over the loading screen", three, KioskPrefs(app).homeId)
+    }
+
+    @Test fun letGoEarlyAndNothingHappened() {
+        val a = pocket()
+        val (one) = homes("Harbour House", "Cabin")
+        drawn()
+        val before = loads().size
+        fingers(a).down(3).move(100f, 0f).move(200f, 0f, steps = 40).lift() // slowly, and not far
+        pass(1_000)
+        assertEquals(one, KioskPrefs(app).homeId)
+        assertEquals("the same page", before, loads().size)
+        assertEquals(0f, page(a).translationX)
+        assertFalse("Cabin" in anywhere(a))
+        fingers(a).down(3).move(100f, 0f).move(200f, 0f)
+        opened!!.pause().stop()
+        assertEquals("the app left the screen meanwhile", 0f, page(a).translationX)
+        assertFalse("Cabin" in anywhere(a))
+    }
+
+    @Test fun threeUpShowTheHomes() {
+        val a = pocket()
+        homes("Harbour House", "Cabin")
+        drawn()
+        fingers(a).down(3).move(0f, -200f).lift()
+        idle()
+        assertTrue(texts(a).toString(), "Open another home" in texts(a) && "Cabin" in texts(a))
+        val before = KioskPrefs(app).homeId
+        fingers(a).down(3).move(100f, 0f).move(600f, 0f).lift()
+        pass(1_000)
+        assertEquals("the list is open: they're not for the page under it", before, KioskPrefs(app).homeId)
+    }
+
+    @Test fun withOneHomeOrTalkBackEveryTouchIsThePages() {
+        val a = pocket()
+        drawn()
+        val touches = ArrayList<Int>()
+        val under = android.view.View(a).apply { setOnTouchListener { _, e -> touches += e.actionMasked; true } }
+        (page(a) as android.view.ViewGroup).addView(under, android.widget.FrameLayout.LayoutParams(-1, -1))
+        fun swipe() = touches.apply { clear(); fingers(a).down(3).move(100f, 0f).move(600f, 0f).lift(); pass(1_000) }.toList()
+        val all = listOf(0, 5, 5, 2, 2, 6, 6, 1)
+        assertEquals(all, swipe())
+        homes("Harbour House", "Cabin")
+        val talkBack = shadowOf(app.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
+        talkBack.setEnabled(true); talkBack.setTouchExplorationEnabled(true)
+        assertEquals("TalkBack has three fingers of its own", all, swipe())
+        talkBack.setTouchExplorationEnabled(false); talkBack.setEnabled(false)
+        assertEquals("else the page hears that it's over, and no more", listOf(0, 5, 5, 3), swipe())
+    }
+
     // ---- a way out of every screen
 
     @Suppress("DEPRECATION") private fun back(a: Activity) { a.onBackPressed(); idle() }
