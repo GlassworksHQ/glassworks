@@ -4,14 +4,18 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.web.HaPageData
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -182,5 +186,25 @@ class HaDisplayTest {
         HaDisplay.connectionTo("http://192.0.2.20:8123")
         assertNull(HaDisplay.deviceName("d1"))
         assertFalse("its areas aren't known yet, so none is missing", HaDisplay.areasIn)
+    }
+
+    @Test
+    fun anotherHomeAtTheSameAddressShowsNoneOfTheLastOnesNames() {
+        val setSpace = HaPageData::class.java.methods.single { it.name.startsWith("setSpace") }
+        val address = "http://homeassistant.local:8123"
+        try {
+            HaDisplay.connectionTo(address)
+            HaDisplay.applyDevices(org.json.JSONArray("""[{"id": "d1", "name": "Ball Lamp"}]"""))
+            val names = HaConfirmDialog.ServiceNames.of(address)
+            assertSame(names, HaConfirmDialog.ServiceNames.of(address))
+            setSpace.invoke(HaPageData, "made-up-home")
+            HaDisplay.connectionTo(address)
+            assertNull(HaDisplay.deviceName("d1"))
+            assertNotSame("nor its services in a confirmation", names, HaConfirmDialog.ServiceNames.of(address))
+        } finally {
+            setSpace.invoke(HaPageData, "")
+            HaDisplay.reset()
+            HaConfirmDialog.ServiceNames.reset()
+        }
     }
 }

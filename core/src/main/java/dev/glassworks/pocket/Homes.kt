@@ -1,0 +1,398 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import dev.glassworks.KioskPrefs
+import dev.glassworks.SecretFiles
+import dev.glassworks.SignInNotStored
+import dev.glassworks.auth.OAuth
+import dev.glassworks.auth.StoredAuth
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.setup.TypedAddress
+import dev.glassworks.secrets.SecretPrefs
+import dev.glassworks.secrets.SecretStore
+import dev.glassworks.web.LocalName
+import dev.glassworks.web.HaPageData
+import java.net.URI
+import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val T = Catalog("auth")
+
+/** Where one of a home's two addresses leads to it: on its own network, or from anywhere. */
+enum class Where { AT_HOME, AWAY }
+
+/** Where a [Home] is reached. A home has one for now. The list is for the local and the remote one later. */
+data class HomeAddress(
+    /** Its origin, `http://homeassistant.local:8123`. */
+    val url: String,
+    /** How it was learnt, one of `HaDiscovery.SOURCE_*`, [HomeFacts.SOURCE], or "". */
+    val source: String,
+    /** The id its Home Assistant announces on the network ([KioskPrefs.haUrlId]), or null while that isn't known. */
+    val id: String? = null,
+    /** Somebody chose it over a wall panel's earlier one ([KioskPrefs.haUrlChosen]). */
+    val chosen: Boolean = false,
+    /** The home's own Home Assistant answered there, asked over a connection that works (`HaAuth.checkAddress`). */
+    val checked: Boolean = false,
+    /** Someone typed the "http://" of it. For an address out on the internet nothing less will do: whoever is on the way can read what's sent. */
+    val plain: Boolean = false,
+)
+
+/** One Home Assistant that Glassworks Pocket knows ([Homes]). Its sign-in is apart, sealed: [Homes.signIn]. */
+data class Home(
+    /** Random, and never from the address: two homes may both be `http://homeassistant.local:8123`. */
+    val id: String,
+    /** What its Home Assistant calls itself (`location_name`), or null while that isn't known: see [title]. */
+    val name: String? = null,
+    /** The dashboard it opens with, as [KioskPrefs.urlSetting]: a URL, or [KioskPrefs.AUTO] for Home Assistant's default. */
+    val dashboard: String = KioskPrefs.AUTO,
+    val addresses: List<HomeAddress> = emptyList(),
+    /** The same Home Assistant's other address, beside [base]: see [atHome] and [away]. Null while none is known. */
+    val other: HomeAddress? = null,
+    /** Which of the two [base] is: kept, and not worked out again, since a name says nothing certain. Null before it's saved. */
+    val baseAt: Where? = null,
+    /** Whether Vitro draws it, or null while nobody has said: then it does. */
+    val vitro: Boolean? = null,
+    /** Its dashboard's colors ([KioskPrefs.haColors]), as `Themes.encode` writes them. */
+    val colors: String? = null,
+    /** Its frontend is in dark mode ([KioskPrefs.haDark]). */
+    val dark: Boolean? = null,
+    /** Its dashboards, as last listed ([KioskPrefs.dashboardsJson]). */
+    val dashboards: String = "",
+    /**
+     * What its cookies, page storage and caches are kept under, apart from every other home's ([HaPageData.space]). "" is
+     * the app's own place, which the first home has: what the app kept before it knew several stays that home's.
+     */
+    val space: String = id,
+    /** Someone has signed in to it. False for one that was just added, which goes again if nobody does. */
+    val used: Boolean = false,
+    /** Someone signed in to it in Pocket's setup, and it hasn't been opened yet: the setup goes on with it, or lets it go. */
+    val adding: Boolean = false,
+) {
+    internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
+    internal val address: HomeAddress? get() = addresses.firstOrNull()
+
+    /** Its Home Assistant's origin as it was entered or found, or null while there's none. */
+    val base: String? get() = (if (isAuto) null else OAuth.origin(dashboard)) ?: address?.url?.takeIf { it.isNotEmpty() }
+
+    /** [base]'s host, as someone would type it. */
+    val host: String get() = base?.substringAfter("://")?.let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }.orEmpty()
+
+    /** Which one [base] is; [other] is the other one. */
+    internal val where: Where get() = baseAt ?: if (TypedAddress.atHome(host)) Where.AT_HOME else Where.AWAY
+
+    /** Its address on the home's own network, and the one from anywhere else. Null while that isn't known. */
+    val atHome: String? get() = at(Where.AT_HOME)
+    val away: String? get() = at(Where.AWAY)
+
+    internal fun at(which: Where): String? = base?.let { if (which == where) it else other?.url }
+
+    /** To be saved: [where] is settled from here on. */
+    internal fun placed() = if (baseAt == null && base != null) copy(baseAt = where) else this
+
+    /** What it's called on screen. */
+    val title: String get() = name?.takeIf { it.isNotBlank() } ?: host
+}
+
+/**
+ * The homes Glassworks Pocket knows, one Home Assistant each, and which one is open ([current]). Only Pocket has them. A
+ * wall panel has one Home Assistant, in [KioskPrefs]'s own settings, and nothing here runs on it.
+ *
+ * The rest of the app doesn't learn about homes: in Pocket, [KioskPrefs]'s address, dashboard, sign-in, renderer and
+ * colors are the current home's. To open another one, call `HaAuth.openHome`, never [open]: what the last home still has on
+ * its way must not reach the next one.
+ *
+ * They are one JSON text and, sealed by the key store, one more with every home's sign-in, each under the home's [Home.id].
+ * A change to both is one commit, so a home never has another one's sign-in, also not after a crash. Safe on any thread.
+ */
+class Homes internal constructor(
+    context: Context,
+    secrets: SecretStore = SecretStore.keystore(),
+    private val resolvesLocalNames: () -> Boolean = { Platform.resolvesLocalNames },
+) {
+    private val app = context.applicationContext ?: context
+    private val sp = SecretFiles.open(context, FILE, secrets)
+
+    private class State(
+        val homes: List<Home> = emptyList(),
+        /** The homes by when they were last open, the current one first. */
+        val recent: List<String> = emptyList(),
+        /** The home the wall panel has its settings from, while the app is one ([lend]). */
+        val lent: String? = null,
+        /** A home has had the app's own space: the next one gets its own. */
+        val ownSpaceTaken: Boolean = false,
+    ) {
+        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent) =
+            State(homes, recent, lent, ownSpaceTaken || homes.any { it.space.isEmpty() })
+
+        fun home(id: String?) = homes.firstOrNull { it.id == id }
+        val current: Home? get() = home(recent.firstOrNull())
+    }
+
+    /** False until the app's one Home Assistant became the first home ([HomesMove]). */
+    internal val started: Boolean get() = sp.contains(KEY_HOMES)
+
+    /** Every home, in the order they were added. */
+    val all: List<Home> get() = state().homes
+
+    /** The home that's open, or null while there is none. */
+    val current: Home? get() = state().current
+
+    fun get(id: String): Home? = state().home(id)
+
+    /** The home someone would want instead of [id]: the last one open that has a sign-in, or null. */
+    fun signedInBeside(id: String): Home? = state().let { s -> val kept = signIns(); s.recent.filter { it != id && kept?.containsKey(it) == true }.firstNotNullOfOrNull(s::home) }
+
+    /**
+     * Adds a home at [address] (an origin, `HaUrls.normalize`), known as [name] if its Home Assistant has said. Nobody is
+     * signed in to it, and it isn't open yet: `HaAuth.openHome` opens it, and Home Assistant's login page comes up. With a
+     * [signIn] made elsewhere it's signed in, and with the [space] that was made in ([newSpace]) it keeps that. Null when it
+     * couldn't be saved. [adding]: see [Home.adding].
+     */
+    fun add(address: String, source: String, name: String? = null, dashboard: String = KioskPrefs.AUTO, signIn: StoredAuth? = null, space: String? = null, adding: Boolean = false, plain: Boolean = false): Home? = synchronized(lock) {
+        val s = state()
+        val id = UUID.randomUUID().toString()
+        val home = Home(id, name, dashboard, if (address.isEmpty()) emptyList() else listOf(HomeAddress(address, source, plain = plain)), space = space ?: if (s.ownSpaceTaken) id else "", used = signIn != null, adding = adding).placed()
+        val kept = if (signIn == null) null else (signIns() ?: return null) + (id to signIn)
+        // Never open by itself, so last in line. The very first one is the current one: there's no other.
+        home.takeIf { save(s.with(homes = s.homes + home, recent = s.recent + id), kept, taken = space) }
+    }
+
+    /** Changes the home [id]: what [edit] makes of it. False when it's gone, or it couldn't be saved. */
+    fun change(id: String, edit: (Home) -> Home): Boolean = synchronized(lock) {
+        val s = state()
+        val home = s.home(id) ?: return false
+        var next = edit(home).copy(id = home.id, space = home.space)
+        // Set to another Home Assistant, a panel's or by adb: what was known of the last address says nothing of this one.
+        if (next.base != home.base && home.base != null) next = next.copy(baseAt = null, other = next.other?.copy(checked = false))
+        next = next.placed()
+        next == home || save(s.with(homes = s.homes.map { if (it.id == id) next else it }))
+    }
+
+    /** [change] for the home that's open. With none, [edit] makes the first one if [start]. */
+    internal fun changeCurrent(start: Boolean = false, edit: (Home) -> Home): Boolean = synchronized(lock) {
+        val id = current?.id ?: (if (start) add(address = "", source = "")?.id else null) ?: return false
+        change(id, edit)
+    }
+
+    /** The sign-in of the home [id], or null: none, or the key store can't open it now. Never log it. */
+    fun signIn(id: String): StoredAuth? = signIns()?.get(id)
+
+    /** Keeps [auth] as the home [id]'s sign-in; null removes it. Throws [SignInNotStored] when that couldn't be saved. */
+    fun keepSignIn(id: String, auth: StoredAuth?) = synchronized(lock) {
+        val s = state()
+        val kept = signIns()
+        val home = s.home(id)
+        val saved = kept != null && home != null && when {
+            // Another sign-in may be another Home Assistant's: the second address has to prove itself to that one.
+            auth != null -> save(s.with(homes = s.homes.map { if (it.id == id) home.copy(used = true, other = home.other?.let { o -> if (kept[id]?.refreshToken == auth.refreshToken) o else o.copy(checked = false) }) else it }), kept + (id to auth))
+            id in kept -> save(s, kept - id)
+            else -> true
+        }
+        if (!saved) throw SignInNotStored(if (auth == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
+    }
+
+    /**
+     * The home [id]'s Home Assistant is at [url] now, and not at [Home.base]: its dashboard and its sign-in go with it, in one
+     * step, or [signIn] replaces it: one that was made there. Only for `HaAuth.moveHome`. False when it couldn't be saved.
+     */
+    internal fun move(id: String, url: String, source: String, signIn: StoredAuth? = null, plain: Boolean = false): Boolean = synchronized(lock) {
+        val s = state()
+        val home = s.home(id) ?: return false
+        val kept = signIns() ?: return false
+        val next = home.copy(dashboard = if (home.isAuto) home.dashboard else url + path(home.dashboard), addresses = listOf(HomeAddress(url, source, checked = signIn == null, plain = plain)) + home.addresses.drop(1),
+            baseAt = home.where, other = if (signIn == null) home.other else home.other?.copy(checked = false), used = home.used || signIn != null)
+        save(s.with(homes = s.homes.map { if (it.id == id) next else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
+    }
+
+    private fun path(url: String) = runCatching { URI(url).run { rawPath.orEmpty() + (rawQuery?.let { "?$it" } ?: "") + (rawFragment?.let { "#$it" } ?: "") } }.getOrDefault("")
+
+    /** Makes [id] the current home. Only for `HaAuth.openHome`. */
+    internal fun open(id: String): Boolean = synchronized(lock) {
+        val s = state()
+        val home = s.home(id) ?: return false
+        s.recent.firstOrNull() == id && !home.adding ||
+            save(s.with(homes = s.homes.map { if (it.id == id) it.copy(adding = false) else it }, recent = listOf(id) + (s.recent - id)))
+    }
+
+    /**
+     * Removes the home [id] with its sign-in and what the app kept for it. If it was open, the last one open that's signed in
+     * is current then, else the last one open. Only for `HaAuth.removeHome`. False when it couldn't be saved.
+     */
+    internal fun remove(id: String): Boolean = synchronized(lock) {
+        val s = state()
+        val home = s.home(id) ?: return true
+        val kept = signIns() ?: return false
+        val left = s.recent - id
+        val recent = if (s.recent.firstOrNull() == id) signedInBeside(id)?.let { listOf(it.id) + (left - it.id) } ?: left else left
+        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }), if (id in kept) kept - id else null, gone = listOf(home.space))) return false
+        HaPageData.forgetSpace(app, home.space)
+        true
+    }
+
+    /** The home's Home Assistant as the app reaches it now: [Home.base], or its address in place of a `.local` name (#449). */
+    fun reach(home: Home): String? =
+        (if (home.isAuto) null else OAuth.origin(LocalName.route(home.dashboard, home.address?.url.orEmpty(), resolvesLocalNames()).url)) ?: home.address?.url?.takeIf { it.isNotEmpty() }
+
+    /**
+     * A new place for cookies and page storage, for the login page of a home that isn't there yet: the open home's would get
+     * the other one's. Pages that open from now on use it ([pageSpace]), until [endSpace]. It's down as one to clear from
+     * the start, and stays that unless a home takes it ([add]): nothing is left behind by an app that was killed meanwhile.
+     */
+    internal fun newSpace(): String = synchronized(lock) {
+        UUID.randomUUID().toString().also { stored(sp.edit().putGone(gone + it)); loginSpace = it }
+    }
+
+    internal fun endSpace() { loginSpace = null }
+
+    /** Where a page that opens now keeps its cookies and storage: "" is the app's own place. */
+    val pageSpace: String get() = loginSpace ?: current?.space.orEmpty()
+
+    /**
+     * The browser storage of removed homes that is still to be cleared: the browser may not have run since. Apart from the
+     * homes, and it outlasts them: after a factory reset the app is a wall panel, whose browser clears them.
+     */
+    val spacesGone: List<String> get() = gone.filter { it != loginSpace }
+    private val gone: List<String> get() = sp.getString(KEY_GONE, null)?.let(::JSONArray).list(JSONArray::getString)
+
+    fun spacesCleared(spaces: List<String>) { synchronized(lock) { stored(sp.edit().putGone(gone - spaces.toSet())) } }
+
+    private fun SharedPreferences.Editor.putGone(gone: List<String>) = if (gone.isEmpty()) remove(KEY_GONE) else putString(KEY_GONE, JSONArray(gone).toString())
+
+    // ---- between the app's two modes (HomesMove)
+
+    /**
+     * The store's first state: [first], the app's one Home Assistant until now, or none. The panel has its settings until the
+     * move is done, so it's noted as [lent]: cut off here, the next try finds it again, also with no sign-in to know it by.
+     */
+    internal fun start(first: Home?, signIn: StoredAuth?): Boolean =
+        save(State().with(homes = listOfNotNull(first?.placed()), recent = listOfNotNull(first?.id), lent = first?.id), if (first != null && signIn != null) mapOf(first.id to signIn) else null)
+
+    /** Notes that the wall panel has [id]'s settings and sign-in from now on. */
+    internal fun lend(id: String?): Boolean = synchronized(lock) { save(state().with(lent = id)) }
+
+    /** The home whose settings the wall panel was given. */
+    internal val lent: Home? get() = state().let { it.home(it.lent) }
+
+    internal fun withSignIn(refreshToken: String): Home? = signIns()?.entries?.firstOrNull { it.value.refreshToken == refreshToken }?.let { get(it.key) }
+
+    /** Every home, sign-in and cache, for a factory reset. False when something couldn't be removed. */
+    internal fun clear(): Boolean = synchronized(lock) {
+        val spaces = all.map { it.space }.filter { it.isNotEmpty() }
+        spaces.forEach { HaPageData.forgetSpace(app, it) }
+        stored(sp.edit().remove(KEY_HOMES).remove(KEY_SIGN_INS).putGone(gone + spaces))
+    }
+
+    // ---- on disk
+
+    /** Null while the key store can't open them. Nothing may replace them then ([save] would lose the other homes'). */
+    private fun signIns(): Map<String, StoredAuth>? = when (val s = sp.secret(KEY_SIGN_INS)) {
+        SecretPrefs.Secret.Unavailable -> null
+        SecretPrefs.Secret.Absent -> emptyMap()
+        is SecretPrefs.Secret.Value -> JSONObject(s.text).let { o ->
+            o.keys().asSequence().associateWith { id -> o.getJSONObject(id).let { StoredAuth(it.getString("ha_base"), it.getString("client_id"), it.getString("refresh_token")) } }
+        }
+    }
+
+    internal val signInsReadable: Boolean get() = signIns() != null
+
+    private fun state(): State {
+        val text = sp.getString(KEY_HOMES, null) ?: return State()
+        read?.takeIf { it.first == text }?.let { return it.second }
+        return decode(text).also { read = text to it }
+    }
+
+    /**
+     * Commits [e]. When that couldn't be written, nothing has changed: Android keeps it in memory all the same, where the next
+     * look would find a home open, or a sign-in moved or gone, that is still as it was on disk.
+     */
+    private fun stored(e: SharedPreferences.Editor): Boolean {
+        val before = sp.raw.all
+        if (e.commit()) return true
+        val back = sp.raw.edit()
+        for (key in listOf(KEY_HOMES, KEY_SIGN_INS, KEY_GONE)) (before[key] as String?).let { if (it == null) back.remove(key) else back.putString(key, it) }
+        back.commit()
+        return false
+    }
+
+    /** [signIns] null leaves them as they are, [gone] joins [spacesGone] and [taken] leaves it. One commit for all of it. */
+    private fun save(s: State, signIns: Map<String, StoredAuth>? = null, gone: List<String> = emptyList(), taken: String? = null): Boolean {
+        val e = sp.edit().putString(KEY_HOMES, encode(s))
+        if (taken != null || gone.any { it.isNotEmpty() }) e.putGone(this.gone + gone.filter { it.isNotEmpty() } - setOfNotNull(taken))
+        when {
+            signIns == null -> Unit
+            signIns.isEmpty() -> e.remove(KEY_SIGN_INS)
+            else -> e.putString(KEY_SIGN_INS, JSONObject().apply {
+                for ((id, a) in signIns) put(id, JSONObject().put("ha_base", a.haBase).put("client_id", a.clientId).put("refresh_token", a.refreshToken))
+            }.toString())
+        }
+        if (!stored(e)) return false
+        // Later, and on the main thread: here the store is locked, and a listener that waits for another thread would hang.
+        if (listeners.isNotEmpty()) main.post { listeners.forEach { runCatching(it) } }
+        return true
+    }
+
+    companion object {
+        private const val FILE = "homes"
+        private const val KEY_HOMES = "homes"
+        private const val KEY_SIGN_INS = "sign_ins"
+        private const val KEY_GONE = "spaces_gone"
+
+        /** Held through every change, and while the settings move between the modes ([HomesMove]). */
+        internal val lock = Any()
+
+        @Volatile private var read: Pair<String, State>? = null
+
+        /** [newSpace], while its login page may be up. Of the process: that page goes with it. */
+        @Volatile private var loginSpace: String? = null
+
+        private val listeners = CopyOnWriteArrayList<() -> Unit>()
+
+        private val main = Handler(Looper.getMainLooper())
+
+        /** Hears of every saved change to the homes, a moment after it, on the main thread. */
+        fun addListener(l: () -> Unit) { listeners += l }
+        fun removeListener(l: () -> Unit) { listeners -= l }
+
+        private fun <T> JSONArray?.list(item: (JSONArray, Int) -> T) = this?.let { a -> (0 until a.length()).map { item(a, it) } }.orEmpty()
+
+        private fun encode(a: HomeAddress) = JSONObject().put("url", a.url).put("source", a.source).putOpt("id", a.id).put("chosen", a.chosen).putOpt("checked", a.checked.takeIf { it }).putOpt("plain", a.plain.takeIf { it })
+        private fun address(o: JSONObject) = HomeAddress(o.optString("url"), o.optString("source"), o.optString("id").ifEmpty { null }, o.optBoolean("chosen"), o.optBoolean("checked"), o.optBoolean("plain"))
+
+        private fun encode(s: State): String = JSONObject()
+            .put("homes", JSONArray(s.homes.map { h ->
+                JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
+                    .put("addresses", JSONArray(h.addresses.map(::encode)))
+                    .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
+                    .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
+            }))
+            .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken).toString()
+
+        private fun decode(text: String): State = JSONObject(text).let { o ->
+            State(
+                homes = o.optJSONArray("homes").list(JSONArray::getJSONObject).map { h ->
+                    val id = h.getString("id")
+                    Home(
+                        id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
+                        addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
+                        baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
+                        vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
+                        dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
+                    )
+                },
+                recent = o.optJSONArray("recent").list(JSONArray::getString),
+                lent = o.opt("lent") as? String,
+                ownSpaceTaken = o.optBoolean("own_space_taken"),
+            )
+        }
+    }
+}

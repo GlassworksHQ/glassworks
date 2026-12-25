@@ -42,9 +42,10 @@ import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
+import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
+import { screenCompare } from './lib/casekeys.mjs';
 import { devicePlan, loadCases as loadCorpusCases, refOf as corpusRefOf } from './lib/corpus.mjs';
 import { prepareEmulator, ShardHeap, switchViewportSize } from './lib/emulator.mjs';
 import { topLevelViewCards } from './lib/slots.mjs';
@@ -77,7 +78,7 @@ function parse(argv) {
     if (!k.startsWith('--')) fail(`unexpected argument ${k}`);
     const name = k.slice(2);
     if (name === 'frames') fail('--frames is gone: the device run draws every card at a spread of widths on one canvas, no panel\'s');
-    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode', 'web-cache-from'].includes(name)) fail(`unknown option ${k}`);
+    if (!['apk', 'cases', 'cases-file', 'shard', 'out', 'max-cards', 'max-islands', 'max-island-area', 'timeout', 'no-install', 'web-cache', 'web-cache-mode', 'web-cache-from', 'web-cache-key', 'web-cache-prove'].includes(name)) fail(`unknown option ${k}`);
     if (name === 'no-install') { o[name] = true; continue; }
     const v = argv[++i];
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
@@ -423,6 +424,8 @@ async function main() {
   // after two, the next /next ends the app start ([restartPending]) and a fresh one draws them (lib/redraw.mjs frameStall).
   const frameState = frameStall.start();
   let restartPending = false;
+  /** The app's Zoom this app start draws at: the next screen's as it started (`zoom`, #4239). */
+  let startZoom = 0;
   /**
    * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
    * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
@@ -436,6 +439,8 @@ async function main() {
    * broken one fails the run once the summary is written ([brokenHoldFailure]).
    */
   const configHolds = {};
+  /** The screens drawn once more because Vitro left them empty: id -> { cases, again } (lib/redraw.mjs, emptiedNote). */
+  const emptied = {};
   /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
@@ -472,11 +477,12 @@ async function main() {
   const webCacheMode = webCacheDir ? (args['web-cache-mode'] || 'read-write') : 'off';
   const webCacheRead = webCacheMode === 'read' || webCacheMode === 'read-write';
   const webCacheWrite = webCacheMode === 'write' || webCacheMode === 'read-write';
-  const webGlobalHash = webCacheDir ? webCacheGlobalHash(ROOT) : null;
+  // The key of the set to read, when it isn't this code's own: one lib/keptset.mjs found to fit, or is to prove fits.
+  const webGlobalHash = webCacheDir ? args['web-cache-key'] || webCacheGlobalHash(ROOT) : null;
   const webCacheStats = { hits: 0, misses: 0, savedMs: 0, written: 0 };
   // CI's readers draw a few of the screens they could reuse all the same, to see that the set still holds.
   const reuse = webCacheMode === 'read' ? new ReuseCheck(out, {
-    from: args['web-cache-from'], ...(process.env.GITHUB_RUN_ID ? { seed: `${process.env.GITHUB_RUN_ID} ${args.shard}` } : {}),
+    from: args['web-cache-from'], key: webGlobalHash, prove: args['web-cache-prove'] === 'true', ...(process.env.GITHUB_RUN_ID ? { seed: `${process.env.GITHUB_RUN_ID} ${args.shard}` } : {}),
   }) : null;
   // Android's build on the emulator: another system image can draw HA's page another way (its fonts, its GPU stack).
   const emulatorImage = webCacheDir ? (await shell('getprop ro.build.fingerprint')).trim() : null;
@@ -515,8 +521,8 @@ async function main() {
     return b;
   };
   /** Screen [b]'s key in the web render cache, once its [expectations] are set and the fake serves its release. */
-  const webKeyOf = (b) => webScreenKey({
-    batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash: webGlobalHash, emulatorImage,
+  const webKeyOf = (b, globalHash = webGlobalHash) => webScreenKey({
+    batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash, emulatorImage,
   });
   // Each answer closes its connection: the test app never posts on one the server dropped while it drew (#2994).
   const server = controlServer(async (req, res) => {
@@ -525,7 +531,8 @@ async function main() {
       // What the test app does, never what a page left open keeps polling. /next counts once it hands out a screen.
       if (APP_STEPS.has(u.pathname)) hang.saw(`${current?.id ?? 'no screen'}, ${stage ?? 'no'} side: ${u.pathname}`);
       if (req.method === 'GET' && u.pathname === '/plan') {
-        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness' });
+        startZoom = (waiting || queue[0])?.zoom || 0;
+        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness', zoom: startZoom });
         return send(res, status, body);
       }
       // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
@@ -558,11 +565,12 @@ async function main() {
         const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
+        const compareOpts = b.energyCompare && current?.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {};
         const regionsOpt = Array.isArray(current?.regions) && current.regions.length ? { regions: current.regions } : {};
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -612,6 +620,12 @@ async function main() {
         // driver's loop starts a fresh one for the screens still queued (a screen waiting for its release's fake waits on).
         if (restartPending) {
           restartPending = false;
+          current = null;
+          return send(res, 200, { done: true });
+        }
+        // GeckoView takes the zoom once, as its process starts: a screen of another one is the next app start's.
+        const next = waiting || queue[0];
+        if (next && (next.zoom || 0) !== startZoom) {
           current = null;
           return send(res, 200, { done: true });
         }
@@ -752,6 +766,11 @@ async function main() {
           ...(current.popup ? { popup: current.popup } : {}),
           // A tap on the screen's card once it has drawn (lib/cardtap.mjs).
           ...(current.card_tap ? { cardTap: current.card_tap } : {}),
+          // Its charts zoomed (`card_zoom`): the page's by its probe, Vitro's once they're drawn.
+          ...(current.card_zoom ? { cardZoom: true } : {}),
+          // The comparison the energy cards show, asked for once they have drawn (EnergyCompareStep), and HA's kept choices.
+          ...(current.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {}),
+          ...(current.storage ? { storage: current.storage } : {}),
           ...(Array.isArray(current.regions) && current.regions.length ? { regions: current.regions } : {}),
           // A transition screen: the slots its states before draw (expectBefore), then POST /transition, then [expect].
           ...(current.transition ? { transition: true, expectBefore: current.expectBefore } : {}),
@@ -880,7 +899,9 @@ async function main() {
           reuse?.drew(r.batch, r, join(dir, 'web.png'));
           if (webCacheWrite && batch.webCacheKey && isCacheableWebResult(batch, r) && existsSync(join(dir, 'web.png'))) {
             try {
-              if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), r)) webCacheStats.written++;
+              // What the screen shows, whatever drew it: a later set finds it by this (compareSets, lib/keptset.mjs).
+              const named = { ...r, screenId: webKeyOf(batch, ''), cases: batch.cases };
+              if (writeWebCache(webCacheDir, batch.webCacheKey, join(dir, 'web.png'), named)) webCacheStats.written++;
             } catch (e) {
               console.warn(`  ${r.batch} web: couldn't write cache (${e.message})`);
             }
@@ -952,9 +973,14 @@ async function main() {
             batch.redrawn = why;
             queue.unshift(batch);
             console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
+            if (why === 'empty') {
+              emptied[r.batch] = { cases: batch.cases, again: true };
+              console.warn(`::warning title=Vitro device parity::${emptiedNote(r.batch, emptied[r.batch])}`);
+            }
             current = null;
             return send(res, 200, {});
           };
+          if (emptied[batch.id] && r.ready && r.dump?.slots?.length) emptied[batch.id].again = false;
           if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
@@ -1012,7 +1038,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (step === 'islands' || step === 'unsettled') return redraw(step);
+          if (step === 'empty' || step === 'islands' || step === 'unsettled') return redraw(step);
           if (!batch.redrawn && reuse?.wantsAnother(batch.id)) return redraw('reuse');
           batchManifestPath(out, batch.id);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
@@ -1251,6 +1277,7 @@ async function main() {
     skipped, failures, frontend, unsettled, screenMs: done,
     ...(heapFailure ? { heapError: heapFailure.message } : {}),
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
+    ...(Object.keys(emptied).length ? { emptied: Object.entries(emptied).map(([id, e]) => emptiedNote(id, e, true)) } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
     ...(webCacheDir ? { webCache: { mode: webCacheMode, ...webCacheStats } } : {}),

@@ -8,13 +8,13 @@ import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewTreeObserver
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -951,11 +951,7 @@ class VitroClarity internal constructor(
 
     // ---- the more-info dialog: Vitro's own sheet, opened as a tile's tap opens it
 
-    private fun reducedMotion(): Boolean = try {
-        Settings.Global.getFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    } catch (_: Exception) {
-        false
-    }
+    private fun reducedMotion(): Boolean = !AnimatorScale.animating(view.context)
 
     private fun moreInfo(spec: JSONObject, n: Int, of: Int, stage: String) {
         val d = c.getJSONObject("DIALOG")

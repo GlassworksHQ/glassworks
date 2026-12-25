@@ -4,8 +4,8 @@
     {
       "id": "photos",
       "name": "Photos",
-      "description": "A full-screen clock over photos from Home Assistant's My media or an Immich album, as the panel's screensaver.",
-      "version": "1.1.0",
+      "description": "Your photos and Immich videos as the panel's screensaver, with a clock and a night mode, or just a large clock.",
+      "version": "1.2.0",
       "publisher": "Glassworks",
       "apiVersion": 1,
       "minApp": "1.2.0",
@@ -17,9 +17,9 @@
       "license": "MIT",
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/photos",
       "gwp": {
-        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/photos/v1.1.0/photos-1.1.0.gwp",
-        "sha256": "a0a5dde120ad174fb03e38259f2db58e87788b16f411c6e4937ce5548ab47395",
-        "size": 54067
+        "url": "https://github.com/GlassworksHQ/glassworks/releases/download/shards/photos/v1.2.0/photos-1.2.0.gwp",
+        "sha256": "a6a4219d06d8be9253419685a932cc9f9e0118d75d118d95561e8c72ac2dbc82",
+        "size": 73186
       }
     },
     {

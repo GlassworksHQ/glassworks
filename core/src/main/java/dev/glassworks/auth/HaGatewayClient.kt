@@ -9,6 +9,9 @@ import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
+import dev.glassworks.manage.WhoIs
+import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeProof
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -25,35 +28,22 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             is TokenResult.Error -> HaGateway.Tokens.Failed(r.code, invalidCode = r.isInvalidCode, unreachable = r.httpStatus <= 0)
         }
 
-    override fun currentUser(haBase: String, accessToken: String): HaUser? {
-        val url = HaThreadClient.websocketUrl(haBase) ?: return null
-        // Any failure to connect is an unknown user: the lookup's own thread must not die of it.
-        val ws = try { connect(url) } catch (e: Exception) { return null }
-        try {
-            if (next(ws)?.optString("type") != "auth_required") return null
-            ws.send(JSONObject().put("type", "auth").put("access_token", accessToken).toString())
-            if (next(ws)?.optString("type") != "auth_ok") return null
-            ws.send(JSONObject().put("id", 1).put("type", "auth/current_user").toString())
-            while (true) {
-                val m = next(ws) ?: return null
-                if (m.optString("type") != "result" || m.optInt("id", -1) != 1) continue
-                if (!m.optBoolean("success", false)) return null
-                val u = m.optJSONObject("result") ?: return null
-                return HaUser(u.optString("name").ifEmpty { T("auth.user.ha") }, u.optBoolean("is_admin", false))
-            }
-        } catch (_: Exception) {
-            return null
-        } finally {
-            runCatching { ws.close() }
-        }
-    }
+    override fun currentUser(haBase: String, accessToken: String): HaUser? = (whoIs(haBase, accessToken) as? WhoIs.Known)?.user
+
+    // Any failure to connect is no answer: the lookup's own thread must not die of it.
+    override fun whoIs(haBase: String, accessToken: String): WhoIs =
+        signedIn<WhoIs>(haBase, accessToken, refusedMeans = WhoIs.Refused) { ws, _ ->
+            val u = ask(ws, 1, JSONObject().put("type", "auth/current_user"))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            u?.let { WhoIs.Known(HaUser(it.optString("name").ifEmpty { T("auth.user.ha") }, it.optBoolean("is_admin", false))) }
+        } ?: WhoIs.NoAnswer
 
     override fun refresh(haBase: String, clientId: String, refreshToken: String): HaGateway.Tokens =
         when (val r = tokens.refresh(StoredAuth(haBase, clientId, refreshToken))) {
             is TokenResult.Ok -> HaGateway.Tokens.Ok(r.accessToken, null, r.expiresIn)
             // invalid_grant with HA's 400: HA no longer has this sign-in (a proxy's 5xx with that body isn't HA saying so). access_denied (an account turned off) keeps it: it may come back,
             // and it must stay revocable (CodeRabbit on #534). Anything else is an outage.
-            is TokenResult.Error -> HaGateway.Tokens.Failed(r.code, invalidCode = r.isInvalidCode, unreachable = r.httpStatus <= 0, refused = r.code == "invalid_grant" && r.httpStatus == 400)
+            is TokenResult.Error -> HaGateway.Tokens.Failed(r.code, invalidCode = r.isInvalidCode, unreachable = r.httpStatus <= 0, refused = r.code == "invalid_grant" && r.httpStatus == 400,
+                denied = r.code == "access_denied" && r.httpStatus == 403)
         }
 
     override fun revoke(haBase: String, clientId: String, refreshToken: String): Boolean =
@@ -236,6 +226,24 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             ProfileLanguage(value?.takeUnless { it.isNull("language") }?.optString("language")?.trim()?.takeIf { it.isNotEmpty() })
         }
 
+    /** What Home Assistant says of itself ([HomeFacts]), or null when it didn't answer. */
+    fun homeFacts(haBase: String, accessToken: String): HomeFacts? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            fun result(id: Int, type: String) = ask(ws, id, JSONObject().put("type", type))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            val config = result(1, "get_config") ?: return@signedIn null
+            HomeFacts.of(config, cloud = result(2, "cloud/status"))
+        }
+
+    /** What tells this Home Assistant from any other ([HomeProof]), or null when it didn't answer. */
+    fun homeProof(haBase: String, accessToken: String): HomeProof? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            fun result(id: Int, msg: JSONObject) = ask(ws, id, msg)?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            val config = result(1, JSONObject().put("type", "get_config")) ?: return@signedIn null
+            val signed = result(2, JSONObject().put("type", "auth/sign_path").put("path", HomeProof.CONFIG).put("expires", HomeProof.SECONDS))
+            val path = signed?.optString("path")?.takeIf { it.startsWith(HomeProof.CONFIG + "?") } ?: return@signedIn null
+            HomeProof(HomeProof.mark(config) ?: return@signedIn null, path, localOnly = !config.has("external_url"))
+        }
+
     /**
      * [body] on a websocket signed in with [token]; null when HA didn't answer. When HA refuses the token itself, the
      * answer is [refusedMeans] (a token HA no longer takes is as good as deleted), else null.
@@ -277,7 +285,7 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
         /** An entity id as Home Assistant makes them: `domain.object_id`. */
         val ENTITY_ID = Regex("^[a-z0-9_]+\\.[a-z0-9_]+$")
 
-        /** The longest name an entity picker shows. */
+        /** The longest name an entity picker or a home shows. */
         const val MAX_NAME = 120
     }
 }

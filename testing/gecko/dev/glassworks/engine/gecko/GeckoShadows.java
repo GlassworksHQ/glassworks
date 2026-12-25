@@ -152,6 +152,9 @@ public final class GeckoShadows {
         protected void setPermission(GeckoSession.PermissionDelegate.ContentPermission perm, int value) {
             permissionsSet.add(perm.uri + " " + perm.permission + " " + value);
         }
+
+        @Implementation
+        protected void clearDataForSessionContext(String context) { events.add("storage.clear " + context); }
     }
 
     @Implements(WebExtensionController.class)
@@ -241,6 +244,12 @@ public final class GeckoShadows {
 
         @Implementation
         protected GeckoSession getSession() { return session; }
+
+        /** Gecko's connection to the keyboard. What it's given goes nowhere. */
+        @Implementation
+        protected android.view.inputmethod.InputConnection onCreateInputConnection(android.view.inputmethod.EditorInfo attrs) {
+            return new android.view.inputmethod.BaseInputConnection(realView, false);
+        }
 
         @Implementation
         protected GeckoResult<android.graphics.Bitmap> capturePixels() {

@@ -29,10 +29,15 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthDp
+import dev.glassworks.engine.vitro.ui.endsPress
 import dev.glassworks.ui.Inter
 import java.time.DayOfWeek
 import java.time.Instant
@@ -76,24 +81,29 @@ internal class DatePick(day: LocalDate?, val today: LocalDate) {
  * `ha-adaptive-popover` does ([popoverTop]), over a lighter page. [onPick] gets the day OK takes: today when none was chosen.
  */
 internal class DatePickerDialog(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     value: LocalDate?,
     private val onPick: (LocalDate) -> Unit,
     private val onClear: (() -> Unit)? = null,
     private val anchor: Rect? = null,
     private val onClosed: () -> Unit = {},
 ) {
+    private val ctx = ctx.forDialog()
     private val pick = DatePick(value, Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.of(HaLocale.timeZone().id)).toLocalDate())
     private val panelToday = Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.systemDefault()).toLocalDate()
     private val firstWeekday = DayOfWeek.of(HaFormat.firstWeekdayIndex().let { if (it == 0) 7 else it })
     private var dialog: Dialog? = null
+
+    /** Not once Back closed it, or its dashboard did, for a tap on a button that was on its way. */
+    private val isOpen: Boolean get() = dialog?.isShowing == true
+
     internal var view: Layer? = null
         private set
 
     /** False when it can't open. */
-    fun show(): Boolean = runCatching {
-        val c = ctx.context.resources.configuration
-        val v = Layer(wide = c.screenWidthDp > SHEET_MAX_WIDTH && c.screenHeightDp > SHEET_MAX_HEIGHT)
+    fun show(): Boolean = OpenWindows.canOpen(ctx.context) && runCatching {
+        val screen = ctx.context.resources
+        val v = Layer(wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT)
         val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
         d.setContentView(v)
         d.window?.let { w ->
@@ -106,16 +116,18 @@ internal class DatePickerDialog(
         dialog = d
         view = v
         v.enter()
+        OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = d) { close(now = true) })
     }.isSuccess
 
-    fun close() {
+    fun close(now: Boolean = false) {
         val d = dialog ?: return
         val v = view
         dialog = null
         view = null
         onClosed()
-        val dismiss = { runCatching { if (d.isShowing) d.dismiss() }; Unit }
-        if (v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
+        // Always: a hidden one says it isn't showing.
+        val dismiss = { runCatching { d.dismiss() }; Unit }
+        if (now || v == null || !v.isLaidOut || !AnimatorScale.animating(ctx.context)) dismiss() else v.leave(dismiss)
     }
 
     /** The window over the page: the scrim, and the dialog or the sheet on it. */
@@ -125,7 +137,7 @@ internal class DatePickerDialog(
         private val scrim = MoreInfoScrim(theme.vars, wide)
         private val popover = anchor.takeIf { wide }
         private val mine = IntArray(2)
-        private val radius = (if (wide) 24f else 20f) * ctx.dp
+        private val radius = (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp
         private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme)) else null
         private val panel = LinearLayout(ctx.context)
         private val drag = SheetDrag(this, panel, ctx.dp, ::close)
@@ -193,7 +205,7 @@ internal class DatePickerDialog(
                 addView(title.apply { gravity = start }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ctx.px(4f) })
             onClear?.let { clear ->
-                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { close(); clear() }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
+                addView(round("mdi:backspace", "ui.dialogs.date-picker.clear") { if (isOpen) { close(); clear() } }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
             }
         }
 
@@ -225,7 +237,7 @@ internal class DatePickerDialog(
                 buttons[key] = this
             }, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(40f)).apply { if (accent) marginStart = ctx.px(12f) })
             add(accent = false, "ui.common.cancel") { close() }
-            add(accent = true, "ui.common.ok") { close(); onPick(pick.day ?: pick.today) }
+            add(accent = true, "ui.common.ok") { if (isOpen) { close(); onPick(pick.day ?: pick.today) } }
         }
 
         private fun render() {
@@ -282,7 +294,7 @@ internal class DatePickerDialog(
 
         override fun dispatchKeyEvent(event: KeyEvent): Boolean {
             if (event.keyCode != KeyEvent.KEYCODE_BACK && event.keyCode != KeyEvent.KEYCODE_ESCAPE) return super.dispatchKeyEvent(event)
-            if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) close()
+            if (endsPress(event)) close()
             return true
         }
 
@@ -295,7 +307,7 @@ internal class DatePickerDialog(
             alpha = 0f
             animate().alpha(1f).setDuration(scrim.durationMs).setInterpolator(scrim.enter).start()
             if (!wide) {
-                panel.translationY = resources.displayMetrics.heightPixels.toFloat()
+                panel.translationY = resources.displayHeightPx.toFloat()
                 panel.animate().translationY(0f).setDuration(scrim.durationMs).setInterpolator(HaMotion.decelerate()).start()
             }
         }

@@ -12,10 +12,14 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.FrameLayout
 import android.widget.PopupWindow
 import dev.glassworks.engine.DialogInput
+import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
+import dev.glassworks.engine.vitro.cards.TodoItem
+import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
 import dev.glassworks.engine.vitro.cards.asksForInput
 import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
 import dev.glassworks.engine.vitro.cards.showLightColorInput
@@ -24,6 +28,7 @@ import dev.glassworks.engine.vitro.model.ActionConfirmation
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -43,6 +48,8 @@ class DialogInputTest {
         var dark = false
         override fun takesDialogTouch(ev: MotionEvent): Boolean { touches += ev.actionMasked; return dark }
         override fun takesDialogKey(event: KeyEvent): Boolean { keys += event.keyCode; return dark }
+        var typed = 0
+        override fun typed() { typed++ }
     }
 
     @After fun tearDown() = HaConfirmDialog.forget()
@@ -64,6 +71,22 @@ class DialogInputTest {
         assertEquals(all, panel.touches)
         window.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TAB))
         assertEquals(listOf(KeyEvent.KEYCODE_TAB), panel.keys)
+    }
+
+    /** A code's field in a dialog, its context a card's own (#4190). */
+    @Test
+    fun whatSomebodyTypesInADialogGoesToTheActivityToo() {
+        val panel = panel()
+        HaCodeDialog.ask(testContext(ContextThemeWrapper(panel, 0)), "text", "Disarm") {}
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        val field = HaCodeDialog.lastView!!.codeInput
+        field.setText("12")
+        assertEquals("the app's own text", 0, panel.typed)
+        field.setSelection(2)
+        field.onCreateInputConnection(EditorInfo())!!.commitText("3", 1)
+        assertEquals("123", field.text.toString())
+        assertEquals(1, panel.typed)
+        HaCodeDialog.lastShown!!.dismiss()
     }
 
     @Test
@@ -89,6 +112,24 @@ class DialogInputTest {
         tap()
         assertEquals("the next one gets there", listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), got)
         dialog.dismiss()
+    }
+
+    /** Where people type longest: the panel hears of a finger in both, or it would sleep or go back to its start page under them. */
+    @Test
+    fun aFingerInACodeOrAToDoGoesByTheActivity() {
+        val panel = panel()
+        HaCodeDialog.ask(testContext(panel), "text", "Unlock") {}
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        val code = HaCodeDialog.lastShown!!
+        assertTrue(TodoItemEditDialog(testContext(panel), "todo.home", TodoItem("a", "Milk", false), 127, {}, {}).show())
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        val toDo = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        for (dialog in listOf(code, toDo)) {
+            panel.touches.clear()
+            touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, MotionEvent.ACTION_DOWN)
+            assertEquals(listOf(MotionEvent.ACTION_DOWN), panel.touches)
+            dialog.dismiss()
+        }
     }
 
     /** The color input is Android's own dialog, and has no part in the panel's fullscreen ([keepPanelFullscreen]). */

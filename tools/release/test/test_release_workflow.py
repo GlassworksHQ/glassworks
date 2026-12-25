@@ -127,6 +127,12 @@ class Publish(unittest.TestCase):
         # Kiln reads the releases at run time (its release route): a release redeploys nothing.
         self.assertNotIn('VERCEL', RELEASE)
 
+    def test_publish_marks_older_releases_after_removing_the_tag_key(self):
+        publish = JOBS['publish']
+        rm_pos = publish.index('rm -f "$RUNNER_TEMP/tag-key"')
+        mark_pos = publish.index('python3 tools/release/mark_superseded_releases.py "$RUNNER_TEMP/plan.json" --repo "$GITHUB_REPOSITORY"')
+        self.assertGreater(mark_pos, rm_pos)
+
 
 
 class FrameIdCheckTest(unittest.TestCase):

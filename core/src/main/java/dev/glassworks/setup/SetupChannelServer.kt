@@ -65,24 +65,27 @@ object SetupChannelServer {
 
     /**
      * Makes a channel per connection, over the panes' steps as setup takes them (Glassworks.setupSteps). [mayChange]
-     * is the LAN's pairing gate; over USB every request may run. Public for tests.
+     * is the LAN's pairing gate, [wifiOnly] its limit while a PIN is set; over USB every request may run. Public for tests.
      */
-    fun channels(context: Context, runtime: Glassworks, backend: SetupChannel.Backend): (mayChange: () -> Boolean) -> SetupChannel {
+    fun channels(
+        context: Context, runtime: Glassworks, backend: SetupChannel.Backend, wifiOnly: () -> Boolean = { false },
+    ): (mayChange: () -> Boolean) -> SetupChannel {
         val steps = runtime.setupSteps(context)
         val panes = runtime.panesStep(context)
-        return { mayChange -> SetupChannel(backend, steps, { Log.i(TAG, it) }, mayChange, panes) }
+        return { mayChange -> SetupChannel(backend, steps, { Log.i(TAG, it) }, mayChange, wifiOnly, panes) }
     }
 
     /**
      * The setup channel's loop for the LAN's WebSocket (dev.glassworks.setup.LanSetup): the same channel as USB's,
-     * gated by the browser's pairing.
+     * gated by the browser's pairing, and by the settings PIN (KioskPrefs.lanSetupLimited).
      */
     fun lan(context: Context, runtime: Glassworks): (InputStream, OutputStream, () -> Boolean) -> Unit {
         // Wi-Fi on this page is the hotspot's case: a panel on a network skips the step.
         val app = context.applicationContext
+        val prefs = KioskPrefs(app)
         return { input, output, mayChange ->
             val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
-            used { channels(app, runtime, backend)(mayChange).serve(input, output) }
+            used { channels(app, runtime, backend, prefs::lanSetupLimited)(mayChange).serve(input, output) }
         }
     }
 
@@ -163,11 +166,19 @@ object SetupChannelServer {
          * secure-context hosts, or the dashboard's origin (KioskPrefs.engineStart; the legacy engine holds
          * pages to it for the life of the process, #198). The setting is saved first so the reply already has
          * it; the reload/restart runs after the reply.
+         *
+         * With a settings PIN, the setup page gets this far only once someone past it allowed it ([KioskPrefs.lanSetupLimited]),
+         * so the PIN goes with the new address as from the settings, under the same conditions. Over USB nobody was asked for it:
+         * there the PIN stays with the old one.
          */
         override fun setHa(url: String): SetupChannel.Change {
+            val pin = runtime.pinLock(ctx).takeIf { via == ImprovDone.Via.SETUP_PAGE && it.isSet }
+            val base = prefs.baseOf(url)
+            if (pin != null) dev.glassworks.settings.PinLock.homeProblem(base)?.let { return SetupChannel.Change(error = it) }
             val restart = InstallerGlue.onMain {
                 val before = prefs.engineStart()
                 prefs.urlSetting = url
+                pin?.trustHome(base)
                 prefs.engineStart() != before
             } ?: return SetupChannel.Change(error = T("onboarding.ha.save_failed"))
             Log.i(TAG, "Home Assistant address set from the installer: $url${if (restart) " (restarting: the engine starts with it)" else ""}")

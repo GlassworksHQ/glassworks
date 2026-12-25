@@ -40,13 +40,16 @@ internal abstract class CardSpec(
     val gridDefaults: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
     /** `getGridOptions()`'s `min_columns` and `min_rows` for the type. Null: `HaGridSize(null, null)`, no minimum. */
     val gridMinimums: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
+    /** `getGridOptions()`'s `max_columns` and `max_rows` for the type. Null: no maximum. */
+    val gridMaximums: (HaGridSize.GridProbe.() -> HaGridSize)? = null,
     /** HA_CARD_FULL_HEIGHT: the type's own `ha-card` is `height: 100%`, so a pinned card of this type fills its slot's height. */
     val fullHeight: Boolean = false,
     /** A card that starts a build chunk of its own (BuildScheduler.isHeavyCard). Null: its children decide. */
     val heavy: ((CardConfig) -> Boolean)? = null,
     /**
-     * HA's setConfig throw ([HaConfigErrors]), which HA's layouts size as `hui-error-card`. The error cards some types
-     * build inside [build] stay there on purpose: HA's layouts keep sizing those as the card itself.
+     * HA's setConfig throw ([HaConfigErrors]), which HA's layouts size as `hui-error-card` and `VitroCardBuilder`
+     * renders as [HaErrorCardView]. Every card type whose `setConfig` throws puts its check here, never only inside
+     * [build] (guarded by `HaConfigErrorsTest`).
      */
     val configError: (HaConfigErrors.ConfigProbe.() -> String?)? = null,
     /** Mushroom's entity cards: no `entity`, an EmptyCardView in the slot (checked after [configError], before [build]). */

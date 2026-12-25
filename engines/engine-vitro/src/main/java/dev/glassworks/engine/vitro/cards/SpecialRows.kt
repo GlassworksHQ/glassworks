@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -20,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -37,16 +39,20 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindHaActions
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.viewport
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.rtlByHand
 
+private val T = Catalog("vitro")
+
 /**
  * HA's special `entities` rows that carry no state of their own (`special-rows/hui-*-row.ts`, frontend 20261028.8):
- * `button` (and `call-service` / `perform-action`, the same row), `text`, `weblink` and `buttons`. The entities card
+ * `button` (and `call-service` / `perform-action`, the same row), `text`, `weblink`, `cast` and `buttons`. The entities card
  * places them like its entity rows ([EntitiesCardView]): a 40 px row, 16 px in from the card's sides, 8 px apart; a
  * `conditional` row is one of these (or an entity row) shown while its conditions hold.
  *
@@ -63,6 +69,7 @@ internal object SpecialRows {
         "button" -> buttonRow(ctx, row, observe)
         "text" -> textRow(ctx, row)
         "weblink" -> weblinkRow(ctx, row)
+        "cast" -> castRow(ctx, row)
         "buttons" -> buttonsRow(ctx, row, observe)
         EntityRowConfig.ERROR_ROW -> errorRow(ctx, row)
         else -> null
@@ -128,7 +135,34 @@ internal object SpecialRows {
          */
         var halves: List<GeckoCutText> = emptyList()
 
+        /** The cast row's last text, after the [strut]: on a narrow row the two give up room in proportion ([shareRoom]). */
+        var end: TextView? = null
+
+        /**
+         * `.flex { flex: 1; justify-content: space-between }` round two items that shrink: each loses its part of what's
+         * missing by its own width, the text down to its longest word, and it wraps. The box itself is never narrower than
+         * the whole name and that word (its automatic minimum), so on a very narrow row both run past its end, cut there.
+         */
+        private fun shareRoom(free: Int, name: TextView, text: TextView) {
+            fun width(v: TextView, s: CharSequence = v.text) = Layout.getDesiredWidth(s, v.paint)
+            val named = width(name)
+            val wide = width(text)
+            val longest = text.text.split(' ').maxOf { width(text, it) }
+            val room = kotlin.math.max(free.toFloat(), named + longest)
+            val missing = named + wide - room
+            val share = if (missing <= 0f) wide else (wide - missing * wide / (named + wide)).coerceAtLeast(longest)
+            text.layoutParams.width = kotlin.math.ceil(share).toInt()
+            name.layoutParams.width = kotlin.math.max(0, room.roundToInt() - text.layoutParams.width)
+        }
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val name = strut
+            val last = end
+            if (name != null && last != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
+                val lp = icon?.layoutParams as? LayoutParams
+                val before = if (lp == null) 0 else lp.leftMargin + lp.rightMargin + lp.width
+                shareRoom(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight - before, name, last)
+            }
             if (halves.isNotEmpty() && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
                 var rest = (MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight).toFloat()
                 for (i in 0 until childCount) {
@@ -155,11 +189,14 @@ internal object SpecialRows {
 
         private fun exactHeight(): Float? = exactHeightAu()?.let { it.toFloat() / GeckoSnap.perPx(ctx.dp) }
 
-        /** The row's height in app units: the icon's 8 px padding round its line box ([haIconLineAu]). */
+        /** The icon's box in app units: its 8 px padding round its line box ([haIconLineAu]). */
+        private fun iconAu(paint: android.graphics.Paint): Int = GeckoSnap.au(16f * ctx.dp, ctx.dp) + lineAuOf(parts(paint))
+
+        /** The row's height in app units: its icon's box, or the lines of its [end] where those are taller. */
         private fun exactHeightAu(): Int? {
-            val paint = strut?.paint
-            if (!iconShown || paint == null) return null
-            return GeckoSnap.au(16f * ctx.dp, ctx.dp) + lineAuOf(parts(paint))
+            val paint = strut?.paint ?: return null
+            val lines = end?.let { GeckoSnap.lineAu(it.paint, ctx.dp) * it.lineCount.coerceAtLeast(1) }
+            return if (iconShown) kotlin.math.max(iconAu(paint), lines ?: 0) else lines
         }
 
         /** [haIconParts] for the strut's font as it was last read: the column reads it several times a pass. */
@@ -195,7 +232,7 @@ internal object SpecialRows {
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 if (c.visibility == GONE || c.height == 0) continue
-                if (c is TextView) {
+                if (c is TextView && c.lineCount <= 1) {
                     val baseline = GeckoSnap.centeredBaseline(rowAu, h, GeckoSnap.lineAu(c.paint, dp), c.paint, dp) - top
                     if (c.background != null) {
                         c.offsetTopAndBottom(GeckoSnap.snap(rowAu + (h - GeckoSnap.au(c.height.toFloat(), dp)) / 2, dp) - top - c.top)
@@ -205,7 +242,7 @@ internal object SpecialRows {
                 }
                 val want = if (c === icon) {
                     val paint = strut?.paint ?: continue
-                    GeckoSnap.snap(rowAu + GeckoSnap.au(8f * dp, dp) + offsetAuOf(parts(paint)), dp) - top
+                    GeckoSnap.snap(rowAu + (h - iconAu(paint)) / 2 + GeckoSnap.au(8f * dp, dp) + offsetAuOf(parts(paint)), dp) - top
                 } else {
                     GeckoSnap.snap(rowAu + (h - GeckoSnap.au(c.height.toFloat(), dp)) / 2, dp) - top
                 }
@@ -402,11 +439,7 @@ internal object SpecialRows {
         }
         layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.halves = listOf(name, value)
-        // A half of half a px more than its view keeps the letter that fits only there (#3882).
-        for (half in layout.halves) {
-            half.cutsAtExactBox = true
-            half.pageParagraph = true
-        }
+        for (half in layout.halves) half.pageParagraph = true
         return layout
     }
 
@@ -443,6 +476,45 @@ internal object SpecialRows {
     }
 
     /**
+     * `hui-cast-row`: sends a dashboard to a Google Cast device from a browser that can. The panel's own (GeckoView) can't,
+     * and Google's script tells HA's page so ("No cast extension found"), so all the row ever shows there is its icon, its
+     * name and why, in HA's own English (HA doesn't translate this row, so neither does the catalog). A page over plain http says so first.
+     * `hide_if_unavailable` hides the row, whose box stays in the card's column: no height, and its 8 px gap.
+     */
+    private fun castRow(ctx: VitroCardContext, row: EntityRowConfig): View {
+        if (truthy(row.raw?.opt("hide_if_unavailable"))) return FrameLayout(ctx.context)
+        val layout = rowLayout(ctx)
+        val icon = addIcon(ctx, layout)
+        row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
+        showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
+        val name = GeckoCutText(ctx.context).apply { pageParagraph = true }
+        text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
+        layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT))
+        layout.strut = name
+        val why = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+            maxLines = Int.MAX_VALUE
+            ellipsize = null
+            gravity = if (rtlByHand(layout)) Gravity.RIGHT else Gravity.LEFT
+            // Two lines where the row is narrow, 1.6 em apart as the card's text is.
+            val line = 14f * 1.6f * ctx.dp * ctx.theme.fontScale
+            val above = paint.fontMetrics.let { CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, textSize, line) }
+            text = android.text.SpannableString(castMessage(ctx.haBase)).apply {
+                setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, snapsBaselines = true), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            }
+        }
+        layout.addView(why, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        layout.end = why
+        return layout
+    }
+
+    /** `location.protocol === "http:" && location.hostname !== "localhost"`, of the page HA's own frontend would be at. */
+    internal fun castMessage(haBase: String): String {
+        val page = android.net.Uri.parse(haBase)
+        val plain = page.scheme.equals("http", ignoreCase = true) && !page.host.equals("localhost", ignoreCase = true)
+        return if (plain) T("vitro.cast.requires_https") else T("vitro.cast.unavailable")
+    }
+
+    /**
      * `hui-buttons-row` (`hui-buttons-base`): one filled assist chip per entity (32 px, 16 px radius, 15% of the text
      * color), its 18 px state badge in the state color (else `--secondary-text-color`) and its 12.25 px name, 8 px apart in a
      * box 12 px in and 8 px from the row's edges. They wrap, except on a panel at most 450 px wide or 500 px tall,
@@ -462,10 +534,7 @@ internal object SpecialRows {
         top: Float,
         bottom: Float,
     ): View {
-        val metrics = ctx.context.resources.displayMetrics
-        val widthDp = metrics.widthPixels / ctx.dp
-        val heightDp = metrics.heightPixels / ctx.dp
-        val oneLine = widthDp <= 450f || heightDp <= 500f
+        val oneLine = ctx.viewport.phoneSized
         val gap = ctx.px(8f)
         val chips = buttons.map { chip(ctx, it, observe) }
         val box: ViewGroup = if (oneLine) {

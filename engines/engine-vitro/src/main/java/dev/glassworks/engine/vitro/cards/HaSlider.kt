@@ -9,13 +9,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -57,14 +58,14 @@ internal class HaHorizontalSliderView(
      */
     private val inverted: Boolean = false,
     private val onCommit: (Float) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
         color = Color.WHITE
     }
-    private val clipPath = Path()
+    private val round = RoundClip(this)
     private val bounds = RectF()
     private val handleRect = RectF()
     private val corners get() = ctx.featureCorners()
@@ -82,11 +83,24 @@ internal class HaHorizontalSliderView(
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /**
-     * A Mushroom gradient track (the color-temperature and color controls): drawn across the whole slider, with a
-     * white indicator at the value instead of a fill. Null: the plain fill.
+     * A Mushroom gradient track (the color-temperature and color controls): drawn across the whole slider, with
+     * Mushroom's indicator pill ([drawMushroomIndicator]) at the value instead of a fill. Null: the plain fill.
      */
     var trackGradient: IntArray? = null
         set(v) { field = v; gradientShader = null; invalidate() }
+
+    /** Optional normalized stop positions for [trackGradient]; null spaces stops evenly. */
+    var trackGradientPositions: FloatArray? = null
+        set(v) { field = v; gradientShader = null; invalidate() }
+
+    /** Whether [drawMushroomIndicator] is drawn on a gradient track (false when a color-temp light has no value). */
+    var showIndicator: Boolean = true
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** `--main-color` of Mushroom's indicator bar while active (`--secondary-text-color` in `shared/slider.ts`). */
+    var indicatorColor: Int = ctx.theme.secondaryTextColor
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     private var gradientShader: android.graphics.Shader? = null
     private var gradientWidth = 0f
 
@@ -349,9 +363,32 @@ internal class HaHorizontalSliderView(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         bounds.set(0f, 0f, w, h)
-        (if (mushroom) MUSHROOM_CORNERS else if (haGeometry) corners else PLAIN_CORNERS).path(bounds, ctx.dp, clipPath)
+        val gradient = trackGradient
+        if (mushroom && gradient != null) {
+            val shownActive = active && isEnabled
+            canvas.save()
+            // RoundClip.fill cuts both the track fill and the indicator drawn on top to the 12 px corners
+            // (outline on API 23–27 hardware canvases with no clipPath; clipPath on API 28+ and software).
+            if (shownActive) {
+                if (gradientShader == null || gradientWidth != w) {
+                    gradientShader = LinearGradient(0f, 0f, w, 0f, gradient, trackGradientPositions, Shader.TileMode.CLAMP)
+                    gradientWidth = w
+                }
+                fillPaint.shader = gradientShader
+                round.fill(canvas, ctx.mushroomControlCorners(), ctx.dp, fillPaint)
+                fillPaint.shader = null
+            } else {
+                trackPaint.color = CardSurface.withAlpha(inactiveColor, 0.20f)
+                round.fill(canvas, ctx.mushroomControlCorners(), ctx.dp, trackPaint)
+            }
+            if (showIndicator) {
+                drawMushroomIndicator(canvas, w, h, if (shownActive) indicatorColor else inactiveColor)
+            }
+            canvas.restore()
+            return
+        }
         canvas.save()
-        canvas.clipPath(clipPath)
+        round.clip(canvas, if (mushroom) ctx.mushroomControlCorners() else if (haGeometry) corners else PLAIN_CORNERS, ctx.dp)
         // Right to left: everything below drawn mirrored ([mirrored]).
         if (mirrored) canvas.scale(-1f, 1f, w / 2f, 0f)
         // ha-control-slider: the track is the slider's color at 20%; off, that's the state's inactive color.
@@ -371,9 +408,12 @@ internal class HaHorizontalSliderView(
                     // Snap both edges, so a 31.5 px handle can span 32 full rows without moving the fill.
                     val origin = if (mirrored) -rightRemainder else leftRemainder
                     val x = end - m - hs + origin + v * (rightRemainder - leftRemainder)
+                    // In a row of 54.6 px it's half of that, from where the row really starts ([CssColumn]).
+                    val row = (layoutParams as? CssColumn.RowParams)?.takeIf { it.isCut }
+                    val y = if (row != null) row.startsPx + row.heightPx / 4f else h / 4f + rightRemainder
                     handleRect.set(
-                        Math.round(x).toFloat(), Math.round(h / 4f + rightRemainder).toFloat(),
-                        Math.round(x + hs).toFloat(), Math.round(h * 3f / 4f + rightRemainder).toFloat(),
+                        Math.round(x).toFloat(), Math.round(y).toFloat(),
+                        Math.round(x + hs).toFloat(), Math.round(y + (row?.heightPx ?: h) / 2f).toFloat(),
                     )
                 } else {
                     handleRect.set(end - m - hs, h / 4f, end - m, h * 3f / 4f)
@@ -384,27 +424,10 @@ internal class HaHorizontalSliderView(
             return
         }
         val fillW = (w * fraction).coerceIn(0f, w)
-        val gradient = trackGradient
         if (mushroom && tiltStripes) {
             val color = if (active) accentColor else inactiveColor
             if (isEnabled) drawTiltStripes(canvas, w, h, color)
             drawMushroomIndicator(canvas, w, h, color)
-        } else if (mushroom && gradient != null) {
-            if (gradientShader == null || gradientWidth != w) {
-                gradientShader = android.graphics.LinearGradient(0f, 0f, w, 0f, gradient, null, android.graphics.Shader.TileMode.CLAMP)
-                gradientWidth = w
-            }
-            fillPaint.shader = gradientShader
-            canvas.drawRect(bounds, fillPaint)
-            fillPaint.shader = null
-            if (active) {
-                // .slider-track-indicator: a 4 px white bar at the value, half the height.
-                val iw = 4f * ctx.dp
-                // Kept an indicator's width inside each end; a track too narrow for that (under 8 dp) centers it.
-                val x = if (w >= 2f * iw) (w * fraction).coerceIn(iw, w - iw) else w / 2f
-                handleRect.set(x - iw / 2f, h / 4f, x + iw / 2f, h * 3f / 4f)
-                canvas.drawRoundRect(handleRect, iw / 2f, iw / 2f, handlePaint)
-            }
         } else if (mushroom) {
             // .slider-track-active: the color itself (the inactive one while off) over the 20% track.
             fillPaint.color = if (active) accentColor else inactiveColor
@@ -461,8 +484,7 @@ internal class HaHorizontalSliderView(
     }
 
     private companion object {
-        /** `mushroom-slider`'s, and those of a slider that isn't one of HA's. */
-        val MUSHROOM_CORNERS = CssCorners.of(12f)
+        /** Those of a slider that isn't one of HA's. */
         val PLAIN_CORNERS = CssCorners.of(10f)
 
         const val VALUE_MS = 160L
@@ -486,10 +508,10 @@ internal class HaHorizontalSliderView(
 internal class HaColorTempBarView(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
-) : View(ctx.context) {
-    private val box = RectF()
+) : View(ctx.context), DragControl {
     private val gradientPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
+    private val round = RoundClip(this)
     /** What [gradientPaint]'s shader was built for: the width, the Kelvin range and `.inactive`. */
     private var shaderWidth = -1f
     private var shaderMin = 0
@@ -648,16 +670,11 @@ internal class HaColorTempBarView(
         gradientPaint.alpha = if (inactive) (0.4f * 255).roundToInt() else 255
         // Right to left ([mirrored]): the whole bar drawn mirrored, its gradient `to left` and its cursor at `(1 - v)`.
         val flip = mirrored
-        if (flip) {
-            canvas.save()
-            canvas.scale(-1f, 1f, w / 2f, 0f)
-        }
-        // Antialiased rounded gradient outside the 1-bit stencil clipPath so the outer corners match GeckoView.
-        box.set(0f, 0f, w, h)
-        val corners = ctx.featureCorners()
-        (if (flip) corners.flipped() else corners).draw(canvas, box, ctx.dp, gradientPaint)
+        canvas.save()
+        if (flip) canvas.scale(-1f, 1f, w / 2f, 0f)
+        round.fill(canvas, ctx.featureCorners().let { if (flip) it.flipped() else it }, ctx.dp, gradientPaint)
         cursor.draw(canvas, w, h, if (hasValue) fraction else null, mirrored = flip)
-        if (flip) canvas.restore()
+        canvas.restore()
     }
 
     companion object {

@@ -28,6 +28,8 @@ shard {
     version = "1.2.0"
     publisher = "Glassworks"
     main = "dev.glassworks.shard.photos.PhotosShard"
+    // An album's videos always play muted (VideoSlide.kt), so they never use the speaker their MediaPlayer could.
+    accept = listOf("undeclared-speaker", "unclaimed-speaker")
     // Its icon is src/main/shard/icon.svg and its words src/main/shard/words/<lang>.json, the defaults.
 }
 

@@ -18,7 +18,7 @@ import org.json.JSONObject
 
 /**
  * Setup's Camera step under Panes (#117's approved design): what the camera may do, then Android's
- * permission ("Allow the camera"). Shown while the camera pane's card is on. Done once a use is picked
+ * permission ("Allow camera access"). Shown while the camera pane's card is on. Done once a use is picked
  * and Android allows the camera. [granted] reads Android's permission.
  * On a screen that takes no tap ([touch] false: the lululemon Mirror) it never holds setup: nobody there can pick
  * or answer Android, so the use stays Presence only and the installer grants the camera (Kiln's `pm grant`).

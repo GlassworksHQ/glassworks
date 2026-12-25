@@ -187,6 +187,9 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 merged["rows"] = default.rowSize ?: "auto"
                 typeMin.columns?.let { merged["min_columns"] = it }
                 typeMin.rows?.let { merged["min_rows"] = it }
+                val typeMax = maximums(card, state)
+                typeMax.columns?.let { merged["max_columns"] = it }
+                typeMax.rows?.let { merged["max_rows"] = it }
             }
             val g = raw.optJSONObject("grid_options")
             val legacy = raw.optJSONObject("layout_options")
@@ -202,7 +205,8 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
                 if (legacy.has("grid_min_rows")) merged["min_rows"] = legacy.opt("grid_min_rows")
             }
             fun bound(k: String): Int? = (merged[k] as? Number)?.toInt()
-            val cols: Any? = merged["columns"]
+            // `options.columns ?? 12`: an empty `columns:` is 12 of them, as an empty `rows:` is "auto".
+            val cols: Any? = merged["columns"].takeUnless { it == org.json.JSONObject.NULL } ?: 12
             val rows: Any? = merged["rows"]
             // conditionalClamp: each bound only when it's set.
             val minCols = bound("min_columns")
@@ -347,6 +351,11 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
             if (HaConfigErrors.of(card) != null) HaGridSize(6, 1)
             else CardSpecs[card.type]?.gridMinimums?.invoke(GridProbe(card, state)) ?: HaGridSize(null, null)
 
+        /** The most columns and rows a section gives a card, from its `getGridOptions()`. */
+        fun maximums(card: CardConfig, state: dev.glassworks.engine.vitro.data.EntityState? = null): HaGridSize =
+            if (HaConfigErrors.of(card) != null) HaGridSize(null, null)
+            else CardSpecs[card.type]?.gridMaximums?.invoke(GridProbe(card, state)) ?: HaGridSize(null, null)
+
         /** hui-button-card's getGridOptions: 6 x 2 with an icon and a name or state (its defaults: icon, name), else 3 x 1. */
         private fun buttonHasIconAndText(raw: org.json.JSONObject): Boolean =
             raw.defaultOn("show_icon") && (raw.defaultOn("show_name") || raw.optBoolean("show_state", false))
@@ -358,13 +367,13 @@ data class HaGridSize(val columns: Int?, val rows: Int?, val rowSize: Double? = 
         internal fun mushroomHasControls(type: String, raw: org.json.JSONObject, state: dev.glassworks.engine.vitro.data.EntityState? = null): Boolean = when (type) {
             "custom:mushroom-light-card" -> {
                 val modes = (state?.attributes?.get("supported_color_modes") as? List<*>)?.map { it.toString() }
-                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it != "onoff" })) ||
+                (raw.optBoolean("show_brightness_control") && (modes == null || modes.any { it in setOf("hs", "xy", "rgb", "rgbw", "rgbww", "color_temp", "brightness", "white") })) ||
                     (raw.optBoolean("show_color_temp_control") && (modes == null || "color_temp" in modes)) ||
                     (raw.optBoolean("show_color_control") && (modes == null || modes.any { it in setOf("hs", "rgb", "rgbw", "rgbww", "xy") }))
             }
             "custom:mushroom-fan-card" -> {
                 // FanEntityFeature: SET_SPEED 1, OSCILLATE 2, DIRECTION 4.
-                val f = (state?.attributes?.get("supported_features") as? Number)?.toInt()
+                val f = if (state == null) null else (state.attributes["supported_features"] as? Number)?.toInt() ?: 0
                 fun has(bit: Int) = f == null || f and bit != 0
                 (raw.optBoolean("show_percentage_control") && has(1)) || (raw.optBoolean("show_oscillate_control") && has(2)) ||
                     (raw.optBoolean("show_direction_control") && has(4))

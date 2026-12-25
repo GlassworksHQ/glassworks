@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -31,7 +30,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
-/** An icon name MDI doesn't have draws nothing, as in Home Assistant, and leaves the rest of its card alone (#3584). */
+/** An icon name MDI doesn't have, or another set's, draws nothing, as in Home Assistant, and leaves the rest of its card alone (#3584, #3350). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class)
@@ -44,15 +43,17 @@ class UnknownIconTest {
         assertTrue(MdiIcons.catalogSize() > 7000)
     }
 
-    private fun tile(icon: String): TileCardView {
+    /** A tile whose icon is the dashboard's [icon], or its entity's own ([entityIcon]), or neither. */
+    private fun tile(icon: String?, entityIcon: String? = null): TileCardView {
+        val attributes = mapOf("friendly_name" to "Hall") + listOfNotNull(entityIcon?.let { "icon" to it })
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE,
-            store = EntityStore().apply { putLocal(EntityState("light.hall", "on", mapOf("friendly_name" to "Hall"))) },
+            store = EntityStore().apply { putLocal(EntityState("light.hall", "on", attributes)) },
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
             callService = { domain, service, _, _ -> did += "$domain.$service" }, navigate = {}, openMoreInfo = { did += "info $it" },
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        val v = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.hall", "icon": "$icon"}""")))
+        val v = TileCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "tile", "entity": "light.hall"}""").putOpt("icon", icon)))
         activity.setContentView(v)
         ShadowLooper.idleMainLooper()
         v.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
@@ -69,12 +70,18 @@ class UnknownIconTest {
     @Test fun aNameMdiDoesNotHaveDrawsNothing() {
         for (name in listOf("mdi:tv", "hass:tv", "mdi:")) assertTrue(name, MdiIcons.pathFor(name).isEmpty)
         assertEquals("", MdiIcons.pathDataFor("mdi:tv"))
-        for (name in listOf("mdi:television", "hass:television", "mdi:home-assistant")) assertFalse(name, MdiIcons.pathFor(name).isEmpty)
+        for (name in listOf("mdi:television", "hass:television", "hassio:television", "hademo:television", "mdi:home-assistant")) assertFalse(name, MdiIcons.pathFor(name).isEmpty)
     }
 
-    @Test fun anotherIconSetsNameDoesNotTurnBlank() {
-        assertSame(MdiIcons.pathFor("mdi:home"), MdiIcons.pathFor("hue:bulb-group-ceiling"))
-        assertEquals(MdiIcons.pathDataFor("mdi:home"), MdiIcons.pathDataFor("hue:bulb-group-ceiling"))
+    @Test fun anotherIconSetsIconDrawsNothingRatherThanAHouse() {
+        for (name in listOf("hue:bulb-group-ceiling", "phu:home")) {
+            assertTrue(name, MdiIcons.pathFor(name).isEmpty)
+            assertEquals(name, "", MdiIcons.pathDataFor(name))
+        }
+        fun drawn(v: View) = all(v).filterIsInstance<MdiIconView>().first().let { it.icon to MdiIcons.pathFor(it.icon).isEmpty }
+        assertEquals("set on the entity", "phu:playstation-5" to true, drawn(tile(null, entityIcon = "phu:playstation-5")))
+        assertEquals("an entity without one keeps its own", "mdi:lightbulb" to false, drawn(tile(null)))
+        assertEquals("the dashboard's wins", "mdi:lamp" to false, drawn(tile("mdi:lamp", entityIcon = "phu:playstation-5")))
     }
 
     @Test fun whileTheCatalogLoadsAnUnknownNameIsAnEmptySpace() {

@@ -24,7 +24,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -39,6 +38,7 @@ import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
+import dev.glassworks.engine.TypingField
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -118,6 +118,8 @@ class SetupOverlay(
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
+        /** With [signinMoved]: it is another Home Assistant, which somebody chose, not the same one moved. */
+        val signinChosen: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
@@ -283,7 +285,7 @@ class SetupOverlay(
         addView(spinner, LinearLayout.LayoutParams(px(20f), px(20f)).apply { marginEnd = px(13f); topMargin = px(4f); bottomMargin = px(4f) })
         addView(waitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    private val urlField = EditText(context).apply {
+    private val urlField = TypingField(context).apply {
         textSize = 17f
         typeface = Inter.typeface(context, Inter.REGULAR, 17f)
         setTextColor(TX)
@@ -1300,7 +1302,11 @@ class SetupOverlay(
         }
         showQr("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin")
         cardTitle.put(T("onboarding.signin.title"))
-        cardBody.put(if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body"))
+        cardBody.put(when {
+            !m.signinMoved -> T("onboarding.signin.body")
+            m.signinChosen -> T("onboarding.signin.chosen")
+            else -> T("onboarding.signin.moved")
+        })
         plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 

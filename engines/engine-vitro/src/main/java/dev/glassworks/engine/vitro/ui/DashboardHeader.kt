@@ -39,6 +39,9 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     private var resourceSession: VitroSession? = null
     private var resourceGeneration = 0
     var hideSidebar = true
+
+    /** Home Assistant's sidebar can be opened here, so its settings are in reach (the parity run says so for its pictures). */
+    internal var sidebarInView: () -> Boolean = { !hideSidebar }
     var dockedSidebarRendered = false
         set(value) {
             field = value

@@ -414,7 +414,7 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 FRAME_TEXT = ('words', 'device', 'picker', 'flows', 'onDevice')
 FRAME_TITLES_ONLY = {'flows', 'onDevice'}
 NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
-                  'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
+                  'action', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
 NOT_TEXT_VALUE = re.compile(r'\S*(://|[/_.:#@=])\S*|\S*\d\S*|[a-z]+(-[a-z0-9]+)+')
 
 
@@ -591,7 +591,7 @@ LOG_LINE = re.compile(r'\b\w*Log\.\w+\(|\blog\w*\(|\bwarn\w*\(|\bprintln\(|\bpri
 NOT_TEXT_BEFORE = re.compile(
     r'(?:\b(?:error|require|requireNotNull|check|checkNotNull|TODO|assert)\s*\(\s*\{?\s*'
     r'|\b\w*(?:Exception|Error)\(\s*|\bthrow\s+\w+\(\s*'
-    r'|\bTAG\s*(?::\s*String\s*)?=\s*|\bname\s*=\s*|\bThread\([^"\n]*,\s*|\bBakery\.bake\(\s*|\bnewThread\(\s*'
+    r'|\bTAG\s*(?::\s*String\s*)?=\s*|\bname\s*=\s*|\b(?:brand|modelName)\s*=\s*|\bmodel\s*==\s*|\bThread\([^"\n]*,\s*|\bBakery\.bake\(\s*|\bnewThread\(\s*'
     r'|@\w+\(\s*)$')
 # An identifier, not text: a token with a separator in it, all capitals, or one word in camel case with at least two
 # humps (`AndroidKeyStore`, `ClickableViewAccessibility`) or with a digit inside it followed by lower case

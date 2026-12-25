@@ -19,6 +19,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -82,11 +83,6 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     }
 
     private val spill = dev.glassworks.engine.vitro.ui.CardSpill(this)
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
 
     private fun percent(v: Double): Float = if (range == 0.0) 50f else (((v - extentLow) / range) * 100).coerceIn(0.0, 100.0).toFloat()
 
@@ -165,7 +161,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
 
     private fun themeColor(name: String): Int? = ctx.theme.vars[name]?.let { ButtonCardCss.color(it, ctx.theme.vars) }
     private val track = themeColor("clock-weather-card-bar-track-color") ?: withAlpha(ctx.theme.secondaryTextColor, 0.1f)
-    private val dotColor = themeColor("card-background-color") ?: ctx.theme.cardBackgroundColor
+    private val dotColor = themeColor("card-background-color") ?: ctx.theme.plainCardColor
 
     private fun drawBars(canvas: Canvas) {
         // `--cwc-list-bar-thickness`: 60 % of the 28 px row height (the configured one, not the grown row).

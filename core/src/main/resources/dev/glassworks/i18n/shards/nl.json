@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Aanraakgebaren die Home Assistant informeren, van weergave wisselen of Assist starten.",
   "shards.add.description.intercom": "Maakt van het paneel een intercom: panelen bellen elkaar zonder dat je een server hoeft in te stellen, en ook een SIP-deurstation kan het laten rinkelen.",
   "shards.add.description.nowplaying": "Toont op volledig scherm wat een mediaspeler speelt, met albumhoes, bediening en songtekst.",
-  "shards.add.description.photos": "Een klok op volledig scherm over foto's uit Mijn media van Home Assistant of een Immich-album, als schermbeveiliging van het paneel.",
+  "shards.add.description.photos": "Je foto's en Immich-video's als schermbeveiliging van het paneel, met een klok en een nachtmodus, of alleen een grote klok.",
   "shards.add.failed": "Installeren lukte niet. Probeer het opnieuw.",
   "shards.add.fetch": "Downloaden lukte niet. Controleer de internetverbinding van het paneel en probeer het opnieuw.",
   "shards.add.heading": "Een shard toevoegen",
@@ -18,7 +18,7 @@
   "shards.add.installed": "Geïnstalleerd",
   "shards.add.installedVersion": "Versie {version}",
   "shards.add.intro": "Optionele functies van Glassworks.",
-  "shards.add.mismatch": "De download was niet de kopie die deze versie van Glassworks verwacht, dus er is niets geïnstalleerd.",
+  "shards.add.mismatch": "De download was niet de kopie die Glassworks verwacht, dus er is niets geïnstalleerd.",
   "shards.add.needsCamera": "Hij heeft een camera nodig, en dit paneel heeft er geen.",
   "shards.add.needsMicrophone": "Hij heeft een microfoon nodig, en dit paneel heeft er geen.",
   "shards.add.needsSpeaker": "Hij heeft een luidspreker nodig, en dit paneel heeft er geen.",
@@ -33,10 +33,12 @@
   "shards.add.unavailable": "Kies een beschikbare shard die nog niet is geïnstalleerd.",
   "shards.add.unverified": "{publisher} · niet ondertekend door Glassworks",
   "shards.add.update": "Bijwerken",
-  "shards.add.updateDetail": "Glassworks downloadt hem van GitHub en controleert dat het precies de kopie is die deze versie verwacht. Staat hij aan, dan start Glassworks opnieuw.",
+  "shards.add.updateDetail": "Glassworks downloadt hem van GitHub en controleert dat het de kopie is die Glassworks heeft gepubliceerd. Staat hij aan, dan start Glassworks opnieuw.",
   "shards.add.updateHint": "Versie {version} is nu geïnstalleerd.",
   "shards.add.updateRow": "{name} bijwerken naar {version}",
   "shards.add.updateTitle": "{name} bijwerken naar {version}?",
   "shards.add.uses": "Gebruikt",
-  "shards.add.working": "Downloaden en controleren…"
+  "shards.add.working": "Downloaden en controleren…",
+  "shards.update.appBusy": "Glassworks installeert een andere update. Probeer het opnieuw als die klaar is.",
+  "shards.update.moreAccess": "Deze versie gebruikt ook: {uses}. Installeer hem onder Shards, op het paneel of op de beheerpagina."
 }

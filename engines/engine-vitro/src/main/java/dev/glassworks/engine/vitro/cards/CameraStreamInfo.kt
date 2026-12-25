@@ -35,18 +35,21 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayWidthDp
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
 /** dialog-camera-stream-info.ts (20261125.1) snapshots the player status at the tap. The player stays mounted. */
 internal class CameraStreamInfo(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     private val status: CameraStatus,
     private val supported: List<CameraStreamKind>?,
 ) {
-    private val theme = ctx.theme
-    private val context = ctx.context
+    private val ctx = ctx.forDialog()
+    private val theme = this.ctx.theme
+    private val context = this.ctx.context
     /**
      * [name] as the theme resolves it ([dev.glassworks.engine.vitro.theme.ResolvedTheme.color]): its own value, the
      * palette HA 2026.12 derives from its `primary-color`, else HA's. Read only where the theme set the name itself, the
@@ -66,16 +69,16 @@ internal class CameraStreamInfo(
         private set
 
     fun show(): Dialog {
-        val config = context.resources.configuration
-        val wide = config.screenWidthDp > 870 && config.screenHeightDp > 500
+        val screen = context.resources
+        val wide = screen.displayWidthDp > 870 && screen.displayHeightDp > 500
         val surface = DialogSurface(context, wide, ctx.dp, wrapSheet = true) { false }.apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
                 setColor(dialogSurface(theme))
-                val r = ctx.px(20f).toFloat()
-                if (wide) cornerRadius = ctx.px(24f).toFloat()
+                val r = ctx.px(DialogCorners.sheet(theme)).toFloat()
+                if (wide) cornerRadius = ctx.px(DialogCorners.dialog(theme)).toFloat()
                 else cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             if (!wide) handle = GradientDrawable().apply { cornerRadius = ctx.px(8f).toFloat(); setColor(theme.dividerColor) }
@@ -140,7 +143,7 @@ internal class CameraStreamInfo(
         }
         val header = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val inset = if (config.screenWidthDp >= 450 && config.screenHeightDp >= 500) 8f else 4f
+            val inset = if (screen.displayWidthDp >= 450 && screen.displayHeightDp >= 500) 8f else 4f
             addView(close, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { marginStart = ctx.px(inset); marginEnd = ctx.px(4f) })
             addView(text(HaText.ui("ui.dialogs.camera_stream_info.title"), 20f, primary, Inter.MEDIUM, 1.2f))
         }

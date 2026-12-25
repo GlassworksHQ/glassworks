@@ -319,6 +319,7 @@ class CameraTwoWayHandOffTest {
         assertTrue(reset.isShown)
         val middle = { v: View -> val at = IntArray(2); v.getLocationInWindow(at); at[1] + v.height / 2f }
         assertEquals("the badge is level with it", middle(reset), middle(live), 1f)
+        assertTrue("and the mute button with them", requireNotNull(badge(camera.sheet, "Mute")).isShown)
         hold.close()
         live.reveal()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(5))
@@ -641,6 +642,7 @@ class CameraTwoWayHandOffTest {
                 .put("prefs", JSONObject().put("cloud_ice_servers_enabled", true)), null)
         }
         val button = CameraStreamBadge(context) { listOf(CameraStreamKind.WEB_RTC) }
+        activity.setContentView(button)
         button.update(CameraStatus(CameraStreamKind.WEB_RTC, false))
         button.performClick()
         idle()

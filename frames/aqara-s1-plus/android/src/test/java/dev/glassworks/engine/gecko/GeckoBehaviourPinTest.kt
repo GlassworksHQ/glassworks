@@ -85,7 +85,7 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("GeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }
@@ -112,6 +112,7 @@ class GeckoBehaviourPinTest {
               media.autoplay.block-webaudio: false
               browser.tabs.warnOnClose: false
               dom.disable_beforeunload: true
+              dom.interactive_widget_default_resizes_visual: false
 
             """.trimIndent(),
             f.readText(),
@@ -914,7 +915,9 @@ class GeckoBehaviourPinTest {
             listOf("""{"success":false,"type":"reply","id":4}"""),
             h.send(port, org.json.JSONObject().put("type", "getExternalAuth").put("id", 4)).map { it.toString() },
         )
-        assertTrue(h.logs("Glassworks").contains("getExternalAuth from $dash refused (not the signed-in Home Assistant)"))
+        val refused = h.logs("Glassworks").single { it.startsWith("getExternalAuth from") }
+        assertEquals("getExternalAuth from $base refused (not the signed-in Home Assistant)", refused)
+        assertTrue("the page's path isn't in the log", dash.removePrefix(base).let { it.length > 1 && it !in refused })
         assertEquals(
             listOf("""{"success":false,"type":"reply","id":5}"""),
             h.send(port, org.json.JSONObject().put("type", "revokeExternalAuth").put("id", 5)).map { it.toString() },

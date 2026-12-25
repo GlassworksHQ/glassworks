@@ -39,40 +39,42 @@ object SmallCardConfigs {
     private val VALID_ENTITY_ID = Regex("""^\w+\.\w+$""")
 
     /** `hui-date-card`: a `time_zone` must be a zone Intl knows (an IANA name); none is the user's or HA's. */
-    fun dateError(card: CardConfig): String? {
-        val tz = card.raw.truthyText("time_zone") ?: return null
+    fun dateError(card: CardConfig): String? = dateError(card.raw)
+    fun dateError(raw: JSONObject): String? {
+        val tz = raw.truthyText("time_zone") ?: return null
         return if (tz in java.util.TimeZone.getAvailableIDs()) null else "Invalid time zone: $tz"
     }
 
     /** `hui-statistic-card`: an entity (or external statistic), a `stat_type` and a `period`. */
-    fun statisticError(card: CardConfig): String? {
-        val raw = card.raw
-        val entity = card.entity ?: return "Entity must be specified"
+    fun statisticError(card: CardConfig): String? = statisticError(card.raw, card.entity)
+    fun statisticError(raw: JSONObject, entity: String?): String? {
+        val id = entity ?: return "Entity must be specified"
         if (raw.truthyText("stat_type") == null) return "Statistic type must be specified"
         if (!raw.has("period") || raw.isNull("period") || raw.opt("period") == "") return "Period must be specified"
-        if (':' !in entity && !VALID_ENTITY_ID.matches(entity)) return "Invalid entity"
+        if (':' !in id && !VALID_ENTITY_ID.matches(id)) return "Invalid entity"
         return null
     }
 
     /** `hui-alert-card`: an entity of [AlertCardView.ALERT_DOMAINS], string colors and a boolean `pulse`. */
-    fun alertError(card: CardConfig): String? {
-        val raw = card.raw
-        val entity = card.entity.orEmpty()
+    fun alertError(card: CardConfig): String? = alertError(card.raw, card.entity)
+    fun alertError(raw: JSONObject, entity: String?): String? {
+        val id = entity.orEmpty()
         val badType = { key: String -> raw.has(key) && raw.opt(key) !is String }
-        if (!VALID_ENTITY_ID.matches(entity) || badType("alert_color") || badType("clear_color") ||
+        if (!VALID_ENTITY_ID.matches(id) || badType("alert_color") || badType("clear_color") ||
             (raw.has("pulse") && raw.opt("pulse") !is Boolean)
         ) {
             return "Invalid configuration"
         }
-        if (entity.substringBefore('.') !in AlertCardView.ALERT_DOMAINS) {
+        if (id.substringBefore('.') !in AlertCardView.ALERT_DOMAINS) {
             return "Specify an entity from within the ${AlertCardView.ALERT_DOMAINS.joinToString(", ")} domains"
         }
         return null
     }
 
     /** `hui-iframe-card`: a `url`, and none that would run script (`javascript:` and the like). */
-    fun iframeError(card: CardConfig): String? {
-        val url = card.raw.truthyText("url") ?: return "URL required"
+    fun iframeError(card: CardConfig): String? = iframeError(card.raw)
+    fun iframeError(raw: JSONObject): String? {
+        val url = raw.truthyText("url") ?: return "URL required"
         if (EntityRowConfig.unsafeUrl(url)) return "Invalid URL"
         return null
     }
@@ -361,13 +363,14 @@ document.addEventListener("visibilitychange", reportVisible);
 
 internal object IframeCardSpec : CardSpec(
     type = "iframe",
+    configError = { SmallCardConfigs.iframeError(raw) },
     build = {
-        SmallCardConfigs.iframeError(card)?.let { HaErrorCardView(ctx, it) }
-            ?: IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
+        IframeCardView(ctx, card, fillViewport, adopted = adoptIsland(IframeCardView.keyFor(ctx, card, fillViewport)))
     },
     masonry = MasonrySize.Live { 1 + (raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull() ?: 50.0) / 25 },
     // hui-iframe-card: the section's full width, 4 rows.
-    gridDefaults = { HaGridSize(12, 4) },
+    gridDefaults = { HaGridSize(null, 4) },
+    gridMinimums = { HaGridSize(3, 2) },
     fullHeight = true,
     // Native, but its page is a web page: it takes a browser session, as HA's iframe does.
     optionCheck = { notes += CompatChecker.IFRAME_ISLAND },

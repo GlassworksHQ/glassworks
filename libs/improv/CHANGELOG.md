@@ -8,11 +8,28 @@ publish the matching section below as the release notes.
 ## [Unreleased]
 
 ### Added
+- **A way back after a join.** `WifiProvisioner.goBack(to, before, cb)` takes the device from a network a `connect`
+  joined back to the saved network it was on, switching the new one off, and reports once it is back. `before(name)`
+  reads what is saved beforehand (null when it can't tell), `settle(before, stays)` finishes either way (it forgets
+  what the join saved when the device doesn't stay there),
+  and `useSaved(to, cb)` joins a saved network with its saved password. `onNetwork()` reads the saved network the device
+  is on (its name, `netId` and security), `isWifiOn` says whether Wi-Fi is up, and `switchBlock()` says why this app can't move the device between networks and back
+  (`SUGGESTIONS_ONLY`, `NO_OVERLAY`, `NO_LOCATION`), or null when it can. Neither name is logged.
+- **Forget a saved network.** `WifiProvisioner.savedElsewhere()` lists the saved networks the device isn't on, and
+  `forget(name)` forgets one of them, or says why it didn't: Android only lets the app that saved a network, or a
+  device owner, forget it. It never forgets the network the device is on.
 - **`WifiProvisioner` names every reason it gives and every progress line it reports** (`WRONG_PASSWORD`,
   `TIMED_OUT`, `WAITING_FOR_WIFI`, `PREVIOUS_NETWORK` and the rest), so an app can show them in its own words. The
   words are the same as before.
 
+### Changed
+- **No lengths in the logs.** `WifiProvisioner` and the requests' `toString()` no longer say how long a network's name
+  or its password is.
+
 ### Fixed
+- **A network another app saved can be joined with its password sent again.** Android doesn't let an app change such a
+  network, so `WifiProvisioner.connect` fell back to a suggestion, which never moves a device off a network that works.
+  It now selects the saved network, with the password it has. When that doesn't connect, the reason is `KEPT_PASSWORD`.
 - **Serial clears its last error when a command arrives.** After a failed join or a malformed command, the next valid Improv Serial command now sends error `0x00` first, as the spec asks, so a browser stops showing the old error. A session with no earlier error sends nothing extra.
 - **`ImprovBleServer` keeps advertising after a failed refresh on Android 6 and 7.** Below Android 8, a refresh of
   the advertisement that failed left nothing advertised, and no later state change tried again, so a phone could no

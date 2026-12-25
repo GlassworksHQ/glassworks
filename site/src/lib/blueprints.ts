@@ -74,12 +74,41 @@ export function appReleases(list: GithubRelease[]): string[] {
     .map((r) => r.tag_name);
 }
 
+/** How long to wait before each new try when GitHub is busy or doesn't answer: a minute in all. */
+export const WAITS_S = [4, 8, 16, 32];
+/** How long one try may take. */
+const TRY_S = 15;
+
+/**
+ * What GitHub answers at [url]. A 5xx, a 429 or a connection that fails (a hanging one too) is tried again after each of
+ * [WAITS_S]: raw.githubusercontent.com fails for a while now and then, and a build shouldn't stop for that. Any other
+ * answer, and the last try's, is the caller's to judge; the last try's broken connection throws.
+ */
+async function ask(get: typeof fetch, url: string, init?: RequestInit): Promise<{ status: number; body: string }> {
+  for (let n = 0; ; n++) {
+    const wait = WAITS_S[n];
+    let why: string;
+    try {
+      // A signal of its own for each try: without one, Next answers the same request from memory, the failure included.
+      const r = await get(url, { ...init, signal: AbortSignal.timeout(TRY_S * 1000) });
+      const body = await r.text();
+      if (wait === undefined || (r.status < 500 && r.status !== 429)) return { status: r.status, body };
+      why = `answered ${r.status}`;
+    } catch (e) {
+      if (wait === undefined) throw e;
+      why = "gave no answer";
+    }
+    console.warn(`src/lib/blueprints.ts: ${url} ${why}. Trying again in ${wait} s.`);
+    await new Promise((done) => setTimeout(done, wait * 1000));
+  }
+}
+
 /** The file at [url], or null when the release doesn't have it. Anything else stops the build. */
 async function file(get: typeof fetch, url: string): Promise<string | null> {
-  const r = await get(url);
+  const r = await ask(get, url);
   if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`src/lib/blueprints.ts: ${url}: HTTP ${r.status}`);
-  return r.text();
+  if (r.status !== 200) throw new Error(`src/lib/blueprints.ts: ${url}: HTTP ${r.status}`);
+  return r.body;
 }
 
 export const importLink = (raw: string) =>
@@ -108,11 +137,11 @@ export const isCore = (b: Blueprint) => b.path.startsWith("core/");
 
 /** The repo's newest releases, from GitHub's Releases API. Anything but a 200 stops the build. */
 export async function fetchReleases(get: typeof fetch, token?: string): Promise<GithubRelease[]> {
-  const r = await get(RELEASES, {
+  const r = await ask(get, RELEASES, {
     headers: { accept: "application/vnd.github+json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
   });
-  if (!r.ok) throw new Error(`src/lib/blueprints.ts: ${RELEASES}: HTTP ${r.status}${token ? "" : " (set GITHUB_TOKEN for a higher rate limit)"}`);
-  return r.json();
+  if (r.status !== 200) throw new Error(`src/lib/blueprints.ts: ${RELEASES}: HTTP ${r.status}${token ? "" : " (set GITHUB_TOKEN for a higher rate limit)"}`);
+  return JSON.parse(r.body);
 }
 
 /** The releases list, read once per build: the blueprints and the latest release (release.ts) share it. */

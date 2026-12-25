@@ -194,6 +194,15 @@ class LoadingClockTest {
         assertEquals(CLOSED, clock.open, 0f)
     }
 
+    @Test fun animationsThatEndInTheMiddleOfItLeaveThePage() {
+        started()
+        pass(2_000f)
+        clock.ready()
+        pass(300f)
+        clock.still = true
+        assertFalse("not half open for good", clock.shown)
+    }
+
     @Test fun aHeldUpFrameDoesntSkipTheWay() {
         started()
         clock.step(900f)

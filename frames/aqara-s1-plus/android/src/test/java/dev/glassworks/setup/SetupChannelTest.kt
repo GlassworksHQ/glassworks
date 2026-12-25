@@ -95,7 +95,27 @@ class SetupChannelTest {
             return SetupChannel.Change(afterReply = { after += "joined $ssid" })
         }
 
-        fun channel(mayChange: () -> Boolean = { true }) = SetupChannel(this, listOf(step), mayChange = mayChange)
+        fun channel(wifiOnly: () -> Boolean = { false }, mayChange: () -> Boolean = { true }) = SetupChannel(this, listOf(step), mayChange = mayChange, wifiOnly = wifiOnly)
+    }
+
+    /** With a settings PIN the page's code alone changes the Wi-Fi, which gets a panel back online, and nothing else. */
+    @Test
+    fun withAPinOnlyWifiChanges() {
+        val f = Fake(base)
+        val c = f.channel(wifiOnly = { true })
+        val all = listOf(SetupChannel.HA_SET_URL, "set_ha", SetupChannel.HA_SET_DASHBOARD, SetupChannel.PAIRING_ARM, SetupChannel.PANES_SET, SetupChannel.SHARDS_INSTALL, "radio.set_mode", "radio.nothing")
+        for (op in all) {
+            val (r, after) = c.handle(JSONObject().put("id", 1).put("op", op).put("url", "http://192.0.2.66:8123").put("mode", "zigbee").toString())
+            assertFalse(op, JSONObject(r).getBoolean("ok"))
+            assertTrue(r, "settings PIN" in JSONObject(r).getString("error"))
+            assertNull(op, after)
+        }
+        assertEquals(emptyList<String>(), f.calls)
+        assertTrue(JSONObject(c.handle("""{"id":2,"op":"state"}""").first).getBoolean("ok"))
+        assertTrue(JSONObject(c.handle("""{"id":3,"op":"wifi.scan"}""").first).getBoolean("ok"))
+        assertTrue(JSONObject(c.handle("""{"id":4,"op":"wifi.join","ssid":"Example Wi-Fi","password":"made-up-word"}""").first).getBoolean("ok"))
+        assertEquals("the code comes first", "Pair with the panel first: enter the code it shows.",
+            JSONObject(f.channel(wifiOnly = { true }, mayChange = { false }).handle("""{"id":5,"op":"wifi.scan"}""").first).getString("error"))
     }
 
     @Test

@@ -300,7 +300,7 @@ class Hub:
         rtc = [{"session": sid, "camera": s.get("entity_id"), "sent": s.get("sent", 0), "sound": s.get("sound", 0)}
                for sid, s in list(w.sessions.items())] if w else []
         return {"mjpeg": mjpeg, "mjpeg_sent": sent, "hls": hls, "hls_fetched": fetched, "webrtc": rtc,
-                "webrtc_available": w is not None}
+                "webrtc_sound": dict(w.sound_sent) if w else {}, "webrtc_available": w is not None}
 
     def fire(self, event_type, data):
         """An HA bus event to every frontend subscribed to its type (subscribe_events)."""

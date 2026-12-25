@@ -113,7 +113,7 @@ export function timeline(f: RecoveryData): Timeline {
       const d = pan();
       tl.focus = { start: t, end: t + d };
       tl.hold = { start: t + d - 0.2, end: 0 };
-      t += d + 1.8;
+      t += d + (f.button?.bridge ? 4.2 : 1.8);
     } else if (step === 'cord') {
       const d = pan();
       tl.toCord = { start: t, end: t + d };
@@ -332,16 +332,28 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
 
   const midpoint = (a: Mm, b: Mm): Mm => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const [bx, by] = pads ? P(...midpoint(...pads)) : BTN ? P(...BTN) : [VB.w / 2, VB.h / 2];
-  // Keep the two contact rings tight so a pad between them never looks selected.
+  // Keep the two contact rings tight so a pad between them never looks selected, and draw the bridge arc between them.
   const contacts = pads ? `${pads.map(pad).join('')}<g id="kr-bridge" opacity="0">
+    <path d="M${pads[0][0]} ${pads[0][1]} L${pads[1][0]} ${pads[1][1]}" fill="none" style="stroke:var(--ember-b)" stroke-width="${2 * g}" stroke-linecap="round" stroke-dasharray="${bridge?.resistor ? `${3 * g} ${1.5 * g}` : 'none'}"/>
     ${pads.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${3.6 * g}" style="fill:var(--ember-a)"/>
       <circle cx="${x}" cy="${y}" r="${5.4 * g}" fill="none" style="stroke:var(--ember-a)" stroke-width="${g}"/>`).join('')}
   </g>` : '';
-  const callouts = pads?.map((_, i) => `<g id="kr-pad${i}" opacity="0">
-    <path d="M0 0h${i ? 50 : -50}" style="stroke:var(--ember-a)" stroke-width="1.5"/>
-    <rect x="${i ? 50 : -134}" y="-16" width="84" height="32" rx="9" style="fill:var(--night);stroke:var(--ember-a)"/>
-    <text x="${i ? 92 : -92}" y="5" text-anchor="middle" font-family="var(--f-sans)" font-size="16" font-weight="600" style="fill:var(--ember-a)"></text>
-  </g>`).join('') ?? '';
+  const padWidths = (bridge?.labels ?? []).map((label) => Math.max(84, Math.ceil(label.length * 10 + 26)));
+  const callouts = pads?.map((_, i) => {
+    const w = padWidths.at(i) ?? 84;
+    const x = i ? 46 : -(46 + w);
+    const tx = x + w / 2;
+    return `<g id="kr-pad${i}" opacity="0">
+    <path d="M0 0h${i ? 46 : -46}" style="stroke:var(--ember-a)" stroke-width="1.5"/>
+    <rect x="${x}" y="-16" width="${w}" height="32" rx="9" style="fill:var(--night);stroke:var(--ember-a)"/>
+    <text x="${tx}" y="5" text-anchor="middle" font-family="var(--f-sans)" font-size="16" font-weight="600" style="fill:var(--ember-a)"></text>
+  </g>`;
+  }).join('') ?? '';
+  const resistorText = bridge?.resistor ?? '';
+  const resistorW = resistorText ? Math.max(76, Math.ceil(resistorText.length * 9 + 26)) : 0;
+  const resistorTag = resistorText
+    ? `<g id="kr-resistor" opacity="0"><rect x="${-resistorW / 2}" y="-14" width="${resistorW}" height="28" rx="14" style="fill:var(--night);stroke:var(--ember-b)" stroke-width="1.5"/><text x="0" y="5" text-anchor="middle" font-family="var(--f-mono)" font-size="13" font-weight="600" style="fill:var(--ember-b)"></text></g>`
+    : '';
   const says = f.ready?.says ?? 'Ready.';
   svg.setAttribute('viewBox', `0 0 ${VB.w} ${VB.h}`);
   svg.innerHTML = `
@@ -384,6 +396,7 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   <rect id="kr-spotRect" x="${-2 * VB.w}" y="${-2 * VB.h}" width="${5 * VB.w}" height="${5 * VB.h}" fill="url(#kr-spot)"/>
 </g>
 ${callouts}
+${resistorTag}
 ${uartNote}
 <g id="kr-hold" opacity="0"><rect x="0" y="-16" width="132" height="32" rx="16" style="fill:var(--night);stroke:var(--ember-a)" fill-opacity=".92" stroke-opacity=".45"/><circle cx="16" cy="0" r="4" style="fill:var(--ember-a)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">Keep holding</text></g>
 <g id="kr-ready" opacity="0"><rect x="0" y="-16" width="${36 + 6.6 * says.length}" height="32" rx="16" style="fill:var(--night);stroke:var(--green)" fill-opacity=".92" stroke-opacity=".5"/><circle cx="16" cy="0" r="4" style="fill:var(--green)"/><text x="28" y="4.5" font-family="var(--f-sans)" font-size="12.5" style="fill:var(--s-fg)">${says}</text></g>
@@ -392,6 +405,7 @@ ${uartNote}
   const tl = timeline(f);
   const $ = (id: string) => svg.querySelector('#kr-' + id);
   bridge?.labels.forEach((label, i) => { $('pad' + i)!.querySelector('text')!.textContent = label; });
+  if (resistorText) { const rt = $('resistor')?.querySelector('text'); if (rt) rt.textContent = resistorText; }
   const set = (id: string, a: string, v: string | number) => { $(id)?.setAttribute(a, String(v)); };
   const title = $('uartTitle');
   if (title && uart) title.textContent = words.uartTitle(uart.label, uart.voltage);
@@ -412,8 +426,21 @@ ${uartNote}
   if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
   if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
   if (tl.toPort && PORT) {
-    const center = BTN && (pads || g === 1) ? midpoint([bx, by], PORT.top) : PORT.top;
-    moves.push({ span: tl.toPort, to: closeUp(center, pads ? 2.5 : 1.1, 190) });
+    if (pads) {
+      // Frame both the bridged pins and the incoming USB plug/cable with comfortable margin inside 640×400.
+      const rad = (PORT.angle * Math.PI) / 180;
+      const plugTip: Mm = [PORT.at[0] + Math.cos(rad) * 125, PORT.at[1] + Math.sin(rad) * 125];
+      const minX = Math.min(bx, PORT.top[0], plugTip[0]) - 110;
+      const maxX = Math.max(bx, PORT.top[0], plugTip[0]) + 35;
+      const minY = Math.min(by, PORT.top[1], plugTip[1]) - 75;
+      const maxY = Math.max(by, PORT.top[1], plugTip[1]) + 35;
+      const fitZoom = Math.min(1.5, Math.max(0.82, Math.min(VB.w / (maxX - minX), VB.h / (maxY - minY))));
+      const center: Mm = [(minX + maxX) / 2, (minY + maxY) / 2];
+      moves.push({ span: tl.toPort, to: { f: center, a: CEN, z: fitZoom, r: 700, dim: 0 } });
+    } else {
+      const center = BTN && g === 1 ? midpoint([bx, by], PORT.top) : PORT.top;
+      moves.push({ span: tl.toPort, to: closeUp(center, 1.1, 190) });
+    }
   }
   if (tl.toSwitch && SW) moves.push({ span: tl.toSwitch, to: closeUp(SW, 1.1, 150) });
   if (tl.back) moves.push({ span: tl.back, to: closeUp([bx, by], 1.16, 90) });
@@ -482,9 +509,22 @@ ${uartNote}
       set('bridge', 'opacity', holding ? 1 : 0);
       pads.forEach((p, i) => {
         const [px, py] = P(...p);
-        set('pad' + i, 'transform', `translate(${ax + (px - fx) * z} ${ay + (py - fy) * z})`);
+        const w = padWidths.at(i) ?? 84;
+        const sx = ax + (px - fx) * z;
+        const sy = ay + (py - fy) * z;
+        const minX = i ? 8 : 46 + w + 8;
+        const maxX = i ? VB.w - 46 - w - 8 : VB.w - 8;
+        const cx = Math.min(Math.max(sx, minX), maxX);
+        const cy = Math.min(Math.max(sy, 22), VB.h - 22);
+        set('pad' + i, 'transform', `translate(${cx.toFixed(1)} ${cy.toFixed(1)})`);
         set('pad' + i, 'opacity', holding ? 1 : 0);
       });
+      if (resistorText) {
+        const rx = Math.min(Math.max(ax + (bx - fx) * z, resistorW / 2 + 8), VB.w - resistorW / 2 - 8);
+        const ry = Math.min(Math.max(ay + (by - fy) * z - 34, 20), VB.h - 20);
+        set('resistor', 'transform', `translate(${rx.toFixed(1)} ${ry.toFixed(1)})`);
+        set('resistor', 'opacity', holding ? 1 : 0);
+      }
     } else {
       [0, 1, 2].forEach((i) => {
         const ph = ((((t - hd.start) / 1.5 + i / 3) % 1) + 1) % 1; // also before the hold starts, so r stays positive

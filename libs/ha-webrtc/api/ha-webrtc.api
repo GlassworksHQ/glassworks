@@ -37,10 +37,13 @@ public final class dev/glassworks/hawebrtc/HaWebRtcPlayer {
 	public final fun close ()V
 	public final fun connectionRestored ()V
 	public final fun getEntityId ()Ljava/lang/String;
+	public final fun getHasSound ()Z
 	public final fun getListener ()Ldev/glassworks/hawebrtc/HaWebRtcPlayer$Listener;
 	public final fun getMicrophoneDenied ()Z
+	public final fun getMuted ()Z
 	public final fun getOnMicrophone ()Lkotlin/jvm/functions/Function1;
 	public final fun getOnMicrophoneLevel ()Lkotlin/jvm/functions/Function1;
+	public final fun getOnSound ()Lkotlin/jvm/functions/Function1;
 	public final fun getOnSurface ()Lkotlin/jvm/functions/Function1;
 	public final fun getScaling ()Ldev/glassworks/hawebrtc/VideoScaling;
 	public final fun getSurfaceReady ()Z
@@ -51,8 +54,10 @@ public final class dev/glassworks/hawebrtc/HaWebRtcPlayer {
 	public final fun setActive (Z)V
 	public final fun setListener (Ldev/glassworks/hawebrtc/HaWebRtcPlayer$Listener;)V
 	public final fun setMicrophoneEnabled (Z)V
+	public final fun setMuted (Z)V
 	public final fun setOnMicrophone (Lkotlin/jvm/functions/Function1;)V
 	public final fun setOnMicrophoneLevel (Lkotlin/jvm/functions/Function1;)V
+	public final fun setOnSound (Lkotlin/jvm/functions/Function1;)V
 	public final fun setOnSurface (Lkotlin/jvm/functions/Function1;)V
 	public final fun setRendering (Z)V
 	public final fun setScaling (Ldev/glassworks/hawebrtc/VideoScaling;)V

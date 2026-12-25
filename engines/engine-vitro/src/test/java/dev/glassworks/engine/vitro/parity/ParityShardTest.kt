@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.parity
 
-import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -12,17 +11,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * -PvitroParityShard=i/n, which CI's vitro-parity-generated matrix runs the generated cases with: each case lands in
- * exactly one shard, by its id alone, and the shards come out about even.
+ * The shards CI's vitro-parity-generated draws the generated cases in (ParityShards.kt): each case lands in exactly one,
+ * by its id alone, they come out about even, and each has its two test classes.
  */
 class ParityShardTest {
-    /** CI's shard count: pr.yml's VITRO_GENERATED_SHARDS, which vitro-parity-generated's matrix lists 0 .. n-1 of. */
-    private val shards: Int by lazy {
-        val yml = File(RepoFiles.root, ".github/workflows/pr.yml").readText().substringBefore("\njobs:\n")
-        val n = Regex("""(?m)^ {2}VITRO_GENERATED_SHARDS: (\d+)$""").find(yml)?.groupValues?.get(1)
-        assertTrue("pr.yml sets no VITRO_GENERATED_SHARDS", n != null)
-        n!!.toInt()
-    }
+    private val shards = ParityFiles.SHARDS
 
     private val generated: List<String> by lazy {
         File(ParityFiles.committed, "corpus").listFiles { f -> f.name.endsWith(".json") }.orEmpty()
@@ -35,10 +28,10 @@ class ParityShardTest {
     fun everyGeneratedCaseIsInExactlyOneShard() {
         assertTrue("no generated case in the corpus", generated.size > 100)
         for (id in generated) {
-            val holders = (0 until shards).filter { ParityFiles.inShard(id, it to shards) }
+            val holders = (0 until shards).filter { ParityFiles.inShard(id, it) }
             assertEquals(id, listOf(ParityFiles.shardOf(id, shards)), holders)
         }
-        val union = (0 until shards).flatMap { i -> generated.filter { ParityFiles.inShard(it, i to shards) } }
+        val union = (0 until shards).flatMap { i -> generated.filter { ParityFiles.inShard(it, i) } }
         assertEquals(generated, union.sorted())
     }
 
@@ -65,14 +58,20 @@ class ParityShardTest {
     @Test
     fun withoutAShardEveryCaseIsIn() {
         assertTrue(generated.all { ParityFiles.inShard(it, null) })
-        assertTrue(generated.all { ParityFiles.inShard(it, 0 to 1) })
     }
 
+    /** A shard without its class would leave its cases out of CI without a word; one class twice, draw them twice. */
     @Test
-    fun aShardIsIOfN() {
-        assertEquals(0 to 4, ParityFiles.parseShard("0/4"))
-        assertEquals(3 to 4, ParityFiles.parseShard(" 3 / 4 "))
-        for (bad in listOf("4/4", "-1/4", "1/0", "1", "a/b", "1/2/3", ""))
-            assertThrows(bad, IllegalArgumentException::class.java) { ParityFiles.parseShard(bad) }
+    fun everyShardHasItsClasses() {
+        for (base in listOf(VitroParityHarnessTest::class.java, VitroA11yCorpusTest::class.java)) {
+            val name = base.name.removeSuffix("Test")
+            val drawn = (0 until shards).map { i ->
+                val c = Class.forName("${name}Shard${i}Test")
+                assertEquals(c.name, base, c.superclass)
+                c.getDeclaredMethod("getShard").invoke(c.getConstructor().newInstance())
+            }
+            assertEquals(name, (0 until shards).toList(), drawn)
+            assertThrows("${name}Shard${shards}Test", ClassNotFoundException::class.java) { Class.forName("${name}Shard${shards}Test") }
+        }
     }
 }
