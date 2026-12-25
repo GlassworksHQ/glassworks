@@ -219,7 +219,7 @@ class BottomCoverTest {
 
     @Test fun onlyAPinnedCardUnderTheTabMovesUp() {
         for (rtl in listOf(false, true)) {
-            for ((css, moves) in listOf("bottom: 16px; left: 380px; width: 200px" to true, "bottom: 16px; left: 16px; width: 200px" to false, "bottom: 80px; left: 380px; width: 200px" to false)) {
+            for ((css, moves) in listOf("bottom: 16px; left: 380px; width: 200px; height: 56px" to true, "bottom: 16px; left: 16px; width: 200px; height: 56px" to false, "bottom: 80px; left: 380px; width: 200px; height: 56px" to false)) {
                 show(masonry(1).apply { getJSONArray("cards").put(pinned(css)) }, rtl = rtl)
                 val was = bottom(pin())
                 tab()
@@ -229,7 +229,7 @@ class BottomCoverTest {
             }
         }
         // The tab stands aside of a timer: it's where it is that counts.
-        show(masonry(1).apply { getJSONArray("cards").put(pinned("bottom: 16px; left: 16px; width: 200px")) })
+        show(masonry(1).apply { getJSONArray("cards").put(pinned("bottom: 16px; left: 16px; width: 200px; height: 56px")) })
         tab(center = 120)
         assertEquals(h - 56, bottom(pin()))
         tab()
@@ -239,8 +239,8 @@ class BottomCoverTest {
     @Test fun pinnedCardsAboveOneAnotherMoveTogether() {
         // 56 px tall: from 408 to 464, from 344 to 400, and one beside them.
         show(masonry(1).apply {
-            getJSONArray("cards").put(pinned("bottom: 16px; left: 380px; width: 200px")).put(pinned("bottom: 80px; left: 380px; width: 200px"))
-                .put(pinned("bottom: 80px; left: 16px; width: 200px"))
+            getJSONArray("cards").put(pinned("bottom: 16px; left: 380px; width: 200px; height: 56px")).put(pinned("bottom: 80px; left: 380px; width: 200px; height: 56px"))
+                .put(pinned("bottom: 80px; left: 16px; width: 200px; height: 56px"))
         })
         fun ends() = find<PinnedFrame>().let { f -> (0 until f.childCount).map { bottom(f.getChildAt(it)) } }
         val were = ends()
@@ -251,7 +251,7 @@ class BottomCoverTest {
         assertEquals(were, ends())
         // Over a footer that moves up by 32 px.
         show(sections(1).put("footer", JSONObject().put("card", tile(1))).apply {
-            getJSONArray("sections").getJSONObject(0).getJSONArray("cards").put(pinned("bottom: 100px; left: 380px; width: 200px"))
+            getJSONArray("sections").getJSONObject(0).getJSONArray("cards").put(pinned("bottom: 100px; left: 380px; width: 200px; height: 56px"))
         })
         tab()
         assertEquals(h - 56 to h - 132, bottom(find<ViewFooterLayout>()) to bottom(pin()))
