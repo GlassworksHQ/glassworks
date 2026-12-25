@@ -122,8 +122,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
     internal var outlineClip: Boolean = false
-        private set
-        set(v) {
+        private set(v) {
             field = v
             applyOutlineClip()
         }
