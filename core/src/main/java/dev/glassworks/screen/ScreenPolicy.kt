@@ -70,6 +70,9 @@ class ScreenPolicy(
 ) {
     internal companion object {
         const val TICK_MS = 1000L
+
+        /** How long the dashboard may take to be in front again once someone approaching lit a locked screen. */
+        const val ARRIVE_MS = 5_000L
         /**
          * The wake lock's own timeout, a safety net if the tick stops: the tick takes it again every
          * [AWAKE_REFRESH_MS] while the screen should stay on.
@@ -161,8 +164,18 @@ class ScreenPolicy(
     /** Whether a screensaver is up now. */
     internal var saverShowing: () -> Boolean = { false }
 
-    /** Someone approaching lit the screen, and is to find the screensaver there ([ScreenSettings.approachKeepsSaver]). */
-    private var arriving = false
+    /** When someone approaching lit the screen, to find the screensaver there ([ScreenSettings.approachKeepsSaver]); 0 when nobody did. */
+    private var arrivedAt = 0L
+
+    /** They did just now: after a lock the dashboard takes a moment to be back in front. */
+    internal val arriving: Boolean get() = arrivedAt != 0L && SystemClock.elapsedRealtime() - arrivedAt < ARRIVE_MS
+
+    /** Whether the screensaver came for who is [arriving]. If it didn't, they have the dashboard, as anyone who uses it. */
+    private fun endArrival(now: Long) {
+        if (arrivedAt == 0L || arriving && (onIdle == null || saverShowing())) return
+        arrivedAt = 0L
+        if (!saverShowing()) lastActivity = now
+    }
 
     /** When someone was last near a screensaver that stays: the idle timeout counts from here, the screensaver doesn't. */
     private var nearAt = 0L
@@ -331,6 +344,7 @@ class ScreenPolicy(
     fun stop() {
         if (!started) return
         started = false
+        arrivedAt = 0L
         onIdle?.invoke(0)
         handler.removeCallbacks(tick)
         presence?.stop(ctx)
@@ -360,7 +374,7 @@ class ScreenPolicy(
 
     /** Touch / page interaction / voice activity. */
     fun userActivity() {
-        arriving = false
+        arrivedAt = 0L
         onIdle?.invoke(0)
         lastActivity = SystemClock.elapsedRealtime()
         if (!keepOn) setKeepOn(true)
@@ -389,8 +403,9 @@ class ScreenPolicy(
      */
     private fun wake(reason: String, dropsWaitingSleep: Boolean, toSaver: Boolean = false) {
         val now = SystemClock.elapsedRealtime()
-        arriving = toSaver
+        arrivedAt = if (toSaver) now else 0L
         onIdle?.invoke(if (toSaver) now - lastActivity else 0)
+        endArrival(now)
         Log.i(logTag, "wake ($reason)")
         offByRequest = false
         if (dropsWaitingSleep) sleepAfterTestHold = null
@@ -563,6 +578,7 @@ class ScreenPolicy(
     fun stayOn(reason: String, on: Boolean) {
         if (on) {
             if (stays.add(reason)) {
+                arrivedAt = 0L
                 onIdle?.invoke(0)
                 Log.i(logTag, "stay on ($reason)")
             }
@@ -660,7 +676,7 @@ class ScreenPolicy(
      * waits for the system timeout; after an idle sleep it keeps the screen on again if the mode changed to "always".
      */
     private fun sleep(reason: String, asked: Boolean) {
-        arriving = false
+        arrivedAt = 0L
         onIdle?.invoke(0)
         if (asked) {
             offByRequest = true
@@ -737,10 +753,8 @@ class ScreenPolicy(
                 }
                 sleep("idle ${timeoutSec}s", asked = false)
             } else {
-                onIdle?.let {
-                    it(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
-                    arriving = false
-                }
+                onIdle?.invoke(if (keepOn && pm.isInteractive) now - lastActivity else 0L)
+                endArrival(now)
             }
         }
     }
@@ -757,7 +771,10 @@ class ScreenPolicy(
                 screenOn = false
                 // Turned off by the power key or anything else: don't hold it against that. Not when a wake
                 // already turned it on again (a late broadcast from the sleep before it).
-                if (!pm.isInteractive) letGo()
+                if (!pm.isInteractive) {
+                    arrivedAt = 0L
+                    letGo()
+                }
                 notifyChanged()
                 return
             }
