@@ -586,6 +586,10 @@ object VitroDump {
                 .put("type", "MoreInfoSheet").put("mode", if (wide) "dialog" else "bottom-sheet").put("section", -1)
                 .apply {
                     if (openSheet.isShowingHistory) put("tab", "history")
+                    // An entity's details, and whether as YAML.
+                    if (all(sheet).any { it is dev.glassworks.engine.vitro.cards.MoreInfoDetailsView && it.isShown }) {
+                        put("tab", if (all(sheet).any { it is dev.glassworks.engine.vitro.cards.YamlView && it.isShown }) "details-yaml" else "details")
+                    }
                     if (historyEmpty) put("historyEmpty", true)
                 }
                 .put("island", false).put("islandIds", JSONArray()))

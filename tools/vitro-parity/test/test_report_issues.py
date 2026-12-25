@@ -1606,7 +1606,7 @@ class BorderlineGateTest(unittest.TestCase):
             self.assertEqual([c["args"][2] for c in fx2.calls("reopen")], ["1309"])
 
     def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
-        for unit in ("dialog", "phone", "narrow", "compact", "wide"):
+        for unit in ("dialog", "handset", "phone", "narrow", "compact", "wide"):
             with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:
                 key = f"{unit}/tile-a"
                 issue = reporter_issue(2210, "device · native · tile", [key])

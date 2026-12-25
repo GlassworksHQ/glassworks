@@ -1500,7 +1500,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("phone", "narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("handset", "phone", "narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 
