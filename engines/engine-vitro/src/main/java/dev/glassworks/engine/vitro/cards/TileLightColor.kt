@@ -134,8 +134,9 @@ internal class TileLightColor(
         val now = reported()
         // What the tile shows counts as well: a color picked in More Info stands there before the light reports it.
         val shown = ctx.store[entityId]?.attributes?.get("hs_color") as? List<*>
-        if (sent == null) return
-        if (sent?.let { isIt(now, it) } == true || elsewhere(now) || elsewhere(shown)) forget() else before = now
+        val last = sent ?: return
+        // What was reported before it went out is no answer, however close the two are: pale colors all are.
+        if (now != before && isIt(now, last) || elsewhere(now) || elsewhere(shown)) forget() else before = now
     }
 
     private fun forget() {
