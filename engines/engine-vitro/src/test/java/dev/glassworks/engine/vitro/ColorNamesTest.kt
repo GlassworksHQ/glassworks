@@ -31,7 +31,7 @@ class ColorNamesTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
     private fun theme(vararg vars: Pair<String, String>): ResolvedTheme =
-        ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(mapOf(*vars)))).put("default_theme", "T")), true, "T")
+        ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars.toMap()))).put("default_theme", "T")), true, "T")
 
     private fun check(what: String, want: Long, got: Int?) = assertEquals(what, java.lang.Long.toHexString(want), got?.let(Integer::toHexString))
 
