@@ -588,7 +588,7 @@ internal fun geckoPrefs(
         p["fission.autostart"] = false
         p["layers.gpu-process.enabled"] = false
     }
-    if (s.zoom > 0f) p["layout.css.devPixelsPerPx"] = s.zoom.toString()
+    if (s.densityDpi > 0) p["layout.css.devPixelsPerPx"] = (s.densityDpi / 160f).toString()
     guardPrefs?.let(p::putAll)
     p.putAll(extraPrefs)
     return p

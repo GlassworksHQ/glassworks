@@ -147,6 +147,12 @@ internal class EntityRowView(
     /** Whether the name was squeezed out by the end (tests). */
     internal val nameSqueezed: Boolean get() = squeezed
 
+    /** Single-line natural width for CSS `auto` grid tracks: padding + badge + `.info` margins + name + state/toggle. */
+    internal fun naturalWidthPx(): Int {
+        val endW = if (showingSwitch) CssMinContent.naturalWidthPx(toggle!!) else state?.desiredWidth(stateDir()) ?: 0
+        return padStart + padEnd + iconMarginStart + iconSize + iconMarginEnd + name.desiredWidth(textDir()) + nameMarginEnd + endW
+    }
+
     /**
      * A text the row draws: its words, its layout, where the layout sits in the row, px, and the clip used by
      * [drawRowLine] or [RowText.drawLines] (tests, the parity harness).

@@ -371,6 +371,7 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
         "secondary-text-color" to css(ink.quiet),
     ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
     cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
+    cardBackgroundLayers = null,
     cardBorderColor = Color.TRANSPARENT,
     cardBorderWidthDp = 0f,
     cardElevationDp = 0f,

@@ -33,7 +33,7 @@ class SheetAboveKeyboardTest {
             nearby = { listOf("Garden Shed", "Brightside Guest", "Studio 5G") }, open = { true },
         ) { _, _, done -> done(null) }
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
-        o.show(MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = false)), wifi = wifi))
+        o.show(MenuFixture.model(app, radioDefinition(app, FixedReadout(null, running = false)), wifi = listOf(wifi)))
         o.previewSection(CoreSettings.NETWORK)
         o.previewEdit(WifiSettings.TITLE)
         lay(o, w, h)

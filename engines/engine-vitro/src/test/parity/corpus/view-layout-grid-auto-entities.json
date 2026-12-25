@@ -1,0 +1,89 @@
+{
+ "title": "layout-card grid view: multi-column auto tracks with unequal entities cards and 100% mediaquery",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "custom:grid-layout",
+  "layout": {
+   "grid-template-columns": "auto",
+   "grid-template-rows": "auto",
+   "grid-template-areas": "\"one two\"\n\"footer footer\"",
+   "mediaquery": {
+    "(max-width: 1055px)": {
+     "grid-template-columns": "100%",
+     "grid-template-areas": "\"one\"\n\"two\"\n\"footer\""
+    }
+   }
+  },
+  "cards": [
+   {
+    "type": "entities",
+    "title": "Temperature",
+    "show_header_toggle": false,
+    "entities": [
+     "sensor.living_room_temperature"
+    ],
+    "view_layout": {
+     "grid-area": "one"
+    }
+   },
+   {
+    "type": "entities",
+    "title": "H",
+    "show_header_toggle": false,
+    "entities": [
+     "sensor.hum"
+    ],
+    "view_layout": {
+     "grid-area": "two"
+    }
+   },
+   {
+    "type": "entities",
+    "title": "Footer",
+    "show_header_toggle": false,
+    "entities": [
+     "light.hall_lamp"
+    ],
+    "view_layout": {
+     "grid-area": "footer"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.living_room_temperature": {
+    "state": "21.4",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Living Room Temperature Sensor",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "sensor.hum": {
+    "state": "45",
+    "last_changed": "-40m",
+    "attributes": {
+     "friendly_name": "Hum",
+     "unit_of_measurement": "%"
+    }
+   },
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 180,
+     "friendly_name": "Hall Lamp",
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

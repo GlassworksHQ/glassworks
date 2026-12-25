@@ -39,7 +39,7 @@ class BlackoutLayerTest {
         root.addView(button("the page"), FrameLayout.LayoutParams(480, 800))
         activity.setContentView(root)
         dialog = Dialog(activity).apply { setContentView(button("OK")); show() }
-        layer = BlackoutLayer(activity, wake = { events += "wake"; layer.show(false, root) }) { dark ->
+        layer = BlackoutLayer(activity, wake = { events += "wake"; layer.show(false, root) }, onBlack = { covers += it to seen() }) { dark ->
             events += if (dark) "dark, black drawn: ${black() != null}" else "light"
             if (dark) dialog?.dismiss()
         }
@@ -47,6 +47,10 @@ class BlackoutLayerTest {
     }
 
     private fun black(): View? = (0 until root.childCount).map(root::getChildAt).firstOrNull { it !is Button && it.visibility == View.VISIBLE }
+
+    /** What the page heard of being covered, and whether the black hid it at that moment. */
+    private val covers = ArrayList<Pair<Boolean, Boolean>>()
+    private fun seen() = (black()?.background as? android.graphics.drawable.ColorDrawable)?.color == android.graphics.Color.BLACK
 
     private fun touch(action: Int) = MotionEvent.obtain(0, 0, action, 240f, 400f, 0).let { ev ->
         // On the window on top at that spot, as Android sends it, and then what MainActivity.dispatchTouchEvent does.
@@ -105,6 +109,26 @@ class BlackoutLayerTest {
         assertEquals("said once", listOf("light"), events)
     }
 
+    /** #3986: it's told while the black still hides it, so what it catches up with is there before anyone sees it. */
+    @Test fun thePageIsCoveredFromAfterTheBlackComesToBeforeItClears() {
+        page()
+        layer.show(true, root); layer.show(true, root)
+        assertEquals("once, with the black there", listOf(true to true), covers)
+        layer.show(false, root); layer.show(false, root)
+        assertEquals("woken by Home Assistant, a sensor or an alert", listOf(true to true, false to true), covers)
+        assertFalse(seen())
+        covers.clear()
+        layer.show(true, root); ShadowLooper.idleMainLooper()
+        touch(MotionEvent.ACTION_DOWN)
+        assertEquals("the finger is still down", listOf(true to true, false to true), covers)
+        assertFalse("and the page shows", seen())
+        layer.show(true, root)
+        touch(MotionEvent.ACTION_UP)
+        assertEquals("asleep again under it", listOf(true to true, false to true, true to true), covers)
+        layer.show(false, root)
+        assertEquals(listOf(true to true, false to true, true to true, false to true), covers)
+    }
+
     @Test fun asleepAgainBeforeTheFingerIsUpThePageStaysInTheDark() {
         page()
         layer.show(true, root); ShadowLooper.idleMainLooper()
@@ -122,5 +146,6 @@ class BlackoutLayerTest {
         layer.show(false, root)
         assertEquals(1, root.childCount)
         assertEquals(emptyList<String>(), events)
+        assertEquals(emptyList<Pair<Boolean, Boolean>>(), covers)
     }
 }

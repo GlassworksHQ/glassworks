@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -199,6 +200,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 topMargin = near - inset[1]
                 bottomMargin = far - inset[3]
             }
+            (controls.container as? CssColumn)?.around(over, near, far)
             clipToPadding = false
         }
         // The feature's track is a share of `.container`, which card_mod's `ha-card` padding insets.

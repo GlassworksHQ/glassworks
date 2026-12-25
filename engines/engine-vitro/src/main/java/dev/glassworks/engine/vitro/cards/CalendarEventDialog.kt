@@ -56,7 +56,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         if (!OpenWindows.canOpen(ctx.context)) return
         runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val v = Details(ctx, event, color, onClose = ::close)
+            val v = Details(ctx.forDialog(), event, color, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
                 w.keepPanelFullscreen(ctx.context)
@@ -107,7 +107,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
     private class Details(private val ctx: VitroCardContext, event: CalendarEvent, color: Int, private val onClose: () -> Unit) : FrameLayout(ctx.context) {
         private val theme = ctx.theme
         private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
-        private val radius = if (whole) 0f else 24f * ctx.dp
+        private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
         private val scrim = MoreInfoScrim(theme.vars, wide = true)
         private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
         private var fade: android.animation.ValueAnimator? = null
