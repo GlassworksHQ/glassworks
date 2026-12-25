@@ -221,7 +221,7 @@ class HaCardDrawable : GradientDrawable {
     /** The shadow was drawn for a size the card may be passing through: drawn once more when it hasn't changed for a while. */
     private fun shadowAgain() {
         unscheduleSelf(again)
-        scheduleSelf(again, SystemClock.uptimeMillis() + SETTLED_MS)
+        scheduleSelf(again, SystemClock.uptimeMillis() + BoxShadows.SETTLED_MS)
     }
 
     /** The fill is drawn behind the card, in its glass ([CardGlass]): not here too. */
@@ -317,11 +317,6 @@ class HaCardDrawable : GradientDrawable {
         } else {
             canvas.drawPath(ring, ringPaint)
         }
-    }
-
-    private companion object {
-        /** How long after its last change a card's size counts as final. */
-        const val SETTLED_MS = 100L
     }
 
     private object Api29 {

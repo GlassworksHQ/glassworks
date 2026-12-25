@@ -271,6 +271,66 @@ class BoxShadowsTest {
         assertEquals("looks the same", dark(growing, 140, 130), dark(settled, 140, 130), 0.02)
     }
 
+    /** Two frames of one height in the middle of it don't make a bitmap: the size has to stay a while. */
+    @Test fun aCardThatGrowsInStepsMakesNoBitmapOnTheWay() {
+        BoxShadows.tiles.clear()
+        val held = BoxShadows(glass, 1f, 18f)
+        val before = BoxShadows.made
+        var asked = 0
+        fun draw(h: Int) = held.draw(Canvas(page), RectF(150f, 150f, 650f, 150f + h), FloatArray(8) { 18f }) { asked++ }
+        draw(60)
+        assertEquals("one that stands has its bitmap at once", 1, BoxShadows.made - before)
+        for (h in listOf(62, 62, 64, 64, 64)) {
+            ShadowLooper.idleMainLooper(30, TimeUnit.MILLISECONDS)
+            draw(h)
+        }
+        assertEquals("while it grows", 1, BoxShadows.made - before)
+        assertEquals("once for each new size", 2, asked)
+        ShadowLooper.idleMainLooper(BoxShadows.SETTLED_MS, TimeUnit.MILLISECONDS)
+        draw(64)
+        assertEquals("its final size", 2, BoxShadows.made - before)
+    }
+
+    /** One card asks for a radius of 100 px, one for 50, and both are drawn with 50: a bitmap of alpha alone isn't the other's, in color. */
+    @Test fun cardsOfOneSizeKeepTheirColor() {
+        val red = BoxShadows.parse("0 0 20px red", Color.BLACK)!!
+        for (order in listOf(listOf(100f, 50f), listOf(50f, 100f))) {
+            BoxShadows.tiles.clear()
+            // Held, so that the second finds the first one's bitmap.
+            val held = order.map { BoxShadows(red, 1f, it) }
+            for ((i, shadows) in held.withIndex()) {
+                val bmp = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888)
+                shadows.draw(Canvas(bmp), RectF(50f, 50f, 250f, 150f), FloatArray(8) { 50f })
+                val under = bmp.getPixel(150, 152)
+                assertTrue("$order, card $i: ${Integer.toHexString(under)}", Color.red(under) > 250 && Color.green(under) < 5 && Color.alpha(under) in 80..127)
+            }
+            assertEquals("each its own", 2, BoxShadows.tiles.size)
+        }
+    }
+
+    /** With no memory for a bitmap a shadow is drawn in place, and the next try waits. */
+    @Test fun withoutMemoryItIsDrawnInPlace() {
+        val make = BoxShadows.bitmapOf
+        for (css in listOf("0 14px 38px rgba(0,0,0,0.34)", "0 2px 6px rgba(0,0,0,0.45)")) {
+            BoxShadows.tiles.clear()
+            var tried = 0
+            val held = BoxShadows(BoxShadows.parse(css, Color.BLACK)!!, 1f, 18f)
+            page.eraseColor(Color.WHITE)
+            held.paint(Canvas(page), RectF(150f, 150f, 650f, 450f), FloatArray(8) { 18f })
+            val inPlace = IntArray(800 * 700).also { page.getPixels(it, 0, 800, 0, 0, 800, 700) }
+            try {
+                BoxShadows.bitmapOf = { _, _, _ -> tried++; throw OutOfMemoryError("test") }
+                repeat(10) { assertTrue("$css, frame $it", inPlace.contentEquals(held.at(300))) }
+                assertEquals(css, 1, tried)
+            } finally { BoxShadows.bitmapOf = make }
+            ShadowLooper.idleMainLooper(BoxShadows.NO_MEMORY_MS, TimeUnit.MILLISECONDS)
+            val before = BoxShadows.made
+            held.at(300)
+            assertEquals("$css: there's memory again", 1, BoxShadows.made - before)
+        }
+        BoxShadows.noneBefore = 0 // the next test's clock starts over
+    }
+
     /** One whose bitmap fits in 256 KB with its own colors has the bitmap it had before wide ones were kept too: four bytes a px. */
     @Test fun aSmallShadowKeepsItsBitmap() {
         for ((css, bytes) in listOf("0 2px 6px rgba(0,0,0,0.45)" to 4, "0 14px 38px rgba(0,0,0,0.34)" to 1)) {

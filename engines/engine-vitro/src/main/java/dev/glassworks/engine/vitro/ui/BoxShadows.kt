@@ -42,8 +42,9 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  *
  * A card's blurred one, whose corners are [radiusPx] round, is worked out once, on a bitmap of its corners and a strip of each side, and every frame after
  * that only copies it ([Tile]), however wide the blur (#4391): a dashboard of soft shadows scrolls without blurring any. Cards
- * with the same shadow share one, for as long as one of them has it, and all of them together take at
- * most [MOST_TOGETHER]: a new one takes the place of those not drawn for a while ([RESTED_MS]), or is drawn in place.
+ * with the same shadow share one, for as long as one of them has it. A [small] one is always
+ * kept, as before the wide ones were. A wide one is only while all of them take at most [MOST_TOGETHER]: it takes the place of
+ * those not drawn for a while ([RESTED_MS]), or is drawn in place.
  * A wide one of a single color, as nearly every shadow is, takes a byte a px. One that would take more than [MOST_BYTES] is kept layer
  * by layer, a wide one at a half or a quarter of its size ([soft]): a blur that wide has nothing finer in it, while a thin line
  * beside it stays sharp.
@@ -121,14 +122,15 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         }
     }
 
-    /** The size a tile was last asked for ([draw]), and whether the box is changing it. */
+    /** The size a tile was last asked for ([draw]), and when the box changed it. */
     private var lastW = 0
     private var lastH = 0
+    private var changedAt = -SETTLED_MS
 
     /**
      * Around [box], whose corners are [radii] (x and y of each, clockwise from the top left). A box that has another size
-     * than the last time may be growing or shrinking, each frame with a tile of its own: with [settle], the shadow is then drawn
-     * in place, and [settle] is asked to have it drawn once more when the size is final.
+     * than the last time may be growing or shrinking, with a tile of its own for each size: with [settle], the shadow is then drawn
+     * in place until the size has stayed for [SETTLED_MS], and [settle] is asked to have it drawn once more after that.
      */
     fun draw(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)? = null) {
         if (box.isEmpty) return
@@ -139,18 +141,20 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         val corner = ceil(radii.max()).toInt() + reach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
-        val changing = lastW != 0 && (w != lastW || h != lastH)
+        val now = SystemClock.uptimeMillis()
+        val changed = lastW != 0 && (w != lastW || h != lastH)
+        if (changed) changedAt = now
         lastW = w
         lastH = h
-        if (live && !soft && !small && changing && settle != null) {
-            settle()
+        if (live && !soft && !small && settle != null && now - changedAt < SETTLED_MS) {
+            if (changed) settle()
             return paint(canvas, box, radii)
         }
         partsFor(radii.max())?.let { return drawParts(canvas, box, radii, it) }
         val t = tile?.takeIf { !it.dropped && it.key.width == w && it.key.height == h && it.key.radii == radii.asList() }
-            ?: tile(TileKey(layers, dp, soft, w, h, radii.toList()), must = !live || small)?.also { tile = it }
+            ?: tile(TileKey(layers, dp, soft, small && !soft, w, h, radii.toList()), must = !live || small)?.also { tile = it }
             ?: return paint(canvas, box, radii)
-        t.lastDrawn = SystemClock.uptimeMillis()
+        t.lastDrawn = now
         val bitmap = t.bitmap ?: return
         copy.color = tint ?: OPAQUE
         val with = if (tint == null && !soft) null else copy
@@ -177,20 +181,30 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
 
     private fun whole(px: Float) = px == floor(px)
 
-    /** The one cards share for [key], or a new one; null when there's no room for it, unless it [must] be. */
+    /** The one cards share for [key], or a new one; null when there's no room for it, unless it [must] be, or no memory. */
     private fun tile(key: TileKey, must: Boolean): Tile? {
         tiles[key]?.get()?.let { return it }
         val (w, h) = key.width + 2 * reach to key.height + 2 * reach
-        if (!roomFor(w * h * if (tint != null) 1 else 4) && !must) return null
-        val bitmap = Bitmap.createBitmap(w, h, if (tint != null) Bitmap.Config.ALPHA_8 else Bitmap.Config.ARGB_8888)
+        val now = SystemClock.uptimeMillis()
+        if (now < noneBefore || !roomFor(w * h * if (tint != null) 1 else 4) && !must) return null
+        val bitmap = try {
+            bitmapOf(w, h, if (tint != null) Bitmap.Config.ALPHA_8 else Bitmap.Config.ARGB_8888)
+        } catch (_: OutOfMemoryError) {
+            // Drawn in place, it needs none. Not tried again in every frame.
+            noneBefore = now + NO_MEMORY_MS
+            return null
+        }
         paint(Canvas(bitmap), RectF(reach.toFloat(), reach.toFloat(), (reach + key.width).toFloat(), (reach + key.height).toFloat()), key.radii.toFloatArray())
         bitmap.prepareToDraw()
         made++
         return Tile(key, bitmap).also { tiles[key] = WeakReference(it) }
     }
 
-    /** What a [Tile] is of: the shadow, and the box it's round, no longer or taller than its corners need. */
-    internal data class TileKey(val layers: List<BoxShadow>, val dp: Float, val soft: Boolean, val width: Int, val height: Int, val radii: List<Float>)
+    /**
+     * What a [Tile] is of: the shadow, and the box it's round, no longer or taller than its corners need. [small] says whether it has its
+     * colors or only alpha ([tint]): cards of one size can differ in that, as it goes by the radius they ask for, not the one drawn.
+     */
+    internal data class TileKey(val layers: List<BoxShadow>, val dp: Float, val soft: Boolean, val small: Boolean, val width: Int, val height: Int, val radii: List<Float>)
 
     /** The shadow round a box of [key]'s size, with nothing inside it, unless it's [soft]: what's drawn cuts that. */
     internal class Tile(val key: TileKey, bitmap: Bitmap) {
@@ -257,6 +271,16 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
          * drawn again. Until then more than [MOST_TOGETHER] can be held.
          */
         internal const val RESTED_MS = 60_000L
+
+        /** How long after its last change a box's size counts as final ([draw]). */
+        internal const val SETTLED_MS = 100L
+
+        /** How long after there was no memory for a tile none is tried. */
+        internal const val NO_MEMORY_MS = 10_000L
+        internal var noneBefore = 0L
+
+        /** Makes a tile's bitmap, or a test's stand-in. */
+        internal var bitmapOf: (Int, Int, Bitmap.Config) -> Bitmap = { w, h, config -> Bitmap.createBitmap(w, h, config) }
 
         /** The most a [small] one takes. */
         private const val SMALL_BYTES = 256 * 1024L
