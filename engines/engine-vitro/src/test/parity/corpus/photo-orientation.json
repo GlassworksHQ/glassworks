@@ -1,0 +1,130 @@
+{
+ "title": "Photos stored turned, with an EXIF orientation: 6 (a quarter) and 3 (upside down)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "grid",
+  "columns": 2,
+  "square": false,
+  "cards": [
+   {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/photo-turned.jpg"
+   },
+   {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/photo-upside-down.jpg"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.garden",
+    "show_name": false,
+    "show_state": false,
+    "image": "/local/vitro-harness-fixtures/images/photo-turned.jpg"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.garden",
+    "show_name": false,
+    "show_state": false,
+    "image": "/local/vitro-harness-fixtures/images/photo-upside-down.jpg"
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.garden",
+    "show_name": false,
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "background-image": "url(\"/local/vitro-harness-fixtures/images/photo-turned.jpg\")"
+      },
+      {
+       "background-size": "cover"
+      },
+      {
+       "height": "120px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.garden",
+    "show_name": false,
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "background-image": "url(\"/local/vitro-harness-fixtures/images/photo-upside-down.jpg\")"
+      },
+      {
+       "background-size": "cover"
+      },
+      {
+       "height": "120px"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.turned",
+    "name": "Photo",
+    "show_entity_picture": true
+   },
+   {
+    "type": "custom:button-card",
+    "entity": "light.upside_down",
+    "name": "Photo",
+    "show_entity_picture": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.garden": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Garden"
+    }
+   },
+   "light.turned": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Garden",
+     "entity_picture": "/local/vitro-harness-fixtures/images/photo-turned.jpg"
+    }
+   },
+   "light.upside_down": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Garden",
+     "entity_picture": "/local/vitro-harness-fixtures/images/photo-upside-down.jpg"
+    }
+   }
+  }
+ }
+}

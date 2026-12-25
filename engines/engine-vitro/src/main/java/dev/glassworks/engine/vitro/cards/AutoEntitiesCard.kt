@@ -731,7 +731,7 @@ class AutoEntitiesCardView(
         WebFallback.matchedReason(innerConfig)?.let { ctx.matchedNeedFrontend(config, it) }
         val inner = build(innerConfig)
         onInnerBuilt?.invoke(inner)
-        addView(inner, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         // A new inner card may be one a culled masonry view must always draw (a camera, an island).
         dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(this)
     }

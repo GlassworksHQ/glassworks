@@ -560,7 +560,7 @@ class DeviceParityReportTest {
                     val rows = if (caseTextRows(id)) {
                         ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
                     } else {
-                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns, lefts = wr[0] to vr[0])
                     }
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +

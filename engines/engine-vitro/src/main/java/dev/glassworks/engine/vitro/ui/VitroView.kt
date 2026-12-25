@@ -114,6 +114,8 @@ class VitroView(
     /** The built views, in the order they were last shown, and what goes with each ([ViewCache]). Main thread. */
     internal val viewCache = ViewCache()
     internal val keptViews = KeptViews(this)
+    internal val typedFields = TypedFields(this)
+    private val androidTheme = AndroidTheme(this) { updateTheme(themeCatalog) }
 
     /**
      * Views the user came from, newest last; [goBack] pops it. Capped at [MAX_BACK_STACK].
@@ -148,7 +150,7 @@ class VitroView(
     private var selectedTheme: ProfileTheme? = null
     private var warningTheme: ProfileTheme? = null
     private var preferredDark: Boolean? = null
-    private var effectiveDark = androidDark()
+    private var effectiveDark = androidTheme.dark
 
     /** A theme can force a mode without changing the system preference for the next theme. */
     var darkMode: Boolean
@@ -393,6 +395,7 @@ class VitroView(
     internal fun removeScreenCheck(check: Runnable) { screenChecks -= check }
     override fun onConfigurationChanged(newConfig: Configuration?) {
         super.onConfigurationChanged(newConfig)
+        androidTheme.changed()
         viewportChanged()
     }
     override fun viewportChanged() = screenChecks.toList().forEach { it.run() }
@@ -571,7 +574,7 @@ class VitroView(
         selectedTheme = null
         warningTheme = null
         preferredDark = null
-        effectiveDark = androidDark()
+        effectiveDark = androidTheme.dark
         session?.let(MediaSourceResolver::clear)
         backdropController.clear()
         setBackgroundColor(neutralBackground)
@@ -618,7 +621,7 @@ class VitroView(
         val catalog = themes.copy(profile = profile)
         // themes-mixin.ts picks the theme before restricting its mode. A theme may arrive after the
         // preference, so resolve both again when either changes. Auto follows Android, even after a forced mode.
-        val preferred = profile?.dark ?: preferredDark ?: androidDark()
+        val preferred = profile?.dark ?: preferredDark ?: androidTheme.dark
         val name = profile?.name?.takeIf { it.isNotBlank() && it != "Backend-selected" }
         val picked = ThemeResolver.pickedName(catalog, preferred, name)
         val definition = catalog.themes[picked]
@@ -640,9 +643,6 @@ class VitroView(
         if (before == null || before != themeInputs(themeCatalog, darkMode, userThemeName)) rebuildForTheme()
         onRestyled?.invoke()
     }
-
-    private fun androidDark() =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
     /** The theme or the language changed: a view in use beside this one is built again too ([IdleBlock]). */
     internal var onRestyled: (() -> Unit)? = null
@@ -689,6 +689,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         dashboard = config
+        viewCache.keepSureDrafts()
         themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.

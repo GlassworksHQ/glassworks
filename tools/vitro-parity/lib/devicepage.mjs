@@ -3424,6 +3424,7 @@ export function probeSource(topLevelViewCards) {
       };
     }
     if (opts?.cardTap) r.cardTap = (${cardTapState})(opts.cardTap);
+    if (opts?.cardZoom) r.chartsPending = (r.chartsPending || 0) + (${cardZoomSettle})(!!opts.moreInfo);
     if (opts?.chartsInView) return (${chartsInView})(r);
     r.configHold = window.__gwConfigHold || null;
     r.frameMark = (${frameMark})(opts, r.slots[0]);
@@ -3464,6 +3465,31 @@ export async function chartsInView(r) {
     r.chartsInView.push({ at, texts: texts(e.chart, { x: 0, y: 0 }) });
   }
   return r;
+}
+
+/**
+ * A history graph card's charts, or with [moreInfo] the dialog's, showing 40 to 60 % of their time (`card_zoom`,
+ * lib/cardtap.mjs, #3784): asked for once every one is drawn, and again of one made since. 1 until they all say so and have
+ * stopped moving, else 0. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function cardZoomSettle(moreInfo) {
+  const charts = [];
+  const walk = (root, inside) => {
+    for (const e of root.querySelectorAll('*')) {
+      const here = inside || e.localName === (moreInfo ? 'ha-more-info-history' : 'hui-history-graph-card');
+      if (here && e.localName === 'ha-chart-base') charts.push(e);
+      if (e.shadowRoot) walk(e.shadowRoot, here);
+    }
+  };
+  walk(document, false);
+  const drawn = charts.filter((c) => c.chart && !c._pendingSetup);
+  const shows = (c) => c._zoomRange?.[0] === 40 && c._zoomRange?.[1] === 60;
+  if (!charts.length || drawn.length < charts.length) return 1;
+  let asked = false;
+  for (const c of charts) if (!shows(c)) { c.zoom(40, 60); asked = true; }
+  // Its own animation to the new axes, and the slider's coming.
+  if (asked) window.__gwCardZoomed = performance.now();
+  return asked || performance.now() - window.__gwCardZoomed < 1500 ? 1 : 0;
 }
 
 /**

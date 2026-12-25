@@ -262,6 +262,8 @@ public class ApiServer(
          * the writer is sending doesn't count, so a client that stops reading can hold about twice this.
          */
         internal const val MAX_QUEUED_BYTES = 512 * 1024
+        /** How many calls of [callHomeAssistant] wait for an answer at most. */
+        internal const val MAX_HA_CALLS = 32
         /**
          * How long a DisconnectRequest may wait to be written before the connection closes anyway. The
          * keepalive can't bound it: a retired connection ignores what its client sends, but still counts
@@ -448,6 +450,97 @@ public class ApiServer(
         }
         if (!sent) EspHomeLog.w("${event.event}: no Home Assistant connection subscribed to events")
         return sent
+    }
+
+    /**
+     * Called (on a connection thread) with each value Home Assistant sends for what the device
+     * [followHomeAssistantStates]. One connection's come in the order it sent them.
+     */
+    @Volatile public var onHomeAssistantState: ((HomeAssistantState) -> Unit)? = null
+
+    /**
+     * Called with true (on a connection thread) each time a connection starts sending Home Assistant's states, right after
+     * the device asked it for the ones it follows, and with false when the last such connection is gone. One call at a
+     * time, in the order it happened.
+     */
+    @Volatile public var onHomeAssistantStates: ((available: Boolean) -> Unit)? = null
+
+    @Volatile private var followedHaStates: Set<HomeAssistantStateId> = emptySet()
+    /**
+     * For what follows of Home Assistant's states, and nothing else: whoever holds it sends nothing, closes nothing and calls
+     * nobody. A send that doesn't fit closes its connection, which takes [bluetoothLock], and that one's holders close too.
+     */
+    private val haStatesLock = Any()
+    /** The connections that send states, the newest last. Guarded by [haStatesLock]. */
+    private val haStatesFrom = ArrayList<Connection>()
+    /** What [onHomeAssistantStates] still has to hear, in the order it happened, and whether a thread is saying it. Guarded by [haStatesLock]. */
+    private val haStatesNews = ArrayDeque<Boolean>()
+    private var tellingHaStates = false
+
+    /**
+     * What the device follows of Home Assistant's from now on: Home Assistant sends each one's value now and whenever it
+     * changes, on this connection and every later one ([onHomeAssistantState]). Replaces the earlier set. ESPHome has no
+     * way to stop following on a connection that's open, so values of one no longer in the set are dropped here instead.
+     *
+     * Only a connection that proved it holds the device's key is asked, or any on a server made without keys.
+     */
+    public fun followHomeAssistantStates(ids: Set<HomeAssistantStateId>) {
+        val asks = synchronized(haStatesLock) {
+            followedHaStates = ids.toSet()
+            haStatesFrom.map { it to it.newHaStates() }
+        }
+        for ((c, ask) in asks) if (ask.isNotEmpty()) c.send(ask)
+    }
+
+    /**
+     * Asks again for the current value of each of [ids], which the device follows, in their order. Home Assistant answers
+     * in the same order, and leaves out an attribute the entity doesn't have. False when no connection sends states now.
+     */
+    public fun requestHomeAssistantStates(ids: List<HomeAssistantStateId>): Boolean {
+        val c = synchronized(haStatesLock) { haStatesFrom.lastOrNull() } ?: return false
+        return c.send(ids.map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = true).toByteArray()) })
+    }
+
+    /** Calls waiting for Home Assistant's answer, by call id. The oldest goes when there are too many. */
+    private val haCalls = LinkedHashMap<Int, (HomeAssistantActionResult) -> Unit>()
+    private var lastHaCallId = 0
+
+    /**
+     * Has Home Assistant run [action], on the newest connection that takes actions. False when none does. [onResult] runs
+     * once on a connection thread when Home Assistant answers, and never when it doesn't, as while the owner hasn't
+     * allowed the device to perform actions ([HomeAssistantAction]): keep your own time limit.
+     *
+     * Only a connection that proved it holds the device's key is used, or any on a server made without keys.
+     */
+    public fun callHomeAssistant(action: HomeAssistantAction, onResult: (HomeAssistantActionResult) -> Unit): Boolean {
+        val c = connections.lastOrNull { it.subscribedHaServices && it.trusted } ?: return false
+        val callId = synchronized(haCalls) {
+            // Never 0, which Home Assistant reads as "don't answer".
+            lastHaCallId = if (lastHaCallId == Int.MAX_VALUE) 1 else lastHaCallId + 1
+            haCalls[lastHaCallId] = onResult
+            while (haCalls.size > MAX_HA_CALLS) haCalls.remove(haCalls.keys.first())
+            lastHaCallId
+        }
+        val sent = c.send(listOf(Frame(Msg.HOMEASSISTANT_ACTION_REQUEST, action.encode(callId).toByteArray())))
+        if (!sent) synchronized(haCalls) { haCalls.remove(callId) }
+        return sent
+    }
+
+    /**
+     * Says what's in [haStatesNews], one at a time: connections come and go on threads of their own, and the end of an old
+     * one, told late, would pass for the end of the new one. A thread that finds another at it leaves its news to that one.
+     */
+    private fun tellHaStates() {
+        synchronized(haStatesLock) {
+            if (tellingHaStates) return
+            tellingHaStates = true
+        }
+        while (true) {
+            val available = synchronized(haStatesLock) {
+                haStatesNews.removeFirstOrNull().also { if (it == null) tellingHaStates = false }
+            } ?: return
+            try { onHomeAssistantStates?.invoke(available) } catch (t: Throwable) { EspHomeLog.w("onHomeAssistantStates failed", t) }
+        }
     }
 
     /** Binds the port and starts accepting connections. Throws [IOException] if the port is taken. */
@@ -729,6 +822,12 @@ public class ApiServer(
         @Volatile var subscribedStates = false
         /** Sent `SubscribeHomeassistantServicesRequest`: takes [sendHomeAssistantEvent]'s events. */
         @Volatile var subscribedHaServices = false
+        /** Sent `SubscribeHomeAssistantStatesRequest`: answers [followHomeAssistantStates]. */
+        @Volatile var subscribedHaStates = false
+        /** What this connection was asked to follow. Guarded by [haStatesLock]. */
+        private val askedHaStates = HashSet<HomeAssistantStateId>()
+        /** It may tell the device Home Assistant's states and run its actions: it holds the key, where there is one. */
+        val trusted: Boolean get() = authenticated || keys == null
         @Volatile var isOpen = true
         /** HelloRequest.client_info ("" until the Hello). */
         @Volatile var clientInfo = ""
@@ -748,6 +847,34 @@ public class ApiServer(
         @Volatile var lastRead = 0L
         @Volatile var pingSent = false
         private val camera = CameraFeed("esphome-camera-$id", cameraStreamMs, ::visibleCameras) { send(listOf(it), wait = true) }
+
+        /** What asks for all that the device follows and this connection wasn't asked for yet, to [send]. Under [haStatesLock]. */
+        fun newHaStates(): List<Frame> = followedHaStates.filter { askedHaStates.add(it) }
+            .map { Frame(Msg.SUBSCRIBE_HA_STATE_RESPONSE, it.encode(once = false).toByteArray()) }
+
+        /** It offers states. One that's closing already isn't asked: nothing would say later that it's gone. */
+        private fun startHaStates() {
+            val ask = synchronized(haStatesLock) {
+                if (!isOpen || retired || disconnecting.get()) return
+                subscribedHaStates = true
+                if (this !in haStatesFrom) haStatesFrom += this
+                haStatesNews += true
+                newHaStates()
+            }
+            // When it doesn't fit, the connection closes, and that news comes after this one's.
+            if (ask.isNotEmpty()) send(ask)
+            tellHaStates()
+        }
+
+        /** It's closing: no more states from it. */
+        private fun endHaStates() {
+            synchronized(haStatesLock) {
+                subscribedHaStates = false
+                if (!haStatesFrom.remove(this)) return
+                if (haStatesFrom.isEmpty()) haStatesNews += false
+            }
+            tellHaStates()
+        }
 
         private fun visibleCameras(): List<CameraEntity> =
             if (!subscribedStates) emptyList()
@@ -869,6 +996,8 @@ public class ApiServer(
             subscribedStates = false
             subscribedHaServices = false
             askToDisconnect(2_000)
+            // After it, so that it can't offer states again in between ([startHaStates]).
+            endHaStates()
         }
 
         /**
@@ -910,6 +1039,7 @@ public class ApiServer(
             retired = true
             subscribedStates = false
             subscribedHaServices = false
+            endHaStates()
             if (voiceConn === this) {
                 voiceConn = null
                 voice?.onSubscribe(false)
@@ -925,6 +1055,7 @@ public class ApiServer(
             camera.close()
             try { socket.close() } catch (_: IOException) {}
             connections -= this
+            endHaStates()
             if (voiceConn === this) {
                 voiceConn = null
                 voice?.onSubscribe(false)
@@ -984,6 +1115,19 @@ public class ApiServer(
                     send(frames)
                 }
                 Msg.SUBSCRIBE_HA_SERVICES_REQUEST -> subscribedHaServices = true
+                Msg.SUBSCRIBE_HA_STATES_REQUEST -> if (trusted) startHaStates()
+                Msg.HOME_ASSISTANT_STATE_RESPONSE -> if (subscribedHaStates) {
+                    HomeAssistantState.decode(m)?.takeIf { it.id in followedHaStates }?.let { state ->
+                        try { onHomeAssistantState?.invoke(state) } catch (t: Throwable) { EspHomeLog.w("onHomeAssistantState failed", t) }
+                    }
+                }
+                Msg.HOMEASSISTANT_ACTION_RESPONSE -> if (trusted) {
+                    synchronized(haCalls) { haCalls.remove(m.uint32(1)) }?.let { done ->
+                        try { done(HomeAssistantActionResult(m.bool(2), m.string(3))) } catch (t: Throwable) {
+                            EspHomeLog.w("a Home Assistant action's result failed", t)
+                        }
+                    }
+                }
                 BluetoothMsg.SUBSCRIBE_LE_ADVERTISEMENTS_REQUEST -> subscribeBluetooth(this)
                 BluetoothMsg.UNSUBSCRIBE_LE_ADVERTISEMENTS_REQUEST -> unsubscribeBluetooth(this)
                 BluetoothConnectionMsg.SUBSCRIBE_CONNECTIONS_FREE_REQUEST -> subscribeConnectionsFree(this)

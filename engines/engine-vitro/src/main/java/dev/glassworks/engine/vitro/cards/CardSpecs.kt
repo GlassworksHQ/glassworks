@@ -30,6 +30,7 @@ internal object CardSpecs {
         CustomButtonCardSpec,
         DateCardSpec,
         DiscoveredDevicesCardSpec,
+        DistributionCardSpec,
         EmptyStateCardSpec,
         EnergyCarbonConsumedGaugeCardSpec,
         EnergyCompareCardSpec,

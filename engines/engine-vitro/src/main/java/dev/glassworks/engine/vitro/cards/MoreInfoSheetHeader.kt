@@ -73,7 +73,10 @@ internal class MoreInfoSheetHeader(
     }
 
     /** The header's place for a child view's action (HA's `viewHeaderTag`), where the History button was. */
-    private val headerActions = FrameLayout(ctx.context)
+    private val headerActions = object : FrameLayout(ctx.context) {
+        // `.header-action-items { min-width: 8px }`: with no button in it, it still keeps the titles that far from the side.
+        override fun getSuggestedMinimumWidth(): Int = if (childCount == 0 && historyButton.visibility != View.VISIBLE) this@MoreInfoSheetHeader.ctx.px(8f) else 0
+    }
     private var cameraMenu: CameraSnapshotMenu? = null
 
     fun setCamera(id: String?) {
@@ -102,7 +105,13 @@ internal class MoreInfoSheetHeader(
     }
 
     /** ha-dialog-header: 68 px, 8 px sides at (min-width: 450px) and (min-height: 500px) else 4 px, 48 px icon buttons. */
-    val bar: LinearLayout = LinearLayout(ctx.context).apply {
+    val bar: LinearLayout = object : LinearLayout(ctx.context) {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // Its width goes by the button beside it.
+            headerActions.forceLayout()
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }.apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         // Keep Android's row order LTR and mirror explicitly from HA's page direction so panels without supportsRtl match.

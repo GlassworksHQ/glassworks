@@ -35,6 +35,7 @@ missing from section 1.
    - [glassworks.dev, the project site](#glassworksdev-the-project-site)
 5. [Official shards](#5-official-shards)
    - [Intercom](#intercom)
+   - [Scanner and Guest Wi-Fi](#scanner-and-guest-wi-fi)
 6. [Not distributed by this project](#6-not-distributed-by-this-project)
 7. [Corresponding source for GPL, LGPL and MPL parts](#7-corresponding-source-for-gpl-lgpl-and-mpl-parts)
 
@@ -263,7 +264,7 @@ carry it.
 - **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
   ticks, the labels that make way for others, step and smooth lines, bars, a donut and its labels, clipping and
   sampling). Apache-2.0 (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the
-  version Home Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `TimeAxis.kt`, `HistoryCharts.kt`,
+  version Home Assistant's frontend 20261125.5 pins, to Kotlin in `HaChart.kt`, `TimeAxis.kt`, `TimeLabels.kt`, `HistoryCharts.kt`,
   `StatisticsChartData.kt`, `EnergyChart.kt` and `EnergyDevicesChart.kt` of
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/`, whose ported parts stay under Apache-2.0; each
   file says which sources it follows. ECharts itself isn't in the app. Its time axis' levels (`src/scale/Time.ts`) were
@@ -468,7 +469,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   Copyright 2011 Google Inc. All Rights Reserved. SIL Open Font License 1.1 (`LICENSES/OFL-1.1.txt`).
   The capture uses both files unmodified.
 
-- JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used only by the unit tests.
+- JUnit 4.13.2 (EPL-1.0) and org.json 20250517 (Public Domain) are used by the unit tests. `libs/shard-studio` (#941) depends
+  on JUnit too, which Robolectric's runner needs, and gets it from Maven Central in the shard author's own build. No app and
+  no shard contains either.
+- **The Kotlin compiler** (`org.jetbrains.kotlin:kotlin-compiler-embeddable`, Apache-2.0, Copyright JetBrains s.r.o. and
+  Kotlin Programming Language contributors): `shardStudio` (#941) runs the version the author's build uses, from Maven Central,
+  to reload a shard. Nothing we publish contains it.
 - Bouncy Castle `bcpkix-jdk18on` 1.80 (Bouncy Castle Licence, MIT-style) makes made-up certificates in
   `HttpsTrustTest`, a unit test only. `pane-api/src/test/resources/dev/glassworks/platform/githubusercontent-chain-2026-11-16.pem`
   is the public certificate chain `raw.githubusercontent.com` served on 2026-11-16, a test fixture.
@@ -496,6 +502,10 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   https://r8.googlesource.com/r8): the shard Gradle plugin (`libs/shard-gradle-plugin`, #940) runs it at build time to
   make a shard's `classes.dex`, from Google's Maven repository in the shard author's own build. Neither the plugin nor a
   shard contains it.
+- **Inter** (the font in [Assets in the APK](#assets-in-the-apk)), OFL-1.1: `libs/shard-studio` (#941) carries it with its
+  licence, so a shard's text on the simulated panel looks as it does on a real one. No app and no shard contains it.
+- **Robolectric** 4.17, MIT, https://github.com/robolectric/robolectric: `libs/shard-studio` runs on it, in the shard
+  author's own build. It isn't in a shard or an app.
 - `libs/shard-format/src/test/resources/dev/glassworks/shard/format/slh-dsa-sha2-128s-acvp.json` (a unit test
   fixture): one FIPS 205 SLH-DSA test case from NIST's ACVP-Server repository
   (https://github.com/usnistgov/ACVP-Server), a U.S. government work not subject to copyright.
@@ -863,8 +873,9 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
   auresamp, ice, stun, turn, srtp, dtls_srtp, in_band_dtmf, rtcpsummary, vumeter. Licence: BSD-3-Clause, Copyright (C)
   2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2021, Richard
   Aas; Copyright (c) 2010 - 2021, Creytiv.com. https://github.com/baresip/baresip
-  **Modified:** Glassworks carries two patches to it, `shards/intercom/native/patches/` (custom headers on a call's
-  2xx answer both ways, and a `call_sdp()` getter), each with its upstream function and reason in its header.
+  **Modified:** Glassworks carries six patches to it, `shards/intercom/native/patches/` (custom headers on a call's
+  2xx answer both ways, a `call_sdp()` getter, three fixes to how a stream starts, stops and hears RTCP, and a way to
+  name the DTLS peer a call must have), each with its upstream function and reason in its header.
 - **re (libre)** 4.14.0 (tag commit `7e18b65d09696a1b0418888d82be2e44e2917af6`), `libre.so`: BSD-3-Clause, Copyright
   (C) 2020 - 2026, Baresip Foundation; Copyright (c) 2010 - 2024, Alfred E. Heggestad; Copyright (c) 2010 - 2020,
   Richard Aas; Copyright (c) 2010 - 2020, Creytiv.com. https://github.com/baresip/re
@@ -876,10 +887,20 @@ built from pinned, hash-checked sources by `shards/intercom/native/build.sh` wit
   1526). https://opus-codec.org
 - **LLVM's compiler runtime and libunwind**, which the NDK links into every native library: Apache-2.0 WITH
   LLVM-exception (`LICENSES/LLVM-exception.txt`), the LLVM Project contributors. https://github.com/llvm/llvm-project
-- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/intercom.c`), is this project's MIT
-  code.
+- `libintercom.so`, the shard's bridge to baresip (`shards/intercom/native/jni/`), is this project's MIT code.
 
 Android's own `libz`, `libaaudio`, `libOpenSLES`, `liblog` and `libc` are linked from the system, not shipped.
+
+### Scanner and Guest Wi-Fi
+
+The Scanner and Guest Wi-Fi shards (`shards/scanner`, `shards/guestwifi`, #941) each carry one library in their dex:
+
+- **ZXing core** 3.5.3 (`com.google.zxing:core`), Apache-2.0, "Copyright 2007 ZXing authors",
+  https://github.com/zxing/zxing: reads and draws barcodes and QR codes. From its `NOTICE`: "Barcode4J. Copyright 2002-2010
+  Jeremias Märki. Copyright 2005-2006 Dietmar Bürkle. Portions of this software were contributed under section 5 of the
+  Apache License. Contributors are listed under: http://barcode4j.sourceforge.net/contributors.html"
+
+These two are examples for shard authors, and aren't in the app or in a release yet.
 
 ## 6. Not distributed by this project
 

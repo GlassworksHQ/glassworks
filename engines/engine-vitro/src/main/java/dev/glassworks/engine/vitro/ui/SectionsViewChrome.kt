@@ -671,6 +671,7 @@ internal class SectionsViewLayout(
                 t.measure(exactly(0), exactly(0))
             }
         }
+        ownHeight = y
         val height = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) max(y, MeasureSpec.getSize(heightMeasureSpec)) else y
         setMeasuredDimension(width, height)
     }
@@ -692,14 +693,26 @@ internal class SectionsViewLayout(
             }
         }
         if (footerShown()) {
-            val flowTop = (b - t) - footer!!.measuredHeight
-            footer.layout(innerLeft, flowTop, innerLeft + footer.measuredWidth, b - t)
+            val flowTop = footerTop(footer!!, b - t)
+            footer.layout(innerLeft, flowTop, innerLeft + footer.measuredWidth, flowTop + footer.measuredHeight)
         } else {
             // Clear `PFLAG_FORCE_LAYOUT` while hidden so a later visibility change on the footer card bubbles
             // `requestLayout()` up to this container and `ViewRootImpl`.
             footer?.layout(0, 0, 0, 0)
         }
         updateStickyFooter()
+    }
+
+    /** What the view's own parts take, px, whatever height it's given. */
+    private var ownHeight = 0
+
+    /**
+     * Where [f] stands in a view [high] px tall: at its end, or at the screen's under a shorter one. Not at the end of what is
+     * scrolled on for a card that runs past it ([ReachingScrollView]): Home Assistant's footer then passes over that card.
+     */
+    private fun footerTop(f: View, high: Int): Int {
+        val screen = (parent as? android.widget.ScrollView)?.let { it.height - it.paddingTop - it.paddingBottom } ?: high
+        return min(high, max(ownHeight, screen)) - f.measuredHeight
     }
 
     /**
@@ -719,7 +732,7 @@ internal class SectionsViewLayout(
             return
         }
         val viewportH = scroller?.height?.takeIf { it > 0 } ?: height
-        val flowTop = height - f.measuredHeight
+        val flowTop = footerTop(f, height)
         val stickyTop = scrollY + viewportH - rowGap - f.measuredHeight
         val renderedTop = min(flowTop, stickyTop).coerceAtLeast(0)
         f.translationY = (renderedTop - flowTop).toFloat()

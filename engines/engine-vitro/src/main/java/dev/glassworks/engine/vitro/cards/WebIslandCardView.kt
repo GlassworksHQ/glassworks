@@ -17,9 +17,12 @@ import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.RunsPastSlot
+import dev.glassworks.engine.vitro.ui.runsPastSlotChanged
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.errorCardContent
+import dev.glassworks.engine.vitro.ui.filledErrorCard
 import org.json.JSONObject
 import kotlin.math.abs
 import dev.glassworks.engine.vitro.ui.FollowsViewport
@@ -74,7 +77,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent, FollowsViewport {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent, FollowsViewport, RunsPastSlot {
 
     override val islandConfig: CardConfig get() = config
 
@@ -314,6 +317,24 @@ class WebIslandCardView(
      */
     internal var overflowBottomPx = 0
         private set
+
+    /**
+     * [overflowBottomCss] in device px, as the card needs it, whatever room there is ([roomBelow]): the view it scrolls in makes
+     * it. None while HA's error card stands in for the card ([waitingError]), which fills the slot and no more.
+     */
+    override val runsPastSlotPx: Int
+        get() = if (overflowBottomCss > 0f && waitingError == null) kotlin.math.ceil(overflowBottomCss * ctx.dp - 0.01f).toInt() else 0
+
+    /** What the scroller was last told ([runsPastSlotChanged]); -1 before this card was in one. */
+    private var toldRunsPast = -1
+
+    /** Tells the scroller when [runsPastSlotPx] is another. Main thread. */
+    private fun tellRunsPast() {
+        val now = runsPastSlotPx
+        if (now == toldRunsPast || toldRunsPast < 0 && now == 0) return
+        toldRunsPast = now
+        runsPastSlotChanged()
+    }
 
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
@@ -805,6 +826,9 @@ class WebIslandCardView(
         slotId = null
         islandPage?.close()
         islandPage = null
+        // No page, nothing that runs past the slot: an error tile fills it. One handed on ([handOff]) keeps what it had.
+        overflowBottomCss = 0f
+        tellRunsPast()
     }
 
     /**
@@ -824,12 +848,14 @@ class WebIslandCardView(
         if (failure != null || islandGone || waitingError != null) return
         android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
         waitingMessage = message
-        val error = errorCardContent(ctx)
+        val error = filledErrorCard(ctx)
         waitingError = error
         // The page draws nothing yet: the card's height is the error card's.
         if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx) }
-        addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
+        tellRunsPast()
     }
 
     /** The late script defined the card: the error card goes, and the page's card takes its place. Main thread. */
@@ -840,7 +866,10 @@ class WebIslandCardView(
         // Until the card reports its size, the page holds the error card's: no jump in the column.
         val h = error.height.takeIf { it > 0 }
         removeView(error)
+        (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
+        // The page says how far its card runs past only when that changes: what it said before counts again.
+        tellRunsPast()
     }
 
     /** Records the card's grid answer [options] ([gridOptions]) and passes it on, when it changed. Main thread. */
@@ -934,6 +963,7 @@ class WebIslandCardView(
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
         spill.onDetached()
         placeSent = null
+        toldRunsPast = -1
         if (!islandGone) markResyncPending()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout
@@ -998,7 +1028,9 @@ class WebIslandCardView(
             return
         }
         val want = if (overflowEndCss > 0f) minOf(kotlin.math.ceil(overflowEndCss * ctx.dp - 0.01f).toInt(), roomPastEnd()) else 0
-        val below = if (overflowBottomCss > 0f) minOf(kotlin.math.ceil(overflowBottomCss * ctx.dp - 0.01f).toInt(), roomBelow()) else 0
+        val below = if (overflowBottomCss > 0f) minOf(runsPastSlotPx, roomBelow()) else 0
+        // The scroller lays out again with room for it, and this runs again after that ([layoutWatch]).
+        tellRunsPast()
         val endChanged = want != overflowEndPx
         if (endChanged || below != overflowBottomPx) {
             val base = pageHeight(v)

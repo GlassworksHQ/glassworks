@@ -100,6 +100,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
+    private var drawnVars: Map<String, String> = emptyMap() // the card's own, as last drawn: what a press reads
     private val animKeys = HashMap<ValueAnimator, String?>()
     private var rendered = false
 
@@ -203,6 +204,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             cardCss.append("background-color: ${cssColor(colorInt)};")
         }
         cardVars["button-card-color"] = if (fontColor != null) cssColor(fontColor) else color
+        if (fontColor == null) cardVars.getOrPut(PRESS_COLOR) { color } // `inherit`, so none, in a card filled with it
+        drawnVars = cardVars
         val surfaceProps = setOf("background", "background-color", "background-image", "border", "border-width", "border-style",
             "border-color", "border-radius", "box-shadow", "opacity")
         for (d in cardDecls.values) {
@@ -222,7 +225,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         cardMinHeight = cardDecls["min-height"]?.let { css.length(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
         cardPadding = cardDecls["padding"]?.let { css.box(ThemeResolver.resolveValue(it.value, cardVars, 0)) } ?: if (blank) ZERO_BOX else DEFAULT_PADDING
         cardPadding = sides(cardPadding, cardDecls, "padding", cardVars)
-        translate = cardDecls["transform"]?.let { translateOf(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
+        translate = cardDecls["transform"]?.let { css.translate(ThemeResolver.resolveValue(it.value, cardVars, 0)) }
         surface.visibility = if (cardDecls["display"]?.value?.trim() == "none") GONE else VISIBLE
         cardAnimator = animate(surface, cardDecls["animation"]?.value, cardAnimator)
         if (blank) {
@@ -633,7 +636,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val double = actionFor("double_tap_action", null)
         val clickable = tap != null || hold != null || double != null
         val ripple = raw.opt("show_ripple").let { if (it is Boolean) it else clickable }
-        if (ripple) applyHaRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        if (ripple) applyCardRipple(surface, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { buttonCardPress(drawnVars, ctx.theme.secondaryTextColor, { c, v -> resolveColor(c, v) }) }
         if (!clickable) return
         // The tap runs through the view's click, so an accessibility or keyboard activation (`performClick`) runs it
         // too. The hold and the double tap are timed by the action handler every native card shares (HA's timing: a
@@ -742,17 +745,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         surface.translationY = ty.toFloat()
         // The lock stays where HA draws it, over the card's own box (button-card's `#overlay` is the card's sibling,
         // not moved by its transform); `run` checks the lock for any touch that reaches the moved card.
-    }
-
-    private fun translateOf(v: String): Pair<ButtonCardCss.Length, ButtonCardCss.Length>? {
-        val m = Regex("""^translate(x|y)?\(([^)]*)\)$""", RegexOption.IGNORE_CASE).matchEntire(v.trim()) ?: return null
-        val parts = m.groupValues[2].split(',').map { css.length(it.trim()) ?: return null }
-        val zero = ButtonCardCss.Length(0f, "px")
-        return when (m.groupValues[1].lowercase(Locale.ROOT)) {
-            "x" -> parts[0] to zero
-            "y" -> zero to parts[0]
-            else -> parts[0] to (parts.getOrNull(1) ?: zero)
-        }
     }
 
     /** button-card's own keyframes on [v]: `blink` (opacity 1, 0, 1) or `rotating` (a full turn), as often as [value] says. */

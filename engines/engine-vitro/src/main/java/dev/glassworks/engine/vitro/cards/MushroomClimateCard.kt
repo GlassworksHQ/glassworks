@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildrenNow
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -402,6 +403,16 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         }
         controls.visibility = if (available.isEmpty()) GONE else VISIBLE
         if (available.isNotEmpty()) collapseWhen(state == "off")
+    }
+
+    // mushroom-input-number `.value` sets no `font-size` of its own (Mushroom 5.3.0), so it inherits `ha-card`'s.
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        val sp = ctx.scaledSp(mod.fontSizeSp ?: 14f)
+        val face = dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, sp)
+        for (v in arrayOf(tempValue, lowValue, highValue)) {
+            v.textSize = sp
+            v.cssTypeface = face
+        }
     }
 
     private companion object {

@@ -163,7 +163,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, dropped = { if (loadingUrl == url) loadingUrl = null }) { bmp ->
+        ctx.loadImage(url, this) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) return@loadImage

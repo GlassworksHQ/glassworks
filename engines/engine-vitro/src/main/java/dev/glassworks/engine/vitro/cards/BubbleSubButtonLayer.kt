@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.SpillTouch
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.holds
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import kotlin.math.floor
 import kotlin.math.roundToInt
@@ -136,7 +137,7 @@ internal class BubbleSubButtonLayer(
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         for ((button, box) in layout.boxes) {
             val v = views.getValue(button)
             val x = if (rtl) width - snap(box.x + box.w) else snap(box.x)
@@ -200,6 +201,8 @@ internal class BubbleSubButtonView(
     /** The picture on screen, the one on its way, and the last that failed and when. */
     private var pictureShown: String? = null
     private var pictureLoading: String? = null
+    /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
+    private var pictureWanted: String? = null
     private var pictureFailed: String? = null
     private var pictureFailedAt = 0L
 
@@ -288,13 +291,14 @@ internal class BubbleSubButtonView(
     }
 
     private fun picture(url: String?) {
+        pictureWanted = url
         if (url != pictureShown) { pictureShown = null; picture.setImageDrawable(null); picture.visibility = GONE }
         if (url == null) { pictureLoading = null; return }
         val now = android.os.SystemClock.uptimeMillis()
         if (url == pictureShown || url == pictureLoading || (url == pictureFailed && now - pictureFailedAt < PICTURE_RETRY_MS)) return
         pictureLoading = url
         wire.loadPicture(url, this) { bmp ->
-            if (pictureLoading != url) return@loadPicture
+            if (pictureWanted != url) return@loadPicture
             pictureLoading = null
             if (bmp == null) { pictureFailed = url; pictureFailedAt = android.os.SystemClock.uptimeMillis(); return@loadPicture }
             pictureShown = url
@@ -364,7 +368,7 @@ internal class BubbleSubButtonView(
     private val textX get() = if (vertical) (exactWidth - textWidth) / 2f else if (iconFirst) startX + iconSize + gap else startX + arrowWidth
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        val rtl = pageRtl(this)
         // Snapped where it stands on the card, as GeckoView does, not within the button.
         fun put(v: View, x: Float, y: Float, w: Float) {
             if (v.visibility == GONE) return

@@ -174,10 +174,13 @@ internal fun VitroView.retireIslands(root: View, keepIslands: Boolean) {
 }
 
 /** Drops built view [index] and its pinned cards. */
-internal fun VitroView.dropView(index: Int, keepIslands: Boolean) = forgetView(index, keepIslands).forEach {
-    // A tree built while the page was out of the window was never attached: what it listens to ends here.
-    (it.parent as? android.view.ViewGroup)?.removeView(it)
-    releaseBuildListeners(it)
+internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
+    if (index == currentViewIndex) typedFields.note()
+    forgetView(index, keepIslands).forEach {
+        // A tree built while the page was out of the window was never attached: what it listens to ends here.
+        (it.parent as? android.view.ViewGroup)?.removeView(it)
+        releaseBuildListeners(it)
+    }
 }
 
 /** Built view [index] is no longer one: its web cards end, and its trees, still on the page, are the caller's to take off. */
@@ -195,6 +198,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
 
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    typedFields.note()
     scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews.clear()
     viewCache.values.forEach { retireIslands(it, keepIslands) }
@@ -235,7 +239,8 @@ internal fun VitroView.updateIslandsShown() {
 
 /**
  * The cards of a cached view that isn't shown stop rendering live changes, as HA renders only the view on screen,
- * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). Its pinned cards follow it. No view
+ * and catch up as it shows again, before it draws ([CardSurface.setViewHidden]). A panel view's layers go
+ * meanwhile ([LayerPool.follow]). Its pinned cards follow it. No view
  * is shown while HA's frontend has the page ([dashboardShown]), the activity is behind (the screen off all night,
  * [activityShown]) or the screensaver covers it ([DashboardCover]): every tree's cards wait then. Only a tree whose state changed is walked.
  */
@@ -246,11 +251,12 @@ internal fun VitroView.updateCardsHidden() {
         if ((viewCache.cardsHidden[root] ?: false) == hidden) return
         viewCache.cardsHidden[root] = hidden
         forEachCard(root) { it.setViewHidden(hidden) }
+        layerPool.follow(root, hidden)
     }
     viewCache.values.forEach(::follow)
     viewCache.overlayFrames.values.forEach(::follow)
     popUps.content?.let(::follow)
-    OpenMenus.follow(this, onScreen)
+    OpenWindows.follow(this)
 }
 
 /**

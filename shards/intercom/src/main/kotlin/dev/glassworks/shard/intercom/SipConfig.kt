@@ -44,6 +44,10 @@ object SipConfig {
             line("opus_stereo", "no")
             line("opus_sprop_stereo", "no")
             line("rtp_stats", "yes")
+            // The panel's camera (native/jni/video.c). Pictures leave at up to 4 Mbit/s, so a keyframe, many times the size
+            // of the pictures around it, still arrives in under a tenth of a second.
+            line("video_source", "camera,")
+            line("video_sendrate", "4000000")
             // A small, fixed range, so a firewall between panels can allow it (README, Good to know).
             line("rtp_ports", "$RTP_FIRST-$RTP_LAST")
             for (m in modules) line("module", "$m.so")

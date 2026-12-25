@@ -1396,6 +1396,7 @@ internal object CalendarCardSpec : CardSpec(
     masonry = MasonrySize.Static { 12 },
     // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
     gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(4, 4) },
     fullHeight = true,
     heavy = { true },
     configError = {

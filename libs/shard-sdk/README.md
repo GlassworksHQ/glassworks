@@ -78,20 +78,23 @@ What a shard gets, from `ShardContext`:
 | `volume` | The panel's master volume: read it, set it, `stepUp()` and `stepDown()` |
 | `screensaver` | Register a `Screensaver`: an idle view, a cleanup callback, and `HomeAssistantMedia` to read Home Assistant's pictures while visible |
 | `theme` | Panel typefaces, colors, dimensions, and title, body and button views for custom content |
+| `fullScreen` | The whole screen for a while, above the dashboard and the screensaver (`apiVersion` 2) |
+| `mediaPlayers` | Home Assistant's media players: what they play, their artwork, and play, pause, skip and seek (`apiVersion` 2) |
 | `overlays` | Views over the dashboard, below voice, timers and setup |
 | `settings` | A settings section on the panel and the Manage page: switches, text, choices, numbers, sign-ins, buttons, entity pickers, text lists, colors and times of day, some shown only when another setting says so; each of the first four optionally a `CONFIG` entity. `progress` and `finished` put a button's work on its row |
 | `status` | One status line under the shard's name on the Shards page (`ShardStatus`: `OK`, `WORKING`, `PROBLEM`), at most 80 characters, cleared when it stops |
-| `panel` | The panel's own UI: `listen` for its screen, presence, voice, keys, dashboard view and player, and wake the screen, show a dashboard view or start a voice turn |
+| `panel` | The panel's own UI: `listen` for its screen, presence, voice, keys, dashboard view, player and touch gestures, and wake the screen, show a dashboard view or start a voice turn |
 
 The panel tells a shard what happens through `ShardEvent`s: the speaker or the microphone held by something else
 (`ClaimHeld`), the volume, the language, a setting changed, Home Assistant connected; and, for the kinds a shard
-`panel.listen`s for, the screen, presence, voice, keys, the dashboard's view and what the panel plays. These are the SDK's
+`panel.listen`s for, the screen, presence, voice, keys, the dashboard's view, what the panel plays and touch gestures. These are the SDK's
 own events, kept stable while the panel's internals change. Ignore the ones you don't know: `ShardEvent` and `Setting`
 are open, and later SDKs add subclasses, so keep an `else` branch in every `when` over them.
 
 ## API versions
 
-`ShardSdk.API_VERSION` is 1. Each SDK release that adds API raises it, and a shard's manifest names the one it needs.
+`ShardSdk.API_VERSION` is 2. Glassworks 1.2 has 1. Version 2 added touch gestures, `fullScreen` and `mediaPlayers`; a shard that uses none
+of them sets `apiVersion = 1` in `shard { }` and runs on 1.2 too. Each SDK release that adds API raises it, and a shard's manifest names the one it needs.
 It isn't a constant: read at run time, it's the panel's, as `ShardContext.apiVersion` is.
 A panel with an older SDK refuses to install a shard that needs a newer one, with a clear message, instead of crashing.
 
@@ -101,8 +104,8 @@ The SDK only ever adds:
   `-jvm-default=no-compatibility`, so those bodies are real JVM default methods, and a shard built against an older SDK
   never hits `AbstractMethodError`. It has no Kotlin compatibility bridges, which Android 10 would verify again at every
   start. The shard plugin compiles your shard in the same mode.
-- **`Screensaver`** (which you implement) gains members only with a body, as `Shard` does.
-- **`ShardContext`, `Claim`, `OverlayHost`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`,
+- **`Screensaver`** and **`FullScreen`** (which you implement) gain members only with a body, as `Shard` does.
+- **`ShardContext`, `Claim`, `OverlayHost`, `FullScreenHost`, `MediaPlayers`, `MediaPlayer`, `ScreensaverHost`, `SettingsHost`, `HomeAssistantMedia`, `PanelVolume`,
   `PanelControls`, `ShardStatus`, `ShardAssets`, `ShardCamera`, `CameraFrame`, `CameraPlane` and `Words`** (which the
   panel and shard-sdk-testing implement) may gain any member, abstract ones included: a shard only calls them. Don't implement them yourself; test with
   shard-sdk-testing's fakes.

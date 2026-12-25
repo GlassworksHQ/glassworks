@@ -49,6 +49,26 @@ internal class LayerPool(context: Context) {
     /** A card's layer budget and its layer rule ([layerChecks]). */
     class LayerCheck(val budget: CardLayerBudget, val want: (View, Int, Int) -> Int)
 
+    /** [card] takes its layer again by its rule; false when it has none ([cacheCardAsLayer]). */
+    fun again(card: View): Boolean {
+        val want = (layerChecks[card]?.get() ?: return false).want(card, card.width, card.height)
+        if (card.layerType != want) card.setLayerType(want, null)
+        return true
+    }
+
+    /**
+     * The view under [root] (its tree, or its pinned cards) is seen again, or isn't any more: another view is shown, the
+     * screensaver covers it or the screen is off ([updateCardsHidden]). A hidden panel view holds no layer ([PanelLayers]);
+     * those that had one get it back first. The other views keep theirs: giving them back made a masonry view's slowest
+     * frame some 15 ms longer as the screensaver goes (S1, 2026-12-24), and HWUI keeps the memory a while anyway. Main thread.
+     */
+    fun follow(root: View, hidden: Boolean) {
+        VitroThreads.assertMain("LayerPool.follow")
+        val cards = layerChecks.entries.mapNotNull { (card, check) -> check.get()?.takeIf { root in it.budget.roots }?.let { card to it.budget } }
+        val budget = cards.firstOrNull()?.second?.takeIf { it.parks } ?: return
+        if (hidden) budget.park() else (budget.unpark() + cards.map { it.first }).distinct().forEach(::again)
+    }
+
     /** The layer budget [card] counts against, if [cacheCardAsLayer] looks after it (tests). */
     fun budgetOf(card: View): CardLayerBudget? = layerChecks[card]?.get()?.budget
 
@@ -95,25 +115,54 @@ internal class LayerPool(context: Context) {
      * One built view's card layers and the bytes they take ([layerBytes]), against [limit] ([cacheCardAsLayer]). A card claims its
      * layer's bytes when it's laid out at a size that wants one, and gets it only if every layer of the view still fits.
      * A card that leaves the view ([roots]: its tree and its pinned cards) or loses its layer ([liftLayersAbove]) gives
-     * its share back. Main thread.
+     * its share back. In a panel view a chart takes the room of other cards ([PanelLayers]). Main thread.
      */
     class CardLayerBudget(val limit: Long) {
-        private val held = LinkedHashMap<View, Long>()
+        private class Share(val bytes: Long, val rank: Int)
+
+        private val held = LinkedHashMap<View, Share>()
 
         /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
         val roots = ArrayList<View>(2)
 
-        /** The bytes the view's layers take now. */
-        val used: Long get() = held.values.sum()
+        /** Whether the view gives its layers up while nobody sees it ([LayerPool.follow]). */
+        var parks = false
 
-        /** [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share replaced). */
-        fun claim(card: View, w: Int, h: Int): Boolean {
+        /** The cards that had a layer when the view was hidden, in their order; null while it's seen ([LayerPool.follow]). */
+        private var parked: List<View>? = null
+
+        /** Takes every layer off, and gives none until [unpark]. */
+        fun park() {
+            if (parked != null) return
+            parked = held.keys.toList().onEach { it.setLayerType(View.LAYER_TYPE_NONE, null) }
+            held.clear()
+        }
+
+        /** Layers may be claimed again; answers the cards that had one. */
+        fun unpark(): List<View> = parked.orEmpty().also { parked = null }
+
+        /** The bytes the view's layers take now. */
+        val used: Long get() = held.values.sumOf { it.bytes }
+
+        /**
+         * [card] wants a layer of [w] x [h] px ([layerBytes]): true when it fits beside the others (its own earlier share
+         * replaced). Cards of a lower [rank] give theirs up for it, the lowest and last ones first, if that makes room.
+         */
+        fun claim(card: View, w: Int, h: Int, rank: Int = 0): Boolean {
             VitroThreads.assertMain("CardLayerBudget.claim")
+            if (parked != null) return false
             held.remove(card)
             held.keys.retainAll { it.layerType == View.LAYER_TYPE_HARDWARE && (roots.isEmpty() || inView(it)) }
             val bytes = layerBytes(w, h)
-            if (used + bytes > limit) return false
-            held[card] = bytes
+            var room = limit - used
+            val plainer = held.entries.filter { it.value.rank < rank }.reversed().sortedBy { it.value.rank }
+            val leaving = plainer.takeWhile { (room < bytes).also { more -> if (more) room += it.value.bytes } }.map { it.key }
+            if (room < bytes) return false
+            for (v in leaving) {
+                held.remove(v)
+                v.setLayerType(View.LAYER_TYPE_NONE, null)
+            }
+            held[card] = Share(bytes, rank)
             return true
         }
 
