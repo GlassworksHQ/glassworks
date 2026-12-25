@@ -1641,6 +1641,21 @@ jobs:
           name: vitro-parity-androidtest-apk
           path: engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk
           retention-days: 1
+      # The community cards, once for all shards: the cache entry they are in is often evicted, and then every shard asked
+      # GitHub for them at the same moment, which it answered with 503. A shard gets itself what isn't here.
+      - name: The pinned community cards
+        id: parity-cards
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python3 tools/vitro-parity/cards.py fetch
+          cp -r "$HOME/.cache/glassworks-perf/cards" "$RUNNER_TEMP/parity-cards"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.parity-cards.outcome == 'success'
+        with:
+          name: parity-cards
+          path: ${{ runner.temp }}/parity-cards
+          retention-days: 1
       # Prefix `compile-cache-` (not `vitro-parity-`) so vitro-parity-issues' `vitro-parity-*` download skips this.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.compile-cache.outputs.ready == 'true'
@@ -1752,6 +1767,13 @@ jobs:
           path: ~/.cache/pip
           key: pip-vitro-parity-${{ runner.os }}-${{ hashFiles('tools/vitro-parity/requirements.txt') }}
           restore-keys: pip-vitro-parity-${{ runner.os }}-
+      # The run's own copy (vitro-parity-apk); cards.py checks every file's hash and gets what's missing.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: steps.parity-fake.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          name: parity-cards
+          path: ~/.cache/glassworks-perf/cards
       - name: The fake Home Assistant
         run: |
           python3 -m pip install --user --require-hashes -r tools/vitro-parity/requirements.txt
