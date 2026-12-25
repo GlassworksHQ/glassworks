@@ -19,6 +19,8 @@ import { GEN2_APP } from '@glassworks/sonoff-nspanel-pro-gen2-installer';
 import { kilnFrame as gen2Frame } from '@glassworks/sonoff-nspanel-pro-gen2-installer/kiln';
 import { X1I_APP } from '@glassworks/shelly-wall-display-x1i-installer';
 import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
+import { X2I_APP } from '@glassworks/shelly-wall-display-x2i-installer';
+import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { XL_APP } from '@glassworks/shelly-wall-display-xl-installer';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
 import { MIRROR11_APP } from '@glassworks/lululemon-mirror-1.1-installer';
@@ -46,6 +48,7 @@ const PACKAGES: Record<string, string> = {
   [android.id]: android.apps[0]!.package,
   [apolosignCalendarFrame.id]: apolosignCalendarFrame.apps[0]!.package,
   [x1iFrame.id]: X1I_APP.package,
+  [x2iFrame.id]: X2I_APP.package,
   [xlFrame.id]: XL_APP.package,
   [nsPanel.id]: nsPanel.appId.package,
   [gen2Frame.id]: GEN2_APP.package,

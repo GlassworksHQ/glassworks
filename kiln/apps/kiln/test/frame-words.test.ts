@@ -37,6 +37,22 @@ describe('installer.json words', () => {
     expect(() => frameWords({ ...w, time: { steps: { 'first-boot': '' } } }, states)).toThrow('words.time.steps.first-boot: missing');
     expect(() => frameWords({ ...w, recoverySteps: [] }, states)).toThrow('words.recoverySteps');
     expect(() => frameWords({ ...w, recoverySteps: ['**Unplug it**', ''] }, states)).toThrow('words.recoverySteps');
+    expect(() => frameWords({ ...w, recoveryMethods: [] }, states)).toThrow('words.recoveryMethods: at least one method');
+    expect(() => frameWords({
+      ...w,
+      recoveryMethods: [
+        { id: 'adb', title: 'USB', detail: 'Before 2.8.6', steps: ['**Connect**'], action: 'adb-loader' },
+        { id: 'adb', title: 'Bridge', detail: 'Any version', steps: ['**Bridge**'], showRecovery: true },
+      ],
+    }, states)).toThrow('duplicate id adb');
+    expect(() => frameWords({
+      ...w,
+      recoveryMethods: [{ id: 'adb', title: 'USB', detail: 'Before 2.8.6', steps: [] }],
+    }, states)).toThrow('recoveryMethods[0].steps');
+    expect(() => frameWords({
+      ...w,
+      recoveryMethods: [{ id: 'adb', title: 'USB', detail: 'Before 2.8.6', steps: ['**Go**'], action: 'nope' as never }],
+    }, states)).toThrow('recoveryMethods[0].action');
   });
 
   it('a time a step names is a step of the frame\'s install flow', () => {

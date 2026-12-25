@@ -298,8 +298,8 @@ class VitroGodFileRatchetTest {
         /** VitroView's exposed mutable collections today, and why (VitroView.kt is step 1b-1's; they move with it). */
         val VIEW_COLLECTIONS: Map<String, String> = mapOf(
             "viewBackStack" to "the views Back returns to; VitroViewRouting.kt and VitroViewBuilders.kt push and pop it",
-            "periodicChecks" to "the cards' `time` and `user` visibility re-checks; VitroCardBuilder.kt adds them",
-            "checkBoundaries" to "the off-minute seconds of those checks; VitroCardBuilder.kt adds them",
+            "periodicChecks" to "the cards' `time` and `user` visibility re-checks; VitroPeriodicChecks.kt adds them",
+            "checkBoundaries" to "the off-minute seconds of those checks; VitroPeriodicChecks.kt adds them",
             "guessedStates" to "entities a build guessed without their state; VitroViewRouting.kt reads them",
         )
     }

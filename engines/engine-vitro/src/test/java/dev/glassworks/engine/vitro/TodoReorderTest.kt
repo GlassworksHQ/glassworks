@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.DueRow
 import dev.glassworks.engine.vitro.cards.TodoHandle
 import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -57,7 +58,7 @@ class TodoReorderTest {
     private lateinit var card: TodoListCardView
     private lateinit var page: ScrollView
     private var version = "2026.12.2"
-    private var connection = 1
+    private var connection: Int? = 1
 
     private fun item(uid: String, status: String? = "needs_action", more: String = "") =
         JSONObject("""{"uid": "$uid", "summary": "Item $uid" $more}""").put("status", status ?: JSONObject.NULL)
@@ -220,6 +221,75 @@ class TodoReorderTest {
         assertEquals(listOf("b", "c", "a"), names)
     }
 
+    /** #4355: a new animation for every row, each time the dragged one passes another, cost an S1 frames. */
+    @Test fun onlyTheRowThatIsPassedMoves() {
+        show(plain("a", "b", "c", "d"))
+        menu()
+        val h = press("a")
+        drag(h, h.height.toFloat())
+        idle(300)
+        val rows = handles.map { it.parent as View }
+        val (b, c, d) = rows.drop(1)
+        assertEquals(listOf(-h.height.toFloat(), 0f, 0f), listOf(b, c, d).map { it.translationY })
+        // Whatever starts an animation for a row takes these places away.
+        b.translationY = -1f; d.translationY = 1f
+        drag(h, h.height.toFloat())
+        idle(300)
+        assertEquals("c makes room, the others are left alone", listOf(-1f, -h.height.toFloat(), 1f), listOf(b, c, d).map { it.translationY })
+        drag(h, -2f * h.height)
+        idle(300)
+        assertEquals("and both go back", listOf(0f, 0f), listOf(b, c).map { it.translationY })
+        drop(h)
+        assertEquals(0, sent.size)
+    }
+
+    /** #4355: thirty rows built anew after each move, and once more with Home Assistant's list, stop an S1 for 160 ms each time. */
+    @Test fun onlyAChangedRowIsBuiltAnewWhileTheModeIsOn() {
+        val long = { uid: String -> item(uid, more = """, "description": "Two\\n\\nlines", "due": "2026-11-20"""") }
+        for (v in listOf("2026.12.2", "2026.11.0")) {
+            version = v
+            sent.clear(); answers.clear(); lists.clear()
+            show(list(listOf(item("a"), long("b"), item("c"), long("d"), item("e", "completed"))))
+            val plain = all(card).toList().size
+            menu()
+            fun rows() = handles.associate { it.uid to it.parent as View }
+            val before = rows()
+            move("a", 9f)
+            assertEquals(listOf("b", "c", "d", "a"), handles.map { it.uid })
+            assertEquals("$v: let go", before, rows())
+            comes(list(listOf(long("b"), item("c"), long("d"), item("a"), item("e", "completed"))))
+            answer()
+            assertEquals("$v: Home Assistant's list", before, rows())
+            comes(list(listOf(long("b"), item("c", more = """, "due": "2026-11-21""""), long("d"), item("new"), item("a"), item("e", "completed"))))
+            val after = rows()
+            assertEquals("$v: c changed", setOf("b", "d", "a"), after.filter { (uid, row) -> before[uid] === row }.keys)
+            assertEquals(listOf("b", "c", "d", "new", "a"), handles.map { it.uid })
+            fun places() = handles.map { h -> (h.parent as View).run { Triple(h.uid, top, height) } } + Triple("card", 0, card.height)
+            val kept = places()
+            val words = texts
+            // The same list on a card of its own, every row new.
+            lists.clear()
+            show(list(listOf(long("b"), item("c", more = """, "due": "2026-11-21""""), long("d"), item("new"), item("a"), item("e", "completed"))))
+            menu()
+            assertEquals("$v: as if built anew", places() to texts, kept to words)
+            menu("Exit reorder mode")
+            assertTrue("$v: no row is left behind", all(card).toList().size > plain && names == listOf("b", "c", "d", "new", "a", "e"))
+        }
+    }
+
+    @Test fun aKeptRowGoesWithWhatItShowed() {
+        show(plain("a", "b"))
+        menu()
+        val before = handles.map { it.parent }
+        state("unavailable")
+        idle()
+        assertTrue("grey", handles.none { h -> h.isEnabled || h.parent in before })
+        state()
+        idle()
+        assertTrue(handles.all { it.isEnabled })
+        assertEquals("one row for each", listOf("a", "b"), handles.map { it.uid })
+    }
+
     @Test fun aFrameOfADragLaysNothingOut() {
         show(plain("a", "b", "c", "d"))
         menu()
@@ -279,12 +349,15 @@ class TodoReorderTest {
         move("a", 1f)
         move("a", 1f)
         answer()
-        comes(plain("b", "a", "c"))
+        comes(list(listOf(item("b"), item("a"), item("new"), item("c", more = """, "due": "2026-11-20""""))))
         val open = lists.size
         answer()
-        assertEquals("as it was let go", listOf("b", "c", "a"), names)
+        assertEquals("as it was let go, with what's new in it", listOf("b", "c", "new", "a"), names)
+        assertEquals("c is due now", 1, all(card).count { it.isShown && it is DueRow })
         assertEquals("and asked for", open + 1, lists.size)
-        comes(plain("c", "b", "a"))
+        // Only the read's answer: the card's own subscription hears nothing.
+        lists.last()(plain("c", "b", "a"))
+        idle()
         assertEquals("what's there is shown", listOf("c", "b", "a"), names)
         assertEquals("the read is over", open, lists.size)
     }
@@ -304,6 +377,18 @@ class TodoReorderTest {
         assertEquals(listOf("b", "a", "c"), names)
         move("c", -9f)
         assertEquals("the next goes out on the new one", told("c", null), sent.last().told())
+    }
+
+    /** Nobody knows what the list is on the connection that comes. */
+    @Test fun aMoveMadeWithoutAConnectionIsNotSentLater() {
+        show(plain("a", "b", "c"))
+        menu()
+        move("a", 1f)
+        connection = null
+        move("c", -9f)
+        val open = lists.size
+        answer()
+        assertEquals(1 to open + 1, sent.size to lists.size)
     }
 
     @Test fun movesThatWaitGoOutThoughTheModeEnds() {

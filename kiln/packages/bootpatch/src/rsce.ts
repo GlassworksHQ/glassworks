@@ -322,9 +322,26 @@ export function checkSplashBmp(bmp: Uint8Array): BmpInfo {
   return { width, height, bpp, compression, topDown: rawHeight < 0 };
 }
 
-/** The boot image with `logo` as both splashes (`logo.bmp` and `logo_kernel.bmp`) in its resource image. */
-export async function replaceBootRsceLogos(bootImg: Uint8Array, logo: Uint8Array): Promise<Uint8Array> {
+/**
+ * The boot image with `logo` as its splashes in the resource image.
+ * Defaults to `RSCE_LOGOS` (`logo.bmp` and `logo_kernel.bmp`), requiring every named entry to exist.
+ * When `options.forbid` is given, refuses the image if any forbidden entry is present (guards against cross-flashing
+ * panels that share a chip and GPT layout).
+ */
+export async function replaceBootRsceLogos(
+  bootImg: Uint8Array,
+  logo: Uint8Array,
+  names: readonly string[] = RSCE_LOGOS,
+  options?: { forbid?: readonly string[] },
+): Promise<Uint8Array> {
   checkSplashBmp(logo);
-  return replaceBootRsceEntries(bootImg, Object.fromEntries(RSCE_LOGOS.map((n) => [n, logo])));
+  if (options?.forbid?.length) {
+    const present = new Set(readBootRsce(bootImg).entries.map((e) => e.path));
+    const bad = options.forbid.filter((n) => present.has(n));
+    if (bad.length) {
+      throw new Error(`The resource image contains ${bad.join(', ')}, which belongs to a different panel. Nothing was written.`);
+    }
+  }
+  return replaceBootRsceEntries(bootImg, Object.fromEntries(names.map((n) => [n, logo])));
 }
 

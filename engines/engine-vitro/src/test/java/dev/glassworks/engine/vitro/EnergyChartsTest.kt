@@ -754,6 +754,23 @@ class EnergyChartsTest {
 
     /** What was being made for a card that left the screen is dropped with it; back on screen it's asked for again. */
     @Test
+    fun fingersOnAnEnergyChartLeaveAllAroundItAsItIs() {
+        growth = growth.mapValues { (_, v) -> List(10) { v[it % 2] + it } }
+        for (type in listOf("energy-usage-graph", "energy-solar-graph")) pinched(type)
+        sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power")).put(JSONObject().put("type", "solar").put("stat_energy_from", "sensor.sun").put("stat_rate", "sensor.sun_power"))
+        growth = growth + mapOf("sensor.grid_power" to List(100) { 0.4 + it % 7 / 10.0 }, "sensor.sun_power" to List(100) { 1.0 + it % 5 / 10.0 })
+        put("sensor.grid_power", "Grid power", "400", "W")
+        put("sensor.sun_power", "Sun power", "1.2", "kW")
+        pinched("power-sources-graph")
+    }
+
+    private fun pinched(type: String) {
+        val card = show(card(type))
+        val host = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ZoomableChart>().single()
+        ChartPinches(card, host, type) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20)); idle() }.check()
+    }
+
+    @Test
     fun aPowerChartTakenAwayWhileItsMadeDrawsOnceItsBack() {
         sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_power"))
         growth = growth + mapOf("sensor.grid_power" to listOf(0.4, 0.5))

@@ -87,7 +87,8 @@ Because the calendars ship on Android 15–16, enabling **Install unknown apps**
 
 - **No built-in presence sensor or camera:** Wake the screen by touch, the power button, or an external Home Assistant motion/mmWave sensor driving Glassworks' screen switch.
 - **Built-in microphone noise gate:** Community logs on RK3576 Apolosign panels report that Rockchip's vendor audio HAL aggressively gates quiet room audio, which can limit built-in microphone wake-word distance in quiet rooms ([hardware.md](research/hardware.md)).
-- **Vendor screensaver overlay:** If you use Android's system screensaver (dream), Apolosign's `com.elclcd.screensaver` can draw its clock/agenda overlay on top until its Calendar Widget setting is set to **None**.
+- **Vendor screensaver overlay:** Apolosign's `com.elclcd.screensaver` draws a full-screen clock/agenda overlay over Android's system screensaver (dream). Kiln's USB installer reversibly turns off Android's screensaver (`screensaver_enabled=0`) and revokes `com.elclcd.screensaver`'s overlay permission (restoring both on Undo). If you sideload directly on the calendar without Kiln, turn off Android's screen saver in Settings or set `com.elclcd.screensaver`'s Calendar Widget to **None**.
+- **Android 16 `adb install` restriction:** Some Android 16 Apolosign firmware builds have been reported to reject `adb install` with `INSTALL_FAILED_USER_RESTRICTED`; if you hit that over USB, install directly from the calendar's browser at **[kiln.glassworks.dev/apolosign-calendar/tablet](https://kiln.glassworks.dev/apolosign-calendar/tablet)** instead.
 
 ## Panes
 

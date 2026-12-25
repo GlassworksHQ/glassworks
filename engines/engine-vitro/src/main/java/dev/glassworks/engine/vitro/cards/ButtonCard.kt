@@ -38,6 +38,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.HaStack
 import dev.glassworks.engine.vitro.ui.LaysOutInDefiniteHeight
 
 /**
@@ -297,7 +298,9 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
-            val fixed = contentHeight >= 0
+            val given = contentHeight >= 0
+            // In HA's stack its own height is definite all the same: `max-height: 80%` cuts the icon, and the card stays as tall.
+            val fixed = given || HaStack.holdsInDefiniteHeight(this@ButtonCardView)
             val exactWidth = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
             // An empty span (`name: ""`) is a flex item with no line box: 0 px tall.
             fun TextView.measureSpan() = measure(
@@ -326,7 +329,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             // A grid card's row as tall as this card alone is its unrounded height in HA, 32.2 px where the view has 32 (or
             // 33, by where the row falls).
             val own = 2 * pad + intrinsicIcon + nameGap + nameH + stateH
-            val height = if (fixed && kotlin.math.abs(own - contentHeight) < 1f && inGridCard()) own else contentHeight.toFloat()
+            val height = if (!given || kotlin.math.abs(own - contentHeight) < 1f && inGridCard()) own else contentHeight.toFloat()
             // A content box can't be less than nothing: padding past the height leaves it 0.
             val content = if (fixed) (height - 2 * pad).coerceAtLeast(0f) else 0f
             // Percentage `icon_height` resolves against a definite content box; without one, CSS treats it as `auto`.
@@ -338,7 +341,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             val ownIcon = if (!showIcon) 0f else ih ?: if (iconEmpty) 0f else iconLine(iconWidth)[1]
             var total = 0f
             if (showIcon) {
-                // `max-height: 80%` of a fixed content box; masonry's height isn't fixed, so it doesn't apply there.
+                // `max-height: 80%` of a definite content box; straight in masonry the height isn't, so it doesn't apply there.
                 val box = if (iconEmpty && ih == null) 0f else minOf(ownIcon, if (fixed) 0.8f * content else Float.MAX_VALUE)
                 // The svg box is `--mdc-icon-size: 100%` of `ha-state-icon`. With `icon_height`, that height is set and
                 // the svg fills it; without, the svg is as tall as it is wide and the line it sits on is the height.
@@ -367,7 +370,7 @@ class ButtonCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
             labelTop += start
             stateTop += start
             if (showIcon) icon.measure(exactWidth, MeasureSpec.makeMeasureSpec(glyphSize.roundToInt(), MeasureSpec.EXACTLY))
-            setMeasuredDimension(width, if (fixed) contentHeight else (2 * pad + total).roundToInt())
+            setMeasuredDimension(width, if (given) contentHeight else own.roundToInt())
         }
 
         /**
@@ -583,7 +586,8 @@ internal object ButtonCardSpec : CardSpec(
 internal object EntityButtonCardSpec : CardSpec(
     type = "entity-button",
     // HA's legacy alias: `hui-entity-button-card` is the button card, and without an entity HA shows its error.
-    build = { if (card.entity != null) ButtonCardView(ctx, card) else HaErrorCardView(ctx, "Entity must be specified") },
+    configError = { if (entity == null) "Entity must be specified" else null },
+    build = { ButtonCardView(ctx, card) },
     masonry = MasonrySize.Static { (if (raw.defaultOn("show_icon")) 4 else 0) + (if (raw.defaultOn("show_name")) 1 else 0) },
     // hui-button-card: `min_columns` 2, `min_rows` its rows.
     gridMinimums = { HaGridSize(2, if (buttonHasIconAndText(card.raw)) 2 else 1) },
