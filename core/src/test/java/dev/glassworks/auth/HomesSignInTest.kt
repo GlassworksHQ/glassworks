@@ -236,6 +236,17 @@ class HomesSignInTest {
         assertEquals(x.signIn("one"), homes.signIn(a))
     }
 
+    /** A page that opened while the key store was out asks for no home: the sign-in moved to its home since. */
+    @Test fun aPageFromBeforeTheHomeWasReadCostsNoSignInEither() {
+        val (a, _) = two()
+        x.ended += "x-one"
+        val answer = Answer()
+        HaAuth.accessToken(true, null) { answer.got += it }
+        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), answer.get())
+        assertEquals("kept for its own", x.signIn("one"), homes.signIn(a))
+        assertTrue(HaAuth.homeRefused)
+    }
+
     @Test fun overHttpsARefusalEndsTheSignIn() {
         val a = homes.add(secure, "manual", signIn = secured("one"))!!.id
         val b = homes.add(x.base, "manual", signIn = x.signIn("two"))!!.id
@@ -285,6 +296,25 @@ class HomesSignInTest {
             HaAuth.signOut("test") { assertTrue(it); done.countDown() }
             assertTrue(done.await(20, TimeUnit.SECONDS))
         })
+    }
+
+    @Test fun aPanelIsSignedOutOnlyTogetherWithTheHomeItsSignInIsFrom() {
+        val (a, b) = two()
+        assertTrue(HomesMove.toPanel(prefs))
+        fun signOut(): Boolean {
+            val done = LinkedBlockingQueue<Boolean>()
+            HaAuth.signOut("test") { done += it }
+            return done.poll(10, TimeUnit.SECONDS)!!
+        }
+        dev.glassworks.testing.FakeAndroidKeyStore.down = true // the homes' sign-ins can't be written now
+        assertFalse(signOut())
+        dev.glassworks.testing.FakeAndroidKeyStore.down = false
+        assertEquals("still there, to sign out of again", x.signIn("one"), prefs.auth)
+        assertTrue(signOut())
+        assertNull(prefs.auth)
+        assertTrue(HomesMove.toPocket(prefs))
+        assertNull("and not back in Pocket", homes.signIn(a))
+        assertEquals(x.signIn("two"), homes.signIn(b))
     }
 
     // ---- the only home
@@ -419,7 +449,7 @@ class HomesSignInTest {
         assertTrue("while its token request still hangs", done.await(5, TimeUnit.SECONDS))
         assertNull(homes.signIn(a))
         x.go.countDown()
-        assertEquals("a token of the sign-in that's over reaches nobody", HaAuth.Access.Failed("the sign-in changed", signedOut = false), late.get())
+        assertEquals("a token of the sign-in that's over reaches nobody", HaAuth.Access.Failed("sign_in_changed", signedOut = false), late.get())
         assertTrue("what came back late signs nobody in", ask().get() is HaAuth.Access.Failed)
         assertNull(homes.signIn(a))
     }

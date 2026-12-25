@@ -388,6 +388,46 @@ class HomesTest {
         check("sign in again", { it.keepSignIn(two, signIn("two-again")) }) { one to mapOf(one to signIn("one"), two to signIn("two-again")) }
     }
 
+    /** Storage is full, say: Android then still has the new mode in memory, and the old one on disk. */
+    @Test fun aModeThatCouldntBeSavedIsNotTheAppsMode() {
+        var full = false
+        val app = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val real = super.getSharedPreferences(name, mode)
+                return if (name != "kiosk") real else object : SharedPreferences by real {
+                    override fun edit(): SharedPreferences.Editor {
+                        val e = real.edit()
+                        var switches = false
+                        return object : SharedPreferences.Editor by e {
+                            override fun putBoolean(key: String, value: Boolean) = apply { if (key == "pocket") switches = true; e.putBoolean(key, value) }
+                            override fun putString(key: String, value: String?) = apply { e.putString(key, value) }
+                            override fun putLong(key: String, value: Long) = apply { e.putLong(key, value) }
+                            override fun putInt(key: String, value: Int) = apply { e.putInt(key, value) }
+                            override fun remove(key: String) = apply { e.remove(key) }
+                            override fun commit() = e.commit() && !(full && switches)
+                        }
+                    }
+                }
+            }
+        }
+        val expected = all(setUp(prefs(app)))
+        full = true
+        assertFalse(HomesMove.toPocket(prefs(app)))
+        assertFalse(prefs(app).pocket)
+        assertEquals("a panel, signed in", expected, all(prefs(app)))
+        full = false
+        assertTrue(HomesMove.toPocket(prefs(app)))
+        full = true
+        assertFalse(HomesMove.toPanel(prefs(app)))
+        assertTrue(prefs(app).pocket)
+        assertEquals(expected, all(prefs(app)))
+        full = false
+        assertTrue(HomesMove.toPanel(prefs(app)))
+        assertEquals(expected, all(prefs(app)))
+        assertEquals("one home all along", 1, prefs(app).homesFile.all.size)
+    }
+
     // ---- the key store out
 
     @Test fun withTheKeyStoreOutTheAppGoesOnAsBeforeAndMovesLater() {
