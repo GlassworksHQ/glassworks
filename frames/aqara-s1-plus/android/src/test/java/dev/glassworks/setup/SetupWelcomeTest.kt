@@ -155,9 +155,16 @@ class SetupWelcomeTest {
         val s = up()
         var ran = 0
         s.afterWelcome { ran++ }
-        (s.parent as ViewGroup).removeView(s)
+        val window = s.parent as ViewGroup
+        window.removeView(s)
         after(30_000)
         assertEquals(0, ran)
+        window.addView(s)
+        s.render(offline)
+        after(500)
+        assertTrue("on a window again, it's at its step: ${SetupEyes.texts(s)}", SetupEyes.sees(s, "Let's get you online"))
+        assertFalse(SetupEyes.sees(s, title))
+        assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
     }
 
     /** A graphics driver took the app down in its first try: the next start has the plain one, once. */

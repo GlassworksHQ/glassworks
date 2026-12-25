@@ -524,6 +524,12 @@ class SetupOverlay(
     override fun onDetachedFromWindow() {
         removeCallbacks(welcomeEnds)
         afterWelcome = null
+        // Nor is it anywhere in the welcome if it's ever put on a window again.
+        welcoming = false
+        leavingWelcome = false
+        arriving = false
+        if (welcomeUp) welcome.gone()
+        stage.alpha = seen
         super.onDetachedFromWindow()
     }
 

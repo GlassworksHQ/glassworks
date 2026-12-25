@@ -479,8 +479,10 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             addView(letters, 1)
             var made: WelcomeLetters.Made? = null
             var ok = false
+            var bakes = 0
             lateinit var go: () -> Unit
             fun bake() {
+                bakes++
                 val word = from?.word?.let(letters::source)
                 val line = from?.line?.let(letters::source)
                 Bakery.bake("the welcome's letters", { letters.make(word, line) }) { made = it; go() }
@@ -488,9 +490,9 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             go = fun() {
                 if (this.glass !== glass || !ok) return
                 val m = made ?: return
-                // The window may have grown since (Android's bars went), and the boot screen with it.
+                // The window may have grown since (Android's bars went), and the boot screen with it. One that keeps moving isn't chased.
                 val now = boot?.invoke()
-                if (now != null && from?.sameAs(now) == false) { made = null; from = now; return bake() }
+                if (bakes < 2 && now != null && from?.sameAs(now) == false) { made = null; from = now; return bake() }
                 glass.moved(space())
                 letters.use(m)
                 stage = Stage.GLASS
