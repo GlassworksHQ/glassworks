@@ -202,11 +202,23 @@ internal class EndRoom(private val scroller: ViewGroup, private val wants: () ->
         private set
     private var area: Rect? = null
     private val scrolled = ViewTreeObserver.OnScrollChangedListener { update() }
-    private var watching = false
+    /** The window whose scrolls it hears while the room waits to go. */
+    private var watched: ViewTreeObserver? = null
 
     init {
         // The page's own height and place, known once it's laid out.
         scroller.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ -> if (px != wanted()) v.post(::update) }
+        // A page taken away while it waits isn't kept by the window. One shown again is laid out again.
+        scroller.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) = watch(false)
+        })
+    }
+
+    private fun watch(on: Boolean) {
+        if (on == (watched != null)) return
+        watched?.takeIf { it.isAlive }?.removeOnScrollChangedListener(scrolled)
+        watched = if (on) scroller.viewTreeObserver.also { it.addOnScrollChangedListener(scrolled) } else null
     }
 
     fun cover(area: Rect?) {
@@ -217,10 +229,7 @@ internal class EndRoom(private val scroller: ViewGroup, private val wants: () ->
     private fun update() {
         val now = wanted()
         val waits = now < px && scroller.isShown && left() < px - now
-        if (waits != watching) {
-            watching = waits
-            scroller.viewTreeObserver.run { if (waits) addOnScrollChangedListener(scrolled) else removeOnScrollChangedListener(scrolled) }
-        }
+        watch(waits)
         if (waits || now == px) return
         scroller.setPadding(scroller.paddingLeft, scroller.paddingTop, scroller.paddingRight, scroller.paddingBottom - px + now)
         px = now

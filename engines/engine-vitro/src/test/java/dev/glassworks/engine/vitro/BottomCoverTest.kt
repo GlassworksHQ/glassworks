@@ -131,6 +131,23 @@ class BottomCoverTest {
         }
     }
 
+    @Test fun aPageTakenAwayWhileItsRoomWaitsLosesItOnceItIsBack() {
+        show(masonry(40))
+        tab()
+        toEnd()
+        cover(null)
+        val page = scroll
+        assertEquals("it waits", 56, page.paddingBottom)
+        val parent = page.parent as ViewGroup
+        parent.removeView(page)
+        scrolled()
+        assertEquals("the window's scrolls no longer reach it", 56, page.paddingBottom)
+        page.scrollTo(0, 0)
+        parent.addView(page)
+        layout()
+        assertEquals(0, page.paddingBottom)
+    }
+
     @Test fun aPageThatFitsStaysAsTallAsTheScreen() {
         for (view in listOf(masonry(1), sections(1))) {
             show(view)
