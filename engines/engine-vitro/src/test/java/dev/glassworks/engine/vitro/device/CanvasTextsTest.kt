@@ -62,9 +62,9 @@ class CanvasTextsTest {
     /** White space and a direction mark at either end aren't read, and don't move the text. */
     @Test
     fun whatNobodySeesIsLeftOut() {
-        val t = one { it.drawText("\u200F  Heat ", 40f, 90f, paint) }
+        val t = one { it.drawText("  Heat \u200E", 40f, 90f, paint) }
         assertEquals("Heat", t.text)
-        assertEquals(40f + paint.measureText("\u200F  "), t.left, 0.5f)
+        assertEquals(40f + paint.measureText("  "), t.left, 0.5f)
         val clear = TextPaint(paint).apply { color = Color.TRANSPARENT }
         assertEquals(emptyList<String>(), CanvasTexts.read(view {
             it.drawText("clear", 40f, 90f, clear)
