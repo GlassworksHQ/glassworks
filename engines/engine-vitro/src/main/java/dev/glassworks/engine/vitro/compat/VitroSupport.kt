@@ -354,14 +354,13 @@ object VitroSupport {
     )
 
     /**
-     * The built-in card types [CARD_SIDE_BORDER_PROPERTIES] aren't drawn on: every other one ([CORE_CARD_TYPES]) lays
-     * its content out inside the card's border as HA's does, so a wider side moves it. HA's tile (and the toggle group,
-     * shortcut and alert cards Vitro draws as its kin) fill the card with a container that runs a
-     * `--ha-card-border-width` past each edge (`margin: calc(-1 * var(--ha-card-border-width, 1px))`) whatever the
-     * sides' own widths, which Vitro doesn't model there; the iframe card's page is an island of its own. Mushroom's cards
-     * have the same container, and draw them (#4013). On any other custom card a side border is a reason to fall back.
+     * The built-in card types [CARD_SIDE_BORDER_PROPERTIES] aren't drawn on: the iframe card, whose page is an island of its
+     * own. The others ([CORE_CARD_TYPES]) lay their content out inside the card's border as HA's do, so a wider side moves it.
+     * HA's tile, its kin and Mushroom's cards fill the card with a container that runs a `--ha-card-border-width` past each
+     * edge, whatever the sides' own widths, and Vitro places it so (#4013). On any other custom card a side border is a reason
+     * to fall back.
      */
-    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("tile", "toggle-group", "shortcut", "alert", "home-summary", "updates", "repairs", "discovered-devices", "iframe")
+    val NO_SIDE_BORDER_TYPES: Set<String> = setOf("iframe")
 
     /** Whether a card of [type] draws [CARD_SIDE_BORDER_PROPERTIES] natively. */
     fun drawsSideBorders(type: String): Boolean =

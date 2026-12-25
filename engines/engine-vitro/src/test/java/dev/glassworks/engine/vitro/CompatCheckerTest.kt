@@ -533,8 +533,14 @@ class CompatCheckerTest {
         for (type in listOf("entity", "template", "light")) {
             assertNative("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""")
         }
-        // The tile, laid out from its outer edge, doesn't.
-        assertIsland("""{"type": "tile", "entity": "light.a", "card_mod": {"style": ${style(stripe)}}}""", "`border-left: 4px solid")
+        // So do HA's tile and the cards built like it.
+        for (body in listOf(
+            """"type": "tile", "entity": "light.a"""", """"type": "toggle-group", "entities": ["light.a"]""", """"type": "shortcut", "label": "A"""",
+            """"type": "alert", "entity": "lock.a"""", """"type": "home-summary", "summary": "light"""", """"type": "updates"""", """"type": "repairs"""", """"type": "discovered-devices"""",
+        )) {
+            val drawn = assertNative("""{$body, "card_mod": {"style": ${style(stripe)}}}""")
+            assertTrue("$body: ${drawn.notes}", drawn.notes.none { "border-left" in it })
+        }
         assertIsland("""{"type": "custom:mushroom-title-card", "title": "Hi", "card_mod": {"style": ${style("ha-card { border-left: 4px solid red !important; }")}}}""", "`border-left: 4px solid")
     }
 

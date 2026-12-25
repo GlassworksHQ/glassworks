@@ -1032,8 +1032,10 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     // Mushroom's cards draw them too (#4013), but its title card has no card of its own.
     for (const type of ["entity", "template", "light"]) expect(native({ type: `custom:mushroom-${type}-card`, entity: "light.a", card_mod: { style: stripe } })).toEqual([]);
     island({ type: "custom:mushroom-title-card", title: "Hi", card_mod: { style: "ha-card { border-left: 4px solid red !important; }" } }, "`border-left: 4px solid");
-    // The tile, laid out from its outer edge, notes it.
-    noted(style(stripe), "`border-left: 4px solid");
+    // So do HA's tile and the cards built like it.
+    expect(native(style(stripe))).toEqual([]);
+    for (const card of [{ type: "toggle-group", entities: ["light.a"] }, { type: "shortcut", label: "A" }, { type: "alert", entity: "lock.a" }, { type: "home-summary", summary: "light" }, { type: "updates" }, { type: "repairs" }, { type: "discovered-devices" }])
+      expect(native({ ...card, card_mod: { style: stripe } })).toEqual([]);
   });
 
   it("keeps a built-in card native for its card_mod and notes what it would have fallen back for", () => {
