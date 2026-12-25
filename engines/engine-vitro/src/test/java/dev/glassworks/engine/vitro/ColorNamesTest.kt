@@ -52,7 +52,8 @@ class ColorNamesTest {
     fun aCardsColorOptionIsHomeAssistantsPalette() {
         val ctx = testContext(activity, theme = theme("primary-color" to "red"))
         check("red", 0xFFF44336, HaStateColor.cssColor(ctx, "red"))
-        check("yellow", 0xFFFFEB3B, HaStateColor.cssColor(ctx, "Yellow"))
+        check("yellow", 0xFFFFEB3B, HaStateColor.cssColor(ctx, "yellow"))
+        check("a capital, which Home Assistant's list doesn't have", 0xFFFFFF00, HaStateColor.cssColor(ctx, "Yellow"))
         check("amber", 0xFFFFC107, HaStateColor.cssColor(ctx, "amber"))
         check("the theme's", 0xFFFF0000, HaStateColor.cssColor(ctx, "primary"))
         check("a name that isn't in the palette", 0xFFDC143C, HaStateColor.cssColor(ctx, "crimson"))
@@ -90,7 +91,7 @@ class ColorNamesTest {
         check("transparent", 0, HaGraphColors.byIndex(own, 0))
         check("crimson", 0xFFDC143C, HaGraphColors.byIndex(own, 1))
         val ctx = testContext(activity, theme = own)
-        check("a card's color option still asks the theme", 0xFFFFFFFF, HaStateColor.cssColor(ctx, "crimson"))
+        check("nor by a card's color option", 0xFFDC143C, HaStateColor.cssColor(ctx, "crimson"))
     }
 
     @Test

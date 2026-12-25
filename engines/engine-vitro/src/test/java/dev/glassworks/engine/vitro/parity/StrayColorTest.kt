@@ -79,18 +79,32 @@ class StrayColorTest {
 
     @Test
     fun aSquareAnywhereCounts() {
-        // A 4 px bar's worth of color, at the edges and wherever it falls on the 2 px grid the squares are taken on.
+        // The smallest fill that counts, at the edges and at even and odd places.
         val w = 41
         val h = 30
         val black = IntArray(w * h) { Color.BLACK }
-        for ((x, y) in listOf(0 to 0, w - 4 to 0, 0 to h - 4, w - 4 to h - 4, 18 to 14, 19 to 14, 18 to 15, 19 to 15)) {
-            val b = IntArray(w * h) { i -> if (i % w in x until x + 4 && i / w in y until y + 4) Color.MAGENTA else Color.BLACK }
+        for ((x, y) in listOf(0 to 0, w - 3 to 0, 0 to h - 3, w - 3 to h - 3, 18 to 14, 19 to 14, 18 to 15, 19 to 15)) {
+            val b = IntArray(w * h) { i -> if (i % w in x until x + 3 && i / w in y until y + 3) Color.MAGENTA else Color.BLACK }
             for ((one, other) in listOf(black to b, b to black)) {
                 val (stray, at) = StrayColor.worst(one, other, w, h)
                 assertEquals("($x, $y)", Math.sqrt(ParityDiff.yiq(Color.MAGENTA, Color.BLACK)), stray, 1e-9)
-                assertTrue("($x, $y): $at", Rect(x, y, x + 4, y + 4).contains(at!!))
+                assertEquals("($x, $y)", Rect(x, y, x + 3, y + 3), at)
             }
         }
+    }
+
+    @Test
+    fun aThinShapeHalfAPixelOffIsTheSameColor() {
+        // A bullet, or the bar in a switch's icon: 3 px on one side, 2 px and two half ones on the other.
+        val w = 41
+        val h = 30
+        fun shape(sharp: Boolean) = IntArray(w * h) { i ->
+            fun share(at: Int) = when { sharp -> if (at in 0..2) 1.0 else 0.0; at in 1..2 -> 1.0; at == 0 || at == 3 -> 0.5; else -> 0.0 }
+            val v = (255 * share(i % w - 18) * share(i / w - 14)).roundToInt()
+            Color.rgb(v, v, v)
+        }
+        assertEquals(0.0, StrayColor.worst(shape(true), shape(false), w, h).first, 0.0)
+        assertEquals(0.0, StrayColor.worst(shape(false), shape(true), w, h).first, 0.0)
     }
 
     @Test

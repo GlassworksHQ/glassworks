@@ -14,6 +14,8 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import kotlin.math.floor
+
 /** How ECharts' canvas library lays its texts out (zrender 6.1.0, `src/graphic/helper/parseText.ts`). */
 internal object ZrText {
     /**
@@ -25,12 +27,18 @@ internal object ZrText {
         else -> true
     }
 
-    /** `measureCharWidth` at [sizeCss] px: an ASCII letter's own width, and for any other that of a Chinese one, as wide as the text is high. */
-    fun charWidth(ch: Char, sizeCss: Float = 12f): Double {
+    /**
+     * `measureCharWidth` at [sizeCss] px: an ASCII letter's own width, rounded to Gecko's canvas app units when [au] > 0
+     * (`AppUnitsPerDevPixel = round(60 / density)`, 40 at 1.5x, where `CanvasRenderingContext2D.measureText` shapes the
+     * `sizeCss` font in app units and divides by [au]; #4192), and for any other that of a Chinese one, as wide as the
+     * text is high.
+     */
+    fun charWidth(ch: Char, sizeCss: Float = 12f, au: Int = 0): Double {
         if (ch.code > 127) return sizeCss.toDouble()
         // Asked for each letter of each name on every draw, at sizes that follow the readings: worked out once for them all.
         if (asciiWidths[ch.code].isNaN()) asciiWidths[ch.code] = ChartView.width(ch.toString(), EM)
-        return (asciiWidths[ch.code] * sizeCss / EM).toDouble()
+        val raw = (asciiWidths[ch.code] * sizeCss / EM).toDouble()
+        return if (au > 0) floor(raw * au + 0.5) / au else raw
     }
 
     /** Roboto's em, at which [ChartView.width] measures: a width follows from it for any size without rounding. */
@@ -69,8 +77,8 @@ internal object ZrText {
      * `fitLabelFontSize` (HA's fit-label-font-size.ts): the largest size up to [sizeCss] at which [text], wrapped in
      * [width], is no higher than [height] and no word is broken.
      */
-    fun fit(text: String, sizeCss: Float, width: Float, height: Float): Float {
-        fun lines(of: String, room: Double) = wrap(of, room) { charWidth(it, sizeCss) }
+    fun fit(text: String, sizeCss: Float, width: Float, height: Float, au: Int = 0): Float {
+        fun lines(of: String, room: Double) = wrap(of, room) { charWidth(it, sizeCss, au) }
         val room = maxOf(width - 1.0, 1.0)
         // A smaller letter in the same box wraps as this one does in a wider one.
         fun roomAt(size: Double) = room * sizeCss / size
@@ -91,7 +99,7 @@ internal object ZrText {
             if (fits(middle)) low = middle else high = middle
         }
         // A space that starts a line would indent it.
-        val space = charWidth(' ', sizeCss)
+        val space = charWidth(' ', sizeCss, au)
         repeat(3) {
             val at = roomAt(low)
             if (text.split('\n').any { p -> lines(p, at).drop(1).any { it.startsWith(' ') } }) low = room * sizeCss / (at + space)

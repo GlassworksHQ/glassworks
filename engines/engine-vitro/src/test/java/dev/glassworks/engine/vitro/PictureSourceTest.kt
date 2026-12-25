@@ -226,5 +226,6 @@ class PictureSourceTest {
         assertEquals("icons", 48f, bar(""", "entities": ["light.a"]"""), 0.5f)
         assertEquals("both", 48f, bar(""", "title": "Front", "entities": ["light.a"]"""), 0.5f)
         assertEquals("neither: its padding", 8f, bar(""", "entities": []"""), 0.5f)
+        assertEquals("a title of spaces has no line (#4293)", 8f, bar(""", "title": " ", "entities": []"""), 0.5f)
     }
 }
