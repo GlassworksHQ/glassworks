@@ -8,6 +8,7 @@ import android.app.Activity
 import android.graphics.Rect
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -147,11 +148,14 @@ abstract class KeyboardRoomTest : EngineHarness() {
             await("time $time: the tap reaches the field, ${ha.pages.takeLast(3)}") { said()!!.focused }
             assertTrue("time $time: the field has the focus, and the page asks for no keyboard", keyboardShows())
             // The keyboard can come up in steps, and get higher once it's there (its suggestions): the page follows to the last one.
-            val limit = SystemClock.uptimeMillis() + SETTLES_MS
-            while (!above(before, at[1], density).first && SystemClock.uptimeMillis() < limit) SystemClock.sleep(250)
+            // How long it took is in the log and in a failure, so a slow page doesn't hide behind the wait.
+            val asked = SystemClock.uptimeMillis()
+            while (!above(before, at[1], density).first && SystemClock.uptimeMillis() < asked + SETTLES_MS) SystemClock.sleep(100)
+            val took = "after ${SystemClock.uptimeMillis() - asked} ms"
+            Log.i("EngineContract", "time $time: the page is above the keyboard or given up on $took")
             repeat(2) {
                 val (shows, places) = above(before, at[1], density)
-                assertTrue("time $time: the field shows above the keyboard, $places", shows)
+                assertTrue("time $time: the field shows above the keyboard $took, $places", shows)
                 SystemClock.sleep(1_000)
             }
             assertEquals("the page's view keeps its size", window, page.view.height)
