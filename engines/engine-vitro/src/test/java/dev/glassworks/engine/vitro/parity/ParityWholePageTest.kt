@@ -61,5 +61,7 @@ class ParityWholePageTest {
 
     @Test fun aScrollbarThatFadesIsNot() = check("the History panel's sources, longer than the window", "history-panel-stored-type-light")
 
+    @Test fun aWebPagesCardIsWithoutItsPage() = check("a page only a browser can draw", "null-option-iframe-masonry")
+
     @Test fun anImageEntitysPictureIs() = check("a door's snapshot on two cards", "picture-image-entity")
 }

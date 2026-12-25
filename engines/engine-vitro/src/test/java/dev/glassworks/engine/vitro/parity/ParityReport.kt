@@ -5,18 +5,22 @@
 package dev.glassworks.engine.vitro.parity
 
 import android.graphics.Bitmap
-import dev.glassworks.engine.vitro.cards.isBidiControl
 import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.IframeCardView
+import dev.glassworks.engine.vitro.cards.isBidiControl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -517,7 +521,7 @@ object ParityCompare {
             val y = anchor.y + m.y - clip.y
             Rect(x.toInt(), y.toInt(), (x + m.w).roundToInt(), (y + m.h).roundToInt())
         }
-        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks)
+        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks + embeddedPages(render, clip))
         val side = ParityDiff.sideBySide(refBmp, vitroCrop, pixel.image, "${pct(pixel.tolerant)} differ", d)
         // Their pixels are native memory, which Robolectric frees only when the Java object is collected: rarely, with
         // the harness's small Java heap, so a corpus run's bitmaps added up (#1943's follow-up). Freed now.
@@ -525,6 +529,17 @@ object ParityCompare {
         if (vitroCrop !== render.bitmap) vitroCrop.recycle()
         return pixel to side
     }
+
+    /** Where a web page card has its page, CSS px of the crop: only a browser draws that, which the PC's render has none of. */
+    private fun embeddedPages(render: VitroRender, clip: CssRect): List<Rect> =
+        ParityViews.all(render.root).filterIsInstance<IframeCardView>().filter { it.isShown }.flatMap { ParityViews.all(it) }
+            // The stand-in for the page ([ParityIslands.page]).
+            .filter { it.javaClass == FrameLayout::class.java && (it as FrameLayout).childCount == 0 && it.width > 0 && it.height > 0 }
+            .map { v ->
+                val (x, y) = ParityViews.offsetIn(render.root, v)
+                val d = render.density.toDouble()
+                Rect(floor(x / d - clip.x).toInt(), floor(y / d - clip.y).toInt(), ceil((x + v.width) / d - clip.x).toInt(), ceil((y + v.height) / d - clip.y).toInt())
+            }.toList()
 
     fun measure(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<ParityMeasure, Bitmap> {
         val structural = measureStructure(case, ref, render)
