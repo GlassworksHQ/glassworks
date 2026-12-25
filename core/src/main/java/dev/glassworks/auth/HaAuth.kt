@@ -18,6 +18,7 @@ import dev.glassworks.web.HttpServer
 import dev.glassworks.glassworks
 import dev.glassworks.frame.nodeName
 import dev.glassworks.pocket.HomesMove
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
@@ -80,7 +81,7 @@ object HaAuth {
     private fun home(): String? = if (::prefs.isInitialized) prefs.homeId else null
 
     /** A phone's log has no addresses: whoever helps someone with the app reads it. A wall panel's has them, as ever. */
-    private val inPocket: Boolean get() = ::prefs.isInitialized && prefs.pocket
+    private val inPocket: Boolean get() = app?.let(PocketMode::keepsQuiet) == true
 
     /**
      * Whether what was asked for [asked] still is for the open home. Null, a wall panel's, always is: a home's page asks
