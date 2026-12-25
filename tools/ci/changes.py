@@ -229,7 +229,7 @@ RULES = {
         'frames/generic-android/budgets.json', 'tools/size', 'tools/legacy/apk-icons.py',
         'tools/release/check-update-compat.sh', 'tools/release/check-play-bundle.sh', 'tools/release/check_shard_dex.py',
         # The official shards the Play bundle carries compiled in (#2483), and its native and size check.
-        'shards/photos/src/main', 'shards/intercom/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
+        'shards/photos/src/main', 'shards/nowplaying/src/main', 'shards/intercom/src/main', 'shards/gestures/src/main', 'shards/intercom/native', 'tools/release/check_play_natives.py',
         'tools/release/check_jni_names.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',

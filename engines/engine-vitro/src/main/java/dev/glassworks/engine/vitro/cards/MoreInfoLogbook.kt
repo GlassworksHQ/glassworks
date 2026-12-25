@@ -5,12 +5,14 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
+import android.graphics.Rect
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -111,9 +113,11 @@ internal class MoreInfoLogbookView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (!started) start()
+        viewTreeObserver.addOnScrollChangedListener(onScroll)
     }
 
     override fun onDetachedFromWindow() {
+        viewTreeObserver.removeOnScrollChangedListener(onScroll)
         stop()
         super.onDetachedFromWindow()
     }
@@ -127,6 +131,46 @@ internal class MoreInfoLogbookView(
         usersFeed.stop()
         brands?.close()
         brands = null
+        waits.values.forEach { it() }
+        waits.clear()
+        ctx.main.removeCallbacks(again)
+        named.clear()
+        names.forEach { it() }
+        names.clear()
+    }
+
+    /**
+     * The other entities the rows name (what set an automation off), which the dashboard may not have: asked for as their rows
+     * come into view, of the hundred there can be, and followed until the list goes.
+     */
+    private val named = HashSet<String>()
+    private val names = ArrayList<() -> Unit>()
+
+    /** Those without a state yet: the rows are written again as theirs come. */
+    private val waits = HashMap<String, () -> Unit>()
+    private val again = Runnable { render() }
+    private val inView = Rect()
+    private val onScroll = ViewTreeObserver.OnScrollChangedListener { followShown() }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        followShown()
+    }
+
+    private fun followShown() {
+        if (!started) return
+        val ids = rows.filter { (row, _) -> row.getGlobalVisibleRect(inView) }.flatMapTo(LinkedHashSet()) { HaLogbook.namedIn(it.second) } - entityId - named
+        if (ids.isEmpty()) return
+        named += ids
+        names += ctx.session.followWhile(ids)
+        for (id in ids) if (store(id) == null) waits[id] = ctx.store.subscribe(id) { state ->
+            if (state != null) ctx.main.post {
+                waits.remove(id)?.invoke() ?: return@post
+                // Once for all that came together.
+                ctx.main.removeCallbacks(again)
+                ctx.main.post(again)
+            }
+        }
     }
 
     private var brands: HaBrandPictures? = null

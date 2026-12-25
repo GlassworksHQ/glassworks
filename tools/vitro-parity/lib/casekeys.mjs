@@ -11,7 +11,7 @@ const READ = {
   more_info: '', more_info_tab: 'more_info', more_info_handoff: 'more_info', more_info_light_color: 'more_info',
   more_info_clean_areas: 'more_info', more_info_camera_talk: 'more_info', more_info_camera_zoom: 'more_info_camera_talk',
   panel_action: 'panel', panel_search: 'panel_action', recorder: 'panel',
-  dialog: '', chrome: '', toast: '', popup: '', card_tap: 'card',
+  dialog: '', chrome: '', toast: '', popup: '', card_tap: 'card', card_zoom: '',
 };
 
 /** The keys that ask the device run for nothing, and why. */

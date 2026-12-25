@@ -61,7 +61,8 @@ class PhotosMockups {
         val rows = ArrayList<Setting>()
         val immich = state != State.HA && state != State.NONE
         rows += Setting.Choice("source", w("photos.source"), "", listOf(Setting.Option("ha", w("photos.ha")), Setting.Option("immich", w("photos.immich")), Setting.Option("none", w("photos.none"))), "ha", SettingEntity.NONE)
-        val night = Setting.Switch("night", w("photos.night"), w("photos.nightHint"), false, SettingEntity.NONE)
+        val night = listOf(Setting.Switch("night", w("photos.night"), w("photos.nightHint"), false, SettingEntity.NONE),
+            Setting.Switch("night_auto", w("photos.nightAuto"), w("photos.nightAutoHint"), false, SettingEntity.NONE))
         if (state == State.NONE) return rows + Setting.Note(w("photos.noneHint")) + night
         if (immich) {
             rows += Setting.Text("immich_url", w("photos.immichUrl"), w("photos.immichUrlHint"), "", SettingEntity.NONE)
@@ -82,6 +83,7 @@ class PhotosMockups {
             rows += Setting.Note(w("photos.hint"))
         }
         rows += Setting.Number("interval", w("photos.interval"), "", 10f, 600f, 10f, "s", 60f, SettingEntity.NONE)
+        if (state != State.HA) rows += Setting.Switch("videos", w("photos.videos"), w("photos.videosHint"), false, SettingEntity.NONE)
         rows += Setting.Switch("clock", w("photos.clock"), "", true, SettingEntity.NONE)
         rows += night
         return rows

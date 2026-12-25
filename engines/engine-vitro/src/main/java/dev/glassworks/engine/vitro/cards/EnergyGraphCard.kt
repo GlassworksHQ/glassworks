@@ -515,24 +515,28 @@ internal object EnergyUsageGraphCardSpec : CardSpec(
     type = "energy-usage-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.USAGE) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergySolarGraphCardSpec : CardSpec(
     type = "energy-solar-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.SOLAR) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergyGasGraphCardSpec : CardSpec(
     type = "energy-gas-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.GAS) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergyWaterGraphCardSpec : CardSpec(
     type = "energy-water-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.WATER) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )
 
 internal object EnergyDevicesDetailGraphCardSpec : CardSpec(
@@ -545,4 +549,5 @@ internal object PowerSourcesGraphCardSpec : CardSpec(
     type = "power-sources-graph",
     build = { EnergyGraphCardView(ctx, card, EnergyGraphCardView.Kind.POWER) },
     masonry = MasonrySize.Static { 3 },
+    fullHeight = true,
 )

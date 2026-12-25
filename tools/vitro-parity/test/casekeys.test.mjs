@@ -55,6 +55,8 @@ test('a compared card shares a screen only with cards compared the same way, and
   const plan = (c) => planBatches([c], { heightOf: () => 100 })[0];
   const key = (c) => webScreenKey({ batch: { ...plan(c), cases: ['x'] }, casesById: new Map([['x', c]]), home: {}, globalHash: 'g' });
   const same = (more) => ({ ...plain, ...more });
+  // A screen that asks for neither keeps the key it had, so the stored pictures can outlive this (lib/keptset.mjs).
+  assert.equal(key(same()), key(same({ energy_compare: undefined, storage: {} })));
   assert.equal(new Set([same(), same({ energy_compare: 'previous' }), same({ energy_compare: 'yoy' }), same({ storage: { a: '1' } })].map(key)).size, 4);
   assert.equal(batchManifest(plan(previous), [previous]).energy_compare, 'previous');
   assert.throws(() => energyCompare({ ...previous, energy_compare: 'week' }), /previous or yoy, not week/);

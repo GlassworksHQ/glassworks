@@ -179,7 +179,7 @@ internal class TimelineWords(
 }
 
 /** A statistics chart's (`statistics-chart.ts`, `_renderTooltip`): the series with a point at the nearest time. */
-internal class StatisticsWords(private val ctx: VitroCardContext, private val out: StatisticsChartData.Prepared) : ChartTapWords {
+internal class StatisticsWords(private val ctx: VitroCardContext, private val out: StatisticsChartData.Prepared, private val zoom: ChartZoom = ChartZoom.WHOLE) : ChartTapWords {
     private val input = out.input
 
     /** A series as it's drawn: its points and its dot's color. */
@@ -187,7 +187,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
 
     override fun at(scene: ChartScene, x: Float, y: Float): ChartTapWords.Tapped? {
         if (!scene.inPlot(x, y)) return null
-        val drawn = out.bars?.series?.map { Drawn(it.xs, it.ys, it.fill) } ?: out.spec(0f).linesShown().map { Drawn(it.xs, it.ys, it.color) }
+        val drawn = out.bars?.series?.map { Drawn(it.xs, it.ys, it.fill) } ?: out.spec(0f).at(zoom).linesShown().map { Drawn(it.xs, it.ys, it.color) }
         val time = nearestTime(drawn.map { it.xs }, scene.timeAt(x)) ?: return null
         val rows = ArrayList<ChartTip.Row>()
         val points = ArrayList<Pair<Int, Double>>()

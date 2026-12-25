@@ -9,8 +9,9 @@ import dev.glassworks.engine.vitro.theme.HaPalette
 /**
  * An energy series' color: HA's `getEnergyColor` of the theme's [prop], for the [idx]th of several its own `-<idx>` or
  * that many steps of light apart (common/color.ts), or the graph palette's color [graph] (`getGraphColorByIndex`).
+ * [css] for one HA reads straight from the page (`getPropertyValue`), where `red` is the browser's and not its palette's.
  */
-data class EnergyColor(val prop: String = "", val idx: Int? = null, val graph: Int? = null) {
+data class EnergyColor(val prop: String = "", val idx: Int? = null, val graph: Int? = null, val css: Boolean = false) {
     /** The color itself (`0xRRGGBB`) in a theme whose variables [read] gives, null for one it doesn't set. */
     fun of(dark: Boolean, read: (String) -> Int?): Int {
         if (graph != null) return (read("--graph-color-${graph + 1}") ?: read("--color-${graph % GRAPH_COLORS + 1}") ?: 0) and RGB

@@ -18,9 +18,9 @@ import dev.glassworks.engine.vitro.cards.HaHistory
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.HistoryWork
-import dev.glassworks.engine.vitro.cards.LineChartHost
 import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.defaultHistoryChartHeight
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
 import dev.glassworks.engine.vitro.data.EntityState
@@ -63,6 +63,9 @@ class HistoryWorkTest {
     }
     private val work by lazy { HistoryWork(Handler(Looper.getMainLooper())) }
 
+    /** Jobs an earlier test in this process never let finish: they stay counted. */
+    private val left = GraphWork.pending.get()
+
     private fun until(what: String, there: () -> Boolean) {
         repeat(1_000) {
             main.idle()
@@ -72,7 +75,7 @@ class HistoryWorkTest {
         error("never: $what")
     }
 
-    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() == 0 }.also { main.idle() }
+    private fun drain() = until("the graph threads are done") { GraphWork.pending.get() <= left }.also { main.idle() }
 
     /** What [meanwhile] does while the lines [view] needs for what [asks] sent are being made. */
     private fun whileMade(view: View, asks: () -> Unit, meanwhile: () -> Unit) {
@@ -108,8 +111,15 @@ class HistoryWorkTest {
         JSONObject().put("type", "history-graph").put("hours_to_show", 24).put("entities", JSONArray(ids)))))
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } }.orEmpty())
-    private fun hosts(v: View) = all(v).filterIsInstance<LineChartHost>()
-    private fun spec(v: View): LineChartSpec = hosts(v).single().spec
+    private fun hosts(v: View) = all(v).filterIsInstance<ZoomableChart>()
+
+    /** What [v]'s only line chart is drawn from. */
+    private fun spec(v: View): LineChartSpec {
+        val drawn = ReflectionHelpers.getField<Any>(v, "content")
+        if (v is MoreInfoHistoryView) return ReflectionHelpers.getField<List<LineChartSpec>>(drawn, "specs").single()
+        return ReflectionHelpers.getField<List<Pair<LineChartSpec, Any>>>(drawn, "lines").single().first
+    }
+
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
     private fun render(card: View) { ReflectionHelpers.callInstanceMethod<Any>(card, "render") }
 
@@ -206,7 +216,7 @@ class HistoryWorkTest {
             val info = show(MoreInfoHistoryView(ctx, ids[0], {}))
             send(true, ids[0], (900L downTo 1L).map { minute - it })
             main.idle()
-            assertEquals("nor More Info's, not even its answer", 1 to 0, hosts(info).size to GraphWork.pending.get())
+            assertEquals("nor More Info's, not even its answer", 1 to left, hosts(info).size to GraphWork.pending.get())
         } finally {
             hold.countDown()
         }

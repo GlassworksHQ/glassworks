@@ -200,7 +200,7 @@ class KotlinTest(unittest.TestCase):
             listed = set(re.findall(r"^        (\w+),$", fh.read(), re.M))
         self.assertEqual({name for _, name in specs}, listed)
         self.assertEqual(len(set(specs.values())), len(specs))
-        self.assertEqual(len(specs), 105)
+        self.assertEqual(len(specs), 106)
 
     def climb(self, *changed, m=None):
         m = m or module()
@@ -890,6 +890,43 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual("web_fresh=true" in fh.read().splitlines(), fresh)
                     with open(args, encoding="utf-8") as fh:
                         self.assertEqual("--max-shards" in fh.readline(), not fresh)
+
+    async def test_a_run_that_proves_an_older_set_draws_the_days_sample_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            stubs, args, out, plan = (os.path.join(tmp, n) for n in ("stubs.bash", "args", "out", "plan"))
+            with open(stubs, "w", encoding="utf-8") as f:
+                # affected.py picks one case, or none; the sample and the planner's input are the real script's.
+                f.write('gh() { [[ "$2" == */labels ]] && printf "%s" "$NOW" || echo 1; }\n'
+                        'python3() { printf "mode=%s\\ncases=%s\\naffected=1\\n" "$MODE" "$PICKED" >> "$RUNNER_TEMP/select.out"; printf \'{"mode":"%s","cases":[%s]}\' "$MODE" "${PICKED:+\\"$PICKED\\"}"; }\n'
+                        'timeout() { cat > "$PLANNED"; printf "%s\\n" "$*" >> "$ARGS"; echo \'{"sizes":[3],"seconds":[30]}\'; }\n')
+            env = dict(os.environ, BASH_ENV=stubs, EVENT="pull_request", REPO="o/r", PR="1", WEB_SET="7", ARGS=args, LABELS="",
+                       PLANNED=plan, GITHUB_OUTPUT=out, GITHUB_STEP_SUMMARY=os.path.join(tmp, "md"), RUNNER_TEMP=tmp)
+            for prove, now, mode, picked in [("true", "", "selected", "tile-light"), ("true", "", "skip", ""),
+                                             ("true", "device-fresh\n", "selected", "tile-light"), ("false", "", "selected", "tile-light")]:
+                with self.subTest(prove=prove, now=now, mode=mode):
+                    for path in (args, out):
+                        open(path, "w").close()
+                    proc = await asyncio.create_subprocess_exec(
+                        "bash", "tools/vitro-parity/select-ci.sh", cwd=ROOT, env=dict(env, NOW=now, PROVE=prove, MODE=mode, PICKED=picked),
+                        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
+                    log = b"".join(await asyncio.wait_for(proc.communicate(), timeout=30)).decode()
+                    self.assertNotIn("::warning", log)
+                    with open(out, encoding="utf-8") as fh:
+                        got = dict(line.split("=", 1) for line in fh.read().splitlines())
+                    with open(plan, encoding="utf-8") as fh:
+                        planned = json.load(fh)
+                    self.assertEqual(got["cases"], ",".join(planned["cases"]), "the draw gets what was planned")
+                    self.assertEqual(got["mode"], planned["mode"])
+                    if prove == "true" and not now:
+                        sample = got["kept_sample"].split(",")
+                        self.assertGreater(len(sample), 39)
+                        self.assertEqual(planned["mode"], "selected")
+                        self.assertLessEqual({*sample, *filter(None, [picked])}, set(planned["cases"]))
+                    else:
+                        self.assertEqual((planned["cases"], "kept_sample" in got), ([picked], False))
+                    # A run that draws every screen of its own accord needs a cold run's shards.
+                    with open(args, encoding="utf-8") as fh:
+                        self.assertEqual("--max-shards" in fh.read(), prove == "false")
 
 
 class CorpusTest(unittest.TestCase):

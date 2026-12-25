@@ -1,0 +1,246 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.annotation.SuppressLint
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+
+/**
+ * A chart that zooms by itself (`ha-chart-base` with `zoom-slider="auto"`, #3784): by two taps or a pinch, and then by the
+ * slider under its time labels, or before 2026.11 with a button that shows all of it again and a finger along its time.
+ * The plot gives up the slider's room, or the chart [grows] by it, as a timeline does.
+ *
+ * It keeps what draws it, not a copy of its data, and has no slider or button until it's zoomed. Drawing it again with new
+ * data keeps its zoom and any finger on it. [onZoomed] is told each new window, and [onSettled] once the fingers are gone.
+ */
+@SuppressLint("ViewConstructor")
+internal class ZoomableChart(
+    private val ctx: VitroCardContext, private val grows: Boolean = false, zoom: ChartZoom = ChartZoom.WHOLE,
+    private val onZoomed: (ChartZoom) -> Unit = {}, private val onSettled: () -> Unit = {},
+) : FrameLayout(ctx.context) {
+    val chart = ChartView(ctx.context, ctx.dp)
+
+    var zoom: ChartZoom = zoom
+        private set
+
+    private val hasSlider = HaRelease.has(HaChange.HISTORY_ZOOM_BAR, ctx.haConfig())
+    private var naturalCss = 0f
+    private var scene: ((ChartZoom, Float, Float) -> ChartScene)? = null
+    private var slider: ChartZoomSlider? = null
+    private var button: View? = null
+
+    /** The slider has a finger or the focus, so it stays with all of the chart showing (`_zoomSliderHeld`). */
+    private var held = false
+    private var touched = false
+    private var framed = false
+
+    /** The plot has given up the slider's room, or the chart has grown by it. */
+    private var roomy = false
+
+    init {
+        addView(chart, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+
+    /** Its height without a slider, and its scene for a window, a width and a height, CSS px. */
+    fun draw(heightCss: Float, scene: (ChartZoom, Float, Float) -> ChartScene) {
+        naturalCss = heightCss
+        this.scene = scene
+        overlay()
+        chart.heightCss = naturalCss + if (roomy && grows) GROWTH else 0f
+        redraw()
+    }
+
+    private var words: ((ChartZoom) -> ChartTapWords)? = null
+    private val said = ZoomedWords({ zoom }) { z -> words!!(z) }
+    private var listens = false
+
+    /** A tap says [words] for the window that shows, at once; the second of two zooms instead. [of]: [ChartTaps.add]'s. */
+    @SuppressLint("ClickableViewAccessibility")
+    fun says(taps: ChartTaps, of: String, words: (ChartZoom) -> ChartTapWords) {
+        this.words = words
+        taps.add(chart, of, said, touches = false)
+        // Once: a finger may be on it as it's drawn again.
+        if (listens) return
+        listens = true
+        val touch = ChartZoomTouch(chart, pans = !hasSlider, plot = {
+            val p = chart.builtScene?.plot
+            if (p == null) 0f to 0f else p.left * ctx.dp to p.width() * ctx.dp
+        }, zoom = { zoom }, onZoom = {
+            held = false
+            change(it)
+        }, onEnd = { touched = false; settleLater() }, onTap = { x, y -> taps.tap(chart, x / ctx.dp, y / ctx.dp) })
+        chart.setOnTouchListener { _, ev ->
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) touched = true
+            touch.onTouch(ev)
+        }
+    }
+
+    /** Shows [start] to [end] percent, as the slider does (the parity cases). */
+    internal fun show(start: Double, end: Double) = change(ChartZoom(start, end))
+
+    private fun change(next: ChartZoom) {
+        if (next == zoom) return overlay()
+        ChartTips.close(chart)
+        zoom = next
+        unsettled = true
+        onZoomed(next)
+        // Its next frame draws it, once: what comes or goes over it doesn't.
+        val waiting = framed
+        framed = true
+        overlay()
+        if (waiting) return
+        postOnAnimation {
+            framed = false
+            redraw()
+            settleLater()
+        }
+    }
+
+    private fun redraw() {
+        val draw = scene ?: return
+        val z = zoom
+        val below = if (roomy && !grows) ROOM else 0f
+        chart.setSizedScene { w, h -> draw(z, w, (h - below).coerceAtLeast(0f)) }
+    }
+
+    /** Its window has changed since [onSettled] was last told. */
+    private var unsettled = false
+
+    private val settle = Runnable {
+        if (!unsettled || touched || slider?.pressed == true) return@Runnable
+        unsettled = false
+        slider?.keepFromBackSwipe()
+        onSettled()
+    }
+
+    private fun settleLater() {
+        removeCallbacks(settle)
+        post(settle)
+    }
+
+    /**
+     * Before 2026.11 a view that comes back shows all of its charts: `_setupChart` makes them again and clears `_isZoomed`.
+     * Since then it zooms the new ones as the old ones were. Vitro's stay as they are, only hidden.
+     */
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (!hasSlider && !isShown && zoom.isZoomed) change(ChartZoom.WHOLE)
+    }
+
+    override fun onDetachedFromWindow() {
+        super.onDetachedFromWindow()
+        removeCallbacks(settle)
+        // A frame it asked for may never come, nor the end of a touch.
+        framed = false
+        touched = false
+        held = false
+    }
+
+    /** The slider or the button, there only while they have something to do. */
+    private fun overlay() {
+        val shows = hasSlider && (zoom.isZoomed || held)
+        if (zoom.isZoomed && button == null) button = (if (hasSlider) smallReset() else resetButton()).also { addView(it) }
+        button?.visibility = if (zoom.isZoomed) VISIBLE else GONE
+        if (shows && slider == null) slider = ChartZoomSlider(ctx, ::change, { held = false; change(ChartZoom.WHOLE) }, ::hold).also {
+            it.visibility = GONE
+            addView(it, LayoutParams(MATCH_PARENT, ctx.px(ChartZoomSlider.HEIGHT), Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(RESET + 4f); bottomMargin = ctx.px(BOTTOM) })
+        }
+        slider?.zoom = zoom
+        if (roomy == shows) return
+        roomy = shows
+        slider?.let {
+            it.reachable = shows
+            it.visibility = if (shows) VISIBLE else GONE
+        }
+        // `zoom-slider-fade-in`; they go at once.
+        if (shows) for (v in listOfNotNull(slider, button)) {
+            v.alpha = 0f
+            v.animate().alpha(1f).duration = FADE_MS
+        }
+        if (grows) chart.heightCss = naturalCss + if (shows) GROWTH else 0f
+        if (!framed) redraw()
+    }
+
+    private fun hold(on: Boolean) {
+        held = on
+        overlay()
+        if (!on) settleLater()
+    }
+
+    private fun reset(icon: Float, color: Int, size: LayoutParams) = FrameLayout(ctx.context).apply {
+        addView(MdiIconView(ctx.context).also { it.setIcon("mdi:restart", color) }, size.also { it.width = ctx.px(icon); it.height = ctx.px(icon) })
+        contentDescription = HaText.ui("ui.components.history_charts.zoom_reset")
+        isFocusable = true
+        setOnClickListener { held = false; change(ChartZoom.WHOLE) }
+    }
+
+    /** `.slider-reset`: 24 px at the slider's left on any page, the finger's room up to the slider and a little over it. */
+    private fun smallReset() = reset(18f, ctx.theme.secondaryTextColor, LayoutParams(0, 0, Gravity.BOTTOM or Gravity.LEFT).apply { leftMargin = ctx.px(3f); bottomMargin = ctx.px(BOTTOM + 3f) }).apply {
+        layoutParams = LayoutParams(ctx.px(RESET + 4f), ctx.px(ROOM), Gravity.BOTTOM or Gravity.LEFT)
+    }
+
+    /** `.zoom-reset` before 2026.11: at the top of the chart's inline end, 32 px, or 22 on a timeline. */
+    private fun resetButton(): View {
+        val size = ctx.px(if (grows) 22f else 32f)
+        return reset(if (grows) 16f else 24f, ctx.theme.primaryColor, LayoutParams(0, 0, Gravity.CENTER)).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = ctx.px(4f).toFloat()
+                setColor(ctx.theme.cardBackgroundColor)
+                setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.dividerColor)
+            }
+            val end = if (pageRtl()) Gravity.LEFT else Gravity.RIGHT
+            layoutParams = LayoutParams(size, size, Gravity.TOP or end).apply { setMargins(ctx.px(4f), ctx.px(if (grows) 0f else 16f), ctx.px(4f), 0) }
+        }
+    }
+
+    companion object {
+        /** `ZOOM_SLIDER_BOTTOM` and `ZOOM_RESET_SIZE`. */
+        private const val BOTTOM = 4f
+        private const val RESET = 24f
+
+        /** `ZOOM_SLIDER_SPACE`: what the plot gives up. */
+        internal const val ROOM = BOTTOM + ChartZoomSlider.HEIGHT + 8f
+
+        /** What a timeline grows by: the slider takes 10 px of the 30 under its rows, past the 20 its labels need. */
+        internal const val GROWTH = ROOM - (HaTimelineChart.GRID_BOTTOM - 20f)
+        private const val FADE_MS = 250L
+    }
+}
+
+/**
+ * How wide the value axis of each of a card's charts is (`_yWidth`, `state-history-chart-line`): it only grows, so a zoom
+ * doesn't move the plots, and starts over when its labels get more or fewer decimals.
+ */
+internal class AxisWidths {
+    private val widths = HashMap<String, Pair<Int, Float>>()
+
+    fun of(kind: String, spec: LineChartSpec): Float {
+        val (digits, now) = HaLineChart.yAxisWidth(spec)
+        val width = widths[kind]?.takeIf { it.first == digits }?.let { maxOf(it.second, now) } ?: now
+        widths[kind] = digits to width
+        return width
+    }
+
+    fun clear() = widths.clear()
+}
+
+/** A chart's words for the window it shows, made when it's tapped. */
+internal class ZoomedWords(private val zoom: () -> ChartZoom, private val words: (ChartZoom) -> ChartTapWords) : ChartTapWords {
+    override fun at(scene: ChartScene, x: Float, y: Float) = words(zoom()).at(scene, x, y)
+    override fun last(scene: ChartScene) = words(zoom()).last(scene)
+    override fun entityAt(scene: ChartScene, x: Float, y: Float) = words(zoom()).entityAt(scene, x, y)
+}

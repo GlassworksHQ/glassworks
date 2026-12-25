@@ -2,7 +2,7 @@
 
 <!-- Written by tools/shards/sdk_reference.py from the KDoc. Change the KDoc, then run it. -->
 
-Everything a shard can call, for SDK `apiVersion` 1. SDK types are in `dev.glassworks.shard`, and entities in `dev.glassworks.esphome`. A panel gives a shard these, Kotlin's standard library, Java and Android, and nothing else.
+Everything a shard can call, for SDK `apiVersion` 2. SDK types are in `dev.glassworks.shard`, and entities in `dev.glassworks.esphome`. A panel gives a shard these, Kotlin's standard library, Java and Android, and nothing else.
 
 Later SDKs only add: keep an `else` in every `when` over `ShardEvent`, `Setting` and the enums.
 
@@ -60,6 +60,8 @@ interface ShardContext
 - `val camera: ShardCamera`: The camera: claim it, then analyze its frames (`ShardCamera`). Declare `camera` in your manifest's `uses`.
 - `val theme: ShardTheme`: Panel type, colours, dimensions and ready-made views. Use on the main thread. The dark fallback is for test hosts. The panel always supplies the real theme.
 - `val overlays: OverlayHost`: Overlays over the dashboard. They stay below voice, timers and the setup screens.
+- `val fullScreen: FullScreenHost`: The whole screen, above the dashboard and the screensaver (`FullScreenHost`). Since `apiVersion` 2.
+- `val mediaPlayers: MediaPlayers`: Home Assistant's media players: what they play, and play, pause and skip (`MediaPlayers`). Since `apiVersion` 2.
 - `val volume: PanelVolume`: The panel's master volume. Changing it changes the panel's volume for everyone.
 - `val panel: PanelControls`: The panel's own UI: its screen, voice, keys, dashboard and player (`PanelControls.listen`), and a few controls.
 - `val peers: PeerDirectory`: This same shard's published `peer` value on the other Glassworks panels in this Home Assistant (`PeerDirectory`). The empty fallback is for test hosts, so a shard built against an older SDK still has a context to fake; the panel always supplies the real directory.
@@ -243,6 +245,21 @@ class NowPlaying(val state: PlaybackState, val title: String?, val artist: Strin
 - `artist`: Its artist.
 - `album`: Its album.
 
+#### ShardEvent.GestureMade
+
+Someone made a deliberate gesture on the touchscreen (`PanelEventKind.GESTURES`). The dashboard got the touches
+too; this only tells you. Not sent for the touch that wakes the screen or ends the screensaver, for one on
+a shard's card, nor while setup, the settings menu, a pane's card or an urgent shard card is in front.
+
+The first `PanelControls` control you use right after it, within two seconds, answers the person, so it doesn't
+count toward that control's limit a minute.
+
+```kotlin
+class GestureMade(val gesture: TouchGesture) : ShardEvent()
+```
+
+- `gesture`: Which gesture.
+
 ### PanelEventKind
 
 A kind of the panel's own events a shard can `PanelControls.listen` for. Later SDKs may add kinds.
@@ -257,6 +274,7 @@ enum class PanelEventKind
 - `KEYS`: `ShardEvent.KeyPressed`, on a panel with keys.
 - `VIEW`: `ShardEvent.ViewChanged`.
 - `NOW_PLAYING`: `ShardEvent.NowPlaying`.
+- `GESTURES`: `ShardEvent.GestureMade`, on a panel with a touchscreen. Since `apiVersion` 2.
 
 ### KeyPress
 
@@ -296,6 +314,99 @@ enum class PlaybackState
 - `IDLE`: Nothing plays.
 - `PLAYING`: Playing.
 - `PAUSED`: Paused.
+
+### TouchGesture
+
+A deliberate touch gesture someone made on the panel's screen (`ShardEvent.GestureMade`). The panel recognizes it and
+says which one it was, never where else the screen was touched. It only watches: the dashboard gets every touch too,
+so what's under the fingers reacts as always.
+
+Later SDKs may add kinds: keep an `else` branch in every `when` over them.
+
+```kotlin
+abstract class TouchGesture
+```
+
+#### TouchGesture.CornerTaps
+
+Quick taps in one corner, `count` of them, at least two. Sent once the run of taps is over, a short pause after
+the last one, so three taps are never two taps first. Never for `ScreenCorner.TOP_LEFT`: taps there open the
+panel's settings.
+
+```kotlin
+class CornerTaps(val corner: ScreenCorner, val count: Int) : TouchGesture()
+```
+
+- `corner`: Which corner.
+- `count`: How many taps, 2 or more.
+
+#### TouchGesture.CornerHold
+
+One finger pressed and held in a corner for about a second. Sent while it's still down.
+
+```kotlin
+class CornerHold(val corner: ScreenCorner) : TouchGesture()
+```
+
+- `corner`: Which corner.
+
+#### TouchGesture.CornerSequence
+
+Different corners tapped one after another. Sent at each tap from the second on, with the corners so far, oldest
+first, at most the last eight: compare the last ones with the order you wait for. A tap in the same corner as the
+one before, a touch anywhere else or a pause of over a second starts again.
+
+```kotlin
+class CornerSequence(val corners: List<ScreenCorner>) : TouchGesture()
+```
+
+- `corners`: The corners, oldest first; each differs from the one before it.
+
+#### TouchGesture.FingerHold
+
+Two or three fingers put down together, anywhere, and held still for about a second. Sent while they're down.
+
+```kotlin
+class FingerHold(val fingers: Int) : TouchGesture()
+```
+
+- `fingers`: How many fingers, 2 or 3.
+
+#### TouchGesture.TwoFingerSwipe
+
+Two fingers swiped quickly the same way, side by side: not a pinch, a turn or a slow drag.
+
+```kotlin
+class TwoFingerSwipe(val direction: SwipeDirection) : TouchGesture()
+```
+
+- `direction`: Which way the fingers went.
+
+### ScreenCorner
+
+A corner of the panel's screen, as the person sees it (`TouchGesture`). The same in every language.
+
+```kotlin
+enum class ScreenCorner
+```
+
+- `TOP_LEFT`: Top left. Five taps here open the panel's settings, so it has no `TouchGesture.CornerTaps`.
+- `TOP_RIGHT`: Top right.
+- `BOTTOM_LEFT`: Bottom left.
+- `BOTTOM_RIGHT`: Bottom right.
+
+### SwipeDirection
+
+Which way fingers moved (`TouchGesture.TwoFingerSwipe`).
+
+```kotlin
+enum class SwipeDirection
+```
+
+- `LEFT`: To the left.
+- `RIGHT`: To the right.
+- `UP`: Up.
+- `DOWN`: Down.
 
 ## Settings
 
@@ -611,6 +722,39 @@ fun interface Screensaver
 - `fun create(context: Context, media: HomeAssistantMedia): View`: A fresh full-screen view for the idle screen, made with the supplied activity `context`. Read pictures through `media`. Don't wake the display or keep it on. The first touch belongs to Core.
 - `fun onHidden()`: The view left the screen, including when the shard stops. Cancel work and drop references to the view and its context here.
 
+### FullScreenHost
+
+The whole screen, for a shard that has something to show for a while (`ShardContext.fullScreen`), such as what's playing.
+It covers the dashboard and the screensaver, and takes touches. Everything of the panel's stays above it: voice, timers,
+notifications, setup, the settings menu, and shards' overlays.
+
+It isn't a screensaver: it never waits for the panel to be idle, and it doesn't keep the screen awake
+(`PanelControls.wakeScreen` does). When it goes, the panel is back where the time since the last touch says it should be:
+the dashboard, or the owner's screensaver.
+
+Main thread. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
+
+```kotlin
+interface FullScreenHost
+```
+
+- `val isShowing: Boolean`: Whether the shard's screen is up, also while something of the panel's covers it, or while the panel has no activity to show it in yet.
+- `fun show(screen: FullScreen): Boolean`: Shows `screen`, in place of this shard's earlier one. False, and nothing changes, when another shard's is up, the shard stopped, or it asked too often: six a minute. Give people a way to close it: a button that calls `close`. Back closes it too.
+- `fun close()`: Takes it down. Does nothing when none is up.
+
+### FullScreen
+
+What a shard shows full screen (`FullScreenHost.show`). The panel calls it on the main thread. Later SDKs may add members
+here, each with a default body, so one built against this SDK keeps working.
+
+```kotlin
+interface FullScreen
+```
+
+- `fun create(context: Context): View`: A fresh view that fills the screen, made with the supplied activity `context`. Asked for again if Android makes the panel's activity again while the screen is up, after an `onHidden` for the earlier view.
+- `fun onHidden()`: The view left the screen, for any reason. Cancel its work and drop references to it and its context here. Not called when no view was up, as when the shard closes it before the panel's activity is there: ask `FullScreenHost.isShowing`.
+- `fun onDismissed()`: A person closed it with Back, after `onHidden`. Don't bring it straight back.
+
 ### ShardTheme
 
 The panel's style for a shard's own views. Main thread. Colours are Android ARGB values. The panel and
@@ -687,11 +831,13 @@ the panel says no: the shard asked too often (each control has its own limit a m
 or something the person or Home Assistant put in front matters more (setup, the settings menu, an urgent card
 that isn't yours, a screen Home Assistant turned off). The panel's log names the shard behind each one. Any thread.
 
+A control that answers a person's gesture (`ShardEvent.GestureMade`) doesn't count toward its limit.
+
 ```kotlin
 interface PanelControls
 ```
 
-- `fun listen(kinds: Set<PanelEventKind>)`: Asks for the panel's events of these `kinds`: from now on `Shard.onEvent` hears them, and the current value of each that has one right away (all but `PanelEventKind.KEYS`). Replaces the kinds asked for before; an empty set stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
+- `fun listen(kinds: Set<PanelEventKind>)`: Asks for the panel's events of these `kinds`: from now on `Shard.onEvent` hears them, and the current value of each that has one right away (all but `PanelEventKind.KEYS` and `PanelEventKind.GESTURES`). Replaces the kinds asked for before; an empty set stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
 - `fun wakeScreen(): Boolean`: Wakes the screen as a touch would, and keeps it on until `letScreenSleep`, until the shard stops, or for ten minutes, whichever comes first. False when a touch wouldn't wake it now either (Home Assistant turned the screen off), or when the panel says no. At most six a minute.
 - `fun letScreenSleep()`: Lets go of `wakeScreen`: the screen sleeps when the panel's own idle timeout says so. It never turns it off.
 - `fun showView(path: String): Boolean`: Shows a view of one of the dashboards in the panel's own Home Assistant, in place, like tapping a link to it: `path` is the dashboard and the view, such as `/lovelace/kitchen` or `/dashboard-hall/0`. Only dashboards: anything else (Home Assistant's settings, its developer tools, another site), a query, a fragment, `..` or an escaped character is refused. The panel's dashboard setting doesn't change: a reload shows it again. At most six a minute.
@@ -892,6 +1038,100 @@ class HomeAssistantImage(val id: String, val title: String)
 
 - `id`: Opaque handle valid only for the current listing.
 - `title`: Display name supplied by Home Assistant or the image file name.
+
+### MediaPlayers
+
+Home Assistant's media players, for a shard (`ShardContext.mediaPlayers`): what one plays, its artwork, and its
+play, pause, skip and seek. Nothing else of Home Assistant's. The panel implements it over its ESPHome connection.
+
+Follow only players the owner picked, with a `Setting.EntityPicker` for `media_player`. The panel does no work for one
+nobody follows. The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
+
+```kotlin
+interface MediaPlayers
+```
+
+- `fun follow(entityId: String, onChange: (MediaPlayerState) -> Unit): MediaPlayer`: Follows the player `entityId`, such as `media_player.kitchen`, until `MediaPlayer.close` or the shard's stop. `onChange` runs on the main thread with the player's state, once it's known and on every change. A state that only moved on in time isn't a change: read `MediaPlayerState.positionMs` when you draw it. Main thread. @throws IllegalArgumentException when `entityId` isn't a media player's, or the shard follows eight already. @throws IllegalStateException off the main thread, or after the shard stopped.
+
+### MediaPlayer
+
+A media player a shard follows (`MediaPlayers.follow`). The panel and shard-sdk-testing implement it.
+
+```kotlin
+interface MediaPlayer : AutoCloseable
+```
+
+- `val entityId: String`: Its entity id.
+- `val state: MediaPlayerState`: Its state now: `MediaPlayback.UNAVAILABLE` with no text until Home Assistant answers, or while the panel isn't connected to it.
+- `fun send(command: MediaCommand, done: (MediaCommandResult) -> Unit)`: Has Home Assistant do `command`. `done` runs once on the main thread with how it went. Send only what a person asked for, by touching something. After `close` it's `MediaCommandResult.NOT_CONNECTED`. Any thread.
+- `fun seek(positionMs: Long, done: (MediaCommandResult) -> Unit)`: Plays on from `positionMs`, as `send` does. Only for a player whose `MediaPlayerState.canSeek` is true.
+- `fun copyArtwork(artwork: String, destination: OutputStream): Boolean`: Writes the picture named `artwork` (`MediaPlayerState.artwork`) to `destination`, which you own. False when it isn't the player's picture any more, or couldn't be fetched: discard any partial output. The panel fetches it from its own Home Assistant only, caps it at 20 MiB, and allows 20 a minute per shard. Downsample it when you decode. For a worker thread.
+
+### MediaPlayerState
+
+A media player's state. Text is null where the player doesn't say.
+
+Its constructor keeps its parameters, in their order, for good: a later SDK adds a parameter only at the end, in a new
+constructor, and keeps this one as an explicit secondary constructor (the SDK's README, API versions).
+
+```kotlin
+class MediaPlayerState(val playback: MediaPlayback, val name: String? = null, val title: String? = null, val artist: String? = null, val album: String? = null, val contentType: String? = null, val artwork: String? = null, val durationMs: Long? = null, val positionAtMs: Long? = null, val positionTimeMs: Long = 0, val commands: Set<MediaCommand> = emptySet(), val canSeek: Boolean = false)
+```
+
+- `playback`: Playing, paused and so on.
+- `name`: What the owner calls the player, such as "Kitchen speaker".
+- `title`: The track's title.
+- `artist`: Its artist.
+- `album`: Its album.
+- `contentType`: Home Assistant's word for what it plays, such as `music`, `tvshow` or `movie`.
+- `artwork`: Names the picture of what it plays, for `MediaPlayer.copyArtwork`; another name is another picture.
+- `durationMs`: How long the track is.
+- `positionAtMs`: Where it was in the track at `positionTimeMs`; null when the player doesn't say.
+- `positionTimeMs`: When it was at `positionAtMs`, in `SystemClock.elapsedRealtime`'s time.
+- `commands`: What the player can do now.
+- `canSeek`: Whether `MediaPlayer.seek` works.
+- `fun positionMs(now: Long = SystemClock.elapsedRealtime()): Long?`: Where it is in the track at `now`, in `SystemClock.elapsedRealtime`'s time: it moves on by itself while the player plays, and never passes the end. Null when the player doesn't say.
+
+### MediaPlayback
+
+What a media player does (`MediaPlayerState.playback`). Later SDKs may add values.
+
+```kotlin
+enum class MediaPlayback
+```
+
+- `PLAYING`: Playing.
+- `BUFFERING`: Waiting for more of what it plays.
+- `PAUSED`: Paused.
+- `IDLE`: On, and playing nothing.
+- `OFF`: Off, or in standby.
+- `UNAVAILABLE`: Unknown: Home Assistant can't reach it, or the panel can't reach Home Assistant.
+
+### MediaCommand
+
+Something a person asks of a media player (`MediaPlayer.send`). Later SDKs may add commands.
+
+```kotlin
+enum class MediaCommand
+```
+
+- `PLAY`: Play on.
+- `PAUSE`: Pause.
+- `NEXT`: The next track.
+- `PREVIOUS`: The previous track, or the start of this one, as the player decides.
+
+### MediaCommandResult
+
+How a command went (`MediaPlayer.send`). Later SDKs may add values.
+
+```kotlin
+enum class MediaCommandResult
+```
+
+- `DONE`: Home Assistant did it.
+- `FAILED`: Home Assistant tried, and it failed.
+- `NO_ANSWER`: Home Assistant didn't answer in time. Usually it doesn't let the panel perform actions: the owner turns on "Allow the device to perform Home Assistant actions" in the panel's options under Settings, Devices & services, ESPHome.
+- `NOT_CONNECTED`: The panel isn't connected to Home Assistant.
 
 ### PeerDirectory
 

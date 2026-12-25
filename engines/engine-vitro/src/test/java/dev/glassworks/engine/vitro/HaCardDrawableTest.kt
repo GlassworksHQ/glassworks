@@ -99,6 +99,25 @@ class HaCardDrawableTest {
     }
 
     @Test
+    fun aHiddenBorderLeavesTheFillToTheEdgeAndComesBack() {
+        fun edge(d: HaCardDrawable): Int {
+            val bmp = Bitmap.createBitmap(120, 60, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, 120, 60)
+            d.draw(Canvas(bmp))
+            return bmp.getPixel(0, 30)
+        }
+        val even = HaCardDrawable().apply { setColor(FILL); setStroke(1, LEFT) }
+        val sides = HaCardDrawable().apply { setColor(FILL); setBorderSides(intArrayOf(6, 1, 1, 1), intArrayOf(LEFT, TOP, RIGHT, BOTTOM)) }
+        for (d in listOf(even, sides)) {
+            assertEquals(LEFT, edge(d))
+            d.borderHidden = true
+            assertEquals(FILL, edge(d))
+            d.borderHidden = false
+            assertEquals(LEFT, edge(d))
+        }
+    }
+
+    @Test
     fun eachSideDrawsItsOwnWidthAndColor() {
         val b = drawSides(intArrayOf(6, 1, 1, 1), intArrayOf(LEFT, TOP, RIGHT, BOTTOM))
         // The stripe: 6 px of the left's color, then the fill, along the straight edge.

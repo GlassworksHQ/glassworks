@@ -367,7 +367,8 @@ internal object IframeCardSpec : CardSpec(
     },
     masonry = MasonrySize.Live { 1 + (raw.truthyText("aspect_ratio")?.replace("%", "")?.toDoubleOrNull() ?: 50.0) / 25 },
     // hui-iframe-card: the section's full width, 4 rows.
-    gridDefaults = { HaGridSize(12, 4) },
+    gridDefaults = { HaGridSize(null, 4) },
+    gridMinimums = { HaGridSize(3, 2) },
     fullHeight = true,
     // Native, but its page is a web page: it takes a browser session, as HA's iframe does.
     optionCheck = { notes += CompatChecker.IFRAME_ISLAND },
