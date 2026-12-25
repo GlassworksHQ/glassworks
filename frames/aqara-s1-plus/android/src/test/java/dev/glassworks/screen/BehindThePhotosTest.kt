@@ -56,7 +56,7 @@ class BehindThePhotosTest {
             root.addView(over(h.activity), 1, FrameLayout.LayoutParams(-1, -1))
             h.idle()
             // The setup and loading screens aren't what's asked about: the dashboard is in sight.
-            (2 until root.childCount).map(root::getChildAt).forEach { it.visibility = View.GONE }
+            for (i in 2 until root.childCount) root.getChildAt(i).visibility = View.GONE
             val page = MainActivity::class.java.declaredFields.single { PanelExtensions.Page::class.java.isAssignableFrom(it.type) }
                 .apply { isAccessible = true }.get(h.activity) as PanelExtensions.Page
             val screen = h.activity.glassworks.screen
