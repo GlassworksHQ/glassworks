@@ -12,6 +12,7 @@ import dev.glassworks.net.WifiChange.State
 import dev.glassworks.net.WifiChange.Why
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -850,13 +851,72 @@ class WifiChangeTest {
         radio.reach = false
         val again = change()
         again.resume()
-        advance(2 * 60_000)
+        advance(40_000)
         assertTrue("not yet", radio.savedUsed.isEmpty())
-        advance(70_000)
-        assertEquals("nothing to lose after 3 minutes", 1, radio.savedUsed.size)
+        advance(15_000)
+        assertEquals("nothing to lose after 45 seconds", 1, radio.savedUsed.size)
         radio.joinDone!!(Joined.Failed(Why.NO_CONNECTION))
         assertEquals(home, radio.on)
         assertEquals("the next boot may try again", "count:2", store.chosen?.boot)
+    }
+
+    /** Selecting the chosen network brings the panel there, but Home Assistant is silent on it too. */
+    private fun silentThere() { radio.on = Network("Garden Shed", 7); radio.joinDone!!(Joined.Ok) }
+
+    /** After a power cut Home Assistant may take minutes: a silent one uses up no try, and the panel mustn't hop meanwhile. */
+    @Test fun aHomeAssistantThatIsDownForAnHourMovesThePanelOnlyAFewTimes() {
+        rebootedOnTheOldNetwork()
+        radio.reach = false
+        val again = change()
+        again.resume()
+        val movedAt = ArrayList<Long>()
+        val start = now
+        while (now - start < 60 * 60_000) {
+            advance(1_000)
+            if (radio.savedUsed.size > movedAt.size) { movedAt += now - start; silentThere() }
+        }
+        assertEquals("each pause longer than the one before: $movedAt", 4, movedAt.size)
+        val pauses = movedAt.zipWithNext { a, b -> b - a }
+        assertTrue("$pauses", pauses.zipWithNext().all { (a, b) -> b > a + 60_000 } && pauses.first() > 5 * 60_000)
+        assertEquals("back on the old network in between", home, radio.on)
+        assertNotNull("the choice is kept", store.chosen)
+        radio.reach = true
+        advance(15_000)
+        assertEquals("it answers: at once, whatever is left of the pause", 5, radio.savedUsed.size)
+        silentThere()
+        assertEquals(State.Idle(Last.Joined("Garden Shed")), again.state)
+        advance(3 * 60 * 60_000)
+        assertEquals(5, radio.savedUsed.size)
+    }
+
+    /** One that never comes back: the tries end, and nothing is left running. */
+    @Test fun aHomeAssistantThatStaysDownEndsTheTriesForThisBoot() {
+        rebootedOnTheOldNetwork()
+        radio.reach = false
+        change().resume()
+        var tries = 0
+        repeat(6 * 60 * 60) { advance(1_000); if (radio.savedUsed.size > tries) { tries++; silentThere() } }
+        assertEquals("the first and one after each pause", 1 + WifiChange.AGAIN_MS.size, tries)
+        assertTrue("nothing left running", timers.isEmpty())
+        assertEquals("count:2", store.chosen?.boot)
+    }
+
+    @Test fun aChangeSomeoneStartsEndsTheTries() {
+        rebootedOnTheOldNetwork()
+        radio.reach = false
+        val again = change()
+        again.resume()
+        advance(55_000)
+        silentThere()
+        advance(2 * 60_000)
+        assertEquals(home, radio.on)
+        radio.joins.clear()
+        assertNull(again.start("Attic", "battery staple"))
+        advance(2_000)
+        assertEquals(listOf("Attic"), radio.joins)
+        radio.joinDone!!(Joined.Failed(Why.PASSWORD))
+        advance(3 * 60 * 60_000)
+        assertEquals("only the first, before that change", 1, radio.savedUsed.size)
     }
 
     @Test fun theChosenNetworkIsLeftAloneWhenItCantBeHadOrIsntWanted() {

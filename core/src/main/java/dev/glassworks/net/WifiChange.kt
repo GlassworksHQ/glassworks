@@ -93,6 +93,9 @@ class WifiChange(
         /** It didn't come up in time, and it has a password: Android often doesn't say that one is wrong (an S1 Plus, 2026-12-25). */
         MAYBE_PASSWORD,
 
+        /** Another app saved the network, so Android kept its password, and the network didn't come up with that one. */
+        KEPT_PASSWORD,
+
         /** Newer Wi-Fi details from another channel took over, and their network didn't work either. */
         REPLACED,
     }
@@ -308,6 +311,7 @@ class WifiChange(
         // The last try may have saved it: its password is there to use, though undoing this one still forgets it.
         val saved = before.kept.isNotEmpty() || read?.kept?.isNotEmpty() == true
         dropChoice = false
+        again = null
         val p = Pending(name, prev, before)
         if (!store.save(p)) return Refusal.NotSaved
         val mine = begin(p)
@@ -428,14 +432,28 @@ class WifiChange(
      * moved there again. That is a change like any other, saved before it starts, with the same check and the same way
      * back, so it can't strand the panel. It starts only when it can be judged fairly: once Home Assistant answers on the
      * network the panel is on, or hasn't for [ALONE_MS], when there is nothing to lose. After a power cut Home Assistant
-     * may take longer to start than the panel.
+     * may take longer to start than the panel: silent on both networks, it says nothing about the chosen one, and that is
+     * tried again in this boot, after a longer pause each time ([AGAIN_MS]), so the panel doesn't hop between the two.
      */
     private fun prefer() {
         val c = store.choice() ?: return
         val boot = radio.boot() ?: return
         if (c.boot == boot) return
         cancelTimers()
+        silent = 0
         prefer(++run, c, boot, clock() + PREFER_MS, null)
+    }
+
+    /** Rounds in this boot that found Home Assistant silent on both networks. */
+    private var silent = 0
+
+    /** The change under way is [prefer]'s, begun with Home Assistant silent: what to try again if it is silent there too. */
+    private var again: Choice? = null
+
+    private fun preferAgain(mine: Int, c: Choice) {
+        val pause = AGAIN_MS.getOrNull(silent++) ?: return
+        log("Wi-Fi change: Home Assistant is silent on both networks; the chosen one again in ${pause / 60_000} min, or once it answers")
+        prefer(mine, c, c.boot ?: return, clock() + pause + PREFER_MS, clock())
     }
 
     private fun prefer(mine: Int, c: Choice, boot: String, until: Long, aloneSince: Long?) {
@@ -450,7 +468,7 @@ class WifiChange(
         radio.reaches { ok ->
             if (mine != run) return@reaches
             val since = aloneSince ?: clock()
-            if (!ok && clock() - since < ALONE_MS) return@reaches again(since)
+            if (!ok && clock() - since < (if (silent == 0) ALONE_MS else AGAIN_MS[silent - 1])) return@reaches again(since)
             // Android moved the panel while Home Assistant was asked: the way back would lead to the wrong network.
             if (radio.current()?.same(now) != true) return@reaches again(since)
             // Marked first: whatever happens, this boot doesn't try again.
@@ -461,6 +479,7 @@ class WifiChange(
             val m = begin(p)
             // Home Assistant answers here: if it doesn't there, the choice was wrong. Else the next boot may try again.
             dropChoice = ok
+            this.again = if (ok) null else c.copy(boot = boot)
             state = State.Joining(p.target, p.previous, clock() + tryMs)
             deadline(m, tryMs)
             radio.useSaved(c.target) { r -> if (m == run) joined(m, r) }
@@ -500,6 +519,8 @@ class WifiChange(
             p.step == Step.OTHER && last == null || dropChoice -> store.choose(null)
         }
         dropChoice = false
+        val next = again.takeIf { settled && last is Last.Back && last.why == Why.NO_HOME_ASSISTANT }
+        again = null
         val before = state
         state = State.Idle(if (last is Last.Joined) last.copy(saved = settled) else last)
         if (settled || stays) {
@@ -513,6 +534,7 @@ class WifiChange(
             later(mine, WATCH_MS) { cleanUp(mine, WATCH_MS) }
         }
         if (state != before) onChange()
+        if (next != null && !uncleared) preferAgain(mine, next)
     }
 
     /** The old network didn't come back: the setup hotspot may open, and the panel is watched until it is settled. */
@@ -520,6 +542,7 @@ class WifiChange(
         if (was != run) return
         val p = pending ?: return
         val mine = begin(p)
+        again = null
         log("Wi-Fi change: the previous network didn't come back; the setup hotspot opens if the panel stays offline")
         // Not while Wi-Fi is parked: the hotspot may be on then, with someone using it, and arming it closes it. [watch]
         // arms it once Wi-Fi is back and the panel is offline.
@@ -627,6 +650,7 @@ class WifiChange(
      * so a restart meanwhile knows the newer network too.
      */
     fun otherJoinStarted(name: String) {
+        again = null
         val p = pending?.takeIf { it.step != Step.OVER }?.copy(step = Step.OTHER, other = name)
         if (p == null) {
             // Nothing to take over: [prefer] and [cleanUp] only keep out of its way. Its own network isn't forgotten any more.
@@ -728,6 +752,9 @@ class WifiChange(
         /** After a boot, [prefer] looks this often and this long, and gives Home Assistant this long to answer first. */
         const val PREFER_EVERY_MS = 10_000L
         const val PREFER_MS = 15 * 60_000L
-        const val ALONE_MS = 3 * 60_000L
+        const val ALONE_MS = 45_000L
+
+        /** Then the pauses before the chosen network's next tries while Home Assistant is silent on both. After the last, the next boot. */
+        val AGAIN_MS = longArrayOf(5, 10, 20, 40, 60).map { it * 60_000L }
     }
 }

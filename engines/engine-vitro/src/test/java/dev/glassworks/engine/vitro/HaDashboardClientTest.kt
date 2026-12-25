@@ -4515,7 +4515,10 @@ class HaDashboardClientTest {
     fun aHalfOpenConnectionIsNoticedAndReconnected() {
         // Nothing comes back, not even a close: HA's host lost power, or a router dropped the connection's state.
         val clock = ManualClock()
-        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock)
+        val c = newClient(keepAliveMs = 150, pongTimeoutMs = 150, clock = clock, connect = { url ->
+            // What a real socket's read does when the socket is closed under it.
+            SpySocket(server.connect(url), ending = { throw java.net.SocketException("Socket closed") })
+        })
         c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("connected") { listener.connected.size == 1 && server.commands("subscribe_entities").isNotEmpty() }
