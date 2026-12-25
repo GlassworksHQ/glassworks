@@ -447,9 +447,17 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 
+    /** `.swiper-container { overflow: hidden }`: what holds the card doesn't clip it (a section, #4386). */
     override fun dispatchDraw(canvas: Canvas) {
+        val saved = canvas.save()
+        canvas.clipRect(0, 0, width, height)
         super.dispatchDraw(canvas)
         drawTheOtherEnd(canvas)
+        drawPagination(canvas)
+        canvas.restoreToCount(saved)
+    }
+
+    private fun drawPagination(canvas: Canvas) {
         val count = pages()
         if (count == 0) return
         when (pagination) {
