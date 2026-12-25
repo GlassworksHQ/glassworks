@@ -19,6 +19,7 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -67,6 +68,12 @@ class CssBackgroundDrawable(
         }
     }
 
+    /** How many cells of [size] px end nearest to a whole px, at most [MOST_CELLS] and [MOST_PX] long. */
+    private fun cells(size: Float): Int {
+        val most = (MOST_PX / size).toInt().coerceIn(1, MOST_CELLS)
+        return (1..most).minByOrNull { n -> abs(n * size - (n * size).roundToInt()) / n + n * 1e-6f } ?: 1
+    }
+
     /** [layer] in its own size: once where it stands, or drawn once into a small picture that repeats. */
     private fun tiled(layer: CssBackground.Layer, tile: CssBackground.Tile, w: Float, h: Float): Fill? {
         val place = ViewImageBackground("", 0, size = tile.size, alignX = tile.alignX, alignY = tile.alignY)
@@ -83,16 +90,25 @@ class CssBackgroundDrawable(
             shader.setLocalMatrix(m)
             return Fill(shader, only)
         }
-        val bw = tw.roundToInt().coerceAtLeast(1)
-        val bh = th.roundToInt().coerceAtLeast(1)
+        // GeckoView keeps a cell's exact size (`mRepeatSize`): 12 CSS px are 31.5 px at 2.625. So many cells make the picture that
+        // they end at a whole px, and a grid doesn't drift.
+        val nx = if (tile.repeatX) cells(tw) else 1
+        val ny = if (tile.repeatY) cells(th) else 1
+        val bw = (tw * nx).roundToInt().coerceAtLeast(1)
+        val bh = (th * ny).roundToInt().coerceAtLeast(1)
         if (bw.toLong() * bh > MAX_TILE_PX) return null
-        // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
-        val m = Matrix()
-        shader.getLocalMatrix(m)
-        m.postTranslate(-NUDGE, -NUDGE)
-        shader.setLocalMatrix(m)
+        val own = Matrix().also(shader::getLocalMatrix)
         val one = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888)
-        Canvas(one).drawRect(0f, 0f, bw.toFloat(), bh.toFloat(), Paint(Paint.DITHER_FLAG).also { it.shader = shader })
+        val canvas = Canvas(one)
+        val paint = Paint(Paint.DITHER_FLAG).also { it.shader = shader }
+        for (row in 0 until ny) for (col in 0 until nx) {
+            // A 1 px line is 1.5 px on an S1: it ends right in a pixel's middle, which GeckoView leaves out and rounding here may not.
+            shader.setLocalMatrix(Matrix(own).apply { postTranslate(col * tw - NUDGE, row * th - NUDGE) })
+            canvas.drawRect(
+                (col * tw).roundToInt().toFloat(), (row * th).roundToInt().toFloat(),
+                ((col + 1) * tw).roundToInt().toFloat(), ((row + 1) * th).roundToInt().toFloat(), paint,
+            )
+        }
         fun mode(repeat: Boolean) = if (repeat) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP
         return Fill(BitmapShader(one, mode(tile.repeatX), mode(tile.repeatY)).apply { setLocalMatrix(Matrix().apply { setTranslate(x.roundToInt().toFloat(), y.roundToInt().toFloat()) }) }, only)
     }
@@ -157,5 +173,7 @@ class CssBackgroundDrawable(
         /** A tile larger than this isn't a pattern: 4 MB. */
         const val MAX_TILE_PX = 1024L * 1024
         const val NUDGE = 0.01f
+        const val MOST_CELLS = 32
+        const val MOST_PX = 640f
     }
 }

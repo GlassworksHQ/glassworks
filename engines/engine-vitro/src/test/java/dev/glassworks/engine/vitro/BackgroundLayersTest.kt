@@ -78,6 +78,21 @@ class BackgroundLayersTest {
         }
     }
 
+    /** A cell isn't always a whole number of px: rounded, a grid of 12 px ones was 10 px off after 20 of them at 2.625. */
+    @Test fun aGridDoesntDrift() {
+        for ((scale, size) in listOf(2.625f to 12, 2.625f to 7, 1.33f to 12, 1.33f to 8, 1.5f to 7, 1.5f to 13, 1.1f to 9)) {
+            val cell = size * scale
+            val css = "linear-gradient(#ff0000 1px, transparent 1px) 0 0 / ${size}px ${size}px, linear-gradient(90deg, #ff0000 1px, transparent 1px) 0 0 / ${size}px ${size}px, #ffffff"
+            val b = drawn(css, 1000, 1000, scale)
+            fun lines(at: (Int) -> String) = (0 until 1000).filter { at(it) == "ffff0000" && (it == 0 || at(it - 1) != "ffff0000") }
+            val between = (cell / 2).toInt()
+            for ((way, found) in listOf("down" to lines { b.at(between, it) }, "across" to lines { b.at(it, between) })) {
+                assertEquals("$size at $scale, $way: as many as fit", (0..1000).count { it * cell < 999f }, found.count { it < 999 })
+                for ((n, y) in found.withIndex()) assertEquals("$size at $scale, $way, line $n", n * cell, y.toFloat(), 1f)
+            }
+        }
+    }
+
     @Test fun aGradientThatStandsOnce() {
         val strip = drawn("$red left 0 top 0 / 100% 5px no-repeat, #ffffff".replace("left 0 top 0", "left top"))
         assertEquals(listOf("ffff0000", "ffff0000", "ffffffff", "ffffffff"), listOf(0, 4, 5, 39).map { strip.at(30, it) })
