@@ -17,6 +17,7 @@ inside the uploaded report, which --artifact-url links to; an issue gets the str
 --attach '<strip>#<caption>'`.
 """
 import argparse
+import glob
 import json
 import os
 import sys
@@ -35,11 +36,10 @@ def failing(report):
 
 def strip(report_dir, want):
     """The HA | Vitro | diff strip of `frame/case` (the device run's `width/case`) in a report folder, or None."""
-    with open(os.path.join(report_dir, "report.json"), encoding="utf-8") as fh:
-        for r in json.load(fh)["results"]:
-            if key(r) == want and r.get("image"):
-                p = os.path.join(report_dir, r["image"])
-                return p if os.path.isfile(p) else None
+    for r in (load(report_dir) or {"results": []})["results"]:
+        if key(r) == want and r.get("image"):
+            p = os.path.join(report_dir, r["image"])
+            return p if os.path.isfile(p) else None
     return None
 
 
@@ -114,9 +114,29 @@ def markdown(report, artifact_url=None, limit=20):
     return "\n".join(lines + ([""] + s if s else [])).rstrip("\n") + "\n"
 
 
+def load(report_dir):
+    """The report of a folder: its report.json, or its shards' (shard-<i>/report.json, the generated cases on CI) as one,
+    each strip's path from the folder. None without any."""
+    path = os.path.join(report_dir, "report.json")
+    paths = [path] if os.path.isfile(path) else sorted(glob.glob(os.path.join(report_dir, "shard-*", "report.json")))
+    whole = None
+    for p in paths:
+        with open(p, encoding="utf-8") as fh:
+            one = json.load(fh)
+        shard = os.path.relpath(os.path.dirname(p), report_dir)
+        for r in one["results"] if shard != "." else ():
+            if r.get("image"):
+                r["image"] = f"{shard}/{r['image']}"
+        if whole:
+            whole["results"] += one["results"]
+        else:
+            whole = one
+    return whole
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("report", help="the report folder (report.json, img/)")
+    ap.add_argument("report", help="the report folder (report.json, img/; or shard-<i>/ folders of them)")
     ap.add_argument("--artifact-url", help="where the uploaded report is")
     ap.add_argument("--max", type=int, default=20, help="cases listed at most (default 20)")
     ap.add_argument("--strip", metavar="FRAME/CASE or WIDTH/CASE", help="print the path of one case's strip instead")
@@ -128,12 +148,11 @@ def main(argv=None):
             return 1
         print(p)
         return 0
-    path = os.path.join(a.report, "report.json")
-    if not os.path.isfile(path):
+    report = load(a.report)
+    if report is None:
         print("## Vitro parity\n\nThe harness wrote no report (it failed before comparing).")
         return 0
-    with open(path, encoding="utf-8") as fh:
-        print(markdown(json.load(fh), a.artifact_url, a.max), end="")
+    print(markdown(report, a.artifact_url, a.max), end="")
     return 0
 
 

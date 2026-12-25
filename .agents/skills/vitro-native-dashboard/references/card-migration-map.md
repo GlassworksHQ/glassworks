@@ -431,7 +431,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.media-player-source.keys.sources.why` | HA's filterModes throws on sources that aren't a list |
 | `defs.tileFeature.cases.media-player-sound-mode.keys.sound_modes.why` | HA's filterModes throws on sound_modes that aren't a list |
 | `defs.tileFeature.cases.timer-actions.keys.actions.why` | HA filters its actions as a list and cannot filter anything else |
-| `defs.tileFeature.cases.update-actions.keys.backup.why` | HA asks about the backup in a dialog of its own |
 | `defs.tileFeature.cases.vacuum-fan-speed.keys.fan_speeds.why` | HA's filterModes throws on fan_speeds that aren't a list |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |

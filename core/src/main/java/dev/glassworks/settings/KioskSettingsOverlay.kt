@@ -474,7 +474,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         listUp = false
         if (opens) place()
         if (current == id) { if (opens) scroll.scrollTo(0, 0); return }
-        sheet.close(); hideKeyboard(); current = id; build()
+        sheet.close(); hideKeyboard(); current = id
+        // What the page before changed can show on this one (a screensaver's page says whether it's in use).
+        if (!masterBusy) reload?.invoke()?.let { if (id == SettingsNav.OVERVIEW || section(it, id) != null) model = it }
+        build()
     }
 
     /** A narrow screen's page goes back to the list. */

@@ -21,4 +21,6 @@ export const KILN: Record<string, () => Promise<KilnEntry>> = {
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
   'shelly-wall-display-x1i': () => Promise.all([import('@glassworks/shelly-wall-display-x1i-installer/kiln'), import('@glassworks/shelly-wall-display-x1i-installer/sim')])
     .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
+  'shelly-wall-display-x2i': () => Promise.all([import('@glassworks/shelly-wall-display-x2i-installer/kiln'), import('@glassworks/shelly-wall-display-x2i-installer/sim')])
+    .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
 };

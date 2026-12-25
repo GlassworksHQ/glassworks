@@ -116,6 +116,15 @@ class HaConfigErrorsTest {
             """{"type": "vertical-stack"}""", """{"type": "horizontal-stack"}""", """{"type": "grid"}""",
             """{"type": "custom:stack-in-card"}""", """{"type": "custom:auto-entities", "card": {"type": "entities"}}""",
             """{"type": "custom:bubble-card", "entity": "light.a"}""", """{"type": "custom:bubble-card", "card_type": "button"}""",
+            """{"type": "iframe", "url": null}""", """{"type": "iframe", "url": "javascript:alert(1)"}""",
+            """{"type": "statistic", "entity": "sensor.t", "stat_type": null, "period": {"rolling_window": {"duration": {"hours": 24}}}}""",
+            """{"type": "alert", "entity": "light.a"}""",
+            """{"type": "date", "time_zone": "Not/A_Zone"}""",
+            """{"type": "entity-button"}""",
+            """{"type": "plant-status", "entity": "sensor.a"}""",
+            """{"type": "toggle-group", "entities": []}""",
+            """{"type": "tile"}""",
+            """{"type": "section"}""",
         )
         for (json in refused) assertNotNull(json, error(json))
         val accepted = listOf(
@@ -138,6 +147,30 @@ class HaConfigErrorsTest {
         assertEquals(1.0, HaCardSize.of(c), 0.0)
         // The config's own grid_options still apply on top, as hui-card's do.
         assertEquals(HaGridSize(12, 1), HaGridSize.of(card("""{"type": "gauge", "grid_options": {"columns": 12}}""")))
+        // #3462: iframe and statistic configs rejected by setConfig weigh 1 (not 3 or 2), including inside a vertical stack.
+        val badIframe = card("""{"type": "iframe", "url": null}""")
+        assertEquals(1.0, HaCardSize.of(badIframe), 0.0)
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(badIframe))
+        assertEquals(2.0, HaCardSize.of(card("""{"type": "vertical-stack", "cards": [{"type": "iframe", "url": null}, {"type": "heading", "heading": "Web"}]}""")), 0.0)
+        val badStat = card("""{"type": "statistic", "entity": "sensor.t", "stat_type": null, "period": {"rolling_window": {"duration": {"hours": 24}}}}""")
+        assertEquals(1.0, HaCardSize.of(badStat), 0.0)
+        assertEquals(HaGridSize(6, 1), HaGridSize.of(badStat))
+        assertEquals(2.0, HaCardSize.of(card("""{"type": "vertical-stack", "cards": [{"type": "statistic", "entity": "sensor.t", "stat_type": null, "period": {"rolling_window": {"duration": {"hours": 24}}}}, {"type": "heading", "heading": "Stats"}]}""")), 0.0)
+    }
+
+    /** Every card whose `setConfig` rejects a config reports it via `CardSpec.configError`, never only in `build` (#3462). */
+    @Test
+    fun noCardSpecBuildsHaErrorCardViewOutsideHaErrorCard() {
+        val engine = dev.glassworks.testing.RepoFiles.modules.single { dev.glassworks.testing.RepoFiles.rel(it) == "engines/engine-vitro" }
+        val offenders = dev.glassworks.testing.RepoFiles.sources(atLeast = 100, inModules = listOf(engine)) {
+            it.extension == "kt" && it.parentFile?.name == "cards" && it.name !in setOf("HaErrorCard.kt", "SpecialRows.kt")
+        }.filter { "HaErrorCardView" in KotlinComments.code(it.readText()) }
+            .map { dev.glassworks.testing.RepoFiles.packagePath(it) }
+        assertEquals(
+            "Move card config checks into CardSpec.configError so HaCardSize, HaGridSize, and VitroCardBuilder agree",
+            emptyList<String>(),
+            offenders,
+        )
     }
 
     @Test

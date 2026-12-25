@@ -3,7 +3,7 @@
 // parity harness's fake HA (tools/perf/fakeha.py with fakehome.py, on 127.0.0.1) with every pinned community card as a
 // Lovelace resource:
 //
-//   node tools/vitro-parity/layout-probe.mjs <case.json> [--frame s1] [--json]   # one case, as HA lays it out
+//   node tools/vitro-parity/layout-probe.mjs CASE.json [--frame s1] [--json]     # one case, as HA lays it out
 //   node tools/vitro-parity/layout-probe.mjs --all                               # every case: writes layout.json
 //
 // One case: opens the case's view and prints every card on it (every `hui-card`, inside stacks and grids too) with
@@ -37,8 +37,10 @@ const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
 const argv = process.argv.slice(2);
 const opt = (name) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : undefined; };
 const all = argv.includes('--all');
+const workersArg = opt('--workers');
+const workers = workersArg ? Math.max(1, parseInt(workersArg, 10) || 1) : 5;
 if (!all && (!argv[0] || argv[0].startsWith('--'))) {
-  console.error('usage: layout-probe.mjs <case.json> [--frame s1] [--json] | --all [--frame s1]');
+  console.error('usage: layout-probe.mjs CASE.json [--frame s1] [--json] | --all [--frame s1] [--workers N]');
   process.exit(2);
 }
 const frame = JSON.parse(readFileSync(join(CORPUS, 'frames.json'), 'utf8')).frames.find((f) => f.id === (opt('--frame') || 's1'));
@@ -63,9 +65,11 @@ for (const c of cases) {
     templates[name] = t;
   }
 }
-const { origin, home, now } = await startFake(ROOT, CORPUS, { views: [viewOf(first)], fixture: first.fixture, id: first.id, templates });
+const { origin, home, now, stop } = await startFake(ROOT, CORPUS, { views: [viewOf(first)], fixture: first.fixture, id: first.id, templates });
 
-const browser = await launch();
+let browser;
+try {
+browser = await launch();
 const ctx = await browser.newContext({
   viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density, hasTouch: frame.input === 'touch',
   colorScheme: first.dark === false ? 'light' : 'dark', timezoneId: home.config.time_zone, locale: 'en-US',
@@ -90,9 +94,13 @@ await ctx.addInitScript(([origin, now]) => {
     };
   });
 }, [origin, now]);
-const page = await ctx.newPage();
-await page.goto(`${origin}/vitro-harness/${first.id}`, { waitUntil: 'load' });
-await page.waitForTimeout(8000);
+
+const openReadyPage = async () => {
+  const p = await ctx.newPage();
+  await p.goto(`${origin}/vitro-harness/${first.id}`, { waitUntil: 'load' });
+  await p.waitForTimeout(8000);
+  return p;
+};
 
 if (all) {
   // Every config in each case, with where it sits: the case's own cards, the cards in its views and sections, and
@@ -130,62 +138,75 @@ if (all) {
     return null;
   };
   const jobs = cases.map((c) => ({ case: c.id, states: statesOf(c), cards: configs(c) })).filter((j) => j.states && j.cards.length);
-  const answers = await page.evaluate(async (jobs) => {
-    const root = document.querySelector('home-assistant');
-    const base = root.hass;
-    const out = [];
-    // Where the cards settle: on the page, off screen, a masonry column wide, inside HA's root, whose contexts (the
-    // states, the formatters, the theme) the newer cards wait for before their first update.
-    const host = document.createElement('div');
-    host.style.cssText = 'position:absolute;left:-20000px;top:0;width:500px';
-    (root.shadowRoot || root).appendChild(host);
-    const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-    const frames = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
-    const ask = async (card) => {
-      try { return await Promise.race([Promise.resolve(card.getCardSize()), new Promise((ok) => setTimeout(() => ok('timeout'), 2000))]); } catch { return 'throws'; }
-    };
-    for (const job of jobs) {
-      // The page's own states become the case's (HA's root `_updateHass`, which also feeds the contexts that cards
-      // like the alarm panel read their entity from, `@consumeEntityState`), and each card gets that hass.
-      if (typeof root._updateHass === 'function') root._updateHass({ states: job.states });
-      const hass = typeof root._updateHass === 'function' ? root.hass : { ...base, states: job.states };
-      // As hui-view makes a view's card: hass first, then the config; then on the page, where its containers pass
-      // hass on to their cards.
-      const made = job.cards.map(({ config, depth }) => {
-        const card = document.createElement('hui-card');
-        card.hass = hass;
-        card.config = config;
-        card.load();
-        host.appendChild(card);
-        return { card, config, depth };
-      });
-      await frames();
-      await sleep(50);
-      for (const { card, config, depth } of made) {
-        // Settled: the same answer twice, 100 ms apart (up to 2 s).
-        let size = await ask(card);
-        for (let i = 0; i < 20; i++) {
-          await sleep(100);
-          const again = await ask(card);
-          if (again === size) break;
-          size = again;
-        }
-        let grid;
-        try { grid = card.getGridOptions(); } catch { grid = 'throws'; }
-        const tag = card.firstElementChild?.localName ?? card.shadowRoot?.firstElementChild?.localName ?? null;
-        out.push({ case: job.case, depth, tag, config, size, grid });
+  const pageCount = Math.min(workers, Math.max(1, jobs.length));
+  const pages = await Promise.all(Array.from({ length: pageCount }, openReadyPage));
+  const slices = Array.from({ length: pageCount }, () => []);
+  jobs.forEach((job, index) => slices[index % pageCount].push({ index, job }));
+  const perJob = new Array(jobs.length);
+  await Promise.all(pages.map(async (page, wi) => {
+    const batch = slices[wi];
+    const results = await page.evaluate(async (items) => {
+      const root = document.querySelector('home-assistant');
+      const base = root.hass;
+      const out = [];
+      // Where the cards settle: on the page, off screen, a masonry column wide, inside HA's root, whose contexts (the
+      // states, the formatters, the theme) the newer cards wait for before their first update.
+      const host = document.createElement('div');
+      host.style.cssText = 'position:absolute;left:-20000px;top:0;width:500px';
+      (root.shadowRoot || root).appendChild(host);
+      const sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
+      const frames = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const ask = async (card) => {
+        try { return await Promise.race([Promise.resolve(card.getCardSize()), new Promise((ok) => setTimeout(() => ok('timeout'), 2000))]); } catch { return 'throws'; }
+      };
+      for (const { index, job } of items) {
+        // The page's own states become the case's (HA's root `_updateHass`, which also feeds the contexts that cards
+        // like the alarm panel read their entity from, `@consumeEntityState`), and each card gets that hass.
+        if (typeof root._updateHass === 'function') root._updateHass({ states: job.states });
+        const hass = typeof root._updateHass === 'function' ? root.hass : { ...base, states: job.states };
+        // As hui-view makes a view's card: hass first, then the config; then on the page, where its containers pass
+        // hass on to their cards.
+        const made = job.cards.map(({ config, depth }) => {
+          const card = document.createElement('hui-card');
+          card.hass = hass;
+          card.config = config;
+          card.load();
+          host.appendChild(card);
+          return { card, config, depth };
+        });
+        await frames();
+        await sleep(50);
+        const settled = await Promise.all(made.map(async ({ card, config, depth }) => {
+          // Settled: the same answer twice, 100 ms apart (up to 2 s).
+          let size = await ask(card);
+          for (let i = 0; i < 20; i++) {
+            await sleep(100);
+            const again = await ask(card);
+            if (again === size) break;
+            size = again;
+          }
+          let grid;
+          try { grid = card.getGridOptions(); } catch { grid = 'throws'; }
+          const tag = card.firstElementChild?.localName ?? card.shadowRoot?.firstElementChild?.localName ?? null;
+          return { case: job.case, depth, tag, config, size, grid };
+        }));
+        out.push({ index, settled });
+        host.replaceChildren();
       }
-      host.replaceChildren();
-    }
-    host.remove();
-    if (typeof root._updateHass === 'function') root._updateHass({ states: base.states });
-    return out;
-  }, jobs);
+      host.remove();
+      if (typeof root._updateHass === 'function') root._updateHass({ states: base.states });
+      return out;
+    }, batch);
+    for (const { index, settled } of results) perJob[index] = settled;
+    await page.close();
+  }));
+  const answers = perJob.flat();
+  const jobByCase = new Map(jobs.map((j) => [j.case, j]));
   // One entry per config and states (cases repeat configs; the same config with other states may answer otherwise).
   const seen = new Map();
   for (const a of answers) {
     if (typeof a.size !== 'number' || typeof a.grid !== 'object' || a.tag === 'hui-error-card') continue;
-    const key = JSON.stringify([a.config, jobs.find((j) => j.case === a.case).states]);
+    const key = JSON.stringify([a.config, jobByCase.get(a.case).states]);
     if (!seen.has(key)) seen.set(key, { case: a.case, tag: a.tag, config: a.config, size: a.size, grid: a.grid });
   }
   const out = {
@@ -197,6 +218,7 @@ if (all) {
   writeFileSync(join(CORPUS, 'layout.json'), JSON.stringify(out, null, 1) + '\n');
   console.log(`layout.json: ${out.cards.length} answers from ${jobs.length} cases (${answers.length - out.cards.length} repeated, errors or timeouts left out)`);
 } else {
+  const page = await openReadyPage();
   const r = await page.evaluate(async () => {
     const els = [];
     const walk = (r) => r.querySelectorAll('*').forEach((e) => { els.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
@@ -228,5 +250,8 @@ if (all) {
     }
   }
 }
-await browser.close();
+} finally {
+  if (browser) await browser.close();
+  stop();
+}
 process.exit(0);

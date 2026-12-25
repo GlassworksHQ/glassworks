@@ -110,6 +110,7 @@ object S1Settings {
             pin = runtime.pinLock(context),
             brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
             wifi = WifiSettings.items(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
+            discovery = runtime::discovery,
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->
@@ -119,7 +120,7 @@ object S1Settings {
         val shards = runCatching { runtime.extensions?.page(context) { restartLater(runtime, context) } ?: shardsNotice() }
             .onFailure { Log.w(TAG, "the Shards page failed", it) }.getOrNull()
         // Include running shards before settingsOrder prunes links to missing sections.
-        val shardSections = runtime.extensions?.settings().orEmpty()
+        val shardSections = runtime.extensions?.let { SaverRow.with(it.settings(), it.screensavers(), prefs.screensaver) }.orEmpty()
         val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
         val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))

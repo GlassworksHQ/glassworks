@@ -861,7 +861,10 @@ class VitroView(
         openNative()
     }
 
-    private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?) {
+    /** [entityId]'s details (a link's `more-info-view=details`), which are Vitro's own for every entity. */
+    internal fun openMoreInfoDetails(entityId: String) = showMoreInfo(entityId, null, details = true)
+
+    private fun showMoreInfo(entityId: String, trace: MoreInfoSheet.Trace?, details: Boolean = false) {
         // `_handleMoreInfoEvent`: opened from a dialog (a group's member), that one is a step back from this.
         val before = moreInfo
         val parents = backToParents ?: before?.let { it.parents + listOfNotNull(moreInfoEntityId?.takeIf { id -> id != entityId }) }.orEmpty()
@@ -903,7 +906,7 @@ class VitroView(
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
             blockDashboardFocus(true)
-            sheet.show(entityId)
+            sheet.show(entityId, details)
             moreInfo = sheet
             addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } catch (e: Exception) {
@@ -1120,9 +1123,9 @@ class VitroView(
         val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                // hui-masonry-view's `hui-view-badges`: on as many rows as they need, 8 px under the top (4 and 4) and 8
-                // over the first card (4 and the card's own 4, which the cards' container has above them).
-                addView(buildBadgeBar(view.badges, ctx, wrap = true), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+                // hui-masonry-view's `hui-view-badges` (hui-sidebar-view's too), `margin: 4px 8px`: on as many rows as they
+                // need, 8 px under the top (4 and 4) and 8 over the first card (4 and the card's own 4, which the cards' container has above them).
+                addView(buildBadgeBar(view.badges, ctx, wrap = true, side = px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
                 addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
         } else {
@@ -1143,7 +1146,7 @@ class VitroView(
 
     /**
      * Seconds of the day that `time` conditions start or end at off the minute (`08:00:30`), per check.
-     * Internal so VitroCardBuilder.kt can reach it; VitroView owns it.
+     * Internal so VitroPeriodicChecks.kt can reach it; VitroView owns it.
      */
     internal val checkBoundaries = HashMap<PeriodicCheck, List<Int>>()
 
@@ -1230,7 +1233,7 @@ class VitroView(
 
         /** Internal so VitroViewRouting.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
         internal const val TAG = "Glassworks.Vitro"
-        /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
+        /** Internal so VitroPeriodicChecks.kt can reach it; VitroView owns it. */
         internal const val PERIODIC_CHECK_MS = 60_000L
         /** Internal so VitroCardBuilder.kt can reach it; VitroView owns it. */
         internal const val DEFAULT_FADE_MS = 300L

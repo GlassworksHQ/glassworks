@@ -694,7 +694,7 @@
         },
         "timer-actions": {"keys": {"type": "any", "actions": {"list": "text", "array": true, "why": "HA filters its actions as a list and cannot filter anything else"}}},
         "timer-presets": {"keys": {"type": "any", "style": {"values": ["buttons", "dropdown"]}}},
-        "update-actions": {"keys": {"type": "any", "backup": {"values": ["yes", "no"], "why": "HA asks about the backup in a dialog of its own"}}},
+        "update-actions": {"keys": {"type": "any", "backup": "any"}},
         "vacuum-fan-speed": {
           "keys": {"type": "any", "fan_speeds": {"list": "text", "array": true, "why": "HA's filterModes throws on fan_speeds that aren't a list"}}
         },

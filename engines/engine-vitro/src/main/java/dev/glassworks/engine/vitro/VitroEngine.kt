@@ -1073,7 +1073,7 @@ class VitroEngine(
             }
             currentOrigin = origin
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
-            IslandCardSizes.useStore(vitroView.context.applicationContext.cacheDir, origin)
+            IslandCardSizes.useStore(HaPageData.cacheDir(vitroView.context), origin)
             displayedDashboard = null
             firstPaintReported = false
             vitroView.showStatus("Connecting to Home Assistant…")

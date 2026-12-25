@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
@@ -134,7 +135,7 @@ class PageAuthTest {
     @Test fun anotherOriginAndAFrameGetNoToken() {
         signIn()
         asked.clear()
-        for (port in listOf(Port("http://192.0.2.66:8123/lovelace/0"), Port("https://127.0.0.1/"), Port(null), Port("$base/lovelace/0", topLevel = false))) {
+        for (port in listOf(Port("http://192.0.2.66:8123/lovelace/0?authSig=not-to-be-seen"), Port("https://127.0.0.1/"), Port(null), Port("$base/lovelace/0", topLevel = false))) {
             val reply = askToken(port)
             assertFalse("${port.url}", reply.getBoolean("success"))
             assertFalse("${port.url}", reply.has("access_token"))
@@ -142,6 +143,9 @@ class PageAuthTest {
         // Only a page of its own stops the waiting screen: a frame's refusal says nothing about the page.
         assertEquals(List(3) { "stop: external auth refused" }, around.said)
         assertFalse("no refusal asks Home Assistant for a token", "/auth/token" in asked)
+        // The page can be one an address in an attribute led to, with its signature.
+        val lines = ShadowLog.getLogs().mapNotNull { it.msg }.filter { "refused" in it }
+        assertTrue("$lines", lines.any { "http://192.0.2.66:8123 " in it } && lines.none { "not-to-be-seen" in it })
     }
 
     @Test fun anotherOriginCantSignTheAppOut() {

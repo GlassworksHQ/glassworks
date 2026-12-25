@@ -121,6 +121,9 @@ class PinLock(
         if (isSet) store.edit().putString(HOME, to).commit()
     }
 
+    /** As [trustHome], to be saved in the same step as the new address: the app may stop between two. */
+    fun homeEntry(to: String): (SharedPreferences.Editor) -> Unit = { if (isSet) it.putString(HOME, to) }
+
     private fun decode(s: String): Record? = runCatching {
         val (rounds, salt, hash) = s.split(':')
         Record(rounds.toInt(), Base64.decode(salt, FLAGS), Base64.decode(hash, FLAGS))
