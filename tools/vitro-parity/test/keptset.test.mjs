@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
-import { compareSets, decide, endsSet, findSet, looksDifferent, MAX_AGE_H, partOf, SAMPLE, SAMPLED, sampleOf, withSample } from '../lib/keptset.mjs';
+import { compareSets, decide, endsSet, findSet, looksDifferent, MAX_AGE_H, mergeRule, partOf, SAMPLE, SAMPLED, sampleOf, withSample } from '../lib/keptset.mjs';
 import { ReuseCheck, describe } from '../lib/reusecheck.mjs';
 import { GLOBAL_INPUTS } from '../lib/webcache.mjs';
 
@@ -52,6 +52,22 @@ test('a change to what the pictures are drawn from ends the set without a sample
   assert.equal(f.state, 'none');
   assert.ok(f.why.includes(fake));
   assert.deepEqual(SAMPLED.filter((x) => !GLOBAL_INPUTS.includes(x)), [], 'all of them are part of the key');
+});
+
+test('a pull request that changes the key hears when it may merge', () => {
+  const anyTime = /at any time/, window = /only from about 08:00 UTC until the nightly starts/;
+  assert.equal(mergeRule([], 'own'), '');
+  assert.match(mergeRule([DEVICE], 'prove'), /only by the parity run's own code \(device\.mjs\)\. It can merge at any time once its draw has proved/);
+  for (const state of ['kept', 'own']) assert.match(mergeRule([DEVICE], state), anyTime);
+  // Nothing to prove, or what the pictures are drawn from: the window, whatever else it changes.
+  assert.match(mergeRule([DEVICE], 'none'), window);
+  for (const state of ['prove', 'none']) {
+    const says = mergeRule([DEVICE, 'tools/vitro-parity/oracle-patches/1.json'], state);
+    assert.match(says, window);
+    assert.match(says, /drawn from \(1\.json\)/);
+    assert.doesNotMatch(says, anyTime);
+  }
+  for (const state of ['prove', 'kept', 'none']) assert.doesNotMatch(mergeRule([DEVICE], state), /[\r\n]/, 'one line: it is a job output');
 });
 
 test('the sample is the same all day, another the next, and every screen gets its turn', () => {

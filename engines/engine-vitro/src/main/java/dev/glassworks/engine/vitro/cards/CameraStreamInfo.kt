@@ -43,12 +43,13 @@ import kotlin.math.roundToInt
 
 /** dialog-camera-stream-info.ts (20261125.1) snapshots the player status at the tap. The player stays mounted. */
 internal class CameraStreamInfo(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     private val status: CameraStatus,
     private val supported: List<CameraStreamKind>?,
 ) {
-    private val theme = ctx.theme
-    private val context = ctx.context
+    private val ctx = ctx.forDialog()
+    private val theme = this.ctx.theme
+    private val context = this.ctx.context
     /**
      * [name] as the theme resolves it ([dev.glassworks.engine.vitro.theme.ResolvedTheme.color]): its own value, the
      * palette HA 2026.12 derives from its `primary-color`, else HA's. Read only where the theme set the name itself, the
@@ -76,8 +77,8 @@ internal class CameraStreamInfo(
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
                 setColor(dialogSurface(theme))
-                val r = ctx.px(20f).toFloat()
-                if (wide) cornerRadius = ctx.px(24f).toFloat()
+                val r = ctx.px(DialogCorners.sheet(theme)).toFloat()
+                if (wide) cornerRadius = ctx.px(DialogCorners.dialog(theme)).toFloat()
                 else cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             if (!wide) handle = GradientDrawable().apply { cornerRadius = ctx.px(8f).toFloat(); setColor(theme.dividerColor) }

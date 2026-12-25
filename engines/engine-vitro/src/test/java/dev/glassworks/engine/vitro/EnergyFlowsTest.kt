@@ -524,6 +524,28 @@ class EnergyFlowsTest {
         )
     }
 
+    /** A sub-CSS-px resize keeps ECharts' rounded clientWidth the same but changes [ChartView.boxWidthCss], so the scene must rebuild. */
+    @Test
+    fun chartViewRebuildsSceneWhenSubCssPixelWidthChanges() {
+        val chartView = ChartView(activity, 1.5f)
+        var builds = 0
+        var lastBoxW = -1f
+        chartView.setSizedScene { _, _ ->
+            builds++
+            lastBoxW = chartView.boxWidthCss()
+            dev.glassworks.engine.vitro.cards.ChartScene()
+        }
+        // 437 / 1.5 = 291.3333 CSS px -> clientSize = 291; 436 / 1.5 = 290.6667 CSS px -> clientSize = 291.
+        chartView.layout(0, 0, 437, 200)
+        assertEquals(1, builds)
+        assertEquals(437f / 1.5f, lastBoxW, 0.001f)
+        chartView.layout(0, 0, 436, 200)
+        assertEquals("sub-CSS-px width change invalidates cached scene even when rounded clientWidth matches", 2, builds)
+        assertEquals(436f / 1.5f, lastBoxW, 0.001f)
+        chartView.layout(0, 0, 436, 200)
+        assertEquals("unchanged width does not rebuild", 2, builds)
+    }
+
     /** Twenty-five readings in two seconds: the first and the last are drawn, and nothing else until something changes. */
     @Test
     fun busySensorsDrawThePowerFlowEveryTwoSeconds() {

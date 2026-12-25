@@ -466,12 +466,18 @@ class PausedCardsTest {
 
     /** A capture with the screen off (a notification's backdrop) draws the cards current, and they wait again after. */
     @Test
-    fun aCaptureWithTheScreenOffDrawsCurrentCards() {
+    fun aCaptureWithTheScreenOffDrawsCurrentCards() = aCaptureDrawsCurrentCards(::sleep)
+
+    /** Manage's picture of a panel that sleeps under black (#3986): it leaves the black out, so it shows the cards. */
+    @Test
+    fun aCaptureUnderTheBlackDrawsCurrentCards() = aCaptureDrawsCurrentCards { vv -> vv.cover.setDark(true); vv.cover.set(true) }
+
+    private fun aCaptureDrawsCurrentCards(hide: (VitroView) -> Unit) {
         val store = EntityStore()
         put(store, "sensor.kitchen", "20.0")
         val vv = vitroView(store, oneView)
         val card = all(vv).filterIsInstance<EntitiesCardView>().single()
-        sleep(vv)
+        hide(vv)
         put(store, "sensor.kitchen", "22.0")
         idle()
         assertFalse("22.0" in texts(card))

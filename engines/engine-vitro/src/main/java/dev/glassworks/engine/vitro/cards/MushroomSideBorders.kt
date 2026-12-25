@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import kotlin.math.floor
 
 /*
@@ -24,6 +25,7 @@ import kotlin.math.floor
 internal fun CardSurface.placeInBorder(container: View, over: Float) {
     val near = floor(over + 0.5f).toInt()
     val far = -floor(-over + 0.5f).toInt()
+    (container as? CssColumn)?.around(over, near, far)
     val column = (container.parent as? View)?.takeIf { it !== this }
     val (left, right, bottom) = Triple(borderPastTopPx(LEFT), borderPastTopPx(RIGHT), borderPastTopPx(BORDER_BOTTOM))
     if (column == null) return setMargins(container, near + left, near, far + right, far + bottom)

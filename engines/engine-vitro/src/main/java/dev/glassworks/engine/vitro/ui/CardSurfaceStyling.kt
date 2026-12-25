@@ -128,6 +128,14 @@ internal fun buildSeamlessSurface(
     )
 }
 
+/** What draws the card's border: its surface, or, over gradients, the last of its layers ([buildCardModSurface]). */
+internal val CardSurface.borderSurface: HaCardDrawable?
+    get() = when (val d = background) {
+        is HaCardDrawable -> d
+        is LayerDrawable -> d.getDrawable(d.numberOfLayers - 1) as? HaCardDrawable
+        else -> null
+    }
+
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
@@ -218,7 +226,9 @@ internal fun buildCardModSurface(
         Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
     val gradient = mod.backgroundGradient?.takeIf { frameFill }
     val layers = (mod.backgroundLayers ?: shapeLayers)?.takeIf { frameFill }
-    val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
+    // A gradient without a color of its own (`linear-gradient(…)` alone) has nothing under it.
+    val themeColor = theme.cardBackgroundLayers?.let { it.color ?: Color.TRANSPARENT } ?: theme.cardBackgroundColor
+    val fillColor = if (frameFill) mod.backgroundColor ?: themeColor else Color.TRANSPARENT
     val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && !anyBorder
     if (invisibleSurface) {
         // Transparent, borderless card (`background: transparent; border: none;`): drop the rounded

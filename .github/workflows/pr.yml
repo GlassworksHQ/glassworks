@@ -1569,15 +1569,14 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
         run: node tools/vitro-parity/lib/keptset.mjs find >> "$GITHUB_OUTPUT"
-      - name: Say when this pull request changes the stored pictures' key
-        if: github.event_name == 'pull_request'
+      # vitro-parity-kept says after the draw whether the proof is there.
+      - name: When a pull request that changes the stored pictures' key may merge
+        if: steps.webcache.outputs.rule != ''
+        env:
+          RULE: ${{ steps.webcache.outputs.rule }}
         run: |
-          files=$(git diff --name-only --no-renames HEAD^1 HEAD | node tools/vitro-parity/lib/webcache.mjs --changed-inputs | paste -sd ' ')
-          if [ -n "$files" ]; then
-            say="This pull request changes the stored pictures' key, so it merges only from about 08:00 UTC until the nightly starts (tools/vitro-parity/README.md). Because of: $files"
-            echo "::notice title=Stored pictures' key::$say"
-            echo "$say" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "::notice title=Stored pictures::$RULE"
+          echo "$RULE" >> "$GITHUB_STEP_SUMMARY"
       - name: Pick the cases
         id: pick
         env:

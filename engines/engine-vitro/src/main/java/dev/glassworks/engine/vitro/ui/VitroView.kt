@@ -369,7 +369,7 @@ class VitroView(
      */
     var session: VitroSession? = null
         set(value) {
-            field = value
+            field = value.also { followIcons(field, it) }
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.viewport = viewport
         }
@@ -387,7 +387,7 @@ class VitroView(
      */
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
-        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration)
+        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration, ::headerTheme)
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebar = SidebarNow({ sidebar.docked }, { sidebar.dock })))
     }
 

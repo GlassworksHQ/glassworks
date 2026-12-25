@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
@@ -16,16 +18,20 @@ import dev.glassworks.engine.vitro.cards.GaugeCanvasView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.CardShape
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.ui.withCardShape
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
@@ -238,5 +244,70 @@ class CardShapeTest {
         val themed = ThemeResolver.resolve(ThemeCatalog()).copy(cardMod = dev.glassworks.engine.vitro.theme.CardModStyle(borderRadiusDp = 6f), cardBorderRadiusDp = 6f)
         val own = themed.withCardShape(mapOf(CardShape.RADIUS to "28px", CardShape.BACKGROUND to "red"))
         assertEquals(listOf(6f, Color.RED), listOf(own.cardBorderRadiusDp, own.cardBackgroundColor))
+    }
+
+    /** The pixels of [card] at its left and right edges, drawn over green. */
+    private fun ends(card: View): List<String> {
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.GREEN); card.draw(Canvas(it)) }
+        return listOf(3, card.width - 4).map { x ->
+            val p = bmp.getPixel(x, card.height / 2)
+            listOf("red" to Color.red(p), "green" to Color.green(p), "blue" to Color.blue(p)).maxBy { it.second }.first
+        }
+    }
+
+    private fun themed(background: String, css: String = "", vararg more: Pair<String, String>, view: String? = null): List<View> {
+        val vars = mapOf("card-background-color" to "#0000ff", "ha-card-background" to background, "ha-card-border-width" to "0px") + more
+        val vv = VitroView(activity, store, Color.BLACK).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            setThemes(ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(vars))))
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [${view ?: """{"cards": [${tile(css)}]}"""}]}""")), null)
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(vv, FrameLayout.LayoutParams(480, 600)) })
+        idle()
+        return all(vv)
+    }
+
+    /** A theme's gradient fills every card, over what's behind it when it has no color of its own (#4297). */
+    @Test fun aThemesGradientFillsTheCards() {
+        fun card(background: String, css: String = "", vararg more: Pair<String, String>) = ends(themed(background, css, *more).filterIsInstance<CardSurface>().single())
+        assertEquals(listOf("red", "blue"), card("linear-gradient(90deg, #ff0000, #000066)"))
+        assertEquals("nothing under it", listOf("red", "green"), card("linear-gradient(90deg, #ff0000, transparent)"))
+        assertEquals("its own color under it", listOf("red", "blue"), card("linear-gradient(90deg, #ff0000, transparent), #0000aa"))
+        assertEquals("one through another variable", listOf("red", "blue"), card("var(--g)", more = arrayOf("g" to "linear-gradient(90deg, #ff0000, #000066)")))
+        assertEquals("the card's own color", listOf("green", "green"), card("linear-gradient(90deg, #ff0000, #000066)", "ha-card { background: #00aa00; }"))
+        assertEquals("the card's own gradient", listOf("blue", "red"), card("linear-gradient(90deg, #ff0000, #000066)", "ha-card { background: linear-gradient(90deg, #0000ff, #aa0000); }"))
+        // Placed, sized, or a picture: not drawn, the cards keep their color.
+        for (css in listOf("linear-gradient(90deg, #ff0000, #aa0000) left top / 100% 4px no-repeat", "linear-gradient(#ff0000, #aa0000), url(/local/a.png)", "repeating-linear-gradient(90deg, #ff0000 0 5px, transparent 5px 8px)")) {
+            assertEquals(css, listOf("blue", "blue"), card(css))
+        }
+    }
+
+    /** `#0000c8 200%`: at the end of the box, the gradient is halfway; Android's own would be at its last color there. */
+    @Test fun aGradientRunsOnPastItsBox() {
+        fun at(css: String, x: Int): Int {
+            val d = CssBackgroundDrawable(CssBackground.parse(css, strict = true)!!, 1f).apply { setBounds(0, 0, 200, 200) }
+            return Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).also { d.draw(Canvas(it)) }.getPixel(x, 100)
+        }
+        for ((css, x, blue) in listOf(
+            Triple("linear-gradient(90deg, #000000 0%, #0000c8 200%)", 199, 100), Triple("linear-gradient(90deg, #000000 0%, #0000c8 200%)", 100, 50),
+            Triple("linear-gradient(90deg, #000000 -100%, #0000c8 100%)", 0, 100), Triple("linear-gradient(90deg, #000000 0%, #0000c8 100%)", 199, 199),
+            Triple("radial-gradient(circle closest-side at 0px 100px, #000000, #0000c8)", 199, 200), Triple("radial-gradient(100px 100px at 0px 100px, #000000 0%, #0000c8 200%)", 100, 100),
+        )) assertEquals("$css at $x", blue.toFloat(), Color.blue(at(css, x)).toFloat(), 3f)
+    }
+
+    /** It rounds itself: a card clips to its outline for its content alone, as with a color, not for every gradient. */
+    @Test fun aGradientIsRoundWithoutAClip() {
+        val card = themed("linear-gradient(90deg, #ff0000, #000066)", more = arrayOf("ha-card-border-radius" to "20px")).filterIsInstance<CardSurface>().single()
+        val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.GREEN); card.draw(Canvas(it)) }
+        assertEquals("its corner", Color.GREEN, bmp.getPixel(1, 1))
+        assertEquals("inside it", 0, Color.green(bmp.getPixel(card.width - 10, card.height / 2)))
+        assertFalse("a tile's content stays inside", card.clipToOutline)
+    }
+
+    @Test fun aThemesGradientFillsItsBadges() {
+        val badge = themed("linear-gradient(90deg, #ff0000, #000066)", view = """{"badges": [{"type": "entity", "entity": "sensor.a"}], "cards": [${tile("")}]}""")
+            .filterIsInstance<BadgePill>().single()
+        assertEquals(listOf("red", "blue"), ends(badge))
     }
 }

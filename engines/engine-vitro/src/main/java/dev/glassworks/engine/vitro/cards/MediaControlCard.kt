@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -134,8 +135,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
             transformationMethod = PageParagraph
             maxLines = Int.MAX_VALUE
             ellipsize = null
-            breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-            hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+            cssWrap()
         }
         player.addView(nameRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { marginStart = ctx.px(CONTROLS_REACH_CSS) })
 
@@ -204,7 +204,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
-    private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
+    private fun label(sp: Float, weight: Int, cut: Boolean = false): TextView = (if (cut) GeckoCutText(ctx.context) else CssWrapText(ctx.context)).apply {
         val scaled = ctx.scaledSp(sp)
         textSize = scaled
         cssTypeface = VitroFonts.typeface(ctx.context, weight, scaled)

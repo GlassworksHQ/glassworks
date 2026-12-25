@@ -139,7 +139,7 @@ internal class DateRangePicker(
     internal inner class Layer(internal val sheet: Boolean, private val chips: Boolean) : FrameLayout(ctx.context) {
         private val theme = ctx.theme
         private val line = CardSurface.borderPx(1f, ctx.dp)
-        private val radius = (if (sheet) 20f else 24f) * ctx.dp
+        private val radius = (if (sheet) DialogCorners.plainSheet(theme) else DialogCorners.popover(theme)) * ctx.dp
         private val shadow = if (sheet) null else DialogShadow(theme.dark, ctx.dp, radius, theme.plainCardColor, medium = true)
         private val month = MonthGrid(ctx) { days.tap(it); render() }
         private val heading = pageText(14f, theme.primaryTextColor, Inter.MEDIUM)

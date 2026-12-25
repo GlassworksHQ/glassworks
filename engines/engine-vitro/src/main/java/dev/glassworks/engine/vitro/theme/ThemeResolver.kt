@@ -211,7 +211,7 @@ data class ResolvedTheme(
     val cardShape: Map<String, String> = emptyMap(),
     /** What stands for `--card-background-color` where Vitro itself takes the cards' surface off, over the photos; null: the variable's. */
     val solidCardColor: Int? = null,
-    /** The gradients over [cardBackgroundColor]. */
+    /** The gradients a card is filled with, and the color under them; [cardBackgroundColor] is what a color of the card's is mixed with. */
     val cardBackgroundLayers: CssBackground? = null,
     /** The border as drawn, where [cardBorderWidthDp] is what the variable gives a `calc()` (nothing, for `thick`). */
     val cardBorderDrawnDp: Float? = null,
@@ -717,6 +717,7 @@ object ThemeResolver {
             backgroundColor = bg,
             secondaryBackgroundColor = parseColor(resolved["secondary-background-color"]) ?: bg,
             cardBackgroundColor = cardBg,
+            cardBackgroundLayers = themeCardLayers(resolved["ha-card-background"], cardMod),
             primaryTextColor = primaryText,
             secondaryTextColor = colorOf("secondary-text-color"),
             disabledTextColor = colorOf("disabled-text-color"),

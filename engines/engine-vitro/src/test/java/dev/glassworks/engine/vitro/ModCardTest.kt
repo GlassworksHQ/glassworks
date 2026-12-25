@@ -395,7 +395,7 @@ class ModCardTest {
         val cases = listOf(
             "shadow DOM path" to """{"type": "custom:mod-card", "card_mod": {"style": {"hui-horizontal-stack-card$": "#root{justify-content:space-between}"}}, "card": {"type": "horizontal-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
             "pseudo-element" to """{"type": "custom:mod-card", "card_mod": {"style": "ha-card::after { content: ''; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
-            "at-rule" to """{"type": "custom:mod-card", "card_mod": {"style": "@media (max-width: 600px) { ha-card { padding: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
+            "at-rule" to """{"type": "custom:mod-card", "card_mod": {"style": "@media (hover: none) { ha-card { padding: 0; } }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
             "border-image" to """{"type": "custom:mod-card", "card_mod": {"style": "ha-card { border-image: linear-gradient(90deg, #ffb86b, #9a8cff) 1; }"}, "card": {"type": "markdown", "content": "Hi"}}""",
             "keyframes+animation" to """{"type": "custom:mod-card", "card_mod": {"style": "@keyframes sweep { 0% { opacity: 0; } } ha-card { animation: sweep 1s; }"}, "card": {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}]}}""",
         )
