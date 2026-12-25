@@ -458,7 +458,9 @@ class AudioHaloTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         halo.update(playing)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
-        assertEquals(1, heard.size)
+        layout() // the window's own layout, at the test screen's size, came in between
+        assertFalse("it never went: $heard", null in heard)
+        assertEquals(area(w / 2f), heard.last())
         // A timer at the bottom middle pushes it aside.
         lights.dockBounds = RectF(w / 2f - 90 * d, h - 70 * d, w / 2f + 90 * d, h - 18 * d)
         layout()
