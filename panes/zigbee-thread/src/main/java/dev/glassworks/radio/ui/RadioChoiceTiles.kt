@@ -5,6 +5,7 @@
 package dev.glassworks.radio.ui
 
 import android.content.Context
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -33,8 +34,7 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
                 textSize = 13.5f
                 typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f)
                 gravity = Gravity.CENTER
-                setPadding(g.px(14f), g.px(8f), g.px(14f), g.px(8f))
-                minHeight = g.px(36f)
+                minHeight = g.px(48f)
                 isFocusable = true
                 setOnClickListener { pick(mode) }
             }
@@ -50,7 +50,7 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
             val lit = roles.any { it.first == chosen }
             tile.say(name, line())
             tile.on = lit
-            tile.under(row.takeIf { lit })
+            tile.under(row.takeIf { lit }, gap = 4f)
             chips.forEachIndexed { i, (mode, v) ->
                 val words = roles[i].second()
                 if (v.text.toString() != words) v.text = words
@@ -58,7 +58,9 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
                 v.isSelected = on
                 v.contentDescription = "$name, $words"
                 v.setTextColor(if (on) Glass.BG else Glass.TX)
-                v.background = g.surface(999f, if (on) SetupLight.now.a else Glass.S1, if (on) 0 else Glass.BD)
+                // 36 high to look at, 48 to a finger.
+                v.background = InsetDrawable(g.surface(999f, if (on) SetupLight.now.a else Glass.S1, if (on) 0 else Glass.BD), 0, g.px(6f), 0, g.px(6f))
+                v.setPadding(g.px(14f), g.px(14f), g.px(14f), g.px(14f)) // a background brings its own
             }
         }
     }

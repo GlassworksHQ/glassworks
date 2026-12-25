@@ -78,6 +78,8 @@ internal object SetupEyes {
         val taps = views(s).filter { it !== s && it.isShown && it.isClickable }.toList()
         for ((i, a) in taps.withIndex()) for (b in taps.drop(i + 1)) {
             if (up(a).any { it === b } || up(b).any { it === a }) continue
+            // The next dashboard shows from behind the one in front, which takes the taps where they meet.
+            if (a.parent === b.parent && a.parent is DashboardCarousel) { assertTrue("$at: one is in front", a.translationZ != b.translationZ); continue }
             val ra = seen(s, a); val rb = seen(s, b)
             assertTrue("$at: two things to tap overlap, $ra and $rb", ra.isEmpty || rb.isEmpty || !Rect.intersects(ra, rb))
         }

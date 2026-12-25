@@ -49,6 +49,7 @@ internal class SetupPieces(val context: Context) {
         gravity = Gravity.CENTER_VERTICAL
         typeface = Inter.typeface(context, Inter.REGULAR, 16f)
         minHeight = px(48f)
+        minWidth = px(48f)
         setPadding(0, px(12f), 0, px(12f))
     }
 }

@@ -60,7 +60,7 @@ class SetupShapesTest {
             v.onInitializeAccessibilityNodeInfo(info)
             val name = info.contentDescription ?: info.text ?: SetupEyes.shown(v).firstOrNull()?.text ?: (v as? EditText)?.hint
             assertTrue("$at: a ${v::class.java.simpleName} that takes a tap has a name", !name.isNullOrBlank())
-            assertTrue("$at: '$name' is big enough for a finger (${v.width / dp} by ${v.height / dp})", v.height >= 40 * dp && v.width >= 40 * dp)
+            assertTrue("$at: '$name' is big enough for a finger (${v.width / dp} by ${v.height / dp})", v.height >= 47 * dp && v.width >= 47 * dp)
         }
         // What the scene is about is read as it comes.
         val title = SetupEyes.shown(s).maxByOrNull { it.textSize }!!

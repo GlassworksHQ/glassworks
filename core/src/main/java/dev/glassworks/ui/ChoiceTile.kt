@@ -70,10 +70,10 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         this.word.visibility = if (word.isNullOrEmpty()) View.GONE else View.VISIBLE
     }
 
-    /** A view of its own under the line, or none. */
-    fun under(view: View?) {
+    /** A view of its own under the line, or none, [gap] below it. */
+    fun under(view: View?, gap: Float = 10f) {
         while (words.childCount > 2) words.removeViewAt(2)
-        if (view != null) words.addView(view, LayoutParams(-1, -2).apply { topMargin = g.px(10f) })
+        if (view != null) words.addView(view, LayoutParams(-1, -2).apply { topMargin = g.px(gap) })
     }
 
     /** Draws it in the light there is now ([SetupLight.now]). */
