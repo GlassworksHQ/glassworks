@@ -64,7 +64,7 @@ class ShardsStepTest {
         fun go() = card.primary!!()
     }
 
-    private fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test fun allOffToStartWithAndContinueAddsNothing() {
         val r = Rig()
@@ -118,7 +118,7 @@ class ShardsStepTest {
         val r = Rig()
         r.pick(1)
         r.go()
-        wait(ShardsStep.WAIT_MS + 100)
+        pass(ShardsStep.WAIT_MS + 100)
         assertEquals(1, r.next)
         assertTrue(r.answered && r.shards.busy)
         r.installs[0].second("no luck")
