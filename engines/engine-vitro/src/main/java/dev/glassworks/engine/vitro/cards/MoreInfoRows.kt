@@ -6,12 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import android.net.Uri
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 
 /**
- * What More Info's header offers beside History (`ha-more-info-dialog.ts`, the same in 2026.10 to 2026.12 but for
- * [Row.SNAPSHOT]): the gear and the ⋮ menu's rows. All of who gets which is in [of] (#2473).
+ * What More Info's header offers beside History (`ha-more-info-dialog.ts`, the same in 2026.10 to 2026.12, but
+ * 2026.10 has no snapshot, which Vitro offers there too): the gear and the ⋮ menu's rows. All of who gets which is in [of] (#2473).
  */
 internal class MoreInfoRows private constructor(
     /** The gear: Home Assistant's settings of the entity. */
@@ -38,8 +36,8 @@ internal class MoreInfoRows private constructor(
          * none that leads into Home Assistant's settings, which its owner has put out of reach (docs/vitro-differences.md):
          * its own dialog does at every view. Anybody has a camera's snapshot, as in Home Assistant.
          */
-        fun of(about: About, admin: Boolean, sidebarHidden: Boolean, version: String?): MoreInfoRows {
-            val snapshot = if (about.domain == "camera" && HaRelease.has(HaChange.CAMERA_SNAPSHOT_ROW, version)) listOf(Row.SNAPSHOT) else emptyList()
+        fun of(about: About, admin: Boolean, sidebarHidden: Boolean): MoreInfoRows {
+            val snapshot = if (about.domain == "camera") listOf(Row.SNAPSHOT) else emptyList()
             val groups = when {
                 !admin || sidebarHidden -> listOf(snapshot)
                 else -> listOf(
@@ -81,7 +79,7 @@ internal class MoreInfoRows private constructor(
                 "script" -> uniqueId
                 else -> null
             }
-            return id?.takeIf { it.isNotEmpty() }?.let { "/config/${s.domain}/edit/${Uri.encode(it)}" }
+            return id?.takeIf { it.isNotEmpty() }?.let { listOf("/config", s.domain, "edit", Uri.encode(it)).joinToString("/") }
         }
     }
 }

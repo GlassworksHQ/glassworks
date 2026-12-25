@@ -26,40 +26,35 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MoreInfoRowsTest {
-    private val versions = listOf("2026.10.3", "2026.11.0", "2026.12.2", null)
-
     @After fun forget() = HaDisplay.applyDevices(JSONArray())
 
-    private fun rows(about: About, admin: Boolean = true, hidden: Boolean = false, version: String? = "2026.12.2") = MoreInfoRows.of(about, admin, hidden, version)
+    private fun rows(about: About, admin: Boolean = true, hidden: Boolean = false) = MoreInfoRows.of(about, admin, hidden)
 
     @Test fun anAdministratorHasHomeAssistantsRowsWhereItsSidebarIs() {
-        for (v in versions) {
-            val snapshot = if (v == "2026.10.3") emptyList() else listOf(listOf(Row.SNAPSHOT))
-            val last = listOf(Row.RELATED, Row.DETAILS)
-            fun all(about: About) = rows(about, version = v).also { assertTrue("$v: the gear", it.settings) }.groups
-            assertEquals("$v", listOf(listOf(Row.ADD_TO), last), all(About("sensor")))
-            assertEquals("$v", snapshot + listOf(listOf(Row.ADD_TO), listOf(Row.DEVICE) + last), all(About("camera", device = true)))
-            assertEquals("$v", listOf(listOf(Row.ADD_TO), listOf(Row.EDIT_FAVORITES), listOf(Row.DEVICE) + last), all(About("light", favorites = true, device = true)))
-            assertEquals("$v", listOf(listOf(Row.ADD_TO), listOf(Row.SERVICE) + last), all(About("weather", device = true, service = true)))
-            assertEquals("$v", listOf(listOf(Row.ADD_TO), listOf(Row.EDIT) + last), all(About("automation", edit = "/config/automation/edit/1")))
-        }
+        val last = listOf(Row.RELATED, Row.DETAILS)
+        fun all(about: About) = rows(about).also { assertTrue("the gear", it.settings) }.groups
+        assertEquals(listOf(listOf(Row.ADD_TO), last), all(About("sensor")))
+        assertEquals(listOf(listOf(Row.SNAPSHOT), listOf(Row.ADD_TO), listOf(Row.DEVICE) + last), all(About("camera", device = true)))
+        assertEquals(listOf(listOf(Row.ADD_TO), listOf(Row.EDIT_FAVORITES), listOf(Row.DEVICE) + last), all(About("light", favorites = true, device = true)))
+        assertEquals(listOf(listOf(Row.ADD_TO), listOf(Row.SERVICE) + last), all(About("weather", device = true, service = true)))
+        assertEquals(listOf(listOf(Row.ADD_TO), listOf(Row.EDIT) + last), all(About("automation", edit = "/config/automation/edit/1")))
     }
 
     /** As a panel is by default: nothing that leads into Home Assistant's settings. */
     @Test fun withoutASidebarNothingLeadsIntoTheSettings() {
         val everything = { domain: String -> About(domain, favorites = true, device = true, edit = "/config/x") }
-        for (v in versions) for (domain in listOf("light", "camera", "automation", "sensor")) {
-            val r = rows(everything(domain), hidden = true, version = v)
+        for (domain in listOf("light", "camera", "automation", "sensor")) {
+            val r = rows(everything(domain), hidden = true)
             assertFalse(r.settings)
-            assertEquals("$domain $v", listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" && v != "2026.10.3" }), r.groups.flatten())
+            assertEquals(domain, listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" }), r.groups.flatten())
         }
     }
 
     @Test fun anybodyElseHasOnlyACamerasSnapshot() {
-        for (v in versions) for (hidden in listOf(false, true)) for (domain in listOf("light", "camera", "script")) {
-            val r = rows(About(domain, favorites = true, device = true, edit = "/config/x"), admin = false, hidden = hidden, version = v)
+        for (hidden in listOf(false, true)) for (domain in listOf("light", "camera", "script")) {
+            val r = rows(About(domain, favorites = true, device = true, edit = "/config/x"), admin = false, hidden = hidden)
             assertFalse(r.settings)
-            assertEquals("$domain $v", listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" && v != "2026.10.3" }), r.groups.flatten())
+            assertEquals(domain, listOfNotNull(Row.SNAPSHOT.takeIf { domain == "camera" }), r.groups.flatten())
         }
     }
 

@@ -33,7 +33,7 @@ internal class MoreInfoActions(
     private var opened = 0
 
     init {
-        header.onSettings = { hand("settings", "an entity's settings") }
+        header.onSettings = { hand("settings", HaText.ui("ui.dialogs.more_info_control.settings")) }
         header.onMenu = { anchor -> now()?.let { (about, rows) -> menu.show(anchor, rows.groups.map { g -> g.map { item(it, about) } }) } }
     }
 
@@ -82,23 +82,24 @@ internal class MoreInfoActions(
         // Without a way to Home Assistant's pages none of the rows that need one is there.
         val reach = sidebarInView && inFrontend() != null
         val admin = runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
-        return about to MoreInfoRows.of(about, admin, sidebarHidden = !reach, ctx.haConfig().optString("version").ifEmpty { null })
+        return about to MoreInfoRows.of(about, admin, sidebarHidden = !reach)
     }
 
     private fun item(row: Row, about: MoreInfoRows.About): MoreInfoMenu.Item = when (row) {
-        Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) {
-            // The panel never asks for a snapshot, nor keeps one.
-            ctx.showToast(HaToast.unsupported())
-        }
-        Row.ADD_TO -> MoreInfoMenu.Item(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item")) { hand("add_to", "adding an entity to an automation") }
+        // The panel never asks for a snapshot, nor keeps one.
+        Row.SNAPSHOT -> MoreInfoMenu.Item(row, "download", HaText.ui("ui.dialogs.more_info_control.camera.download_snapshot")) { ctx.showToast(HaToast.unsupported()) }
+        Row.ADD_TO -> view(row, "plus-box-multiple-outline", HaText.ui("ui.dialogs.more_info_control.add_to.item"), "add_to")
         Row.EDIT_FAVORITES -> MoreInfoMenu.Item(row, "pencil", favorites(about.domain)) { hand("info", EDITS_FAVORITES) }
         Row.DEVICE, Row.SERVICE -> MoreInfoMenu.Item(row, if (row == Row.SERVICE) "transit-connection-variant" else "devices", deviceInfo(row == Row.SERVICE)) {
             id?.let { HaDisplay.registry[it]?.deviceId }?.let { go("/config/devices/device/$it") }
         }
         Row.EDIT -> MoreInfoMenu.Item(row, "pencil-outline", edit(about.domain)) { about.edit?.let(::go) }
-        Row.RELATED -> MoreInfoMenu.Item(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related")) { hand("related", "what an entity is related to") }
-        Row.DETAILS -> MoreInfoMenu.Item(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details")) { hand("details", "an entity's details") }
+        Row.RELATED -> view(row, "link-variant", HaText.ui("ui.dialogs.more_info_control.related"), "related")
+        Row.DETAILS -> view(row, "information-outline", HaText.ui("ui.dialogs.more_info_control.details"), "details")
     }
+
+    /** A row that opens Home Assistant's dialog on one of its views; its [label] says why in Settings, Labs. */
+    private fun view(row: Row, icon: String, label: String, view: String) = MoreInfoMenu.Item(row, icon, label) { hand(view, label) }
 
     private fun hand(view: String, reason: String) {
         val id = id ?: return
