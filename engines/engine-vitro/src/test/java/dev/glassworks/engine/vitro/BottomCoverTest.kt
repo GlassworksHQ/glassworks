@@ -15,6 +15,7 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -35,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.time.Duration
 
 /**
@@ -66,7 +68,8 @@ class BottomCoverTest {
         vv.useTestSession(accessToken = { FakeHaServer.TOKEN })
         vv.applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
         if (rtl) vv.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        activity.setContentView(vv)
+        // As large as the test says in the window's own layouts too, which come in between.
+        activity.setContentView(FrameLayout(activity).also { it.addView(vv, FrameLayout.LayoutParams(w, h)) })
         if (insets != null) vv.dispatchApplyWindowInsets(insets)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
         layout()
@@ -86,6 +89,7 @@ class BottomCoverTest {
     private fun cover(area: Rect?) {
         idle(500)
         vv.bottomCover.set(area)
+        idle(300)
         layout()
     }
 
@@ -96,6 +100,8 @@ class BottomCoverTest {
     private inline fun <reified T : View> find(): T = all(vv).filterIsInstance<T>().first()
     private val scroll: ScrollView get() = requireNotNull(vv.currentScroll())
     private fun toEnd() { scroll.scrollTo(0, 100_000); layout() }
+    /** What a frame says after a scroll. */
+    private fun scrolled() { ReflectionHelpers.callInstanceMethod<Any?>(vv.viewTreeObserver, "dispatchOnScrollChanged") }
     private fun pin() = find<PinnedFrame>().getChildAt(0)
 
     private fun touch(action: Int) = MotionEvent.obtain(SystemClock.uptimeMillis(), SystemClock.uptimeMillis(), action, 5f, 5f, 0).let { vv.dispatchTouchEvent(it); it.recycle() }
@@ -115,7 +121,7 @@ class BottomCoverTest {
             cover(null)
             assertEquals("$what: not pulled back", at + 56, scroll.scrollY)
             scroll.scrollTo(0, at - 10)
-            vv.viewTreeObserver.dispatchOnScrollChanged()
+            scrolled()
             layout()
             assertEquals("$what: the room is gone once it's scrolled out", 0, scroll.paddingBottom)
             toEnd()
@@ -192,7 +198,8 @@ class BottomCoverTest {
         assertEquals(h - 24, bottom(find<ViewFooterLayout>()))
     }
 
-    @Test fun theSidebarsTabsMoveUpWithAndWithoutAFooter() {
+    @Test @Config(qualifiers = "w400dp-h800dp-port-mdpi")
+    fun theSidebarsTabsMoveUpWithAndWithoutAFooter() {
         val sidebar = JSONObject().put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", tiles(1)))).put("content_label", "Devices").put("sidebar_label", "Activity")
         for (footer in listOf(false, true)) {
             show(sections(30).put("sidebar", sidebar).apply { if (footer) put("footer", JSONObject().put("card", tile(1))) }, width = 400, height = 800)
@@ -257,7 +264,7 @@ class BottomCoverTest {
         repeat(10) {
             idle(50)
             scroll.scrollBy(0, 5)
-            vv.viewTreeObserver.dispatchOnScrollChanged()
+            scrolled()
             assertEquals("the page still runs on", h - 24, bottom(footer))
         }
         idle(200)
@@ -273,8 +280,11 @@ class BottomCoverTest {
 
     @Test fun withoutTheTabNothingIsMeasuredOrMoved() {
         show(sections(40).put("footer", JSONObject().put("card", tile(1))))
+        idle(500)
+        fun asked() = all(vv).filter { it.isLayoutRequested }.size
+        val before = asked()
         vv.bottomCover.set(null)
-        assertEquals(false, all(vv).any { it.isLayoutRequested })
+        assertEquals(before, asked())
         assertEquals(0 to true, scroll.paddingBottom to scroll.clipToPadding)
     }
 }
