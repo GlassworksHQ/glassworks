@@ -63,7 +63,7 @@ What each fake records or lets a test set:
 
 Events: `send`, `languageChanged`, `settingChanged`, `pressSettingsButton`, `claimHeld`, `volumeChanged` and
 `homeAssistantConnected`; and `press` for a button entity, as Home Assistant presses it. The panel's own events
-(`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`) fail the test unless
+(`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged`, `nowPlaying` and `gestureMade`) fail the test unless
 the shard listens for their kind, as the panel would never send them; `cameraFrame` fails unless the shard holds the
 camera with an analyzer.
 

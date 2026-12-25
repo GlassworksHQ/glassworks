@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Mediaplayer",
+  "nowplaying.playersHint": "Zeigt den an, der gerade spielt",
+  "nowplaying.auto": "Öffnen, wenn Musik startet",
+  "nowplaying.wake": "Bildschirm anlassen, solange Musik läuft",
+  "nowplaying.lyrics": "Songtexte anzeigen",
+  "nowplaying.lyricsHint": "Sucht jeden Song auf lrclib.net. Übertragen werden Titel, Interpret, Album und Länge",
+  "nowplaying.controlsHint": "Für die Wiedergabetasten öffnest du dieses Panel in Home Assistant unter ESPHome, wählst „Konfigurieren“ und erlaubst dem Gerät, Home-Assistant-Aktionen auszuführen.",
+  "nowplaying.show": "Now Playing anzeigen",
+  "nowplaying.chooseFirst": "Wähle einen Mediaplayer",
+  "nowplaying.waiting": "Warten auf Home Assistant",
+  "nowplaying.ready": "Öffnet sich, wenn Musik startet",
+  "nowplaying.showing": "Zeigt {player}",
+  "nowplaying.play": "Wiedergabe",
+  "nowplaying.pause": "Pause",
+  "nowplaying.previous": "Zurück",
+  "nowplaying.next": "Weiter",
+  "nowplaying.close": "Schließen",
+  "nowplaying.position": "Position",
+  "nowplaying.notAllowed": "Home Assistant hat nicht geantwortet. Erlaube dem Gerät in den ESPHome-Optionen dieses Panels, Home-Assistant-Aktionen auszuführen.",
+  "nowplaying.failed": "Das hat nicht geklappt. Versuche es noch einmal."
+}

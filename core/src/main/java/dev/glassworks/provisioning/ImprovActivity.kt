@@ -4,12 +4,13 @@
 
 package dev.glassworks.provisioning
 
-import dev.glassworks.improv.*
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import dev.glassworks.glassworks
+import dev.glassworks.improv.*
+import dev.glassworks.pocket.PocketMode
 
 /**
  * Invisible trampoline for the Improv intent extras (see [ImprovController.handleIntent]):
@@ -26,6 +27,10 @@ open class ImprovActivity : Activity() {
         super.onCreate(savedInstanceState)
         val extras = intent?.extras
         Log.i("Glassworks.Improv", "ImprovActivity: ${extras?.keySet()?.joinToString()}")
+        if (PocketMode.on(this)) { // no service to set Wi-Fi up with, nor a wall panel to set up
+            finish()
+            return
+        }
         try {
             // An activity in the foreground may start the (already foreground) service directly.
             startService(Intent(this, glassworks.components.service).apply { extras?.let { putExtras(it) } })

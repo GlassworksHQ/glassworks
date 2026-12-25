@@ -61,6 +61,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
+import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
@@ -97,22 +98,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var extensionLayer: PanelExtensions.Layer? = null
     private lateinit var root: android.widget.FrameLayout
 
-    /**
-     * Black over everything while the screen sleeps with its backlight off (ScreenPolicy.blackout, a frame's
-     * SleepMode.BACKLIGHT_OFF). It takes the tap that wakes the screen, so that tap never reaches the page.
-     */
-    private val blackoutView by lazy {
-        View(this).apply {
-            setBackgroundColor(android.graphics.Color.BLACK)
-            elevation = BLACKOUT_ELEVATION_DP * resources.displayMetrics.density
-            visibility = View.GONE
-            isClickable = true
-            setOnTouchListener { _, ev ->
-                if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.wake("touch")
-                true
-            }
-        }
-    }
+    /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
+    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { page?.setDark(it) } }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -282,9 +269,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadDashboard()
     }
 
+    /** The app is Glassworks Pocket: this activity only opened that one ([onCreate]), and nothing of it was made. */
+    private var handedOver = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
+        val front = PocketMode.activity(this, runtime)
+        if (front != runtime.components.mainActivity) {
+            // Its launcher entry is off, so only adb and the app itself still start it: what adb asked goes along.
+            handedOver = true
+            startActivity(Intent(this, front).apply { intent?.takeIf(runtime.app::trustsExtras)?.extras?.let(::putExtras) })
+            finish()
+            return
+        }
         val restarted = prefs.takeSetupUpAtRestart()
         if (restarted) Log.i(TAG, "Setup screen: up again after the app's restart")
         // Recreated (a new language, `set_locale`): the first activity read the restart's mark, so it carries on here.
@@ -417,7 +415,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
-        glassworks.screen.onBlackout = ::showBlackout
+        glassworks.screen.onBlackout = { blackout.show(it, root) }
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
@@ -1107,6 +1105,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- intents (see app/README.md):
     //   --es url <url>          set + persist the dashboard URL
+    //   --es mode pocket|panel  Glassworks Pocket (#1878, generic Android only) or the wall panel; restarts the process
     //   --es open <url>         navigate once, without persisting
     //   --ez test_hold true [--ei test_hold_s 1800] [--es test_dashboard http://127.0.0.1:<port>/… or a LAN IP]
     //                           a test's hold (ScreenPolicy.testHold), and its own dashboard while it lasts
@@ -1156,6 +1155,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             prefs.urlSetting = it // a URL, or "auto"
             needsRestart = needsRestart || prefs.engineStart() != oldStart // hosts, or the dashboard's origin (#198)
             if (fromNewIntent) loadDashboard()
+        }
+        intent.getStringExtra("mode")?.let { mode ->
+            intent.removeExtra("mode")
+            if (PocketMode.choose(this, runtime, pocket = mode == "pocket")) {
+                // Posted: only an activity in front may start the app again, and a cold start isn't there yet. No
+                // permission dialog on the way: it would take the front.
+                askingPermissions = true
+                handler.post(::restartProcess)
+                return
+            }
         }
         intent.getStringExtra("ha_discovered")?.let { if (fromNewIntent) onHaFound(it) }
         if (intent.getBooleanExtra("open_settings", false)) glassworks.frame.openSystemSettings(this)
@@ -1323,15 +1332,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- hidden settings gesture (doesn't consume the touch)
 
-    /**
-     * Shows or hides [blackoutView]. It joins the window, on top, only at the first blackout, so a frame that never
-     * has one (every SleepMode.LOCK frame) keeps its layers exactly as they were.
-     */
-    private fun showBlackout(on: Boolean) {
-        if (on && blackoutView.parent == null) root.addView(blackoutView, android.widget.FrameLayout.LayoutParams(-1, -1))
-        blackoutView.visibility = if (on) View.VISIBLE else View.GONE
-    }
-
     private var wakeKeyCode: Int? = null
 
     /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
@@ -1343,6 +1343,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
             return true
         }
+        // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) wakeKeyCode = null
         if (wakeKeyCode == event.keyCode) {
             if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
             return true
@@ -1358,8 +1360,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         consume = { extensionLayer?.consume(it) == true },
     )
 
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { dispatchTouch(ev) } finally { blackout.after(ev) }
+
+    private fun dispatchTouch(ev: MotionEvent): Boolean {
         val route = idleTouch.route(ev)
+        extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
             return true
@@ -1534,7 +1540,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         VitroSentinel.restarting() // the app's own restart isn't a failed start: a start that stayed up clears its strikes
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview)
-        val main = glassworks.components.mainActivity
+        val main = PocketMode.activity(this, runtime)
         val onScreen = resumed && RestartActivity.start(this, main)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
         if (!onScreen) {
@@ -1866,6 +1872,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onDestroy() {
+        if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
         extensionLayer?.detach()
@@ -1953,8 +1960,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val SETTINGS_TICK_MS = 2_000L
         /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */
         private const val NOT_READY = "not ready"
-        /** Above every layer, the camera's dot (30 dp) included. */
-        private const val BLACKOUT_ELEVATION_DP = 40f
         private const val SETUP_NO_TOUCH = "setup without touch"
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"

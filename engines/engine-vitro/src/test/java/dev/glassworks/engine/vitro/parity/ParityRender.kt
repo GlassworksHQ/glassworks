@@ -40,6 +40,8 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -601,6 +603,15 @@ object ParityViews {
     /** One text a view draws, for [VitroRender.texts]: its words, layout, paint and the layout's origin in the view. */
     data class Drawn(val text: CharSequence, val layout: Layout?, val originX: Float, val originY: Float, val paint: TextPaint)
 
+    /** How far a line that [GeckoCutText.centreExactly] centers is drawn from where its layout has it, px: the layout doesn't know. */
+    private fun centreShift(v: TextView): Float {
+        val layout = v.layout ?: return 0f
+        if (v !is GeckoCutText || !v.centreExactly || layout.lineCount != 1 || layout.getEllipsisCount(0) > 0) return 0f
+        if (!GeckoTextCentre.isHorizontallyCentred(v.gravity, v.layoutDirection)) return 0f
+        val box = v.width - v.compoundPaddingLeft - v.compoundPaddingRight
+        return GeckoTextCentre.androidCentredLeft(layout, box, v.paint) + v.textOriginPx - layout.getLineLeft(0)
+    }
+
     /**
      * The texts shown under [slot], in tree order: each visible TextView's ([textViews]), and every visible view that
      * draws its own text via [DrawnTextSource] (the same contract device `VitroDump` reads, #3441).
@@ -610,7 +621,7 @@ object ParityViews {
         .flatMap { v ->
             when (v) {
                 // A password's box draws dots, not its text, and the capture reads none there (lib/texts.mjs).
-                is TextView -> if (v.text.isBlank() || v.transformationMethod is PasswordTransformationMethod) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft.toFloat(), v.totalPaddingTop.toFloat(), v.paint))
+                is TextView -> if (v.text.isBlank() || v.transformationMethod is PasswordTransformationMethod) emptyList() else listOf(v to Drawn(laidOutText(v), v.layout, v.totalPaddingLeft + centreShift(v), v.totalPaddingTop.toFloat(), v.paint))
                 is DrawnTextSource -> v.drawnTexts().filter { it.text.isNotBlank() }
                     .map { v to Drawn(it.text, it.layout, it.left.toFloat(), it.top.toFloat(), it.paint) }
                 else -> emptyList()

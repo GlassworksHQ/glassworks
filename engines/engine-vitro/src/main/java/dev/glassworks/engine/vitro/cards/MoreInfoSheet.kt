@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -1196,6 +1197,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             ctx.callService("alarm_control_panel", service, data, null)
         }
         if (!AlarmModes.needsCode(s, mode)) return send(null)
+        val over = OpenWindows.spot(ctx.context)
         ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", id)) { ok, result, _ ->
             val defaultCode = (result as? JSONObject)?.takeIf { ok }?.optJSONObject("options")?.optJSONObject("alarm_control_panel")
                 ?.opt("default_code")?.takeIf { it != JSONObject.NULL && it.toString().isNotEmpty() }
@@ -1203,7 +1205,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 if (dismissed) return@post revert()
                 if (defaultCode != null) return@post send(null)
                 val title = if (mode == "disarmed") HaText.ui("ui.card.alarm_control_panel.disarm") else HaText.ui("ui.card.alarm_control_panel.arm")
-                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert) { send(it) }
+                HaCodeDialog.ask(ctx, s.attributes["code_format"]?.toString(), title, title, onCancel = revert, over = over) { send(it) }
             }
         }
     }

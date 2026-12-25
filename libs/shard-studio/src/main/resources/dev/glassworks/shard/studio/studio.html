@@ -1,0 +1,178 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shard Studio</title>
+<link rel="icon" href="/icon.svg">
+<style>
+  :root { color-scheme: dark; --bg: #0a0b0f; --card: #12141a; --edge: #ffffff1a; --tx: #f4f4f5; --mu: #a1a1aa; --fa: #7c7c86; --sky: #38bdf8; --violet: #a78bfa; --green: #34d399; --amber: #fbbf24; --rose: #fb7185 }
+  * { box-sizing: border-box }
+  body { margin: 0; height: 100vh; display: grid; grid-template: auto 1fr / 1fr 400px; background: var(--bg); color: var(--tx); font: 14px/1.45 Inter, system-ui, sans-serif }
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 10px 18px; border-bottom: 1px solid var(--edge) }
+  header img { width: 22px; height: 22px; filter: invert(1) brightness(1.6) }
+  h1 { margin: 0; font-size: 15px; font-weight: 600 } h1 small { color: var(--mu); font-weight: 400 }
+  header .grow { flex: 1 }
+  .chip { display: inline-flex; align-items: center; gap: 7px; color: var(--mu); font-size: 13px } .chip::before { content: ""; width: 8px; height: 8px; border-radius: 9px; background: var(--c, var(--fa)) }
+  button, select, input, textarea { font: inherit; color: inherit; background: #ffffff0f; border: 1px solid var(--edge); border-radius: 8px; padding: 5px 11px }
+  button { cursor: pointer } button:hover { background: #ffffff1c } button[aria-pressed=true] { background: #38bdf82e; border-color: #38bdf866 }
+  select option { background: #1a1c23 } input[type=text], input[type=password], input[type=number] { width: 100%; min-width: 0 } input[type=color] { padding: 2px; width: 46px; height: 30px } input[type=range] { padding: 0; accent-color: var(--sky) }
+  :focus-visible { outline: 2px solid var(--sky); outline-offset: 2px }
+  main { min-height: 0; min-width: 0; padding: 22px; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; position: relative; overflow: hidden }
+  #glass { width: auto; height: auto; max-width: 100%; max-height: 100%; border-radius: 10px; box-shadow: 0 0 0 1px var(--edge), 0 0 0 9px #17191f, 0 24px 60px #0009; touch-action: none; user-select: none; display: block }
+  #trouble { position: absolute; inset: auto 22px 22px; background: #22141a; border: 1px solid #fb718566; border-radius: 12px; padding: 14px 16px; max-height: 60%; overflow: auto }
+  #trouble h2 { margin: 0 0 8px; font-size: 14px; color: var(--rose) } #trouble p { margin: 4px 0; font-family: ui-monospace, monospace; font-size: 12.5px; white-space: pre-wrap } #trouble b { color: var(--mu); font-weight: 400 }
+  aside { border-left: 1px solid var(--edge); display: flex; flex-direction: column; min-height: 0 }
+  nav { display: flex; gap: 2px; padding: 8px 12px 0; border-bottom: 1px solid var(--edge) } nav button { background: none; border: 0; border-radius: 0; border-bottom: 2px solid transparent; color: var(--mu); padding: 7px 9px } nav button[aria-selected=true] { color: var(--tx); border-color: var(--sky) }
+  section { overflow: auto; flex: 1; padding: 6px 16px 24px } section[hidden] { display: none }
+  .row { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid var(--edge) } .row > div:first-child { flex: 1; min-width: 0 } .row small { display: block; color: var(--mu); overflow-wrap: anywhere } .row.wide { flex-direction: column; align-items: stretch; gap: 7px }
+  .row .ctl { flex: none; max-width: 190px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end } .row.wide .ctl { max-width: none; flex-wrap: nowrap }
+  h3 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--fa); font-weight: 500; margin: 18px 0 2px } p.none { color: var(--mu) }
+  .tag { font-size: 11px; color: var(--fa); border: 1px solid var(--edge); border-radius: 9px; padding: 0 6px; margin-left: 6px }
+  #log { font: 12px/1.6 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere }
+  @media (max-width: 900px) { body { grid-template: auto auto 1fr / 1fr; height: auto } main { height: 56vh } aside { border-left: 0; border-top: 1px solid var(--edge) } }
+</style>
+<header>
+  <img src="/icon.svg" alt=""><h1 id="name">Shard Studio</h1><span class="chip" id="run" role="status">Starting</span><span id="claims"></span>
+  <span class="grow"></span>
+  <select id="shape" aria-label="Panel"></select><select id="language" aria-label="Language"></select>
+  <button id="saver">Screensaver</button><button id="shot">Save picture</button><button id="reset" title="Clears its settings, secrets and files">Start fresh</button>
+</header>
+<main><img id="glass" src="/screen.png" alt="The simulated panel's screen" draggable="false"><div id="trouble" role="alert" hidden></div></main>
+<aside>
+  <nav role="tablist"></nav>
+  <section id="ha" role="tabpanel"></section><section id="settings" role="tabpanel" hidden></section><section id="panel" role="tabpanel" hidden></section><section id="logs" role="tabpanel" hidden><div id="log"></div></section>
+</aside>
+<script>
+const $ = (id) => document.getElementById(id);
+/** An element from its tag, its properties and its children. Text is always text: it comes from the shard. */
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter((k) => k != null)); return e; };
+let S = {};
+async function post(path, body = {}) {
+  const r = await fetch('/' + path, { method: 'POST', headers: { 'X-Shard-Studio': '1' }, body: JSON.stringify(body) });
+  if (!r.ok) return line(await r.text());
+  draw(await r.json());
+}
+const line = (text) => { const l = $('log'), end = $('logs').scrollHeight - $('logs').scrollTop - $('logs').clientHeight < 40; l.append(text + '\n'); if (end) $('logs').scrollTop = 1e9; };
+const row = (title, about, ctl, wide, tag) => el('div', { className: 'row' + (wide ? ' wide' : '') }, el('div', {}, title, tag ? el('span', { className: 'tag', textContent: tag }) : null, about ? el('small', { textContent: about }) : null), el('div', { className: 'ctl' }, ...[ctl].flat()));
+const toggle = (label, on, set) => { const b = el('button', { textContent: on ? 'On' : 'Off', onclick: () => set(!on) }); b.setAttribute('aria-pressed', on); b.setAttribute('aria-label', label); return b; };
+const pick = (label, options, value, set) => { const s = el('select', { onchange: () => set(s.value) }, ...options.map((o) => el('option', { value: o.value ?? o, textContent: o.label ?? o }))); s.value = value; s.setAttribute('aria-label', label); return s; };
+const field = (label, type, value, set, more = {}) => { const i = el('input', { type, value, ...more, onchange: () => set(i.value) }); i.setAttribute('aria-label', label); return i; };
+
+function entityRow(e) {
+  const set = (value) => post('entity', { id: e.id, value: String(value) });
+  const about = [e.id, e.kind !== 'action' && e.state != null ? e.state : ''].filter(Boolean).join(' · ');
+  const tag = e.off ? 'off by default' : e.category === 'none' ? '' : e.category;
+  if (e.kind === 'button') return row(e.name, about, el('button', { textContent: 'Press', onclick: () => set('') }), 0, tag);
+  if (e.kind === 'switch') return row(e.name, e.id, toggle(e.name, e.state === 'on' || e.state === 'On', set), 0, tag);
+  if (e.kind === 'number') return row(e.name, about, field(e.name, 'range', parseFloat(e.state) || 0, set, { min: e.min, max: e.max, step: e.step }), 0, tag);
+  if (e.kind === 'select') return row(e.name, e.id, pick(e.name, e.options, e.state, set), 0, tag);
+  if (e.kind === 'text') return row(e.name, e.id, field(e.name, 'text', e.state ?? '', set), 1, tag);
+  if (e.kind === 'event') return row(e.name, `${e.id} · fires ${e.options.join(', ')}`, [], 0, tag);
+  if (e.kind === 'action') {
+    const inputs = e.args.map((a) => [a, field(a.name, 'text', a.type === 'bool' ? 'false' : a.example, () => {}, { placeholder: a.about || a.type })]);
+    const run = el('button', { textContent: 'Run', onclick: () => post('entity', { id: e.id, args: Object.fromEntries(inputs.map(([a, i]) => [a.name, i.value])) }) });
+    return el('div', { className: 'row wide' }, el('div', {}, e.name, el('span', { className: 'tag', textContent: 'action' }), e.about ? el('small', { textContent: e.about }) : null), ...inputs.map(([a, i]) => el('label', {}, el('small', { textContent: a.name }), i)), run);
+  }
+  return row(e.name, e.id, el('b', { textContent: e.state ?? 'Unknown' }), 0, tag);
+}
+function settingRow(s) {
+  const set = (value) => post('setting', { key: s.key, value }), tag = s.entity ? 'also in HA' : '';
+  const kinds = {
+    note: () => el('p', { className: 'none', textContent: s.title }),
+    switch: () => row(s.title, s.detail, toggle(s.title, s.value, set), 0, tag),
+    text: () => row(s.title, s.detail, field(s.title, 'text', s.value ?? '', set), 1, tag),
+    choice: () => row(s.title, s.detail, pick(s.title, s.options, s.value, set), 0, tag),
+    number: () => row(s.title, [s.detail, `${+(+s.value).toFixed(2)} ${s.unit}`].filter(Boolean).join(' · '), field(s.title, 'range', s.value, set, { min: s.min, max: s.max, step: s.step }), 0, tag),
+    password: () => row(s.title, s.value ? 'Set' : 'Not set', field(s.title, 'password', '', set), 1),
+    signin: () => { const user = field('User name', 'text', s.value ?? '', () => {}), pass = field('Password', 'password', '', () => {}, { placeholder: s.set ? 'Set' : 'Password' }); return row(s.title, '', [user, pass, el('button', { textContent: 'Save', onclick: () => post('setting', { key: s.key, value: user.value, ...(pass.value && { password: pass.value }) }) })], 1); },
+    list: () => row(s.title, s.detail, field(s.title, 'text', s.value.join(', '), (v) => set(v.split(',').map((x) => x.trim()).filter(Boolean)), { placeholder: s.hint || 'one, two' }), 1),
+    color: () => row(s.title, s.detail, field(s.title, 'color', s.value, set)),
+    time: () => row(s.title, s.detail, field(s.title, 'time', s.value, set, { step: 900 })),
+    button: () => row(s.title, s.line ?? s.detail, el('button', { textContent: s.value, onclick: () => set('') })),
+  };
+  return kinds[s.kind]?.();
+}
+let webcam;
+async function camera() {
+  if (webcam) { webcam.getTracks().forEach((t) => t.stop()); webcam = null; return draw(S); }
+  try { webcam = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } }); } catch (e) { return line('No camera: ' + e.message); }
+  const v = el('video', { srcObject: webcam, muted: true }), c = el('canvas', { width: 640, height: 480 }), g = c.getContext('2d', { willReadFrequently: true });
+  await v.play(); draw(S);
+  while (webcam) {
+    g.drawImage(v, 0, 0, 640, 480);
+    const px = g.getImageData(0, 0, 640, 480).data, y = new Uint8Array(640 * 480);
+    for (let i = 0; i < y.length; i++) y[i] = (px[4 * i] * 77 + px[4 * i + 1] * 150 + px[4 * i + 2] * 29) >> 8;
+    await fetch('/frame?w=640&h=480', { method: 'POST', headers: { 'X-Shard-Studio': '1' }, body: y }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 180));
+  }
+}
+function panelRows() {
+  const hears = (k) => (S.listening ?? []).includes(k) ? '' : 'The shard doesn’t listen for this';
+  const key = field('Key', 'text', 'volume_up', () => {}), title = field('Title', 'text', 'Clair de lune', () => {});
+  return [
+    el('h3', { textContent: 'Screen' }),
+    row('Screen', '', toggle('Screen', S.lit, (on) => post('screen', { on }))),
+    row('Do not disturb', 'Cards that aren’t urgent wait', toggle('Do not disturb', S.quiet, (on) => post('quiet', { on }))),
+    row('Dashboard view', hears('view'), field('Dashboard view', 'text', S.view, (path) => post('view', { path })), 1),
+    row('Move time on', 'For timeouts and slow clocks', [['10 s', 1e4], ['1 min', 6e4], ['5 min', 3e5]].map(([t, ms]) => el('button', { textContent: t, onclick: () => post('skip', { ms }) }))),
+    el('h3', { textContent: 'Around it' }),
+    row('Someone is near', hears('presence'), toggle('Presence', S.near, (on) => post('presence', { on }))),
+    row('Voice', hears('voice'), pick('Voice', ['idle', 'listening', 'thinking', 'speaking'], 'idle', (value) => post('voice', { value }))),
+    row('A key', hears('keys'), [key, ...['single', 'double', 'long'].map((press) => el('button', { textContent: press, onclick: () => post('key', { key: key.value, press }) }))], 1),
+    row('Now playing', hears('now_playing'), [title, ...['playing', 'paused', 'idle'].map((state) => el('button', { textContent: state, onclick: () => post('playing', { state, title: title.value }) }))], 1),
+    el('h3', { textContent: 'Shared hardware' }),
+    row('Volume', `${Math.round((S.volume ?? 0) * 100)}%`, field('Volume', 'range', S.volume ?? 0, (value) => post('volume', { value: +value }), { min: 0, max: 1, step: 0.05 })),
+    ...['speaker', 'microphone', 'camera'].map((claim) => row(`Something else has the ${claim}`, '', toggle(claim, (S.held ?? []).includes(claim), (on) => post('held', { claim, on })))),
+    row('This computer’s camera', 'Stands in for the panel’s. Pictures stay on this computer', toggle('Camera', !!webcam, camera)),
+  ];
+}
+/** Redraws a tab, unless someone is typing in it. */
+const fill = (id, kids) => { const s = $(id), a = document.activeElement; if (s.contains(a) && a.matches('input:not([type=range]):not([type=color])')) return; const at = s.scrollTop, i = a && s.contains(a) ? [...s.querySelectorAll('button,select,input')].indexOf(a) : -1; s.replaceChildren(...kids.filter(Boolean)); s.scrollTop = at; if (i >= 0) s.querySelectorAll('button,select,input')[i]?.focus(); };
+const none = (text) => [el('p', { className: 'none', textContent: text })];
+function draw(s) {
+  S = s;
+  document.title = `${s.name} · Shard Studio`;
+  $('name').replaceChildren(s.name + ' ', el('small', { textContent: s.version }));
+  const [text, color] = s.building ? ['Building', '--amber'] : s.trouble ? [s.trouble.title, '--rose'] : s.running ? [`Running · ${s.reloads > 1 ? 'reloaded' : 'started'} in ${(s.reloadMs / 1000).toFixed(1)} s`, '--green'] : ['Stopped', '--fa'];
+  $('run').textContent = s.status && !s.trouble ? `${text} · ${s.status.text}` : text;
+  $('run').style.setProperty('--c', `var(${color})`);
+  $('claims').replaceChildren(...(s.claims ?? []).map((c) => el('span', { className: 'tag', textContent: `holds the ${c}` })));
+  $('trouble').hidden = !s.trouble;
+  if (s.trouble) $('trouble').replaceChildren(el('h2', { textContent: s.trouble.title }), ...s.trouble.lines.map((l) => el('p', {}, el('b', { textContent: l.where ? l.where + '  ' : '' }), l.text)));
+  for (const [id, list, value] of [['shape', s.shapes.map((x) => ({ value: x.id, label: x.name })), s.shape], ['language', s.languages ?? [s.language], s.language]]) {
+    if (document.activeElement === $(id)) continue;
+    $(id).replaceChildren(...list.map((o) => el('option', { value: o.value ?? o, textContent: o.label ?? o }))); $(id).value = value;
+  }
+  $('saver').hidden = !s.running || s.screensaver === 'none'; $('saver').setAttribute('aria-pressed', s.screensaver === 'showing');
+  if (!s.running) return;
+  const of = (f) => s.entities.filter(f).map(entityRow);
+  const groups = [['Controls and sensors', (e) => e.category === 'none' && e.kind !== 'action'], ['Actions', (e) => e.kind === 'action'], ['Configuration', (e) => e.category === 'config'], ['Diagnostic', (e) => e.category === 'diagnostic']];
+  fill('ha', s.entities.length ? groups.flatMap(([t, f]) => { const r = of(f); return r.length ? [el('h3', { textContent: t }), ...r] : []; }) : none('No entities yet. Return them from entities().'));
+  fill('settings', s.settings.length ? s.settings.map(settingRow) : none('No settings yet. Show them with context.settings.show().'));
+  fill('panel', panelRows());
+}
+const refresh = async () => draw(await (await fetch('/state')).json());
+const glass = $('glass');
+let frame = 0, loading = false, again = false;
+const picture = () => { if (loading) { again = true; return; } loading = true; glass.src = '/screen.png?' + frame++; };
+glass.onload = glass.onerror = () => { loading = false; if (again) { again = false; picture(); } };
+const at = (e) => { const r = glass.getBoundingClientRect(); return { x: (e.clientX - r.left) * S.width / r.width, y: (e.clientY - r.top) * S.height / r.height }; };
+glass.onpointerdown = (e) => { glass.setPointerCapture(e.pointerId); post('touch', { kind: 'down', ...at(e) }); };
+glass.onpointermove = (e) => { if (e.buttons) post('touch', { kind: 'move', ...at(e) }); };
+glass.onpointerup = (e) => post('touch', { kind: 'up', ...at(e) });
+$('shape').onchange = (e) => { const id = e.target.value; e.target.blur(); post('shape', { id }); };
+$('language').onchange = (e) => { const value = e.target.value; e.target.blur(); post('language', { value }); };
+$('saver').onclick = () => post('screensaver', { on: S.screensaver !== 'showing' });
+$('reset').onclick = () => post('reset');
+$('shot').onclick = () => el('a', { href: '/screen.png', download: `${S.id}-${S.shape}.png` }).click();
+const tabs = [['ha', 'Home Assistant'], ['settings', 'Settings'], ['panel', 'Panel'], ['logs', 'Log']];
+const show = (id) => { for (const [t] of tabs) { $(t).hidden = t !== id; $('tab-' + t).setAttribute('aria-selected', t === id); } };
+document.querySelector('nav').append(...tabs.map(([id, label]) => { const b = el('button', { id: 'tab-' + id, textContent: label, onclick: () => show(id) }); b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', id); return b; }));
+show('ha');
+const events = new EventSource('/events');
+events.addEventListener('hello', async () => { $('log').textContent = ''; for (const l of await (await fetch('/log')).json()) line(l); refresh(); picture(); });
+events.addEventListener('state', refresh); events.addEventListener('frame', picture); events.addEventListener('log', (e) => line(JSON.parse(e.data)));
+events.onerror = () => { $('run').textContent = 'Studio ended. Start it again with ./gradlew shardStudio'; $('run').style.setProperty('--c', 'var(--fa)'); };
+</script>
+</html>

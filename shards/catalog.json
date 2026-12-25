@@ -42,6 +42,40 @@
         "sha256": "e64beeee3e7e31b3cbdbd3593d0b905762e22291b6e29251625bd0a48d6f8eb5",
         "size": 6296220
       }
+    },
+    {
+      "id": "nowplaying",
+      "name": "Now Playing",
+      "description": "What a Home Assistant media player plays, full screen, with its artwork, playback controls and synchronized lyrics. It opens when music starts.",
+      "version": "1.0.0",
+      "publisher": "Glassworks",
+      "apiVersion": 2,
+      "minApp": "1.2.0",
+      "minSdk": 26,
+      "abis": [],
+      "uses": ["network"],
+      "requires": [],
+      "key": "2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/nowplaying",
+      "gwp": null
+    },
+    {
+      "id": "gestures",
+      "name": "Gestures",
+      "description": "Touch gestures that tell Home Assistant, change the view or start Assist: corner taps and holds, two or three fingers held, and two-finger swipes.",
+      "version": "1.0.0",
+      "publisher": "Glassworks",
+      "apiVersion": 2,
+      "minApp": "1.2.0",
+      "minSdk": 26,
+      "abis": [],
+      "uses": [],
+      "requires": [],
+      "key": "2b37 faca 3f59 de7d 2f8f f2d7 f2c8 568f",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/gestures",
+      "gwp": null
     }
   ]
 }

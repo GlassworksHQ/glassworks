@@ -55,6 +55,9 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
     }
     private val info = FrameLayout(ctx.context)
 
+    /** The carbon gauge is about nothing but the share it lacks then. */
+    override val besides: Set<EnergyPart> get() = emptySet()
+
     /** The CO2 signal the carbon gauge follows, for as long as it's there (read on any thread). */
     @Volatile private var signal: String? = null
     private var data: EnergyData? = null

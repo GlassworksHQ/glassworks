@@ -6,12 +6,15 @@ import dev.glassworks.immich.ImmichAlbum
 import dev.glassworks.immich.ImmichException
 import dev.glassworks.immich.ImmichVersion
 import dev.glassworks.shard.Setting
+import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.ShardStatus
 import dev.glassworks.shard.Words
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+
+private fun photoSettings(words: Words, source: String, immich: ImmichSource.Status?) = photoSettings(words, source, immich, lightSensor = false)
 
 /** The Photos section for each source and each state of the Immich connection. */
 class PhotoSettingsTest {
@@ -35,25 +38,47 @@ class PhotoSettingsTest {
         val source = rows.first() as Setting.Choice
         assertEquals(PhotoKeys.HA, source.default)
         assertEquals(listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE), source.options.map { it.value })
-        assertEquals(listOf("source", "folder", "interval", "clock"), keys(rows))
+        assertEquals(listOf("source", "folder", "interval", "clock", "night"), keys(rows))
         assertEquals("1.0's This panel reads as Home Assistant", PhotoKeys.HA, PhotoKeys.source("local"))
     }
 
-    @Test fun `without photos there is nothing to set but the source`() {
+    @Test fun `without photos there is nothing to set but the source and night mode`() {
         val rows = photoSettings(words, PhotoKeys.NONE, null)
-        assertEquals(listOf("source"), keys(rows))
+        assertEquals(listOf("source", "night"), keys(rows))
         assertEquals(listOf("photos.noneHint"), notes(rows))
         assertEquals("a saved choice of it stays", PhotoKeys.NONE, PhotoKeys.source("none"))
         assertEquals("photos.statusNone" to ShardStatus.State.OK, photoStatus(words, PhotoKeys.NONE, null))
     }
 
+    @Test fun `night mode is there and off with every source`() {
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE)) {
+            val night = photoSettings(words, source, null).filterIsInstance<Setting.Switch>().single { it.key == PhotoKeys.NIGHT }
+            assertFalse(source, night.default)
+            assertEquals("its entity is the shard's own, with an English name", SettingEntity.NONE, night.entity)
+        }
+    }
+
+    @Test fun `a dark room can turn night mode on, off by default, only on a panel with a light sensor`() {
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.IMMICH, PhotoKeys.NONE)) {
+            assertFalse(source, PhotoKeys.NIGHT_AUTO in keys(photoSettings(words, source, null, lightSensor = false)))
+            val auto = photoSettings(words, source, null, lightSensor = true).last() as Setting.Switch
+            assertEquals(source, PhotoKeys.NIGHT_AUTO, auto.key)
+            assertFalse(source, auto.default)
+        }
+    }
+
     @Test fun `immich asks for an address and a write-only key, then says what it needs`() {
         val rows = photoSettings(words, PhotoKeys.IMMICH, ImmichSource.Status.NotSet)
-        assertEquals(listOf("source", "immich_url", "immich_key", "interval", "clock"), keys(rows))
+        assertEquals(listOf("source", "immich_url", "immich_key", "interval", "videos", "clock", "night"), keys(rows))
         assertTrue(rows.any { it is Setting.Password && it.key == "immich_key" })
         assertTrue(notes(rows).contains("photos.connectFirst"))
         assertTrue(notes(rows).any { it.startsWith("photos.immichKeyHint(permissions=album.read, asset.read, asset.view") })
         assertFalse("no album choice before a connection", keys(rows).contains("immich_album"))
+    }
+
+    @Test fun `videos are off by default, and only immich has them`() {
+        assertFalse((photoSettings(words, PhotoKeys.IMMICH, null).filterIsInstance<Setting.Switch>().single { it.key == PhotoKeys.VIDEOS }).default)
+        for (source in listOf(PhotoKeys.HA, PhotoKeys.NONE)) assertFalse(source, PhotoKeys.VIDEOS in keys(photoSettings(words, source, null)))
     }
 
     @Test fun `connected, it says the version and offers the albums, with choose first`() {

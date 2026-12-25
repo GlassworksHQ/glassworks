@@ -952,7 +952,7 @@ pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
 `esphome-api-android`, `improv`, `sendspin`, `voice`, `ha-webrtc`, `raop`, `synced-audio` and `urlcast` (AARs). The shard libraries (#940),
-`zip-listing` (a jar), `shard-sdk` and `shard-sdk-testing` (AARs), `shard-format` (a jar) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
+`zip-listing`, `shard-format` and `shard-check` (jars), `shard-sdk`, `shard-sdk-testing` and `shard-studio` (AARs) and `shard-gradle-plugin` (a jar and the `dev.glassworks.shard` plugin
 marker), and the Photos shard's Immich client, `immich` (a jar), are set up the same way but not released yet. Each has its own semver version, in `version=` in
 `libs/<name>/gradle.properties`, and its own `libs/<name>/CHANGELOG.md`, apart from the app's. Each
 release ships the jar or AAR, a sources jar, a KDoc jar (Dokka), the POM (MIT, the GlassworksHQ org as
@@ -1041,9 +1041,11 @@ sources, API dump, build file, `gradle.properties` or consumer rules changed sin
 1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
 2. `zip-listing`, which `shard-format` reads packages with.
 3. `shard-format`.
-4. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
-5. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
-6. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
+4. `shard-check`, which reads packages with `shard-format`.
+5. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
+6. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
+7. `shard-studio`, which runs a shard on the SDK's fakes. The plugin starts the version in its `gradle.properties`.
+8. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
    (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
 
 Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
@@ -1127,8 +1129,9 @@ The secrets are in the `maven-central` environment (Settings → Environments, o
 ## npm packages
 
 Four of Kiln's packages go to npm as `@glassworks/<name>`: `fel`, `fastboot`, `ext4` and `improv-serial`
-(all in `kiln/packages/`). The rest (`adb`, `app-adb`, `bootpatch`, `setup-channel`, `kiln-core`, `brand`, and
-`packages/*`) are Kiln's and the site's own, and aren't published. Like the Maven libraries, each package has
+(all in `kiln/packages/`). So does the shard command line, `packages/shard-cli`, as `@glassworks/shard`. The rest
+(`adb`, `app-adb`, `bootpatch`, `setup-channel`, `kiln-core`, `brand`, and the other `packages/*`) are Kiln's and the
+site's own, and aren't published. Like the Maven libraries, each package has
 its own semver `version` (in its `package.json`) and its own `CHANGELOG.md`, apart from the apps'.
 
 In the workspace every package stays `"private": true`, and its `exports` point at `src/*.ts`, so Kiln, the

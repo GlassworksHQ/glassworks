@@ -57,7 +57,7 @@ data class CardModStyle(
     val paddingInsets: EdgeInsetsDp? = null,
     /** CSS `gap` / `grid-gap` / `row-gap` in dp (for stack/grid containers). */
     val gapDp: Float? = null,
-    /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
+    /** `font-size:` in sp (`px` as-is, `rem`/`em`/`%` of HA's 14 px root, simple `calc()`). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
     /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
     val fontSizeCss: String? = null,
@@ -82,6 +82,8 @@ data class CardModStyle(
     val fixedWidth: String? = null,
     /** `height:` on a pinned card, raw CSS (`120px`, `50%`), or null for the card's own. */
     val fixedHeight: String? = null,
+    /** `height` is `!important`: without it a card's own `height: 100%` wins where that has a height to take. */
+    val heightImportant: Boolean = false,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
     /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
@@ -916,39 +918,8 @@ object ThemeResolver {
         return out.toString()
     }
 
-    /** Parses CSS colors (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, `rgb()`, `rgba()`, `hsl()`, `hsla()`, `hwb()`, `color-mix()`, named) to Android ARGB. */
-    fun parseColor(raw: String?): Int? {
-        val s = raw?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
-        NAMED_COLORS[s]?.let { return it }
-        if (s.startsWith("#")) {
-            val hex = s.substring(1)
-            return when (hex.length) {
-                3 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    argb(255, r * 17, g * 17, b * 17)
-                }
-                4 -> {
-                    val r = hex[0].digitToIntOrNull(16) ?: return null
-                    val g = hex[1].digitToIntOrNull(16) ?: return null
-                    val b = hex[2].digitToIntOrNull(16) ?: return null
-                    val a = hex[3].digitToIntOrNull(16) ?: return null
-                    argb(a * 17, r * 17, g * 17, b * 17)
-                }
-                6 -> hex.toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
-                8 -> {
-                    // CSS #RRGGBBAA -> Android 0xAARRGGBB
-                    val v = hex.toLongOrNull(16) ?: return null
-                    val rrggbb = (v ushr 8) and 0xFFFFFFL
-                    val aa = v and 0xFFL
-                    ((aa shl 24) or rrggbb).toInt()
-                }
-                else -> null
-            }
-        }
-        return CssColor4.parseFunction(s)
-    }
+    /** [CssColors.parse]: a name is the browser's. A card's color option (`color: red`) goes through [dev.glassworks.engine.vitro.cards.HaStateColor.cssColor]. */
+    fun parseColor(raw: String?): Int? = raw?.let(CssColors::parse)
 
     fun parseDimensionDp(raw: String?, defaultDp: Float): Float {
         val text = raw.orEmpty()
@@ -1250,7 +1221,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
@@ -1315,6 +1286,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
+            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",
@@ -1697,9 +1669,6 @@ object ThemeResolver {
         return out
     }
 
-    private fun argb(a: Int, r: Int, g: Int, b: Int): Int =
-        ((a and 0xFF) shl 24) or ((r and 0xFF) shl 16) or ((g and 0xFF) shl 8) or (b and 0xFF)
-
     private fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
@@ -1717,24 +1686,4 @@ object ThemeResolver {
         if (start < s.length) out += s.substring(start)
         return out
     }
-
-    private val NAMED_COLORS = mapOf(
-        "transparent" to 0x00000000,
-        "black" to 0xFF000000.toInt(),
-        "white" to 0xFFFFFFFF.toInt(),
-        "red" to 0xFFF44336.toInt(),
-        "pink" to 0xFFE91E63.toInt(),
-        "purple" to 0xFF926BC7.toInt(),
-        "indigo" to 0xFF3F51B5.toInt(),
-        "blue" to 0xFF2196F3.toInt(),
-        "cyan" to 0xFF00BCD4.toInt(),
-        "teal" to 0xFF009688.toInt(),
-        "green" to 0xFF4CAF50.toInt(),
-        "lime" to 0xFFCDDC39.toInt(),
-        "yellow" to 0xFFFFEB3B.toInt(),
-        "amber" to 0xFFFFC107.toInt(),
-        "orange" to 0xFFFF9800.toInt(),
-        "grey" to 0xFF9E9E9E.toInt(),
-        "gray" to 0xFF9E9E9E.toInt(),
-    )
 }
