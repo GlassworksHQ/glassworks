@@ -135,7 +135,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         val headerChanged = view.header.layout == "responsive" && (viewport >= 768) != (viewportNow >= 768)
         if (w <= 0 || (!headerChanged && sectionsMaxColumns(view, ctx, w) == maxColumns)) return@addOnLayoutChangeListener
         asked = true
-        post { rebuildForColumns(view.index) }
+        post { if (built.isAttachedToWindow) rebuildForColumns(view.index) }
     }
     return built
 }

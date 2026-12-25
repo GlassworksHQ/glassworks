@@ -275,7 +275,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         val passFrom = split?.now() ?: 0L
         android.os.Trace.beginSection("Vitro first pass")
         val built = try {
-            buildViewTree(viewCfg, cardCtx)
+            buildViewForSize(viewCfg, cardCtx)
         } finally {
             android.os.Trace.endSection()
             if (split != null) split.firstPassNs += split.now() - passFrom

@@ -37,7 +37,7 @@ data class EntityRowConfig(
     val doubleTapAction: ActionConfig? = null,
     /**
      * `entity` for an entity row; HA's special rows by their `type` otherwise: `divider`, `section`, `button` (also
-     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`; and
+     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `cast`, `buttons` and `conditional`; and
      * [ERROR_ROW] for a row HA can't make, its message in [name].
      */
     val rowType: String = "entity",
@@ -227,6 +227,12 @@ data class EntityRowConfig(
                     val noIcon = item.has("icon") && (item.isNull("icon") || item.opt("icon") == "")
                     EntityRowConfig(entity = "", name = if (noName) "" else name ?: url, icon = if (noIcon) null else icon ?: "mdi:link",
                         rowType = "weblink", raw = item)
+                }
+                "cast" -> {
+                    // hui-cast-row: `{icon: "mdi:television", name: "Home Assistant Cast", view: 0, ...config}`, as the weblink's.
+                    val noIcon = item.has("icon") && icon == null
+                    EntityRowConfig(entity = "", name = if (item.has("name")) name.orEmpty() else "Home Assistant Cast",
+                        icon = if (noIcon) null else icon ?: "mdi:television", rowType = "cast", raw = item)
                 }
                 "buttons" -> {
                     // hui-buttons-row's setConfig is `processConfigEntities(config.entities)`, which throws without a

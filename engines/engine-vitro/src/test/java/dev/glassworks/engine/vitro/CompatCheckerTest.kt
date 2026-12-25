@@ -452,7 +452,7 @@ class CompatCheckerTest {
         fun mushroom(css: String) = """{"type": "custom:mushroom-template-card", "primary": "x", "card_mod": {"style": ${style(css)}}}"""
         // The browser reads `"/*"` as a string, so the `@media` after it applies; read as a comment up to the real one,
         // it hid the at-rule and the card stayed native.
-        assertIsland(mushroom("""ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */"""), "`@media`")
+        assertIsland(mushroom("""ha-card { --label: "/*"; } @media (hover: none) { ha-card { padding: 0 } } /* note */"""), "`@media`")
         assertIsland(mushroom("""ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"""), "reaches inside the card")
         // A real comment still goes, the at-rule in it included.
         assertNative(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))
@@ -472,7 +472,7 @@ class CompatCheckerTest {
         // A bare declaration at the top (card-mod's `<style>` drops it) with an address in `url()`.
         assertNative(mushroom("--art: url(/local/a@home.png); ha-card { opacity: 0.5 }"))
         // At the start of the sheet, or after a rule or a `;`, it is.
-        assertIsland(mushroom("@media (max-width: 1px) { ha-card { padding: 0 } }"), "`@media`")
+        assertIsland(mushroom("@media (hover: none) { ha-card { padding: 0 } }"), "`@media`")
         assertIsland(mushroom("ha-card { opacity: 0.5 }\n  @supports (display: grid) { ha-card { padding: 0 } }"), "`@supports`")
         assertIsland(mushroom("@charset \"utf-8\"; @layer base { ha-card { padding: 0 } }"), "`@layer`")
         assertNative(mushroom("@charset \"utf-8\"; ha-card { opacity: 0.5 }"))
@@ -485,7 +485,11 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { background: radial-gradient(circle, #fff, #000) }"), "only linear gradients")
         assertIsland(tileWith("ha-card { transform: scale(0.9) }"), "transform")
         assertIsland(tileWith("ha-card { animation: pulse 2s infinite } @keyframes pulse { 50% { opacity: 0.5 } }"), "animation")
-        assertIsland(tileWith("@media (max-width: 600px) { ha-card { padding: 0 } }"), "`@media`")
+        // The rules of a query Vitro reads are checked as any other (#4016); it can't tell whether another one holds.
+        assertNative(tileWith("@media (max-width: 600px) { ha-card { padding: 0 } }"))
+        assertIsland(tileWith("@media (max-width: 600px) { ha-card { filter: grayscale(1) } }"), "filter")
+        assertIsland(tileWith("@media (pointer: coarse) { ha-card { padding: 0 } }"), "`@media`")
+        assertIsland(tileWith("@media (max-width: 40em) { ha-card { padding: 0 } }"), "`@media`")
         assertIsland(tileWith("ha-card { filter: grayscale(1) }"), "filter")
         assertIsland(tileWith("ha-card { border: 2px dashed #fff }"), "only solid borders")
         assertIsland(tileWith("ha-card { height: 120px }"), "height")
@@ -548,7 +552,6 @@ class CompatCheckerTest {
     fun cardOptionsVitroCannotDrawFallBack() {
         assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
         assertFrontend("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:multiple-entity-row`")
-        assertFrontend("""{"type": "entities", "entities": [{"type": "cast", "dashboard": "lovelace"}]}""", "`entities[0].type: cast`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")
         assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "image", "image": "/local/q.png", "filter": "blur(4px)"}]}""", "`elements[0].filter`")
         assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")
@@ -658,7 +661,7 @@ class CompatCheckerTest {
             JSONObject(
                 """{"cards": [
                   {"type": "vertical-stack", "cards": [{"type": "tile", "entity": "light.a"}, {"type": "custom:acme-card"}]},
-                  {"type": "custom:vertical-stack-in-card", "card_mod": {"style": "@media (min-width: 1px) { :host { margin: 0 } }"},
+                  {"type": "custom:vertical-stack-in-card", "card_mod": {"style": "@media (hover: none) { :host { margin: 0 } }"},
                    "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.b"}, {"type": "custom:mushroom-entity-card", "entity": "light.c"}]}
                 ]}""",
             ),
@@ -675,7 +678,7 @@ class CompatCheckerTest {
         assertTrue(text, "ISLAND View 1 › card 2 (custom:vertical-stack-in-card)\n" in text && "  - card_mod `@media` rules aren't evaluated natively" in text)
         // stack-in-card builds a built-in stack around its cards, which the island would draw as a summary: native.
         val sic = verdict(
-            """{"type": "custom:stack-in-card", "card_mod": {"style": "@media (min-width: 1px) { :host { margin: 0 } }"},
+            """{"type": "custom:stack-in-card", "card_mod": {"style": "@media (hover: none) { :host { margin: 0 } }"},
                 "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.b"}]}""",
         )
         assertEquals(CardRoute.NATIVE, sic.route)
@@ -685,7 +688,7 @@ class CompatCheckerTest {
     @Test
     fun aCustomContainerWithBuiltInCardsInsideStaysNative() {
         // In the island, stack-in-card would draw its tiles as summaries: further from HA than Vitro's native stack.
-        val media = "@media (min-width: 1px) { :host { margin: 0 } }"
+        val media = "@media (hover: none) { :host { margin: 0 } }"
         val v = verdict(
             """{"type": "custom:stack-in-card", "card_mod": {"style": ${style(media)}},
                 "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.a"}, {"type": "tile", "entity": "light.b"}]}""",
@@ -718,7 +721,7 @@ class CompatCheckerTest {
     @Test
     fun cardModClassPlacementUsesTheMatchingRuleWithHighestSpecificity() {
         fun config(name: String) = """{"type":"custom:button-card","card_mod":{"class":"$name",
-            "style":":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }"}}"""
+            "style":":host(.hero) ha-card { position: fixed; top: 10px; bottom: 10px } :host { position: static }"}}"""
         assertIsland(config("hero"), "stretch it between them")
         assertNative(config("plain"))
     }
@@ -987,7 +990,7 @@ class CompatCheckerTest {
 
     @Test
     fun autoEntitiesBuildingBuiltInCardsStaysNative() {
-        val media = style("@media (min-width: 1px) { :host { margin: 0 } }")
+        val media = style("@media (hover: none) { :host { margin: 0 } }")
         // Its default `entities` card, and with `card_param: cards` a tile per entity, would be summaries in the island.
         val v = verdict("""{"type": "custom:auto-entities", "filter": {"include": [{"domain": "light"}]}, "card_mod": {"style": $media}}""")
         assertEquals(CardRoute.NATIVE, v.route)
@@ -1131,7 +1134,7 @@ class CompatCheckerTest {
         val stack = "/hacsfiles/vertical-stack-in-card/vertical-stack-in-card.js"
         val mushroom = "/hacsfiles/lovelace-mushroom/mushroom.js"
         val c = card(
-            """{"type": "custom:vertical-stack-in-card", "card_mod": {"style": ${style("@media (min-width: 1px) { :host { margin: 0 } }")}},
+            """{"type": "custom:vertical-stack-in-card", "card_mod": {"style": ${style("@media (hover: none) { :host { margin: 0 } }")}},
                 "cards": [{"type": "custom:mushroom-entity-card", "entity": "light.a"}]}""",
         )
         assertTrue(c.compat.inIsland(res(cardMod, stack, mushroom)))
@@ -1144,7 +1147,7 @@ class CompatCheckerTest {
         val auto = card(
             """{"type": "custom:auto-entities", "card": {"type": "custom:layout-card"}, "card_param": "cards",
                 "filter": {"include": [{"domain": "light", "options": {"type": "custom:mushroom-light-card"}}]},
-                "card_mod": {"style": ${style("@media (min-width: 1px) { :host { margin: 0 } }")}}}""",
+                "card_mod": {"style": ${style("@media (hover: none) { :host { margin: 0 } }")}}}""",
         )
         assertFalse(auto.compat.inIsland(res(cardMod, "/hacsfiles/auto-entities/auto-entities.js", "/hacsfiles/layout-card/layout-card.js")))
         assertTrue(auto.compat.inIsland(res(cardMod, "/hacsfiles/auto-entities/auto-entities.js", "/hacsfiles/layout-card/layout-card.js", mushroom)))
@@ -1178,8 +1181,8 @@ class CompatCheckerTest {
             "right: 20px; top: 50%; transform: translateY(-50%)" to true,
             "left: 50%; bottom: 0; transform: translateX(-50%)" to true,
             "top: unset; bottom: 0; left: initial; right: 0" to true,
-            "left: 24px; right: 24px" to false,
-            "left: 24px; right: 24px; width: auto" to false,
+            "left: 24px; right: 24px" to true,
+            "left: 24px; right: 24px; width: auto" to true,
             "top: 0; bottom: 0" to false,
             "top: calc(50% - 24px); left: 0" to false,
             "left: 50%; right: 0; transform: translateX(-50%)" to false,
@@ -1191,7 +1194,7 @@ class CompatCheckerTest {
             assertEquals("`$geometry`: ${v.reasons}", native, v.isNative)
         }
         // A built-in card keeps its native renderer and notes it.
-        assertIsland("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { position: fixed; left: 24px; right: 24px }")}}}""", "pinned card")
+        assertIsland("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { position: fixed; top: 24px; bottom: 24px }")}}}""", "pinned card")
     }
 
     @Test
