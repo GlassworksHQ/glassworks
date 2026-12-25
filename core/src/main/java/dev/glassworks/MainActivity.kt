@@ -1439,6 +1439,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         val route = idleTouch.route(ev)
+        extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {
             if (ev.actionMasked == MotionEvent.ACTION_DOWN) glassworks.screen.userActivity()
             return true

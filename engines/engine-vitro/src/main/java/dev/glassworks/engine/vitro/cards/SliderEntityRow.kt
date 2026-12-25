@@ -162,7 +162,7 @@ internal class SliderRowView(
         text.visibility = if (says) VISIBLE else GONE
         val last = when {
             says -> Part(text.natural / ctx.dp, STATE, max = max(STATE, text.natural / ctx.dp))
-            toggle != null -> (if (toggle.shown === switch) SWITCH else PAIR).let { Part(it, it, it, margin = 8f) }
+            toggle != null -> (switch?.takeIf { it === toggle.shown }?.widthCss ?: PAIR).let { Part(it, it, it, margin = 8f) }
             end != null -> endWidth().let { Part(it, it, it) }
             else -> null
         }
@@ -213,7 +213,6 @@ internal class SliderRowView(
         const val STATE = 45f
         const val SLIDER = 100f
         const val WIDEST = 200f
-        const val SWITCH = 38f
         const val PAIR = 80f
         const val BUTTON = 48f
         val OWN_TOGGLES = setOf("cover", "media_player")

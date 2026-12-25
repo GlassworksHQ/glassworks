@@ -22,6 +22,9 @@
 #include <re.h>
 #include <rem.h>
 #include <baresip.h>
+#include "calls.h"
+#include "fingerprint.h"
+#include "turn.h"
 #include "video.h"
 
 #define TAG "Glassworks.Intercom"
@@ -40,6 +43,7 @@ enum {
 	EV_MESSAGE = 10,    /* a pairing message to the panel account; extra: its source address */
 	EV_VIDEO = 11,
 	EV_VIDEO_SIZE = 12,
+	EV_CAMERA_REFUSED = 13, /* the other side didn't take the camera nativeCall started */
 };
 
 static JavaVM *vm;
@@ -51,6 +55,7 @@ static bool alive;            /* a loop thread exists: from nativeStart until na
 static sem_t started;
 static int start_err;
 static bool running;
+static struct tmr turn;       /* runs on the loop's own thread: its first turn (on_running), then its last (on_stop) */
 /* The last transport reset failed (say, a port still bound for a moment): the next address call does it again. */
 static bool transp_failed;
 static const char *config_text; /* the config file's text, JNI's own buffer, while the loop thread starts */
@@ -111,11 +116,16 @@ static void emit(int code, struct call *call, const char *text)
 void intercom_video_size(const char *id, unsigned width, unsigned height)
 {
 	struct call *call = uag_call_find(id);
-	if (!call || call_get_ua(call) != account) return;
+	if (!call) return;
 	char w[16], h[16];
 	re_snprintf(w, sizeof(w), "%u", width);
 	re_snprintf(h, sizeof(h), "%u", height);
 	emit_extra(EV_VIDEO_SIZE, call, w, h);
+}
+
+void intercom_camera_refused(struct call *call)
+{
+	emit(EV_CAMERA_REFUSED, call, NULL);
 }
 
 static int set_proof(struct call *call, const char *header);
@@ -140,13 +150,6 @@ static void sign_connecting(struct call *call)
 	}
 	(*env)->DeleteLocalRef(env, id);
 	(*env)->DeleteLocalRef(env, fp);
-}
-
-/* The other side's session-level a=fingerprint on [call] (patches/0002), or NULL. */
-static const char *remote_fingerprint(const struct call *call)
-{
-	const struct sdp_session *sdp = call_sdp(call);
-	return sdp ? sdp_session_rattr(sdp, "fingerprint") : NULL;
 }
 
 /*
@@ -182,7 +185,8 @@ static int find_proof(const struct pl *name, const struct pl *val, void *arg)
 	return 1;
 }
 
-/* A panel call's details for Kotlin: "<source address>\t<their fingerprint>\t<their X-Glassworks-Id>". */
+/* A panel call's details for Kotlin: "<source address>\t<their fingerprint>\t<their X-Glassworks-Id>". The fingerprint
+ * is the one every handshake must match (fingerprint.h), so the proof covers the keys, not just the last SDP. */
 static void panel_details(struct call *call, bool with_source, char *out, size_t size)
 {
 	char src[64] = "", hdr[512] = "";
@@ -190,8 +194,7 @@ static void panel_details(struct call *call, bool with_source, char *out, size_t
 	if (with_source && !call_msg_src(call, &sa)) re_snprintf(src, sizeof(src), "%j", &sa);
 	struct proof p = { hdr, sizeof(hdr), false };
 	(void)custom_hdrs_apply(call_get_custom_hdrs(call), find_proof, &p);
-	const char *fp = remote_fingerprint(call);
-	re_snprintf(out, size, "%s\t%s\t%s", src, fp ? fp : "", p.found ? hdr : "");
+	re_snprintf(out, size, "%s\t%s\t%s", src, fingerprint_bind(call, call_sdp(call)), p.found ? hdr : "");
 }
 
 static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
@@ -200,13 +203,15 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 	struct call *call = bevent_get_call(event);
 	const char *text = bevent_get_text(event);
 	bool panel = call && panel_ua && call_get_ua(call) == panel_ua;
-	char details[768];
+	char details[768], media[32];
+	if (!intercom_event(ev, event)) return;
 	switch (ev) {
 	case BEVENT_REGISTER_OK:       emit(EV_REGISTERED, NULL, text); break;
 	case BEVENT_REGISTER_FAIL:     emit(EV_REGISTER_FAILED, NULL, text); break;
 	case BEVENT_CALL_INCOMING:
-		if (panel) { panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, text, details); }
-		else emit(EV_INCOMING, call, text);
+		intercom_media(call, panel, media, sizeof(media));
+		if (panel) { panel_details(call, true, details, sizeof(details)); emit_extra(EV_INCOMING, call, media, details); }
+		else emit(EV_INCOMING, call, media);
 		break;
 	case BEVENT_CALL_OUTGOING:
 		if (call && call == connecting) sign_connecting(call);
@@ -214,32 +219,32 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		break;
 	case BEVENT_CALL_RINGING:      emit(EV_RINGING, call, text); break;
 	case BEVENT_CALL_REMOTE_SDP:
-	case BEVENT_CALL_LOCAL_SDP:
-		if (!panel) intercom_recvonly(call);
 		/* Both a new offer and the answer to a local re-INVITE arrive here
 		 * after SDP decode. Establishment itself is only signalled once. */
-		if (!panel && call && ev == BEVENT_CALL_REMOTE_SDP && call_state(call) == CALL_STATE_ESTABLISHED)
-			emit(EV_VIDEO, call, intercom_receiving(call) ? "video" : NULL);
+		if (call_state(call) == CALL_STATE_ESTABLISHED) {
+			intercom_media(call, panel, media, sizeof(media));
+			emit(EV_VIDEO, call, media);
+		}
 		break;
 	case BEVENT_CALL_ESTABLISHED:
+		intercom_media(call, panel, media, sizeof(media));
 		/*
 		 * A panel this one called: the answer's proof and fingerprint, for Kotlin to check. The microphone stays muted
 		 * until it has (Calls unmutes it, or hangs up): DTLS can finish before Kotlin gets to it, and nothing of this
-		 * room may reach an answer that isn't proven.
+		 * room may reach an answer that isn't proven. The camera isn't open yet: Calls starts it after the check.
 		 */
 		if (panel && call_is_outgoing(call)) {
 			audio_mute(call_audio(call), true);
 			panel_details(call, false, details, sizeof(details));
-			emit_extra(EV_ESTABLISHED, call, text, details);
+			emit_extra(EV_ESTABLISHED, call, media, details);
 		}
-		else emit(EV_ESTABLISHED, call, !panel && intercom_receiving(call) ? "video" : NULL);
+		else emit(EV_ESTABLISHED, call, media);
 		break;
 	case BEVENT_CALL_MENC:
 		/* "<menc_event>,<param>": MENC_EVENT_SECURE (0) on audio means DTLS-SRTP is done for the call's sound. */
 		if (text && text[0] == '0' && text[1] == ',' && strstr(text, "audio")) emit(EV_SECURE, call, text);
 		break;
 	case BEVENT_CALL_CLOSED:
-		intercom_display(call_video(call), NULL);
 		emit(EV_CLOSED, call, text);
 		break;
 	case BEVENT_AUDIO_ERROR:       emit(EV_AUDIO_ERROR, call, text); break;
@@ -403,6 +408,24 @@ static bool message_handler(const struct sip_msg *msg, void *arg)
 	return true;
 }
 
+/*
+ * re's lock only works while its loop runs: re_thread_enter and re_thread_leave do nothing outside it. So the loop says
+ * itself when it's running, and stops itself. Cancelled from another thread, between that thread's enter and leave, the
+ * lock was never let go, and the loop waited for it for good.
+ */
+static void on_running(void *arg)
+{
+	(void)arg;
+	running = true;
+	sem_post(&started);
+}
+
+static void on_stop(void *arg)
+{
+	(void)arg;
+	re_cancel();
+}
+
 /* The loop thread: starts baresip, runs re's loop until nativeStop, then closes everything it started. */
 static void *loop_main(void *arg)
 {
@@ -427,17 +450,23 @@ static void *loop_main(void *arg)
 	if (!err) err = intercom_video_init();
 	start_err = err;
 	transp_failed = false;
-	running = !err;
-	sem_post(&started);
 
-	if (!err) {
-		re_main(NULL); /* no signal handlers: the app keeps its own */
+	if (err) {
+		sem_post(&started);
+	}
+	else {
+		tmr_init(&turn);
+		tmr_start(&turn, 0, on_running, NULL);
+		err = re_main(NULL); /* no signal handlers: the app keeps its own */
+		bool never_ran = tmr_isrunning(&turn) && !running;
+		tmr_cancel(&turn);
 		bevent_unregister(event_handler);
 		message_lsnr = mem_deref(message_lsnr);
 		pending = mem_deref(pending);
 		ua_stop_all(true);
 		account = NULL;
 		panel_ua = NULL;
+		fingerprint_guard(NULL);
 		ua_close();
 		intercom_video_close();
 		module_app_unload();
@@ -446,6 +475,10 @@ static void *loop_main(void *arg)
 		baresip_close();
 		mod_close();
 		re_thread_async_close();
+		if (never_ran) { /* nativeStart still waits */
+			start_err = err ? err : EIO;
+			sem_post(&started);
+		}
 	}
 	log_unregister_handler(&logh);
 	libre_close();
@@ -505,7 +538,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeStop(JNIEnv *env, jobject
 	if (!running) return;
 	running = false;
 	re_thread_enter();
-	re_cancel();
+	tmr_start(&turn, 0, on_stop, NULL);
 	re_thread_leave();
 	pthread_join(loop_thread, NULL);
 	alive = false;
@@ -541,20 +574,20 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAccount(JNIEnv *env, jobj
 }
 
 JNIEXPORT jint JNICALL
-Java_dev_glassworks_shard_intercom_NativeBaresip_nativeDial(JNIEnv *env, jobject self, jstring uri)
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeDial(JNIEnv *env, jobject self, jstring uri, jboolean camera)
 {
 	(void)self;
 	if (!running) return EINVAL;
 	const char *u = (*env)->GetStringUTFChars(env, uri, NULL);
 	int err;
 	re_thread_enter();
-	err = account ? intercom_dial(account, u) : ENOENT;
+	err = account ? intercom_dial(account, u, camera) : ENOENT;
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, uri, u);
 	return err;
 }
 
-/* Answers, declines (code 486) or hangs up (code 0) the call with [id]. */
+/* Answers, declines (code 486), hangs up (code 0), mutes, or starts or stops the camera on the call with [id]. */
 JNIEXPORT jint JNICALL
 Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject self, jstring id, jint op)
 {
@@ -568,17 +601,20 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeCall(JNIEnv *env, jobject
 	if (!call || !ua) {
 		err = ENOENT;
 	} else switch (op) {
-	case 1: {
+	case 1:
+	case 6: {
 		/* An incoming call's headers are the caller's (the filter copied them): none of them goes back on the answer. */
 		struct list none = LIST_INIT;
 		call_set_custom_hdrs(call, &none);
-		err = ua == account ? intercom_answer(ua, call) : ua_answer(ua, call, VIDMODE_OFF);
+		err = intercom_answer(ua, call, op == 6);
 		break;
 	}
 	case 2: ua_hangup(ua, call, 486, "Busy Here"); break;
 	case 3: ua_hangup(ua, call, 0, NULL); break;
 	case 4: audio_mute(call_audio(call), true); break;
 	case 5: audio_mute(call_audio(call), false); break;
+	case 7: err = intercom_camera(call, true); break;
+	case 8: err = intercom_camera(call, false); break;
 	default: err = EINVAL;
 	}
 	re_thread_leave();
@@ -600,12 +636,58 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeDisplay(JNIEnv *env, jobj
 	if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
 	re_thread_enter();
 	struct call *call = uag_call_find(i);
-	if (call && call_get_ua(call) == account && (!surface || (window && intercom_receiving(call)))) {
+	if (call && (!surface || (window && intercom_receiving(call)))) {
 		intercom_display(call_video(call), renderer_open(window, i));
 	}
 	re_thread_leave();
 	if (window) ANativeWindow_release(window);
 	(*env)->ReleaseStringUTFChars(env, id, i);
+}
+
+/*
+ * One picture of the panel's camera for call [id], from the encoder's own thread: the first [size] bytes of [data].
+ * 0, EAGAIN when the next one should be a keyframe, ENOENT when the call doesn't send.
+ */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativePicture(JNIEnv *env, jobject self,
+	jstring id, jbyteArray data, jint size, jboolean key, jlong pts_us)
+{
+	(void)self;
+	if (!running || !id || !data || size <= 0 || size > (*env)->GetArrayLength(env, data)) return EINVAL;
+	const char *i = (*env)->GetStringUTFChars(env, id, NULL);
+	if (!i) return ENOMEM;
+	jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
+	int err = ENOMEM;
+	if (bytes) {
+		re_thread_enter();
+		err = intercom_picture(uag_call_find(i), (uint8_t *)bytes, (size_t)size, key, (uint64_t)pts_us);
+		re_thread_leave();
+		(*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+	}
+	(*env)->ReleaseStringUTFChars(env, id, i);
+	return err;
+}
+
+/* One plane from the camera's bytes into the encoder's buffer, turned and shrunk (turn.h). */
+JNIEXPORT jint JNICALL
+Java_dev_glassworks_shard_intercom_NativePictures_turn(JNIEnv *env, jobject self, jbyteArray from, jint stride,
+	jint pixel, jint width, jint height, jint degrees, jint shrink, jint left, jint top,
+	jobject to, jint to_stride, jint to_pixel, jint to_width, jint to_height)
+{
+	(void)self;
+	if (!from || !to || stride < 0 || pixel < 1 || width < 1 || height < 1 || degrees < 0 || shrink < 1 || left < 0 ||
+	    top < 0 || to_stride < 0 || to_pixel < 1 || to_width < 1 || to_height < 1) return EINVAL;
+	uint8_t *out = (*env)->GetDirectBufferAddress(env, to);
+	jlong room = (*env)->GetDirectBufferCapacity(env, to);
+	if (!out || room <= 0) return EINVAL;
+	jsize len = (*env)->GetArrayLength(env, from);
+	void *in = (*env)->GetPrimitiveArrayCritical(env, from, NULL);
+	if (!in) return ENOMEM;
+	const struct plane src = { in, (size_t)len, (size_t)stride, (size_t)pixel, (unsigned)width, (unsigned)height };
+	const struct plane dst = { out, (size_t)room, (size_t)to_stride, (size_t)to_pixel, (unsigned)to_width, (unsigned)to_height };
+	int err = plane_turn(&src, &dst, (unsigned)degrees, (unsigned)shrink, (unsigned)left, (unsigned)top);
+	(*env)->ReleasePrimitiveArrayCritical(env, from, in, JNI_ABORT);
+	return err;
 }
 
 /*
@@ -647,11 +729,13 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeLocal(JNIEnv *env, jobjec
 	int err = 0;
 	re_thread_enter();
 	if (panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
+	fingerprint_guard(NULL);
 	if (a) {
 		err = ua_alloc(&panel_ua, a);
-		if (!err) err = intercom_audio_only(panel_ua);
+		if (!err) err = intercom_panel_video(panel_ua);
 		if (!err) err = ua_add_xhdr_filter(panel_ua, PROOF_HEADER);
 		if (err && panel_ua) { ua_destroy(panel_ua); panel_ua = NULL; }
+		fingerprint_guard(panel_ua);
 	}
 	re_thread_leave();
 	if (a) (*env)->ReleaseStringUTFChars(env, aor, a);
@@ -670,7 +754,8 @@ static int set_proof(struct call *call, const char *header)
 
 /* Answers a panel's call with this panel's proof on the 200 OK (patches/0001). */
 JNIEXPORT jint JNICALL
-Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAnswerWith(JNIEnv *env, jobject self, jstring id, jstring header)
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAnswerWith(JNIEnv *env, jobject self, jstring id, jstring header,
+	jboolean camera)
 {
 	(void)self;
 	if (!running || !id || !header) return EINVAL;
@@ -681,7 +766,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeAnswerWith(JNIEnv *env, j
 	struct call *call = uag_call_find(i);
 	struct ua *ua = call ? call_get_ua(call) : NULL;
 	err = ua ? set_proof(call, h) : ENOENT;
-	if (!err) err = ua_answer(ua, call, VIDMODE_OFF);
+	if (!err) err = intercom_answer(ua, call, camera);
 	re_thread_leave();
 	(*env)->ReleaseStringUTFChars(env, id, i);
 	(*env)->ReleaseStringUTFChars(env, header, h);
@@ -712,16 +797,18 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativeRefuse(JNIEnv *env, jobje
  * (sign_connecting): baresip makes the Call-ID in call_connect, not before (S1 and tablet runs, #2289).
  */
 JNIEXPORT jstring JNICALL
-Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelPrepare(JNIEnv *env, jobject self)
+Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelPrepare(JNIEnv *env, jobject self, jboolean camera)
 {
 	(void)self;
 	if (!running) return NULL;
 	char out[600] = "", fp[400];
 	re_thread_enter();
+	if (pending) intercom_closed(pending);
 	pending = mem_deref(pending);
-	if (panel_ua && !ua_call_alloc(&pending, panel_ua, VIDMODE_OFF, NULL, NULL, NULL, true)) {
+	if (panel_ua && !ua_call_alloc(&pending, panel_ua, VIDMODE_ON, NULL, NULL, NULL, true)) {
+		intercom_allow(pending, camera);
 		if (local_fingerprint(pending, true, fp, sizeof(fp))) str_ncpy(out, fp, sizeof(out));
-		else pending = mem_deref(pending);
+		else { intercom_closed(pending); pending = mem_deref(pending); }
 	}
 	re_thread_leave();
 	return out[0] ? jstr(env, out) : NULL;
@@ -745,7 +832,7 @@ Java_dev_glassworks_shard_intercom_NativeBaresip_nativePanelConnect(JNIEnv *env,
 		connecting = pending;
 		err = call_connect(pending, &pl);
 		connecting = NULL;
-		if (err) mem_deref(pending);
+		if (err) { intercom_closed(pending); mem_deref(pending); }
 		pending = NULL; /* connected: the UA owns it now */
 	}
 	re_thread_leave();

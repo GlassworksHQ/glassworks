@@ -298,4 +298,5 @@ internal object DateCardSpec : CardSpec(
     masonry = MasonrySize.Static { if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1 },
     // hui-date-card: one row small, two medium or large.
     gridDefaults = { HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1) },
+    fullHeight = true,
 )

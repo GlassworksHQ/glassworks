@@ -1,0 +1,14 @@
+{
+  "sleep.playing": "Schlafgeräusche",
+  "sleep.sound": "Schlafgeräusch",
+  "sleep.sound.white": "Weißes Rauschen",
+  "sleep.sound.pink": "Rosa Rauschen",
+  "sleep.sound.brown": "Braunes Rauschen",
+  "sleep.sound.rain": "Regen",
+  "sleep.sound.waves": "Wellen",
+  "sleep.level": "Lautstärke der Schlafgeräusche",
+  "sleep.minutes": "Dauer der Schlafgeräusche",
+  "sleep.status.playing": "Spielt: {sound}",
+  "sleep.status.waiting": "Wartet auf den Lautsprecher",
+  "sleep.status.failed": "Das Panel konnte das Geräusch nicht abspielen"
+}

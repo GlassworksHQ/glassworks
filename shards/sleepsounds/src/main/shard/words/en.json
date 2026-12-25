@@ -1,0 +1,14 @@
+{
+  "sleep.playing": "Sleep sounds",
+  "sleep.sound": "Sleep sound",
+  "sleep.sound.white": "White noise",
+  "sleep.sound.pink": "Pink noise",
+  "sleep.sound.brown": "Brown noise",
+  "sleep.sound.rain": "Rain",
+  "sleep.sound.waves": "Waves",
+  "sleep.level": "Sleep sound level",
+  "sleep.minutes": "Sleep sound time",
+  "sleep.status.playing": "Playing: {sound}",
+  "sleep.status.waiting": "Waiting for the speaker",
+  "sleep.status.failed": "The panel couldn't play the sound"
+}

@@ -45,6 +45,7 @@ class SetupPhoneTest {
         val a = Mockup.activity()
         val frame = if (phone) TestFrames.phone(a) else TestFrames.s1()
         val s = SetupOverlay(a, frame, names.map { (t, d) -> SetupPane(PaneChoice(t, d, on = { false }, apply = { null }), emptyList()) })
+        at = s
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(m)
         // Laid out by the activity's window at the screen's size, less its bars: twice, for what the first pass moved
@@ -60,8 +61,9 @@ class SetupPhoneTest {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
-    private fun rect(v: View) = Rect().also { v.getGlobalVisibleRect(it) }
-    private fun whole(v: View) = Rect().let { r -> v.getGlobalVisibleRect(r) && r.height() == v.height && r.width() == v.width }
+    private lateinit var at: SetupOverlay
+    private fun rect(v: View) = SetupEyes.seen(at, v)
+    private fun whole(v: View) = SetupEyes.whole(at, v)
     private fun cut(t: TextView) = t.layout?.let { l -> (0 until l.lineCount).any { l.getEllipsisCount(it) > 0 } } ?: true
     private fun buttons(s: View) = views(s).filterIsInstance<TextView>().filter { it.isShown && it.isClickable && it.text.isNotEmpty() }.toList()
     private fun heading(s: View, text: String) = Mockup.label(s, text)

@@ -6,7 +6,7 @@
 
 **Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
 The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It
-carries the official Photos and Intercom shards built in instead, which its Shards page turns on and off. Your own
+carries the official Photos, Intercom and Gestures shards built in instead, which its Shards page turns on and off. Your own
 shards run on the GitHub and Kiln versions.
 
 A **shard** is an add-on a panel owner installs: your code, running inside Glassworks, adding something Glassworks
@@ -17,20 +17,46 @@ covers why shards exist and how panels run them. This page is about making one.
 network, and claim the microphone and the speaker. Owners install shards from publishers they trust, the way they'd
 install an app, so be a publisher worth trusting. Say what your shard uses, and keep your signing key safe.
 
-## What you need
+## Quick start
 
-- Android Studio or the Android command-line tools, with **JDK 17** or later and Android SDK platform 37.2.
-- Kotlin (or Java). The SDK is Kotlin, and Kotlin is easiest.
-- A copy of [`shards/hello`](../shards/hello), the template: one entity, one setting, one overlay, and words in English
-  and German.
-- A Glassworks checkout, until the SDK, the package format and the plugin are on Maven Central (below).
-- A panel to try it on: a debug build on a test device or an emulator is easiest. Don't use a panel your household
-  relies on.
+```sh
+npx @glassworks/shard new doorbell   # a new project, from a template
+cd doorbell
+npx @glassworks/shard dev            # a panel in your browser, which reloads when you save
+npx @glassworks/shard check          # what a panel and the marketplace check
+```
 
-The short path: copy `shards/hello` (without a `build` folder, if it has one), rename its `id`, `name`, `publisher`,
-`namespace` and `main`, move its Kotlin files to your package and change their `package` lines, build it, and install
-the `.gwp` from the panel's Manage page ([Install](#install)). Its package test follows `shard { }`, so it checks your
-package, not the template's. Then grow it from there.
+You need **JDK 17** or later and the Android SDK (Android Studio brings it). You don't need an Android device until you
+want to try your shard on a real panel. `npx @glassworks/shard doctor` says what's missing.
+
+> **Until the libraries are on Maven Central,** build them from a Glassworks checkout first
+> (`./gradlew publishToMavenLocal`), run the tool from there (`node packages/shard-cli/src/cli.ts`), and add `--local` to
+> each command.
+
+There are three templates: `card` (a button in Home Assistant shows a card on the panel), `action` (Home Assistant asks a
+question and gets the answer back) and `screensaver`. A new project has tests, a workflow that builds and releases it, and
+an [agent skill](../skills/glassworks-shard/SKILL.md) that teaches a coding agent the SDK.
+
+More on each step:
+
+| | |
+|---|---|
+| [Shard Studio](shards/studio.md) | The panel in your browser |
+| [SDK reference](../skills/glassworks-shard/references/sdk.md) | Everything a shard can call |
+| [Shard checks](shards/checks.md) | Every rule, and how to fix it |
+| [Publishing a shard](shards/marketplace.md) | The marketplace |
+
+### Shards to learn from
+
+| | Shows how to |
+|---|---|
+| [`hello`](../shards/hello) | Add an entity, a setting, an overlay, an asset and words in two languages |
+| [`guestwifi`](../shards/guestwifi) | Keep a secret, and lay out a card for wide and narrow panels |
+| [`scanner`](../shards/scanner) | Use the camera, and send an event with what it saw |
+| [`sleepsounds`](../shards/sleepsounds) | Play sound, and give way to voice and calls |
+| [`gestures`](../shards/gestures) | Hear touch gestures, tell Home Assistant and flip through views |
+| [`photos`](../shards/photos) | Be the screensaver, show Home Assistant's pictures and talk to a server |
+| [`intercom`](../shards/intercom) | Ship native code, and use the microphone |
 
 ## Build
 
@@ -218,6 +244,19 @@ app stops.
   one answer only the Home Assistant that holds its API key.
 - **Overlays** sit above the dashboard, below voice, timers and setup. The shard draws its own content. Core
   owns placement, the shard name, dismissal and timing.
+- **The whole screen** (`context.fullScreen`, from `apiVersion` 2) is for something worth the whole panel for a while, such
+  as what's playing. `show(screen)` takes a `FullScreen`: `create(context)` makes the view, and `onHidden()` cleans up. It
+  covers the dashboard and the screensaver and takes touches, while voice, timers, notifications, shards' overlays and the
+  settings stay above it. One shard's shows at a time, and each shard may show six a minute. Put a close button in your
+  view that calls `close()`. Back closes it too, and then calls `onDismissed()`: don't bring it straight back. It doesn't
+  keep the screen awake. When it goes, the panel is on the dashboard, or back in the screensaver if that's due.
+- **Home Assistant's media players** (`context.mediaPlayers`, from `apiVersion` 2). `follow(entityId) { state -> … }`
+  tells you what a player plays: its title, artist, album, length and position, and what it can do. Let the owner choose it
+  with a `Setting.EntityPicker` for `media_player`. `state.positionMs()` moves on by itself, so draw from it instead of
+  waiting for news. `send(MediaCommand.PAUSE) { result -> … }` and `seek(positionMs)` control it, and only when a person
+  touches something. `NO_ANSWER` usually means that the owner hasn't allowed the panel to perform Home Assistant actions
+  yet, so say how. `copyArtwork(state.artwork, output)` fetches the picture on a worker thread, up to 20 a minute.
+  Call `follow` and `close` on the main thread. All of it goes over the panel's ESPHome connection.
 - **Screensavers** are optional. During `start`, call `context.screensaver.register(screensaver)` once, with a
   `Screensaver`: its `create(context, media)` makes the view, and its `onHidden()` (empty unless you override it)
   cleans up. The owner picks one under Screen on the panel or Manage. None is the default. Core calls `create` on the
@@ -272,7 +311,8 @@ app stops.
   kinds: `SCREEN` (`ScreenChanged`), `PRESENCE` (`PresenceChanged`, on a panel with a presence sensor), `VOICE`
   (`VoiceChanged`: idle, listening, thinking, speaking), `KEYS` (`KeyPressed`, on a panel with keys; the panel still
   does what the key does), `VIEW` (`ViewChanged`, the dashboard's path, such as `/lovelace/kitchen`) and `NOW_PLAYING`
-  (`NowPlaying`, the panel's own player). Each kind you ask for comes with its current value right away. The panel does
+  (`NowPlaying`, the panel's own player). `GESTURES` (`GestureMade`, from `apiVersion` 2) is below. Each kind you ask for
+  comes with its current value right away, where it has one. The panel does
   no work for a kind no shard listens to, so ask only for what you use.
   The controls move only the panel's own screen, never Home Assistant's state. `wakeScreen()` wakes it as a touch would,
   and keeps it on until `letScreenSleep()`, your stop, or ten minutes; it's refused while Home Assistant keeps the
@@ -281,6 +321,22 @@ app stops.
   Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent card
   is in front, or you asked too often (six wakes, six views and two voice turns a minute). The panel's log names your
   shard for each.
+- **Touch gestures** (`apiVersion` 2). Listen for `PanelEventKind.GESTURES` and `GestureMade` says which deliberate
+  gesture someone made, never where else they touch:
+  - `CornerTaps(corner, count)`: two or more quick taps in a corner, sent once the run is over (0.4 seconds after the
+    last tap), so you never hear two taps before three. Never the top-left corner, where five taps open the settings.
+  - `CornerHold(corner)`: a corner held for a second.
+  - `CornerSequence(corners)`: different corners tapped one after another. It comes at each tap with the corners so far,
+    so compare the last ones with yours: `corners.takeLast(mine.size) == mine`.
+  - `FingerHold(fingers)`: two or three fingers held still for a second, anywhere.
+  - `TwoFingerSwipe(direction)`: two fingers swiped quickly side by side. A pinch, a turn or a slow drag isn't one.
+
+  The panel only watches. The dashboard gets every touch too, so a card under the fingers still reacts, and a two-finger
+  swipe may scroll the page or move a map. You hear nothing about the touch that wakes the screen or ends the
+  screensaver, or one on a shard's card, nor while setup, the settings menu, a pane's card, an urgent shard card or a
+  shard's full screen is in front. The first control you use within two seconds of a gesture doesn't count toward its limit a minute, so people can flip through views as
+  fast as they like. Not every touchscreen follows two or three fingers: Android's
+  `PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT` and `…_JAZZHAND` say so.
 - **Events** (`ShardEvent`) tell you when the language changes, a setting changes, something else holds the speaker,
   the microphone or the camera (`ClaimHeld`), and what you `listen` for. Ignore the ones you don't know. `ShardEvent`
   and `Setting` are open, and `Claim.Kind` may gain kinds: later SDKs add them, so keep an `else` branch in every
@@ -344,7 +400,7 @@ The [SDK's README](../libs/shard-sdk/README.md) has the whole surface.
 
 Test your shard's code on your computer with [`shard-sdk-testing`](../libs/shard-sdk-testing/README.md), released with
 the SDK at the same version. Its `FakeShardContext` is a whole panel in memory: preferences, secrets, words, assets (read from your
-`src/main/shard/assets`), the speaker and microphone claims, volume, overlays, the screensaver, Home Assistant media, settings, peers and the theme. Each fake
+`src/main/shard/assets`), the speaker and microphone claims, volume, overlays, the full screen, the screensaver, Home Assistant media and media players, settings, peers and the theme. Each fake
 records what your shard did, so a test can check it. Don't write your own `ShardContext`: the panel's side of the SDK
 gains members with each release, which would break it, while this one is updated with the SDK.
 
@@ -356,11 +412,11 @@ dependencies {
 }
 ```
 
-`runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone or an
-overlay. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
+`runShard` starts your shard, runs the test, stops it, and fails if the shard kept the speaker, the microphone, an
+overlay, the full screen or a media player. Helpers act as the panel and Home Assistant do: `settingChanged`, `pressSettingsButton`, `languageChanged`,
 `claimHeld`, `volumeChanged`, `homeAssistantConnected`, `press` (a button entity) and `cameraFrame` (a frame for the
 analyzer your shard set on `camera`), and for the panel's own events
-`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged` and `nowPlaying`, which fail the test
+`screenChanged`, `presenceChanged`, `voiceChanged`, `keyPressed`, `viewChanged`, `nowPlaying` and `gestureMade`, which fail the test
 unless your shard listens for their kind. `panel` records the controls your shard used. `peers.values` are what other
 panels running your shard publish. From the template's
 [`HelloShardTest`](../shards/hello/src/test/kotlin/dev/glassworks/shard/hello/HelloShardTest.kt):
@@ -376,8 +432,7 @@ context.runShard(HelloShard()) { shard ->
 ```
 
 Run `./gradlew checkShard` as well. It [checks the package](shards/checks.md) a panel will install: what it uses against
-what it declares, and which panels it runs on. `./gradlew check` runs both. To see your shard without an Android device,
-run it in [Shard Studio](shards/studio.md): `./gradlew shardStudio`.
+what it declares, and which panels it runs on. `./gradlew check` runs both.
 
 ## Sign
 
@@ -417,10 +472,13 @@ What owners see after that:
 - **Remove** deletes the shard with its files, its `prefs`, its `secrets` and its entities. A shard that's running is
   turned off and removed when the app starts again, before it loads. A factory reset removes every shard.
 
-### Try it without Manage
+### Try it on a panel
 
-On a **debug build** of Glassworks, adb can install, turn on and remove a shard, which is handy in a loop. Release
-builds don't have this hook. `<package>` is the app's id (`dev.glassworks.generic_android` for the generic app):
+`npx @glassworks/shard install` puts your shard on a panel that runs a **debug build** of Glassworks, over adb: it builds
+it, installs it, turns it on, restarts the app and waits until the shard says it started. Don't use a panel your household
+relies on. A release build takes a shard only on its Manage page.
+
+By hand, it's these steps. `<package>` is the app's id (`dev.glassworks.generic_android` for the generic app):
 
 ```sh
 adb push build/outputs/shard/hello-1.0.0.gwp /data/local/tmp/
@@ -432,8 +490,8 @@ adb shell am broadcast -n <package>/dev.glassworks.shards.ShardDebugReceiver -a 
 adb shell am force-stop <package>        # then open the app: the change takes effect at its next start
 ```
 
-Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.Shards`
-(`adb logcat -s Glassworks.Shards Glassworks.ShardDebug`).
+Each result is logged under `Glassworks.ShardDebug`. The panel's own lines about shards are under `Glassworks.ESPHome`,
+and its crash guard's under `Glassworks.Shards` (`adb logcat -s Glassworks.ESPHome Glassworks.Shards Glassworks.ShardDebug`).
 
 ## When your shard crashes
 
@@ -448,13 +506,20 @@ from crashing every start:
 - **An exception thrown in a callback** (an entity's command, an event) is logged and skipped. It doesn't crash the
   panel, but don't rely on that: catch what you expect.
 
+## Publish
+
+The [marketplace](shards/marketplace.md) lists community shards on glassworks.dev and gives each a link that stays the same
+from version to version, so panels find updates. `npx @glassworks/shard submit` adds yours. You don't have to use it: a
+link to your own `.gwp` works too, as [Install](#install) says.
+
 ## API versions
 
-The SDK has an **`apiVersion`**, 1 today. In a running shard, `context.apiVersion` is the panel's (and so is
-`ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the one your shard needs:
-`shard { apiVersion }`, by default the newest the plugin knows.
+The SDK has an **`apiVersion`**, 2 today: 1 came with Glassworks 1.2, and 2 adds touch gestures, full screens and media players. In a running shard,
+`context.apiVersion` is the panel's (and so is `ShardSdk.API_VERSION`, which isn't a constant). Your manifest names the
+one your shard needs: `shard { apiVersion }`, by default the newest the plugin knows. A shard made with
+`npx @glassworks/shard new` starts at 1, and `checkShard` tells you when it uses something newer.
 
-- **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 2"), instead of
+- **A panel with an older SDK refuses your shard** with a clear message ("needs shard SDK apiVersion 3"), instead of
   loading it and crashing.
 - **A panel with a newer SDK runs it.** The SDK only ever adds:
   - `Shard`, which you implement, only gains members with a body, compiled as JVM default methods, so your class never

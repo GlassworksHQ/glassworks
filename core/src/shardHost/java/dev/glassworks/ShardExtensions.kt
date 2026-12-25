@@ -5,12 +5,17 @@
 package dev.glassworks
 
 import android.content.Context
+import android.view.MotionEvent
 import android.widget.FrameLayout
+import dev.glassworks.device.HomeAssistantLink
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.pane.DoNotDisturb
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.VoiceMicrophone
+import dev.glassworks.shards.FullScreens
+import dev.glassworks.shards.HaArtwork
+import dev.glassworks.shards.HaMediaPlayers
 import dev.glassworks.shards.HaPeers
 import dev.glassworks.shards.IdleDisplay
 import dev.glassworks.shards.ShardCameraClaim
@@ -20,6 +25,7 @@ import dev.glassworks.shards.ShardPane
 import dev.glassworks.shards.ShardPanel
 import dev.glassworks.shards.ShardServices
 import dev.glassworks.shards.ShardVolume
+import dev.glassworks.shards.TouchGestures
 import dev.glassworks.shards.WakeTouch
 
 /**
@@ -30,6 +36,7 @@ import dev.glassworks.shards.WakeTouch
  */
 internal abstract class ShardExtensions(protected val runtime: Glassworks) : PanelExtensions {
     protected val overlays = ShardOverlays()
+    private val fullScreens = FullScreens()
     @Volatile protected var active: List<ShardPane> = emptyList()
     @Volatile private var microphone: ShardMicrophone? = null
     @Volatile private var panel: ShardPanel? = null
@@ -61,7 +68,10 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                     list.map { it.urlPath }
                 },
                 microphoneHeld = { microphone?.holding?.holder != null },
-                urgentFromAnother = overlays::urgentShowing,
+                urgentFromAnother = { id -> overlays.urgentShowing(id) },
+                urgentShowing = { overlays.urgentShowing() },
+                fullScreenShowing = { fullScreens.showing },
+                cardAt = { x, y -> overlays.cardAt(x, y) },
             ).also { panel = it }
         }
     }
@@ -85,7 +95,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
     /** Shard [id] started: what the build keeps of that. */
     protected abstract fun started(context: Context, id: String)
 
-    override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?): List<Pane> {
+    override fun panes(context: PaneContext, identity: () -> DeviceIdentity, voice: VoiceMicrophone?, homeAssistant: HomeAssistantLink): List<Pane> {
         val app = context.context
         return run(
             app,
@@ -103,6 +113,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 volume = ShardVolume(runtime.volume(app)),
                 peers = { id -> HaPeers(id) },
                 entities = entityList,
+                fullScreens = fullScreens,
+                mediaPlayers = HaMediaPlayers(homeAssistant, { picture, out, wanted -> HaArtwork.fetch(KioskPrefs(app).haBase, picture, out, wanted) }),
             ),
         ).also { active = it }
     }
@@ -129,15 +141,34 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
         private val shardPanel = panel(root.context)
         private val touch = WakeTouch()
         private var display: IdleDisplay? = null
+        private var saverCovers = false
+        private var covering = false
+
+        /** The page stops drawing under the screensaver and under a shard's full screen, also from one to the other. */
+        private fun cover() {
+            val now = saverCovers || fullScreens.showing
+            if (now == covering) return
+            covering = now
+            page?.setCovered(now)
+        }
 
         init {
             elevation = 8f * resources.displayMetrics.density
             root.addView(this, LayoutParams(-1, -1))
             overlays.attach(this, {
                 ShardOverlays.androidQuiet(context) || runtime.panes.any { it is DoNotDisturb && it.doNotDisturb }
-            }, { runtime.screen.wake("shard") }, hideMenu)
+            }, { runtime.screen.wake("shard") }, { hideMenu(); shardPanel.cameInFront() })
             shardPanel.page = page
             shardPanel.covered = covered
+            fullScreens.attach(root) {
+                if (fullScreens.showing) {
+                    display?.leave()
+                    shardPanel.cameInFront()
+                } else {
+                    display?.resume()
+                }
+                cover()
+            }
         }
 
         override val screensaverShowing: Boolean get() = display?.showing == true
@@ -150,7 +181,8 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
                 prefs.screensaverSec.coerceAtLeast(1) * 1000L,
                 covered = { childCount > 0 || covered() },
                 woken = { runtime.screen.userActivity() },
-                coversPage = { page?.setCovered(it) },
+                coversPage = { saverCovers = it; cover() },
+                replaced = { fullScreens.showing },
                 above = { layer -> page?.let { dev.glassworks.shards.IdleView(prefs, it).open(layer) } },
             )
             runtime.screen.onIdle = display?.let { it::idle }
@@ -164,12 +196,15 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
 
         override fun dismiss() { display?.dismiss() }
         override fun consume(action: Int) = touch.consume(action) { display?.dismiss() == true }
-        override fun back() = overlays.back()
+        override fun back() = overlays.back() || fullScreens.back()
         override fun languageChanged() { overlays.languageChanged() }
         override fun locationChanged(url: String?) = shardPanel.locationChanged(url)
+        override fun touched(ev: MotionEvent, dashboard: Boolean) = shardPanel.touched(ev, area, dashboard)
+        private val area = { TouchGestures.Area(root.width, root.height, resources.displayMetrics.density) }
 
         override fun detach() {
             overlays.detach(this)
+            fullScreens.detach(root)
             // Only if no newer layer took over: a shard's controls then refuse until the activity is back.
             if (shardPanel.covered === covered) {
                 shardPanel.page = null

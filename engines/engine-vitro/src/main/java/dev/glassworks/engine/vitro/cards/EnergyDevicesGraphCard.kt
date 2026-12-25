@@ -52,6 +52,8 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
     private val legend = ChartLegendView(ctx)
     private val glyph = MdiIconView(ctx.context)
     private var data: EnergyData? = null
+    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    override val noticeSpot get() = column
 
     /** How many devices the legend, shown or not, counts for the chart's height. */
     private var entries = 0
@@ -77,7 +79,6 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
     }
 
     init {
-        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val title = config.raw.truthyText("title")
         column.addView(Header(ctx, title).apply {
             orientation = LinearLayout.HORIZONTAL

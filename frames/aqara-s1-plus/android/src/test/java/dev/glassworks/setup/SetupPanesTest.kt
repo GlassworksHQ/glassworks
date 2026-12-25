@@ -326,7 +326,9 @@ class SetupPanesTest {
         assertTrue(shown(s, "Use another network") != null)
         shown(s, "Continue")!!.performClick()
         Mockup.idle()
-        assertTrue(shown(s, "Scan to sign in") != null) // Home Assistant's first step
+        assertTrue(shown(s, "There it is") != null) // Home Assistant's first step
+        SetupEyes.tap(s, "That's my home")
+        assertTrue(shown(s, "Scan to sign in") != null)
     }
 
     @Test

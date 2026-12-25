@@ -57,7 +57,7 @@ data class CardModStyle(
     val paddingInsets: EdgeInsetsDp? = null,
     /** CSS `gap` / `grid-gap` / `row-gap` in dp (for stack/grid containers). */
     val gapDp: Float? = null,
-    /** `font-size:` in sp (`px`/`sp` as-is, `rem`/`em` x16). Cards read it from [CardSurface.activeCardMod]. */
+    /** `font-size:` in sp (`px` as-is, `rem`/`em`/`%` of HA's 14 px root, simple `calc()`). Cards read it from [CardSurface.activeCardMod]. */
     val fontSizeSp: Float? = null,
     /** `font-size:` as written (`20px`, `1rem`, `150%`), for a reader that resolves it itself (a tile's icon strut). */
     val fontSizeCss: String? = null,
@@ -82,6 +82,8 @@ data class CardModStyle(
     val fixedWidth: String? = null,
     /** `height:` on a pinned card, raw CSS (`120px`, `50%`), or null for the card's own. */
     val fixedHeight: String? = null,
+    /** `height` is `!important`: without it a card's own `height: 100%` wins where that has a height to take. */
+    val heightImportant: Boolean = false,
     /** `min-height:` on the card, raw CSS, or null for none (`auto`, `0`): read where the card's CSS height matters. */
     val minHeight: String? = null,
     /** `max-height:` on the card, raw CSS, or null for none (`none`, `auto`, `initial`, `unset`). */
@@ -1250,7 +1252,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        val fontSize = prop("font-size")?.let { parseDimensionDp(it, -1f) }?.takeIf { it > 0f }
+        val fontSize = prop("font-size")?.let { CssLength.parseFontSizeDp(it) }
         val emFontDp = fontSize ?: CssLength.HA_ROOT_FONT_PX
         val paddingInsets = CssLength.parseEdgeInsets(
             shorthand = prop("padding"),
@@ -1315,6 +1317,7 @@ object ThemeResolver {
             // An explicit `height: auto` is kept: the card's content height, unlike no height (a 100% card's viewport).
             // `initial` and `unset` are `auto` too: height isn't inherited, so both reset it to its initial value.
             fixedHeight = prop("height")?.let { if (it.trim().lowercase(Locale.ROOT) in NO_INSET) "auto" else it },
+            heightImportant = declList.any { (name, value) -> name == "height" && IMPORTANT.containsMatchIn(value) },
             minHeight = prop("min-height")?.takeUnless { it.trim().lowercase(Locale.ROOT) in NO_INSET || ZERO_LENGTH.matches(it.trim()) },
             maxHeight = prop("max-height")?.takeUnless { it.trim().lowercase(Locale.ROOT).let { v -> v in NO_INSET || v == "none" } },
             fixedToViewport = position == "fixed",

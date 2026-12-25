@@ -27,7 +27,7 @@ import kotlin.math.min
  * behind it, and round again after the last. A swipe or a tap on the one behind chooses it. What's on them is a sketch:
  * only their names are the home's own. Main thread.
  */
-internal class DashboardCarousel(context: Context, private val names: List<String>, private val onChoose: (String) -> Unit) : ViewGroup(context) {
+class DashboardCarousel(context: Context, private val names: List<String>, private val onChoose: (String) -> Unit) : ViewGroup(context) {
     private val dp = resources.displayMetrics.density
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private val cards = names.mapIndexed { i, n -> Card(context, n, i) }

@@ -8,6 +8,7 @@ import android.text.SpannableString
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -22,14 +23,17 @@ import java.util.Locale
  * What `var(--[name])` gives in this card, or null when nothing sets it: a `card_mod` on the card or on one around it,
  * else the theme ([styleVars]). HA's cards read these with a default of their own, which stays the caller's.
  */
-internal fun VitroCardContext.cssVar(name: String): String? {
-    val set = cardVars[name] ?: theme.vars[name] ?: return null
+internal fun VitroCardContext.cssVar(name: String): String? = cssVar(name, null)
+
+/** [cssVar], with what a template answered for it since the card was built, if it did. */
+internal fun VitroCardContext.cssVar(name: String, answered: String?): String? {
+    val set = answered ?: cardVars[name] ?: theme.vars[name] ?: return null
     val value = if ("var(" in set) ThemeResolver.resolveValue(set, styleVars(), 0).trim() else set.trim()
     return value.takeIf { it.isNotEmpty() && it.lowercase(Locale.ROOT) !in KEYWORDS }
 }
 
-/** [cssVar] as a color, or null when it isn't one. */
-internal fun VitroCardContext.cssVarColor(name: String): Int? = cssVar(name)?.let(ThemeResolver::parseColor)
+/** [cssVar] as a color, or null when it isn't one. `red` is the browser's here, not the one of Home Assistant's color options. */
+internal fun VitroCardContext.cssVarColor(name: String): Int? = cssVar(name)?.let(CssColors::parse)
 
 /**
  * [cssVar] as a font size in CSS px, or null when it isn't a length: `em` and `%` are of [parent], the size of the text
@@ -79,8 +83,23 @@ internal class TileInfoStyle(private val ctx: VitroCardContext, private val own:
     }
 }
 
+/**
+ * [cssVar] as a box's width or height in CSS px, or null for HA's own: nothing sets it, or it's no length that Vitro reads,
+ * which the log says once.
+ */
+internal fun VitroCardContext.cssVarSize(name: String): Float? {
+    val value = cssVar(name) ?: return null
+    val reader = CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX * theme.fontScale)
+    val size = reader.read()?.singleOrNull()?.takeIf { !reader.unread && !it.isPercent }?.amount?.coerceAtMost(LARGEST)
+    if (size == null) UnreadCss.note(name, value)
+    return size
+}
+
+/** No switch or slider is larger, CSS px. */
+private const val LARGEST = 200f
+
 /** [cssVar] as a `line-height` in CSS px before the font scale: a number or a length, for text of [size]. */
-private fun VitroCardContext.cssVarLine(name: String, size: Float): Float? =
+internal fun VitroCardContext.cssVarLine(name: String, size: Float): Float? =
     cssVar(name)?.toFloatOrNull()?.takeIf { it > 0f }?.let { it * size } ?: cssVarFontSize(name, size)?.takeIf { it > 0f }
 
 /** [cssVar] as a length in CSS px as drawn, negative too; `em` is of a text of [size], which the font scale makes larger. */
