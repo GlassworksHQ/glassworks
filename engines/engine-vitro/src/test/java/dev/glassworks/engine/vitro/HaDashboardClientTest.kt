@@ -2322,6 +2322,8 @@ class HaDashboardClientTest {
         val done = CompletableFuture<Boolean>()
         c.callService("light", "turn_on") { done.complete(it) }
         assertFalse(done.get(10, TimeUnit.SECONDS))
+        awaitCondition("disconnect reported") { listener.disconnected.isNotEmpty() }
+        assertEquals("ours, not Home Assistant's doing", "Sending failed: IOException: Broken pipe", listener.disconnected[0])
     }
 
     @Test
