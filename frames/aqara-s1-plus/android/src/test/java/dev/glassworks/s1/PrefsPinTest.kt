@@ -286,7 +286,7 @@ class PrefsPinTest {
         val COMPOSITE = setOf(
             "KioskPrefs.setHaUrl", "KioskPrefs.setUpdateChannel", "KioskPrefs.setScreenRotation", "KioskPrefs.setSaverViewAt", "KioskPrefs.setSaverViewWidth", "KioskPrefs.shownHost", "KioskPrefs.route", "KioskPrefs.setAuth", "KioskPrefs.remoteDebugging", "PanePrefs.paneFile", "KioskPrefs.registerListener", "KioskPrefs.unregisterListener",
             ".save", "PrefsSsStore.putRecord", "PrefsSsStore.touchRecord", "PrefsSsStore.removeRecord",
-            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart",
+            "CameraPrefs.setUse", "CameraPrefs.setSignIn", "CameraPrefs.onPrivacyChanged", "KioskPrefs.carryOverRefreshToken", "KioskPrefs.carryOverApiKey", "KioskPrefs.markSetupUpAtRestart", "SetupPrefs.markOpening",
             "KioskPrefs.checkCornerHint",
             "KioskPrefs.setCustomTheme",
             "KioskPrefs.setHaDark",

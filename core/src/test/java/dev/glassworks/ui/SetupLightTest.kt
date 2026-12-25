@@ -42,7 +42,10 @@ class SetupLightTest {
             val d = i.drawable(0)
             d.bounds = Rect(0, 0, 240, 240)
             val path = LineIcon.Tinted::class.java.getDeclaredField("fitted").apply { isAccessible = true }.get(d) as Path
-            assertTrue("$i has lines", PathMeasure(path, false).length > 100f)
+            val lines = PathMeasure(path, false)
+            var length = 0f
+            do length += lines.length while (lines.nextContour())
+            assertTrue("$i has lines, $length long", length > 100f)
             val r = android.graphics.RectF().also { path.computeBounds(it, true) }
             assertTrue("$i: $r", r.left >= 15f && r.top >= 15f && r.right <= 225f && r.bottom <= 225f)
         }

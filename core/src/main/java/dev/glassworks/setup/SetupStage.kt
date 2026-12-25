@@ -59,6 +59,8 @@ class SetupStage(context: Context) : ViewGroup(context) {
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        // Each has three plates of its own, and starts with them as the mark: only the ones it's here for may show.
+        for (v in arrayOf(lower, upper)) v.plates.forEach { it.look.set(NOTHING) }
         clipChildren = false
         addView(ripples)
         addView(lower)

@@ -50,7 +50,7 @@ class CameraSetupTest {
     }
 
     private inner class Rig(var allowed: Boolean = false) {
-        val def = CameraDefinition(file, granted = { allowed })
+        val def = CameraDefinition(file, granted = { allowed }, pickers = CameraUsePickers { CameraUseCards(it) })
         var next = 0
         fun host(preview: Boolean = false) = object : SetupHost {
             override val preview = preview

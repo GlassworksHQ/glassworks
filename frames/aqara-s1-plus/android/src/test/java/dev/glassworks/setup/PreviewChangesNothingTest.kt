@@ -13,6 +13,7 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.s1.frame.AqaraS1Plus
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -23,6 +24,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
 import org.robolectric.shadows.ShadowNetworkCapabilities
 
 /**
@@ -47,6 +49,9 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 class PreviewChangesNothingTest {
     private val base = "http://192.0.2.10:8123"
     private val outside = setOf("Choose a network", "Use another network", "Turn on Wi-Fi", "Sign in on this panel instead")
+
+    /** On the S1: the app's runtime takes its frame from this when it's first used. */
+    private fun onTheS1() = ShadowBuild.setHardware(AqaraS1Plus.HARDWARE)
 
     private fun online() {
         val cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
@@ -128,7 +133,7 @@ class PreviewChangesNothingTest {
     }
 
     /** A panel in use: signed in, added, every step answered. This is what the previews on a real panel run on. */
-    @Test fun onAPanelInUse() = GeckoPinHarness(prefs = { online(); it.urlSetting = "$base/lovelace/0"; it.haSeen = true }).use { h ->
+    @Test fun onAPanelInUse() = GeckoPinHarness(prefs = { onTheS1(); online(); it.urlSetting = "$base/lovelace/0"; it.haSeen = true }).use { h ->
         h.signIn(base)
         h.advance(2_500)
         assertTrue("set up: no setup of its own", !h.setup().isShowing)
@@ -140,8 +145,16 @@ class PreviewChangesNothingTest {
         assertEquals("still signed in", base, KioskPrefs(h.app).auth?.haBase)
     }
 
+    /** A tablet has steps of its own that ask Android for things: in a preview they ask for nothing. */
+    @Test fun onATabletInUse() = GeckoPinHarness(prefs = { online(); it.urlSetting = "$base/lovelace/0"; it.haSeen = true }).use { h ->
+        h.signIn(base)
+        h.advance(2_500)
+        val tapped = walk(h)
+        assertTrue("$tapped", tapped.getValue(ThisDeviceStep.ID).containsAll(listOf(ThisDeviceStep.HOME, ThisDeviceStep.SCREEN, "Continue")))
+    }
+
     /** A new one, where the steps ask rather than say they're done. */
-    @Test fun onANewPanel() = GeckoPinHarness(prefs = { online() }).use { h ->
+    @Test fun onANewPanel() = GeckoPinHarness(prefs = { onTheS1(); online() }).use { h ->
         val tapped = walk(h)
         assertTrue("an address was sent: $tapped", "Connect" in tapped.getValue("signin"))
         assertEquals("and not taken", null, KioskPrefs(h.app).haBase)
