@@ -178,6 +178,19 @@ class GeckoBehaviourPinTest {
         assertTrue("what the old address's page was allowed is looked at again: $ev", "permissions.read" in ev)
     }
 
+    /**
+     * The second address was taken on and its page asked for, but isn't there yet, and the first one comes back: on GeckoView
+     * the second one's page came through in the end, off the list, while both were loads of one session.
+     */
+    @Test
+    fun `back at the first address before the second one's page has come starts a session of its own`() = harness().use { h ->
+        h.at("$dash?external_auth=1")
+        h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/"))
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", dash)) }
+        assertTrue(ev.toString(), "s2.close" in ev)
+        assertEquals(listOf("s3.load $dash"), ev.filter { ".load " in it })
+    }
+
     /** On a page of the next one already, by `open`: the last one's dashboard is still a step back. */
     @Test
     fun `an address whose page is on screen before it's set starts a new session too`() = harness().use { h ->
