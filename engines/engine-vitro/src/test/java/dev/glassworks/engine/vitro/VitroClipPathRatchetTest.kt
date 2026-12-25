@@ -71,7 +71,6 @@ class VitroClipPathRatchetTest {
             "cards/TileLightColor.kt" to (1 to "the cursor's shadow outside the cursor alone, one in a tile, from Android 9 on"),
             "cards/TileTextButtons.kt" to (1 to "corners that differ, which an outline can't clip to before Android 13"),
             "ui/BoxShadows.kt" to (1 to "outside the card alone, as a shadow's bitmap is made"),
-            "ui/CssBackgroundDrawable.kt" to (1 to "a gradient in the card's corners; #4297 draws it round instead"),
             "ui/HaCardDrawable.kt" to (1 to "what a card with a shadow holds, which its own outline would cut the shadow from"),
             "ui/SidebarTabsView.kt" to (1 to "the shadow outside the one pill of tabs a sidebar view has"),
         )
