@@ -77,7 +77,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
     private val body = LinearLayout(context).apply { orientation = VERTICAL; setPadding(px(14), px(4), px(14), px(20)) }
     private lateinit var home: Row
     private lateinit var opensWith: Row
-    private val homes = Choices({ home }, T("pocket.homes.swipe")) {
+    private val homes = Choices({ home }, T("pocket.homes.swipe").takeUnless { TalkBack.explores(context) }) {
         val open = now.home().id
         val names = now.homes().names()
         now.homes().map { h -> Choice(names.getValue(h.id), h.host, h.id == open) { actions.openHome(h.id) } }

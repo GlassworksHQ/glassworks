@@ -7,6 +7,7 @@ package dev.glassworks.pocket
 import android.view.MotionEvent
 import android.view.VelocityTracker
 import kotlin.math.abs
+import kotlin.math.hypot
 
 /**
  * Three fingers that go one way together, as the Home Assistant app has them: sideways to the next home, up to all of them.
@@ -56,10 +57,11 @@ internal class ThreeFingers(private val slop: Float, private val said: Said) {
                 State.OTHER, State.WATCHING -> if (e.pointerCount == FINGERS) watch(e) else if (e.pointerCount > FINGERS) state = State.PAGES
                 else -> Unit
             }
-            MotionEvent.ACTION_MOVE -> { speed?.addMovement(e); move(e) }
+            MotionEvent.ACTION_MOVE -> if (state == State.WATCHING || state == State.SIDEWAYS) { speed?.addMovement(e); move(e) }
             MotionEvent.ACTION_POINTER_UP -> when (state) {
                 State.WATCHING -> state = State.OTHER
-                State.SIDEWAYS -> release(e)
+                // Android took this one back, as the heel of a hand: nobody let go.
+                State.SIDEWAYS -> if (e.flags and CANCELED != 0) lose() else release(e)
                 else -> Unit
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -91,9 +93,12 @@ internal class ThreeFingers(private val slop: Float, private val said: Said) {
         val x = gone.map { it.first }.average().toFloat()
         val y = gone.map { it.second }.average().toFloat()
         if (state == State.SIDEWAYS) return said.sideways(x - began)
-        if (state != State.WATCHING || maxOf(abs(x), abs(y)) < slop) return
+        // Two that went against each other are a pinch or a turn, and stay one, wherever they go next.
+        val far = gone.filter { (dx, dy) -> hypot(dx, dy) > slop / 2 }
+        if (far.any { (ax, ay) -> far.any { (bx, by) -> ax * bx + ay * by < 0 } }) { state = State.PAGES; return }
+        if (maxOf(abs(x), abs(y)) < slop) return
         val sideways = abs(x) > abs(y)
-        // Each of them, and that way: two that zoom a map with a third one resting aren't meant.
+        // Each of them, and that way: a third one that rests isn't meant.
         if (gone.any { (dx, dy) -> if (sideways) dx * x <= 0 || abs(dx) < slop / 2 else dy * y <= 0 || abs(dy) < slop / 2 }) return
         when {
             sideways -> { began = x; state = State.SIDEWAYS; said.sideways(0f) }
@@ -110,9 +115,15 @@ internal class ThreeFingers(private val slop: Float, private val said: Said) {
 
     private fun lose() { state = State.OVER; said.lost() }
 
+    /** Something else happened to the page: whatever the rest of this touch does, it's for nothing. */
+    fun drop() { state = if (own) State.OVER else State.PAGES }
+
     private fun end() { speed?.recycle(); speed = null }
 
     private companion object {
         const val FINGERS = 3
+
+        /** MotionEvent.FLAG_CANCELED, from Android 13 on. */
+        const val CANCELED = 0x20
     }
 }

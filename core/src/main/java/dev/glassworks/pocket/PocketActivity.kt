@@ -36,6 +36,7 @@ import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.i18n.Catalog
@@ -96,6 +97,7 @@ class PocketActivity : Activity() {
      * its own, or a new process if this one's engine isn't the home's.
      */
     private fun changeHome(change: () -> Unit) {
+        swipe.stop()
         // Nothing the loading screen says of the last home is about the next one.
         failed = false
         unreached = false
@@ -406,6 +408,7 @@ class PocketActivity : Activity() {
 
     /** [HomeFinder] over everything: the one way to add a home, and to another one where the side menu can't be. */
     private fun findHome(why: HomeFinder.Why) {
+        swipe.stop()
         closeFinder()
         menu.finish()
         val homes = prefs.homes
@@ -445,7 +448,7 @@ class PocketActivity : Activity() {
             val here = all.indexOfFirst { it.id == prefs.homeId }
             if (all.size < 2 || here < 0 || finderFrame != null || menu.isOpen) null
             else all[(here + step).mod(all.size)].let { it to all.names().getValue(it.id) }
-        }, open = { changeHome { HaAuth.openHome(it.id) } }, all = { findHome(HomeFinder.Why.OTHERS) })
+        }, open = { changeHome { HaAuth.openHome(it.id) } }, all = ::leaveHome)
     }
 
     private fun toast(words: String) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()
@@ -522,6 +525,7 @@ class PocketActivity : Activity() {
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_DP * resources.displayMetrics.density) tip?.goAway()
         val own = !handedOver && swipe.onTouch(event) {
             tip?.goAway()
+            root.hideKeyboard() // it would stay up over the other home, or the list
             val over = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
             super.dispatchTouchEvent(over)
             over.recycle()

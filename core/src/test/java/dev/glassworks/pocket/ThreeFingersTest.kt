@@ -85,6 +85,34 @@ class ThreeFingersTest {
         assertFalse(true in own)
     }
 
+    /** Three fingers zoom a map, and then push it without lifting: the map's to the end. */
+    @Test fun aPinchStaysOneWhereverItGoesNext() {
+        fingers.down(3).each(floatArrayOf(-40f, 0f, 40f), FloatArray(3)).move(40f, 0f).move(300f, 0f, steps = 5)
+        assertEquals(emptyList<String>(), said)
+        assertFalse(true in own)
+    }
+
+    @Test fun aFingerAndroidTakesBackIsNobodyLettingGo() {
+        fingers.down(3).move(60f, 0f).move(400f, 0f).takeBack()
+        assertEquals("lost", said.last())
+        fingers.lift()
+        assertEquals("lost", said.last())
+    }
+
+    @Test fun droppedTheRestOfTheTouchIsForNothing() {
+        fingers.down(3).move(60f, 0f)
+        three.drop()
+        fingers.move(400f, 0f).lift()
+        assertEquals(listOf("by 0"), said)
+        assertTrue("and not the page's", own.last())
+        own.clear()
+        fingers.down(3)
+        three.drop()
+        fingers.move(400f, 0f).lift()
+        assertEquals(listOf("by 0"), said)
+        assertFalse("before it was sure it's the page's", true in own)
+    }
+
     @Test fun aFourthFingerOrAnotherAppTakesItBack() {
         fingers.down(3).move(60f, 0f).move(50f, 0f).add()
         assertEquals(listOf("by 0", "by 50", "lost"), said)

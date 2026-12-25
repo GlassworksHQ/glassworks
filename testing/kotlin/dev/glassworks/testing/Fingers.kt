@@ -38,11 +38,14 @@ class Fingers(private val to: (MotionEvent) -> Unit) {
 
     fun cancel() = apply { send(MotionEvent.ACTION_CANCEL); on.clear() }
 
-    private fun send(action: Int, index: Int = 0) {
+    /** Android takes the last one back, as it does with the heel of a hand from 13 on (FLAG_CANCELED). */
+    fun takeBack() = apply { send(MotionEvent.ACTION_POINTER_UP, on.size - 1, flags = 0x20); on.removeAt(on.size - 1) }
+
+    private fun send(action: Int, index: Int = 0, flags: Int = 0) {
         now += 16
         val names = Array(on.size) { MotionEvent.PointerProperties().apply { id = it; toolType = MotionEvent.TOOL_TYPE_FINGER } }
         val at = Array(on.size) { i -> MotionEvent.PointerCoords().apply { x = on[i].x; y = on[i].y; pressure = 1f; size = 1f } }
-        val e = MotionEvent.obtain(began, now, action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), on.size, names, at, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        val e = MotionEvent.obtain(began, now, action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), on.size, names, at, 0, 0, 1f, 1f, 0, 0, 0, flags)
         try { to(e) } finally { e.recycle() }
     }
 }

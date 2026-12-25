@@ -22,6 +22,11 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import kotlin.math.abs
 
+/** Someone explores the screen by touch: three fingers are TalkBack's then. */
+internal object TalkBack {
+    fun explores(context: Context): Boolean = context.getSystemService(AccessibilityManager::class.java)?.isTouchExplorationEnabled == true
+}
+
 /**
  * From home to home with three fingers, the ways the Home Assistant app goes: to the right the next one, to the left the one
  * before, round and round, and up to all of them. The page goes with the fingers, and the other home comes in beside it by its
@@ -41,7 +46,6 @@ internal class HomeSwipe(
     private val context = over.context
     private val dp = context.resources.displayMetrics.density
     private val fingers = ThreeFingers(SURE_DP * dp, this)
-    private val talkBack = context.getSystemService(AccessibilityManager::class.java)
 
     private var next: Next? = null
     private var animator: ValueAnimator? = null
@@ -53,10 +57,10 @@ internal class HomeSwipe(
     fun onTouch(e: MotionEvent, first: () -> Unit): Boolean {
         if (e.actionMasked == MotionEvent.ACTION_DOWN) {
             own = false
-            early = animator != null
-            on = !early && talkBack?.isTouchExplorationEnabled != true && beside(1) != null
+            arriveNow()
+            on = !TalkBack.explores(context) && beside(1) != null
         }
-        if (!on) return early
+        if (!on) return false
         val now = fingers.onTouch(e)
         if (now && !own) first()
         own = now
@@ -64,9 +68,6 @@ internal class HomeSwipe(
     }
 
     private var own = false
-
-    /** This one began while the page was still on its way: nobody's. */
-    private var early = false
 
     override fun sideways(by: Float) = show(by.coerceIn(-width, width))
 
@@ -81,18 +82,35 @@ internal class HomeSwipe(
 
     override fun up() = all()
 
-    /** The window goes, or another page comes: everything back where it was, at once. */
+    /** The window goes, or another page comes: everything back where it was, at once, and the rest of the touch is for nothing. */
     fun stop() {
+        fingers.drop()
+        back()
+    }
+
+    private fun back() {
         val a = animator
         animator = null
         a?.cancel()
+        at = 0f
         moved.forEach { it.translationX = 0f }
         next?.let(over::removeView)
         next = null
     }
 
+    /** Someone touches the page while it's still on its way: it's there now, so the touch isn't lost on it. */
+    private fun arriveNow() {
+        val a = animator ?: return
+        animator = null
+        a.cancel()
+        arrived(to)
+    }
+
     private val width get() = over.width.toFloat()
     private var at = 0f
+
+    /** Where [animator] takes the page. */
+    private var to = 0f
 
     private fun show(by: Float) {
         at = by
@@ -106,6 +124,7 @@ internal class HomeSwipe(
     }
 
     private fun settle(to: Float) {
+        this.to = to
         if (!Motion.animatorsOn(context) || at == to) return arrived(to)
         animator = ValueAnimator.ofFloat(at, to).apply {
             duration = (SETTLE_MS * abs(to - at) / width).toLong().coerceAtLeast(SHORTEST_MS)
@@ -120,10 +139,10 @@ internal class HomeSwipe(
 
     private fun arrived(to: Float) {
         val come = next
-        if (to == 0f || come == null) return stop()
+        if (to == 0f || come == null) return back()
         // The page is the other home's from here on, behind its name, which gives way to it.
         next = null
-        moved.forEach { it.translationX = 0f }
+        back()
         come.translationX = 0f
         open(come.home)
         if (!Motion.animatorsOn(context)) return over.removeView(come)
