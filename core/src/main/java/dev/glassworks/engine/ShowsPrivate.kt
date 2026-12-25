@@ -10,7 +10,10 @@ import android.view.ViewGroup
 /**
  * A view with something on it for the person in front of the panel alone: an entity's details, with what may be a token among
  * its attributes. While one is on screen nobody takes a picture of the page: not Manage's, and not one the panel would show
- * behind a notification ([PageCapture]).
+ * behind a notification ([PageCapture]). `PagePictureGuardTest` finds a new place that takes one and doesn't ask.
+ *
+ * It has to be in the activity's own window, where it's looked for. A dialog's window is in no picture today, as each copies
+ * or draws that one window alone; a picture of more than that has to look in the others too.
  */
 interface ShowsPrivate {
     companion object {
