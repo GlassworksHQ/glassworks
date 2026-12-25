@@ -362,7 +362,7 @@ class TodoReorderTest {
         val h = press("2")
         val bottom = IntArray(2).also(page::getLocationOnScreen)[1] + page.height
         drag(h, bottom - 4f - finger)
-        idle(4000)
+        repeat(80) { idle(50) } // a frame each
         assertEquals("to the list's end", page.getChildAt(0).height - page.height, page.scrollY)
         drop(h)
         assertEquals(told("2", "30"), sent.single().told())
