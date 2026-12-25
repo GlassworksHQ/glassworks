@@ -200,7 +200,7 @@
   "onboarding.extras.add": "Lägg till",
   "onboarding.extras.added": "Tillagt",
   "onboarding.extras.adding": "Lägger till…",
-  "onboarding.extras.failed": "{names} kunde inte läggas till. {why} Du kan göra det senare i inställningarna.",
+  "onboarding.extras.failed": "{names}: {why}",
   "onboarding.extras.photos": "Dina bilder och en klocka när ingen använder den.",
   "onboarding.extras.intercom": "Ring en annan panel, eller svara i dörren."
 }

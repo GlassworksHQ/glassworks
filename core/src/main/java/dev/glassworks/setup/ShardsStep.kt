@@ -24,7 +24,7 @@ private val T = Catalog("onboarding")
  * Setup's "Add a little extra?" (#1878): the official shards this panel can run and doesn't have, all off to start with.
  * Continue downloads the picked ones ([ShardsInSetup]) and goes on as soon as they're in, or after [WAIT_MS] while they
  * still come: a shard never holds setup up. One that couldn't be added is said in one line, and the next Continue goes
- * on. Never required; [answered] keeps the answer across restarts. Kiln asks the same on its own screen, and answers this.
+ * on, or tries again where it was picked again. Never required; [answered] keeps the answer across restarts. Kiln asks the same on its own screen, and answers this.
  */
 class ShardsStep(
     private val shards: ShardsInSetup,
@@ -81,8 +81,8 @@ class ShardsStep(
         }
 
         private fun apply() {
-            // Nothing picked, or what couldn't be added was said already.
-            if (host.preview || problem != null || shards.nothingToAdd) return next()
+            if (host.preview || shards.nothingToAdd) return next()
+            problem = null
             adding = true
             host.redraw()
             main.postDelayed(goOn, WAIT_MS)
@@ -143,7 +143,7 @@ class ShardsInSetup(
     private val waiting = ArrayDeque<String>()
     private val told = ArrayList<(Map<String, String>) -> Unit>()
 
-    /** Names of the shards that couldn't be added, and why. */
+    /** Names of the shards that couldn't be added this time, and why. */
     private val failed = LinkedHashMap<String, String>()
 
     /** Those that failed after setup had gone on: nobody was told yet. */
@@ -168,11 +168,15 @@ class ShardsInSetup(
 
     /** Adds the picked ones, then tells [done] those that failed: none when all went well. */
     fun add(done: (Map<String, String>) -> Unit) {
+        if (!busy) failed.clear()
         waiting += wanted.filter { it !in tried }
+        waiting.forEach { failedLate -= name(it) }
         tried += wanted
         told += done
         if (!busy) { busy = true; next() }
     }
+
+    private fun name(id: String) = offers.firstOrNull { it.id == id }?.name ?: id
 
     private fun next() {
         val id = waiting.removeFirstOrNull()
@@ -184,7 +188,7 @@ class ShardsInSetup(
         }
         fun ended(why: String?) = post {
             if (why == null) { needsRestart = true; added++ }
-            else { wanted -= id; failed[offers.firstOrNull { it.id == id }?.name ?: id] = why }
+            else { wanted -= id; tried -= id; failed[name(id)] = why } // it can be picked again
             next()
         }
         runCatching { install(id, ::ended) }.onFailure { ended(it.message ?: it::class.java.simpleName) }

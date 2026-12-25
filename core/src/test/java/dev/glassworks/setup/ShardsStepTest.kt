@@ -104,13 +104,30 @@ class ShardsStepTest {
         r.installs[0].second("There isn't enough free space on the panel.")
         r.installs[1].second(null)
         assertEquals(0, r.next)
-        assertEquals("Photos couldn't be added. There isn't enough free space on the panel. You can add it later in Settings.", r.card.status)
+        assertEquals("Photos: There isn't enough free space on the panel.", r.card.status)
         assertEquals("its tile goes", listOf(false, true), r.card.tiles().map { it.on })
         r.go()
         assertEquals(1, r.next)
         assertEquals("nothing is tried twice", 2, r.installs.size)
         assertTrue(r.shards.needsRestart)
         assertTrue("said already", r.shards.failedLate.isEmpty())
+    }
+
+    /** Picked again after it failed, it's tried again. */
+    @Test fun aFailedOneCanBeTriedAgain() {
+        val r = Rig()
+        r.pick(0)
+        r.go()
+        r.installs[0].second("no network")
+        r.pick(0)
+        assertNull("said, and over", r.card.status)
+        r.go()
+        assertEquals(listOf("photos", "photos"), r.installs.map { it.first })
+        assertEquals(0, r.next)
+        r.installs[1].second(null)
+        assertEquals(1, r.next)
+        assertEquals(1, r.shards.added)
+        assertTrue(r.shards.needsRestart && r.shards.failedLate.isEmpty())
     }
 
     /** A slow download goes on behind the next steps. If it fails there, the end says so. */

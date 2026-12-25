@@ -200,7 +200,7 @@
   "onboarding.extras.add": "Hinzufügen",
   "onboarding.extras.added": "Dabei",
   "onboarding.extras.adding": "Wird hinzugefügt…",
-  "onboarding.extras.failed": "{names} konnte nicht hinzugefügt werden. {why} Das geht später auch in den Einstellungen.",
+  "onboarding.extras.failed": "{names}: {why}",
   "onboarding.extras.photos": "Deine Fotos und eine Uhr, wenn niemand davor steht.",
   "onboarding.extras.intercom": "Ein anderes Panel anrufen oder an die Tür gehen."
 }
