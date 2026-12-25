@@ -5,7 +5,14 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.res.Configuration
+import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPart
@@ -94,9 +101,52 @@ internal class EnergyFeed(
  */
 abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config: CardConfig, parts: Set<EnergyPart> = emptySet()) : CardSurface(ctx), FollowsViewport {
     // A card that fails on its data mustn't keep the collection's other cards from theirs.
-    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts) { d -> guarded("energy") { show(d) } }
+    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts) { d -> guarded("energy") { receive(d, parts.filter { it in d.missing }) } }
 
+    /** All the card shows is here, or what's missing is only beside it ([besides]). */
     internal abstract fun show(d: EnergyData)
+
+    /** Where the card says that something beside what it shows is missing: under it. */
+    protected open val noticeSpot: LinearLayout? = null
+
+    /** What the card can do without: a comparison, the grid's share of fossil fuel. Any other part is what it's about. */
+    protected open val besides: Set<EnergyPart> = setOf(EnergyPart.COMPARE, EnergyPart.FOSSIL)
+
+    /** Home Assistant's "Failed to load data" while something is missing, alone where there's nothing right to show. */
+    private var notice: HaAlert? = null
+    private var alone = false
+
+    private fun receive(d: EnergyData, missing: List<EnergyPart>) {
+        val below = noticeSpot?.takeIf { missing.all { it in besides } }
+        if (missing.isEmpty() || below != null) show(d)
+        notice?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        notice = null
+        if (alone) others(shown = true)
+        alone = missing.isNotEmpty() && below == null
+        if (missing.isEmpty()) return
+        val alert = HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.components.data-table.load_error")) }
+        if (below != null) {
+            val side = ctx.px(16f)
+            below.addView(alert, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(side, 0, side, side) })
+        } else {
+            others(shown = false)
+            // Nothing over and under it: a gauge can be one row of a section, 56 px, and the words two lines there, or five.
+            alert.fits = true
+            addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER).apply { setMargins(ctx.px(8f), 0, ctx.px(8f), 0) })
+        }
+        notice = alert
+    }
+
+    /** What the card has stays laid out behind the notice, so it keeps its size, but nobody sees or presses it. */
+    private fun others(shown: Boolean) {
+        for (i in 0 until childCount) getChildAt(i).apply {
+            alpha = if (shown) 1f else 0f
+            importantForAccessibility = if (shown) IMPORTANT_FOR_ACCESSIBILITY_AUTO else IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
+
+    /** A touch on what's hidden behind the notice stops here. */
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = alone || super.onInterceptTouchEvent(ev)
 
     /** The collection the card follows now, null while it follows none. */
     internal val collection: EnergyCollection? get() = feed.collection

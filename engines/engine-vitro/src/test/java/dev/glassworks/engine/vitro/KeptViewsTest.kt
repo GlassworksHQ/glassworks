@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.KeptViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.forEachCard
+import dev.glassworks.engine.vitro.ui.rebuildForTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -140,6 +141,24 @@ class KeptViewsTest {
         minutes(31)
         vv.go("long")
         assertEquals(0, vv.currentScroll()!!.scrollY)
+    }
+
+    @Test
+    fun anotherThemeLeavesEveryViewWhereItWasScrolled() {
+        val vv = page()
+        vv.go("long")
+        val before = vv.currentScroll()!!
+        before.scrollTo(0, 600)
+        vv.rebuildForTheme()
+        settle(vv)
+        assertNotSame("it was built again", before, vv.currentScroll())
+        assertEquals("the one on screen", 600, vv.currentScroll()!!.scrollY)
+        vv.go("home")
+        vv.rebuildForTheme()
+        settle(vv)
+        assertEquals(setOf(0), vv.kept)
+        vv.go("long")
+        assertEquals("one that isn't", 600, vv.currentScroll()!!.scrollY)
     }
 
     @Test

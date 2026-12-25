@@ -17,9 +17,10 @@ import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.errorCardContent
+import dev.glassworks.engine.vitro.ui.filledErrorCard
 import org.json.JSONObject
 import kotlin.math.abs
 import dev.glassworks.engine.vitro.ui.FollowsViewport
@@ -824,11 +825,12 @@ class WebIslandCardView(
         if (failure != null || islandGone || waitingError != null) return
         android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
         waitingMessage = message
-        val error = errorCardContent(ctx)
+        val error = filledErrorCard(ctx)
         waitingError = error
         // The page draws nothing yet: the card's height is the error card's.
         if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx) }
-        addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
     }
 
@@ -840,6 +842,7 @@ class WebIslandCardView(
         // Until the card reports its size, the page holds the error card's: no jump in the column.
         val h = error.height.takeIf { it > 0 }
         removeView(error)
+        (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
     }
 

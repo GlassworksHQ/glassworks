@@ -81,6 +81,10 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
   };
   const ctx = {
     window, document, console,
+    history: {
+      pushState: (state, _, path) => { steps.push(path); goTo(path); },
+      replaceState: (state, _, path) => { steps[steps.length - 1] = path; goTo(path); },
+    },
     location: { origin, pathname, search: search ?? (externalAuth ? "?external_auth=1" : "") },
     URL, URLSearchParams,
     TextEncoder,
@@ -119,10 +123,17 @@ function page({ launchScreen = true, externalAuth = true, search = null, origin 
     // The theme variables Home Assistant puts on the document ([vars], changed by the test as it goes).
     getComputedStyle: () => ({ getPropertyValue: (name) => vars[name] ?? "" }),
   };
+  // The page's history, by path, and where it is now.
+  const steps = [ctx.location.pathname + ctx.location.search];
+  const goTo = (path) => {
+    const at = new URL(path, origin);
+    Object.assign(ctx.location, { pathname: at.pathname, search: at.search, hash: at.hash, href: at.href });
+  };
+  goTo(steps[0]);
   vm.runInNewContext(SOURCE, ctx);
 
   return {
-    launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
+    steps, launchHolds, posted, toPage, window, appended, events, items, gets, huiRoot, huiElement, panelHolds, haHolds, lovelace, document,
     location: ctx.location,
     edit(on) { editing = on; },
     emit(type, detail, source) {
@@ -319,10 +330,34 @@ test("the frontend's own frontend/loaded says ready the same way, once", () => {
 test("config/get tells the frontend the app has its own splash screen", () => {
   const p = page();
   p.window.externalApp.externalBus(JSON.stringify({ id: 1, type: "config/get" }));
+  p.send({ type: "config", config: {} });
   p.advance(0);
   const reply = p.toPage.find((m) => m.id === 1);
   assert.equal(reply.success, true);
   assert.equal(reply.result.hasSplashscreen, true);
+  assert.equal(reply.result.hasSettingsScreen, false); // a wall panel has its own way to them
+});
+
+test("config/get waits for the app's settings, but not for long", () => {
+  const p = page();
+  p.window.externalApp.externalBus(JSON.stringify({ id: 1, type: "config/get" }));
+  p.advance(400);
+  assert.equal(p.toPage.length, 0);
+  p.advance(100);
+  assert.deepEqual(p.toPage.map((m) => m.id), [1]);
+  p.send({ type: "config", config: {} });
+  p.advance(1000);
+  assert.equal(p.toPage.length, 1); // answered once
+});
+
+test("Glassworks Pocket's settings open from Home Assistant's own row for them", () => {
+  const p = page();
+  p.send({ type: "config", config: { settingsScreen: true } });
+  p.window.externalApp.externalBus(JSON.stringify({ id: 1, type: "config/get" }));
+  p.advance(0);
+  assert.equal(p.toPage.find((m) => m.id === 1).result.hasSettingsScreen, true);
+  p.window.externalApp.externalBus(JSON.stringify({ id: 2, type: "config_screen/show" }));
+  assert.equal(p.posted.filter((m) => m.type === "settings").length, 1);
 });
 
 test("a start Home Assistant can't finish says so once, and never why", () => {
@@ -545,6 +580,8 @@ test("the copy starts when the app's config asks for it, from the reply or a lat
   p.items.a = "2";
   p.advance(5_000);
   assert.equal(p.storage().length, 2);
+  // When the page was read: a pick on the panel after that is the later one, whenever the app stores this.
+  assert.ok(p.posted.filter((m) => m.type === "pageStorage").every((m) => typeof m.at === "number" && m.at > 0));
 });
 
 test("Home Assistant's localStorage is sent without credentials, and again only when it changes", () => {
@@ -1356,6 +1393,26 @@ test("the sidebar hold waits for ha-sidebar to render, and a frame never sends i
   frame.send({ type: "headerAction", key: "ui.sidebar.edit_sidebar" });
   frame.advance(500);
   assert.deepEqual(actions, ["hold"]);
+});
+
+test("navigate opens a view in place, and the one that shows is no new step for Back", () => {
+  const p = page({ hui: true, search: "", pathname: "/lovelace/0" });
+  const go = (path, replace = false) => p.send({ type: "navigate", url: "https://homeassistant.local" + path, replace });
+  go("/lovelace/0");
+  assert.deepEqual(p.steps, ["/lovelace/0"]);
+  // Asked for one after another, before the app hears of either: the last one is where the page ends up.
+  go("/lovelace/1");
+  go("/lovelace/0");
+  go("/lovelace/0");
+  assert.deepEqual(p.steps, ["/lovelace/0", "/lovelace/1", "/lovelace/0"]);
+  p.location.search = "?edit=1";
+  go("/lovelace/0");
+  assert.equal(p.steps.length, 4, "the same view behind a query is another address");
+  go("/lovelace/2", true);
+  assert.deepEqual(p.steps.slice(3), ["/lovelace/2"]);
+  assert.equal(p.events.filter((e) => e.type === "location-changed").length, 6, "Home Assistant hears of each");
+  p.send({ type: "navigate", url: "https://example.com/lovelace/3" });
+  assert.equal(p.location.pathname, "/lovelace/2");
 });
 
 test("moreInfo opens the entity's dialog with Home Assistant's own event", () => {

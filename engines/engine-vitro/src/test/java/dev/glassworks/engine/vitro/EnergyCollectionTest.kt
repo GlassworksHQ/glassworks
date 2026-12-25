@@ -456,8 +456,8 @@ class EnergyCollectionTest {
         runDue()
         assertTrue(got.isEmpty())
         failInfo = false
-        advanceTo(ms("2026-11-12T15:20:00Z"))
-        assertEquals(1, got.size)
+        advanceTo(ms("2026-11-12T15:19:00Z"))
+        assertEquals("not only at 20 past", 1, got.size)
     }
 
     // ------------------------------------------------------------------ what only some cards show
@@ -472,9 +472,9 @@ class EnergyCollectionTest {
     private fun fullHome(co2: List<String> = listOf("sensor.co2_grams", "sensor.co2_share")) = EnergyCollection(
         "energy_x", { msg, done ->
             calls += msg
-            when (msg.getString("type")) {
+            if (refuse(msg)) done(false, null, refusal) else when (msg.getString("type")) {
                 "energy/get_prefs" -> done(true, JSONObject("""{"energy_sources": [
-                    {"type": "grid", "stat_energy_from": "sensor.grid_in", "stat_energy_to": null},
+                    {"type": "grid", "stat_energy_from": "sensor.grid_in", "stat_energy_to": null, "stat_rate": "sensor.watts"},
                     {"type": "gas", "stat_energy_from": "sensor.gas"}, {"type": "water", "stat_energy_from": "sensor.water"}],
                     "device_consumption_gas": $gasDevices}"""), null)
                 "recorder/get_statistics_metadata" -> done(true, JSONArray("""[{"statistic_id": "sensor.gas", "unit_class": "energy", "statistics_unit_of_measurement": "MJ"}]"""), null)
@@ -491,6 +491,127 @@ class EnergyCollectionTest {
         withStates = { ids, then, late -> awaited = ids; waiting = then; cameLate = late; ({ waitsEnded++ }) },
         co2Entities = { co2 },
     )
+
+    /** Which of a full home's reads Home Assistant refuses, and how. */
+    private var refuse: (JSONObject) -> Boolean = { false }
+    private var refusal: JSONObject? = JSONObject().put("code", "unknown_error")
+
+    private fun JSONObject.compares() = has("start_time") && getString("start_time") < "2026-11-11T23"
+    private fun JSONObject.powers() = optJSONArray("types")?.optString(0) == "mean"
+    private fun JSONObject.fossil() = getString("type") == "energy/fossil_energy_consumption"
+    private fun secondsOn(s: Long) = advanceTo(clock + s * 1000)
+
+    /** #3635: a refused comparison, refused power and a refused CO2 read, each beside a summary that needs none of them. */
+    @Test fun oneRefusedReadKeepsOnlyWhoNeedsItWaiting() {
+        val whats: List<Pair<EnergyPart, (JSONObject) -> Boolean>> =
+            listOf(EnergyPart.COMPARE to { it.compares() }, EnergyPart.POWER to { it.powers() }, EnergyPart.FOSSIL to { it.fossil() })
+        for ((part, which) in whats) {
+            clock = ms("2026-11-12T15:08:00Z")
+            tasks.clear(); calls.clear()
+            refuse = which
+            val c = fullHome()
+            if (part == EnergyPart.COMPARE) c.setCompare(CompareMode.PREVIOUS)
+            val (summary, chart) = ArrayList<EnergyData>() to ArrayList<EnergyData>()
+            c.subscribe { summary += it }
+            c.subscribe(setOf(part)) { chart += it }
+            runDue()
+            waiting?.invoke(); waiting = null
+            runDue()
+            assertEquals("$part: the summary has its energy", 10.0, summary.single().stats.getValue("sensor.grid_in").single().change!!, 0.0)
+            assertEquals("$part: the chart knows", setOf(part), chart.single().missing)
+            assertNull(chart.single().statsCompare)
+            assertNull(chart.single().fossilEnergyConsumption)
+            assertTrue("sensor.watts" !in chart.single().stats)
+            // By itself, and that read alone.
+            val asked = calls.size
+            refuse = { false }
+            secondsOn(29)
+            assertEquals("$part: not at once", asked, calls.size)
+            secondsOn(1)
+            assertTrue("$part: only what was refused", calls.drop(asked).let { it.isNotEmpty() && it.all(which) })
+            assertEquals("$part: then it's whole", emptySet<EnergyPart>(), chart.last().missing)
+            assertEquals(2, chart.size)
+            when (part) {
+                EnergyPart.COMPARE -> assertEquals(10.0, chart.last().statsCompare!!.getValue("sensor.grid_in").single().change!!, 0.0)
+                EnergyPart.POWER -> assertTrue("sensor.watts" in chart.last().stats)
+                else -> assertEquals(0.75, chart.last().fossilEnergyConsumption!!.values.sum(), 0.0)
+            }
+            val done = calls.size
+            advanceTo(ms("2026-11-12T15:19:00Z"))
+            assertEquals("$part: nothing more until the hour's", done, calls.size)
+        }
+    }
+
+    @Test fun whoHadItsPartKeepsWhatItHasUntilItsBack() {
+        val c = fullHome(emptyList())
+        val chart = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.POWER)) { chart += it }
+        runDue()
+        refuse = { it.powers() }
+        advanceTo(ms("2026-11-12T15:20:00Z"))
+        assertEquals("an hour old, not gone", 1, chart.size)
+        // A card that comes now has no older data.
+        val late = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.POWER)) { late += it }
+        runDue()
+        assertEquals(setOf(EnergyPart.POWER), late.single().missing)
+        refuse = { false }
+        secondsOn(30)
+        assertEquals(2 to 2, chart.size to late.size)
+        // Another period: what it has is of the old one.
+        refuse = { it.powers() }
+        c.setPeriod(ms("2026-11-10T23:00:00Z"), ms("2026-11-11T22:59:59.999Z"))
+        c.refresh()
+        runDue()
+        assertEquals(setOf(EnergyPart.POWER), chart.last().missing)
+    }
+
+    @Test fun aRefusalIsAskedAgainSoonAndThenLessAndLess() {
+        // Just after the hour's own fetch: the next one is an hour off.
+        clock = ms("2026-11-12T15:21:00Z")
+        refuse = { it.fossil() }
+        val c = fullHome()
+        val off = c.subscribe(setOf(EnergyPart.FOSSIL)) { }
+        runDue(); waiting!!(); runDue()
+        fun asked() = calls.count { it.fossil() }
+        val after = listOf(29L, 1L, 119L, 1L, 599L, 1L, 599L, 1L).map { secondsOn(it); asked() }
+        assertEquals("30 s, 2 min, then every 10", listOf(1, 2, 2, 3, 3, 4, 4, 5), after)
+        off()
+        advanceTo(clock + 3_600_000L)
+        assertEquals("no one shows it", 5, asked())
+    }
+
+    @Test fun backWithinTheGraceTheRestIsAskedForAgain() {
+        refuse = { it.fossil() }
+        val c = fullHome()
+        val off = c.subscribe(setOf(EnergyPart.FOSSIL)) { }
+        runDue(); waiting!!(); runDue()
+        off()
+        secondsOn(2)
+        refuse = { false }
+        val got = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.FOSSIL)) { got += it }
+        runDue(); waiting!!(); runDue()
+        assertEquals(emptySet<EnergyPart>(), got.last().missing)
+    }
+
+    /** Without the energy itself there's nothing to hand out: the whole fetch is tried again, not only at the next hour's. */
+    @Test fun aRefusedFetchIsTriedAgainSoonButNotWithoutAConnection() {
+        for (code in listOf("unknown_error", null)) {
+            clock = ms("2026-11-12T15:08:00Z")
+            tasks.clear()
+            refusal = code?.let { JSONObject().put("code", it) }
+            refuse = { it.getString("type") == "recorder/statistics_during_period" }
+            val c = fullHome(emptyList())
+            val got = ArrayList<EnergyData>()
+            c.subscribe { got += it }
+            runDue()
+            assertTrue(got.isEmpty())
+            refuse = { false }
+            secondsOn(30)
+            assertEquals("$code", if (code == null) 0 else 1, got.size)
+        }
+    }
 
     @Test fun gasWaterAndFossilFuelAreReadOnceForEveryCardThatShowsThem() {
         val c = fullHome()

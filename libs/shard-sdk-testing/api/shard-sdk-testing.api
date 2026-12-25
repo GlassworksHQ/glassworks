@@ -31,6 +31,20 @@ public final class dev/glassworks/shard/testing/FakeClaim : dev/glassworks/shard
 	public fun take ()Z
 }
 
+public final class dev/glassworks/shard/testing/FakeFullScreenHost : dev/glassworks/shard/FullScreenHost {
+	public fun <init> (Landroid/content/Context;)V
+	public final fun attach ()V
+	public final fun back ()V
+	public fun close ()V
+	public final fun detach ()V
+	public final fun getAvailable ()Z
+	public final fun getShown ()Ljava/util/List;
+	public final fun getView ()Landroid/view/View;
+	public fun isShowing ()Z
+	public final fun setAvailable (Z)V
+	public fun show (Ldev/glassworks/shard/FullScreen;)Z
+}
+
 public final class dev/glassworks/shard/testing/FakeHomeAssistantMedia : dev/glassworks/shard/HomeAssistantMedia {
 	public fun <init> ()V
 	public final fun add (Ljava/lang/String;Ljava/lang/String;[B)V
@@ -39,6 +53,30 @@ public final class dev/glassworks/shard/testing/FakeHomeAssistantMedia : dev/gla
 	public final fun getReachable ()Z
 	public fun list (Ljava/lang/String;)Ljava/util/List;
 	public final fun setReachable (Z)V
+}
+
+public final class dev/glassworks/shard/testing/FakeMediaPlayer : dev/glassworks/shard/MediaPlayer {
+	public fun close ()V
+	public fun copyArtwork (Ljava/lang/String;Ljava/io/OutputStream;)Z
+	public fun getEntityId ()Ljava/lang/String;
+	public final fun getSent ()Ljava/util/List;
+	public fun getState ()Ldev/glassworks/shard/MediaPlayerState;
+	public final fun isClosed ()Z
+	public fun seek (JLkotlin/jvm/functions/Function1;)V
+	public fun send (Ldev/glassworks/shard/MediaCommand;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class dev/glassworks/shard/testing/FakeMediaPlayers : dev/glassworks/shard/MediaPlayers {
+	public static final field MAX_FOLLOWED I
+	public fun <init> ()V
+	public fun follow (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)Ldev/glassworks/shard/MediaPlayer;
+	public final fun getAll ()Ljava/util/List;
+	public final fun getArtwork ()Ljava/util/Map;
+	public final fun getFollowed ()Ljava/util/List;
+	public final fun getResult ()Ldev/glassworks/shard/MediaCommandResult;
+	public final fun player (Ljava/lang/String;)Ldev/glassworks/shard/testing/FakeMediaPlayer;
+	public final fun set (Ljava/lang/String;Ldev/glassworks/shard/MediaPlayerState;)V
+	public final fun setResult (Ldev/glassworks/shard/MediaCommandResult;)V
 }
 
 public final class dev/glassworks/shard/testing/FakeOverlay : dev/glassworks/shard/Overlay {
@@ -185,7 +223,11 @@ public final class dev/glassworks/shard/testing/FakeShardContext : dev/glasswork
 	public fun getDevice ()Ldev/glassworks/esphome/DeviceIdentity;
 	public final fun getEntitiesChangedCount ()I
 	public fun getFiles ()Ljava/io/File;
+	public synthetic fun getFullScreen ()Ldev/glassworks/shard/FullScreenHost;
+	public fun getFullScreen ()Ldev/glassworks/shard/testing/FakeFullScreenHost;
 	public fun getId ()Ljava/lang/String;
+	public synthetic fun getMediaPlayers ()Ldev/glassworks/shard/MediaPlayers;
+	public fun getMediaPlayers ()Ldev/glassworks/shard/testing/FakeMediaPlayers;
 	public synthetic fun getMicrophone ()Ldev/glassworks/shard/Claim;
 	public fun getMicrophone ()Ldev/glassworks/shard/testing/FakeClaim;
 	public synthetic fun getOverlays ()Ldev/glassworks/shard/OverlayHost;
@@ -265,6 +307,7 @@ public final class dev/glassworks/shard/testing/FakeWords : dev/glassworks/shard
 public final class dev/glassworks/shard/testing/PanelRunKt {
 	public static final fun cameraFrame (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/CameraFrame;)V
 	public static synthetic fun cameraFrame$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/CameraFrame;ILjava/lang/Object;)V
+	public static final fun gestureMade (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/TouchGesture;)V
 	public static final fun keyPressed (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;)V
 	public static synthetic fun keyPressed$default (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ljava/lang/String;Ldev/glassworks/shard/KeyPress;ILjava/lang/Object;)V
 	public static final fun nowPlaying (Ldev/glassworks/shard/testing/FakeShardContext;Ldev/glassworks/shard/Shard;Ldev/glassworks/shard/PlaybackState;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V

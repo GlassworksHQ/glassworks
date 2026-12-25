@@ -52,6 +52,7 @@ import kotlin.math.roundToInt
 class VitroFallbackReturnTest {
     /** Its clients never go to the network for HA's frontend files ([NoHaFrontendFetch]). */
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+    @get:org.junit.Rule val clockMoves = ClockMoves()
 
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
@@ -1339,6 +1340,19 @@ class VitroFallbackReturnTest {
         page.goBack()
         idle()
         assertNative(page, fp)
+    }
+
+    /** An app that leaves when the page has nowhere to go back to (Glassworks Pocket, #1878) must not leave over a dialog. */
+    @Test fun aMoreInfoOnTheFirstViewIsSomewhereToGoBackFrom() {
+        val page = readyPage(RecordingEngine())
+        assertFalse(page.canGoBack)
+        vitroView(page).openMoreInfo("light.lounge_lamp")
+        idle()
+        assertTrue("Back closes it", page.canGoBack)
+        page.goBack()
+        idle()
+        assertEquals(null, vitroView(page).openSheet)
+        assertFalse(page.canGoBack)
     }
 
     // ---- Home Assistant's own More Info dialog ----

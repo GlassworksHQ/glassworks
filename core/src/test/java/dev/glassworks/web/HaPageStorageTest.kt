@@ -85,6 +85,41 @@ class HaPageStorageTest {
         assertEquals("the page's own item is as the page has it", "this_month", s.items(ha)!!.getString("period"))
     }
 
+    /** #4057: a pick on the page and one on the panel are told apart by their times. */
+    @Test
+    fun anItemThatChangedHasTheTimeItWasSeen() {
+        val s = HaPageStorage.of(app)
+        s.put(ha, """{"period":"today","shape":"bar"}""", at = 100)
+        assertNull("it may have been so for a year", s.changedAt(ha, "period"))
+        s.put(ha, """{"period":"this_week","shape":"bar"}""", at = 200)
+        s.put(ha, """{"period":"this_week","shape":"bar","new":"1"}""", at = 300)
+        assertEquals(listOf<Long?>(200, null, 300), listOf("period", "shape", "new").map { s.changedAt(ha, it) })
+        s.put(ha, """{"shape":"bar"}""", at = 400)
+        assertNull(s.changedAt(ha, "period"))
+        s.put(ha, """{"period":"this_week","shape":"bar"}""", at = 500)
+        assertEquals("gone and back", 500L, s.changedAt(ha, "period"))
+        s.put("http://192.0.2.10:8123", """{"period":"today"}""", at = 600)
+        assertNull("another Home Assistant's", s.changedAt(ha, "period"))
+        assertNull(s.changedAt("http://192.0.2.10:8123", "period"))
+    }
+
+    /** #4057: folding the sidebar wrote back the whole copy it had read, over a report that came in between. */
+    @Test
+    fun oneChangedItemLeavesTheRestAsTheLastReportHadIt() {
+        val s = HaPageStorage.of(app)
+        s.put(ha, """{"period":"today","dockedSidebar":"\"docked\""}""", at = 100)
+        HaPageStorage.putLater(app, ha, """{"period":"this_year","dockedSidebar":"\"docked\""}""")
+        HaPageStorage.changeLater(app, ha, "dockedSidebar", "\"auto\"")
+        val deadline = System.currentTimeMillis() + 5_000
+        while (s.items(ha)?.optString("dockedSidebar") != "\"auto\"" && System.currentTimeMillis() < deadline) Thread.sleep(10)
+        assertEquals(listOf("this_year", "\"auto\""), listOf("period", "dockedSidebar").map { s.items(ha)!!.getString(it) })
+        // Without a report nobody knows how old its first one's items are.
+        s.clear(); HaPageStorage.closed = false
+        assertTrue(s.change(ha, "dockedSidebar", "\"auto\"", at = 700))
+        s.put(ha, """{"period":"this_year","dockedSidebar":"\"auto\""}""", at = 800)
+        assertEquals(listOf<Long?>(null, 700), listOf("period", "dockedSidebar").map { s.changedAt(ha, it) })
+    }
+
     @Test
     fun anotherOriginReplacesTheCopy() {
         val s = HaPageStorage.of(app)

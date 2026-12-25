@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.pinnedLayoutParams
+import dev.glassworks.engine.vitro.ui.orientationFor
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -625,10 +626,10 @@ class CardModAndOverlayTest {
 
     @Test
     fun orientationSnapsToNearestEighth() {
-        assertEquals(GradientDrawable.Orientation.BOTTOM_TOP, CardSurface.orientationFor(0f))
-        assertEquals(GradientDrawable.Orientation.TL_BR, CardSurface.orientationFor(140f))
-        assertEquals(GradientDrawable.Orientation.TOP_BOTTOM, CardSurface.orientationFor(180f))
-        assertEquals(GradientDrawable.Orientation.BR_TL, CardSurface.orientationFor(-45f))
+        assertEquals(GradientDrawable.Orientation.BOTTOM_TOP, orientationFor(0f))
+        assertEquals(GradientDrawable.Orientation.TL_BR, orientationFor(140f))
+        assertEquals(GradientDrawable.Orientation.TOP_BOTTOM, orientationFor(180f))
+        assertEquals(GradientDrawable.Orientation.BR_TL, orientationFor(-45f))
     }
 
     // ---- VitroView: pinned overlay and visibility ----

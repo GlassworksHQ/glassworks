@@ -1,0 +1,53 @@
+{
+ "title": "A panel view filled by a tile with a feature: the icon in the middle, the feature at the bottom (#3904)",
+ "frames": [
+  "s1"
+ ],
+ "fixture": {
+  "states": {
+   "fan.ceiling_fan": {
+    "state": "on",
+    "last_changed": "-261m",
+    "attributes": {
+     "preset_modes": [
+      "auto"
+     ],
+     "percentage": 20,
+     "percentage_step": 10,
+     "preset_mode": null,
+     "friendly_name": "Ceiling Fan",
+     "supported_features": 57
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "fan.ceiling_fan",
+    "pl": "zha",
+    "tk": "fan",
+    "di": "dev-ceiling-fan",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-ceiling-fan",
+    "name": "Ceiling Fan"
+   }
+  ]
+ },
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "fan.ceiling_fan",
+    "features": [
+     {
+      "type": "fan-speed"
+     }
+    ]
+   }
+  ]
+ }
+}

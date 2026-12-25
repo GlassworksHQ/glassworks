@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.holds
+import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
 import kotlin.math.floor
@@ -64,6 +65,11 @@ class LayoutCardView(
     ) : ExactRow(context, stretchToTallest = true) {
         // CSS `overflow: visible`: a track wider than the grid (a `1fr` column holding a card's min-content) paints past it.
         init { clipChildren = false; clipToPadding = false }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            mirrorChildren(this)
+        }
 
         override fun reportsExactHeight(): Boolean = exactEnabled()
 

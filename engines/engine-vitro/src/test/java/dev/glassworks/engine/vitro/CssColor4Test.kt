@@ -124,17 +124,17 @@ class CssColor4Test {
     fun theme2hexMatchesHomeAssistantForHistoryGraph() {
         val c = ctx(dark = true)
         // Hex drops alpha.
-        assertEquals(Color.rgb(0xFF, 0x88, 0x00), HaStateColor.theme2hex(c, "#f808"))
-        assertEquals(Color.rgb(0xFF, 0x88, 0x00), HaStateColor.theme2hex(c, "#ff880080"))
+        assertEquals(Color.rgb(0xFF, 0x88, 0x00), HaStateColor.theme2hex(c.theme, "#f808"))
+        assertEquals(Color.rgb(0xFF, 0x88, 0x00), HaStateColor.theme2hex(c.theme, "#ff880080"))
         // HA theme color name resolves --<name>-color.
-        assertEquals(argb(0xFFFFC107), HaStateColor.theme2hex(c, "amber"))
+        assertEquals(argb(0xFFFFC107), HaStateColor.theme2hex(c.theme, "amber"))
         // CSS named color resolves via color-name table (not transparent).
-        assertEquals(argb(0xFF663399), HaStateColor.theme2hex(c, "rebeccapurple"))
-        assertNull(HaStateColor.theme2hex(c, "transparent"))
+        assertEquals(argb(0xFF663399), HaStateColor.theme2hex(c.theme, "rebeccapurple"))
+        assertNull(HaStateColor.theme2hex(c.theme, "transparent"))
         // Comma integer rgb()/rgba() drops alpha.
-        assertEquals(Color.rgb(255, 120, 0), HaStateColor.theme2hex(c, "rgba(255, 120, 0, 0.25)"))
+        assertEquals(Color.rgb(255, 120, 0), HaStateColor.theme2hex(c.theme, "rgba(255, 120, 0, 0.25)"))
         // Unconverted CSS functions return null.
-        assertNull(HaStateColor.theme2hex(c, "hwb(120 10% 20%)"))
+        assertNull(HaStateColor.theme2hex(c.theme, "hwb(120 10% 20%)"))
     }
 
     @Test
@@ -147,9 +147,9 @@ class CssColor4Test {
                 "green-color" to "transparent",
             ),
         )
-        assertEquals(argb(0xFF993333), HaStateColor.theme2hex(c, "red"))
-        assertEquals(Color.rgb(200, 100, 50), HaStateColor.theme2hex(c, "blue"))
-        assertNull(HaStateColor.theme2hex(c, "green"))
+        assertEquals(argb(0xFF993333), HaStateColor.theme2hex(c.theme, "red"))
+        assertEquals(Color.rgb(200, 100, 50), HaStateColor.theme2hex(c.theme, "blue"))
+        assertNull(HaStateColor.theme2hex(c.theme, "green"))
     }
 
     @Test

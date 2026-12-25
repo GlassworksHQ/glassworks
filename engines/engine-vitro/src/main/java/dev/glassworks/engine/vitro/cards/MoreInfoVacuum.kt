@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.displayHeightDp
@@ -74,7 +75,7 @@ internal class MoreInfoVacuumView(
     private val header = MoreInfoStateHeader(ctx)
     private val batteryText = cssText(ctx, 14f, ctx.theme.secondaryTextColor).apply { maxLines = 1 }
     private val batteryIcon = MdiIconView(ctx.context)
-    private val battery = LinearLayout(ctx.context).apply {
+    private val battery = MirrorLinearLayout(ctx.context).apply {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         addView(batteryText, LayoutParams(WRAP_CONTENT, ctx.px(18f)).apply { marginEnd = ctx.px(4f) })
@@ -90,7 +91,7 @@ internal class MoreInfoVacuumView(
     private val home = HaControlButton(ctx, "mdi:home-import-outline", HaText.ui("ui.dialogs.more_info_control.vacuum.return_home"), 12f)
     private val locate = HaControlButton(ctx, "mdi:map-marker", HaText.ui("ui.dialogs.more_info_control.vacuum.locate"), 12f)
     private val spot = HaControlButton(ctx, "mdi:target-variant", HaText.ui("ui.dialogs.more_info_control.vacuum.clean_spot"), 12f)
-    private val group = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private val group = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
     private val buttons = LinearLayout(ctx.context).apply { gravity = Gravity.CENTER }
     private val fanSpeed = HaControlSelectMenu(ctx, "mdi:fan", "")
     private val cleanAreas = VacuumCleanAreasButton(ctx)

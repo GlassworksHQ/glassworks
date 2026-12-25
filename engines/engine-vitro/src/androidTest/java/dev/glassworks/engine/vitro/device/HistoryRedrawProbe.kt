@@ -16,7 +16,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
-import dev.glassworks.engine.vitro.cards.LineChartHost
+import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.plotted
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -44,8 +44,8 @@ class HistoryRedrawProbe {
     private val ins = InstrumentationRegistry.getInstrumentation()
     private var clock = 1_800_000_000_000L
 
-    private fun chartIn(v: View): LineChartHost? =
-        v as? LineChartHost ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { chartIn(g.getChildAt(it)) } }
+    private fun chartIn(v: View): ZoomableChart? =
+        v as? ZoomableChart ?: (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { chartIn(g.getChildAt(it)) } }
 
     private class Cost(val held: Double, val all: Double, val drawn: Double)
 
@@ -106,7 +106,7 @@ class HistoryRedrawProbe {
                     states.put(id, JSONArray((hours * 60 downTo 1).map { v += r.nextDouble() - 0.5; JSONObject().put("s", String.format(Locale.ROOT, "%.1f", v)).put("lu", (clock - it * 60_000L) / 1000.0) }))
                 }
                 ins.runOnMainSync { checkNotNull(stream) { "the card asked for no history" }(JSONObject().put("states", states), true) }
-                var chart: LineChartHost? = null
+                var chart: ZoomableChart? = null
                 for (i in 0 until 400) {
                     ins.waitForIdleSync()
                     ins.runOnMainSync { chart = chartIn(card)?.takeIf { it.chart.plotted } }

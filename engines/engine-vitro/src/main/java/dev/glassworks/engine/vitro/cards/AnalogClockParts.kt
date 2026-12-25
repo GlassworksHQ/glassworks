@@ -20,6 +20,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
+import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import dev.glassworks.engine.vitro.ui.HoldsStill
 import dev.glassworks.engine.vitro.ui.OnScreenWatch
 import dev.glassworks.engine.vitro.ui.SlowTicker
@@ -165,8 +166,11 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
             val left = exactLeft.roundToInt()
             val top = exactTop.roundToInt()
             tv.layout(left, top, left + tw, top + th)
-            tv.translationX = exactLeft - left
-            tv.translationY = exactTop - top
+            // Along its own line, which a tilted number's view is turned to.
+            val turn = if (spec.isUpright) 0.0 else rad
+            val off = tv.layout?.let { GeckoTextCentre.geckoCentreOffset(it, tv.text, tw, tv.paint, spec.dp) } ?: 0f
+            tv.translationX = exactLeft - left + (off * cos(turn)).toFloat()
+            tv.translationY = exactTop - top + (off * sin(turn)).toFloat()
             tv.pivotX = tw / 2f
             tv.pivotY = th / 2f
             tv.rotation = if (spec.isUpright) 0f else deg

@@ -1043,7 +1043,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.libs_publish != 'false') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1086,11 +1086,23 @@ jobs:
       # The hello shard (shards/hello, #940), built as a third-party author builds one: its own Gradle build, with the
       # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
       # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
-      # will (HelloPackageTest).
+      # will (HelloPackageTest). Every official shard runs checkShard too, as the marketplace does.
       - name: The hello shard builds against them
-        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test the photo screensaver against the published SDK
-        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest checkShard
+      - name: Build and test the gestures shard against the published SDK
+        run: ./gradlew -p shards/gestures --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
+      - name: Build and test Now Playing against the published SDK
+        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
+
+      # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
+      # checked (checkShard) as its author would.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: The reference shards and the shard templates build, and pass their tests and checks
+        run: tools/shards/build-all.sh scanner guestwifi sleepsounds
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -1145,7 +1157,7 @@ jobs:
           JOBS: '4'
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018" shards/intercom/native/build.sh armeabi-v7a arm64-v8a
       # Even on a cache hit, build the patched library on the runner for both panel calls and video loopback.
-      - name: Intercom panel calls and receive-only H.264 loopback
+      - name: Intercom panel calls and H.264 both ways, on loopback
         env:
           JOBS: '4'
         run: shards/intercom/native/test/run.sh
@@ -1153,7 +1165,7 @@ jobs:
       - name: The shard libraries to mavenLocal
         run: ./gradlew --no-daemon publishToMavenLocal
       - name: The intercom shard builds, and its tests pass
-        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest
+        run: ./gradlew -p shards/intercom --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/intercom-shard.key" assemble testDebugUnitTest checkShard
 
       # So a failed run can't save a remembered "missing" artifact into the cache (docs/ci.md, Caches).
       - name: Forget Gradle's dependency metadata after a failure
@@ -1430,6 +1442,9 @@ jobs:
         run: python3 -m unittest discover -s tools/release/test -v
       - name: The official shard catalog against the repo (#2483)
         run: python3 tools/release/check_shard_catalog.py
+      # The marketplace's checks, and the SDK reference against the KDoc it's made from (#941).
+      - name: Shard tools, and the SDK reference is current
+        run: python3 -m unittest discover -s tools/shards/test -v && python3 tools/shards/sdk_reference.py --check
       - name: API 23 report tool
         run: python3 -m unittest discover -s tools/legacy/test -v
       - name: Boot generator targets and layout
@@ -1529,9 +1544,13 @@ jobs:
       smoke: ${{ steps.pick.outputs.smoke }}
       affected_cases: ${{ steps.pick.outputs.affected_cases }}
       web_cache_key: ${{ steps.webcache.outputs.key }}
+      web_cache_own: ${{ steps.webcache.outputs.own }}
+      web_prove: ${{ steps.webcache.outputs.prove }}
+      kept_sample: ${{ steps.pick.outputs.kept_sample }}
       web_set: ${{ steps.webcache.outputs.set }}
       web_set_digest: ${{ steps.webcache.outputs.digest }}
       web_set_run: ${{ steps.webcache.outputs.run }}
+      replaced_key: ${{ steps.webcache.outputs.replaced }}
       web_fresh: ${{ steps.pick.outputs.web_fresh }}
     steps:
       # A pull request checks out its merge commit: its first parent is the base it merges into.
@@ -1542,12 +1561,15 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
+      # The set this run may use: its own key's, or an older one proved to fit.
       - name: The stored pictures of Home Assistant's page
         id: webcache
         env:
+          EVENT: ${{ github.event_name }}
+          DISPATCH_BASE: ${{ inputs.base }}
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
-        run: node tools/vitro-parity/lib/webset.mjs find >> "$GITHUB_OUTPUT"
+        run: node tools/vitro-parity/lib/keptset.mjs find >> "$GITHUB_OUTPUT"
       - name: Say when this pull request changes the stored pictures' key
         if: github.event_name == 'pull_request'
         run: |
@@ -1569,6 +1591,7 @@ jobs:
           LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_BASE: ${{ inputs.base }}
           WEB_SET: ${{ steps.webcache.outputs.set }}
+          PROVE: ${{ steps.webcache.outputs.prove }}
         run: bash tools/vitro-parity/select-ci.sh
 
   # Builds the device parity androidTest APK ONCE instead of once per shard, saving ~15-30 runner-minutes.
@@ -1799,6 +1822,8 @@ jobs:
           WEB_CACHE_DIR: ${{ steps.webcache-mode.outputs.mode != 'off' && format('{0}/web-cache', runner.temp) || '' }}
           WEB_CACHE_MODE: ${{ steps.webcache-mode.outputs.mode }}
           WEB_CACHE_FROM: ${{ needs.vitro-parity-select.outputs.web_set_run }}
+          WEB_CACHE_KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          WEB_CACHE_PROVE: ${{ needs.vitro-parity-select.outputs.web_prove }}
         run: bash tools/vitro-parity/draw-ci.sh ${{ matrix.shard }}
       - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.parity-sdk-cache.outputs.cache-hit != 'true' && matrix.shard == 0 && github.event_name != 'pull_request'
@@ -1815,6 +1840,18 @@ jobs:
       - name: Reused pictures
         if: ${{ !cancelled() && hashFiles('build/vitro-parity-device/reuse-check/driver.json') != '' }}
         run: node tools/vitro-parity/lib/reusecheck.mjs build/vitro-parity-device
+      - name: What this shard says about the stored pictures
+        if: ${{ !cancelled() && needs.vitro-parity-select.outputs.web_prove == 'true' && steps.webcache-mode.outputs.mode == 'read' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/kept"
+          node tools/vitro-parity/lib/keptset.mjs part build/vitro-parity-device ${{ matrix.shard }} > "$RUNNER_TEMP/kept/part-${{ matrix.shard }}.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ !cancelled() && needs.vitro-parity-select.outputs.web_prove == 'true' && steps.webcache-mode.outputs.mode == 'read' }}
+        with:
+          name: kept-part-${{ matrix.shard }}
+          path: ${{ runner.temp }}/kept
+          retention-days: 1
+          overwrite: true
       # Each card's web | Vitro | diff strip is img/<case>.png in the report artifact: tools/vitro-parity/summary.py,
       # the host harness's, lists the device's differences (and errors) with their strips. On a PR the shard's
       # summary also gets the issue reporter's dry run for its cards; on main and the nightly, vitro-parity-issues
@@ -1910,6 +1947,40 @@ jobs:
     env: *draw-env
     steps: *draw-steps
 
+  # A pull request that changes the stored pictures' key: leaves a note that the older set still fits the new key, when
+  # every shard's check says so (lib/keptset.mjs). Runs with that key, this one's reruns or main's after the merge, find it.
+  vitro-parity-kept:
+    needs: [changes, vitro-parity-select, vitro-parity, vitro-parity-big]
+    if: ${{ !cancelled() && needs.vitro-parity-select.outputs.web_prove == 'true' && needs.vitro-parity-select.outputs.web_fresh != 'true' && (needs.vitro-parity.result != 'skipped' || needs.vitro-parity-big.result != 'skipped') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: kept-part-*
+          path: ${{ runner.temp }}/parts
+      - name: Do the stored pictures still fit?
+        id: kept
+        env:
+          SHARDS: ${{ needs.vitro-parity-select.outputs.count }}
+          SAMPLE_CASES: ${{ needs.vitro-parity-select.outputs.kept_sample }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_own }}
+          FROM: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          SET: ${{ needs.vitro-parity-select.outputs.web_set }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/parts" "$RUNNER_TEMP/note"
+          node tools/vitro-parity/lib/keptset.mjs decide "$RUNNER_TEMP/parts" "$RUNNER_TEMP/note/kept.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: kept-pictures-${{ needs.vitro-parity-select.outputs.web_cache_own }}
+          path: ${{ runner.temp }}/note/kept.json
+          retention-days: 3
+          if-no-files-found: ignore
+          overwrite: true
+
   # Merges the per-shard web render caches written by nightly and full manual runs on main into one artifact
   # (lib/webset.mjs reads it, whatever else is red in the run). If this job fails, "Re-run failed jobs" does it again within
   # a day. A shard whose part is missing only leaves its screens to be drawn afresh.
@@ -1918,6 +1989,9 @@ jobs:
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.base == '')) && needs.vitro-parity-select.outputs.web_cache_key != '' && needs.vitro-parity.result != 'cancelled' && needs.vitro-parity.result != 'skipped' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
@@ -1941,6 +2015,21 @@ jobs:
           compression-level: 0 # pictures don't shrink
           retention-days: 2
           overwrite: true # a rerun of this job
+      # What the set this one replaces would have shown: it says over time whether a kept set misses a change. It only counts.
+      - name: Compare with the set before
+        if: needs.vitro-parity-select.outputs.web_set != ''
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          SET: ${{ needs.vitro-parity-select.outputs.web_set }}
+          DIGEST: ${{ needs.vitro-parity-select.outputs.web_set_digest }}
+          FROM: ${{ needs.vitro-parity-select.outputs.replaced_key }}
+          KEY: ${{ needs.vitro-parity-select.outputs.web_cache_key }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node tools/vitro-parity/lib/webset.mjs fetch "$RUNNER_TEMP/set-before"
+          node tools/vitro-parity/lib/keptset.mjs compare "$RUNNER_TEMP/set-before" "$RUNNER_TEMP/web-cache"
 
   perf-webrtc:
     needs: changes
@@ -1990,7 +2079,7 @@ jobs:
   # The Immich client (libs/immich, #940) against real Immich servers: the oldest release it supports and the newest it
   # was checked with, each from that release's own docker-compose.yml and example.env (pinned by SHA-256 in
   # libs/immich/contract/releases.sha256), with only the server, Postgres and Redis: no machine learning. setup.py
-  # makes an admin, an API key with exactly the documented permissions, two images and an album; ImmichContractTest runs
+  # makes an admin, an API key with exactly the documented permissions, two images, a video and an album; ImmichContractTest runs
   # the client against them.
   immich-contract:
     needs: changes
@@ -2059,7 +2148,7 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
-      - name: An admin, a key, two images and an album
+      - name: An admin, a key, two images, a video and an album
         run: |
           python3 -m pip install --quiet pillow==11.3.0
           python3 libs/immich/contract/setup.py "$IMMICH_URL" >> "$GITHUB_ENV"

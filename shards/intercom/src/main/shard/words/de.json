@@ -23,7 +23,7 @@
   "intercom.account.title": "SIP-Konto",
   "intercom.display_name.title": "Name bei Anrufen",
   "intercom.display_name.detail": "Was die Gegenseite sieht, wenn das Panel anruft. Leer lassen, um das Konto zu zeigen.",
-  "intercom.beta": "In dieser Beta siehst du das Bild kompatibler Türsprechanlagen. Dein Panel überträgt nur Ton.",
+  "intercom.beta": "In dieser Beta funktioniert Video mit anderen Panels und kompatiblen Türsprechanlagen.",
   "intercom.problem.busy": "Das Panel telefoniert schon.",
   "intercom.problem.microphone_busy": "Das Mikrofon ist belegt: Ein Sprachdialog nutzt es.",
   "intercom.problem.speaker_busy": "Der Lautsprecher ist belegt.",
@@ -71,5 +71,13 @@
   "intercom.panel.unreachable": "{name} ist nicht erreichbar. Prüf, ob es an ist und ob dein Netzwerk Panels über UDP {port} und die Audio-Ports zueinander lässt.",
   "intercom.panel.failed": "{name} ließ sich nicht anrufen: {why}",
   "intercom.problem.several_panels": "Mehr als ein Panel hat diesen Namen. Benenn eins in Home Assistant um.",
-  "intercom.problem.no_address": "Dieses Panel hat noch keine Adresse."
+  "intercom.problem.no_address": "Dieses Panel hat noch keine Adresse.",
+  "intercom.camera.title": "Kamera bei Anrufen",
+  "intercom.camera.detail": "Zeigt das Kamerabild dieses Panels, wenn du hier anrufst oder abhebst. Du kannst es im Gespräch beenden.",
+  "intercom.camera.unavailable": "Die Kamera ist nicht verfügbar. Prüfe, ob Glassworks sie verwenden darf und der Kamera-Datenschutz aus ist.",
+  "intercom.camera.will_show": "Man sieht dich, sobald das Gespräch beginnt.",
+  "intercom.camera.start": "Video starten",
+  "intercom.camera.stop": "Video beenden",
+  "intercom.problem.no_camera": "Die Kamera ist bei diesem Anruf nicht verfügbar.",
+  "intercom.problem.cant_camera": "Video konnte nicht geändert werden (Fehler {code})."
 }

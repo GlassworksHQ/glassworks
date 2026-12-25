@@ -851,7 +851,7 @@ class NativeCardsAndRowsTest {
         assertTrue(IframeCardView.sandboxOf(JSONObject().put("allow_open_top_navigation", true))!!.startsWith("allow-top-navigation-by-user-activation "))
         assertEquals(0.5f, IframeCardView.aspect(null)!!, 0f)
         assertEquals(0.75f, IframeCardView.aspect("75%")!!, 0f)
-        assertEquals(HaGridSize(12, 4), HaGridSize.of(card("""{"type": "iframe", "url": "x"}""")))
+        assertEquals(HaGridSize(null, 4), HaGridSize.of(card("""{"type": "iframe", "url": "x"}""")))
         assertEquals(4.0, HaCardSize.of(card("""{"type": "iframe", "url": "x", "aspect_ratio": "75%"}""")), 0.0)
     }
 
