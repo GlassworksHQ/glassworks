@@ -46,12 +46,15 @@ function tell(text, tone = '') {
   say.replaceChildren(...(on ? [h('i', { class: 'dot ' + (tone || 'ok') })] : []), text);
 }
 
-/** One POST here: `{ status, body }` with the answer's JSON, or its picture as `blob`; status 0 when nothing came. */
-async function post(path, form = {}) {
+/**
+ * One POST to this panel's `/remote/[to]`, with [form]: `{ status, body }` with the answer's JSON, or its picture as
+ * `blob`; status 0 when nothing came.
+ */
+async function post({ to, ...form }) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 20_000);
   try {
-    const r = await fetch('/remote/' + path, { method: 'POST', body: new URLSearchParams({ csrf, ...form }), redirect: 'error', signal: c.signal });
+    const r = await fetch('/remote/' + to, { method: 'POST', body: new URLSearchParams({ csrf, ...form }), redirect: 'error', signal: c.signal });
     if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob(), asleep: r.headers.get('X-Glassworks-Asleep') === '1' };
     return { status: r.status, body: await r.json().catch(() => null) };
   } catch {
@@ -81,7 +84,7 @@ function picture() {
       tell(words.looking);
     }
     const live = on;
-    const r = await post('picture', live ? { live: '1' } : {});
+    const r = await post({ to: 'picture', ...(live ? { live: '1' } : {}) });
     look.disabled = false;
     // Control ended or began meanwhile: this answer is about before.
     if (live !== on) return;
@@ -116,7 +119,7 @@ async function follow() {
 async function take() {
   start.disabled = true;
   tell(words.starting);
-  const r = await post('start');
+  const r = await post({ to: 'start' });
   start.disabled = false;
   if (r.status !== 200) return failed(r);
   on = true;
@@ -130,24 +133,24 @@ async function take() {
 async function leave() {
   over();
   tell(words.ended);
-  await post('stop');
+  await post({ to: 'stop' });
 }
 
-async function act(path, form) {
+async function act(form) {
   touchedAt = Date.now();
-  const r = await post(path, form);
+  const r = await post(form);
   if (!on) return;
   if (r.status !== 200) return failed(r);
   follow();
 }
 
-const press = (k) => act('key', { k });
+const press = (k) => act({ to: 'key', k });
 
 // ------------------------------------------------------------------ touching
 
 /** One gesture at a time, in the order they were made: a quick double click is two taps, one after the other. */
 let queue = Promise.resolve();
-const play = (g) => { if (g) queue = queue.then(() => (on ? act('touch', { g }) : null)); };
+const play = (g) => { if (g) queue = queue.then(() => (on ? act({ to: 'touch', g }) : null)); };
 
 let path = null;
 const at = (e) => { const b = img.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
