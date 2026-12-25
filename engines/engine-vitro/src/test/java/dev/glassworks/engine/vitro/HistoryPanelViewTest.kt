@@ -472,6 +472,83 @@ class HistoryPanelViewTest {
         }
     }
 
+    /** The lines being made as the stream fails are of a history that's gone: the loading goes on until the statistics are there. */
+    @Test
+    fun aStreamThatFailsBeforeTheStatisticsAnswerLeavesItsLinesUndrawn() {
+        putTemp()
+        for (finger in listOf(false, true)) {
+            val view = panel("/history?entity_id=$temp&$range")
+            val held = java.util.concurrent.CountDownLatch(1)
+            GraphWork.lines.execute { held.await() }
+            val zoom = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.panels.HistoryZoom>(view, "zoom")
+            val touched = org.robolectric.util.ReflectionHelpers.getField<MutableSet<ChartView>>(zoom, "touched")
+            try {
+                subs.last().onEvent(temps(10_800, 0), true)
+                awaitThat("the lines are asked for") { waiting(view) }
+                if (finger) {
+                    // They're ready, but a finger is on the charts: they wait for it to go.
+                    touched += ChartView(view.context, 1f)
+                    held.countDown()
+                    awaitThat("the lines") { !waiting(view) }
+                }
+                subs.last().onError(null)
+                idle()
+            } finally {
+                held.countDown()
+            }
+            val done = java.util.concurrent.CountDownLatch(1)
+            GraphWork.lines.execute { done.countDown() }
+            done.await()
+            idle()
+            if (finger) {
+                touched.clear()
+                org.robolectric.util.ReflectionHelpers.getField<(() -> Unit)?>(zoom, "waiting")?.invoke()
+                idle()
+            }
+            assertTrue("finger $finger: no chart", charts(view).isEmpty())
+            assertTrue("finger $finger: still loading", view.isLoading)
+            answerStats()
+            awaitThat("nothing found") { HaText.ui("ui.panel.history.no_results_title") in texts(view) }
+            assertFalse(view.isLoading)
+            awaitThat("nothing on its way, for the next test") { GraphWork.pending.get() == 0 }
+        }
+    }
+
+    /** Statistics being read as Home Assistant refuses them, asked again: its last word counts. */
+    @Test
+    fun statisticsRefusedOnASecondAskingDontComeBackFromTheFirst() {
+        val lost = JSONObject().put("code", "disconnected")
+        metadata = { it(false, null, lost) }
+        val view = panel("/history?entity_id=${solar.replace(":", "%3A")}&$range")
+        val held = java.util.concurrent.CountDownLatch(1)
+        val reads = org.robolectric.util.ReflectionHelpers.getField<java.util.concurrent.Executor>(GraphWork, "executor")
+        reads.execute { held.await() }
+        try {
+            statsCalls.removeAt(0)(true, JSONObject().put(solar, JSONArray((1_200 downTo 1).map {
+                JSONObject().put("start", nowMs - it * 9_000L).put("end", nowMs - (it - 1) * 9_000L).put("state", it % 7)
+            })), null)
+            idle()
+            assertTrue("they're being read", view.isLoading)
+            metadata = { it(true, JSONArray(solarMetadata), null) }
+            connection.toList().forEach { it(true) }
+            idle()
+            statsCalls.removeAt(0)(false, null, JSONObject().put("code", "unknown_error"))
+            idle()
+            assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(view))
+        } finally {
+            held.countDown()
+        }
+        // They're read, and any lines of them made.
+        for (thread in listOf(reads, GraphWork.lines)) {
+            val done = java.util.concurrent.CountDownLatch(1)
+            thread.execute { done.countDown() }
+            done.await()
+            idle()
+        }
+        assertTrue("the refusal stands", charts(view).isEmpty())
+        assertTrue(HaText.ui("ui.panel.history.no_results_title") in texts(view))
+    }
+
     private fun putTemp() {
         store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(temp, JSONObject()
             .put("s", "21.3").put("lc", (nowMs - 600_000) / 1000.0)
