@@ -764,6 +764,8 @@ class FixtureHttp(
      * body HA's page got for the same URL ([ParityWs.restHistoryHttp]). Null: such a path is a missing file.
      */
     private val restHistory: ((String, String?) -> Pair<Int, String>)? = null,
+    /** The fixture an image entity's own address is the picture of ([ParityImageEntities.pictureAt]). */
+    private val imageAt: (String) -> String? = { null },
 ) : Closeable {
     val missing = CopyOnWriteArrayList<String>()
     /** True once this server has served a 13 MiB `*.oversized.png` fixture for the active case (#3576). */
@@ -774,7 +776,7 @@ class FixtureHttp(
             val path = when (ex.requestURI.toString()) {
                 "/api/brands/integration/daylight/icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand.png"
                 "/api/brands/integration/daylight/dark_icon.png?token=fixture" -> ParityCase.FIXTURE_PREFIX + "images/brand-dark.png"
-                else -> ex.requestURI.rawPath
+                else -> imageAt(ex.requestURI.rawPath) ?: ex.requestURI.rawPath
             }
             if (restHistory != null && path.startsWith("/api/history/period")) {
                 val (code, body) = restHistory.invoke(path, ex.requestURI.rawQuery)
@@ -1013,7 +1015,8 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val clock = ref?.now ?: case.frontendFixture?.let { fixtureNowMs }
         // A transition case draws its first states, then the change (below); any other case draws HA's states.
         val before = ref?.statesBefore
-        (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
+        val images = ParityImageEntities()
+        (before ?: ref?.states)?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", images.withTokens(it))) }
         // A reference's states are every one HA's page held for the case's entities: one it had none for doesn't exist
         // in HA, as the first event of the view's subscription tells Vitro on a panel (a tile's "Entity not found").
         // Frontend-only sweeps have no capture. Seed their store for the accessibility walk (#2477).
@@ -1038,7 +1041,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         val needsFrontend = CopyOnWriteArrayList<String>()
         // An island's card that reads HA's REST history itself (apexcharts-card, mini-graph-card) gets HA's answer to
         // the same URL from the fixture server; one HA's page never fetched fails the case (ws.unmatched).
-        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp).let { http ->
+        FixtureHttp(File(root, "assets"), ref?.imagesHaMissing.orEmpty(), File(root, "fixtures"), restHistory = ws::restHistoryHttp, imageAt = images::pictureAt).let { http ->
             currentHttp = http
             try {
             // A case whose islands are drawn (`islands: true`): every pinned card is a Lovelace resource, as on a panel,
@@ -1193,11 +1196,11 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             if (before != null) {
                 val after = ref.states
                 val removed = org.json.JSONArray(before.keys().asSequence().filter { !after.has(it) }.toList())
-                store.applyCompressedEvent(JSONObject().put("a", after).put("r", removed))
+                store.applyCompressedEvent(JSONObject().put("a", images.withTokens(after)).put("r", removed))
                 settle(view, ref, w, h)
             } else if (case.before != null) {
                 // Then the reference's states, as HA's subscription would send them, and the card draws again.
-                ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", it)) }
+                ref?.states?.let { if (it.length() > 0) store.applyCompressedEvent(JSONObject().put("a", images.withTokens(it))) }
                 layout(view, w, h)
                 settle(view, ref, w, h)
             }
