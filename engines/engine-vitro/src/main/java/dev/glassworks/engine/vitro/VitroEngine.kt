@@ -303,7 +303,6 @@ class VitroEngine(
             return next
         }
 
-
         /**
          * What the fallback page reports, on its way to [host]. Only while it is in front: a page behind the native
          * dashboard shows no loading or offline screen and says nothing of where it is. A move of Home Assistant's own
@@ -361,6 +360,7 @@ class VitroEngine(
                 url?.let { followFrontend(it) }
                 host.onLocationChange(url)
             }
+            override fun onBlocked(reason: String) { if (fallbackInFront()) { trip.blocked(); host.onBlocked(reason) } }
             override fun redirect(url: String): String? = host.redirect(url)
             override fun onContentGone(killed: Boolean) {
                 recorder.disconnect()

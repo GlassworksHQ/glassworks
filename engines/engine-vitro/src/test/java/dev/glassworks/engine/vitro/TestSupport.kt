@@ -803,6 +803,9 @@ class RecordingHost : PageHost {
     override fun onFirstPaint() { firstPaints.incrementAndGet() }
     override fun onLocationChange(url: String?) { locations += url }
     override fun redirect(url: String): String? = redirectTo(url)
+    /** Every reason a load was blocked for, as the host was told it. */
+    val blocked = CopyOnWriteArrayList<String>()
+    override fun onBlocked(reason: String) { blocked += reason }
     /** Every [onContentGone] the host was told of. */
     val contentGone = CopyOnWriteArrayList<Boolean>()
     override fun onContentGone(killed: Boolean) { contentGone += killed }
