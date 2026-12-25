@@ -1,0 +1,85 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket.setup
+
+import dev.glassworks.KioskPrefs
+import dev.glassworks.auth.HaAuth
+import dev.glassworks.auth.StoredAuth
+import dev.glassworks.discovery.HaDiscovery
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** What the setup writes as it goes, and that nothing of it is left behind. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SetupHomeTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val prefs get() = KioskPrefs(app)
+    private val base = "http://192.0.2.10:8123"
+    private val other = "http://192.0.2.11:8123"
+    private val ended = LinkedBlockingQueue<StoredAuth>()
+    private val real = SetupHome.revoke
+
+    private fun auth(at: String) = StoredAuth(at, "$at/glassworks/", "made-up-$at")
+
+    @Before fun setUp() {
+        HaAuth.init(app)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        SetupHome.revoke = { ended += it }
+    }
+
+    @After fun tearDown() {
+        SetupHome.revoke = real
+        prefs.auth = null
+    }
+
+    @Test fun eachStepIsThereAfterTheAppWasLeft() {
+        assertNull(SetupHome.saved(app))
+        val home = SetupHome(base, HaDiscovery.SOURCE_MDNS)
+        assertTrue(SetupHome.save(app, home))
+        assertNull(SetupHome.saved(app)!!.auth)
+        assertTrue(SetupHome.save(app, home.with(auth = auth(base))))
+        assertEquals(auth(base), SetupHome.saved(app)!!.auth)
+        assertTrue("the app is signed in with it", HaAuth.signedIn)
+        assertTrue(SetupHome.save(app, home.with(auth = auth(base), dashboard = "upstairs")))
+        assertEquals("$base/upstairs", prefs.url)
+        assertEquals(HaDiscovery.SOURCE_MDNS, prefs.haUrlSource)
+        assertTrue("the same sign-in all along", ended.isEmpty())
+    }
+
+    @Test fun theDefaultStaysHomeAssistantsToChoose() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MANUAL, auth = auth(base)))
+        assertTrue(prefs.isAutoUrl)
+        assertEquals("$base/", prefs.url)
+    }
+
+    @Test fun anotherHomeEndsTheSignInAtTheFirst() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base)))
+        SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS))
+        assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
+        assertNull(prefs.auth)
+        assertEquals(other, prefs.haBase)
+    }
+
+    @Test fun forgettingLeavesAFreshInstall() {
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), dashboard = "upstairs"))
+        SetupHome.forget(app)
+        assertNull(prefs.auth)
+        assertNull(prefs.haBase)
+        assertTrue(prefs.isAutoUrl)
+        assertEquals("", prefs.dashboardsJson)
+        assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
+    }
+}
