@@ -8,6 +8,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.text.Layout
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -48,9 +49,10 @@ internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) 
     private val fold: Float
 
     init {
+        // Unrounded, as GeckoView has them: Paint.measureText rounds up to a whole px.
         val paint = mono("9", theme.secondaryTextColor).paint
-        digit = paint.measureText("9")
-        fold = paint.measureText("\u203a") + 2f * ctx.dp
+        digit = Layout.getDesiredWidth("9", paint)
+        fold = Layout.getDesiredWidth("\u203a", paint) + 2f * ctx.dp
         orientation = VERTICAL
         layoutDirection = LAYOUT_DIRECTION_LTR
         val corner = 4f * ctx.dp
@@ -100,12 +102,12 @@ internal class YamlView(override val ctx: VitroCardContext, onCopy: () -> Unit) 
         val same = pieces.zip(new).takeWhile { (a, b) -> a == b }.size
         pieces = new
         val rows = new.map { it.rows }
-        // `.cm-lineNumbers`: 5 px, the longest number, 3 px, at least 20 px in all; then where Home Assistant's editor folds, and 1 px.
+        // `.cm-lineNumbers`: 5 px, the longest number, 3 px, at least 20 px in all; then where Home Assistant's editor folds, 1 px, and the edge.
         val number = digit * new.maxOf { it.widestNumber }
         val column = maxOf(20f * ctx.dp, 8f * ctx.dp + number)
         numbers.before = column - 3f * ctx.dp - ceil(number)
         numbers.set(rows, ceil(number).toInt(), same) { false }
-        val gutter = Math.round(column + fold + 2f * ctx.dp) - line
+        val gutter = Math.round(column + fold + ctx.dp + line) - line
         if (numbers.layoutParams.width != gutter) numbers.layoutParams = numbers.layoutParams.apply { width = gutter }
         lines.set(rows, ceil(digit * new.maxOf { it.widest }).toInt(), same) { !new[it].plain }
     }
