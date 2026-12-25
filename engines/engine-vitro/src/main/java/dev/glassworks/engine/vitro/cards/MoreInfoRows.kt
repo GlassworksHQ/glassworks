@@ -70,12 +70,13 @@ internal class MoreInfoRows private constructor(
 
         /**
          * `_shouldShowEditIcon` and `_goToEdit`: an automation's or a scene's by its `id`, a person's too, a script's by its
-         * [uniqueId] in the registry. Null for the rest, and without the id its page would be nobody's.
+         * [uniqueId] in the registry. Home Assistant compares `editable` with the word "false" and so offers a person from YAML too,
+         * whose page can't be edited: not here. Null for the rest, and without the id its page would be nobody's.
          */
         fun editPath(s: EntityState, uniqueId: String?): String? {
             val id = when (s.domain) {
                 "automation", "scene" -> s.attributes["id"]?.toString()
-                "person" -> s.attributes["id"]?.toString().takeIf { s.attributes["editable"] != "false" }
+                "person" -> s.attributes["id"]?.toString().takeIf { s.attributes["editable"]?.toString() != "false" }
                 "script" -> uniqueId
                 else -> null
             }
