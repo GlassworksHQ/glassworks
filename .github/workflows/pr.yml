@@ -64,8 +64,8 @@
 name: PR checks
 
 on:
-  # ready_for_review too: draft PRs skip the Vitro device parity run, and marking a draft ready starts a run with it.
-  # converted_to_draft: a new run in the same concurrency group cancels the device run already going.
+  # ready_for_review too: a draft runs only `scripts`, and marking it ready starts the full run.
+  # converted_to_draft: a new run in the same concurrency group cancels the full run already going.
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
   # exp/vitro too: Vitro's parity harness lives there until it reaches main, and vitro-parity-issues files its
@@ -170,6 +170,7 @@ jobs:
           REPO: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
           DISPATCH_BASE: ${{ inputs.base }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
           base=""
           if [ "$EVENT" = push ]; then
@@ -185,18 +186,17 @@ jobs:
           fi
           case "$EVENT" in
             # Only here: main, the nightly and a manual run check everything a pr.yml change could touch.
-            pull_request) set -- --base HEAD^1 --pull-request ;;
+            pull_request) set -- --base HEAD^1 --pull-request; [ "$DRAFT" != true ] || set -- "$@" --draft ;;
             push|dispatch-base) if [ -n "$base" ] && git fetch -q --depth=1 origin "$base" 2>/dev/null; then set -- --base "$base"; else set -- --all; fi ;;
             *) set -- --all ;;
           esac
           echo "Compared with: ${base:-HEAD^1 or everything}" >> "$GITHUB_STEP_SUMMARY"
           python3 tools/ci/changes.py "$@" --summary "$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
 
-      # Draft PRs and pushes to main skip the Vitro device parity run (PRs and the nightly run cover it).
-      - name: Device parity skipped on draft PR
-        if: always() && !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.draft == true && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
+      - name: Only `scripts` runs on a draft
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == true
         run: |
-          printf '\nDevice parity skipped: draft PR. Mark it ready for review to run it.\n' >> "$GITHUB_STEP_SUMMARY"
+          printf '\nThis is a draft: only `scripts` runs. Mark it ready for review to run the rest.\n' >> "$GITHUB_STEP_SUMMARY"
       - name: Device parity skipped on push to main
         if: always() && !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (steps.pick.outcome != 'success' || steps.pick.outputs.vitro_parity != 'false')
         run: |
@@ -205,7 +205,7 @@ jobs:
       # The size job's artifact, for the PR its numbers would have gone to: size-comment.yml replaces an earlier
       # size comment with a note, since this PR no longer changes anything that goes into the APKs.
       - name: No size check for this PR
-        if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true && steps.pick.outputs.size == 'false'
         env:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -215,7 +215,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/size"
           printf '{"pr": %d, "head_sha": "%s", "skipped": true, "generic": %s}\n' "$PR" "$HEAD_SHA" "$GENERIC" > "$RUNNER_TEMP/size/pr.json"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        if: github.event_name == 'pull_request' && steps.pick.outputs.size == 'false'
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true && steps.pick.outputs.size == 'false'
         with:
           name: apk-size
           path: ${{ runner.temp }}/size/pr.json
@@ -697,7 +697,11 @@ jobs:
       - name: Every shard passed
         env:
           NEEDS: ${{ toJSON(needs) }}
+          DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
+          # A draft ran only `scripts`. Red, not skipped: GitHub counts a skipped required check as passed, and a pull request just
+          # marked ready would look green until its full run appears.
+          [ "$DRAFT" != true ] || { echo "::error::Gate: this is a draft. Mark it ready for review to run the checks."; exit 1; }
           # Every job under `app` must have passed or been skipped by its own scoped rule; any failure or cancellation
           # fails this required check. "Gate: " marks this as a gate for tools/ci/rerun_flakes.py.
           jq -r 'del(.changes) | to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
@@ -2446,7 +2450,8 @@ jobs:
               echo "The base's radio bundle didn't build; no change column for $abi."
               echo "$abi=base-build-failed" >> "$missing"; continue
             fi
-            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --stacktrace :kiosk:assembleRelease -Ps1Abi="$abi"; then
+            # Without lint: it changes nothing in the APK, and the base had its own when it merged.
+            if S1_RADIO_BUNDLE_ASSETS="$b" ./gradlew --stacktrace :kiosk:assembleRelease -x lintVitalRelease -Ps1Abi="$abi"; then
               cp frames/aqara-s1-plus/android/build/outputs/apk/release/kiosk-release-unsigned.apk "$RUNNER_TEMP/apk/base-$abi.apk"
             else
               "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
@@ -2594,7 +2599,7 @@ jobs:
           git worktree add -q "$RUNNER_TEMP/generic-base/src" "$BASE"
           cd "$RUNNER_TEMP/generic-base/src"
           for a in $abis; do
-            if ./gradlew --stacktrace :generic-android:assembleRelease -Ps1Abi="$a"; then
+            if ./gradlew --stacktrace :generic-android:assembleRelease -x lintVitalRelease -Ps1Abi="$a"; then   # no lint, as in size
               cp frames/generic-android/android/build/outputs/apk/release/generic-android-release-unsigned.apk "$RUNNER_TEMP/generic-base/$a.apk"
             else
               "$GITHUB_WORKSPACE/tools/ci/gradle-failure-facts.sh"
