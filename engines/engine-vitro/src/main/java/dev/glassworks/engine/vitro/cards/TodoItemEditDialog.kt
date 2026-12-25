@@ -65,7 +65,7 @@ import kotlin.math.min
  * `todo.remove_item`). Half-typed text is dropped when the dialog or page leaves, never sent to Home Assistant.
  */
 internal class TodoItemEditDialog(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     private val entityId: String,
     private val item: TodoItem,
     private val features: Int,
@@ -73,6 +73,7 @@ internal class TodoItemEditDialog(
     private val onDeleted: (TodoItem) -> Unit,
     private val onClosed: () -> Unit = {},
 ) {
+    private val ctx = ctx.forDialog()
     private val zone: ZoneId = ZoneId.of(HaLocale.timeZone().id)
     private val canUpdate = features and UPDATE != 0
     private val canDelete = features and DELETE != 0

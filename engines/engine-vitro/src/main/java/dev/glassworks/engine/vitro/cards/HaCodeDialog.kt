@@ -131,7 +131,7 @@ internal object HaCodeDialog {
         }
         val shown = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val content = EnterCodeView(ctx, numeric = codeFormat != "text", title = title, submitText = submitText,
+            val content = EnterCodeView(ctx.forDialog(), numeric = codeFormat != "text", title = title, submitText = submitText,
                 onSubmit = { settle(it) }, onCancel = { settle(null) })
             view = content
             dialog.setContentView(content)

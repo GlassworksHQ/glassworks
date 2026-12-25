@@ -243,7 +243,7 @@ internal object HaConfirmDialog {
         }
         val opened = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            view = ConfirmView(ctx, words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
+            view = ConfirmView(ctx.forDialog(), words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
             dialog.setContentView(view)
             // `preventScrimClose`: Back (Escape's equal) and the scrim leave it open.
             dialog.setCancelable(false)

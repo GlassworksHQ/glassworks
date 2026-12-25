@@ -81,13 +81,14 @@ internal class DatePick(day: LocalDate?, val today: LocalDate) {
  * `ha-adaptive-popover` does ([popoverTop]), over a lighter page. [onPick] gets the day OK takes: today when none was chosen.
  */
 internal class DatePickerDialog(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     value: LocalDate?,
     private val onPick: (LocalDate) -> Unit,
     private val onClear: (() -> Unit)? = null,
     private val anchor: Rect? = null,
     private val onClosed: () -> Unit = {},
 ) {
+    private val ctx = ctx.forDialog()
     private val pick = DatePick(value, Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.of(HaLocale.timeZone().id)).toLocalDate())
     private val panelToday = Instant.ofEpochMilli(ctx.now()).atZone(ZoneId.systemDefault()).toLocalDate()
     private val firstWeekday = DayOfWeek.of(HaFormat.firstWeekdayIndex().let { if (it == 0) 7 else it })

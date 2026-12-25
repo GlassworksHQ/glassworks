@@ -57,7 +57,7 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
         if (!OpenWindows.canOpen(ctx.context)) return
         runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            val v = Details(ctx, event, color, onClose = ::close)
+            val v = Details(ctx.forDialog(), event, color, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
                 w.keepPanelFullscreen(ctx.context)
