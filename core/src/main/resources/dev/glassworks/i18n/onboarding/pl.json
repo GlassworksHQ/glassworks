@@ -194,5 +194,13 @@
   "onboarding.device.updates": "Ciche aktualizacje",
   "onboarding.device.updates.line": "Nowe wersje instalują się same.",
   "onboarding.dashboard.open": "Otwórz: {name}",
-  "onboarding.dashboard.open_default": "Otwórz"
+  "onboarding.dashboard.open_default": "Otwórz",
+  "onboarding.extras.title": "Coś jeszcze?",
+  "onboarding.extras.body": "Shardy to dodatki do twojego panelu.",
+  "onboarding.extras.add": "Dodaj",
+  "onboarding.extras.added": "Dodano",
+  "onboarding.extras.adding": "Dodawanie…",
+  "onboarding.extras.failed": "Nie udało się dodać: {names}. {why} Możesz to zrobić później w ustawieniach.",
+  "onboarding.extras.photos": "Twoje zdjęcia i zegar, gdy nikt go nie używa.",
+  "onboarding.extras.intercom": "Zadzwoń do innego panelu albo odbierz domofon."
 }

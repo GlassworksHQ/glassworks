@@ -194,5 +194,13 @@
   "onboarding.device.updates": "Stille updates",
   "onboarding.device.updates.line": "Nieuwe versies installeren zichzelf.",
   "onboarding.dashboard.open": "{name} openen",
-  "onboarding.dashboard.open_default": "Openen"
+  "onboarding.dashboard.open_default": "Openen",
+  "onboarding.extras.title": "Nog iets extra's?",
+  "onboarding.extras.body": "Shards zijn uitbreidingen voor je paneel.",
+  "onboarding.extras.add": "Toevoegen",
+  "onboarding.extras.added": "Toegevoegd",
+  "onboarding.extras.adding": "Toevoegen…",
+  "onboarding.extras.failed": "{names} kon niet worden toegevoegd. {why} Dat kan later nog bij Instellingen.",
+  "onboarding.extras.photos": "Je foto's en een klok als niemand het gebruikt.",
+  "onboarding.extras.intercom": "Bel een ander paneel of neem de deur aan."
 }

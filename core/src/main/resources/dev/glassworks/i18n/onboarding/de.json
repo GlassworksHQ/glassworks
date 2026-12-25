@@ -194,5 +194,13 @@
   "onboarding.device.updates": "Stille Updates",
   "onboarding.device.updates.line": "Neue Versionen installieren sich von selbst.",
   "onboarding.dashboard.open": "{name} öffnen",
-  "onboarding.dashboard.open_default": "Öffnen"
+  "onboarding.dashboard.open_default": "Öffnen",
+  "onboarding.extras.title": "Noch ein kleines Extra?",
+  "onboarding.extras.body": "Shards sind Erweiterungen für dein Panel.",
+  "onboarding.extras.add": "Hinzufügen",
+  "onboarding.extras.added": "Dabei",
+  "onboarding.extras.adding": "Wird hinzugefügt…",
+  "onboarding.extras.failed": "{names} konnte nicht hinzugefügt werden. {why} Das geht später auch in den Einstellungen.",
+  "onboarding.extras.photos": "Deine Fotos und eine Uhr, wenn niemand davor steht.",
+  "onboarding.extras.intercom": "Ein anderes Panel anrufen oder an die Tür gehen."
 }

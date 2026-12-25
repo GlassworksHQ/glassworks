@@ -194,5 +194,13 @@
   "onboarding.device.updates": "Aggiornamenti silenziosi",
   "onboarding.device.updates.line": "Le nuove versioni si installano da sole.",
   "onboarding.dashboard.open": "Apri {name}",
-  "onboarding.dashboard.open_default": "Apri"
+  "onboarding.dashboard.open_default": "Apri",
+  "onboarding.extras.title": "Aggiungere qualcosa in più?",
+  "onboarding.extras.body": "Gli shard sono componenti aggiuntivi per il tuo pannello.",
+  "onboarding.extras.add": "Aggiungi",
+  "onboarding.extras.added": "Aggiunto",
+  "onboarding.extras.adding": "Aggiunta in corso…",
+  "onboarding.extras.failed": "Non è stato possibile aggiungere {names}. {why} Puoi aggiungerlo più avanti nelle impostazioni.",
+  "onboarding.extras.photos": "Le tue foto e un orologio quando nessuno lo usa.",
+  "onboarding.extras.intercom": "Chiama un altro pannello o rispondi alla porta."
 }

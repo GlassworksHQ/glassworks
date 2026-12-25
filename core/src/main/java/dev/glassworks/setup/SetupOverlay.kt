@@ -87,6 +87,8 @@ class SetupOverlay(
      * screen's too. Over [setupPanes].
      */
     private val panesStep: PanesStep = PanesStep(setupPanes),
+    /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
+    private val shards: ShardsInSetup? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -292,7 +294,6 @@ class SetupOverlay(
         addView(leaving)
         addView(back)
         addView(previewChip)
-        stage.tiles(choices.size)
         visibility = View.GONE
     }
 
@@ -525,8 +526,12 @@ class SetupOverlay(
 
     private var restarts: (() -> Unit)? = null
 
+    /** The shards that were added before the app started again: they're no longer on offer, and have their tiles. */
+    private var shardTiles = 0
+
     /** The app started again for setup's end: the stack is there with all it has, in the [light] it had, and then opens. */
-    fun resume(m: Model, light: SetupLight) {
+    fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
+        shardTiles = addedShards
         SetupLight.now = light
         sky.turnTo(light)
         sky.mix = 1f
@@ -746,7 +751,12 @@ class SetupOverlay(
     private fun bindStage(m: Model) {
         val flow = flow()
         val current = flow.indexOf(m.step)
-        val on = BooleanArray(choices.size) { i ->
+        // Read only once setup is at the panes: a panel that is set up never opens the catalog.
+        val extras = if (shardTiles > 0) shardTiles else if (ShardsStep.ID in flow && current >= flow.indexOf(SetupFlow.HA)) shards?.offers?.size ?: 0 else 0
+        stage.tiles(choices.size + extras)
+        val on = BooleanArray(choices.size + extras) { i ->
+            if (i >= choices.size) return@BooleanArray shardTiles > 0 ||
+                current >= flow.indexOf(ShardsStep.ID) && shards?.let { it.picked(it.offers[i - choices.size].id) } == true
             val c = choices[i]
             val asks = stepsById.entries.firstOrNull { it.value.first == i }?.key
             when {
@@ -791,7 +801,8 @@ class SetupOverlay(
         if (shown == SetupFlow.DONE) {
             cardTitle.text = T("onboarding.done.title")
             cardBody.text = T("onboarding.done.opening")
-            status.visibility = View.GONE
+            // A shard whose download failed after its step was over: said here, once.
+            shards?.takeIf { it.failedLate.isNotEmpty() }?.let { showStatus(ShardsStep.said(it.failedLate), ROSE) } ?: run { status.visibility = View.GONE }
             setContent(null)
             hideKeyboard()
             return

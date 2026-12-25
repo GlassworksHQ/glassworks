@@ -25,24 +25,34 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("dashboard_answered", false)
         set(v) { sp.edit().putBoolean("dashboard_answered", v).commit() }
 
+    /** The official shards were offered: Continue, or Kiln's own shards screen, or the panel was set up before the step. */
+    var extrasAnswered: Boolean
+        get() = sp.getBoolean("extras_answered", false)
+        set(v) { sp.edit().putBoolean("extras_answered", v).commit() }
+
+    val extrasMigrated: Boolean get() = sp.contains("extras_answered")
+
     val dashboardMigrated: Boolean get() = sp.contains("dashboard_answered")
 
     /**
      * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
-     * the dashboard opening, in this light, and not with a step. Taken once.
+     * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.
      */
-    fun markOpening(light: SetupLight) { sp.edit().putString("opening", "${light.a} ${light.middle} ${light.b}").commit() }
+    fun markOpening(light: SetupLight, shards: Int) { sp.edit().putString("opening", "${light.a} ${light.middle} ${light.b} $shards").commit() }
 
-    fun takeOpening(): SetupLight? {
+    class Opening(val light: SetupLight, val shards: Int)
+
+    fun takeOpening(): Opening? {
         val v = sp.getString("opening", null) ?: return null
         sp.edit().remove("opening").commit()
         val c = v.split(' ').mapNotNull { it.toIntOrNull() }
-        return if (c.size == 3) SetupLight(c[0], c[1], c[2]) else SetupLight.BRAND
+        return if (c.size == 4) Opening(SetupLight(c[0], c[1], c[2]), c[3]) else Opening(SetupLight.BRAND, 0)
     }
 
     /** A factory reset (#33): forgets every answer, and keeps only that the once-per-install check ran. False when not written. */
     fun reset(): Boolean = sp.edit().clear()
         .putBoolean("this_device_migrated", thisDeviceMigrated)
         .putBoolean("dashboard_answered", false)
+        .putBoolean("extras_answered", false)
         .commit()
 }

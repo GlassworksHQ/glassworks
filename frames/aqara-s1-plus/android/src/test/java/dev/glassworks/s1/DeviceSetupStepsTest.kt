@@ -6,6 +6,7 @@ import dev.glassworks.platform.AppBuild
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.setup.SetupPrefs
+import dev.glassworks.setup.ShardsStep
 import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.SilentUpdatesStep
 import org.junit.Assert.assertEquals
@@ -30,7 +31,7 @@ class DeviceSetupStepsTest {
 
     @Test fun silentUpdatesFollowsThePanesStepsAlsoOnTheSetupChannel() {
         val r = runtime()
-        assertEquals("the dashboard is the last thing asked", listOf(SilentUpdatesStep.ID, "dashboard"), r.deviceSetupSteps(app).map { it.id })
+        assertEquals("the dashboard is the last thing asked", listOf(ShardsStep.ID, SilentUpdatesStep.ID, "dashboard"), r.deviceSetupSteps(app).map { it.id })
         assertEquals("dashboard", r.setupSteps(app).last().id)
         assertTrue("made once", r.deviceSetupSteps(app).last() === r.deviceSetupSteps(app).last())
     }
@@ -39,6 +40,7 @@ class DeviceSetupStepsTest {
         runtime().paneDefinitions(app)
         assertFalse(KioskPrefs(app).silentUpdatesAnswered)
         assertFalse(SetupPrefs(app).dashboardAnswered)
+        assertFalse(SetupPrefs(app).extrasAnswered)
     }
 
     @Test fun aPanelSetUpBeforeNeverSeesIt() {
@@ -46,6 +48,7 @@ class DeviceSetupStepsTest {
         runtime().paneDefinitions(app)
         assertTrue(KioskPrefs(app).silentUpdatesAnswered)
         assertTrue(SetupPrefs(app).dashboardAnswered)
+        assertTrue("nor the shards", SetupPrefs(app).extrasAnswered)
     }
 
     @Test fun theCheckRunsOncePerInstall() {
@@ -63,7 +66,7 @@ class DeviceSetupStepsTest {
         assertTrue("no touch: nobody could tap its buttons", mirror.deviceSetupSteps(app).none { it.id == ThisDeviceStep.ID })
         assertTrue(mirror.deviceSetupSteps(app).none { it.id == "dashboard" })
         val tablet = KioskApp.runtime(TestFrames.tablet(app), build = AppBuild("1.0.0", 10000, debug = false))
-        assertEquals(listOf(ThisDeviceStep.ID, SilentUpdatesStep.ID, "dashboard"), tablet.deviceSetupSteps(app).map { it.id })
+        assertEquals(listOf(ShardsStep.ID, ThisDeviceStep.ID, SilentUpdatesStep.ID, "dashboard"), tablet.deviceSetupSteps(app).map { it.id })
     }
 
     @Test fun aRecognisedMirrorThatReportsTouchStillNeverGetsThisDevice() {

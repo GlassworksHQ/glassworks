@@ -369,7 +369,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
-        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this)).apply {
+        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this)).apply {
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
             onChooseNetwork = { if (!setupPreview) glassworks.setupHotspot?.configured(); openWifiSettings() }
@@ -425,10 +425,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
         )
         // The app restarted at setup's very end: on with the dashboard opening, over the connecting screen.
-        SetupPrefs(this).takeOpening()?.let { light ->
+        SetupPrefs(this).takeOpening()?.let { o ->
             Log.i(TAG, "Setup screen: opening the dashboard after the app's restart")
             openingAfterRestart = true
-            setupOverlay.resume(setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false), light)
+            setupOverlay.resume(setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false), o.light, o.shards)
         }
         HaAuth.addListener(authListener)
         HaAuth.threadJoin.addListener(threadJoinListener)
@@ -720,7 +720,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             glassworks.settleDeviceSteps(this)
             glassworks.setupHotspot?.cancel() // setup is over: its hotspot too (#197)
             hotspotAsked = false
-            val restart = glassworks.restartAfterSetup
+            val shards = glassworks.setupShards(this)
+            // A shard that still downloads doesn't hold the dashboard up: it starts with the app's next start.
+            val restart = glassworks.restartAfterSetup || shards?.needsRestart == true
             if (restart) glassworks.restartAfterSetup = false
             setupOverlay.finish(restart = if (restart) ::restartIntoDashboard else null) { if (!restart) loadDashboardIfNeeded() }
         }
@@ -734,9 +736,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
     private fun restartIntoDashboard() {
-        SetupPrefs(this).markOpening(SetupLight.now)
+        val shards = glassworks.setupShards(this)
+        // Never halfway through a shard's install; its download has its own time limits.
+        if (shards?.busy == true && shardsWaited++ < SHARDS_WAIT_S) { handler.postDelayed(::restartIntoDashboard, 1_000); return }
+        SetupPrefs(this).markOpening(SetupLight.now, shards?.added ?: 0)
         restartProcess()
     }
+
+    private var shardsWaited = 0
 
     /** How the dashboard under the setup screen is doing, for the plate that unfolds into it. */
     private fun dashboardState(): SetupOverlay.PageState = when {
@@ -2023,6 +2030,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         /** How long a browser engine's picture of the page may take before a page change gets the connecting screen. Public for tests. */
         const val HOLD_CAPTURE_MS = 100L
         private const val SETUP_TICK_MS = 2_000L
+
+        /** How long setup's restart waits for a shard that still downloads. */
+        private const val SHARDS_WAIT_S = 30
         private const val SETTINGS_TICK_MS = 2_000L
         /** The [dev.glassworks.screen.ScreenPolicy.stayOn] reason while setup or the connecting screen is up (#449). */
         private const val NOT_READY = "not ready"

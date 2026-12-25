@@ -194,5 +194,13 @@
   "onboarding.device.updates": "Tysta uppdateringar",
   "onboarding.device.updates.line": "Nya versioner installeras av sig själva.",
   "onboarding.dashboard.open": "Öppna {name}",
-  "onboarding.dashboard.open_default": "Öppna"
+  "onboarding.dashboard.open_default": "Öppna",
+  "onboarding.extras.title": "Något lite extra?",
+  "onboarding.extras.body": "Shards är tillägg till din panel.",
+  "onboarding.extras.add": "Lägg till",
+  "onboarding.extras.added": "Tillagt",
+  "onboarding.extras.adding": "Lägger till…",
+  "onboarding.extras.failed": "{names} kunde inte läggas till. {why} Du kan göra det senare i inställningarna.",
+  "onboarding.extras.photos": "Dina bilder och en klocka när ingen använder den.",
+  "onboarding.extras.intercom": "Ring en annan panel, eller svara i dörren."
 }

@@ -183,12 +183,18 @@ object SetupChannelServer {
             restart.installing()
             host.installAndEnable(ctx, ids) { error ->
                 result.set(error)
+                if (error == null) SetupPrefs(ctx).extrasAnswered = true
                 val changed = error == null || !host.offers(ctx).map { it.id }.containsAll(ids)
                 restart.installed(changed)
                 done.countDown()
             }
             if (!done.await(INSTALL_WAIT_SECONDS, TimeUnit.SECONDS)) return T("onboarding.shards.pending")
             return result.get()
+        }
+
+        override fun panesAnswered() {
+            // Kiln offers the shards just before the panes. The setup page over the network doesn't.
+            if (extensions != null) SetupPrefs(ctx).extrasAnswered = true
         }
 
         override fun disconnected() = restart.close()

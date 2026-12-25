@@ -627,21 +627,27 @@ first sign-in, and **Hi, <first name>** for two seconds right after it.
    web installer over the setup channel). A panel set up before the radio step existed has it marked
    done once at the first start of the new build (`RadioDefinition`'s one-time check: a known HA,
    `ha_seen`, an API key, a skipped HA step or a stored radio mode), so it never sees it.
-5. **This device** (`ThisDeviceStep`, #403), "Make it feel built in", only on a touch screen with no frame of its own that
+5. **Shards** (`ShardsStep`, #1878), "Add a little extra?", only on a touch screen, in an app that has shards, while the
+   panel can run an official one it doesn't have (`PanelExtensions.offers`). All off to start with. Continue downloads the
+   picked ones one after the other and goes on when they're in, or after 12 seconds while they still come. One that fails
+   is said in one line, on the step or at the end, and setup goes on. A new shard starts with the app, so setup restarts it
+   once at its very end, as for Vitro below. Kiln's own shards screen answers this one (`shards.install`, or `panes.set`,
+   which comes after it).
+6. **This device** (`ThisDeviceStep`, #403), "Make it feel built in", only on a touch screen with no frame of its own that
    lacks the home screen or the device admin Kiln grants: a row each, and one for silent updates where "Install unknown
    apps" is all they need (Android 12+). A tap on a row asks Android for it. Continue answers the step whatever is allowed.
-6. **Silent updates** (`SilentUpdatesStep`, #422), only when updates ask for a tap, there's a way to change
+7. **Silent updates** (`SilentUpdatesStep`, #422), only when updates ask for a tap, there's a way to change
    that, This device didn't have the row, and only on a screen that takes a tap: Android 12+ with "Install unknown apps"
    off opens Android's page for it; Android 6 to 11, or a release that targets too low an API, says a device owner skips
    the tap (QR code to Kiln); an S1 whose boot image has no update service says Kiln adds one. Continue or Not now answers
    it (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
-7. **Dashboard** (`DashboardStep`): Browser or Vitro, then "Which one opens first?", the home's dashboards as small
+8. **Dashboard** (`DashboardStep`): Browser or Vitro, then "Which one opens first?", the home's dashboards as small
    screens in the panel's own shape (`setup/DashboardCarousel.kt`; a sketch, only the names are real). What draws the
    dashboard is the process's from its start, so a change restarts the app once, at setup's very end
    (`Glassworks.restartAfterSetup`): the last plate has landed by then, and the new process goes on from that same picture
    (`SetupPrefs.markOpening`), never with a step.
-8. **Done**: "You're all set", and the last plate lands. Once the dashboard behind is drawn, the plate unfolds into a
+9. **Done**: "You're all set", and the last plate lands. Once the dashboard behind is drawn, the plate unfolds into a
    picture of it. After 30 s, or when there is no network or no Home Assistant, the screen just fades to what's behind,
    which says how that goes. On a touchscreen, the dashboard then shows a
    one-time hint beside the top-left corner (`settings/CornerHint`): a ring over the corner and "Settings are in

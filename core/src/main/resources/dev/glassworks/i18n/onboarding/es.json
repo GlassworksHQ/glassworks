@@ -194,5 +194,13 @@
   "onboarding.device.updates": "Actualizaciones silenciosas",
   "onboarding.device.updates.line": "Las versiones nuevas se instalan solas.",
   "onboarding.dashboard.open": "Abrir {name}",
-  "onboarding.dashboard.open_default": "Abrir"
+  "onboarding.dashboard.open_default": "Abrir",
+  "onboarding.extras.title": "¿Algo más?",
+  "onboarding.extras.body": "Los shards son complementos para tu panel.",
+  "onboarding.extras.add": "Añadir",
+  "onboarding.extras.added": "Añadido",
+  "onboarding.extras.adding": "Añadiendo…",
+  "onboarding.extras.failed": "No se pudo añadir {names}. {why} Puedes añadirlo más tarde en Ajustes.",
+  "onboarding.extras.photos": "Tus fotos y un reloj cuando nadie lo usa.",
+  "onboarding.extras.intercom": "Llama a otro panel o contesta a la puerta."
 }
