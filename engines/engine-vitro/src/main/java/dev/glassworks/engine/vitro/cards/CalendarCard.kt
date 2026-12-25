@@ -406,7 +406,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private fun headerShift(): Float {
         val line = titleLine
-        val exact = (if (line != null) 16f + 24f * 1.2f * ctx.theme.fontScale else 0f) + (if (warning != null) WARNING else 0f)
+        val exact = (if (line != null) 16f + (if (config.title.orEmpty().collapses()) 0f else 24f * 1.2f * ctx.theme.fontScale) else 0f) + (if (warning != null) WARNING else 0f)
         return exact * ctx.dp - (line?.measuredHeight ?: 0) - (warning?.measuredHeight ?: 0)
     }
 

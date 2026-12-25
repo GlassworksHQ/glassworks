@@ -119,7 +119,7 @@ class HiddenCardGapsTest {
             return stackIn(vv).height
         }
         assertEquals(2, height(""))
-        assertEquals("the title's 24 + 1.2 x 24 + 16", 2 + 69, height(""""title": "Room", """))
+        assertEquals("ha-card's header: 20 + 1.2 x 24 + 24", 2 + 73, height(""""title": "Room", """))
     }
 
     @Test
