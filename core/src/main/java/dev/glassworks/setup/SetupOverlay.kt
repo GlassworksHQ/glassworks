@@ -438,10 +438,19 @@ class SetupOverlay(
         helloing -> Moment.HELLO
         // Only while the panel is being set up, also again after a reset, when Home Assistant still has it: one that only
         // has to sign in again has every other step done, and knows its home.
+        input == Input.TOUCH && !homeSeen && m.haUrl != null && settling(m) -> Moment.FOUND
         input == Input.TOUCH && !homeSeen && shown() == SetupFlow.SIGNIN && m.haUrl != null && !m.signinMoved &&
             SetupFlow.SIGNIN !in m.done && flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done } -> Moment.FOUND
         else -> null
     }
+
+    /**
+     * Setup is at Add it without a sign-in of its own, because the page has the dashboard's address and asked for none. Until
+     * that page is drawn it may still turn into Home Assistant's login page, and Sign in come first after all: neither shows
+     * before that's known.
+     */
+    private fun settling(m: Model) = !m.preview && !m.signedIn && m.step == SetupFlow.HA && shown() == SetupFlow.HA &&
+        SetupFlow.HA !in m.done && page() == PageState.LOADING
 
     private fun hello() {
         helloing = true
@@ -768,7 +777,7 @@ class SetupOverlay(
         val plates = when {
             m.step == SetupFlow.DONE -> 3
             !m.wifi.online || m.haUrl == null -> 0
-            SetupFlow.SIGNIN !in m.done -> 1
+            SetupFlow.SIGNIN !in m.done || settling(m) -> 1
             else -> 2
         }
         stage.show(plates, land = true)
@@ -825,7 +834,7 @@ class SetupOverlay(
         val done = shown in m.done
         // Moments after the app started (it restarts once it finds Home Assistant): no sign-in asked before the page
         // shows whether one is needed, so a session it has goes on to the dashboard with nothing in between.
-        if (shown == SetupFlow.SIGNIN && !done && m.signinChecking) {
+        if ((shown == SetupFlow.SIGNIN && !done && m.signinChecking) || (input == Input.TOUCH && settling(m))) {
             cardTitle.put(SIGNIN_CHECKING)
             cardBody.put(T("onboarding.signin.checking_session"))
             setContent(null)

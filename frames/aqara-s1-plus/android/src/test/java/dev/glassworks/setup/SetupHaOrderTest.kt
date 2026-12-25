@@ -75,6 +75,27 @@ class SetupHaOrderTest {
     }
 
     /**
+     * Right after the app's restart the page has the dashboard's address, though Home Assistant is about to send it to its
+     * login page: "Say yes on your phone" doesn't flash by before the code. A page that did have a session goes on to it.
+     */
+    @Test fun addItDoesntFlashByWhileThePageSettles() {
+        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
+        s.page = { SetupOverlay.PageState.LOADING }
+        val m = s.model!!
+        val early = m.copy(step = SetupFlow.HA, done = m.done + SetupFlow.SIGNIN)
+        s.render(early)
+        assertEquals(texts(s).toString(), true, "There it is" in texts(s))
+        SetupEyes.tap(s, "That's my home")
+        assertEquals(texts(s).toString(), true, SetupOverlay.SIGNIN_CHECKING in texts(s))
+        s.render(m) // the login page
+        assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
+        s.page = { SetupOverlay.PageState.READY }
+        s.render(early)
+        assertEquals("drawn without asking: a session it has", true, "Say yes on your phone" in texts(s))
+    }
+
+    /**
      * After "Reset the panel" Home Assistant still has it (its key stays), so Add it is done before anybody sees it: setup
      * starts as the first time, and goes from Hi to the next step that asks, with Add it never on screen.
      */
