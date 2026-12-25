@@ -26,7 +26,7 @@ import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
