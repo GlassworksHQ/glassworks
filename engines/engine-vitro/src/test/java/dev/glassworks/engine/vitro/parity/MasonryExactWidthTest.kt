@@ -70,6 +70,9 @@ class MasonryExactWidthTest {
         "picture-entity" to { PictureCardView(ctx, config("""{"type":"picture-entity","entity":"light.a","image":"/local/a.png","aspect_ratio":"16:9"}""")) },
     )
 
+    /** A section's cell is a whole number of app units (1/40 px here) wide, a third of the page's px isn't. */
+    private val near = 0.02
+
     private fun rhu(x: Double) = floor(x + 0.5 + 1e-6).toInt()
 
     /** A card in the wrapper a view puts it in, which counts how often it's measured. */
@@ -127,7 +130,7 @@ class MasonryExactWidthTest {
             assertTrue("$name reports one", !want.isNaN())
             for (i in 0 until shown) {
                 val cards = cards(row, i)
-                for (c in cards) assertEquals("$name, $shown in $page px, column $i", want, exact(c), 0.002)
+                for (c in cards) assertEquals("$name, $shown in $page px, column $i", want, exact(c), near)
                 // Each one 12 px under the last, from there.
                 cards.forEachIndexed { k, c -> assertEquals("$name $k, $shown in $page px, column $i", rhu(6 + k * (want + 12)), c.top) }
             }
@@ -155,16 +158,16 @@ class MasonryExactWidthTest {
         val row = masonry(List(3) { listOf(make(), make()) })
         show(row)
         row.pass(1069)
-        assertEquals(inASection(make, 1069, 3), exact(cards(row, 0)[0]), 0.002)
+        assertEquals(inASection(make, 1069, 3), exact(cards(row, 0)[0]), near)
         show(row.also { (it.parent as FrameLayout).removeView(it) })
         cards(row, 2).forEach { it.visibility = View.GONE }
         row.pass(1069)
         val two = inASection(make, 1069, 2)
-        assertEquals("a column hidden", two, exact(cards(row, 1)[0]), 0.002)
+        assertEquals("a column hidden", two, exact(cards(row, 1)[0]), near)
         assertEquals(rhu(6 + two + 12), cards(row, 1)[1].top)
         cards(row, 2).forEach { it.visibility = View.VISIBLE }
         row.pass(1069 - 384)
-        assertEquals("shown again beside an open sidebar", inASection(make, 1069 - 384, 3), exact(cards(row, 1)[0]), 0.002)
+        assertEquals("shown again beside an open sidebar", inASection(make, 1069 - 384, 3), exact(cards(row, 1)[0]), near)
     }
 
     /** Forty cards, among them ones that read where they start as they measure, are each measured once in a pass. */
@@ -173,8 +176,9 @@ class MasonryExactWidthTest {
         val makes = kinds.values.toList() + { MarkdownCardView(ctx, config("""{"type":"markdown","content":"One line\n\nand another"}""")) }
         val cards = List(40) { Counted(activity, makes[it % makes.size]()) }
         val row = masonry(listOf(cards, listOf(kinds.getValue("button")())))
-        show(row)
+        // Not in the window, which lays it out by itself as well.
         for ((what, page) in listOf("at first" to 1069, "at another width" to 1080, "and back" to 1069)) {
+            ShadowLooper.idleMainLooper()
             cards.forEach { it.measures = 0 }
             row.pass(page)
             assertEquals(what, List(40) { 1 }, cards.map { it.measures })
@@ -184,20 +188,20 @@ class MasonryExactWidthTest {
     @Test
     fun aSidebarViewsColumnsTellTheirsToo() {
         val make = kinds.getValue("button")
-        // The side at its 380 px: 1200 - 12 - 570 are left for the main one.
-        val view = SidebarColumnsLayout(activity, column(listOf(make(), make())), column(listOf(make(), make()))).apply { setPadding(6, 6, 6, 0) }
+        // A plain view takes all the width it can get, so the side is at its 380 px: 1201 - 12 - 570 are left for the main one.
+        val view = SidebarColumnsLayout(activity, column(listOf(make(), make(), View(activity))), column(listOf(make(), make(), View(activity)))).apply { setPadding(6, 6, 6, 0) }
         show(view)
         view.pass(1201)
         fun cards(i: Int) = (view.getChildAt(i) as CardColumn).let { c -> listOf(c.getChildAt(0), c.getChildAt(1)) }
         assertEquals(listOf(6 to 625, 625 to 1195), (0..1).map(view::getChildAt).map { it.left to it.right })
         for ((i, width) in listOf(0 to 619, 1 to 570)) {
             val want = inASection(make, width + 12, 1)
-            assertEquals("column $i", want, exact(cards(i)[0]), 0.002)
+            assertEquals("column $i", want, exact(cards(i)[0]), near)
             assertEquals("column $i", rhu(6 + want + 12), cards(i)[1].top)
         }
         val narrow = SidebarStackLayout(activity).apply { setPadding(6, 6, 6, 0); addView(column(listOf(make())), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         show(narrow)
         narrow.pass(721)
-        assertEquals("one column", inASection(make, 721, 1), exact((narrow.getChildAt(0) as CardColumn).getChildAt(0)), 0.002)
+        assertEquals("one column", inASection(make, 721, 1), exact((narrow.getChildAt(0) as CardColumn).getChildAt(0)), near)
     }
 }
