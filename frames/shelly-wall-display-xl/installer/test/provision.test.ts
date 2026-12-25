@@ -126,7 +126,39 @@ describe('unprovision (undo, keep its settings)', () => {
     expect(a.installed.has(PKG)).toBe(false);
     expect(a.disabled.size).toBe(0);
     expect(r.app).toBe('removed');
+    expect(r.adbDropped).toBe(true);
     expect(log.at(-1)).toMatch(/turns USB debugging off/);
+  });
+
+  it('kiln giveBack queues detached graceful svc power reboot loader atomically with pm enable', async () => {
+    const a = new FakeXlAndroid({ stargateKillsAdb: true });
+    await provision(a, { apk });
+    const r = await kilnFrame.giveBack(a, () => {});
+    expect(r).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(a.loaderRebootQueued).toBe(true);
+    expect(a.vendorDeviceOwner).toBe(true);
+    expect(a.disabled.size).toBe(0);
+  });
+
+  it('retrying Undo after a partial failure (app already uninstalled, enable disconnected) reaches Loader', async () => {
+    const base = new FakeXlAndroid();
+    await provision(base, { apk });
+    let failEnable = true;
+    const flaky = {
+      push: () => Promise.resolve(),
+      run: async (cmd: string) => {
+        if (failEnable && cmd.startsWith('pm enable ')) {
+          failEnable = false;
+          throw new Error('USB disconnected');
+        }
+        return base.run(cmd);
+      },
+    };
+    await expect(kilnFrame.giveBack(flaky, () => {})).rejects.toThrow('USB disconnected');
+    expect(base.loaderRebootQueued).toBe(false);
+    const retry = await kilnFrame.giveBack(flaky, () => {});
+    expect(retry).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(base.loaderRebootQueued).toBe(true);
   });
 });
 

@@ -1,0 +1,32 @@
+{
+ "title": "Mushroom fan card: horizontal layout with oscillate and direction buttons only",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.bedroom": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-fan-card",
+  "entity": "fan.bedroom",
+  "layout": "horizontal",
+  "show_oscillate_control": true,
+  "show_direction_control": true
+ },
+ "fixture": {
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "oscillating": false,
+     "direction": "forward",
+     "supported_features": 6,
+     "friendly_name": "Bedroom Fan"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}

@@ -1779,7 +1779,7 @@ class VitroFallbackReturnTest {
         vv.openMoreInfo("sensor.outdoor_temperature")
         idle()
         assertNotNull(vv.openSheet)
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        page.close()
         idle()
         assertEquals("no sheet left on a disposed page", null, vv.openSheet)
     }

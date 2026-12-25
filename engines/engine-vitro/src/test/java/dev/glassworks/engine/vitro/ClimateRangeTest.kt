@@ -526,7 +526,8 @@ class ClimateRangeTest {
         assertEquals(23.0, st["climate.hall"]!!.attributes["target_temp_high"])
         // The low end stops at the high one: its + is disabled there and sends nothing.
         st.putLocal(heatCool("target_temp_low" to 23.0, "target_temp_high" to 23.0))
-        ShadowLooper.idleMainLooper()
+        // Past a frame: while a window waits for one, what is posted to the main thread waits too (#4400).
+        ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS)
         val lowPlus = button(lowName, plus = true)
         assertFalse(lowPlus.isEnabled)
         lowPlus.performClick()

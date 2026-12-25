@@ -197,7 +197,6 @@ internal class MoreInfoFanView(private val host: MoreInfoHost, private val entit
         val name = HaDisplay.attributeName(s, "percentage")
         slider.contentDescription = name
         slider.setActiveColor(color)
-        slider.active = on
         slider.isEnabled = !unavailable
         // `sliderValue`: the percentage while active, else 0.
         if (!slider.adjusting) slider.setPercent(if (on) Math.round((s.attributes["percentage"] as? Number)?.toDouble() ?: 0.0).toInt().coerceAtLeast(0) else 0)
