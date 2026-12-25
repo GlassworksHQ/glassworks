@@ -121,10 +121,16 @@ server.start()
   device on every connection.
 - **A web page for the device.** Set `DeviceIdentity(webserverPort = 8080)` and Home Assistant links
   the device page's "Visit" to `http://<device>:8080`. The default, 0, sends nothing.
+- **A project name and version.** Set `DeviceIdentity(projectName = "acme.wall_tablet", projectVersion = "1.4.0")`
+  and Home Assistant shows them on the device page. It shows the two halves of the name **instead of**
+  `manufacturer` and `model`, and the version instead of `compilationTime`. The name needs the dot: Home
+  Assistant can't set up a device whose project name has none, so the server leaves such a project out.
+  The device stays the same one to Home Assistant, which knows it by its MAC.
 - **Discovery.** HA finds devices over mDNS `_esphomelib._tcp`. On Android, use `EspHomeMdns` from
   [esphome-api-android](../esphome-api-android/README.md). On other platforms, advertise it
   yourself (Avahi, JmDNS…) with the TXT keys `friendly_name`, `version`, `mac` (`identity.macHex`)
-  and `network`, plus `api_encryption` (once encrypted) or `api_encryption_supported` and
+  and `network`, `project_name` and `project_version` if `identity.hasProject`, plus
+  `api_encryption` (once encrypted) or `api_encryption_supported` and
   `api_provisioning=zero-psk` (while provisionable). You can also add the device in HA by IP
   address.
 - **Actions and cameras.** See [below](#actions-and-cameras).
@@ -188,7 +194,7 @@ Status words:
 - **Not yet**: no decision either way.
 - **Not planned**: we won't, for the reason given.
 
-**Count for esphome-api** (against ESPHome 2026.10.2): 36 supported, 8 partial, 0 planned, 12 not yet, 15 not planned.
+**Count for esphome-api** (against ESPHome 2026.10.2): 39 supported, 8 partial, 0 planned, 8 not yet, 16 not planned.
 
 `tools/check-parity-tables.py` checks these words and the count. `ParityTableTest` checks that the
 entity types marked Supported or Partial are exactly the ones the server lists.
@@ -213,7 +219,7 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 |---|---|---|---|---|
 | Device identity | `DeviceInfoResponse` (10): name, MAC, version, compilation time, model, manufacturer, friendly name | Supported | 0.1.0 | From `DeviceIdentity` |
 | Web page link | `webserver_port` | Supported | 0.1.0 | `DeviceIdentity(webserverPort)` |
-| Project name and version | `project_name`, `project_version`, and the same mDNS TXT records | Not yet | | |
+| Project name and version | `project_name`, `project_version`, and the same mDNS TXT records | Supported | Unreleased | `DeviceIdentity(projectName, projectVersion)`; the TXT records come from `EspHomeMdns` |
 | Sub-devices and areas | `devices`, `areas`, `area`, `suggested_area`, and `device_id` on every entity | Not yet | | Every entity belongs to the one device |
 | Deep sleep flag | `has_deep_sleep` | Not planned: a microcontroller power mode | | |
 | Device capabilities | `DeviceCapabilitiesResponse` (149, 150) | Supported | Unreleased | The voice, Sendspin and Bluetooth proxy blocks. 0.1.1 and older leave out the proxy's flags, which HA still reads from DeviceInfo ([#337](https://github.com/GlassworksHQ/glassworks/issues/337)). The proxy's MAC address is its own row under [Bluetooth proxy](#bluetooth-proxy) |
@@ -239,9 +245,9 @@ entity types marked Supported or Partial are exactly the ones the server lists.
 | Event (`event`) | 107, 108 | Supported | 0.1.0 | |
 | Update (`update`) | 116–118 | Supported | 0.1.0 | Install and check commands go to your callback |
 | Date (`date`) | 100–102 | Supported | Unreleased | |
-| Time (`time`) | 103–105 | Not yet | | |
-| Date and time (`datetime`) | 112–114 | Not yet | | |
-| Siren (`siren`) | 55–57 | Not yet | | A device with a speaker could be one |
+| Time (`time`) | 103–105 | Supported | Unreleased | |
+| Date and time (`datetime`) | 112–114 | Supported | Unreleased | Epoch seconds, 0 through 4294967295 |
+| Siren (`siren`) | 55–57 | Not planned: Home Assistant's `esphome` integration has no siren platform (checked 2026-12-25, up to 2026.12 and `dev`), so it would only log a warning ([#2106](https://github.com/GlassworksHQ/glassworks/issues/2106)) | | |
 | Alarm control panel (`alarm_control_panel`) | 94–96 | Not planned: HA's alarm panel card does the job ([#126](https://github.com/GlassworksHQ/glassworks/issues/126)) | | |
 | Lock (`lock`) | 58–60 | Not planned: drives hardware a phone or panel doesn't have | | An app that bridges a real lock can subclass `ApiEntity` |
 | Cover (`cover`) | 13, 22, 30 | Not planned: drives motor hardware | | As for locks |
@@ -330,8 +336,8 @@ checks the library's classes, and the BouncyCastle classes they reach, against A
 ./gradlew :esphome-api:test
 ```
 
-`EspHomeKeepaliveTest`, `EspHomeActionsCameraTest`, `EspHomeHaEventTest`, `EspHomeCapsTimeTest` and
-`EspHomeBluetoothConnectionsTest` run the real `aioesphomeapi` client when
+`EspHomeKeepaliveTest`, `EspHomeActionsCameraTest`, `EspHomeHaEventTest`, `EspHomeCapsTimeTest`,
+`EspHomeTimesTest` and `EspHomeBluetoothConnectionsTest` run the real `aioesphomeapi` client when
 `ESPHOME_PYTHON` points at a Python with it installed. They are skipped otherwise. PR CI installs it from
 [`test-requirements.txt`](test-requirements.txt) (locked with hashes) and fails if one of them skipped:
 

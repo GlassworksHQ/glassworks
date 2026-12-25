@@ -173,7 +173,7 @@ internal class LogbookDetailDialog(
         /** The detail that is open now (parity captures). */
         internal val open: LogbookDetailDialog? get() = shown?.get()?.takeIf { it.isOpen }
 
-        /** The page of [context] is going away (`dispose`): its detail goes at once, one on its way out too. Main thread. */
+        /** The page of [context] is going away (`close`): its detail goes at once, one on its way out too. Main thread. */
         fun closeFor(context: Context) {
             val d = shown?.get() ?: return
             var c: Context? = d.ctx.context

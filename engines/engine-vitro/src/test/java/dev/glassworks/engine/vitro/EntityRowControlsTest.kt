@@ -581,7 +581,7 @@ class EntityRowControlsTest {
     }
 
     @Test fun aScriptLookupAnsweredAfterTheSheetClosedOpensNothing() {
-        // VitroEngine's dispose() closes More Info: a lookup still out then answers into nothing, so no sheet is
+        // VitroEngine's close() closes More Info: a lookup still out then answers into nothing, so no sheet is
         // built on a disposed page.
         put("script.goodnight", "off", "mode" to "single", "current" to 0, "friendly_name" to "Goodnight")
         services = JSONObject("""{"script": {"goodnight": {}}}""")

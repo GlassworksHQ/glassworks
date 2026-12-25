@@ -62,6 +62,7 @@ class TargetPickerItemsTest {
 
     private fun row(r: TargetPickerItems.Row): String = when (r) {
         is TargetPickerItems.Row.Title -> "title ${r.text}"
+        is TargetPickerItems.Row.Nothing -> "nothing for ${r.term}"
         is TargetPickerItems.Row.Item -> {
             val type = if (r.type == TargetPickerItems.Type.FLOOR) "floor" else r.type.key
             "${type}________${r.target} | ${r.primary} | ${r.secondary?.ifEmpty { null }} | ${r.domainName?.ifEmpty { null }} | child=${r.isChild} last=${r.last}"
@@ -108,6 +109,8 @@ class TargetPickerItemsTest {
             val search = q.getString("search")
             val got = TargetPickerItems.rows(inputs, search, section).map(::row)
             val want = fx.getJSONObject("expected").getJSONArray("${section?.key ?: "all"}|$search").let { a -> (0 until a.length()).map { expectedRow(a.getJSONObject(it)) } }
+                // The picker's own items; its list adds the row that says there are none (ha-picker-combo-box, `_getItems`).
+                .ifEmpty { listOf("nothing for ${search.trim()}") }
             if (got != want) mismatches += "\"$search\" (${section?.key ?: "all"}):\n  HA:    ${want.joinToString("\n         ")}\n  Vitro: ${got.joinToString("\n         ")}"
         }
         assertTrue("every query checked", queries.length() > 10)

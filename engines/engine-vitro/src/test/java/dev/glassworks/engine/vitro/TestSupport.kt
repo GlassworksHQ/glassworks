@@ -559,13 +559,19 @@ class FakeHaServer {
         sock.close()
     }
 
-    /** Closes every connection and refuses new ones, so reader threads wind down after a test. */
+    /**
+     * Closes every connection and refuses new ones, so reader threads wind down after a test. Fails for a page or client that
+     * is still connected: it would try again for as long as the process lives, and each try posts to the main thread that
+     * later tests share (#4387).
+     */
     fun shutdown() {
         val open = synchronized(socketsLock) {
             refuseConnections = true
             sockets.toList()
         }
+        val held = open.filter { !it.closed }.map { it.n }
         open.forEach { it.close() }
+        if (held.isNotEmpty()) throw AssertionError("connection(s) $held still open as the test ends: close the page (or client) before the server")
     }
 
     /** Connection [n] (1 for the first). */

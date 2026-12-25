@@ -246,10 +246,24 @@ public final class dev/glassworks/esphome/DateEntity : dev/glassworks/esphome/Ap
 	public fun state ()Ldev/glassworks/esphome/ProtoWriter;
 }
 
+public final class dev/glassworks/esphome/DateTimeEntity : dev/glassworks/esphome/ApiEntity {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun command (Ldev/glassworks/esphome/ProtoMessage;)V
+	public fun getCommandType ()I
+	public fun getListType ()I
+	public fun getStateType ()I
+	public fun info ()Ldev/glassworks/esphome/ProtoWriter;
+	public fun shownState ()Ljava/lang/String;
+	public fun state ()Ldev/glassworks/esphome/ProtoWriter;
+}
+
 public final class dev/glassworks/esphome/DeviceIdentity {
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)V
-	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/lang/String;
+	public final fun component11 ()Ljava/lang/String;
 	public final fun component2 ()Ljava/lang/String;
 	public final fun component3 ()Ljava/lang/String;
 	public final fun component4 ()Ljava/lang/String;
@@ -258,17 +272,20 @@ public final class dev/glassworks/esphome/DeviceIdentity {
 	public final fun component7 ()Ljava/lang/String;
 	public final fun component8 ()I
 	public final fun component9 ()I
-	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;II)Ldev/glassworks/esphome/DeviceIdentity;
-	public static synthetic fun copy$default (Ldev/glassworks/esphome/DeviceIdentity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/Object;)Ldev/glassworks/esphome/DeviceIdentity;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;)Ldev/glassworks/esphome/DeviceIdentity;
+	public static synthetic fun copy$default (Ldev/glassworks/esphome/DeviceIdentity;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Ldev/glassworks/esphome/DeviceIdentity;
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getCompilationTime ()Ljava/lang/String;
 	public final fun getEsphomeVersion ()Ljava/lang/String;
 	public final fun getFriendlyName ()Ljava/lang/String;
+	public final fun getHasProject ()Z
 	public final fun getMacAddress ()Ljava/lang/String;
 	public final fun getMacHex ()Ljava/lang/String;
 	public final fun getManufacturer ()Ljava/lang/String;
 	public final fun getModel ()Ljava/lang/String;
 	public final fun getName ()Ljava/lang/String;
+	public final fun getProjectName ()Ljava/lang/String;
+	public final fun getProjectVersion ()Ljava/lang/String;
 	public final fun getVoiceFeatures ()I
 	public final fun getWebserverPort ()I
 	public fun hashCode ()I
@@ -595,6 +612,8 @@ public final class dev/glassworks/esphome/Msg {
 	public static final field BUTTON_COMMAND I
 	public static final field CAMERA_IMAGE_REQUEST I
 	public static final field CAMERA_IMAGE_RESPONSE I
+	public static final field DATETIME_COMMAND I
+	public static final field DATETIME_STATE I
 	public static final field DATE_COMMAND I
 	public static final field DATE_STATE I
 	public static final field DEVICE_CAPABILITIES_REQUEST I
@@ -620,6 +639,7 @@ public final class dev/glassworks/esphome/Msg {
 	public static final field LIST_ENTITIES_BUTTON I
 	public static final field LIST_ENTITIES_CAMERA I
 	public static final field LIST_ENTITIES_DATE I
+	public static final field LIST_ENTITIES_DATETIME I
 	public static final field LIST_ENTITIES_DONE I
 	public static final field LIST_ENTITIES_EVENT I
 	public static final field LIST_ENTITIES_LIGHT I
@@ -632,6 +652,7 @@ public final class dev/glassworks/esphome/Msg {
 	public static final field LIST_ENTITIES_SWITCH I
 	public static final field LIST_ENTITIES_TEXT I
 	public static final field LIST_ENTITIES_TEXT_SENSOR I
+	public static final field LIST_ENTITIES_TIME I
 	public static final field LIST_ENTITIES_UPDATE I
 	public static final field MEDIA_PLAYER_COMMAND I
 	public static final field MEDIA_PLAYER_STATE I
@@ -657,6 +678,8 @@ public final class dev/glassworks/esphome/Msg {
 	public static final field TEXT_COMMAND I
 	public static final field TEXT_SENSOR_STATE I
 	public static final field TEXT_STATE I
+	public static final field TIME_COMMAND I
+	public static final field TIME_STATE I
 	public static final field UPDATE_COMMAND I
 	public static final field UPDATE_STATE I
 	public static final field VOICE_ASSISTANT_ANNOUNCE_FINISHED I
@@ -861,6 +884,33 @@ public final class dev/glassworks/esphome/TextSensorEntity : dev/glassworks/esph
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLjava/lang/String;Lkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun getListType ()I
+	public fun getStateType ()I
+	public fun info ()Ldev/glassworks/esphome/ProtoWriter;
+	public fun shownState ()Ljava/lang/String;
+	public fun state ()Ldev/glassworks/esphome/ProtoWriter;
+}
+
+public final class dev/glassworks/esphome/TimeData {
+	public fun <init> (III)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (III)Ldev/glassworks/esphome/TimeData;
+	public static synthetic fun copy$default (Ldev/glassworks/esphome/TimeData;IIIILjava/lang/Object;)Ldev/glassworks/esphome/TimeData;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHour ()I
+	public final fun getMinute ()I
+	public final fun getSecond ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class dev/glassworks/esphome/TimeEntity : dev/glassworks/esphome/ApiEntity {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ldev/glassworks/esphome/EntityCategory;ZLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun command (Ldev/glassworks/esphome/ProtoMessage;)V
+	public fun getCommandType ()I
 	public fun getListType ()I
 	public fun getStateType ()I
 	public fun info ()Ldev/glassworks/esphome/ProtoWriter;

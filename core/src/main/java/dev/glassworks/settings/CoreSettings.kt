@@ -250,12 +250,27 @@ class CoreSettings(
                 prefs.screensaverSec = v
                 done(null)
             }.keyed("screensaver_after"),
+            if (selected().isEmpty() || !sensesApproach()) null else approach(),
             if (selected().isEmpty() || !offBeforeSaver()) null else SettingsItem.Info(
                 title = { settingsText("settings.screen.saverHidden") },
                 detail = { settingsText("settings.screen.saverHiddenHint") },
                 fixable = { true },
             ),
         ) + if (selected().isEmpty()) emptyList() else SaverViewRows(prefs, dashboards, drawing).items()
+    }
+
+    /** Whether someone walking up does anything to the screen here: what senses them is on, and the screen follows it. */
+    private fun sensesApproach() = prefs.approachWakes && hardware.sensesPresence
+
+    private fun approach(): SettingsItem {
+        val options = listOf("dashboard" to settingsText("settings.screen.approachDashboard"), "saver" to settingsText("settings.screen.approachSaver"))
+        return SettingsItem.Choice(
+            settingsText("settings.screen.approach"), value = { if (prefs.approachKeepsSaver) "saver" else "dashboard" }, options = { options },
+        ) { id, done ->
+            if (options.none { it.first == id }) return@Choice done(SettingsChange.PICK)
+            prefs.approachKeepsSaver = id == "saver"
+            done(null)
+        }.keyed("screensaver_approach")
     }
 
     /**
