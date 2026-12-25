@@ -1427,14 +1427,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     )
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev) }
-
-    private fun dispatchTouch(ev: MotionEvent): Boolean {
-        // A browser's gesture doesn't come through here: this is a finger, and it wins.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> remoteTouch.finger(down = false)
         }
+        return try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev) }
+    }
+
+    private fun dispatchTouch(ev: MotionEvent): Boolean {
         val route = idleTouch.route(ev)
         extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {

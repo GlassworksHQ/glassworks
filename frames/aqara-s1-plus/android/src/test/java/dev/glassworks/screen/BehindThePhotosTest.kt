@@ -78,6 +78,22 @@ class BehindThePhotosTest {
         }
     }
 
+    /** Its touch ended, but the finger is on the glass: a browser that controls the panel still has to wait for it. */
+    @Test fun theFingerCountsForRemoteControlUntilItLifts() = onTheDashboard { h, covers ->
+        val remote = MainActivity::class.java.getDeclaredMethod("getRemoteTouch").apply { isAccessible = true }.invoke(h.activity)
+        fun finger() = remote.javaClass.getDeclaredField("fingerOn").apply { isAccessible = true }.getBoolean(remote)
+        for ((what, cover) in covers) {
+            h.touch(ACTION_DOWN)
+            cover(true)
+            assertEquals("$what: still down", true, finger())
+            h.touch(ACTION_MOVE)
+            assertEquals("$what: and moving", true, finger())
+            h.touch(ACTION_UP)
+            assertEquals("$what: lifted", false, finger())
+            cover(false)
+        }
+    }
+
     @Test fun aLongPressAboutToFireDoesnt() {
         val ran = ArrayList<String>()
         lateinit var button: View
