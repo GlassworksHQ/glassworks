@@ -220,6 +220,8 @@ class GroupSpeakersDialogTest {
         assertTrue(isOpen)
         GroupSpeakersDialog.lastView!!.cancel.performClick()
         idle()
+        // The card shows its buttons for a player that has controls: here pause and play.
+        speaker("media_player.kitchen", "playing", features = GROUPING or 1 or 16384)
         activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(700, ViewGroup.LayoutParams.WRAP_CONTENT)) })
         idle()
         join(card).performClick()
