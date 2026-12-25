@@ -1903,8 +1903,21 @@ function skipCssToken(css: string, i: number): number {
   return Math.min(j + 1, css.length);
 }
 
-/** The queries Vitro reads (VisibilityCondition.evaluateMediaQuery); one it can't read never applies its rules. */
-const MEDIA_QUERY = new RegExp((NATIVE_OPTIONS.defs.mediaQuery as { pattern: string }).pattern);
+/** One condition of a media query, in its brackets. */
+const MEDIA_CONDITION = /^\(\s*(?:(?:min|max)-(?:width|height)\s*:\s*\d+(?:\.\d+)?px|orientation\s*:\s*(?:portrait|landscape))\s*\)$/i;
+
+/**
+ * Whether Vitro reads the media query (`mediaQuery` in native-options.json, VisibilityCondition.evaluateMediaQuery): a
+ * list of conditions joined with `and`, after `screen` or `all` or on their own. One it can't read never applies its rules.
+ */
+function readsMediaQuery(query: string): boolean {
+  if (query === "") return true;
+  return query.split(",").every((one) => {
+    const parts = one.trim().split(/\s+and\s+/i);
+    const conditions = parts.length > 1 && /^(?:screen|all)$/i.test(parts[0]) ? parts.slice(1) : parts;
+    return conditions.every((c) => MEDIA_CONDITION.test(c));
+  });
+}
 
 type Sel =
   | { kind: "honored"; host: boolean }
@@ -2113,7 +2126,7 @@ function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string>
 function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
   // The rules in an `@media` Vitro can read are drawn at some size of the page, so they're checked as any other.
-  const css = stripCssComments(resolveMedia(rawCss, (q) => MEDIA_QUERY.test(q))).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
+  const css = stripCssComments(resolveMedia(rawCss, readsMediaQuery)).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
