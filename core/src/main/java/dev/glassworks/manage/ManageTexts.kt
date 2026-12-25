@@ -162,6 +162,7 @@ internal fun panelWords(): JSONObject {
         put("cancel", manageText("manage.panels.cancel"))
         put("outOfReach", forms { n -> manageText("manage.panels.outOfReach", "n" to n) })
         put("savedOn", forms { n -> manageText("manage.panels.savedOn", "n" to n) })
+        put("undoneOn", forms { n -> manageText("manage.panels.undoneOn", "n" to n) })
         put("different", manageText("manage.panels.different"))
         put("noSetting", manageText("manage.panels.noSetting"))
         put("allSame", manageText("manage.panels.allSame"))

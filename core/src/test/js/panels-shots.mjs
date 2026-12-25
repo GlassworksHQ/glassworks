@@ -9,7 +9,7 @@
 // Touches nothing else: no real panel or Home Assistant, a temporary Chrome profile. Illustrative values only.
 //
 //   ./gradlew :kiosk:testDebugUnitTest --tests '*ManagePageMockups*' -Ps1MockupDir=/tmp/shots
-//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|sign-in]
+//   node core/src/test/js/panels-shots.mjs /tmp/shots/manage/13-all-panels.html /tmp/shots/panels [fleet|settings|sign-in]
 //
 // Chrome: CHROME=<path>, else Google Chrome's macOS path.
 
@@ -22,8 +22,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// A third argument runs one part only, so the two can run side by side: `fleet` (looking after several panels) or `sign-in`
-// (the sign-ins, the handoff and copying).
+// A third argument runs one part only, so they can run side by side: `fleet` (looking after several panels), `settings` (what
+// can go wrong while changing settings on several) or `sign-in` (the sign-ins, the handoff and copying).
 const [pageFile, out, part = ''] = process.argv.slice(2);
 const csp = readFileSync(pageFile.replace(/\.html$/, '.csp'), 'utf8').trim();
 const csrfOnPage = /data-csrf="([^"]*)"/.exec(readFileSync(pageFile, 'utf8'))?.[1] ?? '';
@@ -93,6 +93,11 @@ const did = [];
 const noPicture = {};
 /** While set, a panel's picture waits for the test to let it go. */
 let pictureHeld = null;
+/** While set, a panel's answer to a changed setting waits for the test, by host; and what a restart is answered with instead. */
+const saveHeld = {};
+const restartSays = {};
+/** The settings that need a restart to apply, by key. */
+const needsRestart = new Set();
 /** A made-up dashboard for a panel's picture, drawn by the browser once it runs. */
 const dashboards = {};
 const hellos = { 'kitchen-panel.local:8099': S1, 'bedroom-panel.local:8099': S1, 'garage-panel.local:8099': 'ESP32-CAM', 'porch-panel.local:8099': S1, '203.0.113.7:8099': S1 };
@@ -243,6 +248,7 @@ async function handle(req, res) {
       Object.assign(health[u.host].shards.find((x) => x.id === f.get('id')), { can: '', offer: '', status: 'Installed · 1.1.0' });
       return send(res, 200, { ok: true });
     }
+    if (f.get('action') === 'restart' && restartSays[u.host]) return send(res, 409, { problem: restartSays[u.host] });
     if (!u.pathname.endsWith('/screen')) return send(res, 200, { ok: true });
     if (pictureHeld) await pictureHeld.promise;
     if (noPicture[u.host]) return send(res, 409, { problem: noPicture[u.host] });
@@ -257,7 +263,8 @@ async function handle(req, res) {
     if (!item) return send(res, 404, { problem: "This panel doesn't have that setting.", missing: true });
     if (f.get('section') === 'radio' && f.get('answer') !== 'ask-1') return send(res, 409, { ask: { title: 'Turn the radio on?', detail: 'Zigbee devices on this panel join again.', action: 'Turn on', id: 'ask-1' } });
     Object.assign(item, { value: f.get('value') }, item.kind === 'switch' ? { shown: f.get('value') === 'on' ? 'On' : 'Off' } : {});
-    return send(res, 200, { ok: true, restart: false });
+    if (saveHeld[u.host]) await saveHeld[u.host].promise;
+    return send(res, 200, { ok: true, restart: needsRestart.has(f.get('key')) });
   }
   res.socket.destroy();
 }
@@ -386,8 +393,9 @@ try {
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Garage')).querySelector('.chip').textContent"), 'Not a panel');
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Office')).querySelector('.chip').textContent"), 'Not on your network');
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('Porch')).querySelector('.chip').textContent"), 'Refused', 'answered hello, then 401: Refused, not Down');
-  if (part !== 'sign-in') await fleet();
-  if (part !== 'fleet') await signInAndCopy();
+  if (!part || part === 'fleet') await fleet();
+  if (!part || part === 'settings') await severalSettings();
+  if (!part || part === 'sign-in') await signInAndCopy();
 } finally {
   cdp.close();
   // Its folder can go only once it has: on Windows a file in use can't be deleted.
@@ -588,6 +596,157 @@ async function fleet() {
   assert.ok(!contacted.has('203.0.113.7:8099') && !tokenInUrl, 'nothing off the network, no token in an address');
   assert.ok(!tokenTo.has('garage-panel.local:8099'), 'no token to a device that is not a panel');
   console.log('ok: fleet');
+}
+
+/** What can go wrong while changing settings on several panels: saves on their way, panels that differ, the keyboard. */
+async function severalSettings() {
+  const K = 'kitchen-panel.local:8099', B = 'bedroom-panel.local:8099';
+  const item = (host, section, key) => panels[host].sections.find((x) => x.id === section).items.find((x) => x.key === key);
+  const night = (value) => ({ key: 'Quiet hours', title: 'Quiet hours', kind: 'time-range', value, shown: value });
+  /** The page anew, on its Settings tab, with the panels as they started and [change] made to them. */
+  const fresh = async (change = () => {}) => {
+    Object.assign(panels, JSON.parse(initial));
+    for (const h of [K, B]) panels[h].sections.find((x) => x.id === 'screen').items.push(night(h === K ? '21:00-06:00' : '22:30-07:00'));
+    change();
+    await call('Page.navigate', { url: PAGE });
+    await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels');
+    await js("document.querySelector('[data-f=\"tab:settings\"]').click()");
+    await until("document.querySelector('#gw-settings .gsr')", 'the settings');
+    // Opening the tab asks the panels anew, one of them slowly: done once this is.
+    await js('window.gwMinute()');
+    requests.length = 0;
+    did.length = 0;
+  };
+  const posts = () => requests.filter((x) => x.startsWith('POST') && x.endsWith('/manage/api/settings')).map((x) => x.split(/[ -]/)[1]);
+  const rowOf = (name) => `[...document.querySelectorAll('#gw-settings .gsr')].find((e) => e.querySelector('b').textContent === '${name}')`;
+  const key = async (k, code) => { for (const type of ['rawKeyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: k, code: k, windowsVirtualKeyCode: code }); };
+  const scopeTo = (sel) => js("document.querySelector('.fscope').open = true; document.querySelector('.fscope [data-f=\"" + sel + "\"]').click(); document.querySelector('.fscope').open = false");
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.setInterval = (f) => { window.gwMinute = f; return 0; };' });
+
+  // A window of time that differs: another start keeps it on, with the end that shows. Never off.
+  await fresh();
+  await js(`{ const a = ${rowOf('Quiet hours')}.querySelector('input[type=time]'); a.focus(); a.value = '23:00'; a.dispatchEvent(new Event('change', { bubbles: true })); }`);
+  await sleep(200);
+  assert.deepEqual(posts(), [], 'nothing while the time is being typed');
+  await js('document.activeElement.blur()');
+  await until(rowOf('Quiet hours') + ".textContent.includes('Saved on 2 panels.')", 'the window saved');
+  assert.deepEqual([K, B].map((h) => item(h, 'screen', 'Quiet hours').value), ['23:00-06:00', '23:00-06:00']);
+
+  // Saved, but the restart fails on one: it stays saved, says why, and only the restart is offered again.
+  await fresh(() => { needsRestart.add('Full screen'); restartSays[B] = 'A call is on.'; });
+  await js(rowOf('Full screen') + ".querySelector('.tg').click()");
+  await until(rowOf('Full screen') + ".textContent.includes('Restart now')", 'the restart offer');
+  const saves = posts().length;
+  await js(rowOf('Full screen') + ".querySelector('[data-f^=restart]').click()");
+  await until(rowOf('Full screen') + ".textContent.includes('A call is on.')", 'why the restart failed');
+  assert.ok((await js(rowOf('Full screen') + '.textContent')).includes('Saved on 1 panel.'), 'saved still');
+  assert.equal(await js(rowOf('Full screen') + ".querySelectorAll('[data-f^=retry]').length"), 0, 'no second save offered');
+  await shot('28-restart-failed');
+  delete restartSays[B];
+  await js(rowOf('Full screen') + ".querySelector('[data-f^=restart]').click()");
+  await until('!' + rowOf('Full screen') + ".textContent.includes('restarts on')", 'the restart taken');
+  assert.equal(posts().length, saves, 'the setting is not sent again');
+  needsRestart.clear();
+
+  // Other panels picked while a change is on its way: it still says it saves, and how it went.
+  await fresh();
+  saveHeld[K] = Promise.withResolvers();
+  await js(rowOf('Wake word') + ".querySelector('select').value = 'okay_nabu'; " + rowOf('Wake word') + ".querySelector('select').dispatchEvent(new Event('change', { bubbles: true }))");
+  await until(rowOf('Wake word') + ".textContent.includes('Saving…')", 'the save under way');
+  await scopeTo('only:' + 'http://' + K);
+  assert.ok((await js(rowOf('Wake word') + '.textContent')).includes('Saving…'), 'still saving');
+  assert.ok(await js(rowOf('Wake word') + ".querySelector('select').disabled"), 'and off until it is done');
+  saveHeld[K].resolve();
+  delete saveHeld[K];
+  await until(rowOf('Wake word') + ".textContent.includes('Saved on 1 panel.')", 'how it went');
+
+  // Different, then one panel only: its settings show, not an empty page.
+  await scopeTo('scope:all');
+  await js("document.querySelector('[data-f=\"part:~\"]').click()");
+  await scopeTo('only:' + 'http://' + K);
+  assert.ok(await js("document.querySelectorAll('#gw-settings .gsr').length") > 5, 'one panel shows all of its settings');
+
+  // Two picked one by one stay just those two: a third that comes back isn't changed with them.
+  const gone = hellos[B];
+  const up = panels[B];
+  await fresh(() => { delete hellos[B]; hellos['hallway-tablet.local:8099'] = 'Pixel Tablet (Glassworks)'; panels['hallway-tablet.local:8099'] = structuredClone(up); health['hallway-tablet.local:8099'] = health[B]; });
+  await scopeTo('only:' + 'http://' + K);
+  await scopeTo('scope:' + 'http://hallway-tablet.local:8099');
+  hellos[B] = gone;
+  await js('window.gwMinute()');
+  assert.equal(await js("document.querySelector('.fscope summary span').textContent"), '2 of 3 panels', 'the one that came back is left out');
+  delete hellos['hallway-tablet.local:8099'];
+  delete panels['hallway-tablet.local:8099'];
+  delete health['hallway-tablet.local:8099'];
+
+  // Changed at the panel since: the tab shows it within the minute, and Undo would undo that, so it goes.
+  await fresh();
+  await js(rowOf('Wake word') + ".querySelector('select').value = 'okay_nabu'; " + rowOf('Wake word') + ".querySelector('select').dispatchEvent(new Event('change', { bubbles: true }))");
+  await until(rowOf('Wake word') + ".querySelector('[data-f^=undo]')", 'Undo');
+  Object.assign(item(K, 'assist', 'Wake word'), { value: 'other', shown: 'Another word' });
+  await js('document.activeElement.blur(); window.gwMinute()');
+  assert.ok((await js(rowOf('Wake word') + '.textContent')).includes('Another word (Kitchen panel)'), 'what it has now');
+  assert.equal(await js(rowOf('Wake word') + ".querySelectorAll('[data-f^=undo]').length"), 0);
+  // A value that's on no list shows as itself, not as the first one on it.
+  await scopeTo('only:' + 'http://' + K);
+  assert.equal(await js(rowOf('Wake word') + ".querySelector('select').selectedOptions[0].textContent"), 'Another word');
+
+  // An undo that one panel doesn't take says where it worked, not that all is as it was.
+  await fresh();
+  await js(rowOf('Full screen') + ".querySelector('.tg').click()");
+  await until(rowOf('Full screen') + ".querySelector('[data-f^=undo]')", 'saved');
+  await js(rowOf('Wakes when someone comes close') + ".querySelector('.tg').click()");
+  await until(rowOf('Wakes when someone comes close') + ".querySelector('[data-f^=undo]')", 'saved on both');
+  const screen = panels[B].sections.find((x) => x.id === 'screen');
+  const kept = screen.items;
+  screen.items = kept.filter((x) => x.key !== 'Wakes when someone comes close');
+  await js(rowOf('Wakes when someone comes close') + ".querySelector('[data-f^=undo]').click()");
+  await until(rowOf('Wakes when someone comes close') + ".textContent.includes('Put back on 1 panel.')", 'where it was put back');
+  screen.items = kept;
+
+  // The keyboard: a switch keeps the focus over its save, and arrows on a slider save once, when they rest.
+  await fresh();
+  await js(rowOf('Full screen') + ".querySelector('.tg').focus()");
+  await js(rowOf('Full screen') + ".querySelector('.tg').click()");
+  await until(rowOf('Full screen') + ".textContent.includes('Saved on')", 'saved');
+  assert.ok(await js(rowOf('Full screen') + ".querySelector('.tg') === document.activeElement"), 'the focus is back');
+  requests.length = 0;
+  await js(rowOf('Presence range') + ".querySelector('input').focus()");
+  for (let i = 0; i < 3; i++) await key('ArrowRight', 39);
+  assert.deepEqual(posts(), [], 'nothing while the keys go');
+  await until(rowOf('Presence range') + ".textContent.includes('Saved on')", 'the slider saved');
+  assert.deepEqual(posts().sort(), ['bedroom', 'kitchen'], 'once on each');
+  assert.ok(await js(rowOf('Presence range') + ".querySelector('input') === document.activeElement"), 'the slider keeps the focus');
+
+  // The value a mixed slider stands at can be picked as it is.
+  await fresh();
+  await js(rowOf('Presence range') + ".querySelector('input').click()");
+  await until(rowOf('Presence range') + ".textContent.includes('Saved on 1 panel.')", 'the shown value, on the other one');
+  assert.equal(item(B, 'screen', 'Presence range').value, '1.2');
+
+  // A press that ends somewhere else on the page redraws the copy card once: what's unchecked there after it stays so.
+  await fresh();
+  await js("document.querySelector('[data-f=copy]').click()");
+  await js("document.querySelector('#gw-copy .cph').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+  Object.assign(item(B, 'assist', 'Wake word'), { value: 'hey_jarvis', shown: 'Hey Jarvis' });
+  await js('window.gwMinute()');
+  await js("dispatchEvent(new PointerEvent('pointerup'))");
+  await sleep(100);
+  await js("document.querySelector('#gw-copy input[name=c]:not(:disabled)').click(); dispatchEvent(new PointerEvent('pointerup'))");
+  await sleep(100);
+  assert.equal(await js("document.querySelector('#gw-copy input[name=c]:not(:disabled)').checked"), false);
+
+  // The list of panels opens within a phone's width.
+  await look(390, 'light');
+  await fresh();
+  await js("document.querySelector('.fscope').open = true");
+  const at = await js("(() => { const b = document.querySelector('.fscope > div').getBoundingClientRect(); return [b.left, innerWidth - b.right]; })()");
+  assert.ok(at[0] >= 0 && at[1] >= 0, 'the list of panels fits: ' + at);
+  await shot('29-which-panels-phone');
+  await look(1440, 'dark');
+  Object.assign(panels, JSON.parse(initial));
+  assert.deepEqual(refused, [], 'the CSP blocked nothing the page did');
+  console.log('ok: settings');
 }
 
 /** The sign-ins and their ends, the handoff to a panel's own page, and copying settings. */
