@@ -284,7 +284,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     isClickable = cardAction
     if (cardAction) {
         setGuardedClickListener { ctx.performAction(tapAction, entityId) }
-        applyHaRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark)
+        applyCardRipple(this, ctx.theme.cardBorderRadiusDp * ctx.dp, ctx.theme.dark) { cardRipple(templateTileColor ?: ctx.theme.stateInactiveColor) }
     }
     bindHoldAction(holdAction, entityId)
     bindDoubleTapAction(doubleTap, entityId)
