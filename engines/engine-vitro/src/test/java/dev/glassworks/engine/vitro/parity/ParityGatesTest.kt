@@ -1092,6 +1092,25 @@ class ParityGatesTest {
         assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
     }
 
+    /** Words 3 px or more to a side, whole and as wide (#3003); 2 px is how far a few texts still are. */
+    @Test
+    fun aRunOffItsPlaceSidewaysIsATextProblem() {
+        val run = ParityGates.Run("Today", "Today", 1, intArrayOf(0, 0, 60, 30), 14.0, 500, white)
+        val web = bars(60, 30, 20, 30, y0 = 10, y1 = 20)
+        fun problems(vitro: IntArray, lefts: Pair<Int, Int>? = 0 to 0, r: ParityGates.Run = run) =
+            ParityGates.placeProblems(listOf(ParityGates.TextPair(r, r, emptyList())), web, 60, 30, 0, vitro, 60, 30, 0, 1.5f, null, listOf(r), listOf(r), lefts)
+        for (x in listOf(18, 19, 20, 21, 22)) assertEquals("$x", emptyList<String>(), problems(bars(60, 30, x, x + 10, y0 = 10, y1 = 20)))
+        val right = problems(bars(60, 30, 23, 33, y0 = 10, y1 = 20))
+        assertEquals(listOf("drawn off its place: “Today” ink left +3, right +3 device px against the web's"), right)
+        assertEquals("text", DeviceParityReportTest.textCheck(right.single()))
+        assertEquals(listOf("drawn off its place: “Today” ink left -4, right -4 device px against the web's"), problems(bars(60, 30, 16, 26, y0 = 10, y1 = 20)))
+        // From each slot's left edge, and only where that's known.
+        assertEquals(emptyList<String>(), problems(bars(60, 30, 23, 33, y0 = 10, y1 = 20), lefts = 0 to 3))
+        assertEquals(emptyList<String>(), problems(bars(60, 30, 23, 33, y0 = 10, y1 = 20), lefts = null))
+        // Wider on both sides: the width gate's, not another place.
+        assertEquals(emptyList<String>(), problems(bars(60, 30, 16, 34, y0 = 10, y1 = 20)))
+    }
+
     /** Over a gradient [LocalInk] reads a text from its own crop: its rows count from the screen's top as any other's. */
     @Test
     fun aRunOverAGradientIsPlacedFromItsSlotToo() {
