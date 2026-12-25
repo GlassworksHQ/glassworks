@@ -6,7 +6,6 @@ package dev.glassworks.pocket
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.annotation.TargetApi
 import android.app.Activity
 import android.content.Context
 import android.content.res.ColorStateList
@@ -20,13 +19,11 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
-import android.os.Build
 import android.os.SystemClock
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.RoundedCorner
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -34,8 +31,8 @@ import android.view.animation.AnimationUtils
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.window.SplashScreenView
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
@@ -215,14 +212,11 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
      */
     fun startFrom(activity: Activity) {
         waitsForSplash = true
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return begin()
-        fadesIn = false
-        takeOver(activity)
+        fadesIn = !AppWindow.onSplashEnd(activity, ::takeOver)
+        if (fadesIn) begin()
     }
 
-    @TargetApi(Build.VERSION_CODES.S)
-    private fun takeOver(activity: Activity) = activity.splashScreen.setOnExitAnimationListener { splash: SplashScreenView ->
-        val icon = splash.iconView
+    private fun takeOver(icon: View?) {
         if (icon == null || icon.width == 0) fadesIn = true else if (waitsForSplash) {
             // Where Android really put it.
             val (x, y) = IntArray(2).also(icon::getLocationInWindow)
@@ -232,7 +226,6 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
             seat()
             frame()
         }
-        splash.remove()
         begin()
     }
 
@@ -318,7 +311,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         put(again, line.bottom + BUTTON_GAP_DP * dp)
         stack.layout(0, 0, w, h)
         for (i in stood.indices) stack.stacked(i, standAt, stood[i])
-        full.fill(0f, 0f, w.toFloat(), h.toFloat(), screenCorner(), standAt.unit)
+        full.fill(0f, 0f, w.toFloat(), h.toFloat(), AppWindow.corner(this), standAt.unit) // the page ends with the screen's own corners
         if (changed) sky(w, h)
         if (changed || seatAt == null) { // the splash's place is the first screen's: after a turn, the middle of the new one
             getLocationInWindow(here)
@@ -333,12 +326,6 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         val at = seatAt ?: return
         seat.flat(PocketMark.X, PocketMark.Y, PocketMark.W, PocketMark.H, PocketMark.CORNER, at)
         pocket.layout(at.left.toInt(), at.top.toInt(), (at.left + 120 * at.unit).toInt(), (at.top + 120 * at.unit).toInt())
-    }
-
-    /** The corners the page ends with: the screen's own. */
-    private fun screenCorner(): Float {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
-        return rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
     }
 
     // ---- a frame
@@ -421,10 +408,10 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
 
     /** The page goes with the plate, where Android can turn a view like that. A page on a surface of its own can't: it stays, and the plate opens over it. */
     private fun carry(pose: Pose?) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        if (!AppWindow.turns) return
         val view = if (pose != null) page() else null
         if (carried !== view) {
-            if (turns) carried?.setAnimationMatrix(null)
+            if (turns) carried?.let { AppWindow.turn(it, null) }
             carried = view
             turns = view != null && !hasSurface(view)
         }
@@ -436,7 +423,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         pose.toMatrix(matrix, width.toFloat(), height.toFloat(), scratch)
         matrix.preTranslate((here[0] - x).toFloat(), (here[1] - y).toFloat())
         matrix.postTranslate((x - here[0]).toFloat(), (y - here[1]).toFloat())
-        view.setAnimationMatrix(matrix)
+        AppWindow.turn(view, matrix)
     }
 
     private var carried: View? = null

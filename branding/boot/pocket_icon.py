@@ -22,12 +22,11 @@ test/test_pocket_icon.py fails while the vectors are stale. Standard library onl
 import math
 import os
 import re
-import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import app_icon  # noqa: E402
-from app_icon import ADAPTIVE, PNGS, RES, SHOWN, fmt, vector  # noqa: E402
+from app_icon import ADAPTIVE, RES, SHOWN, fmt, vector  # noqa: E402
 
 SKY, INDIGO, VIOLET = "#38bdf8", "#818cf8", "#a78bfa"
 GLASS, POCKET = "#12131a", "#14161e"
@@ -197,13 +196,6 @@ def svg():
     return icon[:start].replace("</defs>", "".join(defs) + "</defs>") + mark
 
 
-def write_pngs():
-    text = svg().encode()
-    for density, px in PNGS.items():
-        out = os.path.join(RES, f"mipmap-{density}", "ic_launcher_pocket.png")
-        subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), "-o", out], input=text, check=True)
-
-
 def main(argv):
     for rel, text in outputs().items():
         path = os.path.join(RES, rel)
@@ -211,7 +203,7 @@ def main(argv):
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
     if "--png" in argv:
-        write_pngs()
+        app_icon.write_pngs("ic_launcher_pocket.png", svg())
 
 
 if __name__ == "__main__":
