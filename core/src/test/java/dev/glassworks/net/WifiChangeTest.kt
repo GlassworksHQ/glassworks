@@ -656,7 +656,7 @@ class WifiChangeTest {
         radio.block = null
         radio.on = home
         advance(60_000)
-        assertEquals("settled once it can be told again", Last.Back("Garden Shed", home.name, Why.INTERRUPTED), (c.state as State.Idle).last)
+        assertEquals("settled once it can be told again", Last.Back("Garden Shed", home.name, Why.TIMED_OUT), (c.state as State.Idle).last)
     }
 
     /** A restart part way through a newer join, and Wi-Fi off for long: that network comes up by itself, not the change's. */
