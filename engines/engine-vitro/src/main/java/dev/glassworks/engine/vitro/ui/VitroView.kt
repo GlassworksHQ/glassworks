@@ -739,8 +739,12 @@ class VitroView(
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
-        bottomCover.onTouch(ev)
-        return super.dispatchTouchEvent(ev).also { clarity?.touched(ev) }
+        return super.dispatchTouchEvent(ev).also { bottomCover.onTouch(ev, it); clarity?.touched(ev) }
+    }
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) bottomCover.movedByHand()
+        return super.dispatchGenericMotionEvent(ev)
     }
 
     /**

@@ -49,10 +49,17 @@ internal class BottomCover(private val root: View, private val apply: (Rect?) ->
         settle()
     }
 
-    /** Every touch on the page, before the page has it. */
-    fun onTouch(ev: MotionEvent) {
-        touched = ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL
-        if (touched) return
+    /** Every touch on the page, once the page has had it. [taken]: whether it wanted it. One whose down it doesn't take has no end here. */
+    fun onTouch(ev: MotionEvent, taken: Boolean) {
+        val action = ev.actionMasked
+        if (action == MotionEvent.ACTION_DOWN) touched = taken
+        if (action != MotionEvent.ACTION_UP && action != MotionEvent.ACTION_CANCEL) return
+        touched = false
+        movedByHand()
+    }
+
+    /** A finger is gone, or a mouse's wheel turned: someone moves the page. */
+    fun movedByHand() {
         movedAt = SystemClock.uptimeMillis() // a fling starts now, and only the next frame says so
         since = movedAt
         settle()

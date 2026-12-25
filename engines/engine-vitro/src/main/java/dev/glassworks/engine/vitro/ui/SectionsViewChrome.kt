@@ -582,7 +582,8 @@ internal class SectionsViewLayout(
         val at = IntArray(2).also(scroller::getLocationInWindow)
         val bottom = at[1] + scroller.height
         val left = at[0] + this.left + v.left + if (box === v) 0 else box.left
-        return if (area.intersects(left, bottom - gap - v.height, left + box.width, bottom - gap)) bottom - area.top else gap
+        val top = bottom - gap - v.height + if (box === v) 0 else box.top
+        return if (area.intersects(left, top, left + box.width, top + box.height)) bottom - area.top else gap
     }
 
     /**

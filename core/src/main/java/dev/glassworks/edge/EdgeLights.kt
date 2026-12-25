@@ -64,9 +64,11 @@ class EdgeLights(context: Context) : FrameLayout(context) {
 
     /**
      * [owner]'s control on the bottom edge (the halo's tab) takes touches at [area], in this layer's coordinates, or null
-     * when it has none. The page hears that it's gone [UNCOVER_MS] later: until then a next track may bring it back.
+     * when it has none. The page hears that it's gone [UNCOVER_MS] later: until then a next track may bring it back,
+     * and nothing else changes when that is.
      */
     fun cover(owner: String, area: RectF?) {
+        if (area == null && owner !in covers) return
         if (area == null) covers.remove(owner) else covers[owner] = RectF(area)
         removeCallbacks(uncover)
         if (covers.isEmpty()) { if (covered != null) postDelayed(uncover, UNCOVER_MS) } else report()
