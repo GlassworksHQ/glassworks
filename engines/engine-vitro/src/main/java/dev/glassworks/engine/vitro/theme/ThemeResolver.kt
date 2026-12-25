@@ -1146,11 +1146,17 @@ object ThemeResolver {
     }
     private val RESET = setOf("unset", "initial", "revert")
 
-    /** What Home Assistant's cards set on themselves by their entity's state: it's there on its page, though not in Vitro's variables. */
-    private val SET_BY_CARDS = setOf("tile-color", "state-color", "accent-color", "alarm-state-color", "gauge-color", "feature-color", "ha-alert-color")
-
-    /** A template inside a variable's name: which one it is, only Home Assistant's answer tells. */
-    private val TEMPLATED_NAME = Regex("""var\(\s*--[\w-]*\{[{%]""")
+    /**
+     * Names the cards set on themselves, Home Assistant's (`--tile-color`) and the custom ones Vitro draws (Mushroom's `--rgb-red` and
+     * `--icon-color`, Bubble's `--bubble-*`, read in the sources tools/vitro-parity/cards.json pins): on the page they have a
+     * value, which Vitro may not know. A line that names one is left out, as one Vitro can't read. `--mush-*` isn't here: only
+     * a theme sets those.
+     */
+    private val SET_BY_CARDS = Regex(
+        "(accent|action|alarm-state|bg|ha-alert|main|main-outline|text)-color(-disabled|-inactive)?|color|bg-gradient|spacing|" +
+            "(badge|bar|bt|bubble|button-card|calendar-card|card-primary|card-secondary|chip|control|cwc|default|feature|gauge|icon|mcg|mmp|rgb|" +
+            "shape|slider|state|subtitle|tile|title)-.+",
+    )
 
     /**
      * [css] with [vars], which are all there are when [complete]: then a declaration whose `var()` has neither a value nor a
@@ -1184,11 +1190,12 @@ object ThemeResolver {
         val rawScope = if (rawCustom.isEmpty()) vars else (vars + rawCustom).let { if (cyclic.isEmpty()) it else it - cyclic }
         val custom = rawCustom.mapValues { resolveValue(it.value, rawScope, 0) }
         val scope = if (custom.isEmpty()) vars else (vars + custom).let { if (cyclic.isEmpty()) it else it - cyclic }
-        val knowsAll = complete && !TEMPLATED_NAME.containsMatchIn(css)
+        // A style still holding a template isn't what the card gets: Home Assistant's answer is.
+        val knowsAll = complete && !JINJA_PATTERN.containsMatchIn(css)
 
         /** [value], a declaration of [name] that won: with its variables, and as what it is unset; null then for an inherited one. */
         fun computed(name: String, value: String): String? {
-            if (knowsAll && needsMissing(value) { it in scope || it in SET_BY_CARDS || it.startsWith("button-card-") }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
+            if (knowsAll && needsMissing(value) { it in scope || SET_BY_CARDS.matches(it) }) return if (name in INHERITED) null else INITIAL[name] ?: "unset"
             val resolved = resolveValue(value, scope, 0)
             return if (resolved.lowercase(Locale.ROOT) in RESET) INITIAL[name] ?: resolved else resolved
         }

@@ -174,15 +174,34 @@ class BoxShadowsTest {
             val radii = if (w < 32) FloatArray(8) { 8f } else radii
             // Skia blurs a shape this small up to 10 levels apart in two px of a corner, by where on a canvas it's painted.
             val apart = if (w < 32) 12 else 6
-            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f).paint(c, box, radii) }
-            val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f).draw(c, box, radii) }
+            val inPlace = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).paint(c, box, radii) }
+            val copied = draw(w, h) { c, box -> BoxShadows(layers, 1f, 20f).draw(c, box, radii) }
             for (y in 0 until h + 100) for (x in 0 until w + 100) {
                 val (a, b) = inPlace.getPixel(x, y) to copied.getPixel(x, y)
                 assertTrue("$w x $h at $x, $y: ${Integer.toHexString(a)}, ${Integer.toHexString(b)}", listOf(24, 16, 8, 0).all { sh -> abs((a shr sh and 255) * Color.alpha(a) - (b shr sh and 255) * Color.alpha(b)) <= apart * 255 })
             }
         }
-        val before = BoxShadows.tiles.putCount()
-        repeat(3) { i -> BoxShadows(layers, 1f).let { s -> repeat(5) { draw(400 + 40 * i, 300) { c, box -> s.draw(c, box, radii) } } } }
-        assertEquals("three more cards, five frames each", before, BoxShadows.tiles.putCount())
+    }
+
+    /** The cards share a small glow's bitmap. A wide blur would be megabytes, so it's drawn in place, and no card has one. */
+    @Test fun tenCardsShareOneBitmapAndAWideBlurHasNone() {
+        fun page(shadow: String): Int {
+            val before = BoxShadows.made
+            val cards = List(10) { tile("ha-card { background: transparent; box-shadow: $shadow; }") }
+            for ((i, card) in cards.withIndex()) repeat(3) {
+                (card.parent as? ViewGroup)?.removeView(card)
+                val bmp = drawn(card, w = 200 + 10 * i)
+                assertTrue("$shadow shows", dark(bmp, 160, 164) > 0.02)
+            }
+            return BoxShadows.made - before
+        }
+        assertEquals("a glow", 1, page("0 0 12px 2px #000001"))
+        assertEquals("0 20px 60px", 0, page("0 20px 60px rgba(0,0,0,0.6)"))
+    }
+
+    /** Below Android 9 a hardware canvas has no live blur: a wide one on a filled card stays an elevation there, a small one doesn't. */
+    @Test @Config(sdk = [26]) fun onAnOlderPanelAWideBlurStaysAnElevation() {
+        assertTrue(tile("ha-card { background: #202020; box-shadow: 0 0 60px #03a9f4; }").elevation > 0f)
+        assertEquals(0f, tile("ha-card { background: #202020; box-shadow: 0 0 12px #03a9f4; }").elevation, 0f)
     }
 }

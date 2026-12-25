@@ -28,7 +28,7 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
     /** Draws the shadow round [box], whose corners are [corner] px, on its parent's canvas. Null without one. */
     fun shadowOf(box: View, corner: Float, dp: Float): ((Canvas) -> Unit)? {
         if (shadows.isEmpty()) return null
-        val drawing = BoxShadows(shadows, dp)
+        val drawing = BoxShadows(shadows, dp, corner)
         val at = RectF()
         return { canvas ->
             at.set(box.left.toFloat(), box.top.toFloat(), box.right.toFloat(), box.bottom.toFloat())

@@ -99,7 +99,7 @@ internal class MmpButton(private val ctx: VitroCardContext, private val unit: Fl
     /** From its edge to its content, CSS px: the slot's 8 px margin, and Send's own `padding: 0 .4em`. */
     private val side = 8f + if (raised) 0f else 0.4f * font
     private var fill = Color.TRANSPARENT
-    private val shadow = if (raised) BoxShadows(ELEVATION, ctx.dp) else null
+    private val shadow = if (raised) BoxShadows(ELEVATION, ctx.dp, RADIUS * ctx.dp) else null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val box = RectF()
     private val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)

@@ -11,11 +11,13 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
-import android.util.LruCache
 import android.view.View
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.platform.Platform
+import java.lang.ref.WeakReference
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -37,9 +39,11 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  * place.
  *
  * A blurred one is worked out once, on a bitmap of its corners and a strip of each side, and every frame after that only
- * copies it ([Tile]): a dashboard of glowing cards scrolls without blurring any. Cards with the same shadow share one.
+ * copies it ([Tile]): a dashboard of glowing cards scrolls without blurring any. Cards with the same shadow share one, for as
+ * long as one of them has it. A wide blur would take megabytes that way: over [MAX_TILE_BYTES] it's drawn in place, on
+ * Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]).
  */
-internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: Float) {
+internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: Float, radiusPx: Float) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outside = Path()
     private val shape = Path()
@@ -48,15 +52,25 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
     /** How far past the box the shadows show, and how far into a side its corners are felt, px. */
     private val reach = layers.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp }?.let { ceil(it).toInt() + 1 } ?: 0
     private val blurred = layers.any { it.blur > 0f }
+    /** Whether a bitmap of its corners, [radiusPx] round, is small enough. */
+    private val copied = blurred && (2L * ceil(radiusPx).toInt() + 4L * reach + 3).let { side -> side * side * 4 <= MAX_TILE_BYTES }
     private val from = Rect()
     private val to = RectF()
     private var tile: Tile? = null
 
+    /** Whether it shows on this panel's screen: not a wide blur below Android 9. */
+    val shows: Boolean get() = !blurred || copied || Platform.hasHardwareShapeShadows
+
     /** Around [box], whose corners are [radii] (x and y of each, clockwise from the top left). */
     fun draw(canvas: Canvas, box: RectF, radii: FloatArray) {
-        if (!blurred) return paint(canvas, box, radii)
+        val live = Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
+        // At a fraction of a px a copy would be moved to whole ones.
+        if (!copied || live && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) {
+            if (live) paint(canvas, box, radii)
+            return
+        }
         if (box.isEmpty) return
-        val corner = ceil(radii.max()).toInt() + 2 * reach
+        val corner = ceil(radii.max()).toInt() + reach + 1
         val w = min(box.width().roundToInt(), 2 * corner + 1)
         val h = min(box.height().roundToInt(), 2 * corner + 1)
         val t = tile?.takeIf { it.key.width == w && it.key.height == h && it.key.radii == radii.asList() }
@@ -82,11 +96,15 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         }
     }
 
-    private fun tile(key: TileKey): Tile = tiles[key] ?: Tile(key, Bitmap.createBitmap(key.width + 2 * reach, key.height + 2 * reach, Bitmap.Config.ARGB_8888)).also { t ->
+    private fun whole(px: Float) = px == floor(px)
+
+    private fun tile(key: TileKey): Tile = tiles[key]?.get() ?: Tile(key, Bitmap.createBitmap(key.width + 2 * reach, key.height + 2 * reach, Bitmap.Config.ARGB_8888)).also { t ->
         val box = RectF(reach.toFloat(), reach.toFloat(), (reach + key.width).toFloat(), (reach + key.height).toFloat())
         paint(Canvas(t.bitmap), box, key.radii.toFloatArray())
         t.bitmap.prepareToDraw()
-        tiles.put(key, t)
+        tiles.values.removeAll { it.get() == null }
+        tiles[key] = WeakReference(t)
+        made++
     }
 
     /** What a [Tile] is of: the shadow, and the box it's round, no longer or taller than its corners need. */
@@ -128,11 +146,14 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
     }
 
     companion object {
-        /** The last shadows cards drew, for the next card that has the same one. */
-        private const val TILES_KB = 2048
-        internal val tiles = object : LruCache<TileKey, Tile>(TILES_KB) {
-            override fun sizeOf(key: TileKey, value: Tile): Int = value.bitmap.byteCount / 1024 + 1
-        }
+        private const val MAX_TILE_BYTES = 256 * 1024L
+
+        /** The shadows cards have now, for the next card with the same one. The cards hold them. */
+        private val tiles = HashMap<TileKey, WeakReference<Tile>>()
+
+        /** How many were worked out so far (for tests). */
+        internal var made = 0
+            private set
 
         /** Further than any screen is wide. */
         private const val AWAY = 10_000f
@@ -175,7 +196,7 @@ internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: 
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
     (background as? HaCardDrawable)?.let { surface ->
-        surface.boxShadows = layers?.let { BoxShadows(it, dp) }
+        surface.boxShadows = layers?.let { BoxShadows(it, dp, radiusDp * dp) }
         if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
     }
     elevation = if (drawsShadow) 0f else elevationDp * dp

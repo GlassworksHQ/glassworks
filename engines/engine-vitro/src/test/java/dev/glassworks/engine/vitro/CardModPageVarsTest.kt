@@ -95,7 +95,18 @@ class CardModPageVarsTest {
         assertEquals(listOf(0f, 1f, 0f, 0f, 0f), listOf(m.borderRadiusDp, m.opacity, m.paddingInsets?.left, m.marginInsets?.top, m.elevationDp))
         assertEquals("an inherited one is the text's around it", CardModStyle(), parse("color: var(--no); font-size: var(--no); font-weight: var(--no); text-align: var(--no);"))
         assertNull("a variable whose name a template gives", parse("background: var(--{{ 'x' }}-bg);").backgroundColor)
-        assertNull("one the tile sets on itself", parse("background: var(--tile-color);").backgroundColor)
+        for (template in listOf("background: var({{ 'x' }});", "background: var(--x-{{ 1 }});", "{% if true %}background: var(--no);{% endif %}"))
+            assertNull("before the template's answer: $template", parse(template).backgroundColor)
+    }
+
+    /** On the page these have a value, so the card isn't see-through there: without it the line is left out, as before. */
+    @Test fun aVariableACardSetsOnItselfIsNotAMissingOne() {
+        for (name in listOf("tile-color", "rgb-red", "icon-color", "shape-color", "card-primary-color", "bubble-button-background-color", "button-card-color", "mmp-accent-color"))
+            assertNull(name, parse("background: rgba(var(--$name), 0.2);").backgroundColor)
+        assertEquals("a name of the author's own", 0, parse("background: var(--bg);").backgroundColor)
+        // Mushroom only reads this one, and a theme sets it.
+        assertEquals(0, parse("background: rgba(var(--mush-rgb-red), 0.2);").backgroundColor)
+        assertEquals(0x33010203, parse("background: rgba(var(--mush-rgb-red), 0.2);", theme(mapOf("mush-rgb-red" to "1, 2, 3"))).backgroundColor)
     }
 
     /** Home Assistant's page declares none of the names `ha-card` reads with a fallback, so without a theme they're missing too. */
