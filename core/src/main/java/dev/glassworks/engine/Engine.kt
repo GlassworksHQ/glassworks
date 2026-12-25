@@ -173,6 +173,13 @@ interface Page {
     fun setDark(dark: Boolean) {}
 
     /**
+     * The panel draws a control of its own over the page's bottom edge and takes the touches there: the audio tab, while
+     * music plays (#3996). [area]: where, in the window's px; null once it's gone. An engine may keep its page's controls
+     * and its last row clear of it. Does nothing by default, and after [close].
+     */
+    fun setBottomCover(area: android.graphics.Rect?) {}
+
+    /**
      * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why
      * not. On the main thread, never after the block closed. [done] is called again when that changes: with a new view to
      * put in the last one's place (it was edited), or with null (it was deleted, the user may not open it any more, Home

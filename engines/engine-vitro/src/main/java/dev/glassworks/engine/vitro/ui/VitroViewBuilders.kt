@@ -230,6 +230,7 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
     }
 
     override fun applyBottomInset(px: Int) = scroll.applyBottomInset(px)
+    override fun applyBottomCover(area: android.graphics.Rect?) = scroll.applyBottomCover(area)
 }
 
 /**

@@ -437,6 +437,45 @@ class AudioHaloTest {
         assertTrue("inside the sheet", play.bottom <= sheet.bottom)
     }
 
+    /** The page keeps clear of the tab (#3996): it hears where the tab takes touches, and only when that changes for a while. */
+    @Test fun thePageHearsWhereTheTabIs() {
+        val heard = ArrayList<android.graphics.Rect?>()
+        lights.cover("video", null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(5))
+        lights.onCover = { heard += it }
+        layout()
+        halo.update(playing.copy(title = "Again"))
+        val at = IntArray(2).also(lights::getLocationInWindow)
+        fun area(x: Float) = android.graphics.Rect((x - 100 * d).toInt(), (h - 56 * d).toInt(), (x + 100 * d).toInt(), h).apply { offset(at[0], at[1]) }
+        assertEquals(listOf(area(w / 2f)), heard)
+        // Paused, the next track, a sheet, Timer done, a short gap: the same place, so nothing is said.
+        halo.update(playing.copy(playing = false))
+        halo.update(playing.copy(key = "2"))
+        open()
+        lights.done(true)
+        lights.done(false)
+        halo.update(null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        halo.update(playing)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
+        assertEquals(1, heard.size)
+        // A timer at the bottom middle pushes it aside.
+        lights.dockBounds = RectF(w / 2f - 90 * d, h - 70 * d, w / 2f + 90 * d, h - 18 * d)
+        layout()
+        assertEquals(area(halo.tabCenterX()), heard.last())
+        lights.dockBounds = null
+        layout()
+        assertEquals(area(w / 2f), heard.last())
+        halo.update(null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        assertEquals("the music ended", null, heard.last())
+        halo.input = Input.NONE
+        val before = heard.size
+        halo.update(playing)
+        layout()
+        assertEquals("the Mirror has no tab", before, heard.size)
+    }
+
     @Test fun timersWithNoRoomBesideThemHideTheTab() {
         lights.dockBounds = RectF(40 * d, h - 70 * d, w - 40 * d, h - 18 * d)
         layout()

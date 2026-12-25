@@ -568,6 +568,23 @@ internal class SectionsViewLayout(
         footer?.bottomInsetPx = px
     }
 
+    private var cover: android.graphics.Rect? = null
+
+    override fun applyBottomCover(area: android.graphics.Rect?) {
+        cover = area
+        updateStickyFooter()
+    }
+
+    /** How far over the bottom [v] sticks, px: [gap], or more where the app covers it there ([BottomCover]), [box] being the part of it that's seen. */
+    private fun stickyGap(v: View, box: View, gap: Int): Int {
+        val area = cover ?: return gap
+        val scroller = parent as? View ?: return gap
+        val at = IntArray(2).also(scroller::getLocationInWindow)
+        val bottom = at[1] + scroller.height
+        val left = at[0] + this.left + v.left + if (box === v) 0 else box.left
+        return if (area.intersects(left, bottom - gap - v.height, left + box.width, bottom - gap)) bottom - area.top else gap
+    }
+
     /**
      * The view's sections in HA's document order, as its card slots go (`hui-grid-section` after `hui-grid-section`):
      * the view's own, hidden ones in place, then the sidebar's while it shows (with the tabs, the shown tab's alone).
@@ -711,7 +728,7 @@ internal class SectionsViewLayout(
      * scrolled on for a card that runs past it ([ReachingScrollView]): Home Assistant's footer then passes over that card.
      */
     private fun footerTop(f: View, high: Int): Int {
-        val screen = (parent as? android.widget.ScrollView)?.let { it.height - it.paddingTop - it.paddingBottom } ?: high
+        val screen = (parent as? android.widget.ScrollView)?.let { it.height - it.paddingTop - it.ownPaddingBottom } ?: high
         return min(high, max(ownHeight, screen)) - f.measuredHeight
     }
 
@@ -724,7 +741,8 @@ internal class SectionsViewLayout(
         val scroller = parent as? android.widget.ScrollView
         val scrollY = scroller?.scrollY ?: 0
         inlineTabs?.let { tabView ->
-            tabView.translationY = if (tabsUsed()) scrollY.toFloat() else 0f
+            val gap = inlineTabsBottomMarginPx + bottomInsetPx
+            tabView.translationY = if (tabsUsed()) (scrollY + gap - stickyGap(tabView, tabView, gap)).toFloat() else 0f
         }
         val f = footer ?: return
         if (!footerShown()) {
@@ -733,7 +751,7 @@ internal class SectionsViewLayout(
         }
         val viewportH = scroller?.height?.takeIf { it > 0 } ?: height
         val flowTop = footerTop(f, height)
-        val stickyTop = scrollY + viewportH - rowGap - f.measuredHeight
+        val stickyTop = scrollY + viewportH - stickyGap(f, f.card, rowGap) - f.measuredHeight
         val renderedTop = min(flowTop, stickyTop).coerceAtLeast(0)
         f.translationY = (renderedTop - flowTop).toFloat()
     }
