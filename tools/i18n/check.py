@@ -414,7 +414,7 @@ def usage_problems(c: Catalog, english: set, root: Path) -> list[str]:
 FRAME_TEXT = ('words', 'device', 'picker', 'flows', 'onDevice')
 FRAME_TITLES_ONLY = {'flows', 'onDevice'}
 NOT_FRAME_TEXT = {'$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route', 'id',
-                  'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
+                  'action', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3'}
 NOT_TEXT_VALUE = re.compile(r'\S*(://|[/_.:#@=])\S*|\S*\d\S*|[a-z]+(-[a-z0-9]+)+')
 
 

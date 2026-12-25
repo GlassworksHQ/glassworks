@@ -29,14 +29,14 @@ class SigninMovedTest {
     private val moved = "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again."
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
 
-    private fun screen(input: Input, signinMoved: Boolean, setUp: (SetupOverlay) -> Unit = {}): SetupOverlay {
+    private fun screen(input: Input, signinMoved: Boolean, chosen: Boolean = false, setUp: (SetupOverlay) -> Unit = {}): SetupOverlay {
         val a = Mockup.activity()
         // Each input comes from a real frame: touch is the S1, no touch is the Mirror (#497).
         val frame = if (input == Input.NONE) TestFrames.mirror(a) else TestFrames.s1()
         val s = SetupOverlay(a, frame).also(setUp)
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI, SetupFlow.HA), wifi = online,
-            haUrl = "http://192.0.2.20:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = true, signinMoved = signinMoved))
+            haUrl = "http://192.0.2.20:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = true, signinMoved = signinMoved, signinChosen = chosen))
         return s
     }
 
@@ -52,6 +52,14 @@ class SigninMovedTest {
             val t = texts(screen(input, signinMoved = true))
             assertTrue("$input: $t", "Scan to sign in" in t)
             assertTrue("$input: $t", moved in t)
+        }
+    }
+
+    @Test fun anotherOneThatSomebodyChoseDidntMove() {
+        for (input in listOf(Input.TOUCH, Input.NONE)) {
+            val t = texts(screen(input, signinMoved = true, chosen = true))
+            assertTrue("$input: $t", "Scan this QR code with your phone to sign in to the Home Assistant you chose." in t)
+            assertFalse("$input: $t", moved in t)
         }
     }
 
@@ -88,5 +96,8 @@ class SigninMovedTest {
             Mockup.idle()
             Mockup.save(name, s)
         }
+        val chosen = screen(Input.TOUCH, signinMoved = true, chosen = true)
+        Mockup.idle()
+        Mockup.save("setup-signin-chosen", chosen)
     }
 }
