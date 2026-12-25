@@ -9,8 +9,10 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.AssumptionViolatedException
 import org.junit.Test
 import org.junit.runner.Description
 import org.junit.runner.RunWith
@@ -43,6 +45,15 @@ class ClockMovesTest {
         assertTrue(said, said.startsWith("the check's own words"))
         assertTrue(said, said.lines().any { "a frame" in it && "ClockMovesTest" in it })
         assertTrue(said, said.lines().any { "a wait" in it })
+    }
+
+    @Test fun whatFailedStaysTheCauseAndASkippedTestStaysSkipped() {
+        for (failure in listOf(IllegalStateException("not an assertion"), AssertionError("one"))) {
+            val e = assertThrows(AssertionError::class.java) { run { throw failure } }
+            assertSame(failure, e.cause)
+        }
+        val skipped = AssumptionViolatedException("not here")
+        assertSame(skipped, assertThrows(AssumptionViolatedException::class.java) { run { throw skipped } })
     }
 
     @Test fun aTestThatPassesSaysNothing() = run { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300)) }

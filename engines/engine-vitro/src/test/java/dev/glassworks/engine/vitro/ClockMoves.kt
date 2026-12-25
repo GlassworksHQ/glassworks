@@ -23,14 +23,11 @@ class ClockMoves : TestRule {
     override fun apply(base: Statement, description: Description): Statement = object : Statement() {
         override fun evaluate() {
             listen()
-            try {
-                base.evaluate()
-            } catch (e: AssumptionViolatedException) {
-                throw e
-            } catch (e: Throwable) {
-                val last = synchronized(moves) { moves.toList() }
-                throw AssertionError("${e.message}\nThe clock's last ${last.size} moves, to which ms and by whom:\n${last.joinToString("\n")}", e)
-            }
+            val failure = runCatching { base.evaluate() }.exceptionOrNull() ?: return
+            // A skipped test is none.
+            if (failure is AssumptionViolatedException) throw failure
+            val last = synchronized(moves) { moves.toList() }
+            throw AssertionError("${failure.message}\nThe clock's last ${last.size} moves, to which ms and by whom:\n${last.joinToString("\n")}", failure)
         }
     }
 
