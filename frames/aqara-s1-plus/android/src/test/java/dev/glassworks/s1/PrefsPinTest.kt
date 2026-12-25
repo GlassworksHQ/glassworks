@@ -129,6 +129,8 @@ class PrefsPinTest {
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
+        dev.glassworks.welcome.WelcomeSeen.run { seen(ctx); due(ctx) { false } } // #1878
+        dev.glassworks.welcome.GlassTry.failed(ctx)
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
         kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)
         kiosk.turnVitroOffAfterLateCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)

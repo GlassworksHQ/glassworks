@@ -1,4 +1,6 @@
 {
+  "onboarding.welcome.title": "Te damos la bienvenida a Glassworks",
+  "onboarding.welcome.go": "Empezar",
   "onboarding.step.wifi": "Wi-Fi",
   "onboarding.step.ha": "Añadir panel",
   "onboarding.step.signin": "Iniciar sesión",
