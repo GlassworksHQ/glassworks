@@ -37,8 +37,9 @@ async function draw(id, { late, hold = true, read, drawn }) {
   const { launch } = await import('../lib/browser.mjs');
   const c = corpusCase(id);
   const fake = await startFake(ROOT, CORPUS, { cards: [c.card], fixture: c.fixture });
-  const browser = await launch();
+  let browser;
   try {
+    browser = await launch(); // one that doesn't start still stops the fake
     const ctx = await browser.newContext({ viewport: { width: 700, height: 900 }, serviceWorkers: 'block' });
     await ctx.addInitScript((origin) => {
       localStorage.setItem('hassTokens', JSON.stringify({ access_token: 'x', token_type: 'Bearer', expires_in: 1e9, hassUrl: origin, clientId: origin + '/', expires: Date.now() + 1e12, refresh_token: 'x' }));
@@ -71,7 +72,7 @@ async function draw(id, { late, hold = true, read, drawn }) {
     await new Promise((ok) => setTimeout(ok, 1000));
     return { got: await page.evaluate(read), waited: await page.evaluate(() => window.__gwConfigHold || null) };
   } finally {
-    await browser.close();
+    await browser?.close();
     fake.stop();
   }
 }

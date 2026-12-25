@@ -583,7 +583,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
      * exact width ([HaGridLayout.LayoutParams.exactWidthCss]), less what sits around the chart in that cell. A
      * 497.8 px card's chart is 464.47 px, where its 747 device px make 464.67, and ECharts takes 464, not 465.
      */
-    private fun boxWidthCss(): Float {
+    internal fun boxWidthCss(): Float {
         val own = width / density
         var v: View = this
         while (true) {
