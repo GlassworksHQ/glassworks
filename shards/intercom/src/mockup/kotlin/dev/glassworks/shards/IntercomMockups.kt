@@ -27,11 +27,13 @@ import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.Words
 import dev.glassworks.shard.format.ShardWords
 import dev.glassworks.shard.intercom.CallVolume
+import dev.glassworks.shard.intercom.CallPicture
 import dev.glassworks.shard.intercom.CallVideo
-import dev.glassworks.shard.intercom.DoorVideo
+import dev.glassworks.shard.intercom.CameraButton
 import dev.glassworks.shard.intercom.OverlayCallScreen
 import dev.glassworks.shard.intercom.Pairing
 import dev.glassworks.shard.intercom.PairingCards
+import dev.glassworks.shard.intercom.SelfView
 import dev.glassworks.ui.Inter
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -137,7 +139,7 @@ class IntercomMockups {
     private fun states(width: String, w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
         val p = Panel()
-        p.screen.incoming("Front door")
+        p.screen.incoming("Front door", camera = false)
         idle()
         save("intercom-incoming-$width", p.layer, w, h)
         p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = false)
@@ -146,7 +148,7 @@ class IntercomMockups {
         p.screen.inCall("Front door", System.currentTimeMillis() - 42_000, muted = true)
         idle()
         save("intercom-muted-$width", p.layer, w, h)
-        p.screen.calling("Kitchen")
+        p.screen.calling("Kitchen", camera = false)
         idle()
         p.screen.failed("Kitchen", words("intercom.panel.unreachable", "name" to "Kitchen", "port" to 5060))
         idle()
@@ -167,8 +169,8 @@ class IntercomMockups {
         p.overlays.detach(p.layer)
     }
 
-    private fun View.picture(): DoorVideo? = when (this) {
-        is DoorVideo -> this
+    private fun View.picture(): CallPicture? = when (this) {
+        is CallPicture -> this
         is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).picture() }
         else -> null
     }
@@ -202,7 +204,46 @@ class IntercomMockups {
         check(picture.width > 0 && picture.height > 0 && picture.width <= w)
         p.screen.dismiss()
         idle()
+        twoWay(p, start, w, h)
+        idle()
         p.overlays.detach(p.layer)
+    }
+
+    /** With this panel's camera: what the cards say before the call, both pictures, only its own, and it off. */
+    private fun twoWay(p: Panel, start: Long, w: Int, h: Int) {
+        p.screen.incoming("Kitchen", camera = true)
+        idle()
+        save("intercom-incoming-camera-$w", p.layer, w, h)
+        p.screen.dismiss()
+        idle()
+        val stream = CallVideo {}
+        p.screen.inCall("Kitchen", start, muted = false, video = stream, camera = CameraButton(on = true))
+        idle()
+        val picture = checkNotNull(p.layer.picture())
+        val texture = picture.getChildAt(0)
+        p.screen.selfView(photo("driveway.jpg", 320, 180))
+        idle()
+        check(p.layer.picture() === picture && picture.getChildAt(0) === texture)
+        picture.removeView(texture)
+        picture.addView(ImageView(app).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+        }, 0, FrameLayout.LayoutParams(-1, -1))
+        save("intercom-two-way-$w", p.layer, w, h)
+        p.screen.inCall("Kitchen", start, muted = false, video = stream, camera = CameraButton(on = false))
+        idle()
+        check(p.layer.picture() === picture)
+        save("intercom-two-way-off-$w", p.layer, w, h)
+        p.screen.inCall("Kitchen", start, muted = false, video = null, camera = CameraButton(on = true))
+        idle()
+        p.screen.selfView(photo("driveway.jpg", 320, 180))
+        idle()
+        save("intercom-only-mine-$w", p.layer, w, h)
+    }
+
+    private fun photo(name: String, w: Int, h: Int): SelfView {
+        val b = Bitmap.createScaledBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/$name").path), w, h, true)
+        return SelfView(w, h, IntArray(w * h).also { b.getPixels(it, 0, w, 0, 0, w, h) })
     }
 
     @Test @Config(qualifiers = "w360dp-h800dp-port-mdpi")

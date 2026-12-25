@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
 import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.vitro.cards.CardCorners
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
@@ -96,6 +97,10 @@ data class CardScope(
     /** The screen's density, read once for [context] (a font copy reads its own). */
     val dp: Float = context.resources.displayMetrics.density
 
+    /** The corners set for the card's icon and features. A copy for another card or theme reads its own; one for a font or a gate is the same. */
+    internal var corners = CardCorners()
+        private set
+
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
      * when the nearest [VitroFontContext] around it (a card's, or the view root's theme font) has that very font
@@ -103,7 +108,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily))
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).also { it.corners = corners }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -114,6 +119,9 @@ data class CardScope(
         }
         return null
     }
+
+    /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).also { it.corners = corners }
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme)

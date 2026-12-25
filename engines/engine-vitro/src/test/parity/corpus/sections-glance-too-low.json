@@ -1,0 +1,174 @@
+{
+ "title": "Sections: a glance card in two rows runs on past its edge, under the tile after it; beside it one that fits (#4235)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "glance",
+      "title": "Living room",
+      "entities": [
+       {
+        "entity": "sensor.living_room_temperature",
+        "name": "Temp",
+        "show_state": false
+       },
+       {
+        "entity": "sensor.living_room_humidity",
+        "name": "Humidity",
+        "show_state": false
+       },
+       {
+        "entity": "light.desk_lamp",
+        "name": "Desk"
+       },
+       {
+        "entity": "cover.office_blind",
+        "name": "Blind"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 2
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp"
+     },
+     {
+      "type": "heading",
+      "heading": "Den"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "glance",
+      "entities": [
+       {
+        "entity": "sensor.living_room_temperature",
+        "name": "Temp"
+       },
+       {
+        "entity": "sensor.living_room_humidity",
+        "name": "Humidity"
+       },
+       {
+        "entity": "light.desk_lamp",
+        "name": "Desk"
+       },
+       {
+        "entity": "cover.office_blind",
+        "name": "Blind"
+       }
+      ],
+      "grid_options": {
+       "columns": 12,
+       "rows": 2
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk_lamp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "cover.office_blind": {
+    "state": "open",
+    "last_changed": "-133m",
+    "attributes": {
+     "is_closed": false,
+     "current_position": 100,
+     "assumed_state": true,
+     "friendly_name": "Office Blind",
+     "supported_features": 11
+    }
+   },
+   "light.desk_lamp": {
+    "state": "off",
+    "last_changed": "-272m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Desk Lamp",
+     "supported_features": 0
+    }
+   },
+   "sensor.living_room_humidity": {
+    "state": "47.3",
+    "last_changed": "-148m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "device_class": "humidity",
+     "friendly_name": "Living Room Sensor Humidity"
+    }
+   },
+   "sensor.living_room_temperature": {
+    "state": "21.42",
+    "last_changed": "-131m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "friendly_name": "Living Room Sensor Temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "cover.office_blind",
+    "pl": "template",
+    "en": "Office Blind"
+   },
+   {
+    "ei": "light.desk_lamp",
+    "pl": "switch_as_x",
+    "di": "dev-desk-lamp",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_humidity",
+    "pl": "esphome",
+    "dp": 0,
+    "di": "dev-living-room-sensor",
+    "en": "Humidity",
+    "np": "device"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1,
+    "di": "dev-living-room-sensor",
+    "en": "Temperature",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-desk-lamp",
+    "name": "Desk Lamp"
+   },
+   {
+    "id": "dev-living-room-sensor",
+    "name": "Living Room Sensor"
+   }
+  ]
+ }
+}

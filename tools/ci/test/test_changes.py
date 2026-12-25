@@ -349,7 +349,7 @@ class AWorkflowChange(unittest.TestCase):
     yml = (ROOT / '.github/workflows/pr.yml').read_text(encoding='utf-8')
     # Every job nothing else needs or takes text from.
     ALONE = {'libs-api23', 'api23', 'api23-generic-lint', 'vitro-parity-coverage', 'vitro-parity-issues', 'libs-publish', 'intercom', 'wake-word', 'web', 'refract',
-             'scripts', 'vitro-parity-web-cache', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size', 'size-generic', 'branding', 'site'}
+             'scripts', 'vitro-parity-web-cache', 'vitro-parity-kept', 'perf-webrtc', 'immich-contract', 'nspanel-radio', 'root', 'size', 'size-generic', 'branding', 'site'}
 
     def edited(self, *jobs, line='    # edited'):
         text = self.yml
@@ -397,7 +397,8 @@ class AWorkflowChange(unittest.TestCase):
                 return ''
             if job == 'changes':
                 return 'true' if what.removeprefix('outputs.') in on else 'false'
-            return {'outputs.mode': 'selected', 'outputs.big': 'true' if big else 'false', 'outputs.web_cache_key': 'k'}[what]
+            return {'outputs.mode': 'selected', 'outputs.big': 'true' if big else 'false', 'outputs.web_cache_key': 'k',
+                    'outputs.web_prove': 'true', 'outputs.web_fresh': ''}[what]
 
         def judge(text):
             """GitHub's expression, of what the jobs' conditions use: names, 'strings', ==, !=, &&, ||, ! and brackets."""
@@ -499,8 +500,8 @@ class AWorkflowChange(unittest.TestCase):
     def test_a_job_others_need_or_take_text_from_runs_them_too(self):
         touched = lambda *jobs: changes.workflow_jobs(self.yml, self.edited(*jobs))
         # The app check gates the big draw, whose job runs vitro-parity's steps, and the reporter reads both.
-        self.assertEqual(touched('app-apk'), {'app-apk', 'app', 'vitro-parity-go', 'vitro-parity-big', 'vitro-parity-issues'})
-        self.assertEqual(touched('vitro-parity'), {'vitro-parity', 'vitro-parity-big', 'vitro-parity-issues', 'vitro-parity-web-cache'})
+        self.assertEqual(touched('app-apk'), {'app-apk', 'app', 'vitro-parity-go', 'vitro-parity-big', 'vitro-parity-kept', 'vitro-parity-issues'})
+        self.assertEqual(touched('vitro-parity'), {'vitro-parity', 'vitro-parity-big', 'vitro-parity-kept', 'vitro-parity-issues', 'vitro-parity-web-cache'})
         self.assertLess(touched('vitro-parity'), touched('vitro-parity-select'))
         # An anchor the change adds, or one it takes away, with another job using it.
         shared = self.edited('root', line='    env: &mine').replace('\n  site:\n', '\n  site:\n    env: *mine\n')

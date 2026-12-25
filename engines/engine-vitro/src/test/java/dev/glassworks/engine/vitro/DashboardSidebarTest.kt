@@ -17,6 +17,8 @@ import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.SidebarPlace
+import dev.glassworks.engine.SidebarRow
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaPanels
 import dev.glassworks.engine.vitro.data.SidebarPanel
@@ -447,6 +449,40 @@ class DashboardSidebarTest {
         assertTrue(header.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, null))
         assertEquals(listOf(HeaderAction.EDIT_SIDEBAR), actions)
         assertFalse(drawer.open)
+    }
+
+    /** The app's own rows (#1878): between Home Assistant's notifications and profile, over what the app draws in their place. */
+    private fun checkAppRows(owner: VitroView, layout: () -> Unit, inList: Boolean) {
+        val drawer = owner.sidebar
+        val places = mutableListOf<SidebarPlace>()
+        drawer.appRows = { listOf(SidebarRow("settings", "Glassworks", "M2,2H22V22H2Z") { places += it }, SidebarRow("app", "Another app", "M4,4H20V20H4Z", leaves = true) { places += it }) }
+        drawer.toggle()
+        layout()
+        animation(drawer).end()
+        fun row(tag: String) = all(drawer).single { it.tag == tag }
+        fun top(v: View) = IntArray(2).also(v::getLocationInWindow)[1]
+        val order = listOf("notifications", "app:settings", "app:app", "profile").map { row(it) }
+        if (!inList) assertEquals(order, order.sortedBy(::top))
+        assertEquals(inList, generateSequence(row("app:settings").parent) { it.parent }.any { it is ScrollView })
+        row("app:settings").performClick()
+        assertTrue("the drawer stays under the app's settings", drawer.open)
+        assertTrue(places.single().view === drawer.panelView)
+        row("app:app").performClick()
+        assertFalse("another app opens: the drawer closes", drawer.open)
+        assertEquals(2, places.size)
+        assertFalse("closed already", places.last().close())
+    }
+
+    @Test @Config(qualifiers = "w324dp-h640dp-mdpi")
+    fun theAppsOwnRowsSitUnderHomeAssistantsNotifications() = withSidebar(324) { owner, layout -> checkAppRows(owner, layout, inList = false) }
+
+    @Test @Config(qualifiers = "w640dp-h324dp-mdpi")
+    fun onALowScreenTheAppsRowsScrollWithThePages() = withSidebar(640) { owner, layout -> checkAppRows(owner, layout, inList = true) }
+
+    @Test fun withNoRowsOfTheAppsTheSidebarIsHomeAssistants() = withSidebar(324) { owner, layout ->
+        owner.sidebar.toggle()
+        layout()
+        assertTrue(all(owner.sidebar).none { (it.tag as? String).orEmpty().startsWith("app:") })
     }
 
     @Test fun drawerClosesOnAHorizontalSwipeButLeavesVerticalScrollingAlone() {

@@ -1,0 +1,1047 @@
+{
+ "case": "sections-cards-asked-too-low",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "da32f66f96a6ae43d6d851253ed574000868c8a7d343f4bcc246d4406686d6ad",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 0,
+  "y": 0,
+  "width": 1280,
+  "height": 800
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 124,
+   "y": 24,
+   "w": 246,
+   "h": 248,
+   "type": "hui-logbook-card"
+  },
+  {
+   "x": 378,
+   "y": 24,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 378,
+   "y": 88,
+   "w": 246,
+   "h": 120,
+   "type": "hui-statistic-card"
+  },
+  {
+   "x": 378,
+   "y": 216,
+   "w": 246,
+   "h": 120,
+   "type": "hui-gauge-card"
+  },
+  {
+   "x": 124,
+   "y": 344,
+   "w": 500,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 656,
+   "y": 24,
+   "w": 500,
+   "h": 248,
+   "type": "hui-calendar-card"
+  },
+  {
+   "x": 656,
+   "y": 280,
+   "w": 246,
+   "h": 56,
+   "type": "hui-tile-card"
+  },
+  {
+   "x": 910,
+   "y": 280,
+   "w": 119,
+   "h": 64.39,
+   "type": "hui-entities-card"
+  },
+  {
+   "x": 1037,
+   "y": 280,
+   "w": 119,
+   "h": 64.39,
+   "type": "hui-heading-card"
+  },
+  {
+   "x": 656,
+   "y": 352.39,
+   "w": 500,
+   "h": 56,
+   "type": "hui-tile-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Lounge",
+   "x": 17,
+   "y": 21,
+   "w": 77.53,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 60.8,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 68.8,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "Off",
+   "x": 53,
+   "y": 99.48,
+   "w": 19.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "9:28:00 AM",
+   "x": 136.2,
+   "y": 100.67,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "On",
+   "x": 53,
+   "y": 139.48,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "8:48:00 AM",
+   "x": 136.2,
+   "y": 140.67,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "Off",
+   "x": 53,
+   "y": 179.48,
+   "w": 19.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "8:08:00 AM",
+   "x": 136.2,
+   "y": 180.67,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "On",
+   "x": 53,
+   "y": 219.48,
+   "w": 17.36,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "scroll": {
+    "x": 1,
+    "y": 49.796875,
+    "w": 244,
+    "h": 181
+   },
+   "text": "7:28:00 AM",
+   "x": 136.2,
+   "y": 220.67,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Desk",
+   "x": 56,
+   "y": 12.61,
+   "w": 31.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Average today",
+   "x": 17,
+   "y": 19,
+   "w": 101.91,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "21.5",
+   "x": 17,
+   "y": 69.41,
+   "w": 54.55,
+   "h": 33,
+   "size": 28,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "°C",
+   "x": 75.55,
+   "y": 80.41,
+   "w": 16.39,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "74%",
+   "x": 100.2,
+   "y": 45.84,
+   "w": 45.14,
+   "h": 29,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Black ink",
+   "x": 95.08,
+   "y": 85,
+   "w": 55.84,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Desk",
+   "x": 56,
+   "y": 12.61,
+   "w": 31.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Nov 12 – 18, 2026",
+   "x": 17,
+   "y": 17.08,
+   "w": 192.2,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Today",
+   "x": 30,
+   "y": 69.95,
+   "w": 37.25,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(55, 200, 253)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Thursday",
+   "x": 21,
+   "y": 116.95,
+   "w": 66.03,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "November 12, 2026",
+   "x": 340.59,
+   "y": 116.95,
+   "w": 138.41,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 132
+   },
+   "text": "All-day",
+   "x": 21,
+   "y": 160.8,
+   "w": 41.83,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "scroll": {
+    "x": 9,
+    "y": 106.953125,
+    "w": 482,
+    "h": 132
+   },
+   "text": "Recycling pickup",
+   "x": 169.5,
+   "y": 160.8,
+   "w": 104.33,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "Friday",
+   "x": 21,
+   "y": 200.8,
+   "w": 43.13,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "November 13, 2026",
+   "x": 340.59,
+   "y": 200.8,
+   "w": 138.41,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "Desk",
+   "x": 56,
+   "y": 12.61,
+   "w": 31.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 6,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 7,
+   "clipped": false,
+   "text": "Den",
+   "x": 25,
+   "y": 20,
+   "w": 24.45,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 8,
+   "clipped": false,
+   "text": "Den",
+   "x": 4,
+   "y": 41.8,
+   "w": 28.11,
+   "h": 19,
+   "size": 16,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 9,
+   "clipped": false,
+   "text": "Desk",
+   "x": 56,
+   "y": 12.61,
+   "w": 31.59,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 9,
+   "clipped": false,
+   "text": "On",
+   "x": 56,
+   "y": 32,
+   "w": 15.67,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "calendar.family": {
+   "s": "on",
+   "a": {
+    "message": "Recycling pickup",
+    "all_day": true,
+    "start_time": "2026-11-12 00:00:00",
+    "end_time": "2026-11-13 00:00:00",
+    "location": "",
+    "description": "Blue bin out the night before",
+    "friendly_name": "Family"
+   },
+   "lc": 1794488280,
+   "lu": 1794488280
+  },
+  "light.desk": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Desk",
+    "supported_color_modes": [
+     "onoff"
+    ],
+    "color_mode": "onoff"
+   },
+   "lc": 1794494280,
+   "lu": 1794494280
+  },
+  "light.lounge": {
+   "s": "on",
+   "a": {
+    "friendly_name": "Ceiling",
+    "supported_color_modes": [
+     "onoff"
+    ],
+    "color_mode": "onoff"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "sensor.living_room_temperature": {
+   "s": "19.72",
+   "a": {
+    "state_class": "measurement",
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "friendly_name": "Living Room Temperature"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  },
+  "sensor.printer_black_ink": {
+   "s": "74",
+   "a": {
+    "state_class": "measurement",
+    "marker_high_level": 100,
+    "marker_low_level": 15,
+    "marker_type": "ink",
+    "unit_of_measurement": "%",
+    "friendly_name": "Office Printer Black ink"
+   },
+   "lc": 1794495540,
+   "lu": 1794495540
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "calendar.family",
+    "pl": "local_calendar",
+    "en": "Family"
+   },
+   {
+    "ei": "light.lounge",
+    "en": "Ceiling",
+    "ai": "lounge"
+   },
+   {
+    "ei": "sensor.living_room_temperature",
+    "pl": "esphome",
+    "dp": 1
+   },
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "device-1",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "device-1",
+    "name": "Office Printer"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "lounge",
+    "name": "Lounge"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "calendar",
+    "light",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "calendar": {
+     "_": {
+      "default": "mdi:calendar",
+      "state": {
+       "off": "mdi:calendar-blank",
+       "on": "mdi:calendar-check"
+      }
+     }
+    },
+    "light": {
+     "_": {
+      "default": "mdi:lightbulb",
+      "state": {
+       "off": "mdi:lightbulb-off"
+      },
+      "state_attributes": {
+       "effect": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "off": "mdi:star-off"
+        }
+       }
+      }
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.calendar.entity_component._.state.off": "Off",
+    "component.calendar.entity_component._.state.on": "On",
+    "component.calendar.entity_component._.state_attributes.all_day.name": "All day",
+    "component.calendar.entity_component._.state_attributes.all_day.state.false": "No",
+    "component.calendar.entity_component._.state_attributes.all_day.state.true": "Yes",
+    "component.calendar.entity_component._.state_attributes.description.name": "Description",
+    "component.calendar.entity_component._.state_attributes.end_time.name": "End time",
+    "component.calendar.entity_component._.state_attributes.location.name": "Location",
+    "component.calendar.entity_component._.state_attributes.message.name": "Message",
+    "component.calendar.entity_component._.state_attributes.start_time.name": "Start time",
+    "component.light.entity_component._.state.off": "Off",
+    "component.light.entity_component._.state.on": "On",
+    "component.light.entity_component._.state_attributes.brightness.name": "Brightness",
+    "component.light.entity_component._.state_attributes.color_mode.name": "Color mode",
+    "component.light.entity_component._.state_attributes.color_mode.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.color_mode.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.color_mode.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.color_mode.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.color_mode.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.color_mode.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.color_mode.state.white": "White",
+    "component.light.entity_component._.state_attributes.color_mode.state.xy": "XY",
+    "component.light.entity_component._.state_attributes.color_temp_kelvin.name": "Color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.effect.name": "Effect",
+    "component.light.entity_component._.state_attributes.effect.state.off": "Off",
+    "component.light.entity_component._.state_attributes.effect_list.name": "Available effects",
+    "component.light.entity_component._.state_attributes.max_color_temp_kelvin.name": "Maximum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.min_color_temp_kelvin.name": "Minimum color temperature (Kelvin)",
+    "component.light.entity_component._.state_attributes.supported_color_modes.name": "Available color modes",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.brightness": "Brightness only",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.color_temp": "Color temperature",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.hs": "HS",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.onoff": "On/Off",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgb": "RGB",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbw": "RGBW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.rgbww": "RGBWW",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.unknown": "Unknown",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.white": "White",
+    "component.light.entity_component._.state_attributes.supported_color_modes.state.xy": "XY",
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "light.lounge"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794463680
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794466080
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794468480
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794470880
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794473280
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794475680
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794478080
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794480480
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794482880
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794485280
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794487680
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794490080
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794492480
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "on",
+       "when": 1794494880
+      },
+      {
+       "entity_id": "light.lounge",
+       "state": "off",
+       "when": 1794497280
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/get_statistics_metadata",
+    "statistic_ids": [
+     "sensor.living_room_temperature"
+    ]
+   },
+   "events": [],
+   "result": [
+    {
+     "statistic_id": "sensor.living_room_temperature",
+     "display_unit_of_measurement": "°C",
+     "has_mean": true,
+     "mean_type": 1,
+     "has_sum": false,
+     "name": null,
+     "source": "recorder",
+     "statistics_unit_of_measurement": "°C",
+     "unit_class": "temperature"
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "recorder/statistic_during_period",
+    "statistic_id": "sensor.living_room_temperature",
+    "rolling_window": {
+     "duration": {
+      "hours": 24
+     }
+    }
+   },
+   "events": [],
+   "result": {
+    "max": 23.36,
+    "mean": 21.494903,
+    "min": 19.61
+   }
+  },
+  {
+   "request": {
+    "type": "calendar/event/subscribe",
+    "entity_id": "calendar.family",
+    "start": "2026-11-12T06:00:00.000Z",
+    "end": "2026-11-19T06:00:00.000Z"
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "description": "Blue bin out the night before",
+       "location": null,
+       "all_day": true,
+       "summary": "Recycling pickup",
+       "start": "2026-11-12",
+       "end": "2026-11-13"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Dentist",
+       "start": "2026-11-13T09:30:00-06:00",
+       "end": "2026-11-13T10:15:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": false,
+       "summary": "Book club",
+       "start": "2026-11-15T19:00:00-06:00",
+       "end": "2026-11-15T21:00:00-06:00"
+      },
+      {
+       "description": null,
+       "location": null,
+       "all_day": true,
+       "summary": "Garden waste",
+       "start": "2026-11-18",
+       "end": "2026-11-19"
+      }
+     ]
+    }
+   ],
+   "result": null
+  }
+ ]
+}

@@ -122,7 +122,7 @@ internal class ButtonGroup(
                 val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
                 val box = (if (lineIcons) LineIconBox(ctx) else FrameLayout(ctx.context)).apply {
                     background = featureFill(ctx)
-                    applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
+                    featureRipple(ctx)
                     isFocusable = true
                     // ha-control-button: a `<button>` named by its label.
                     VitroAccess.role(this, A11yRole.BUTTON)

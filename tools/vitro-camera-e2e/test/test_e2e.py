@@ -368,8 +368,9 @@ class Silent(unittest.TestCase):
     CAM = "camera.vitro_e2e_doorbell"
     FOCUS = "Audio Focus stack entries (last is top of stack):\n{}\n\n Notify on duck: true\n"
 
-    def check(self, name="doorbell", threads=("main", "worker_thread"), focus="", sound=50):
-        return e2e.check_silent(name, threads, self.FOCUS.format(focus), {"webrtc": [{"camera": self.CAM, "sound": sound}]}, self.CAM)
+    def check(self, name="doorbell", threads=("main", "worker_thread"), focus="", sound=50, ever=None):
+        cams = {"webrtc": [{"camera": self.CAM, "sound": sound}], "webrtc_sound": {self.CAM: sound if ever is None else ever}}
+        return e2e.check_silent(name, threads, self.FOCUS.format(focus), cams, self.CAM)
 
     def test_silent(self):
         self.assertEqual(self.check(), {"sound_frames_sent": 50, "focus_read": True})
@@ -391,6 +392,11 @@ class Silent(unittest.TestCase):
     def test_the_sound_of_a_camera_that_plays_without_it_fails(self):
         with self.assertRaisesRegex(e2e.Fail, "asked for its sound"):
             self.check(name="webrtc", sound=50)
+
+    def test_the_sound_an_earlier_session_got_counts(self):
+        """A reconnect: the session that asked for sound is gone, and the one after it didn't ask."""
+        with self.assertRaisesRegex(e2e.Fail, "asked for its sound"):
+            self.check(name="webrtc", sound=0, ever=12)
 
 
 if __name__ == "__main__":

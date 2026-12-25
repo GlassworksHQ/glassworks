@@ -763,8 +763,8 @@ class EntityRows3aTest {
         fun end(id: String) = entities("\"$id\"").also(::layout).let(::texts).drop(1).map { it.replace('\u00A0', ' ') }
         assertEquals(listOf("heating (Heat) - eco 21 °C", "Currently: 19.5 °C"), end("climate.room"))
         assertEquals("a preset of none isn't said", listOf("Heat cool 19 °C-24 °C", "Currently: 22 °C/ 45%"), end("climate.bed"))
-        assertEquals("nor what it does while it's off", listOf("Off"), end("climate.hall"))
-        assertEquals(listOf("Unavailable"), end("climate.loft"))
+        assertEquals("nor what it does while it's off, and with no target the space before one stays (#3003)", listOf("Off "), end("climate.hall"))
+        assertEquals("one that isn't there has neither", listOf("Unavailable"), end("climate.loft"))
         assertEquals(listOf("Eco 55 °C", "Currently: 48 °C"), end("water_heater.boiler"))
         assertEquals(listOf("humidifying (On) - sleep 50%", "Currently: 42%"), end("humidifier.nursery"))
     }

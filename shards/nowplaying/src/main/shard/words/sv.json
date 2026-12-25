@@ -1,0 +1,22 @@
+{
+  "nowplaying.players": "Mediaspelare",
+  "nowplaying.playersHint": "Visar den som spelar",
+  "nowplaying.auto": "Öppna när musik startar",
+  "nowplaying.wake": "Håll skärmen tänd medan musik spelas",
+  "nowplaying.lyrics": "Visa låttexter",
+  "nowplaying.lyricsHint": "Söker upp varje låt på lrclib.net, som får titel, artist, album och längd",
+  "nowplaying.controlsHint": "Om du vill använda uppspelningsknapparna öppnar du panelen under ESPHome i Home Assistant, väljer Konfigurera och låter enheten utföra Home Assistant-åtgärder.",
+  "nowplaying.show": "Visa Now Playing",
+  "nowplaying.chooseFirst": "Välj en mediaspelare",
+  "nowplaying.waiting": "Väntar på Home Assistant",
+  "nowplaying.ready": "Öppnas när musik startar",
+  "nowplaying.showing": "Visar {player}",
+  "nowplaying.play": "Spela",
+  "nowplaying.pause": "Pausa",
+  "nowplaying.previous": "Föregående",
+  "nowplaying.next": "Nästa",
+  "nowplaying.close": "Stäng",
+  "nowplaying.position": "Position",
+  "nowplaying.notAllowed": "Home Assistant svarade inte. Låt enheten utföra Home Assistant-åtgärder i panelens ESPHome-alternativ.",
+  "nowplaying.failed": "Det gick inte. Försök igen."
+}

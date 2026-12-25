@@ -10,11 +10,13 @@ package dev.glassworks.shard
  * the panel says no: the shard asked too often (each control has its own limit a minute), the panel can't do it now,
  * or something the person or Home Assistant put in front matters more (setup, the settings menu, an urgent card
  * that isn't yours, a screen Home Assistant turned off). The panel's log names the shard behind each one. Any thread.
+ *
+ * A control that answers a person's gesture ([ShardEvent.GestureMade]) doesn't count toward its limit.
  */
 public interface PanelControls {
     /**
      * Asks for the panel's events of these [kinds]: from now on [Shard.onEvent] hears them, and the current value of
-     * each that has one right away (all but [PanelEventKind.KEYS]). Replaces the kinds asked for before; an empty set
+     * each that has one right away (all but [PanelEventKind.KEYS] and [PanelEventKind.GESTURES]). Replaces the kinds asked for before; an empty set
      * stops them. The panel does no work for a kind no shard listens to, so ask only for what you use.
      */
     public fun listen(kinds: Set<PanelEventKind>)
@@ -65,6 +67,9 @@ public enum class PanelEventKind {
 
     /** [ShardEvent.NowPlaying]. */
     NOW_PLAYING,
+
+    /** [ShardEvent.GestureMade], on a panel with a touchscreen. Since `apiVersion` 2. */
+    GESTURES,
 }
 
 /** What the panel's voice assistant is doing ([ShardEvent.VoiceChanged]). Later SDKs may add states. */

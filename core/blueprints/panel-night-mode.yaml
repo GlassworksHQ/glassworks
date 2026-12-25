@@ -8,25 +8,31 @@
 # one at the night value back to the day value. So it acts once at each change of night, and a value set
 # by hand (anything else) stays. The panel's own value is the memory: nothing is stored between runs, a
 # Home Assistant restart in the night loses nothing, and a panel that was off catches up within a minute.
+# The Photos screensaver's night mode (#3922) is a switch, with no third value to tell a choice made by hand:
+# it simply follows the night.
 blueprint:
   name: Panel night mode
   description: >-
-    At night the panels turn their screen off sooner and keep it dimmer. In the morning they go back to
-    your day settings. Night is whatever you pick: between two times (22:00 to 07:00 to start with),
+    At night the panels turn their screen off sooner and keep it dimmer, and the Photos screensaver can use
+    warm, dim colors. In the morning they go back to your day settings. Night is whatever you pick: between two times (22:00 to 07:00 to start with),
     from sunset to sunrise with a Sun condition, or any condition Home Assistant can check, like
-    an alarm being armed. Pick each panel's Idle timeout and Max auto brightness; any number of panels
-    works. It moves a panel between your day and night values only: a value you set by hand stays until
-    you set it back. A panel that Home Assistant added before this blueprint has its Idle timeout entity
+    an alarm being armed. Pick what should change on each panel: its Idle timeout, its Max auto brightness
+    and its Screensaver night mode; any number of panels works. For a panel that shows a clock all night,
+    leave its Idle timeout out here and set its Screen mode to always: a screen that turns off has no
+    screensaver. It moves a panel between your day and night values only: a timeout or brightness you set by hand
+    stays until you set it back. A panel that Home Assistant added before this blueprint has its Idle timeout entity
     off: enable it on the panel's device page first.
   domain: automation
   homeassistant:
     min_version: "2024.10.0"
   input:
     idle_timeouts:
-      name: The panels' Idle timeout
+      name: The panels' Idle timeout (optional)
       description: >-
         One per panel: number.<panel>_idle_timeout. The screen turns off after this long with nobody
-        near and no touch. Only a panel's duration numbers are offered.
+        near and no touch. Only a panel's duration numbers are offered. Leave out a panel that should show
+        its screensaver all night, and set its Screen mode to always.
+      default: []
       selector:
         entity:
           multiple: true
@@ -39,7 +45,7 @@ blueprint:
       description: >-
         One per panel: its "Max auto brightness", number.<panel>_max_auto_brightness, and nothing else. It
         limits how bright the screen gets while its brightness follows the room's light. Any other number
-        is skipped (only this one is in %). Leave it empty to change only the idle timeout.
+        is skipped (only this one is in %). Leave it empty to leave the brightness alone.
       default: []
       selector:
         entity:
@@ -47,6 +53,20 @@ blueprint:
           filter:
             - integration: esphome
               domain: number
+    screensaver_night:
+      name: The panels' Screensaver night mode (optional)
+      description: >-
+        One per panel with the Photos screensaver: its "Screensaver night mode",
+        switch.<panel>_screensaver_night_mode, and nothing else, since this turns on what you pick at night and
+        off by day. It dims the photos and gives the clock warm, dim digits. Changed by hand, it goes back
+        within a minute.
+      default: []
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: esphome
+              domain: switch
     night:
       name: Night is when
       description: >-
@@ -105,6 +125,7 @@ max_exceeded: silent
 variables:
   idle_timeouts: !input idle_timeouts
   max_brightness: !input max_brightness
+  screensaver_night: !input screensaver_night
   night_idle: !input night_idle
   day_idle: !input day_idle
   night_brightness: !input night_brightness
@@ -124,6 +145,8 @@ actions:
           idle_to: "{{ night_idle }}"
           brightness_from: "{{ day_brightness }}"
           brightness_to: "{{ night_brightness }}"
+          look_from: "off"
+          look_to: "on"
       - &apply
         sequence:
           # A panel that is there, of the right kind, and still at the other time's value. A value set by
@@ -143,6 +166,7 @@ actions:
                 {% set ns.out = ns.out + [e] %}
                 {% endfor %}
                 {{ ns.out }}
+              look_move: "{{ screensaver_night | select('match', 'switch[.]') | select('is_state', look_from) | list }}"
           - if: "{{ idle_move | count > 0 }}"
             then:
               - action: number.set_value
@@ -157,10 +181,17 @@ actions:
                   entity_id: "{{ brightness_move }}"
                 data:
                   value: "{{ brightness_to }}"
+          - if: "{{ look_move | count > 0 }}"
+            then:
+              - action: "switch.turn_{{ look_to }}"
+                target:
+                  entity_id: "{{ look_move }}"
     else:
       - variables:
           idle_from: "{{ night_idle }}"
           idle_to: "{{ day_idle }}"
           brightness_from: "{{ night_brightness }}"
           brightness_to: "{{ day_brightness }}"
+          look_from: "on"
+          look_to: "off"
       - *apply
