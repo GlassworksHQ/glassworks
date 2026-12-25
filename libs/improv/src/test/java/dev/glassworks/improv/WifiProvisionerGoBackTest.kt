@@ -405,6 +405,62 @@ class WifiProvisionerGoBackTest {
         assertTrue(enabled(attic))
         assertFalse("it was off before", enabled(cellar))
     }
+
+    @Test fun itForgetsASavedNetworkItIsntOn() {
+        assertEquals("never the one it is on", listOf("Brightside Home"), p.savedElsewhere())
+        assertEquals(WifiProvisioner.Forgot.DONE, p.forget("Brightside Home"))
+        assertEquals(listOf("Garden Shed"), saved())
+        assertTrue(p.savedElsewhere().isEmpty())
+        assertEquals("gone already", WifiProvisioner.Forgot.DONE, p.forget("Brightside Home"))
+        if (Compat.mustSaveNetworks) assertTrue("past a restart too", shadowOf(wm).wasConfigurationSaved())
+    }
+
+    @Test fun oneNameWithTwoKindsOfSecurityIsListedOnceAndForgottenWhole() {
+        save("Attic"); save("Attic", open = true)
+        assertEquals(listOf("Attic", "Brightside Home"), p.savedElsewhere().sorted())
+        assertEquals(WifiProvisioner.Forgot.DONE, p.forget("Attic"))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Test fun itNeverForgetsTheNetworkItIsOnNorAnyWhileItCantTell() {
+        assertEquals(WifiProvisioner.Forgot.IN_USE, p.forget("Garden Shed"))
+        on(null, -1)
+        assertTrue(p.savedElsewhere().isEmpty())
+        assertEquals("on none now", WifiProvisioner.Forgot.UNKNOWN, p.forget("Brightside Home"))
+        on("Garden Shed", 77)
+        assertEquals("the list isn't all of it", WifiProvisioner.Forgot.UNKNOWN, p.forget("Brightside Home"))
+        on("Garden Shed", shed)
+        location(false)
+        assertEquals("Android hides which it is on", WifiProvisioner.Forgot.UNKNOWN, p.forget("Brightside Home"))
+        location(true)
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Test fun nothingIsForgottenWhileItSelectsANetwork() {
+        p.useSaved(WifiProvisioner.OnNetwork("Brightside Home", home)) {}
+        assertEquals(WifiProvisioner.Forgot.BUSY, p.forget("Brightside Home"))
+        p.cancel()
+        assertEquals(2, saved().size)
+    }
+
+    @Config(shadows = [KeptByAndroid::class])
+    @Test fun aNetworkAnotherAppSavedIsRefused() {
+        assertEquals(WifiProvisioner.Forgot.REFUSED, p.forget("Brightside Home"))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Config(sdk = [23])
+    @Test fun aForgetThatCantBeSavedSaysTheNetworkMayBeBack() {
+        SaveGate.of(ctx).unconfirmed(99)
+        assertEquals(WifiProvisioner.Forgot.UNTIL_RESTART, p.forget("Brightside Home"))
+    }
+}
+
+/** A network another app saved: Android doesn't let this one forget it. */
+@Implements(WifiManager::class)
+class KeptByAndroid : ShadowWifiManager() {
+    @Implementation
+    override fun removeNetwork(netId: Int): Boolean = false
 }
 
 /** Networks another app saved: Android lets this one select them, not switch them on or off. */
