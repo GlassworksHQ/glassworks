@@ -1180,7 +1180,7 @@ class SetupOverlay(
         private val tiles = choices.mapIndexed { i, c ->
             ChoiceTile(context, LineIcon.ofPane(c.icon), wide = false, ChoiceTile.Role.SWITCH).apply {
                 say(c.title, c.detail)
-                onTap = { if (!applying) { on[i] = !on[i]; sync(); model?.let(::bindStage) } } // locked while Continue applies
+                onTap = { flip(i) } // locked while Continue applies
             }
         }
         val view = SetupGrid(context).apply { tiles.forEachIndexed { i, t -> if (!choices[i].asksItself) addView(t) } }
@@ -1202,7 +1202,14 @@ class SetupOverlay(
             sync()
         }
 
-        private fun sync() = tiles.forEachIndexed { i, t -> if (t.on != on[i]) t.on = on[i] }
+        private fun flip(i: Int) {
+            if (applying) return
+            on[i] = !on[i]
+            sync()
+            model?.let(::bindStage)
+        }
+
+        private fun sync() { tiles.forEachIndexed { i, t -> if (t.on != on[i]) t.on = on[i] } }
 
         /** Continue: every card, each on its own thread, within [BUDGET_MS] in all; then on, or every problem. */
         fun apply(preview: Boolean) {

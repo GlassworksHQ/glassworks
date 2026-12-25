@@ -145,19 +145,15 @@ internal class SetupColumn(context: Context, head: List<View>, val qr: View, tai
             place(r - l) { v, x, y -> v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight) }
         }
 
+        /** Every child where it goes in a width of [w], and how tall that comes out. */
         private inline fun place(w: Int, put: (View, Int, Int) -> Unit): Int {
-            var y = 0
-            var row = ArrayList<View>()
+            val out = ArrayList<ArrayList<View>>()
             var x = 0
-            fun flush(): List<View> { val done = row; row = ArrayList(); x = 0; return done }
-            val out = ArrayList<List<View>>()
             for (v in kids()) {
-                val need = v.measuredWidth + if (row.isEmpty()) 0 else gap
-                if (row.isNotEmpty() && x + need > w) out += flush()
-                x += v.measuredWidth + if (row.isEmpty()) 0 else gap
-                row.add(v)
+                val need = if (out.isEmpty() || x == 0) v.measuredWidth else x + gap + v.measuredWidth
+                if (out.isEmpty() || need > w) { out += arrayListOf(v); x = v.measuredWidth } else { out.last().add(v); x = need }
             }
-            if (row.isNotEmpty()) out += flush()
+            var y = 0
             out.forEachIndexed { i, line ->
                 if (i > 0) y += lines
                 val tall = line.maxOf { it.measuredHeight }
