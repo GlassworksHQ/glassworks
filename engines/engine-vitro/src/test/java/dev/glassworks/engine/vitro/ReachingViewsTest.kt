@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ReachingScrollView
 import dev.glassworks.engine.vitro.ui.RunsPastSlot
+import dev.glassworks.engine.vitro.ui.ViewFooterLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.runsPastSlotChanged
 import org.json.JSONObject
@@ -85,6 +86,11 @@ class ReachingViewsTest {
             val before = boxes()
             val high = content.height
             val last = cards.maxBy { top(it) + it.height }
+            val footer = all(vv).filterIsInstance<ViewFooterLayout>().singleOrNull { it.isShown }
+            fun footerEnd() = footer?.let { top(it) + it.height + it.translationY.toInt() }
+            assertEquals("$name: a footer or none", name.endsWith("footer"), footer != null)
+            scroll.scrollTo(0, 5000)
+            val footerWas = footerEnd()
             var layouts = 0
             vv.viewTreeObserver.addOnGlobalLayoutListener { layouts++ }
 
@@ -92,6 +98,8 @@ class ReachingViewsTest {
             idle(500)
             assertEquals("$name: ends with its card", top(last) + last.height + 900, content.height)
             assertEquals("$name: every card is where it was, as high as it was", before, boxes())
+            scroll.scrollTo(0, 5000)
+            assertEquals("$name: its footer stands where the view's own parts end", footerWas, footerEnd())
             val settled = layouts
             assertTrue("$name: in a few layouts, not $settled", settled in 1..4)
             idle(3_000)
