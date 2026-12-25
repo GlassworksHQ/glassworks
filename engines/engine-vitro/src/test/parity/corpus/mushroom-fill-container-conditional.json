@@ -1,0 +1,70 @@
+{
+ "title": "Conditional-wrapped Mushroom entity card keeps natural height beside a taller sibling (#4234)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "light.desk",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "custom:mushroom-entity-card",
+     "entity": "light.desk",
+     "fill_container": false
+    }
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "brightness": 180,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch Light"
+    }
+   },
+   "sensor.hall_temp": {
+    "state": "21.4",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Hall Temp",
+     "unit_of_measurement": "°C"
+    }
+   }
+  }
+ }
+}

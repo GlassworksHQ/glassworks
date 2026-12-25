@@ -387,9 +387,11 @@ every frame id and line name through the release path's checks in CI, but not th
    their `.sha256`, its notes are the version's changelog section, its version is still higher than its line's last
    release or beta (another run may have published since), and a tag that exists already names this run's commit.
    Then, item by item, pushes the tag over SSH with the tag deploy key and creates the release with every file in one
-   `gh release create`, so a release never has half its ABIs. A line marked `latest` in its frame's data gets
-   `--latest` on a stable; everything else is `--latest=false`. No line is marked yet, 1.0.0 included, so
-   `releases/latest` stays `v0.4.4`, the one release panels up to 0.4.3 can read ([Tags](#tags)).
+   `gh release create`, so a release never has half its ABIs. A line marked `latest` in its frame's data
+   (`generic-android`) gets `--latest` on a stable; everything else is `--latest=false` ([Tags](#tags)). After the
+   tag deploy key is removed, `tools/release/mark_superseded_releases.py` prepends a `[!IMPORTANT]` banner pointing
+   to Kiln and the Releases page onto any older releases in each stable line or frame just published (skipping
+   releases that already have one, and leaving existing releases alone on beta publishes).
 
 The radio bundle and the frame bundle are not published on their own (the Silicon Labs libcpc may only be
 distributed inside the product): the radio bundle is inside the `armeabi-v7a` APK, the frame bundle only in its zip.

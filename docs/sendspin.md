@@ -24,7 +24,7 @@ You can control Sendspin from the panel's settings menu (**Settings → Panes �
 
 ### Show what's playing
 
-The Music pane can show what's playing as the audio halo, the same one the [Video](video.md#audio-with-no-picture) pane uses for audio: the bottom edge of the screen glows softly in your theme's colors while music plays, and a small tab in the middle of the glow pulls up a sheet with the track. It's off by default, so music playing through the whole house doesn't change a panel's dashboard unless you ask for it. Turn on **Show what's playing** in either place:
+The Music pane can show what's playing as the audio halo, the same one the [Video](video.md#audio-with-no-picture) pane uses for audio: the bottom edge of the screen glows softly in your theme's colors while music plays, and a small tab in the middle of the glow pulls up a sheet with the track. It's off by default, so music playing through the whole house doesn't change a panel's dashboard unless you ask for it. With [Vitro](vitro.md), buttons and cards under the tab move up over it while it shows, and a page scrolls a little further so its last row stays in reach. Turn on **Show what's playing** in either place:
 
 - **On the panel or the Manage page:** **Settings → Panes → Music**, under **On the screen**.
 - **In Home Assistant:** `switch.<device>_show_what_s_playing`, in the panel's device under **Configuration**. It's disabled by default, so enable the entity first.

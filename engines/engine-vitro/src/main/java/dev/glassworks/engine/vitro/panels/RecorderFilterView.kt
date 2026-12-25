@@ -13,11 +13,11 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.BaseAdapter
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HaSpinner
@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 import java.util.Locale
@@ -75,7 +76,7 @@ internal class RecorderFilterView(
 
     private val theme = ctx.theme
     private val expanded = restored.expanded.toMutableSet()
-    private val search = EditText(context)
+    private val search = TypingField(context)
     private val list = ListView(context)
 
     var disabled: Boolean = disabled
@@ -128,7 +129,7 @@ internal class RecorderFilterView(
             setPadding(ctx.px(9f), 0, ctx.px(9f), 0)
             background = GradientDrawable().apply {
                 cornerRadius = ctx.dp * 8
-                setColor(theme.cardBackgroundColor)
+                setColor(theme.plainCardColor)
                 setStroke(ctx.px(1f).coerceAtLeast(1), borderNeutralQuiet(ctx))
             }
         }

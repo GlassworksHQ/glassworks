@@ -46,8 +46,12 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
     return widths to colors
 }
 
-/** The color of `--card-background-color` itself, which a `--ha-card-background` set on a card leaves alone: a gauge's needle, a chart's tooltip. */
-internal val ResolvedTheme.plainCardColor: Int get() = if (cardShape.isEmpty()) cardBackgroundColor else color("card-background-color")
+/**
+ * The color of `--card-background-color` itself: what Home Assistant gives a menu, a chart's tooltip or a gauge's needle.
+ * [ResolvedTheme.cardBackgroundColor] is `--ha-card-background`, a card's own surface, which a theme can make see-through,
+ * and a card_mod can set for one card.
+ */
+internal val ResolvedTheme.plainCardColor: Int get() = solidCardColor ?: color("card-background-color")
 
 /** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =

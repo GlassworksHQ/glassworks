@@ -18,12 +18,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
 import dev.glassworks.manage.LOG_PAGE
@@ -1290,7 +1290,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private val name = g.heading(26f)
         private val hint = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
         private val fieldSp = if (resources.configuration.screenWidthDp < NARROW_DP) 16f else 18f
-        private fun edit() = EditText(context).apply {
+        private fun edit() = TypingField(context).apply {
             textSize = fieldSp
             typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)

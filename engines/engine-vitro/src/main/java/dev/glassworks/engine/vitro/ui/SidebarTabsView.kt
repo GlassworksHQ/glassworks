@@ -52,7 +52,7 @@ class SidebarTabsView internal constructor(
     var sidebarChosen: Boolean = sidebarChosen
         private set
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.theme.cardBackgroundColor }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ctx.theme.plainCardColor }
     private val shadow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
     private val outside = Path()
@@ -144,7 +144,7 @@ class SidebarTabsView internal constructor(
             outside.fillType = Path.FillType.INVERSE_WINDING
             canvas.clipPath(outside)
             val sigma = 10f / 2f * dp
-            shadow.color = ctx.theme.cardBackgroundColor
+            shadow.color = ctx.theme.plainCardColor
             shadow.setShadowLayer(((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f), 0f, 4f * dp, Color.argb(77, 0, 0, 0))
             canvas.drawRoundRect(rect, radius, radius, shadow)
             canvas.restore()

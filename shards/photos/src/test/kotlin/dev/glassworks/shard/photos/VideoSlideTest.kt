@@ -34,7 +34,7 @@ import org.robolectric.shadows.ShadowMediaPlayer
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.Duration
-import java.util.Collections
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** A video in the slideshow: its still, then the video over it, then the next picture. The player is Robolectric's. */
 @RunWith(RobolectricTestRunner::class)
@@ -63,7 +63,8 @@ class VideoSlideTest {
     @Volatile private var released = 0
     @Volatile private var open = 0
     @Volatile private var videoStatus = 206
-    private val asked = Collections.synchronizedList(ArrayList<String>())
+    /** Read through while the workers still add to it, which a synchronizedList doesn't cover. */
+    private val asked = CopyOnWriteArrayList<String>()
 
     private fun png(color: Int) = ByteArrayOutputStream().also {
         Bitmap.createBitmap(144, 72, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.compress(Bitmap.CompressFormat.PNG, 100, it)

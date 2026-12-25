@@ -160,6 +160,13 @@ test('the island draws the icons of a set that a resource registers', { skip: !l
       els.swapped.icon = 'mdi:lamp';
       window.customIcons.late = { getIcon: async () => ({ path: 'M5 5h1' }) };
       const wasLegacy = els.late._legacy;
+      // Switched while the old icon's answer is still on its way: that one comes last, and is dropped.
+      let answer;
+      window.customIcons.slow = { getIcon: () => new Promise((res) => { answer = () => res({ path: 'M9 9h9', viewBox: '0 0 9 9' }); }) };
+      els.overtaken = add('slow:any');
+      els.overtaken.icon = 'vts-old:any';
+      await settle();
+      answer();
       await els.late._loadIcon();
       await settle();
       return { card: drawn(card.shadowRoot.querySelector('ha-icon')), wasLegacy, ...Object.fromEntries(Object.entries(els).map(([k, el]) => [k, drawn(el)])) };
@@ -174,6 +181,7 @@ test('the island draws the icons of a set that a resource registers', { skip: !l
     noSet: null,
     swapped: '0 0 24 24 M1 2h3',
     late: '0 0 24 24 M5 5h1',
+    overtaken: '0 0 24 24 M0 0h24v24z',
   });
 });
 

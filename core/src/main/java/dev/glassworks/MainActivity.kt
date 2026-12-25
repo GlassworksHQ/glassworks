@@ -43,9 +43,13 @@ import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.SetupHotspot
+import dev.glassworks.setup.WifiSettingsWay
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.engine.hideKeyboard
+import dev.glassworks.engine.isPressOrMove
+import dev.glassworks.engine.isTyped
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.Orientation
 import dev.glassworks.frame.openSystemSettings
@@ -100,8 +104,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var extensionLayer: PanelExtensions.Layer? = null
     private lateinit var root: android.widget.FrameLayout
 
+    private val behind = dev.glassworks.screen.PageBehind({ page?.view }) { dispatchTouch(it) }
+
     /** Black over everything while the screen sleeps with its backlight off, and the touch that wakes it. */
-    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { page?.setDark(it) } }
+    private val blackout by lazy { dev.glassworks.screen.BlackoutLayer(this, wake = { glassworks.screen.wake("touch") }) { behind.dark = it; page?.setDark(it) } }
     private var page: Page? = null
     private val handler = Handler(Looper.getMainLooper())
     private var pendingAndroidPermission: ((Boolean) -> Unit)? = null
@@ -417,7 +423,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
         glassworks.screen.onIdleTimeout = ::returnAfterIdle
-        glassworks.screen.onBlackout = { blackout.show(it, root) }
+        glassworks.screen.onBlackout = { on -> if (on) root.hideKeyboard(); blackout.show(on, root) }
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         runtime.panelScreen.picture = pictureOfThis
         runtime.panelScreen.hands = remoteHands
@@ -435,6 +441,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
+        bottomCover?.let(p::setBottomCover)
+        behind.hide()
         loadDashboard()
     }
 
@@ -506,6 +514,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- notifications (#118): the overlay, a view full screen and the way back
 
+    /** The part of the bottom edge a pane's control covers now: a page opened later hears it too. */
+    private var bottomCover: android.graphics.Rect? = null
+
     /** What the panes' layers get from the activity. */
     private val overlayHost = object : OverlayHost {
         override val activity get() = this@MainActivity
@@ -516,6 +527,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             page?.view?.let { dev.glassworks.engine.PageCapture.place(it, area) }
             // The held picture is the page's own size and sits where the page does (a notification's half-screen view).
             dev.glassworks.engine.PageCapture.place(pageHold, area)
+        }
+        override fun coverBottom(area: android.graphics.Rect?) {
+            bottomCover = area
+            page?.setBottomCover(area)
         }
         override fun capturePage(done: (android.graphics.Bitmap?) -> Unit) = dev.glassworks.engine.PageCapture.capture(page, done)
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
@@ -547,7 +562,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             return assist.openAssist(this@MainActivity, startListening = true, typeInstead = {})
         }
 
-        override fun setCovered(covered: Boolean) { page?.setCovered(covered) }
+        override fun setCovered(covered: Boolean) {
+            if (covered) root.hideKeyboard()
+            behind.covered = covered
+            page?.setCovered(covered)
+        }
 
         override fun openBlock(block: dev.glassworks.engine.ViewBlock, done: (View?, dev.glassworks.engine.ViewProblem?) -> Unit) =
             page?.openBlock(block, done)
@@ -1027,6 +1046,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }.getOrDefault(false)
 
     private fun openWifiSettings() {
+        when (WifiSettingsWay.of(glassworks.frame.wifiSettingsForget, prefs.wifiSeen || prefs.haSeen, hasNetwork())) {
+            WifiSettingsWay.DEVICE -> {}
+            WifiSettingsWay.MENU -> return showSettings()
+            WifiSettingsWay.SEND -> {
+                Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
+                return onImprovAction(WifiStep.Action.START)
+            }
+        }
         for (i in glassworks.frame.wifiSettingsIntents()) {
             try {
                 startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -1379,24 +1406,35 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     private fun screenLit() = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive && !glassworks.screen.blackout
 
-    private var wakeKeyCode: Int? = null
+    /** The keys held down that brought back the dashboard, each a device and its code: theirs until they're released. */
+    private val wakeKeys = HashSet<Pair<Int, Int>>()
 
-    /** A key wakes a screen that sleeps with its backlight off, and its repeats/release do nothing else (ScreenPolicy.blackout). */
+    /**
+     * A key wakes a screen that sleeps with its backlight off, or one of a keyboard the page under the photos, and its repeats/release do nothing else
+     * (ScreenPolicy.blackout). On a keyboard any other press counts as use, as a touch does (#4190); a panel's own buttons don't.
+     * What would move about the page under the photos or press something there brings it back too, a remote's keys as well (#3985).
+     */
     private fun wakesByKey(event: android.view.KeyEvent): Boolean {
+        val down = event.action == android.view.KeyEvent.ACTION_DOWN
+        val key = event.deviceId to event.keyCode
         if (glassworks.screen.blackout) {
-            if (event.action == android.view.KeyEvent.ACTION_DOWN) {
-                wakeKeyCode = event.keyCode
+            if (down) {
+                wakeKeys += key
                 glassworks.screen.wake("key")
             }
             return true
         }
         // Pressed anew, though its release never came here: a dialog back with the light can have taken it.
-        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) wakeKeyCode = null
-        if (wakeKeyCode == event.keyCode) {
-            if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeyCode = null
+        if (down && event.repeatCount == 0) wakeKeys -= key
+        if (key in wakeKeys) {
+            if (event.action == android.view.KeyEvent.ACTION_UP || event.isCanceled) wakeKeys -= key
             return true
         }
-        return false
+        val photos = extensionLayer?.screensaverShowing == true
+        if (!event.isTyped() && !(photos && event.isPressOrMove())) return false
+        glassworks.screen.userActivity()
+        if (photos) wakeKeys += key
+        return photos
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
@@ -1408,14 +1446,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     )
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean = try { dispatchTouch(ev) } finally { blackout.after(ev) }
-
-    private fun dispatchTouch(ev: MotionEvent): Boolean {
-        // A browser's gesture doesn't come through here: this is a finger, and it wins.
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> remoteTouch.finger(down = false)
         }
+        return try { behind.touch(ev) { dispatchTouch(ev) } } finally { blackout.after(ev) }
+    }
+
+    private fun dispatchTouch(ev: MotionEvent): Boolean {
         val route = idleTouch.route(ev)
         extensionLayer?.touched(ev, dashboard = route == IdleTouch.Route.NORMAL)
         if (route == IdleTouch.Route.WAKE) {
@@ -1460,6 +1500,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun takesDialogKey(event: android.view.KeyEvent) = wakesByKey(event)
+    override fun typed() = glassworks.screen.userActivity()
 
     /**
      * The corner hint shows while it is armed (setup finished, never dismissed) and nothing covers the dashboard; it
@@ -1682,6 +1723,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     // ---- what the page reports (dev.glassworks.engine)
 
     private val pageHost = object : PageHost {
+        override fun onTyped() = typed()
         private val assist get() = glassworks.runningPane("assist") as? AssistLauncher
         override val hasAssistPane: Boolean get() = assist != null
         override fun isAssistDevice(device: JSONObject): Boolean {

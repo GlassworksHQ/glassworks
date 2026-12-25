@@ -92,7 +92,7 @@ internal class HaDropdown(
     private var selectedTrigger = false
     val triggerSelected: Boolean get() = selectedTrigger
     private val radius = (styled?.radius ?: ThemeResolver.parseDimensionDp(theme.vars["ha-border-radius-md"], 8f)) * dp
-    private val fill = styled?.background ?: theme.cardBackgroundColor
+    private val fill = styled?.background ?: theme.plainCardColor
     private val iconColor = theme.color("ha-color-on-neutral-normal")
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
     private val itemInset = px(if (sourceUnit == null) size else 10f)
@@ -275,6 +275,18 @@ internal class HaDropdown(
         })
         rows.addView(item, LinearLayout.LayoutParams(MATCH_PARENT, px(40f)))
         return item
+    }
+
+    /** A `wa-divider` between groups: 1 px of the menu's border color, a quarter of its text size over and under it. */
+    fun addDivider() {
+        val space = Math.round(size * .25f * dp)
+        val line = object : View(context) {
+            // As wide as the rows make the menu: a plain view would ask for all the room there is.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+                setMeasuredDimension(if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else 0, MeasureSpec.getSize(heightMeasureSpec))
+        }
+        rows.addView(line.apply { setBackgroundColor(theme.color("ha-color-border-neutral-quiet")) },
+            LinearLayout.LayoutParams(MATCH_PARENT, px(1f).coerceAtLeast(1)).apply { topMargin = space; bottomMargin = space })
     }
 
     /**
