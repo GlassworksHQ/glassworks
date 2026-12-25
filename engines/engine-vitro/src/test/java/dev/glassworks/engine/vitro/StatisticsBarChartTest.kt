@@ -51,7 +51,7 @@ class StatisticsBarChartTest {
         colors = listOf(blue), nowMs = now, minYAxis = min, maxYAxis = max, fitYData = false, period = period, bars = bars,
     )
 
-    private fun prepare(input: StatisticsChartData.Input, width: Float = 466f) = StatisticsChartData.prepare(input, width, 1.5f, null)
+    private fun prepare(input: StatisticsChartData.Input, width: Float = 466f) = StatisticsChartData.prepare(input, width, 1.5f)
     private fun chart(input: StatisticsChartData.Input) = prepare(input).bars!!
     private fun scene(input: StatisticsChartData.Input) = chart(input).scene(466f, 233f, chartTestContext(input.nowMs))
     private fun box(f: ChartScene.Fill) = RectF().also { @Suppress("DEPRECATION") f.path.computeBounds(it, true) }
