@@ -413,28 +413,36 @@ class CoreSettings(
 
     /**
      * Another Home Assistant on the network than the one the panel is signed in to. The panel never moves to it by itself:
-     * this row asks. Only while the panel uses the address it found; a typed one is changed by typing another.
+     * this row asks. Only while the panel would use the address it found; a typed one is changed by typing another.
      */
     private fun otherHome(): SettingsItem? {
         val d = discovery() ?: return null
-        val o = d.other?.takeIf { prefs.loadsFoundAddress } ?: return null
-        val host = hostOf(o.url)
+        val o = d.other?.takeIf { prefs.wouldUse(it.url) } ?: return null
+        val host = hostOf(o.url, beside = prefs.haUrl)
         return SettingsItem.Action(
             title = settingsText("settings.dashboard.other"),
             detail = { if (o.name.isEmpty()) host else "${o.name} · $host" },
             label = settingsText("settings.dashboard.otherUse"),
             confirm = SettingsItem.Confirm(settingsText("settings.dashboard.otherAsk", "host" to host),
-                settingsText("settings.dashboard.otherDetail", "current" to hostOf(prefs.haUrl)), settingsText("settings.dashboard.otherSwitch")),
+                settingsText("settings.dashboard.otherDetail", "current" to hostOf(prefs.haUrl, beside = o.url)), settingsText("settings.dashboard.otherSwitch")),
         ) { done ->
             // With a PIN, as [pinned]: only one its administrators can sign in through, which it then counts for.
-            d.useOther(o, allowed = { url -> if (pin?.isSet == true) homeProblem(url) else null }, gone = { settingsText("settings.dashboard.otherGone") }) { why ->
-                if (why == null) pin?.trustHome()
-                done(why)
-            }
+            d.useOther(o, allowed = { url -> if (pin?.isSet == true) homeProblem(url) else null }, also = { url -> pin?.homeEntry(url) ?: {} },
+                gone = { settingsText("settings.dashboard.otherGone") }, done = done)
         }.keyed(OTHER_HOME)
     }
 
-    private fun hostOf(url: String) = url.substringAfter("://").substringBefore('/').let { if (it.startsWith("[")) it.substringBefore(']') + "]" else it.substringBefore(':') }
+    /** [url]'s host, with its port when that isn't Home Assistant's usual one, or when it is what tells it from [beside]. */
+    private fun hostOf(url: String, beside: String? = null): String {
+        fun split(u: String): Pair<String, String> {
+            val a = u.substringAfter("://").substringBefore('/')
+            val host = if (a.startsWith("[")) a.substringBefore(']') + "]" else a.substringBefore(':')
+            return host to a.removePrefix(host).removePrefix(":").ifEmpty { if (u.startsWith("https:")) "443" else "80" }
+        }
+        val (host, port) = split(url)
+        val written = url.substringAfter("://").removePrefix(host).startsWith(":")
+        return if (written && port != "${HaUrls.DEFAULT_PORT}" || beside != null && split(beside).first == host) "$host:$port" else host
+    }
 
     /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
@@ -517,7 +525,7 @@ class CoreSettings(
 
     /** Where the dashboard loads from when its address is automatic. */
     private fun found(): String = prefs.haBase?.let { b ->
-        settingsText("settings.dashboard.foundHost", "host" to b.substringAfter("://").substringBefore("/").substringBefore(":"))
+        settingsText("settings.dashboard.foundHost", "host" to hostOf(b, beside = discovery()?.other?.url?.takeIf { prefs.wouldUse(it) }))
     } ?: settingsText("settings.dashboard.found")
 
     /**

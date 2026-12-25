@@ -46,8 +46,7 @@ object HaUrls {
     /** The service as [HaChoice] weighs it. The name is whatever the network says: printable, and short. */
     fun service(txt: Map<String, ByteArray?>, host: InetAddress?, port: Int): HaService {
         fun attr(k: String) = txt[k]?.toString(Charsets.UTF_8)?.filterNot { it.isISOControl() }?.trim()?.take(NAME_MAX)?.trim().orEmpty()
-        return HaService(attr("uuid").ifEmpty { null }, attr("location_name"), candidates(txt, host, port),
-            normalize(txt["external_url"]?.toString(Charsets.UTF_8)))
+        return HaService(attr("uuid").ifEmpty { null }, attr("location_name"), candidates(txt, host, port))
     }
 
     private const val NAME_MAX = 40

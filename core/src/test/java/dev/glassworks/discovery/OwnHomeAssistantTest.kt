@@ -162,6 +162,49 @@ class OwnHomeAssistantTest {
         assertEquals(HOME, prefs.haUrl)
     }
 
+    /** Anything on the network can announce the panel's own address beside its own. */
+    @Test fun aStrangerThatGivesThePanelsAddressTakesNothing() {
+        val stranger = HaService("id-stranger", "", listOf(TEST, HOME))
+        // Taken over earlier, with no id: back to the sign-in's own address, not to the stranger's.
+        prefs.setHaUrl(MOVED, HaDiscovery.SOURCE_MDNS)
+        signIn(HOME)
+        d.onService(stranger)
+        assertEquals(HOME, prefs.haUrl)
+        // Its own silent: a stranger that says it is there moves nothing, with or without an id known.
+        for (id in listOf(null, "id-home")) {
+            prefs.setHaUrl(HOME, HaDiscovery.SOURCE_MDNS, id)
+            up -= HOME
+            d.onService(stranger)
+            assertEquals(HOME, prefs.haUrl)
+            assertEquals("and its id isn't learned", id, prefs.haUrlId)
+            assertEquals("a person may still choose it", TEST, d.other?.url)
+        }
+        // The real one says what is there now, whatever was learned.
+        up += HOME
+        d.onService(stranger)
+        d.onService(home)
+        assertEquals("id-home", prefs.haUrlId)
+    }
+
+    @Test fun aHomeAssistantSetUpAgainAtTheSameAddressIsKnownByItsNewId() {
+        settled()
+        d.onService(home.copy(id = "id-new"))
+        assertEquals("id-new", prefs.haUrlId)
+        assertTrue(used.isEmpty())
+        assertNull(d.other)
+    }
+
+    @Test fun anEspHomeHelloAtTheSameAddressKeepsTheId() {
+        prefs.setHaUrl(HOME, HaDiscovery.SOURCE_ESPHOME, "id-home")
+        signIn(HOME)
+        prefs.apiEncryption = true
+        d.onApiHello("Home Assistant 2026.12.1", InetAddress.getByName("192.0.2.10"))
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (HOME !in asked && System.nanoTime() < end) Thread.sleep(10)
+        Thread.sleep(200) // the rest of that task
+        assertEquals("id-home", prefs.haUrlId)
+    }
+
     @Test fun withoutAnIdItIsNeitherFollowedNorOffered() {
         settled()
         up -= HOME
@@ -202,8 +245,9 @@ class OwnHomeAssistantTest {
     @Test fun theServiceReadsWhatHomeAssistantAnnounces() {
         val s = HaUrls.service(mapOf("uuid" to "id-home".toByteArray(), "location_name" to "Bright\nside".toByteArray(),
             "internal_url" to HOME.toByteArray(), "external_url" to "https://ha.example.com".toByteArray()), InetAddress.getByName("192.0.2.10"), 8123)
-        assertEquals(HaService("id-home", "Brightside", listOf(HOME), "https://ha.example.com"), s)
-        assertTrue("recognized by its outside address too", s.isAt("https://ha.example.com/lovelace"))
+        assertEquals(HaService("id-home", "Brightside", listOf(HOME)), s)
+        assertTrue(s.isAt("$HOME/lovelace"))
+        assertFalse("anybody can write an outside address into theirs", s.isAt("https://ha.example.com"))
         assertNull(HaUrls.service(mapOf("uuid" to ByteArray(0)), null, 0).id)
         assertFalse("the log line has no name or id", "Brightside" in s.toString() || "id-home" in s.toString())
     }
@@ -238,6 +282,29 @@ class OwnHomeAssistantTest {
         d.onService(home)
         assertEquals("chosen: it stays, though the sign-in is still the old one's", TEST, prefs.haUrl)
         assertEquals("and there is a way back", HOME, d.other?.url)
+    }
+
+    @Test fun aPortThatTellsThemApartIsShown() {
+        settled()
+        val bench = "http://192.0.2.10:8124"
+        up += bench
+        d.onService(HaService("id-test", "Test bench", listOf(bench)))
+        val a = row()!!
+        assertEquals("Test bench · 192.0.2.10:8124", a.detail())
+        assertEquals("Switch to 192.0.2.10:8124?", a.confirm!!.title)
+        assertTrue(a.confirm!!.detail, "at 192.0.2.10:8123" in a.confirm!!.detail)
+    }
+
+    /** A found address stands in for the host of a typed `.local` name, not for its port. */
+    @Test @Config(sdk = [29]) fun aTypedLocalNameOffersOnlyWhatItWouldReach() {
+        settled()
+        prefs.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+        d.onService(test)
+        assertNotNull(row())
+        assertNull(run(row()!!))
+        assertEquals(TEST, prefs.haBase)
+        d.onService(HaService("id-home", "Brightside", listOf("http://192.0.2.10:8124")).also { up += "http://192.0.2.10:8124" })
+        assertNull("it would go to port 8123 there", row())
     }
 
     @Test fun oneThatIsGoneChangesNothing() {

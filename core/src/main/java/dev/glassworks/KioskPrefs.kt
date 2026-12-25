@@ -99,9 +99,9 @@ class KioskPrefs(
     /** The id of the Home Assistant at [haUrl], as it announces it on the network; null while that isn't known. */
     val haUrlId: String? get() = sp.getString("ha_url_id", null)
 
-    /** [id] goes with [url]: without one, an earlier address's isn't kept. */
-    fun setHaUrl(url: String, source: String, id: String? = null) =
-        sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).commit()
+    /** [id] goes with [url]: without one, an earlier address's isn't kept. [also]: saved in the same step, or not at all. */
+    fun setHaUrl(url: String, source: String, id: String? = null, also: (SharedPreferences.Editor) -> Unit = {}) =
+        sp.edit().putString("ha_url", url).putString("ha_url_source", source).putString("ha_url_id", id).also(also).commit()
 
     /**
      * The Home Assistant the panel talks to (sign-in, relative media URLs): the origin of the
@@ -111,8 +111,16 @@ class KioskPrefs(
         get() = baseOf(urlSetting)
 
     /** What [haBase] would be with [setting] as the address, as things are now. */
-    fun baseOf(setting: String): String? =
-        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(route(setting).url)) ?: haUrl.takeIf { it.isNotEmpty() }
+    fun baseOf(setting: String): String? = baseOf(setting, haUrl)
+
+    private fun baseOf(setting: String, found: String): String? =
+        (if (setting.equals(AUTO, ignoreCase = true)) null else OAuth.origin(LocalName.route(setting, found, platform.resolvesLocalNames).url)) ?: found.takeIf { it.isNotEmpty() }
+
+    /**
+     * Whether the panel would talk to the Home Assistant at [url] with that as [haUrl]: not with a typed address, nor with a
+     * typed `.local` name whose port is another one's, since a found address only stands in for the name.
+     */
+    fun wouldUse(url: String): Boolean = dev.glassworks.auth.FrontendUrls.sameOrigin(baseOf(urlSetting, url), url)
 
     /**
      * The address to ask whether Home Assistant is in reach, for a Wi-Fi change (#660): as [haBase], but a set address
