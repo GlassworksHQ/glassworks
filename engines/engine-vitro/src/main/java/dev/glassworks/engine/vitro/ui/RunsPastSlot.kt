@@ -35,8 +35,8 @@ internal open class ReachingScrollView(context: Context) : InsetScrollView(conte
     private var reach = 0
 
     fun reachFor(card: View) {
-        val runs = (card as RunsPastSlot).runsPastSlotPx > 0
-        if (if (runs) runners.add(card) || true else runners.remove(card)) requestLayout()
+        if ((card as RunsPastSlot).runsPastSlotPx > 0) runners.add(card) else if (!runners.remove(card)) return
+        requestLayout()
     }
 
     override fun measureChildWithMargins(child: View, parentWidthMeasureSpec: Int, widthUsed: Int, parentHeightMeasureSpec: Int, heightUsed: Int) {
