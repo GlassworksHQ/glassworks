@@ -24,7 +24,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
 | A text helper changes somewhere else while somebody types in its row | The new value takes the place of what was typed (read in the source, not tried) | What was typed stays, and goes out as the field is left | Nobody should lose what they're writing | #4061, `TypedFieldsTest` |
-| Somebody saves the dashboard while somebody else types in one of its cards | Every card is made new, and the text is gone (read in the source, not tried) | The text stays if its card hasn't changed | The same | #4061, `TypedFieldsTest` |
+| Somebody saves the dashboard while somebody else types in one of its cards | Every card is made new, and the text is gone (read in the source, not tried) | The text stays if its card hasn't changed. Of two identical cards nobody can tell which it was, so there it goes too. So does a pop-up's | The same | #4061, `TypedFieldsTest` |
 
 ## Pictures
 

@@ -818,6 +818,8 @@ internal object EntityRowControls {
 
         override fun typed(): Typed? = Typed.of(listOf(input), unsent = edited)
 
+        override fun handOver() = leave.handOver()
+
         override fun putBack(typed: Typed) {
             if (!input.isEnabled) return
             settingText = true

@@ -14,6 +14,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -302,6 +303,142 @@ class TypedFieldsTest {
         assertEquals("it was dropped", null, vv.viewCache[0])
         vv.navigateToView("home"); settle(vv)
         assertEquals("Milk", vv.fields.single().text.toString())
+    }
+
+    private fun VitroView.slowly() { var t = 0L; scheduler.sliceClock = { t += 5; t } }
+
+    /** The focus goes to hold the keyboard, and nobody left the field: whatever happens to it then, nothing is sent. */
+    @Test
+    fun aFieldThatHandsItsTextOverSendsNothingWhereverItIs() {
+        for ((entity, typed) in listOf("input_text.note" to "new", "input_number.level" to "7.5", "input_datetime.alarm" to "07")) {
+            val vv = page(row(entity))
+            vv.fields[0].type(typed)
+            vv.typedFields.note()
+            settle(vv)
+            assertEquals("$entity is still on the page", emptyList<String>(), calls)
+            vv.typedFields.forget()
+        }
+    }
+
+    /** A pop-up is made again only once its view is whole, frames later. Its text goes with it, and nowhere else. */
+    @Test
+    fun aPopUpsFieldSendsNothingAsItsViewIsBuiltAgain() {
+        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#kitchen","name":"Kitchen","cards":[${row("input_text.note")}]}"""
+        val vv = page(TODO)
+        vv.resourcesList = dev.glassworks.engine.vitro.model.LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+        vv.setDashboard(config("$TODO,$long,$popUp"), "home")
+        settle(vv)
+        vv.fields.single().setText("Milk")
+        vv.popUps.follow(vv.dashboard!!.views[0], "https://ha.example/lovelace/home#kitchen")
+        settle(vv)
+        fun field(): EditText {
+            val found = ArrayList<EditText>()
+            fun look(v: View) { if (v is EditText) found += v; if (v is ViewGroup) for (i in 0 until v.childCount) look(v.getChildAt(i)) }
+            look(vv.popUps.content!!)
+            return found.single()
+        }
+        val old = field()
+        old.type("half a wo")
+        vv.slowly()
+        vv.rebuildForTheme()
+        assertTrue("the view takes more than one turn", vv.scheduler.building != null)
+        settle(vv)
+        settle(vv)
+        assertNotSame("the pop-up was made again", old, field())
+        assertEquals(emptyList<String>(), calls)
+        assertEquals("the view's own text stays", "Milk", vv.fields.single().text.toString())
+    }
+
+    private fun clock(format: String, vv: VitroView? = null) {
+        HaLocale.set(FrontendLocale(timeFormat = format))
+        vv?.setLocale(HaLocale.current, "UTC", HaText.version)
+    }
+
+    /** 1:30 PM, and somebody types a 2: it stays the afternoon, though the value is a morning's by now. */
+    @Test
+    fun aTimeKeepsItsHalfOfTheDay() {
+        val before = HaLocale.current
+        try {
+            clock("12")
+            val vv = page(row("input_datetime.alarm"))
+            fun time(t: String) = state("input_datetime.alarm", t, "has_time" to true, "has_date" to false)
+            time("13:30:00")
+            settle(vv)
+            assertEquals("1", vv.fields[0].text.toString())
+            vv.fields[0].type("2")
+            time("01:30:00")
+            vv.rebuildForTheme()
+            assertEquals("2", vv.fields[0].text.toString())
+            // Another clock meanwhile: the same time on it.
+            clock("24", vv)
+            assertEquals(listOf("14", "30"), vv.fields.map { it.text.toString() })
+            clock("12", vv)
+            assertEquals(listOf("2", "30"), vv.fields.map { it.text.toString() })
+            vv.fields[0].onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT)
+            ShadowLooper.idleMainLooper()
+            assertTrue("$calls", calls.single().let { it.startsWith("input_datetime.set_datetime") && "14:30:00" in it })
+        } finally { HaLocale.set(before) }
+    }
+
+    /** The other of two equal cards wasn't there yet: nobody could say the text's own card isn't the one that's gone. */
+    @Test
+    fun aTextDoesNotGoToATwinThatWasNotBuiltYet() {
+        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        val vv = page(TODO)
+        vv.slowly()
+        vv.setDashboard(config("$TODO,$long,$TODO"), "home")
+        assertTrue(vv.scheduler.building != null)
+        vv.fields.single().type("Milk")
+        vv.setDashboard(config("$long,$TODO"), "home")
+        settle(vv)
+        settle(vv)
+        assertEquals(null, vv.scheduler.building)
+        assertEquals("", vv.fields.single().text.toString())
+    }
+
+    /** As on screen: a dashboard read again gives a text back only to the one card it can be. */
+    @Test
+    fun aDroppedViewsTextGoesToNoTwinAfterTheDashboardIsReadAgain() {
+        for ((had, has, want) in listOf(
+            Triple("$TODO,$TODO", "$TODO,$TODO,$TODO", listOf("", "", "")),
+            Triple("$TODO,$TODO", TODO, listOf("")),
+            Triple(TODO, "$TODO,$TODO", listOf("", "")),
+            Triple(TODO, """{"type":"markdown","content":"New"},$TODO""", listOf("Milk")),
+        )) {
+            val vv = page(had)
+            vv.fields.last().setText("Milk")
+            vv.navigateToView("other"); settle(vv)
+            vv.keptViews.drop(0)
+            vv.setDashboard(config(has), "other"); settle(vv)
+            vv.navigateToView("home"); settle(vv)
+            assertEquals("$had, then $has", want, vv.fields.map { it.text.toString() })
+        }
+    }
+
+    /** A saved dashboard's cards are all new ones: none of them is waited for, so a long view still comes in slices. */
+    @Test
+    fun aSavedDashboardIsStillBuiltInSlices() {
+        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        val vv = page("$long,$TODO")
+        vv.fields.single().type("Milk")
+        vv.slowly()
+        vv.setDashboard(config("$long,$TODO"), "home")
+        assertTrue("not all of it in one turn", vv.scheduler.building!!.steps.size > 5)
+        settle(vv)
+        settle(vv)
+        assertEquals("Milk", vv.fields.single().text.toString())
+    }
+
+    @Test
+    fun aCardInAStackFarDownComesInTheSameTurnToo() {
+        val long = (1..40).joinToString(",") { """{"type":"markdown","content":"Card $it"}""" }
+        val vv = page("""$long,{"type":"vertical-stack","cards":[{"type":"horizontal-stack","cards":[$TODO]}]},$long""")
+        vv.slowly()
+        vv.keeps("a slice", "Milk", 3) {
+            vv.rebuildForTheme()
+            assertTrue("the rest follows", vv.scheduler.building != null)
+        }
     }
 
     @Test

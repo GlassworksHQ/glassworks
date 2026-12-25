@@ -144,6 +144,7 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
  */
 internal class FieldLeave(private val field: View, private val left: () -> Unit, private val dropped: () -> Unit) {
     private var pending = false
+    private var handedOver = false
 
     /** The focus went and what was typed hasn't been sent or dropped yet: a row drawn again meanwhile leaves it as it is. */
     val waiting: Boolean get() = pending
@@ -153,7 +154,14 @@ internal class FieldLeave(private val field: View, private val left: () -> Unit,
         if (field.isAttachedToWindow && field.isShown && field.isEnabled) left() else dropped()
     }
 
+    /** The text goes to the field that takes this one's place: the focus it loses for that isn't its user leaving it. */
+    fun handOver() { handedOver = true }
+
     fun lostFocus() {
+        if (handedOver) {
+            handedOver = false
+            return
+        }
         pending = true
         field.removeCallbacks(settle)
         field.post(settle)
@@ -338,6 +346,8 @@ internal class HaInputField(
     }
 
     override fun typed(): Typed? = typed?.let { Typed.of(listOf(it), unsent = edited || draft && it.length() > 0, secret = rules.password) }
+
+    override fun handOver() = leave.handOver()
 
     override fun putBack(typed: Typed) {
         val input = this.typed?.takeIf { !disabled } ?: return

@@ -685,6 +685,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         dashboard = config
+        viewCache.keepSureDrafts()
         themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.

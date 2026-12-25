@@ -145,10 +145,10 @@ internal class KeptViews(private val owner: VitroView) {
         for ((card, d) in drafts(index)) if (d.draft.isEmpty()) texts[card]?.let { d.draft = it }
     }
 
-    /** The cards of view [index] somebody types in, by their config and their place among those with the same one. */
+    /** The cards of view [index] somebody types in, by their config and their place among how many with the same one. */
     private fun drafts(index: Int): Map<String, Draft> =
         (drafts(owner.viewCache[index]) + drafts(owner.viewCache.overlayFrames[index])).groupBy { it.draftKey }
-            .flatMap { (config, same) -> same.mapIndexed { i, d -> "$i $config" to d } }.toMap()
+            .flatMap { (config, same) -> same.mapIndexed { i, d -> "$i/${same.size} $config" to d } }.toMap()
 
     private fun drafts(v: View?): List<Draft> =
         if (v is Draft) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { drafts(g.getChildAt(it)) } }.orEmpty()
@@ -205,6 +205,9 @@ internal class KeptViews(private val owner: VitroView) {
     }
 
     companion object {
+        /** Whether the card a draft is kept for was the only one like it. */
+        fun onlyOne(draft: String): Boolean = draft.startsWith("0/1 ")
+
         const val KEEP_MS = 30 * 60_000L
         private const val BUSY_MS = 5_000L
         private const val SOON_MS = 250L

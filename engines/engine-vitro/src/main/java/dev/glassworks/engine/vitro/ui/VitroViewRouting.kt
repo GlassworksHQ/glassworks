@@ -325,7 +325,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         finishBuild(index, viewCfg, t0, cached = cached != null)
         return
     }
-    typedFields.putBack(index, whole = false)
+    typedFields.putBack(index)
     // The first screen is on screen; the cards below it follow ([SlicedBuild]), while 16 ms of the build are left
     // now, the rest once that screen is drawn.
     updateIslandsShown()
@@ -349,7 +349,7 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     updateIslandsShown()
     updateCardsHidden()
     popUps.shown(viewCfg, rebuilt = !cached)
-    if (!cached) typedFields.putBack(index, whole = true)
+    typedFields.finished(index, built = !cached)
 
     val elapsed = SystemClock.elapsedRealtime() - t0
     // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and

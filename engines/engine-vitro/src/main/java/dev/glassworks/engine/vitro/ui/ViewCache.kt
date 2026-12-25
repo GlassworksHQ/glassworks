@@ -81,6 +81,11 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** The text somebody had typed in a dropped view's cards and not sent, by the card ([KeptViews]). */
     val droppedDrafts = HashMap<String, Map<String, String>>()
 
+    /** The dashboard was read again: which of some equal cards is whose now, nobody can tell, so their texts go. */
+    fun keepSureDrafts() {
+        for ((view, texts) in droppedDrafts.toList()) droppedDrafts[view] = texts.filterKeys(KeptViews::onlyOne)
+    }
+
     /** What's typed in the views built now stays behind with them ([TypedFields]), until the next view is on screen. */
     var textsGo = false
 
