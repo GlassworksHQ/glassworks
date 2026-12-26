@@ -153,7 +153,7 @@ class CssLineBoxSpan(
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
         fun normalLine(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): FloatArray {
-            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
+            val face = typeface?.let { byTypeface[it] ?: builtInFaces[it] } ?: geckoFace(ascent, descent, sizePx)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -190,7 +190,7 @@ class CssLineBoxSpan(
          */
         fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): IntArray {
             // The face's own metrics when it's a registered one ([registerWebFace]), not a face that shares its ascent.
-            val face = typeface?.let { byTypeface[it] } ?: geckoFace(ascent, descent, sizePx)
+            val face = typeface?.let { byTypeface[it] ?: builtInFaces[it] } ?: geckoFace(ascent, descent, sizePx)
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
@@ -225,6 +225,21 @@ class CssLineBoxSpan(
 
         /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
         private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
+
+        // Android 10's DroidSansMono.ttf (Typeface.MONOSPACE) and NotoSerif-Regular.ttf (Typeface.SERIF) share
+        // Roboto's hhea (1900/-500/0) but have different OS/2 typo lines: without per-typeface registration, geckoFace
+        // mistakes them for Roboto (1.31885 em) and makes monospace normal-line boxes 2 px too tall (#3994).
+        private val DROID_SANS_MONO = GeckoFace(1900f / 2048f, 1567f / 2048f, 492f / 2048f, 2191f / 2048f, useTypo = false)
+        private val NOTO_SERIF = GeckoFace(1900f / 2048f, 2189f / 2048f, 600f / 2048f, 2789f / 2048f, useTypo = false)
+
+        private val builtInFaces = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>()).apply {
+            put(Typeface.MONOSPACE, DROID_SANS_MONO)
+            put(Typeface.SERIF, NOTO_SERIF)
+        }
+
+        internal fun registerBuiltInFace(typeface: Typeface, monospace: Boolean) {
+            builtInFaces[typeface] = if (monospace) DROID_SANS_MONO else NOTO_SERIF
+        }
 
         // Two versions can have identical ascenders and descenders but different line gaps.
         // Weak keys also release discarded candidates and styles after a dashboard reset.

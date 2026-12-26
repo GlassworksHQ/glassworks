@@ -807,7 +807,7 @@ class ManageServer(
         // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
         if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
-            path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"])))
+            path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update()))
             path == "/log" -> {
                 val level = when (req.query["level"]) { "warning" -> LogEntry.Level.WARNING; "error" -> LogEntry.Level.ERROR; else -> LogEntry.Level.INFO }
                 val q = req.query["q"].orEmpty().take(100)
@@ -900,10 +900,11 @@ class ManageServer(
         // A change that asks first on the panel asks here too, and runs only with the answer to that question:
         // a one-shot token the dialog carries, for this session and this exact change (#269 verifier).
         val question = ManageApi.question(item, raw)
+        val fromOverview = req.form[ManagePages.FROM] == ManagePages.FROM_OVERVIEW
         val atPanel = item is SettingsItem.Action && item.needsCode && raw == SettingsItem.Action.RUN
         val confirmed = (question != null || atPanel) && answered(req.form["answer"], s.id, id, key, raw)
         if (question != null && !confirmed) {
-            return settingsPage(status, viewer, page.removePrefix("/"), ManagePages.Dialog.Confirm(key, raw, question, ask(s.id, id, key, raw)), mine = s.id)!!
+            return settingsPage(status, viewer, page.removePrefix("/"), ManagePages.Dialog.Confirm(key, raw, question, ask(s.id, id, key, raw), from = ManagePages.FROM_OVERVIEW.takeIf { fromOverview }), mine = s.id)!!
         }
         // Then, for an action that needs someone at the panel, the code it shows: the same one-shot answer binds the code to this change.
         if (atPanel) codeGate(req, s, viewer, id, key, page, item as SettingsItem.Action, confirmed)?.let { return it }
@@ -919,7 +920,12 @@ class ManageServer(
             item is SettingsItem.Choice -> "${who(s)} set $what to ${runCatching { item.options() }.getOrNull()?.firstOrNull { it.first == raw }?.second ?: raw}"
             else -> "${who(s)} $did $what"
         })
-        if (problem == null) return HttpResponse.seeOther(if (SettingsChange.restarts(item)) "$page?done=restart" else page)
+        if (problem == null) return HttpResponse.seeOther(when {
+            SettingsChange.restarts(item) -> "$page?done=restart"
+            // A pane's switch on the Overview: back to it there, unless it leaves something to choose on its page (the radio's role).
+            fromOverview -> host.status().sections.firstOrNull { it.id == id }?.master?.see?.let { "$page#${pages.anchor(it)}" } ?: ManagePages.TO_PANES
+            else -> page
+        })
         // As the panel: a typed value, a duration, a choice or a window keeps its sheet open with why; the rest say it on the page.
         val dialog = if (item is SettingsItem.Switch || item is SettingsItem.Slider || item is SettingsItem.Action || (item is SettingsItem.Choice && (item.cards != null || item.swatch != null))) null
             else ManagePages.Dialog.Edit(key, problem, typed = raw.takeIf { item is SettingsItem.Text })
@@ -1183,7 +1189,7 @@ class ManageServer(
         pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.restart"),
             "/confirm/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog.
-            behindHtml = pages.overview(status, viewer, host.actions, null).substringAfter("<body>").substringBeforeLast("</body>"))
+            behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
 
     internal fun busyText(b: PanelCode.Show.Busy): String = when (b.why) {
         PanelCode.Why.SHOWING -> {

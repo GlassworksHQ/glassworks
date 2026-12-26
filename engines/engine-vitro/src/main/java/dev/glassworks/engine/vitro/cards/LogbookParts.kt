@@ -20,6 +20,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -136,7 +137,7 @@ internal fun logbookUserBadge(ctx: VitroCardContext, name: String, picture: Stri
             background = GradientDrawable().apply { cornerRadius = radius; setColor(Color.TRANSPARENT) }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        ctx.loadImage(picture, image) { bmp -> if (bmp != null) image.setImageBitmap(bmp) }
+        SmallPicture(ctx, image) { image.width to image.height }.load(picture) { bmp -> if (bmp != null) image.setImageBitmap(bmp) }
         return image
     }
     val initials = HaLogbook.initials(name)

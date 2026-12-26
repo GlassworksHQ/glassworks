@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -411,6 +412,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
         iconColor = templateCssColor(v); refreshAvatar()
     }
+    val smallPicture = SmallPicture(ctx, this) { picture.width to picture.height }
     bindTpl("picture", "") { v ->
         if (v == pictureValue) return@bindTpl
         // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails). It's asked for
@@ -420,11 +422,12 @@ internal fun TileCardView.buildMushroomTemplate() {
         pictureLoaded = false
         picture.setImageDrawable(null)
         refreshAvatar()
+        smallPicture.clear()
         if (v.isBlank()) return@bindTpl
         val gen = PictureFallback.started()
-        ctx.loadImage(v, this) { bmp ->
+        smallPicture.load(v) { bmp ->
             PictureFallback.ended(v, gen, bmp)
-            if (pictureValue != v || bmp == null) return@loadImage
+            if (pictureValue != v || bmp == null) return@load
             picture.setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
             pictureLoaded = true
             refreshAvatar()

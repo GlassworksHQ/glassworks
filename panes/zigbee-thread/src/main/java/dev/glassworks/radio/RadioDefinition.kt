@@ -431,6 +431,8 @@ class RadioDefinition(
             if (on || now == RadioMode.OFF) null
             else SettingsItem.Confirm(radioText("radio.turnOffTitle"), RadioFollowUp.switchConsequence(now, RadioMode.OFF), radioText("radio.turnOff"))
         },
+        // On with no role yet: the radio is still off, and picking one is what's next.
+        see = if (choosing) RadioTwin.ROLE_KEY else null,
     ) { on, done ->
         choosing = on && readout.mode() == RadioMode.OFF
         // A role picked a moment ago may still be queued on the radio thread with the mode still Off:

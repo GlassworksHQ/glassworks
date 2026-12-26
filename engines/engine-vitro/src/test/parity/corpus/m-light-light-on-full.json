@@ -1,5 +1,5 @@
 {
- "title": "light: light on-full (state matrix)",
+ "title": "light: light on-full, at 98 % (state matrix)",
  "generated": "tools/vitro-parity/matrix.py",
  "frames": [
   "s1"
@@ -22,7 +22,7 @@
      ],
      "supported_features": 40,
      "color_mode": "brightness",
-     "brightness": 255,
+     "brightness": 250,
      "friendly_name": "Kitchen Pendant"
     }
    }
