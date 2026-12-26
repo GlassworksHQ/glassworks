@@ -195,7 +195,9 @@ class ChartTapsTest {
         val scene = ChartScene().apply { stroke(grid); stroke(blue); stroke(yellow) }
         val pointer = ChartScene.Stroke(android.graphics.Path(), 0xFF039BE5.toInt(), 1f, null, floatArrayOf(4f, 2f))
         assertEquals(listOf(grid, yellow, blue, pointer), ChartScene().apply { lit = setOf(blue.color); stroke(pointer) }.over(scene))
-        assertEquals("both: as they were", listOf(grid, blue, yellow), ChartScene().apply { lit = setOf(blue.color, yellow.color) }.over(scene))
+        val bar = ChartScene.Rect(android.graphics.RectF(), 0xFF444444.toInt())
+        val between = ChartScene().apply { stroke(blue); rect(bar); stroke(yellow); stroke(grid) }
+        assertEquals("both: over the rest, in their own order", listOf(bar, grid, blue, yellow), ChartScene().apply { lit = setOf(blue.color, yellow.color) }.over(between))
         assertEquals("none", scene.order, ChartScene().over(scene))
     }
 

@@ -25,6 +25,8 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
@@ -424,8 +426,9 @@ internal object SpecialRows {
         private var cut = false
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val now = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
-                android.text.Layout.getDesiredWidth(text, paint) > MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+            // As the text itself is cut: at its exact share of the row, half a px less than its view can have.
+            val box = exactBox ?: (MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight).toFloat()
+            val now = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && NativeCut.keep(text, paint, box) != GeckoTextCut.WHOLE
             if (now != cut) {
                 cut = now
                 gravity = if (now) Gravity.START else Gravity.END
