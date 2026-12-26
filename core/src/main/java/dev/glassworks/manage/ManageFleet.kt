@@ -85,8 +85,9 @@ class ManageFleet(
 
     // ------------------------------------------------------------------ the screen
 
-    /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageScreen]). */
-    fun picture(maxSide: Int, who: String?): Answer {
+    /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageRemote]). [awake]: only of a
+     * screen that's on, not what a dark one would show. */
+    fun picture(maxSide: Int, who: String?, awake: Boolean = false): Answer {
         val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
         val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
         val shot = AtomicReference<PanelScreen.Shot>()
@@ -98,7 +99,7 @@ class ManageFleet(
         }
         drawn.await(pictureMs, TimeUnit.MILLISECONDS)
         return when (val s = shot.get()) {
-            is PanelScreen.Shot.Picture -> {
+            is PanelScreen.Shot.Picture -> if (awake && s.asleep) problem(409, manageText("manage.screen.dark")) else {
                 who?.let { log("$it looked at the panel's screen") }
                 Answer(200, bytes = s.jpeg, type = "image/jpeg", headers = mapOf(ASLEEP to if (s.asleep) "1" else "0"))
             }

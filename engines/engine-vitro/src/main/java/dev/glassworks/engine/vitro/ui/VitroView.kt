@@ -362,6 +362,9 @@ class VitroView(
     var drawnDashboard: () -> String? = { null }
     var onThemeResolved: ((ResolvedTheme) -> Unit)? = null
 
+    /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
+    internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
+
     /**
      * The page's [VitroSession] for the Home Assistant it shows: every view build, More Info sheet and backdrop makes
      * its cards' contexts on it ([cardContext]). The engine sets it when the page's origin changes, and clears it when
@@ -369,7 +372,7 @@ class VitroView(
      */
     var session: VitroSession? = null
         set(value) {
-            field = value.also { followIcons(field, it) }
+            field = value.also(::followIcons)
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
@@ -400,12 +403,14 @@ class VitroView(
         androidTheme.changed()
         viewportChanged()
     }
-    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }
+    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized() }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
+    internal var nextTickUptime = Long.MAX_VALUE
     internal val periodicTick = object : Runnable {
         override fun run() {
+            nextTickUptime = Long.MAX_VALUE
             runPeriodicChecks(catchUp = false)
             scheduleTick()
         }
@@ -1074,6 +1079,14 @@ class VitroView(
      * Internal so VitroViewRouting.kt can reach it; VitroView owns it.
      */
     internal val backdropController = ViewBackdropController(this)
+    private val cardShadows = CardShadows(this)
+
+    /** [target] changed, somewhere in here: opacity, place, surface or content (Android 8 and later, hardware drawing). */
+    @android.annotation.TargetApi(android.os.Build.VERSION_CODES.O)
+    override fun onDescendantInvalidated(child: View, target: View) {
+        super.onDescendantInvalidated(child, target)
+        cardShadows.changed(target)
+    }
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
@@ -1166,6 +1179,7 @@ class VitroView(
         super.onAttachedToWindow()
         surfaceRecovery.attach()
         viewTreeObserver.addOnPreDrawListener(drawTogether)
+        cardShadows.attach()
         backdropController.reattach()
         tidyMoreInfo()
         scheduleTick()
@@ -1180,7 +1194,8 @@ class VitroView(
         scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
         viewTreeObserver.removeOnPreDrawListener(drawTogether)
-        removeCallbacks(periodicTick)
+        cardShadows.detach()
+        cancelPeriodicTick()
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()

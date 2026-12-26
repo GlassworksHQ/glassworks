@@ -66,7 +66,7 @@ class HistoryWorkTest {
     private val work by lazy { HistoryWork(Handler(Looper.getMainLooper())) }
 
     /** Jobs an earlier test in this process never let finish: they stay counted. */
-    private val left = GraphWork.pending.get()
+    private val left = graphWorkLeft()
 
     private fun until(what: String, there: () -> Boolean) {
         repeat(1_000) {

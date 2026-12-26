@@ -480,7 +480,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
-        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, box = box, done = done)
+        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(
+            this, trimmed, maxDim, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, done = done,
+        )
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null, refused = true)) }; return }
@@ -492,7 +494,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries, and at another size one more ([sizeKey]).
-        val depthKey = if (fullColor) "$fullUrl#argb8888" else fullUrl
+        val depthKey = if (fullColor || box?.small == true) "$fullUrl#argb8888" else fullUrl
         val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box)
         val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, depthKey) else null
         if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box) }, none = done) == true) return
@@ -569,7 +571,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 }
             }
         }
-        if (snapshot == null) ImagePool.forBox(box).execute { fetch(null) }
+        if (snapshot == null) ImagePool.forBox(box?.takeUnless { it.small }).execute { fetch(null) }
         else snapshot.enqueue(onDrop = { finish(null, false) }) { fetch(null) }
     }
 

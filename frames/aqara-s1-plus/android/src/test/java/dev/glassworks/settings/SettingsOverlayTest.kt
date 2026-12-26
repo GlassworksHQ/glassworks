@@ -18,6 +18,8 @@ import org.robolectric.annotation.Config
 import dev.glassworks.KioskPrefs
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Mockup
 
 /** The menu applies each change on its own (#63): no Save & restart, a restart only offered. */
@@ -104,6 +106,63 @@ class SettingsOverlayTest {
         Mockup.idle()
         assertTrue(prefs.autoBrightness)
         assertFalse("slider hides again when auto brightness turns back on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
+    }
+
+    /** #4449: the brightness over the Screen page's lamp. While it follows the room it says so, and set there it's by hand again. */
+    @Test
+    fun theNumberOverTheLampSetsTheBrightness() {
+        prefs.autoBrightness = false
+        prefs.manualBrightness = 0.5f
+        val o = open()
+        o.reload = { MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true))) }
+        o.previewSection("screen")
+        Mockup.idle()
+        assertTrue(shown(o, "50") && shown(o, CoreSettings.BRIGHTNESS_TITLE))
+        assertTrue("its slider isn't a row under it too", views(o).filterIsInstance<dev.glassworks.ui.GlassSlider>().filter { it.isShown }.count { it.contentDescription == CoreSettings.BRIGHTNESS_TITLE } == 1)
+        Mockup.label(o, "+").performClick()
+        settle()
+        assertEquals(0.55f, prefs.manualBrightness, 0.001f)
+        assertTrue(shown(o, "55"))
+
+        prefs.autoBrightness = true
+        o.refresh(); Mockup.idle()
+        assertTrue(shown(o, "Set by the room"))
+        Mockup.label(o, "−").performClick()
+        settle()
+        assertFalse("taken over", prefs.autoBrightness)
+        assertEquals(0.5f, prefs.manualBrightness, 0.001f)
+        assertTrue(shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        // The room has just made it what the button sets, and the number didn't show it yet: it's taken over all the same.
+        prefs.autoBrightness = true
+        o.refresh(); Mockup.idle()
+        prefs.manualBrightness = 0.55f
+        Mockup.label(o, "+").performClick()
+        settle()
+        assertFalse("taken over", prefs.autoBrightness)
+        assertEquals(0.55f, prefs.manualBrightness, 0.001f)
+    }
+
+    /** #4449: another theme picked on the Manage page while a page is open: its switches and sliders follow, as its lamp does. */
+    @Test
+    fun switchesAndSlidersFollowTheTheme() {
+        var theme = Themes.GLASSWORKS
+        val a = Mockup.activity()
+        fun page() = KioskSettingsOverlay.Model(listOf(SettingsSection("p", "P", listOf(
+            SettingsItem.Slider("How much", { 1f }, 0f, 2f, 1f, { "$it" }) { _, d -> d(null) },
+        ), master = SettingsItem.Switch("P", "", { true }) { _, d -> d(null) })), "0.4.3", setOf("p"))
+        val o = KioskSettingsOverlay(a).also { it.theme = { theme }; it.reload = ::page } // no Overview: Manage can be off
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(page())
+        o.previewSection("p"); Mockup.idle()
+        fun slider() = views(o).filterIsInstance<dev.glassworks.ui.GlassSlider>().single { it.contentDescription == "How much" }
+        assertEquals(LampLight.of(theme), slider().light)
+        val before = slider()
+        o.refresh(); Mockup.idle()
+        assertTrue("the same page otherwise", slider() === before)
+        theme = Themes.ALL.first { LampLight.of(it) != LampLight.of(Themes.GLASSWORKS) }
+        o.refresh(); Mockup.idle()
+        assertEquals(LampLight.of(theme), slider().light)
     }
 
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */
@@ -322,7 +381,7 @@ class SettingsOverlayTest {
         val o = one(listOf(SettingsItem.Note { "body" }), master = master)
         Mockup.label(o, "Test").let { } // the heading
         val toggle = generateSequence(listOf<View>(o)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null } }
-            .flatten().first { it.contentDescription == "Test on" }
+            .flatten().filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single { it.isShown && it.contentDescription == "Test" }
         toggle.performClick()
         Mockup.idle()
         assertTrue(shown(o, "Turn it off?"))
@@ -338,7 +397,7 @@ class SettingsOverlayTest {
         assertTrue(views(o).any { it.contentDescription == "status Can't run" && it.isShown }) // the sidebar's dot
         assertTrue(shown(o, "This pane can't run on this panel: it needs a part."))
         assertFalse(generateSequence(listOf<View>(o)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null } }
-            .flatten().any { it.contentDescription == "Test on" && it.isShown }) // no switch for what can't run
+            .flatten().any { it is dev.glassworks.ui.Glass.Toggle && it.isShown }) // no switch for what can't run
     }
 
     @Test
@@ -430,8 +489,8 @@ class SettingsOverlayTest {
     @Test
     fun itOpensOnTheOverviewAndItsPanesOpenTheirPages() {
         val o = withOverview()
-        for (t in listOf("Running", "Home Assistant", "Wi-Fi", "Engine", "Memory", "Glassworks 0.9.2 · up 3 days, 4 h")) assertTrue(t, shown(o, t))
-        row(o, "Music").performClick() // the Panes card's row
+        for (t in listOf("Everything's working", "Home Assistant", "Wi-Fi", "Engine", "Memory", "Glassworks 0.9.2 · up 3 days, 4 h")) assertTrue(t, shown(o, t))
+        row(o, "Music").performClick() // the pane's card
         Mockup.idle()
         assertFalse(shown(o, "Wi-Fi"))
         o.previewSection("about")
@@ -484,6 +543,9 @@ class SettingsOverlayTest {
     fun theOverviewsButtonsRunTheManagePagesActions() {
         val f = dev.glassworks.manage.ManageFixture()
         val o = withOverview(f)
+        assertFalse("under More", shown(o, "Check for updates"))
+        Mockup.label(o, "More").performClick()
+        Mockup.idle()
         Mockup.label(o, "Check for updates").performClick()
         Mockup.idle()
         assertEquals(listOf("update"), f.ran.toList())
@@ -491,6 +553,244 @@ class SettingsOverlayTest {
         Mockup.label(o, "Reload dashboard").performClick()
         Mockup.idle()
         assertEquals(listOf("update", "reload"), f.ran.toList())
+    }
+
+    /** The Overview with the pane [id] as [state], its switch asking first when [ask]. */
+    private fun overviewWith(id: String, state: dev.glassworks.pane.PaneState, refuse: String? = null, ask: Boolean = false, haDown: Boolean = false, choose: Boolean = false, unavailable: String? = null, hold: MutableList<() -> Unit>? = null): Pair<KioskSettingsOverlay, MutableList<Boolean>> {
+        val f = dev.glassworks.manage.ManageFixture()
+        val saved = mutableListOf<Boolean>()
+        var on = state.kind != dev.glassworks.pane.PaneState.Kind.OFF
+        val a = Mockup.activity()
+        fun master() = SettingsItem.Switch("Voice", "", { on }, see = if (choose && on) "Role" else null, confirm = { if (ask) SettingsItem.Confirm("Turn it off?", "It stops listening.", "Turn off") else null }) { v, d ->
+            saved += v
+            val answer = { if (refuse == null) on = v; d(refuse) }
+            hold?.add(answer) ?: answer()
+        }
+        fun sec() = SettingsSection(id, "Voice", listOf(SettingsItem.Note { "voice's own page" }), master = master(), status = { state }, unavailable = { unavailable })
+        fun m() = KioskSettingsOverlay.Model(listOf(sec()), "0.4.3", setOf(id))
+        val o = KioskSettingsOverlay(a).apply {
+            overview = KioskSettingsOverlay.Overview({ f.status.copy(panes = listOf(dev.glassworks.manage.paneRow(id, sec())), sections = listOf(sec()),
+                tiles = f.status.tiles.map { if (haDown && it.label == "Home Assistant") it.copy(value = "Not connected", tone = dev.glassworks.manage.Tile.Tone.PROBLEM) else it }) }, f.actions)
+            reload = ::m
+        }
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(m())
+        Mockup.idle()
+        return o to saved
+    }
+
+    private val runs = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.RUNNING, "Listening")
+    private fun switch(o: View) = views(o).filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single { it.isShown }
+
+    @Test
+    fun aPanesCardHasItsSwitch() {
+        val (o, saved) = overviewWith("assist", runs)
+        assertEquals("Voice", switch(o).contentDescription)
+        switch(o).performClick()
+        settle()
+        assertEquals(listOf(false), saved)
+        assertTrue("still the Overview, its card changed", shown(o, "Everything's working") && shown(o, "Off") && !switch(o).checked)
+    }
+
+    @Test
+    fun aCardsSwitchThatIsRefusedGoesBackAndSaysWhy() {
+        val (o, saved) = overviewWith("assist", runs, refuse = "The microphone is busy.")
+        switch(o).performClick()
+        settle()
+        assertEquals(listOf(false), saved)
+        assertTrue(shown(o, "The microphone is busy."))
+        assertTrue(switch(o).checked)
+    }
+
+    @Test
+    fun aCardsSwitchAsksFirstWhenItsPaneDoes() {
+        val (o, saved) = overviewWith("assist", runs, ask = true)
+        switch(o).performClick()
+        Mockup.idle()
+        assertTrue(shown(o, "Turn it off?"))
+        assertTrue("nothing yet", saved.isEmpty() && switch(o).checked)
+        Mockup.label(o, "Turn off").performClick()
+        settle()
+        assertEquals(listOf(false), saved)
+    }
+
+    @Test
+    fun cancelingTheQuestionLeavesTheSwitchAsItWas() {
+        val (o, saved) = overviewWith("assist", runs, ask = true)
+        switch(o).performClick()
+        Mockup.idle()
+        Mockup.label(o, "Cancel").performClick()
+        settle()
+        assertTrue("nothing saved", saved.isEmpty())
+        assertTrue("still on", switch(o).checked)
+        assertFalse("the question is gone", shown(o, "Turn it off?"))
+        assertTrue(shown(o, "Everything's working"))
+    }
+
+    /** The pane answers after the menu closed: opened again, it starts as ever, with the switch as the pane has it. */
+    @Test
+    fun anAnswerThatComesAfterTheMenuClosedChangesNothingOnScreen() {
+        val off = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.OFF, "Turned off")
+        for (refuse in listOf(null, "The microphone is busy.")) {
+            val answers = ArrayList<() -> Unit>()
+            val (o, saved) = overviewWith("assist", off, refuse = refuse, choose = true, hold = answers)
+            switch(o).performClick()
+            Mockup.idle()
+            assertEquals(listOf(true), saved)
+            o.hide()
+            Mockup.idle()
+            answers.single()()
+            settle()
+            assertFalse("it stays closed", o.isShowing)
+            o.show(o.reload!!())
+            Mockup.idle()
+            assertTrue("on the Overview, not the pane's page", shown(o, "Wi-Fi") && !shown(o, "voice's own page"))
+            assertFalse("no answer to a tap from before", shown(o, "The microphone is busy."))
+            assertEquals(refuse == null, switch(o).checked)
+            // And it isn't locked by the answer that came late.
+            switch(o).performClick()
+            assertEquals(2, saved.size)
+        }
+    }
+
+    /** What a screen reader hears of a card and its switch: the name, whether it's on, and the pane's line. */
+    @Test
+    fun aScreenReaderHearsTheNameAndTheState() {
+        val (o, _) = overviewWith("assist", runs)
+        fun said(v: View) = android.view.accessibility.AccessibilityNodeInfo.obtain().also { v.onInitializeAccessibilityNodeInfo(it) }
+        val before = said(switch(o))
+        assertEquals("Voice", before.contentDescription)
+        assertEquals("android.widget.Switch", before.className)
+        assertTrue(before.isCheckable && before.isChecked)
+        switch(o).performClick()
+        settle()
+        val after = said(switch(o))
+        assertEquals("the name stays", "Voice", after.contentDescription)
+        assertTrue(after.isCheckable && !after.isChecked)
+        val (stopped, _) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "No microphone"))
+        assertTrue("why, not only which", views(stopped).any { it.isClickable && it.contentDescription == "Voice, No microphone" })
+        // Its own page's switch has the name too.
+        o.previewSection("assist")
+        Mockup.idle()
+        assertEquals("Voice", said(switch(o)).contentDescription)
+    }
+
+    /** A finger down and up at [x], [y] in [o]. */
+    private fun tap(o: View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(t, t, action, x, y, 0).let { o.dispatchTouchEvent(it); it.recycle() }
+        settle()
+    }
+
+    private fun at(o: View, v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+
+    /** The head of a page outlives the switches it shows: each lets go of it, so none is laid out or tapped once it's gone. */
+    @Test
+    fun aPagesSwitchLeavesNothingBehind() {
+        val saved = mutableListOf<String>()
+        val on = mutableMapOf("a" to true, "b" to true)
+        fun model() = KioskSettingsOverlay.Model(listOf("a", "b", "c").map { id ->
+            val master = if (id == "c") null else SettingsItem.Switch(id.uppercase(), "", { on.getValue(id) }) { v, done -> saved += "$id $v"; on[id] = v; done(null) }
+            SettingsSection(id, id.uppercase(), listOf(SettingsItem.Note { "page $id" }), master = master)
+        }, "0.4.3", setOf("a", "b", "c"))
+        val o = open(model = { model() }).apply { reload = ::model }
+        fun page(id: String) { o.previewSection(id); Mockup.idle(); Mockup.layout(o); assertTrue(shown(o, "page $id")) }
+        fun beside(r: android.graphics.Rect) = tap(o, r.exactCenterX(), r.bottom + 8 * 1.5f)
+        fun reached() = views(o).filter { it.isShown && it.touchDelegate != null }.toList()
+
+        page("a")
+        page("b")
+        val where = at(o, switch(o))
+        assertEquals("one host, for the switch that's there", 1, reached().size)
+        page("c")
+        assertTrue("no switch, nothing to reach", reached().isEmpty())
+        tap(o, where.exactCenterX(), where.exactCenterY())
+        beside(where)
+        assertTrue("nothing is saved: $saved", saved.isEmpty())
+
+        // Saved, the page is drawn again with a new model's switch: the taps are that one's.
+        page("b")
+        beside(at(o, switch(o)))
+        assertEquals(listOf("b false"), saved)
+        Mockup.layout(o)
+        assertFalse(switch(o).checked)
+        beside(at(o, switch(o)))
+        assertEquals(listOf("b false", "b true"), saved)
+        Mockup.layout(o)
+        assertEquals(1, reached().size)
+        // The menu closed and open again starts with nothing of it.
+        o.hide(); Mockup.idle()
+        o.show(model())
+        Mockup.idle(); Mockup.layout(o)
+        assertTrue(reached().size <= 1)
+    }
+
+    /** The switch is 30 dp high: a finger just beside it means the switch, one well away from it the card. */
+    @Test
+    fun aNearMissTurnsTheSwitchAndDoesNotOpenThePage() {
+        val dp = 1.5f
+        for (off in listOf(0f to -8f, 0f to 8f, -1f to 0f)) {
+            val (o, saved) = overviewWith("assist", runs)
+            Mockup.layout(o)
+            val r = at(o, switch(o))
+            val x = if (off.first == 0f) r.exactCenterX() else r.left + off.first * dp
+            val y = when { off.second < 0 -> r.top + off.second * dp; off.second > 0 -> r.bottom + off.second * dp; else -> r.exactCenterY() }
+            tap(o, x, y)
+            assertEquals("beside it by $off dp", listOf(false), saved)
+            assertTrue("still here", shown(o, "Wi-Fi"))
+        }
+        val (o, saved) = overviewWith("assist", runs)
+        Mockup.layout(o)
+        val name = at(o, views(o).filterIsInstance<android.widget.TextView>().first { it.isShown && it.text.toString() == "Voice" && it.textSize > 24f })
+        tap(o, name.exactCenterX(), name.exactCenterY())
+        assertTrue("the card opens its page", saved.isEmpty() && shown(o, "voice's own page"))
+    }
+
+    @Test
+    fun whatNeedsALookComesFirstWithTheWayToIt() {
+        val (o, _) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "No microphone"))
+        assertTrue(shown(o, "Voice needs a look"))
+        Mockup.label(o, "Open settings").performClick()
+        Mockup.idle()
+        assertTrue(shown(o, "voice's own page"))
+    }
+
+    /** The radio turned on is still off until a role is picked (#4533): its page opens, as on Manage. */
+    @Test
+    fun aSwitchThatLeavesSomethingToChooseOpensItsPage() {
+        val (o, saved) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.OFF, "Turned off"), choose = true)
+        switch(o).performClick()
+        settle()
+        assertEquals(listOf(true), saved)
+        assertTrue(shown(o, "voice's own page"))
+    }
+
+    /** On but stopped by something to put right, a pane needs a look and keeps its switch; without the hardware it's only not "everything". */
+    @Test
+    fun theHeadlineClaimsNoMoreThanWorks() {
+        val stopped = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.CANT_RUN, "it is asleep")
+        val (o, _) = overviewWith("assist", stopped)
+        assertTrue(shown(o, "Voice needs a look") && shown(o, "It is asleep") && switch(o).checked)
+        val (none, _) = overviewWith("assist", runs, unavailable = "it has no microphone")
+        assertTrue(shown(none, "Running"))
+        assertFalse(shown(none, "Everything's working") || shown(none, "Open settings"))
+        assertTrue("a reason standing alone starts as a sentence", shown(none, "It has no microphone"))
+        assertTrue("no switch for what isn't there", views(none).none { it is dev.glassworks.ui.Glass.Toggle && it.isShown })
+    }
+
+    /** One white button a page: Done, until a problem has a page to open; one that has none leaves it to the next. */
+    @Test
+    fun theWhiteButtonIsTheFirstProblemsThatHasAPage() {
+        fun white(o: View, text: String) = Mockup.label(o, text).currentTextColor == dev.glassworks.ui.Glass.BG
+        val (fine, _) = overviewWith("assist", runs)
+        assertTrue(white(fine, "Done"))
+        val (o, _) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "No microphone"), haDown = true)
+        assertTrue(shown(o, "2 need a look"))
+        assertTrue("the pane's, though Home Assistant comes first", white(o, "Open settings"))
+        assertFalse(white(o, "Done"))
+        val (none, _) = overviewWith("assist", runs, haDown = true)
+        assertFalse(shown(none, "Open settings"))
+        assertTrue("nothing to open: Done", white(none, "Done"))
     }
 
     @Test
@@ -536,7 +836,8 @@ class SettingsOverlayTest {
         o.previewSection("b")
         Mockup.idle()
         assertTrue(shown(o, "b is on"))
-        o.findViewsWithText("B on").performFirstClick()
+        views(o).filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single { it.contentDescription == "B" }.performClick()
+        Mockup.idle()
         settle()
         assertTrue("the page was made again", shown(o, "b is off"))
         assertTrue(shown(o, "Off · 1"))
