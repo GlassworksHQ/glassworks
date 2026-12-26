@@ -289,6 +289,7 @@ class HistoryChartsRtlTest {
             view.layout(0, 0, 798, Math.round(height * 1.5f))
             fun ink(t: ChartScene.Text): Bitmap {
                 view.setScene { ChartScene().apply { text(t) } }
+                settleChartLabels()
                 val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
                 view.draw(Canvas(bitmap))
                 return bitmap

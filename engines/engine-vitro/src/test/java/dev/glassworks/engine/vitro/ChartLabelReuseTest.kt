@@ -10,10 +10,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
 import android.view.View
 import dev.glassworks.engine.vitro.cards.ChartScene
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ECharts
+import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import org.junit.Assert.assertEquals
@@ -22,16 +25,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.nio.IntBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
  * A chart's stretched labels ([ChartView], [ECharts.canvasStretch]) come out byte for byte as they did when each
- * scene rasterized all its labels at its layout, now that a scene rasterizes them at its first draw and keeps the
- * last scene's labels it shares: [oracle] is that rasterizer as it was, each label into a scratch bitmap of its own
+ * scene rasterized all its labels at its layout. [oracle] is that rasterizer as it was, each label into a bitmap of its own
  * size, and [expected] draws its labels as onDraw drew them.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +82,11 @@ class ChartLabelReuseTest {
     }
 
     private fun drawn(v: View): IntArray {
+        settleChartLabels()
+        return frame(v)
+    }
+
+    private fun frame(v: View): IntArray {
         val bmp = Bitmap.createBitmap(v.width + 2, v.height + 2, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(bmp))
         return pixels(bmp)
@@ -212,16 +222,49 @@ class ChartLabelReuseTest {
     }
 
     @Test
-    fun aChartLaidOutButNotDrawnRasterizesNothing() {
-        // A card the viewport culls is laid out with the page and never drawn until it comes into the band.
+    fun chartsShareLabelsBeforeEitherEntersTheViewport() {
         val v = chart(958, 61f, labels())
-        v.setSizedScene { _, _ -> scene(labels(shift = 1f)) }
-        layOut(v, 958)
-        assertEquals(0, v.labelsRasterized)
-        // Its first draw rasterizes the labels of the scene it shows, as they were.
-        val texts = labels(shift = 1f)
-        assertSame("the first draw", expected(v, texts), drawn(v))
+        val other = chart(958, 61f, labels())
+        settleChartLabels()
         assertEquals(8, v.labelsRasterized)
+        assertEquals(0, other.labelsRasterized)
+        assertSame("the first draw", expected(other, labels()), frame(other))
+        assertEquals(0, other.labelsRasterized)
+    }
+
+    @Test
+    fun firstFrameHasTextAndNeverRasterizesWhileTheWorkerIsBusy() {
+        val release = CountDownLatch(1)
+        GraphWork.run(Handler(Looper.getMainLooper()), { release.await(10, TimeUnit.SECONDS) }) {}
+        val v = try {
+            val pending = chart(958, 61f, labels())
+            val direct = chart(958, 61f, emptyList())
+            direct.setSizedScene { _, _ -> scene(labels()).apply { straight = true } }
+            assertSame("still draws the text", frame(direct), frame(pending))
+            assertEquals(0, pending.labelsRasterized)
+            pending
+        } finally {
+            release.countDown()
+        }
+        assertSame("settled", expected(v, labels()), drawn(v))
+        assertEquals(8, v.labelsRasterized)
+    }
+
+    @Test
+    fun aFinishedBatchWaitingForTheMainThreadCannotReplaceNewerData() {
+        val v = chart(958, 61f, labels())
+        chartWorkerBarrier()
+        val next = labels(shift = 55f)
+        v.setSizedScene { _, _ -> scene(next) }
+        assertSame("the next scene", expected(v, next), drawn(v))
+        assertEquals(1, v.labelsRasterized)
+    }
+
+    @Test
+    fun anUnstretchedChartDoesNoBitmapWork() {
+        val v = chart(960, 60f, labels())
+        drawn(v)
+        assertEquals(0, v.labelsRasterized)
     }
 
     @Test
@@ -232,4 +275,16 @@ class ChartLabelReuseTest {
         assertSame("701 px", expected(v, labels()), drawn(v))
         assertEquals(16, v.labelsRasterized)
     }
+}
+
+/** Wait behind the chart work already submitted, leaving the main queue untouched until requested. */
+private fun chartWorkerBarrier() {
+    val atEnd = CountDownLatch(1)
+    GraphWork.run(Handler(Looper.getMainLooper()), { atEnd.countDown() }) {}
+    assertTrue("graph thread reached the barrier", atEnd.await(10, TimeUnit.SECONDS))
+}
+
+internal fun settleChartLabels() {
+    chartWorkerBarrier()
+    shadowOf(Looper.getMainLooper()).idle()
 }
