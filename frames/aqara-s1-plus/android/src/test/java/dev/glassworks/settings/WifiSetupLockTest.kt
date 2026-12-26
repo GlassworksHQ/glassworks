@@ -76,10 +76,10 @@ class WifiSetupLockTest {
         app.glassworks.setupHotspot = null
     }
 
-    private fun panel(f: (GeckoPinHarness) -> Unit) = GeckoPinHarness(prefs = { p: KioskPrefs ->
+    private fun panel(pin: String? = "2580", f: (GeckoPinHarness) -> Unit) = GeckoPinHarness(prefs = { p: KioskPrefs ->
         p.urlSetting = "http://homeassistant.local:8123/lovelace/0"
         p.haSeen = true
-        assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+        app.glassworks.pinLock(app).let { if (pin == null) it.clear() else assertEquals(null, it.set(pin)) }
         app.glassworks.setupHotspot = hotspot
         ImprovController.init(app)
     }).use(f)
@@ -242,6 +242,34 @@ class WifiSetupLockTest {
             assertFalse(ImprovController.active)
             assertFalse(hotspot.isOn)
             assertFalse(h.setup.isShowing)
+        }
+    }
+
+    /** A new dashboard address counts as setup's start again (#4411), and is no way past the PIN. */
+    @Test fun aNewAddressDoesntCarryTheUnlockedSetupAcross() {
+        offline()
+        panel { h ->
+            h.unlock()
+            h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/lovelace/0"))
+            h.advance(1_000)
+            h.controller.recreate()
+            h.advance(3_000)
+            assertFalse("locked", h.setup.isShowing)
+            h.advance(5 * 60_000L)
+            assertFalse("and it stays so", h.setup.isShowing)
+        }
+    }
+
+    @Test fun withoutAPinTheNextActivityCarriesSetupOn() {
+        offline()
+        panel(pin = null) { h ->
+            h.unlock()
+            h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/lovelace/0"))
+            h.advance(1_000)
+            h.controller.recreate()
+            h.advance(3_000) // well before a lost network opens it by itself
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.WIFI, h.setup.model?.step)
         }
     }
 

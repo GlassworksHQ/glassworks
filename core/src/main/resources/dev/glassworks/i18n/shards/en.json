@@ -18,7 +18,7 @@
   "shards.add.installed": "Installed",
   "shards.add.installedVersion": "Version {version}",
   "shards.add.intro": "Optional features from Glassworks.",
-  "shards.add.mismatch": "The download wasn't the copy this version of Glassworks expects, so nothing was installed.",
+  "shards.add.mismatch": "The download wasn't the copy Glassworks expects, so nothing was installed.",
   "shards.add.needsCamera": "It needs a camera, and this panel has none.",
   "shards.add.needsMicrophone": "It needs a microphone, and this panel has none.",
   "shards.add.needsSpeaker": "It needs a speaker, and this panel has none.",
@@ -33,10 +33,12 @@
   "shards.add.unavailable": "Choose an available shard that isn't already installed.",
   "shards.add.unverified": "{publisher} · not signed by Glassworks",
   "shards.add.update": "Update",
-  "shards.add.updateDetail": "Glassworks downloads it from GitHub and checks it's exactly the copy this version expects. If it's on, Glassworks restarts.",
+  "shards.add.updateDetail": "Glassworks downloads it from GitHub and checks that it's the copy Glassworks published. If it's on, Glassworks restarts.",
   "shards.add.updateHint": "Version {version} is installed now.",
   "shards.add.updateRow": "Update {name} to {version}",
   "shards.add.updateTitle": "Update {name} to {version}?",
   "shards.add.uses": "Uses",
-  "shards.add.working": "Downloading and checking…"
+  "shards.add.working": "Downloading and checking…",
+  "shards.update.appBusy": "Glassworks is installing another update. Try again when it's done.",
+  "shards.update.moreAccess": "This version also uses: {uses}. Install it under Shards, on the panel or on the Manage page."
 }

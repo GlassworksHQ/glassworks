@@ -852,6 +852,12 @@ class RecordingEngine(
     class Opened(val activity: Activity, val host: PageHost, val background: Int)
 
     @Volatile override var started: EngineSettings? = null
+
+    /** What it answers when it's asked to take on a new address, and how often it was. */
+    var takesAddress = true
+    var readdressed = 0
+    override fun readdress(context: android.content.Context, done: (Boolean) -> Unit) { readdressed++; done(takesAddress) }
+
     val opens = CopyOnWriteArrayList<Opened>()
     val pages = CopyOnWriteArrayList<RecordingPage>()
 

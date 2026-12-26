@@ -820,14 +820,14 @@ class KioskPrefs(
 
     /**
      * What the web engine starts with that the dashboard address can change: the secure-context hosts, and the
-     * dashboard's origin (the legacy engine holds every page to it, #198). The engine reads both once per process,
-     * so when this differs from before a change, the process must restart.
+     * dashboard's origin (the legacy engine holds every page to it, #198). When this isn't what the engine has, it has to
+     * take it on ([dev.glassworks.engine.Engine.readdress]), or the process must restart.
      */
     fun engineStart(): List<String> = engineStart(secureHosts(), url)
 
     /**
-     * [secureHosts] for the web engine to start with, which it reads once per process: in Pocket every home's host, and the
-     * one the app reaches it at ([Homes.reach], #449), so opening another home needs no restart. Which page is trusted with
+     * [secureHosts] for the web engine: in Pocket every home's host, and the
+     * one the app reaches it at ([Homes.reach], #449), so opening another home changes nothing. Which page is trusted with
      * the microphone stays with [secureHosts].
      */
     fun engineHosts(): List<String> = homes?.let { h ->

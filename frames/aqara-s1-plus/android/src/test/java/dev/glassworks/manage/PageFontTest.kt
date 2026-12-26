@@ -1,0 +1,59 @@
+package dev.glassworks.manage
+
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.PageShell
+import java.security.MessageDigest
+import org.json.JSONObject
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/** Inter on the panel's own pages ([PageShell.FONT]): served without a sign-in, kept by the browser, and all the app's texts in it. */
+@RunWith(RobolectricTestRunner::class)
+class PageFontTest {
+    private val font = RepoFiles.file("core/src/main/assets/manage/inter.woff2").readBytes()
+
+    @Test fun anyoneOnThePanelsAddressGetsItAndKeepsIt() {
+        val r = ManageFixture().Browser().get(PageShell.FONT)
+        assertEquals(200, r.status)
+        assertEquals("font/woff2", r.headers["Content-Type"])
+        assertEquals("public,max-age=31536000,immutable", r.headers["Cache-Control"])
+        assertArrayEquals(font, r.body)
+    }
+
+    /** Browsers keep the file for a year, so another font needs another address. */
+    @Test fun itsAddressNamesTheFile() {
+        val hash = MessageDigest.getInstance("SHA-256").digest(font).joinToString("") { "%02x".format(it) }
+        assertEquals("/manage/font/inter-${hash.take(8)}.woff2", PageShell.FONT)
+    }
+
+    @Test fun everyPageLoadsItAndOnlyFromThePanel() {
+        val b = ManageFixture().apply { remoteAllowed = true }.Browser()
+        val signIn = b.get("/")
+        b.signInWithHa()
+        for (r in listOf(signIn) + listOf("/", "/log", "/security", ManagePages.PANELS, ManageRemote.PATH).map { b.get(it) }) {
+            assertTrue(r.text().take(200), r.text().contains("src:url(${PageShell.FONT})"))
+            val csp = r.headers.getValue("Content-Security-Policy")
+            assertTrue(csp, csp.contains("; font-src 'self'; "))
+        }
+    }
+
+    /** A letter outside the font's range would stand out in the browser's own font. */
+    @Test fun itHasEveryLetterOfTheAppsTexts() {
+        val has = PageShell.FONT_RANGE.split(',').map { r ->
+            val ends = r.removePrefix("U+").split('-').map { it.toInt(16) }
+            ends.first()..ends.last()
+        }
+        val catalogs = listOf("manage", "settings").flatMap { RepoFiles.file("core/src/main/resources/dev/glassworks/i18n/$it").listFiles()!!.toList() }
+        assertTrue(catalogs.size > 10)
+        for (file in catalogs) {
+            val texts = JSONObject(file.readText())
+            for (key in texts.keys()) for (c in texts.get(key).toString()) {
+                assertTrue("${file.parentFile!!.name}/${file.name} $key: U+%04X".format(c.code), c == '\n' || has.any { c.code in it })
+            }
+        }
+    }
+}

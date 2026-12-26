@@ -611,6 +611,26 @@ details > summary, .disclose { cursor: pointer; }
 .guide-track button[aria-current]::before { opacity: 1; }
 .guide-toggle { width: 40px; height: 40px; }
 .guide-toggle:hover { background: color-mix(in srgb,currentColor 12%,transparent); }
+.pinout-card { border-top: 1px solid color-mix(in srgb,var(--s-fg) 14%,transparent); padding: 12px 12px 10px; background: var(--night); }
+.pinout-head { font-size: 12px; font-weight: 600; letter-spacing: .01em; color: color-mix(in srgb,var(--s-fg) 80%,transparent); text-align: center; margin-bottom: 6px; }
+.pinout-card svg { width: 100%; height: auto; display: block; }
+.pinout-shell { fill: color-mix(in srgb,var(--s-fg) 5%,var(--night)); stroke: color-mix(in srgb,var(--s-fg) 24%,transparent); stroke-width: 1.25; }
+.pinout-wire { stroke: var(--ember-a); stroke-width: 2.5; stroke-linecap: round; }
+.pinout-resistor { fill: var(--night); stroke: var(--ember-b); stroke-width: 1.6; }
+.pinout-resistor-text { fill: var(--ember-b); font-family: var(--f-mono); font-size: 13px; font-weight: 700; }
+.pinout-pin rect { fill: color-mix(in srgb,var(--s-fg) 8%,var(--night)); stroke: color-mix(in srgb,var(--s-fg) 26%,transparent); stroke-width: 1.25; }
+.pinout-pin circle { fill: color-mix(in srgb,var(--s-fg) 45%,transparent); }
+.pinout-pin text { fill: color-mix(in srgb,var(--s-fg) 82%,transparent); font-family: var(--f-mono); font-size: 13px; font-weight: 600; }
+.pinout-pin.is-muted rect { fill: color-mix(in srgb,var(--s-fg) 3%,var(--night)); stroke: color-mix(in srgb,var(--s-fg) 14%,transparent); }
+.pinout-pin.is-muted circle { fill: color-mix(in srgb,var(--s-fg) 22%,transparent); }
+.pinout-pin.is-muted text { fill: color-mix(in srgb,var(--s-fg) 42%,transparent); }
+.pinout-pin.is-target rect { fill: color-mix(in srgb,var(--ember-a) 22%,var(--night)); stroke: var(--ember-a); stroke-width: 2; }
+.pinout-pin.is-target circle { fill: var(--ember-b); }
+.pinout-pin.is-target text { fill: var(--ember-b); font-weight: 700; }
+.pinout-pin.is-danger rect { fill: color-mix(in srgb,var(--rose) 22%,var(--night)); stroke: var(--rose); stroke-width: 1.75; }
+.pinout-pin.is-danger circle { fill: var(--rose); }
+.pinout-pin.is-danger text { fill: var(--problem-ink); font-weight: 700; }
+.pinout-warn { fill: var(--problem-ink); font-family: var(--f-sans); font-size: 13px; font-weight: 600; }
 .card:has(> .howto) { gap: 14px; }
 .howto .isteps li { padding-block: 6px; line-height: 1.45; }
 .howto .isteps li.up { background: var(--track); }

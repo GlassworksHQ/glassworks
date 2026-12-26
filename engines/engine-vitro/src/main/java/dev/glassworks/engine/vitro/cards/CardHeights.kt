@@ -21,7 +21,7 @@ import kotlin.math.max
 
 /** This text's height with its paddings, each of its lines [linePx] device px: an empty one has none, as an empty block. */
 internal fun TextView.exactTextPx(linePx: Float): Float =
-    compoundPaddingTop + compoundPaddingBottom + if (text.isEmpty()) 0f else lineCount * linePx
+    compoundPaddingTop + compoundPaddingBottom + if (hasNoLine) 0f else lineCount * linePx
 
 /** A vertical column's height from its shown children: [of] gives a child's exact height, or null for its measured one. */
 internal inline fun LinearLayout.exactColumnPx(of: (View) -> Float?): Float {
