@@ -189,32 +189,45 @@ class CardShadowsTest {
         assertRing(card, picture())
     }
 
-    /** A card that moves or fades draws its own shadow meanwhile, whole, and the page's are worked out and recorded only as it starts and stops. */
-    @Test fun aMovingCardDrawsItsOwn() {
+    /** The shadow of a card that moves or fades is drawn apart: the page's are worked out and recorded only as it starts and stops, and it keeps its layer. */
+    @Test fun aMovingCardsShadowIsDrawnApart() {
         for (fill in listOf("transparent", "rgb(30, 44, 66)")) {
             show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]},$tile]}""", fill = fill)
             val card = cards[1]
-            card.translationX = 1f
+            card.translationY = 1f
             view.viewTreeObserver.dispatchOnPreDraw()
             val (ordered, recorded) = CardShadows.ordered to CardShadows.recorded
-            for (x in 2..9) {
-                card.translationX = x.toFloat()
-                card.alpha = 1f - x / 100f
+            for (y in 2..9) {
+                card.translationY = y.toFloat()
+                card.alpha = 1f - y / 100f
                 ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
                 view.viewTreeObserver.dispatchOnPreDraw()
             }
             assertEquals("$fill: the pairs aren't worked out again", ordered, CardShadows.ordered)
             assertEquals("$fill: nor the page's shadows recorded", recorded, CardShadows.recorded)
-            assertEquals("$fill: only that one", listOf(false, true, false), cards.map { it.drawsShadow })
+            assertEquals("$fill: each has its layer", listOf(1, 1, 1), cards.map(::layers))
             card.alpha = 1f
-            assertRing(card, picture(), by = 3)
-            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
-            card.translationX = 0f
+            view.viewTreeObserver.dispatchOnPreDraw()
+            val b = at(card)
+            picture().let { bmp -> for ((x, y) in listOf(b.left - 4 to b.centerY(), b.right + 3 to b.centerY(), b.centerX() to b.bottom + 9 + 3)) assertEquals("$fill: at $x, $y", Color.RED, bmp.getPixel(x, y)) }
+            card.translationY = 0f
             view.viewTreeObserver.dispatchOnPreDraw()
             ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
-            repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("$fill: still again", recorded + 1, CardShadows.recorded)
             assertOnGround(3)
         }
+    }
+
+    /** Over the card before it and under the one after it, as when it stands. */
+    @Test fun aFadingCardsShadowLiesAsBefore() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")
+        cards[1].alpha = 0.5f
+        view.viewTreeObserver.dispatchOnPreDraw()
+        val (first, _, third) = cards.map(::at)
+        val bmp = picture()
+        assertEquals("half red on the first", 127f, Color.green(bmp.getPixel(first.centerX(), first.bottom - 3)).toFloat(), 2f)
+        assertEquals("not on the third", Color.WHITE, bmp.getPixel(third.centerX(), third.top + 3))
     }
 
     /** A page half black, half white, whose cards are glass. */

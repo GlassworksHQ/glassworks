@@ -137,9 +137,8 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         fade = alpha
         if (only == null && except.isEmpty()) return drawIn(canvas, box, radii, settle, null)
         val all = RectF(box).apply { inset(-reach.toFloat(), -reach.toFloat()) }
-        var parts = if (only == null) listOf(all) else if (all.intersect(only)) listOf(all) else return
-        for (e in except) parts = parts.flatMap { it.without(e) }
-        drawIn(canvas, box, radii, settle, parts)
+        if (only != null && !all.intersect(only)) return
+        drawIn(canvas, box, radii, settle, without(all, except))
     }
 
     /** How strong it's drawn now ([draw]). */
@@ -173,13 +172,6 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
             draw()
             canvas.restoreToCount(saved)
         }
-    }
-
-    /** What's left of this when [cut] is taken out: up to four pieces. */
-    private fun RectF.without(cut: RectF): List<RectF> {
-        if (!RectF.intersects(this, cut)) return listOf(this)
-        val (t, b) = maxOf(top, cut.top) to minOf(bottom, cut.bottom)
-        return listOf(RectF(left, top, right, t), RectF(left, b, right, bottom), RectF(left, t, cut.left, b), RectF(cut.right, t, right, b)).filterNot { it.isEmpty }
     }
 
     /**
@@ -339,6 +331,15 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
     }
 
     companion object {
+        /** What's left of [all] when [cuts] are taken out, in pieces that don't overlap. */
+        internal fun without(all: RectF, cuts: List<RectF>): List<RectF> = cuts.fold(listOf(all)) { left, cut -> left.flatMap { it.without(cut) } }
+
+        private fun RectF.without(cut: RectF): List<RectF> {
+            if (!RectF.intersects(this, cut)) return listOf(this)
+            val (t, b) = maxOf(top, cut.top) to minOf(bottom, cut.bottom)
+            return listOf(RectF(left, top, right, t), RectF(left, b, right, bottom), RectF(left, t, cut.left, b), RectF(cut.right, t, right, b)).filterNot { it.isEmpty }
+        }
+
         /** The most one tile takes. */
         private const val MOST_BYTES = 512L * 1024
 
@@ -454,7 +455,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
  * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow.
  */
 internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false) {
-    (background as? HaCardDrawable)?.let { it.shadowElsewhere = false; it.drawsOwn = false } // looked at again before the next frame ([CardShadows])
+    (background as? HaCardDrawable)?.shadowElsewhere = false // looked at again before the next frame ([CardShadows])
     val was = drawsShadow
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
