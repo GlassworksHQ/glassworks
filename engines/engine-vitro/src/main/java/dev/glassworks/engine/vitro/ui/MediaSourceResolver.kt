@@ -216,6 +216,9 @@ internal object MediaSourceResolver {
         val deliver: (LoadedPicture?) -> Unit = { got ->
             ctx.main.post {
                 try {
+                    // Keep sizes sharing the first answer until delivery. A fast 404 leaves no cached
+                    // bitmap for another card laid out in the same frame.
+                    shape?.over(got ?: LoadedPicture(null))
                     if (got != null && generation == VitroImageCache.generation) done(got) else {
                         if (snapshot != null) got?.bitmap?.recycle()
                         done(LoadedPicture(null))
@@ -230,12 +233,11 @@ internal object MediaSourceResolver {
         if (cacheable) {
             val hit = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(lookup) ?: run {
-                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
+                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
             }
             if (hit != null) {
-                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }

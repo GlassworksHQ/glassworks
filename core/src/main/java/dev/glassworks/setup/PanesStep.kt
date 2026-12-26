@@ -44,8 +44,8 @@ class PanesStep(
     @Volatile var answers = 0
         private set
 
-    /** What a Continue came to: [problem], null when every card applied, and [answers] as it left it (or found it, BUSY). */
-    class Outcome(val problem: String?, val answer: Int)
+    /** What a Continue came to: [problem], null when every card applied, and [answers] as it left it (or found it, BUSY). [failed]: the cards that didn't apply. */
+    class Outcome(val problem: String?, val answer: Int, val failed: List<Int> = emptyList())
 
     /** Continue on Panes, here or over the setup channel, in this process (SetupInputs.panesChosen). */
     val chosen: Boolean get() = applied != null
@@ -112,7 +112,8 @@ class PanesStep(
             // Monotonic: a wall-clock correction mid-way must not stretch the budget.
             val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(budgetMs)
             val ended = done.map { it.await(maxOf(0L, until - System.nanoTime()), TimeUnit.NANOSECONDS) }
-            val problems = panes.indices.mapNotNull { i ->
+            val failed = panes.indices.filter { !ended[it] || results[it] != null }
+            val problems = failed.mapNotNull { i ->
                 val title = panes[i].choice.title
                 when {
                     !ended[i] -> T("onboarding.panes.no_answer", "pane" to title)
@@ -128,7 +129,7 @@ class PanesStep(
                 answers++
                 published = true
                 if (left.decrementAndGet() == 0) applying = false
-                Outcome(problems.joinToString("\n").ifEmpty { null }, answers)
+                Outcome(problems.joinToString("\n").ifEmpty { null }, answers, failed)
             }
         } finally {
             if (!published) finish()

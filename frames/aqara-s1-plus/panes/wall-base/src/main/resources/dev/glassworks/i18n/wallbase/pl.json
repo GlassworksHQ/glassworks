@@ -36,7 +36,7 @@
   "wallbase.none.title": "Zamontuj panel na podstawie ściennej",
   "wallbase.none.text": "Podstawa z przełącznikiem Aqara dodaje przekaźniki i przyciski. Pojawiają się tutaj, a w Home Assistant jako Base relay i Base button. Podstawa Ethernet pojawia się tylko jako jej typ.",
   "wallbase.title": "Podstawa ścienna",
-  "wallbase.detail": "Przewodowa podstawa S1",
+  "wallbase.detail": "To, co podłączono z tyłu",
   "wallbase.off_note": "Podstawa ścienna jest wyłączona. Panel zamyka jej port, a przekaźniki i przyciski podstawy są niedostępne w Home Assistant, dopóki jej nie włączysz.",
   "wallbase.none.native": "Co daje podstawa ścienna"
 }

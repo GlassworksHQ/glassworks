@@ -209,6 +209,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
 
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
     scheduler.cancelBuild(dropPartial = false)
     viewCache.staleViews.clear()

@@ -1,0 +1,99 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.ui
+
+import android.app.Application
+import android.graphics.Path
+import android.graphics.PathMeasure
+import android.graphics.Rect
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The light of someone's theme in setup, and the icons that are lit in it (#1878). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SetupLightTest {
+    @Test fun aThemesTwoColorsAreItsLight() {
+        val l = SetupLight.of("#fbbf6b", "rgb(45, 212, 191)")!!
+        assertEquals(0xFFFBBF6B.toInt(), l.a)
+        assertEquals(0xFF2DD4BF.toInt(), l.b)
+        assertEquals(0xFFFF0000.toInt(), SetupLight.of("#f00", null)!!.b)
+        assertEquals(0xFF38BDF8.toInt(), SetupLight.of("#38BDF8ff", null)!!.a)
+    }
+
+    /** Gray, near black, a variable or nothing: the brand's light stays. */
+    @Test fun whatCantGlowIsNoLight() {
+        for (c in listOf(null, "", "var(--accent-color)", "#444444", "#101820", "#e0e0e0", "red", "#12345")) assertNull("$c", SetupLight.of(c, c))
+        assertEquals("one that glows is enough", 0xFF2DD4BF.toInt(), SetupLight.of("#222", "#2dd4bf")!!.a)
+    }
+
+    private fun hsv(c: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }
+
+    /** Two colors that are far apart make no mud between them, and two that are near mix as ever. */
+    @Test fun theMiddleKeepsItsColor() {
+        val blue = 0xFF03A9F4.toInt(); val orange = 0xFFFF9800.toInt()
+        for ((name, a, b) in listOf(Triple("amber and teal", 0xFFFBBF6B.toInt(), 0xFF2DD4BF.toInt()), Triple("Home Assistant's own", blue, orange),
+            Triple("red and cyan", 0xFFF44336.toInt(), 0xFF00BCD4.toInt()))) {
+            val m = SetupLight.middle(a, b)
+            assertTrue("$name: ${hsv(m)[1]} of ${hsv(a)[1]}", hsv(m)[1] >= hsv(a)[1])
+            assertTrue("$name stays near its first color", Math.abs(hsv(m)[0] - hsv(a)[0]).let { minOf(it, 360 - it) } < 25)
+        }
+        val violet = 0xFF7C4DFF.toInt()
+        assertEquals("near ones mix", SetupLight.mix(blue, violet, .5f), SetupLight.middle(blue, violet))
+        val gray = 0xFF9E9E9E.toInt()
+        assertEquals("grays as before", SetupLight.mix(gray, 0xFFB0B0B0.toInt(), .5f), SetupLight.middle(gray, 0xFFB0B0B0.toInt()))
+        assertNull("and two of them make no light", SetupLight.of("#9e9e9e", "#b0b0b0"))
+    }
+
+    /** Turning the second color all the way round, the middle never jumps. */
+    @Test fun theMiddleNeverJumps() {
+        val a = 0xFF03A9F4.toInt()
+        var was: Int? = null
+        for (hue in 0..360) {
+            val now = SetupLight.middle(a, android.graphics.Color.HSVToColor(floatArrayOf(hue % 360f, .8f, 1f)))
+            was?.let { w -> for (s in listOf(16, 8, 0)) assertTrue("at $hue", Math.abs((now shr s and 255) - (w shr s and 255)) <= 14) }
+            was = now
+        }
+    }
+
+    /** Whatever the home, setup's wide light stays within its limit with that middle. */
+    @Test fun theLightStaysWithinItsLimit() {
+        for ((p, q) in listOf("#fbbf6b" to "#2dd4bf", "#03a9f4" to "#ff9800", "#03a9f4" to "#7c4dff", "#f44336" to "#00bcd4")) {
+            val l = SetupLight.of(p, q)!!
+            val wash = UplightMath.setup(960f, 480f, home = LampLight(l.a, l.b), middle = l.middle)
+            val px = wash.bake(240, 120)
+            var most = 0f
+            for (i in px.indices step 4) most = maxOf(most, LitGlass.luminance(android.graphics.Color.rgb(px[i].toInt() and 255, px[i + 1].toInt() and 255, px[i + 2].toInt() and 255)))
+            assertTrue("$p and $q: $most of ${wash.limit}", most <= wash.limit!!.toFloat() + .004f)
+        }
+    }
+
+    @Test fun everyIconIsALineInsideItsGrid() {
+        for (i in LineIcon.entries) {
+            val d = i.drawable(0)
+            d.bounds = Rect(0, 0, 240, 240)
+            val path = LineIcon.Tinted::class.java.getDeclaredField("fitted").apply { isAccessible = true }.get(d) as Path
+            val lines = PathMeasure(path, false)
+            var length = 0f
+            val at = FloatArray(2)
+            do {
+                // The line itself, every pixel of it: a curve's handles may lie outside the grid.
+                for (px in 0..lines.length.toInt()) {
+                    lines.getPosTan(px.toFloat(), at, null)
+                    assertTrue("$i at ${at.toList()}", at.all { it in 25f..215f })
+                }
+                length += lines.length
+            } while (lines.nextContour())
+            assertTrue("$i has lines, $length long", length > 100f)
+        }
+    }
+}

@@ -341,6 +341,8 @@ def check_catalogs(catalogs: list[Catalog], languages: dict, root: Path, shared_
                 continue
             texts = read_catalog(f, problems, root) or {}
             for k, v in texts.items():
+                if v.strip() == 'undefined':
+                    problems.append(f'{where}: {k} contains the literal "undefined" instead of a translation')
                 if k not in en:
                     problems.append(f'{where}: {k} is not in en.json')
                     continue

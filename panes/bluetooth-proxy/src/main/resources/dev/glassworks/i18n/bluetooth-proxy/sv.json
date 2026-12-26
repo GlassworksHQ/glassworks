@@ -9,7 +9,7 @@
   "bluetooth-proxy.connect": "Lyssna och anslut",
   "bluetooth-proxy.connectDetail": "Även lås och enheter som Home Assistant måste ansluta till. Upp till {slots} samtidigt.",
   "bluetooth-proxy.connections": "Anslutningar",
-  "bluetooth-proxy.detail": "För BLE-sensorer",
+  "bluetooth-proxy.detail": "Tar emot sensorer i närheten",
   "bluetooth-proxy.devices": "Enheter och Tillåt",
   "bluetooth-proxy.enable": "Slå på Bluetooth för att lyssna",
   "bluetooth-proxy.enableDetail": "Proxyn använder panelens egen Bluetooth. Att slå på den parkopplar ingenting.",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "Ingen Bluetooth LE",
   "bluetooth-proxy.unused": "Inga används",
   "bluetooth-proxy.waiting": "Väntar på Home Assistant",
-  "bluetooth-proxy.waitingDetail": "Väntar på Home Assistant. Radion är tyst tills den lyssnar."
+  "bluetooth-proxy.waitingDetail": "Väntar på Home Assistant. Radion är tyst tills den lyssnar.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

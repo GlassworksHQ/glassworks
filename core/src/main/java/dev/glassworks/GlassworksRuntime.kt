@@ -39,6 +39,8 @@ import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.manage.HaSignIn
 import dev.glassworks.settings.PinLock
 import dev.glassworks.setup.SetupState
+import dev.glassworks.setup.ShardsInSetup
+import dev.glassworks.setup.ShardsStep
 import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.ReleaseLine
 import dev.glassworks.update.SilentUpdates
@@ -115,12 +117,27 @@ class GlassworksRuntime(
 
     private var deviceSteps: List<SetupStep>? = null
 
+    @Volatile override var restartAfterSetup = false
+
+    private var shardsInSetup: ShardsInSetup? = null
+
+    override fun setupShards(context: Context): ShardsInSetup? = synchronized(this) {
+        val host = extensions.takeIf { touch } ?: return null
+        val ctx = context.applicationContext
+        shardsInSetup ?: SetupPrefs(ctx).let { kept ->
+            ShardsInSetup({ host.offers(ctx) }, { id, done -> host.installAndEnable(ctx, listOf(id), done) }, { kept.extrasOutcome }, { kept.extrasOutcome = it },
+                answered = { kept.extrasAnswered }, markAnswered = { kept.extrasAnswered = true })
+        }.also { shardsInSetup = it }
+    }
+
     /** The frame's screen takes a tap: read once, when setup first asks (a binder call). */
     private val touch by lazy { frame.input == Input.TOUCH }
 
     /**
-     * This device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
-     * (#422): shown during setup whenever updates ask for a tap and there's a way to change that. The Silent updates
+     * The official shards this panel can run (#1878), only on a touch screen and in an app that has shards. Then
+     * this device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
+     * (#422): shown during setup whenever updates ask for a tap and there's a way to change that; then the dashboard, the
+     * last thing asked before it opens. The Silent updates
      * answer is read on every ask, at most once a second, once [UpdateManager] has read the frame's root update service;
      * a new answer goes to Home Assistant at once (#666). Not on a Google Play build (#1499), which Play updates.
      */
@@ -129,12 +146,15 @@ class GlassworksRuntime(
             val ctx = context.applicationContext
             val prefs = KioskPrefs(ctx)
             val silent = SilentUpdates.Fresh { updates?.let { u -> u.rootService?.let { SilentUpdates.read(ctx, it) }?.also(u::noticeSilent) } }
+            val updating = SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
+                .takeIf { releases.playId == null }
+            val setup = SetupPrefs(ctx)
             listOfNotNull(
-                if (touch) SetupDashboard(ctx).step(this) else null,
+                setupShards(ctx)?.let { ShardsStep(it, { setup.extrasAnswered }, { setup.extrasAnswered = true }) },
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
-                thisDevice(ctx).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
-                SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
-                    .takeIf { releases.playId == null },
+                thisDevice(ctx, updating).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
+                updating,
+                if (touch) SetupDashboard(ctx).step(this) else null,
             )
         }.also { deviceSteps = it }
     }
@@ -143,7 +163,7 @@ class GlassworksRuntime(
      * The home screen and the device admin a Kiln install grants, asked for on the tablet instead (#403): Android's home
      * role or home settings, and its "Activate device admin app?" dialog with what Glassworks wants it for.
      */
-    private fun thisDevice(ctx: Context): ThisDeviceStep {
+    private fun thisDevice(ctx: Context, updates: SilentUpdatesStep?): ThisDeviceStep {
         val setup = SetupPrefs(ctx)
         val admin = ComponentName(ctx, app.components.admin)
         return ThisDeviceStep(
@@ -159,6 +179,7 @@ class GlassworksRuntime(
                     c.startActivity(if (c is Activity) ask else ask.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess
             },
+            silent = updates,
         )
     }
 
@@ -177,6 +198,7 @@ class GlassworksRuntime(
         prefs.checkCornerHint(before())
         val setup = SetupPrefs(ctx)
         if (!setup.dashboardMigrated) setup.dashboardAnswered = before()
+        if (!setup.extrasMigrated) setup.extrasAnswered = before()
         if (!setup.thisDeviceMigrated) {
             if (before()) setup.thisDeviceAnswered = true
             setup.thisDeviceMigrated = true

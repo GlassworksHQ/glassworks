@@ -52,8 +52,10 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.util.concurrent.Executors
+import org.junit.Rule
 
 /**
  * Mock-ups of the camera pane's screens (#117) on a panel with a camera, at the panel's 1440x720 px:
@@ -66,6 +68,8 @@ import java.util.concurrent.Executors
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CameraMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     @Before fun interFromSources() = Mockup.interFromSources()
 
@@ -266,16 +270,15 @@ class CameraMockups {
         dashboard("camera-08b-no-dot-android-13", api = 33)
         setupShot("camera-09-setup-panes", SetupFlow.PANES)
         setupShot("camera-10-setup-camera-asks", "camera")
-        setupShot("camera-11-setup-camera-refused", "camera") { s -> Mockup.label(s, "Allow camera access").let { if (!it.performClick()) (it.parent as View).performClick() } }
+        setupShot("camera-11-setup-camera-refused", "camera") { s -> dev.glassworks.setup.SetupEyes.tap(s, CameraSetupStep.ALLOW) }
         setupShot("camera-12-setup-camera-allowed", "camera", allowed = true)
-        // The tablet run on 28c157d: Sign in after the camera's step opened from the rail and continued.
+        // The tablet run on 28c157d: the step after the camera's, once that was opened again and continued.
         CameraSetupLeakTest().run {
             val (s, _) = setUp()
-            tap(s, "Panes")
-            tap(s, "Camera")
+            dev.glassworks.setup.SetupEyes.tap(s, "Back")
             tap(s, "Continue")
             Mockup.layout(s)
-            Mockup.save("camera-13-signin-after-camera", s)
+            Mockup.save("camera-13-after-camera", s)
         }
     }
 

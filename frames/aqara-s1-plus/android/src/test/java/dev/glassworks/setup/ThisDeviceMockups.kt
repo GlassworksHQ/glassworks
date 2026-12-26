@@ -3,11 +3,13 @@ package dev.glassworks.setup
 import android.app.Application
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.SilentUpdatesStep
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -15,7 +17,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Setup's This device step (#403) on the real setup screen, a rail row of its own after Panes, before Silent updates:
+ * Setup's This device step (#403) on the real setup screen, after Panes, before Silent updates:
  * at a tablet's 1280×800 (the size it shows at), the S1's 960×480 dp (a small tablet) and a portrait 1080×1920.
  * Illustrative values only. Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*ThisDeviceMockups*' -Ps1MockupDir=<dir>
@@ -24,6 +26,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ThisDeviceMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private fun shot(name: String, grants: ThisDeviceStep.Grants, w: Int, h: Int, opens: Boolean = true) {
@@ -43,9 +47,9 @@ class ThisDeviceMockups {
             haSource = "mdns", panelIp = "192.0.2.10", signedIn = true, improv = WifiStep.improv(ImprovFacts()),
         ))
         if (!opens) {
-            // The button pressed once, and Android had nothing to open.
+            // The row pressed once, and Android had nothing to open.
             Mockup.idle()
-            Mockup.label(s, ThisDeviceStep.MAKE_HOME).performClick()
+            SetupEyes.tap(s, ThisDeviceStep.HOME)
         }
         Mockup.idle()
         Mockup.save(name, s, w, h)

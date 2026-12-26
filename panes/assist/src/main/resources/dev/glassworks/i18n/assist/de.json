@@ -3,7 +3,7 @@
   "assist.certificate": "Das Panel konnte das Modell für das Aktivierungswort nicht herunterladen, weil es das Zertifikat von GitHub nicht prüfen konnte. Prüfe Datum und Uhrzeit auf dem Panel.",
   "assist.checkFailed": "Modellprüfung fehlgeschlagen",
   "assist.default": " · Standardwert des Aktivierungsworts",
-  "assist.detail": "Assist und Timer",
+  "assist.detail": "Sag einfach, was du möchtest",
   "assist.dialog.listen": "Zuhören starten",
   "assist.dialog.title": "Assist",
   "assist.dialog.type": "Stattdessen tippen",

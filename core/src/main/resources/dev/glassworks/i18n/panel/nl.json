@@ -23,8 +23,7 @@
   "panel.no_wifi_settings": "Geen wifi-instellingen op dit apparaat",
   "panel.find.preview": "Voorbeeld: er is niets opgeslagen.",
   "panel.find.starting": "Glassworks start nog op. Probeer het zo opnieuw.",
-  "panel.find.found": "Home Assistant gevonden op {url}",
-  "panel.find.none": "Geen Home Assistant gevonden op {url}.",
+  "panel.find.none": "Home Assistant reageerde daar niet. Controleer het adres en probeer het opnieuw.",
   "panel.dock.docked": "In dock",
   "panel.dock.on_its_dock": "In zijn dock",
   "panel.dock.not_docked": "Niet in dock",
@@ -41,5 +40,8 @@
   "panel.http.too_many": "Te veel open verbindingen. Probeer het zo opnieuw.",
   "panel.http.busy": "Het paneel is bezig. Probeer het zo opnieuw.",
   "panel.screensaver.name": "Screensaver",
-  "panel.screensaver.close": "sluiten"
+  "panel.screensaver.close": "sluiten",
+  "panel.find.not_saved": "Het paneel kon dat niet opslaan. Probeer het opnieuw.",
+  "panel.find.not_one": "Dat lijkt geen adres te zijn. Probeer bijvoorbeeld 192.168.1.20.",
+  "panel.find.no_local_names": "Deze Android kan namen op .local niet opzoeken. Typ liever de cijfers, bijvoorbeeld 192.168.1.20."
 }

@@ -171,6 +171,78 @@ class PlaybackSchedulerTest {
         assertTrue(abs(firstB.first / 1000.0 - expected) < 100)
     }
 
+    private fun interruptedBlock(
+        delayUs: Long = 0,
+        clear: ((PlaybackScheduler, Long) -> Unit)? = null,
+    ): Pair<PlaybackScheduler, SimSink> {
+        val sim = SimSink(ppm = 0.0, latencyNs = 0L, jitterNs = 0L)
+        val out = object : AudioSink by sim {
+            var calls = 0
+            override fun timestamp(out: LongArray): Boolean {
+                out[0] = 0
+                out[1] = sim.now
+                return true
+            }
+
+            override fun write(buf: ShortArray, frames: Int): Int = when (++calls) {
+                1 -> sim.write(buf, 123)
+                2, 3 -> 0
+                else -> sim.write(buf, frames)
+            }
+        }
+        val sched = PlaybackScheduler(out, { snapshot }, { sim.now })
+        val start = sim.now / 1000 + serverOffsetUs + delayUs
+        sched.start(PcmFormat(rate, 2))
+        sched.push(Feeder(start).chunk(rate))
+        sched.step()
+        assertEquals(123L, sched.stats().framesPlayed)
+        clear?.invoke(sched, start)
+        sched.step()
+        assertEquals(123L, sched.stats().framesPlayed)
+        sched.step()
+        return sched to sim
+    }
+
+    @Test
+    fun zeroWritesKeepTheRestOfTheBlockWithoutRepeatingFrames() {
+        val (sched, sim) = interruptedBlock()
+        assertEquals(480L, sched.stats().framesPlayed)
+        sched.step()
+        assertEquals((1..960).toList(), sim.presented.map { it.second })
+        assertEquals(960L, sched.stats().framesPlayed)
+        assertEquals(0L, sched.stats().snapsEarly)
+    }
+
+    @Test
+    fun aStalledOutputFinishesTheScheduledSilenceBeforeTheFirstSample() {
+        // Of the 240 silent frames, 117 remain after the first write, below the 3 ms snap threshold.
+        val (sched, sim) = interruptedBlock(delayUs = 5_000)
+        assertEquals(240L, sched.stats().framesPlayed)
+        assertTrue(sim.presented.isEmpty())
+        sched.step()
+        assertEquals(sim.presentationNs(240) to 1, sim.presented.first())
+        assertEquals(1L, sched.stats().snapsEarly)
+    }
+
+    @Test
+    fun clearingAFutureChunkAlsoCancelsItsPendingSilence() {
+        val (_, sim) = interruptedBlock(delayUs = 5_000) { sched, start ->
+            sched.clear(start)
+            sched.push(Feeder(start - 2_438).chunk(rate)) // due at frame 123
+        }
+        assertEquals(sim.presentationNs(123) to 1, sim.presented.first())
+    }
+
+    @Test
+    fun aFlushAlsoDropsUnwrittenFrames() {
+        val (_, full) = interruptedBlock { sched, _ -> sched.clear() }
+        val (_, from) = interruptedBlock { sched, start -> sched.clear(start) }
+        val (_, later) = interruptedBlock { sched, start -> sched.clear(start + 20_000L) }
+        assertEquals((1..123).toList(), full.presented.map { it.second })
+        assertEquals(full.presented, from.presented)
+        assertEquals((1..480).toList(), later.presented.map { it.second })
+    }
+
     /** A sink whose writes fail (as a dead AudioTrack's do) while [failing]. */
     private class Failing(private val sim: AudioSink) : AudioSink by sim {
         var failing = 0

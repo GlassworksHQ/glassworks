@@ -12,6 +12,7 @@ import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +26,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 
 /**
@@ -37,13 +39,13 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsLayoutMockups {
+    @get:Rule val lightInPlace = LightInPlace()
     private val S1DeviceApps = dev.glassworks.s1.frame.S1Device.AQARA_APPS.keys
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
 
     @Before fun setUp() {
         Mockup.interFromSources()
-        dev.glassworks.ui.uplightInPlace()
         KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
     }
 
@@ -123,6 +125,7 @@ class SettingsLayoutMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun uplightWide() = uplight("wide", 1440, 720)
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun uplightSquare() = uplight("square", 480, 480)
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun uplightUpright() = uplight("upright", 800, 1280)
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun uplightDense() = uplight("dense", 480, 480)
 
     private fun uplight(name: String, w: Int, h: Int) {
         for (bad in listOf(false, true)) {
@@ -227,10 +230,15 @@ class SettingsLayoutMockups {
         pin("empty")
         type("1234"); pin("four")
         type("5678"); pin("eight")
-        all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
-        val until = System.currentTimeMillis() + 10_000
-        do { Mockup.idle(); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
-        pin("wrong")
+        fun enter() {
+            all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
+            val until = System.currentTimeMillis() + 10_000
+            // The panel's clock runs with it: a long wait here would be over before its picture.
+            do { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
+        }
+        enter(); pin("wrong")
+        repeat(PinLock.FREE_TRIES - 1) { type("1111"); enter() }
+        pin("wait")
         lock.clear()
         o.hide(); Mockup.idle()
         o.show(fine())

@@ -573,7 +573,6 @@ object VitroSupport {
         "summary" to "collapsible sections",
         "input" to "checkboxes",
         "area" to "image maps",
-        "ha-alert" to "HA's alert boxes",
         "ha-qr-code" to "QR codes",
         "ha-svg-icon" to "raw SVG icons",
     )

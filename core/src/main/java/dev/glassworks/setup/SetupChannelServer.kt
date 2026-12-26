@@ -21,6 +21,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 private val T = Catalog("onboarding")
@@ -42,14 +43,25 @@ object SetupChannelServer {
 
     private var server: AdbSocketServer? = null
 
+    private val connections = AtomicInteger()
+
+    /** Somebody sets the panel up from a computer or a phone right now: Kiln over USB, or the setup page. Any thread. */
+    val inUse: Boolean get() = connections.get() > 0
+
+    private inline fun used(serve: () -> Unit) {
+        connections.incrementAndGet()
+        try { serve() } finally { connections.decrementAndGet() }
+    }
+
     fun start(context: Context, runtime: Glassworks) {
         if (server != null) return
         val app = context.applicationContext
-        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output ->
-            val backend = AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true }
-            channels(app, runtime, backend)({ true }).serve(input, output)
-        }.also { it.start() }
+        server = AdbSocketServer(SetupChannel.SOCKET, TAG) { input, output -> used { usb(app, runtime).serve(input, output) } }.also { it.start() }
     }
+
+    /** A connection over USB: Kiln's. Public for tests. */
+    fun usb(app: Context, runtime: Glassworks): SetupChannel =
+        channels(app, runtime, AndroidBackend(app, runtime, ImprovDone.Via.COMPUTER) { true })({ true })
 
     /**
      * Makes a channel per connection, over the panes' steps as setup takes them (Glassworks.setupSteps). [mayChange]
@@ -73,7 +85,7 @@ object SetupChannelServer {
         val prefs = KioskPrefs(app)
         return { input, output, mayChange ->
             val backend = AndroidBackend(app, runtime, ImprovDone.Via.SETUP_PAGE, mayChange)
-            channels(app, runtime, backend, prefs::lanSetupLimited)(mayChange).serve(input, output)
+            used { channels(app, runtime, backend, prefs::lanSetupLimited)(mayChange).serve(input, output) }
         }
     }
 
@@ -129,7 +141,7 @@ object SetupChannelServer {
             val started = InstallerGlue.onMain { ImprovController.scanFromInstaller { got.set(it); done.countDown() } } == true
             if (!started) return emptyList()
             done.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS)
-            return got.get().map { WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") }
+            return got.get().map(WifiNetwork::of)
         }
 
         /** Joins as an installer's join, so the panel's Wi-Fi step shows the progress and the outcome. */
@@ -192,12 +204,18 @@ object SetupChannelServer {
             restart.installing()
             host.installAndEnable(ctx, ids) { error ->
                 result.set(error)
+                if (error == null) SetupPrefs(ctx).extrasAnswered = true
                 val changed = error == null || !host.offers(ctx).map { it.id }.containsAll(ids)
                 restart.installed(changed)
                 done.countDown()
             }
             if (!done.await(INSTALL_WAIT_SECONDS, TimeUnit.SECONDS)) return T("onboarding.shards.pending")
             return result.get()
+        }
+
+        override fun panesAnswered() {
+            // Kiln offers the shards just before the panes. The setup page over the network doesn't.
+            if (extensions != null) SetupPrefs(ctx).extrasAnswered = true
         }
 
         override fun disconnected() = restart.close()

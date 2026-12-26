@@ -56,7 +56,7 @@ You can connect the panel to Wi-Fi in any of three ways:
 
 - **During Kiln setup** over USB (the fastest option).
 - **Over Bluetooth (Improv)** from Home Assistant or a phone, after approving the prompt on the panel's screen.
-- **From your phone using the panel's setup Wi-Fi.** Tap **Set up from a phone** (or wait 3 minutes with no network connection), scan the QR code on the panel to join its temporary Wi-Fi network, and open the setup address (`http://<panel>:8099/setup`) to enter your home Wi-Fi credentials.
+- **From your phone using the panel's setup Wi-Fi.** Tap **Use your phone instead** (or wait 3 minutes with no network connection), scan the QR code on the panel to join its temporary Wi-Fi network, and open the setup address (`http://<panel>:8099/setup`) to enter your home Wi-Fi credentials.
 
 ### Sign in to Home Assistant
 

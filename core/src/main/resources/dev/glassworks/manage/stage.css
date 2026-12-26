@@ -1,0 +1,21 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/.
+ *
+ * A settings page with a lamp (Uplight, #4449): beside the rows on a computer, where it stays while they scroll, and under the page's
+ * name on a phone. .steps are ten heights to click on the light, .stp the two buttons beside its number. */
+.set{display:grid;grid-template-columns:minmax(0,1fr) 330px;grid-template-rows:auto 1fr;column-gap:40px}.set>.sb{min-width:0;max-width:860px;position:relative;z-index:1}.set>.phr{position:relative;z-index:2}
+.stage{grid-column:2;grid-row:1/3;position:sticky;top:0;align-self:start;z-index:0;height:min(660px,100vh);margin:-34px -44px -64px 0;overflow-x:clip}.set .ptl{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stage .lamp{inset:0 0 120px;--gw:min(520px,122%);--gh:min(470px,72vh);--u:40px;--sl:170px}
+.stage::after{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:135px;height:1px;background:linear-gradient(90deg,transparent,var(--edge) 30% 70%,transparent)}
+.art{position:absolute;left:0;right:0;top:24%;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none}.art svg{width:132px;height:132px}.art.off svg{opacity:.4}.art.off .big{color:var(--muted)}
+.big{font-size:104px;font-weight:200;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}.big.long{font-size:58px;letter-spacing:-.03em}.lb{margin-top:8px;font-size:15px}
+.stage.dial .art{top:17%}.stage.dial .lamp{--gh:min(330px,50vh)}
+.steps{position:absolute;z-index:2;left:18%;right:18%;top:36%;bottom:140px;display:flex;flex-direction:column-reverse;margin:0}.steps button{position:relative;flex:1;padding:0;border:0;border-radius:8px;background:none;color:var(--fg);font:inherit;cursor:pointer}
+.steps button::after{content:attr(data-n);position:absolute;inset:auto 0 0;padding:0 4px 1px;text-align:right;font-size:12px;border-bottom:1px solid currentColor;opacity:0}.steps button:is(:hover,:focus-visible)::after{opacity:.85}.steps button:focus-visible{outline:2px solid var(--ink-sky);outline-offset:-2px}
+.stp{position:absolute;z-index:3;left:26px;right:26px;top:calc(17% + 26px);display:flex;justify-content:space-between;margin:0;pointer-events:none}
+.stp button{pointer-events:auto;width:48px;height:48px;padding:0;border:1px solid var(--edge);border-radius:50%;background:var(--glass);color:var(--fg);font:inherit;font-size:24px;font-weight:300;line-height:1;cursor:pointer}.stp button:hover{background:var(--hover)}.stp button:disabled{opacity:.4;cursor:not-allowed}.stp button:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
+@media (max-width:1100px){.set{column-gap:18px;grid-template-columns:minmax(0,1fr) 250px}.stp{left:12px;right:12px}.big{font-size:84px}.stp button{width:44px;height:44px}}
+@media (max-width:900px){.set{display:block}.set>.phr{margin-bottom:0}.stage{position:relative;height:262px;margin:-46px -16px 6px}.stage .lamp{inset:0;--gw:min(640px,170vw);--gh:215px;--u:28px;--sl:180px}.stage::after{bottom:15px;background:var(--edge)}
+.art{top:78px}.art svg{width:104px;height:104px}.stage.dial{height:286px}.stage.dial .art{top:70px;flex-direction:column-reverse}.big{font-size:92px}.lb{margin:0 0 4px}.stage.dial .lamp{--gh:128px;--gw:min(500px,130vw)}.steps{display:none}.stp{left:16px;right:16px;top:118px}.stp button{width:52px;height:52px}}
+@media (max-height:620px) and (min-width:901px){.art svg{width:96px;height:96px}.stage .lamp{inset:0 0 60px}.stage::after{bottom:75px}.steps{bottom:80px}}

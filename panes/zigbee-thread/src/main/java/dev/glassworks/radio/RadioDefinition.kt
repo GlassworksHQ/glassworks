@@ -26,11 +26,11 @@ import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.ThreadJoin
+import dev.glassworks.auth.ThreadKnown
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.radio.ui.RadioSettingsView
 import dev.glassworks.radio.ui.RadioTwin
@@ -40,6 +40,13 @@ import dev.glassworks.radio.ui.RadioStep
 /** The controller of the running [RadioPane], null while none runs: the app's [RadioDefinition] reads it. */
 class RunningRadio {
     @Volatile var controller: RadioController? = null
+
+    /**
+     * Whether the Thread join under way is still wanted: one that setup, Kiln or the settings began belongs to the choice of
+     * mode it was begun for ([RadioDefinition]). Null for Home Assistant's own button, which takes the radio to Thread
+     * router from any mode.
+     */
+    @Volatile internal var joinWanted: (() -> Boolean)? = null
 }
 
 /**
@@ -95,6 +102,8 @@ class RadioDefinition(
     private val threadJoin: () -> ThreadJoin = { HaAuth.threadJoin },
     /** The panel is signed in to Home Assistant (the setup channel's `ha.signedIn`). */
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
+    /** Asks whether Home Assistant has a Thread network, off the main thread or on it ([HaAuth.askThreadNetwork]). */
+    private val askThread: (done: (ThreadKnown) -> Unit) -> Unit = HaAuth::askThreadNetwork,
     /** The frame's agent, which the running [RadioPane]'s controller talks to the radio through ([pane]). */
     private val agent: FrameAgent? = null,
     /**
@@ -144,12 +153,23 @@ class RadioDefinition(
      * current until Continue there. In memory only: after a restart there is nothing left to show.
      */
     @Volatile var followUpOpen = false
+        set(value) {
+            field = value
+            if (!value) joinDue = null
+        }
+
+    /** The choice that asked to join, while the open card is waiting for the radio's first answer. */
+    internal var joinDue: Int? = null
 
     /**
      * Settings' switch turned on while the radio is off: the picker shows, and the radio stays off until a
      * role is picked (#63 round 2). Cleared once a mode is on, or the switch goes off.
      */
     @Volatile var choosing = false
+
+    /** Counts each mode that somebody asked for, here or in Kiln: what belongs to an earlier one is over. */
+    private val choices = java.util.concurrent.atomic.AtomicInteger()
+    internal val choice: Int get() = choices.get()
 
     /** The Manage page's radio requests, one at a time as on the panel's card (#269). */
     internal val twinGuard = RadioTwin.Guard()
@@ -160,6 +180,19 @@ class RadioDefinition(
      * 2 s setup tick read the step as done mid-apply and showed Done over a failure (verifier 4bc205dc).
      */
     @Volatile var answering = false
+
+    /** Whether Home Assistant has a Thread network, as far as setup knows. Null until it has asked. */
+    @Volatile internal var threadKnown: ThreadKnown? = null
+        private set
+    private var askingThread = false
+
+    /** Ask ahead after sign-in. Only entering the step retries an inconclusive answer. Main thread. */
+    internal fun learnThread(entered: Boolean, then: () -> Unit) {
+        if (askingThread || threadKnown != null && !(entered && threadKnown == ThreadKnown.UNKNOWN)) return
+        if (!hasThread || !signedIn()) return
+        askingThread = true
+        askThread { k -> main.post { askingThread = false; threadKnown = k; then() } }
+    }
 
     val step: SetupStep = object : SetupStep {
         override val id = "radio"
@@ -189,35 +222,40 @@ class RadioDefinition(
     override val setupSteps = listOf(step)
 
     /**
-     * The Panes step's radio card: on means a mode other than Off. Off applies Off through [setMode] and
-     * answers the step; on leaves the mode to the radio's own sub-step under Panes.
+     * The Panes step's radio card, for the setup channel (Kiln): on means a mode other than Off. Off applies Off through
+     * [setMode] and answers the step; on leaves the mode to the radio's own step, which is where the panel's own setup
+     * asks whether to use it.
      */
     override val setupChoice get() = PaneChoice(
         titleProvider = { radioHeading },
         detail = radioText("radio.devices"),
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
-        apply = { on -> if (on) null else { answering = false; followUpOpen = false; applyChoice(RadioMode.OFF.id) } },
+        apply = { on -> if (on) null else { answering = false; followUpOpen = false; setFromSetup(RadioMode.OFF) } },
+        icon = "mdi:zigbee",
+        asksItself = true,
     )
 
     /**
-     * The mode in effect already, and running or on its way: the step is answered without asking the
-     * radio again. A mode that failed or was refused (the controller stores it before applying) asks again.
+     * Continue on setup's radio step with [mode], Off too. The mode the radio is in already only answers the step, so
+     * walking back through setup never takes a network down. One that failed or was refused (the controller stores it
+     * before applying) asks again. Public for tests.
      */
-    private fun applyChoice(id: String): String? = keepOrSet(id, "setup screen", panel = true)
+    fun setFromSetup(mode: RadioMode): String? = keepOrSet(mode.id, "setup screen", panel = true, inTurn = true)
 
     /**
-     * [applyChoice]'s rule for any [source]: a request for the mode in effect would restart the helper for
-     * nothing. Not while another request is queued: the mode read here isn't the one that will run, so
-     * this one goes after it (as the settings switch's Off does).
+     * A request for the mode in effect, from any [source], would restart the helper for nothing: it only answers the
+     * step. Not while another request is queued: the mode read here isn't the one that will run, so
+     * this one goes after it (as the settings switch's Off does). Nor for a role whose helper has stopped: its last
+     * status may still say it's fine.
      */
-    private fun keepOrSet(id: String, source: String, panel: Boolean): String? {
+    private fun keepOrSet(id: String, source: String, panel: Boolean, inTurn: Boolean = false): String? {
         val r = readout.controller()
         val mode = readout.mode()
-        if (r != null && !r.modeChangePending && mode.id == id &&
+        if (r != null && !r.modeChangePending && mode.id == id && (mode == RadioMode.OFF || !r.helperStopped()) &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) { stepDone = true; return null }
-        return setModeFrom(id, source, panel)
+        return setModeFrom(id, source, panel, inTurn)
     }
 
     // ------------------------------------------------------------------ setup channel
@@ -262,17 +300,50 @@ class RadioDefinition(
      */
     internal fun setMode(id: String): String? = keepOrSet(id, "the installer", panel = false)
 
-    /** [setMode], saying in the log where the request came from ([source]). */
-    internal fun setModeFrom(id: String, source: String, panel: Boolean = true): String? {
+    /** A mode the radio was asked for. It may take or refuse it long after somebody was told that it didn't answer. */
+    private class Ask(val radio: RadioController, val mode: RadioMode) {
+        val handled = CountDownLatch(1)
+        @Volatile var accepted = false
+        /** Still to be taken: not once another controller runs, nor when this one dropped it. */
+        fun open(now: RadioController) = handled.count > 0 && radio === now && radio.requestPending
+    }
+
+    private val asking = Any()
+    private var asked: Ask? = null
+
+    /** How long setup waits for the radio to take a mode (public for tests, which shorten it). */
+    var acceptMs = RADIO_ACCEPT_MS
+
+    /**
+     * Asks [r] for [mode]. [inTurn]: never while it still has another one to take. The same one again then only waits on, and
+     * a different one goes after it. The one that was taken or refused, or null when that hasn't happened by [until]; one
+     * that had to wait for another until then was never sent.
+     */
+    private fun ask(r: RadioController, mode: RadioMode, source: String, inTurn: Boolean, until: Long): Ask? {
+        fun Ask.wait() = handled.await((until - SystemClock.elapsedRealtime()).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+        while (true) {
+            var before: Ask? = null
+            val mine = synchronized(asking) {
+                before = asked?.takeIf { inTurn && it.open(r) }
+                before?.takeIf { it.mode == mode } ?: if (before != null) null else Ask(r, mode).also { a ->
+                    Log.i(TAG, "radio mode ${mode.label} from $source")
+                    choices.incrementAndGet()
+                    r.request(mode.label, "installer") { ok -> a.accepted = ok; a.handled.countDown() }
+                    asked = a
+                }
+            }
+            if (mine != null) return mine.takeIf { it.wait() }
+            if (!before!!.wait()) return null
+        }
+    }
+
+    /** [setMode], saying in the log where the request came from ([source]). [inTurn]: never while the radio still has an earlier one to take ([ask]). */
+    internal fun setModeFrom(id: String, source: String, panel: Boolean = true, inTurn: Boolean = false): String? {
         val mode = RadioMode.fromId(id)?.takeIf { m -> m in supportedModes && RadioStep.OPTIONS.any { it.mode == m } }
             ?: return if (panel) radioText("radio.unknownMode", "id" to id) else "Unknown radio mode '$id'."
         val r = readout.controller() ?: return if (panel) radioText("radio.notRunning") else CHANNEL_NOT_RUNNING
-        val accepted = AtomicBoolean(false)
-        val handled = CountDownLatch(1)
-        Log.i(TAG, "radio mode ${mode.label} from $source")
-        r.request(mode.label, "installer") { ok -> accepted.set(ok); handled.countDown() }
-        if (!handled.await(RADIO_ACCEPT_MS, TimeUnit.MILLISECONDS)) return if (panel) radioText("radio.late") else "The radio didn't answer in time."
-        if (!accepted.get()) return r.statusText()
+        val ask = ask(r, mode, source, inTurn, SystemClock.elapsedRealtime() + acceptMs) ?: return if (panel) radioText("radio.late") else "The radio didn't answer in time."
+        if (!ask.accepted) return r.statusText()
         val until = SystemClock.elapsedRealtime() + RADIO_FOLLOW_MS
         while (true) {
             val status = r.statusText()
@@ -323,8 +394,18 @@ class RadioDefinition(
         return null
     }
 
-    private fun startThreadJoin(source: String) {
+    internal fun startThreadJoin(source: String, automatic: Boolean = false) {
         Log.i(MAIN_TAG, "Join Home Assistant's Thread network ($source)")
+        val mine = choice
+        // The answer may take a while. By then somebody may have picked another mode, here, in Kiln or in Home Assistant.
+        if (threadJoin().state !is ThreadJoin.State.Working) {
+            running.joinWanted = {
+                val radio = readout.controller()
+                choice == mine && readout.mode() == RadioMode.THREAD_ROUTER && radio?.modeChangePending != true &&
+                    // A dataset entered meanwhile is only a file until the helper takes it, and doesn't count as stored yet.
+                    (!automatic || radio?.threadStored() == false && radio.threadHandOff() == RadioController.ThreadHandOff.ANSWERED)
+            }
+        }
         threadJoin().start()
     }
 
@@ -341,8 +422,9 @@ class RadioDefinition(
         val r = readout.controller() ?: run { done(NOT_RUNNING); return }
         Log.i(MAIN_TAG, "$source: radio request $req")
         when (req) {
-            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source, req.cancelBackupFor) { ok ->
-                val st = r.statusText(); main.post { done(if (ok) null else st); refresh() }
+            is RadioFollowUp.Request.Mode -> {
+                choices.incrementAndGet()
+                r.request(req.mode.label, source, req.cancelBackupFor) { ok -> val st = r.statusText(); main.post { done(if (ok) null else st); refresh() } }
             }
             // Only the switch the agent holds now: confirmBackup checks the mode and the agent's status again.
             is RadioFollowUp.Request.Backup -> r.confirmBackup(req.to) { why -> main.post { done(why); refresh() } }

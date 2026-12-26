@@ -45,6 +45,9 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
     var keepsInfoHeight = true
     private var taken = false
 
+    /** The info row before the column rounded its margins and the features below it. */
+    val infoHeightPx: Double get() = exactOf(row)
+
     /**
      * The info is never less than its `min-height` (`.content`): what a slot of fixed height has no room for, inside a border
      * thicker than usual, runs out at the bottom. Android would squeeze the row instead, and center its content higher up.
