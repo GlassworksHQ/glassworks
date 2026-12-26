@@ -116,6 +116,8 @@ class PictureColorsTest {
         assertTrue(PictureColors.inPasses(photo))
         assertFalse(PictureColors.inPasses(bytes(sky(64, 64), Bitmap.CompressFormat.JPEG)))
         assertTrue("one that doesn't say", PictureColors.inPasses(photo.copyOf(30)))
+        fun head(vararg b: Int) = ByteArray(b.size) { b[it].toByte() }
+        assertFalse("after markers without a length", PictureColors.inPasses(head(0xFF, 0xD8, 0xFF, 0x01, 0xFF, 0xD0, 0xFF, 0xFF, 0xC0, 0, 11)))
         val box = PictureBox(1440, 0, fills = false, most = 1440)
         val whole = ImageBody.decodeBytes(photo, fullColor = true, box = box)!!
         val got = ImageBody.decodeBytes(photo, box = box)!!
@@ -138,21 +140,49 @@ class PictureColorsTest {
     }
 
     @Test fun seeThroughPicturesStayWhole() {
-        val half = picture(64, 64) { x, y -> Color.argb(if (x < 32) 128 else 255, 4 * y, 100, 100) }.also { it.setHasAlpha(true) }
-        assertEquals(Bitmap.Config.ARGB_8888, ImageBody.decodeBytes(bytes(half, Bitmap.CompressFormat.PNG))!!.config)
+        // Larger than the few pixels that are in full color anyway.
+        val half = bytes(picture(1920, 1080) { x, y -> Color.argb(if (x < 960) 128 else 255, y / 5, 100, 100) }.also { it.setHasAlpha(true) }, Bitmap.CompressFormat.PNG)
+        for (box in listOf(null, PictureBox(1440, 0, fills = false, most = 1440))) {
+            val got = ImageBody.decodeBytes(half, box = box)!!
+            assertEquals("$box", Bitmap.Config.ARGB_8888, got.config)
+            assertEquals("$box", 128, Color.alpha(got.getPixel(got.width / 4, 100)))
+        }
     }
 
-    /** A large photo is read strip by strip: no seam, and no other color than read whole. */
+    /** A large photo is read strip by strip: every row, those at a strip's edge too, is the one the whole picture has. */
     @Test fun aLargePhotoInStripsIsTheSamePicture() {
-        val jpeg = bytes(sky(2560, 1440), Bitmap.CompressFormat.JPEG)
-        for (across in listOf(1440, 1000)) {
-            val box = PictureBox(across, 0, fills = false, most = 1440)
+        // As it is, and at half its size first.
+        for (across in listOf(2560, 3840)) {
+            val high = across * 9 / 16
+            val sky = sky(across, high)
+            // Waves ten rows apart as it's shown: a row that's missing, or there twice, moves all below it.
+            val waves = picture(across, high) { x, y ->
+                val c = sky.getPixel(x, y)
+                val up = (30 * kotlin.math.sin(y * 504.0 / high)).toInt()
+                Color.rgb((Color.red(c) + up).coerceIn(0, 255), Color.green(c) + up, Color.blue(c) + up)
+            }
+            val jpeg = bytes(waves, Bitmap.CompressFormat.JPEG)
+            val box = PictureBox(1440, 0, fills = false, most = 1440)
             val whole = ImageBody.decodeBytes(jpeg, fullColor = true, box = box)!!
+            val before = PictureColors.stripped
             val strips = ImageBody.decodeBytes(jpeg, box = box)!!
+            assertEquals("$across: read in strips", before + 1, PictureColors.stripped)
             assertEquals(Bitmap.Config.RGB_565, strips.config)
+            assertEquals(across to high, VitroImageCache.naturalSize(strips))
             assertTrue("$across: ${apart(whole, strips)}", apart(whole, strips) < 1.5)
-            assertEquals(2560 to 1440, VitroImageCache.naturalSize(strips))
+            // The same pattern on both: what differs is the reading.
+            val same = PictureColors.lighter(whole, soft = true)
+            val rows = (0 until strips.height).map { y -> rowsApart(same, strips, y) }
+            val worst = rows.indices.maxByOrNull { rows[it] }!!
+            assertTrue("$across: row $worst is ${rows[worst]} off, on average ${rows.average()}", rows[worst] < 2)
+            assertTrue("a row's shift would show", (100 until 120).maxOf { rowsApart(same, strips, it, it + 1) } > 4)
         }
+    }
+
+    /** How far row [y] of [a] is from row [z] of [b], a channel on average, of 255. */
+    private fun rowsApart(a: Bitmap, b: Bitmap, y: Int, z: Int = y): Double {
+        val (p, q) = listOf(a to y, b to z).map { (of, at) -> IntArray(of.width).also { of.getPixels(it, 0, of.width, 0, at, of.width, 1) } }
+        return p.indices.sumOf { i -> listOf(16, 8, 0).sumOf { abs((p[i] shr it and 0xFF) - (q[i] shr it and 0xFF)) } } / (3.0 * p.size)
     }
 
     @Test fun aSmallPictureIsReadAtOneToTwoTimesItsSizeInFullColor() {

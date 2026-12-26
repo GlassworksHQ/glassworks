@@ -599,6 +599,8 @@ internal object EntityRowSupport {
             lastCtx = ctx
             if (newUrl != url) {
                 url = newUrl
+                small?.clear()
+                loading = null
                 bitmap = null
                 paint.shader = null
                 shaderSize = -1
