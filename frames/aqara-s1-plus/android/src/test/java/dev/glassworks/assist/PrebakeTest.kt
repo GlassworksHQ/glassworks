@@ -34,6 +34,7 @@ class PrebakeTest {
     private val app = RuntimeEnvironment.getApplication()
     private val kiosk = KioskPrefs(app)
     private val file: SharedPreferences = app.getSharedPreferences("pane", Context.MODE_PRIVATE)
+    private val assist = AssistDefinition(file).switch
     private val root = Mockup.show(FrameLayout(Mockup.activity()))
 
     @After fun tearDown() = Bakery.forget()
@@ -49,7 +50,7 @@ class PrebakeTest {
     private fun voice(on: Boolean = true, overlay: Boolean = true, look: String = KioskPrefs.ASSIST_ORB): VoiceOverlay {
         file.edit().clear().putBoolean(VoicePrefs.KEY_ENABLED, on).putBoolean("voice_overlay", overlay).apply()
         kiosk.assistLook = look
-        return shown(VoiceOverlay(root.context)).apply { prepareWith(file) }.also { idle(5_000) }
+        return shown(VoiceOverlay(root.context)).apply { prepareWith(assist) }.also { idle(5_000) }
     }
 
     @Test fun theVoiceOrbOnlyWhereARunWouldShowIt() {
@@ -84,13 +85,13 @@ class PrebakeTest {
     @Test fun aSwitchDuringTheStartWaitsForItsTurn() {
         file.edit().clear().putBoolean(VoicePrefs.KEY_ENABLED, false).apply()
         kiosk.assistLook = KioskPrefs.ASSIST_ORB
-        val v = shown(VoiceOverlay(root.context)).apply { prepareWith(file) }
+        val v = shown(VoiceOverlay(root.context)).apply { prepareWith(assist) }
         idle(500)
         set(VoicePrefs.KEY_ENABLED, true)
         assertFalse("the backdrop goes first", baked(v))
         idle(1_500)
         assertTrue(baked(v))
-        val gone = shown(VoiceOverlay(root.context)).apply { prepareWith(file) }
+        val gone = shown(VoiceOverlay(root.context)).apply { prepareWith(assist) }
         root.removeView(gone)
         idle(5_000)
         assertFalse("none for one that's gone", baked(gone))
@@ -101,7 +102,7 @@ class PrebakeTest {
             root.removeAllViews()
             file.edit().clear().putBoolean(VoicePrefs.KEY_ENABLED, on).apply()
             kiosk.assistLook = look
-            val o = shown(TimerOverlay(root.context)).apply { prepareWith(file) }
+            val o = shown(TimerOverlay(root.context)).apply { prepareWith(assist) }
             idle(5_000)
             return (0 until o.childCount).map(o::getChildAt).filterIsInstance<TimerDoneView>().single()
         }
@@ -115,6 +116,47 @@ class PrebakeTest {
         kiosk.assistLook = KioskPrefs.ASSIST_ORB
         idle(1)
         assertTrue("the orb picked", baked(glow))
+    }
+
+    @Test fun aThemeChangeDoesNotPrepareOrbsForVoiceOnceOff() {
+        kiosk.overlayTheme = "aurora/dark"
+        val v = voice()
+        val o = shown(TimerOverlay(root.context)).apply { prepareWith(assist) }
+        val done = (0 until o.childCount).map(o::getChildAt).filterIsInstance<TimerDoneView>().single()
+        idle(5_000)
+        assertTrue(baked(v) && baked(done))
+        set(VoicePrefs.KEY_ENABLED, false)
+        kiosk.overlayTheme = "dusk/light"
+        idle(1)
+        assertEquals(listOf(false, false), listOf(baked(v), baked(done)))
+        set(VoicePrefs.KEY_ENABLED, true)
+        assertTrue(baked(v) && baked(done))
+    }
+
+    @Test fun aThemeChangeAfterPickingGlowLeavesTheVoiceOrbForLater() {
+        kiosk.overlayTheme = "aurora/dark"
+        val v = voice()
+        assertTrue(baked(v))
+        kiosk.assistLook = KioskPrefs.ASSIST_GLOW
+        kiosk.overlayTheme = "dusk/light"
+        idle(1)
+        assertFalse(baked(v))
+        kiosk.assistLook = KioskPrefs.ASSIST_ORB
+        idle(1)
+        assertTrue(baked(v))
+    }
+
+    @Test fun aThemeChangeAfterTurningOffNotificationsLeavesTheOrbForAnAlert() {
+        kiosk.overlayTheme = "aurora/dark"
+        val notes = shown(NotificationOverlay(root.context, NotificationsHub(), null)).apply { prepareWith(file) }
+        idle(5_000)
+        val orb = notes.criticalOrb
+        assertTrue(baked(orb))
+        set(NotificationsPrefs.KEY_ENABLED, false)
+        orb.theme(light = true)
+        assertFalse(baked(orb))
+        orb.start()
+        assertTrue(baked(orb))
     }
 
     @Test fun theCriticalAlertsOrbOnlyWhileNotificationsAreOn() {

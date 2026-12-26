@@ -5,7 +5,6 @@
 package dev.glassworks
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -26,6 +25,7 @@ import android.widget.FrameLayout
 import dev.glassworks.assist.OrbBakes
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
+import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.theme.Themes
 import dev.glassworks.timers.Anchor
 import dev.glassworks.timers.BoardView
@@ -181,7 +181,7 @@ class TimerOverlay(
     }
 
     /** [TimerDoneView.prepareWith]. */
-    fun prepareWith(assist: SharedPreferences) = done.prepareWith(assist)
+    fun prepareWith(assist: PaneSwitch?) = done.prepareWith(assist)
 
     fun layoutParams(): LayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 

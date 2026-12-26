@@ -5,7 +5,6 @@
 package dev.glassworks.timers
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -41,7 +40,7 @@ import dev.glassworks.assist.OrbBakes
 import dev.glassworks.assist.OrbBakes.Companion.bitmap
 import dev.glassworks.assist.Prebake
 import dev.glassworks.assist.ThemedBackdrop
-import dev.glassworks.assist.VoicePrefs
+import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.theme.Themes
 import kotlin.math.sin
 import dev.glassworks.i18n.Catalog
@@ -209,8 +208,8 @@ class TimerDoneView(
     /** After the backdrop and the voice orb (1.5 s): nothing needs this until a timer finishes (Orb mode only). */
     private val prebake = Prebake(afterMs = 4_000) { if (!edgeGlow) bake() }
 
-    /** Prepares the orb ahead only while Voice is on ([assist] is its settings file): Assist sets every timer there is. */
-    fun prepareWith(assist: SharedPreferences) = VoicePrefs(assist).let { prefs -> prebake.onlyWhile(assist) { prefs.enabled } }
+    /** Only if Assist can run and is on. Assist sets every timer. */
+    fun prepareWith(assist: PaneSwitch?) = prebake.onlyWhile(assist?.file) { assist?.on == true }
 
     override fun onDetachedFromWindow() {
         prebake.detach()
@@ -391,7 +390,7 @@ class TimerDoneView(
 
     /**
      * Takes [p]'s colors: the orb's light, the ripples, the scrim, the edge caption card, and the text. Glassworks dark
-     * keeps the onboarding backdrop itself, as the voice overlay does. A new theme bakes the orb again (once it was baked).
+     * keeps the onboarding backdrop itself, as the voice overlay does. A new theme replaces the orb only while needed.
      */
     fun theme(p: Themes.Pick) {
         if (pick?.id == p.id && pick?.palette == p.palette) return
@@ -416,8 +415,14 @@ class TimerDoneView(
         edgeHint.setTextColor(mu)
         edgeCard.invalidate()
 
-        if (baked) { baked = false; if (!edgeGlow && isAttachedToWindow) bake() }
+        if (baked) {
+            baked = false
+            if (active && !edgeGlow) bake() else prebake.check()
+            if (!baked) orbLayers().forEach { it.setImageDrawable(null) }
+        }
     }
+
+    private fun orbLayers() = listOf(glow, core, sphere, shine)
 
     private fun bake() {
         if (baked) return
@@ -431,10 +436,11 @@ class TimerDoneView(
             listOf(art.glow(OrbArt.Tint.AMBER).bitmap(d), art.core(OrbArt.Tint.AMBER).bitmap(d)) +
                 (if (light) listOf(art.sphere().bitmap(d), art.shine().bitmap(d)) else emptyList())
         }) { b ->
-            // A bake for a theme that was replaced meanwhile: the newer one's bake (already asked for) wins.
-            if (art === this.art) listOf(glow, core, sphere, shine).zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) }
+            if (art === this.art) orbLayers().zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) }
         }
-        if (!light) orbs.layers(art) { l -> sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) }
+        if (!light) orbs.layers(art) { l ->
+            if (art === this.art) { sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) }
+        }
     }
 
     // ---------------------------------------------------------------- pieces

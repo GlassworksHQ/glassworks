@@ -117,7 +117,11 @@ class CriticalOrb(
         if (light == this.light) return
         this.light = light
         art = OrbArt(dp, light = light)
-        if (baked) { baked = false; bake() }
+        if (baked) {
+            baked = false
+            if (wanted) bake() else prebake.check()
+            if (!baked) orbLayers().forEach { it.setImageDrawable(null) }
+        }
     }
 
     fun start() {
@@ -180,6 +184,8 @@ class CriticalOrb(
     /** The core's scale now, for tests: it pulses while the loop runs. */
     val coreScale: Float get() = core.scaleX
 
+    private fun orbLayers() = listOf(glow, core, sphere, shine)
+
     private fun bake() {
         if (baked) return
         baked = true
@@ -190,8 +196,8 @@ class CriticalOrb(
             val d = Dither(0x51ED270B)
             listOf(art.glow(OrbArt.Tint.ROSE).bitmap(d), art.core(OrbArt.Tint.ROSE).bitmap(d)) +
                 if (light) listOf(art.sphere().bitmap(d), art.shine().bitmap(d)) else emptyList()
-        }) { b -> if (light == this.light) listOf(glow, core, sphere, shine).zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) } }
-        if (!light) orbs.layers(art) { l -> if (!this.light) { sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) } }
+        }) { b -> if (art === this.art) orbLayers().zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) } }
+        if (!light) orbs.layers(art) { l -> if (art === this.art) { sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) } }
     }
 
     private fun layer() = object : ImageView(context) { override fun hasOverlappingRendering() = false }

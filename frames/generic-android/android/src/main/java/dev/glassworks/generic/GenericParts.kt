@@ -156,8 +156,9 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
         }
         // What a pane shows is prepared ahead only while the pane is on.
-        timers.prepareWith(paneFile(activity, "assist"))
-        voice.prepareWith(paneFile(activity, "assist"))
+        val assist = runtime.voiceSwitch(activity)
+        timers.prepareWith(assist)
+        voice.prepareWith(assist)
         notes.prepareWith(paneFile(activity, "notifications"))
         // The live badges sit below the timers' dock when they would overlap it.
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }

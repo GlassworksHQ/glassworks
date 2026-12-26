@@ -25,11 +25,11 @@ class Prebake(private val afterMs: Long, private val bake: () -> Unit) {
     private val changed = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> main.post(::check) }
 
     /** Only while [wanted], which is asked again at each change in [file]. */
-    fun onlyWhile(file: SharedPreferences, wanted: () -> Boolean) {
+    fun onlyWhile(file: SharedPreferences?, wanted: () -> Boolean) {
         if (attached) this.file?.unregisterOnSharedPreferenceChangeListener(changed)
         this.file = file
         this.wanted = wanted
-        if (attached) file.registerOnSharedPreferenceChangeListener(changed)
+        if (attached) file?.registerOnSharedPreferenceChangeListener(changed)
         check()
     }
 

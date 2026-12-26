@@ -2,6 +2,7 @@ package dev.glassworks.device
 
 import android.app.Application
 import dev.glassworks.assist.Chimes
+import dev.glassworks.pane.Pane
 import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -72,6 +73,28 @@ class PanelDevicePaneSwitchesTest {
         val end = System.currentTimeMillis() + 5_000
         while (threadAlive(name) != alive && System.currentTimeMillis() < end) Thread.sleep(10)
         assertEquals("thread $name alive", alive, threadAlive(name))
+    }
+
+    @Test fun theChimesAreRequestedBeforeAssistStartsAtBootAndWhenSwitchedBackOn() {
+        device.stop()
+        val calls = mutableListOf<Int>()
+        val assist = object : Pane {
+            override val id = "assist"
+            override fun start() { calls += Chimes.asked }
+        }
+        val second = ManualExecutor()
+        switch("assist").on = true
+        device = PanelDevice(app, runtime, { listOf(assist) }, onApiHello = { _, _ -> }, exec = second, mdns = RecordingMdns(),
+            apiPort = 0, apiBindAddress = InetAddress.getLoopbackAddress())
+        device.start()
+        second.runDue()
+        for (on in listOf(false, true)) {
+            switch("assist").on = on
+            ShadowLooper.idleMainLooper()
+            second.runDue()
+        }
+        assertEquals(listOf(chimesBefore + 1, chimesBefore + 2), calls)
+        assertEquals(chimesBefore + 2, Chimes.asked)
     }
 
     @Test fun aPaneOffWhenThePanelStartsIsNotStarted() {
