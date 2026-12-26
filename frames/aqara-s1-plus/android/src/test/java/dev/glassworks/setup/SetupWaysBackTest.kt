@@ -73,9 +73,9 @@ class SetupWaysBackTest {
         )
 
         /** Until what only shows for a moment and goes on by itself is over: "Hi" is the longest. */
-        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle(); wait(SetupOverlay.HELLO_MS) }
+        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle(); pass(SetupOverlay.HELLO_MS) }
 
-        fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
         fun hasBack() = SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }
 
@@ -96,10 +96,10 @@ class SetupWaysBackTest {
         val x = Setup()
         x.go(x.at(SetupFlow.SIGNIN, signedIn = false))
         x.s.render(x.at(SetupFlow.HA))
-        x.wait(SetupOverlay.HELLO_MS - 300)
+        x.pass(SetupOverlay.HELLO_MS - 300)
         val hi = x.title()
         assertTrue("\"$hi\" is still up, without an arrow", !x.hasBack())
-        x.wait(700)
+        x.pass(700)
         assertTrue("then comes the step itself: ${x.title()}", x.title() != hi)
         assertTrue("\"${x.title()}\" has a way back", x.hasBack())
     }
