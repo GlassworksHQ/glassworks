@@ -9,12 +9,11 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
-import java.util.Collections
-import java.util.WeakHashMap
 
 /**
  * A view whose children are cards that [ViewportCull] may leave out of its drawing: a masonry or sidebar column
@@ -23,7 +22,7 @@ import java.util.WeakHashMap
  */
 internal interface CullableContainer {
     /** The view's culling, once it found this container; null: every child drawn. */
-    var cull: ViewportCull?
+    var cull: ViewportCull.Column?
 
     /** Whether its children are culled one by one; false: the walk looks for containers inside it. */
     val cullsChildren: Boolean get() = true
@@ -65,25 +64,23 @@ internal class ViewportCull(private val scroll: ScrollView) {
         var cull: ViewportCull? = null
     }
 
-    /** The cards (a column's children) left out now, by identity. */
-    private val skipped: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
+    /** Null until the child first leaves the band. KEEP means a camera, island or surface must always draw. */
+    private enum class Drawing { KEEP, DRAW, SKIP }
 
-    /** Cards always drawn (a camera, an island, a surface), as found the first time. */
-    private val keep = WeakHashMap<View, Boolean>()
-
-    private var columns: List<ViewGroup>? = null
+    private var columns: List<Column>? = null
 
     private val updateTask = Runnable { update() }
     private var updatePosted = false
 
     /** Whether the column leaves [child] out of its drawing. */
-    fun skips(child: View): Boolean = child in skipped
+    fun skips(child: View): Boolean = child.getTag(R.id.vitro_cull_state) === Drawing.SKIP
 
     /** The view scrolled: the band moved. */
     fun onScrolled() = update()
 
     /** Something under the view was laid out: the columns and the cards' places may have changed. */
     fun onLayout() {
+        columns?.forEach { it.reset() }
         columns = null
         if (updatePosted) return
         updatePosted = true
@@ -97,36 +94,92 @@ internal class ViewportCull(private val scroll: ScrollView) {
         if (h <= 0 || !scroll.isAttachedToWindow) return
         val margin = h * MARGIN_PERCENT / 100
         val top = scroll.scrollY - margin
-        val bottom = scroll.scrollY + h + margin
+        val bandHeight = h + 2 * margin
         android.os.Trace.beginSection("Vitro cull")
         try {
-            for (col in columns(content)) {
-                val y = offsetIn(col, content) ?: continue
-                var changed = false
-                for (i in 0 until col.childCount) {
-                    val c = col.getChildAt(i)
-                    val inBand = c.visibility == View.GONE || (y + c.bottom > top && y + c.top < bottom)
-                    if (inBand) {
-                        if (skipped.remove(c)) {
-                            // Its live changes first, so it's drawn as it is now.
-                            forEachCard(c) { it.setCulled(false) }
-                            changed = true
-                        }
-                    } else if (c !in skipped && cullable(c)) {
-                        skipped += c
-                        forEachCard(c) { it.setCulled(true) }
-                        changed = true
-                    }
-                }
-                if (changed) {
-                    android.os.Trace.beginSection("Vitro cull column")
-                    col.invalidate()
-                    android.os.Trace.endSection()
-                }
+            val found = columns(content)
+            for (i in found.indices) {
+                val col = found[i]
+                val y = offsetIn(col.view, content)
+                if (y != DETACHED) col.update(top - y, bandHeight)
             }
         } finally {
             android.os.Trace.endSection()
         }
+    }
+
+    /**
+     * Between two card edges the column draws exactly the same children. Remember that interval in the column's
+     * own coordinates, so a section moving under a sticky header still uses its current position on every scroll.
+     */
+    class Column(val owner: ViewportCull, val view: ViewGroup) {
+        private var height = 0
+        private var first = 0
+        private var last = 0
+        var allSkipped = false
+            private set
+
+        fun reset() {
+            height = 0
+            allSkipped = false
+        }
+
+        fun update(top: Int, bandHeight: Int) {
+            if (height == bandHeight && top in first..last && !view.isLayoutRequested) return
+            height = bandHeight
+            first = Int.MIN_VALUE
+            last = Int.MAX_VALUE
+            var changed = false
+            var all = true
+            for (i in 0 until view.childCount) {
+                val child = view.getChildAt(i)
+                val outside = child.visibility != View.GONE && outside(child, top, bandHeight)
+                val before = child.getTag(R.id.vitro_cull_state) as? Drawing
+                val after = when {
+                    !outside -> if (before == Drawing.SKIP) Drawing.DRAW else before
+                    before == Drawing.KEEP || (before == null && owner.mustDraw(child)) -> Drawing.KEEP
+                    else -> Drawing.SKIP
+                }
+                if (after != Drawing.SKIP) all = false
+                if (before != after) child.setTag(R.id.vitro_cull_state, after)
+                if ((before == Drawing.SKIP) != (after == Drawing.SKIP)) {
+                    owner.setCulled(child, after == Drawing.SKIP)
+                    changed = true
+                }
+            }
+            allSkipped = all && height != 0
+            if (changed) {
+                android.os.Trace.beginSection("Vitro cull column")
+                view.invalidate()
+                android.os.Trace.endSection()
+            }
+        }
+
+        /** A child intersects the band for child.top - height < top < child.bottom. */
+        private fun outside(child: View, top: Int, bandHeight: Int): Boolean {
+            val enter = child.top - bandHeight
+            val leave = child.bottom
+            if (top <= enter) last = minOf(last, enter)
+            else if (top >= leave) first = maxOf(first, leave)
+            else {
+                first = maxOf(first, enter + 1)
+                last = minOf(last, leave - 1)
+                return false
+            }
+            return true
+        }
+    }
+
+    /** A removed child may be used again outside this column. */
+    fun removed(child: View) {
+        clear(child)
+        onLayout()
+    }
+
+    private fun clear(child: View) {
+        val skipped = skips(child)
+        child.setTag(R.id.vitro_cull_state, null)
+        if (skipped) setCulled(child, false)
     }
 
     /**
@@ -141,24 +194,27 @@ internal class ViewportCull(private val scroll: ScrollView) {
             child = parent
             parent = parent.parent
         }
-        if (parent !is CullableContainer || parent.cull !== this) return
-        val col = parent as ViewGroup
-        keep.remove(child)
-        if (child !in skipped) return
-        if (cullable(child)) {
-            forEachCard(child) { it.setCulled(true) }
-        } else {
-            skipped.remove(child)
-            forEachCard(child) { it.setCulled(false) }
-            col.invalidate()
+        val col = (parent as? CullableContainer)?.cull ?: return
+        if (col.owner !== this) return
+        col.reset()
+        if (!skips(child)) {
+            child.setTag(R.id.vitro_cull_state, null)
+            return
         }
+        val keep = mustDraw(child)
+        child.setTag(R.id.vitro_cull_state, if (keep) Drawing.KEEP else Drawing.SKIP)
+        setCulled(child, !keep)
+        if (keep) col.view.invalidate()
     }
 
     /** Draws every card again (the knob's effect undone, for tests). */
     fun release() {
-        for (c in skipped.toList()) forEachCard(c) { it.setCulled(false) }
-        skipped.clear()
-        columns?.forEach { it.invalidate() }
+        val content = scroll.getChildAt(0) ?: return
+        for (col in columns(content)) {
+            col.reset()
+            for (i in 0 until col.view.childCount) clear(col.view.getChildAt(i))
+            col.view.invalidate()
+        }
     }
 
     /** The cards drawn now and left out now, counted by views under them (tests and the log). */
@@ -166,25 +222,25 @@ internal class ViewportCull(private val scroll: ScrollView) {
         val content = scroll.getChildAt(0) ?: return 0 to 0
         var drawn = 0
         var left = 0
-        for (col in columns(content)) {
+        for (column in columns(content)) {
+            val col = column.view
             for (i in 0 until col.childCount) {
                 val c = col.getChildAt(i)
                 if (c.visibility == View.GONE) continue
-                if (c in skipped) left += countViews(c) else drawn += countViews(c)
+                if (skips(c)) left += countViews(c) else drawn += countViews(c)
             }
         }
         return drawn to left
     }
 
-    private fun columns(content: View): List<ViewGroup> = columns ?: ArrayList<ViewGroup>().also { found ->
+    private fun columns(content: View): List<Column> = columns ?: ArrayList<Column>().also { found ->
         fun walk(v: View, depth: Int) {
             if (v is CullableContainer && v.cullsChildren && v is ViewGroup) {
-                found += v
-                if (v.cull !== this) {
-                    v.cull = this
+                if (v.cull == null) {
                     // A card that grows, a chunk of the build that lands: the places in the column change.
-                    v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> onLayout() }
+                    v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> v.cull?.owner?.onLayout() }
                 }
+                found += v.cull?.takeIf { it.owner === this } ?: Column(this, v).also { v.cull = it }
                 return
             }
             if (v is ViewGroup && depth < MAX_DEPTH) for (i in 0 until v.childCount) walk(v.getChildAt(i), depth + 1)
@@ -193,18 +249,16 @@ internal class ViewportCull(private val scroll: ScrollView) {
         columns = found
     }
 
-    /** [v]'s top in [content]'s coordinates, or null when it isn't under it. */
-    private fun offsetIn(v: View, content: View): Int? {
+    /** [v]'s top in [content]'s coordinates, or [DETACHED] when it isn't under it. */
+    private fun offsetIn(v: View, content: View): Int {
         var y = 0
         var p: View? = v
         while (p != null && p !== content) {
             y += p.top - (if (p !== v) p.scrollY else 0)
             p = p.parent as? View
         }
-        return if (p === content) y else null
+        return if (p === content) y else DETACHED
     }
-
-    private fun cullable(c: View): Boolean = !(keep.getOrPut(c) { mustDraw(c) })
 
     private fun mustDraw(v: View): Boolean {
         if (v is AreaCamera && v.hasLiveCamera) return true // The player surface can arrive after this decision is cached.
@@ -213,14 +267,16 @@ internal class ViewportCull(private val scroll: ScrollView) {
         return false
     }
 
-    private fun forEachCard(v: View, action: (CardSurface) -> Unit) {
-        if (v is CardSurface) action(v)
-        if (v is ViewGroup) for (i in 0 until v.childCount) forEachCard(v.getChildAt(i), action)
+    private fun setCulled(v: View, culled: Boolean) {
+        if (v is CardSurface) v.setCulled(culled)
+        if (v is ViewGroup) for (i in 0 until v.childCount) setCulled(v.getChildAt(i), culled)
     }
 
     private fun countViews(v: View): Int = 1 + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).sumOf { countViews(g.getChildAt(it)) } } ?: 0)
 
     companion object {
+        private const val DETACHED = Int.MIN_VALUE
+
         /**
          * [card] replaced its content ([contentChanged]): tells the culling of the view it's in, if any. Main thread.
          */
@@ -228,7 +284,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
             var p = card.parent
             while (p is View) {
                 if (p is CullableContainer && p.cullsChildren) {
-                    p.cull?.contentChanged(card)
+                    p.cull?.owner?.contentChanged(card)
                     return
                 }
                 p = p.parent

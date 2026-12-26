@@ -277,7 +277,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     }
 
     /** The view's culling ([ViewportCull]), once it found this column; null: every card drawn. */
-    override var cull: ViewportCull? = null
+    override var cull: ViewportCull.Column? = null
 
     override var fractionOnly = false
     private var settlingY = false
@@ -318,8 +318,18 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         else if (ExactOrigin.relayoutY(child) && child.isLaidOut && child !in layOutAgainY) layOutAgainY += child
     }
 
+    override fun onViewAdded(child: View) {
+        super.onViewAdded(child)
+        cull?.owner?.onLayout()
+    }
+
+    override fun onViewRemoved(child: View) {
+        super.onViewRemoved(child)
+        cull?.owner?.removed(child)
+    }
+
     override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
-        if (cull?.skips(child) == true) return false
+        if (cull?.owner?.skips(child) == true) return false
         return super.drawChild(canvas, child, drawingTime)
     }
 
