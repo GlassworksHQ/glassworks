@@ -47,7 +47,6 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
-import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerWanted
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.isBigCard
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.spillsPastCard
 import dev.glassworks.engine.vitro.ui.LayerPool.LayerCheck
@@ -60,7 +59,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * composites the layers instead of replaying every card's text and shapes. With [CardLayers.ALL] every card gets
  * one (about 11 MB more PSS than no layers on a 2 GB panel, the S1); with [CardLayers.BIG] only a big card (at least
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
- * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
+ * size and again when it changes. Never for a card that draws a shadow itself ([spillsPastCard], [CardShadows]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
  * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike;
  * a panel view's cards by [layerPanelCards].
@@ -76,8 +75,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
 internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, scrolls: () -> Boolean = { true }) {
-    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) ||
-        VitroView.keepsMoving(card, context) || spillsPastCard(cardView)) return
+    if (playsLiveVideo(card) || VitroView.keepsMoving(card, context)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {

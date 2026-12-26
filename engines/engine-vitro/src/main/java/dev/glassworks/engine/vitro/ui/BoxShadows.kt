@@ -56,7 +56,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
     private val rect = RectF()
 
     /** How far past the box the shadows show, and how far past a corner's curve that corner is felt, px. */
-    private val reach = layers.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp }?.let { ceil(it).toInt() + 1 } ?: 0
+    internal val reach = layers.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp }?.let { ceil(it).toInt() + 1 } ?: 0
 
     private val blurred = layers.any { it.blur > 0f }
     private val kept = blurred && radiusPx < Float.POSITIVE_INFINITY
@@ -131,13 +131,60 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
      * Around [box], whose corners are [radii] (x and y of each, clockwise from the top left). A box that has another size
      * than the last time may be growing or shrinking, with a tile of its own for each size: with [settle], the shadow is then drawn
      * in place until the size has stayed for [SETTLED_MS], and [settle] is asked to have it drawn once more after that.
+     * [only] in there, when given, and nothing in [except].
      */
-    fun draw(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)? = null) {
+    fun draw(canvas: Canvas, box: RectF, radii: FloatArray, only: RectF? = null, except: List<RectF> = emptyList(), settle: (() -> Unit)? = null) {
+        if (only == null && except.isEmpty()) return drawIn(canvas, box, radii, settle, null)
+        val all = RectF(box).apply { inset(-reach.toFloat(), -reach.toFloat()) }
+        var parts = if (only == null) listOf(all) else if (all.intersect(only)) listOf(all) else return
+        for (e in except) parts = parts.flatMap { it.without(e) }
+        drawIn(canvas, box, radii, settle, parts)
+    }
+
+    private fun drawIn(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?) {
+        if (parts == null || copies(canvas, box, radii)) return copyOrPaint(canvas, box, radii, settle, parts)
+        // Not a copy, whose pieces are cut to size: cut by the canvas.
+        cutTo(canvas, parts) { copyOrPaint(canvas, box, radii, settle, null) }
+    }
+
+    private fun paintIn(canvas: Canvas, box: RectF, radii: FloatArray, parts: List<RectF>?) =
+        if (parts == null) paint(canvas, box, radii) else cutTo(canvas, parts) { paint(canvas, box, radii) }
+
+    private inline fun cutTo(canvas: Canvas, parts: List<RectF>, draw: () -> Unit) {
+        for (p in parts) {
+            val saved = canvas.save()
+            canvas.clipRect(p)
+            draw()
+            canvas.restoreToCount(saved)
+        }
+    }
+
+    /** What's left of this when [cut] is taken out: up to four pieces. */
+    private fun RectF.without(cut: RectF): List<RectF> {
+        if (!RectF.intersects(this, cut)) return listOf(this)
+        val (t, b) = maxOf(top, cut.top) to minOf(bottom, cut.bottom)
+        return listOf(RectF(left, top, right, t), RectF(left, b, right, bottom), RectF(left, t, cut.left, b), RectF(cut.right, t, right, b)).filterNot { it.isEmpty }
+    }
+
+    /**
+     * How strong the shadow of a card at [box] is at most on another at [on], from 0 to 1: by its straight sides, whose blur is a
+     * Gauss one, so a corner comes out a little stronger than it is.
+     */
+    fun strength(box: RectF, on: RectF): Float = layers.maxOfOrNull { l ->
+        val by = l.spread * dp
+        val sigma = (l.blur * dp / 2f).coerceAtLeast(0.01f)
+        // How far [on] reaches into the shadow, or stays away from it.
+        val x = minOf(on.right - (box.left + l.dx * dp - by), box.right + l.dx * dp + by - on.left)
+        val y = minOf(on.bottom - (box.top + l.dy * dp - by), box.bottom + l.dy * dp + by - on.top)
+        Color.alpha(l.color) / 255f * upTo(x / sigma) * upTo(y / sigma)
+    } ?: 0f
+
+    private fun copyOrPaint(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?) {
         if (box.isEmpty) return
         val live = Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
         if (!live && !small) return
         // At a fraction of a px a copy would be moved to whole ones.
-        if (!kept || live && !soft && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paint(canvas, box, radii)
+        if (!kept || live && !soft && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
         val corner = ceil(radii.max()).toInt() + reach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
@@ -148,12 +195,12 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         lastH = h
         if (live && !soft && !small && settle != null && now - changedAt < SETTLED_MS) {
             if (changed) settle()
-            return paint(canvas, box, radii)
+            return paintIn(canvas, box, radii, parts)
         }
         partsFor(radii.max())?.let { return drawParts(canvas, box, radii, it) }
         val t = tile?.takeIf { !it.dropped && it.key.width == w && it.key.height == h && it.key.radii == radii.asList() }
             ?: tile(TileKey(layers, dp, soft, small && !soft, w, h, radii.toList()), must = !live || small)?.also { tile = it }
-            ?: return paint(canvas, box, radii)
+            ?: return paintIn(canvas, box, radii, parts)
         t.lastDrawn = now
         val bitmap = t.bitmap ?: return
         copy.color = tint ?: OPAQUE
@@ -175,9 +222,28 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
                 1 -> { from.top = midY; from.bottom = midY + 1; to.top = box.top + h / 2; to.bottom = bottom }
                 else -> { from.top = midY + 1; from.bottom = bitmap.height; to.top = bottom; to.bottom = box.bottom + reach }
             }
-            if (!from.isEmpty && !to.isEmpty) canvas.drawBitmap(bitmap, from, to, with)
+            if (!from.isEmpty && !to.isEmpty) copy(canvas, bitmap, with, parts)
         }
     }
+
+    /** Copies [from] of [bitmap] to [to], or what of that is in [parts]. */
+    private fun copy(canvas: Canvas, bitmap: Bitmap, with: Paint?, parts: List<RectF>?) {
+        if (parts == null) return canvas.drawBitmap(bitmap, from, to, with)
+        for (p in parts) {
+            val part = RectF(to)
+            if (!part.intersect(p)) continue
+            // A piece one px wide is stretched; the others are as large as their place.
+            val src = Rect(from)
+            if (from.width() > 1) { src.left += (part.left - to.left).roundToInt(); src.right = src.left + part.width().roundToInt() }
+            if (from.height() > 1) { src.top += (part.top - to.top).roundToInt(); src.bottom = src.top + part.height().roundToInt() }
+            canvas.drawBitmap(bitmap, src, part, with)
+        }
+    }
+
+    /** Whether [draw] copies a tile in whole px. */
+    private fun copies(canvas: Canvas, box: RectF, radii: FloatArray): Boolean =
+        kept && !soft && whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom) && partsFor(radii.max()) == null &&
+            (Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated || small)
 
     private fun whole(px: Float) = px == floor(px)
 
@@ -315,6 +381,9 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
 
         private const val OPAQUE = 0xFF shl 24
 
+        /** The share of a Gauss curve up to [x] deviations: a logistic one, at most 0.01 off. */
+        private fun upTo(x: Float): Float = 1f / (1f + kotlin.math.exp(-1.702f * x))
+
         /** Further than any screen is wide. */
         private const val AWAY = 10_000f
 
@@ -368,6 +437,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
  * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow.
  */
 internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false) {
+    (background as? HaCardDrawable)?.shadowElsewhere = false // looked at again before the next frame ([CardShadows])
     val was = drawsShadow
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }

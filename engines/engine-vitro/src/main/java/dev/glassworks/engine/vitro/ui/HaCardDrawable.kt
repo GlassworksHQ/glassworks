@@ -238,8 +238,22 @@ class HaCardDrawable : GradientDrawable {
 
     /** Whether this draws [boxShadows], round its box. */
     internal val drawsShadow: Boolean
-        get() = boxShadows != null && solidFill && rectangle &&
+        get() = !shadowElsewhere && boxShadows != null && solidFill && rectangle &&
             (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
+
+    /** What the card stands on draws its shadow ([CardShadows]): not this, nor Android. */
+    internal var shadowElsewhere = false
+
+    /** Whether [castAt] can draw the card's shadow on this panel. */
+    internal val canCast: Boolean get() = solidFill && rectangle && boxShadows?.shows == true
+
+    /** Draws the shadow of the card at [box] ([BoxShadows.draw]). */
+    internal fun castAt(canvas: Canvas, box: RectF, only: RectF? = null, except: List<RectF> = emptyList(), settle: () -> Unit) {
+        val (w, h) = box.width().toInt() to box.height().toInt()
+        if (bounds.width() != w || bounds.height() != h) setBounds(0, 0, w, h + bottomInset)
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, settle)
+    }
 
     /** The radius of all four corners as drawn, px, or null when they differ. */
     internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
@@ -253,7 +267,7 @@ class HaCardDrawable : GradientDrawable {
     override fun draw(canvas: Canvas) {
         if (drawsShadow && !bounds.isEmpty) {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, ::shadowAgain)
+            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, settle = ::shadowAgain)
         }
         if (sided && !borderHidden) {
             drawSided(canvas)
