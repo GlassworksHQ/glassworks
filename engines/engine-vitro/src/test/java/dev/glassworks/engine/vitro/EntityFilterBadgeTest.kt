@@ -63,13 +63,13 @@ class EntityFilterBadgeTest {
         put("sensor.a", "one")
         put("sensor.b", "two")
         val v = badge("""{"type": "entity-filter", "entities": ["sensor.a", {"entity": "sensor.b", "state_filter": ["three"]}, "sensor.gone"], "state_filter": ["one", "uno"]}""")
-        assertEquals(listOf("one"), texts(v))
+        assertEquals(listOf("One"), texts(v))
         val first = v.getChildAt(0)
         put("sensor.a", "uno")
-        assertEquals("the same ones pass: the badge stays", listOf("uno"), texts(v))
+        assertEquals("the same ones pass: the badge stays", listOf("Uno"), texts(v))
         assertSame(first, v.getChildAt(0))
         put("sensor.b", "three")
-        assertEquals("its own filter", listOf("uno", "three"), texts(v))
+        assertEquals("its own filter", listOf("Uno", "Three"), texts(v))
         assertNotSame(first, v.getChildAt(0))
         put("sensor.a", "x")
         put("sensor.b", "x")
@@ -81,7 +81,7 @@ class EntityFilterBadgeTest {
         put("sensor.a", "one")
         put("sensor.b", "two")
         val v = badge("""{"type": "entity-filter", "entities": ["sensor.a", {"entity": "sensor.b", "state_filter": ["two"]}], "conditions": [{"condition": "state", "state": "one"}]}""")
-        assertEquals("the badge, unlike the card, asks the conditions first", listOf("one"), texts(v))
+        assertEquals("the badge, unlike the card, asks the conditions first", listOf("One"), texts(v))
     }
 
     @Test fun itWrapsInARowThatWrapsAndNotInOneThatScrolls() {
