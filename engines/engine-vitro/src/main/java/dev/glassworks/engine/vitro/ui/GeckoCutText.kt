@@ -75,7 +75,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     private fun take(next: NormalLine) {
         if (next == normal) return
         normal = next
-        shiftLayout = null
+        lineBoxShift.forget()
         // A cut keeps the metrics it was made with ([KeepLineMetricsSpan]): the next measure makes it again.
         memoValid = false
         requestLayout()
@@ -577,64 +577,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
      * Also for a line a fallback face made taller than its box ([fallbackGrew]): GeckoView keeps the baseline on the
      * first font's metrics, More Info's Hebrew title 4 device px over where Android starts it (#3072).
      */
-    val lineBoxShiftPx: Int
-        get() {
-            val l = layout ?: return 0
-            if (l.lineCount != 1 || gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return 0
-            val box = height - extendedPaddingTop - extendedPaddingBottom
-            if (box <= 0) return 0
-            val baseline = l.getLineBaseline(0)
-            if (normal.line > 0) {
-                if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
-                    shiftSize == paint.textSize && shiftFace === paint.typeface &&
-                    shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
-                // Match Gecko's `line-height: normal` baseline inside the content box instead of TextView's int centering.
-                shift = normal.above - baseline
-                shiftLayout = l
-                shiftBaseline = baseline
-                shiftHeight = l.height
-                shiftBox = box
-                shiftSize = paint.textSize
-                shiftFace = paint.typeface
-                shiftPadLeft = compoundPaddingLeft
-                shiftPadRight = compoundPaddingRight
-                return shift
-            }
-            if (l.height <= box) return 0
-            // Drawn every frame: the answer is kept for this layout, box and font.
-            // TextView reuses one BoringLayout across texts, so the layout's own baseline and height are in the key:
-            // includeFontPadding, or (Android 13 and later) a taller fallback glyph in the new text, moves them.
-            if (shiftLayout === l && shiftBaseline == baseline && shiftHeight == l.height && shiftBox == box &&
-                shiftSize == paint.textSize && shiftFace === paint.typeface &&
-                shiftPadLeft == compoundPaddingLeft && shiftPadRight == compoundPaddingRight) return shift
-            shift = 0
-            if (compoundDrawables.none { it != null }) {
-                paint.getFontMetrics(shiftMetrics)
-                val (a, d) = CssLineBoxSpan.geckoAscentDescent(-shiftMetrics.ascent, shiftMetrics.descent, paint.textSize)
-                if (a + d - box > 1 || fallbackGrew(l, this)) shift = kotlin.math.floor((box - a - d) / 2f + a + 0.5f).toInt() - baseline
-            }
-            shiftLayout = l
-            shiftBaseline = baseline
-            shiftHeight = l.height
-            shiftBox = box
-            shiftSize = paint.textSize
-            shiftFace = paint.typeface
-            shiftPadLeft = compoundPaddingLeft
-            shiftPadRight = compoundPaddingRight
-            return shift
-        }
-
-    /** [lineBoxShiftPx]'s last answer, and what it was for (a compound drawable changes the compound paddings). */
-    private var shift = 0
-    private var shiftLayout: Layout? = null
-    private var shiftBaseline = 0
-    private var shiftHeight = 0
-    private var shiftBox = 0
-    private var shiftSize = 0f
-    private var shiftFace: android.graphics.Typeface? = null
-    private var shiftPadLeft = 0
-    private var shiftPadRight = 0
-    private val shiftMetrics = android.graphics.Paint.FontMetrics()
+    val lineBoxShiftPx: Int get() = lineBoxShift.px(normal)
+    private val lineBoxShift = LineBoxShift(this)
 
     /**
      * Lays out Gecko's cut, and keeps the width Android gives the whole text (its width up to what the parent
