@@ -443,10 +443,11 @@ class OfflineRelayScreen(
             // One alone stands in the middle, over its lamp.
             val alone = cards.size == 1
             view.setPadding(side, top, if (alone) side else px(16f), 0)
-            view.gravity = if (alone) Gravity.CENTER_HORIZONTAL else Gravity.START
-            state.gravity = view.gravity
-            name.gravity = view.gravity
-            note.gravity = view.gravity
+            val gravity = if (alone) Gravity.CENTER_HORIZONTAL else Gravity.START // a LinearLayout's can't be read back on Android 6
+            view.gravity = gravity
+            state.gravity = gravity
+            name.gravity = gravity
+            note.gravity = gravity
             if (sp == size) return
             size = sp
             name.textSize = sp
