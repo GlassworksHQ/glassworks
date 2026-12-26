@@ -510,6 +510,22 @@ class CardShadowsTest {
         }
     }
 
+    /** Android throws recordings away, say when it's short of memory: the shadows are drawn again then, though nothing about them changed. */
+    @Test fun aRecordingThrownAwayIsMadeAgain() {
+        show("""{"type":"masonry","cards":[$stacked]}""")
+        val all = castAgain()
+        assertEquals("kept", 0, castAgain())
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        for (sheet in listOfNotNull(ground.background, ground.foreground)) {
+            val kept = CardShadows.Sheet::class.java.getDeclaredField("kept").apply { isAccessible = true }.get(sheet)!!
+            // One without a recording: Robolectric's discardDisplayList leaves it there.
+            val none = android.graphics.RenderNode("none").also { assertTrue(!it.hasDisplayList()) }
+            kept.javaClass.getDeclaredField("node").apply { isAccessible = true }.set(kept, none)
+        }
+        assertEquals("drawn again", all, castAgain())
+        assertOnGround(5) // a canvas of a bitmap has no use for a recording
+    }
+
     /** Below it they're drawn along, and none is missing. */
     @Test @Config(sdk = [28]) fun belowAndroid10TheyAreDrawnAlong() = show("""{"type":"masonry","cards":[$stacked]}""").run { assertOnGround(5) }
 
