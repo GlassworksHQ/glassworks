@@ -38,14 +38,22 @@ internal class ElementTextStyle(ctx: VitroCardContext, style: JSONObject?) {
     val rtl: Boolean? = style?.text("direction")?.trim()?.lowercase(Locale.ROOT)?.let { it == "rtl" }
 
     /**
-     * `font-family`, null for the page's. With none of its names on the device, Gecko draws the page language's own
-     * generic: on Android sans-serif, but serif for the scripts it sets nothing else for (`font.default.*` in all.js).
+     * `font-family`, null for the page's (`inherit` or unset). With none of its names on the device, Gecko draws the
+     * page language's own generic: on Android sans-serif, but serif for the scripts it sets nothing else for
+     * (`font.default.*` in all.js).
      */
-    val family: String? = style?.text("font-family")?.let { if (HaLocale.current.language.substringBefore('-') in SERIF_PAGES) "$it, serif" else it }
+    val family: String? = resolveFamily(style?.text("font-family"))
     val shadow: TextShadow? = TextShadow.parse(style?.text("text-shadow"), color)
 
     companion object {
         private val PERCENT = Regex("""^[\u0020\t\n\r\f]*([0-9]{1,6}(?:\.[0-9]+)?|\.[0-9]+)%[\u0020\t\n\r\f]*$""")
+
+        /** Resolves CSS `font-family` (`inherit` or blank -> null), appending `, serif` on [SERIF_PAGES]. */
+        fun resolveFamily(raw: String?): String? {
+            val t = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (t.equals("inherit", ignoreCase = true)) return null
+            return if (HaLocale.current.language.substringBefore('-') in SERIF_PAGES) "$t, serif" else t
+        }
 
         fun fontSize(css: String?, parent: Float): Float =
             PERCENT.matchEntire(css.orEmpty())?.let { it.groupValues[1].toFloat() / 100f * parent }
