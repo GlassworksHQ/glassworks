@@ -114,6 +114,23 @@ class CanvasTextsTest {
         assertEquals(listOf("Black ink", "74"), (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") })
     }
 
+    /** A dial's decimals start on the px its number ends on: that px is theirs. One on another line changes nothing. */
+    @Test
+    fun aTextEndsWhereTheNextOneStarts() {
+        val end = 40.7f + paint.measureText("21")
+        fun right(nextBaseline: Float): Int {
+            val slot = FrameLayout(app)
+            slot.addView(view("21.0") { it.drawText("21", 40.7f, 90f, paint); it.drawText(".0", end - 0.3f, nextBaseline, paint) })
+            slot.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+            slot.layout(0, 0, 300, 200)
+            val texts = JSONArray()
+            VitroDump.appendTextsAndDescribed(slot, 0, 2f, texts, JSONArray())
+            return texts.getJSONObject(0).getJSONObject("box").let { it.getInt("x") + it.getInt("w") }
+        }
+        assertEquals((end - 0.3f).toInt(), right(88f))
+        assertEquals(Math.round(end), right(150f))
+    }
+
     /** The dump gives a drawn text like any other, and the description only where nothing is drawn. */
     @Test
     fun theDumpMeasuresADrawnTextAndDescribesTheRest() {

@@ -855,13 +855,15 @@ object VitroDump {
         val at = screen(view)
         val clip = if (slot == null) Rect(at[0], at[1], at[0] + view.width, at[1] + view.height) else SlotClip.visibleRect(view, slot) ?: return emptyList()
         val reported = (view as? DrawnTextSource)?.drawnTexts().orEmpty().map { readable(it.text) }
-        return CanvasTexts.read(view).mapNotNull { t ->
+        val drawn = CanvasTexts.read(view)
+        return drawn.mapNotNull { t ->
             if (reported.any { readable(t.text) in it }) return@mapNotNull null
             val box = RunBox.glyphs(at[0] + t.left, at[0] + t.right, at[1] + t.baseline, t.paint.fontMetrics, t.paint, t.text, 0, t.text.length)
-            // Its sides to the nearest px, as the report rounds the web's: a dial's unit starts where its number ends, so a side
-            // rounded out took a column of the next text's ink in.
+            // Its sides to the nearest px, as the report rounds the web's, and no further than the px the next text starts on:
+            // a dial's unit starts where its number ends, and that px holds the unit's ink.
+            val next = drawn.filter { it !== t && it.left > (t.left + t.right) / 2 && it.baseline > t.baseline - t.paint.textSize && it.baseline <= t.baseline + 1f }.minOfOrNull { it.left }
             box.left = (at[0] + t.left).roundToInt()
-            box.right = max(box.left + 1, (at[0] + t.right).roundToInt())
+            box.right = max(box.left + 1, min((at[0] + t.right).roundToInt(), next?.let { (at[0] + it).toInt() } ?: Int.MAX_VALUE))
             if (!clip.contains(box.centerX(), box.centerY())) return@mapNotNull null
             JSONObject().put("slot", slotIndex).put("text", readable(t.text)).put("visible", readable(t.text)).put("lines", 1).put("ellipsized", t.text.endsWith('…'))
                 .put("box", rect(box)).put("size", (t.paint.textSize / density).toDouble()).put("weight", weightOf(t.paint))
