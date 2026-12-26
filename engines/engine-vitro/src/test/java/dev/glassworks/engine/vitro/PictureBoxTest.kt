@@ -132,7 +132,8 @@ class PictureBoxTest {
     /** No memory for the sharp one: the card gets the picture as it did before, never an empty box. */
     @Test fun withoutTheMemoryItsReadAsBefore() {
         PhotoTurn.copy = { _, _ -> throw OutOfMemoryError() }
-        val got = ImageBody.decodeBytes(photo(1920, 1080), box = whole(1200, 0))
+        // A PNG: a JPEG this large is read in strips, without that copy.
+        val got = ImageBody.decodeBytes(photo(1920, 1080, Bitmap.CompressFormat.PNG), box = whole(1200, 0))
         assertNotNull(got)
         assertEquals(480 to 270, size(got))
         assertEquals(1920 to 1080, VitroImageCache.naturalSize(got!!))
