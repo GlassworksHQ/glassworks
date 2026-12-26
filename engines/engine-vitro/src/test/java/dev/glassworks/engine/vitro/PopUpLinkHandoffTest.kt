@@ -163,9 +163,11 @@ class PopUpLinkHandoffTest {
         val page = readyPage(fb)
         fun tap(word: String) {
             fun text() = ParityViews.all(page.view).filterIsInstance<TextView>().firstOrNull {
-                it.isShown && it.text.startsWith("Kitchen Room") && it.layout != null
+                it.isShown && it.text.startsWith("Kitchen Room") && it.width > 0 && it.layout != null
             }
-            awaitMain("links visible") { text() != null }
+            awaitCondition("links visible after the previous view or sheet closed", tick = {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+            }) { text() != null && vitroView(page).popUps.sheet == null }
             val v = text()!!
             v.tapMarkdownAt(v.text.toString().indexOf(word))
         }
