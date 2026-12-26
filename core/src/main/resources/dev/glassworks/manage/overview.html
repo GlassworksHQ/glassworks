@@ -6,7 +6,9 @@
 <!--@from--><input type="hidden" name="{{name}}" value="{{page}}">
 <!--@line--><small>{{text}}</small>
 <!--@link--><a class="pill{{style}}" href="{{href}}">{{label}}</a>
-<!--@wall--><section class="wall">{{lamp_html}}<div class="hang"><div class="dev" style="--w:{{width}};--ht:{{height}}"><div class="scrn">{{mark_html}}</div></div></div><div class="vit">{{facts_html}}</div></section><div class="under"><span>{{about}}</span><a href="{{href}}">{{label}} <span aria-hidden="true">›</span></a></div>
+<!--@wall--><section class="wall">{{lamp_html}}<div class="hang"><div class="dev" style="--w:{{width}};--ht:{{height}}"><div class="scrn">{{mark_html}}</div></div></div><div class="vit">{{facts_html}}</div></section>{{under_html}}
+<!--@under--><div class="under"><span>{{about}}</span><a href="{{href}}">{{label}} <span aria-hidden="true">›</span></a></div>
+<!--@live--><div class="under" id="gw-live" data-csrf="{{csrf}}" data-words="{{words}}"><span>{{about}}</span><a href="{{href}}">{{label}} <span aria-hidden="true">›</span></a></div><script type="module" src="/manage/js/overview.js"></script>
 <!--@fact--><div class="vt"><small>{{label}}</small><b>{{dot_html}}{{value}}</b><span>{{detail}}</span></div>
 <!--@factlink--><a class="vt" href="{{href}}"><small>{{label}}</small><b>{{dot_html}}{{value}}</b><span>{{detail}}</span></a>
 <!--@panes--><div class="lh" id="panes"><h2>{{title}}</h2><span>{{summary}}</span></div><section class="pts">{{panes_html}}</section>
