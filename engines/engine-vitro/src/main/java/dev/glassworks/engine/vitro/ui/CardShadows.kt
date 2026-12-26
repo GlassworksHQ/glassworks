@@ -34,8 +34,11 @@ import java.util.WeakHashMap
  * stands, and the card's own color over that ([HaCardDrawable.fillsItself]).
  *
  * The shadow of a card that moves or fades is drawn apart until it's been still for [STILL_MS] ([Ground.moving]): a blinking button-card
- * would have the whole page's recorded again in every frame. A card keeps its own shadow where it's on another card, in something that
- * scrolls or swipes inside the view, or overlaps a card before it, and where Android has no such shadow ([BoxShadows.shows]).
+ * would have the whole page's recorded again in every frame. For the same reason a see-through card after it doesn't show that shadow till
+ * then, though CSS does: under the cards it would be part of the page's.
+ *
+ * A card keeps its own shadow where it's on another card, in something that scrolls or swipes inside the view, or overlaps a card before
+ * it, and where Android has no such shadow ([BoxShadows.shows]).
  *
  * [CardGlass] keeps a list of cards of its own, on purpose. It holds others: also those in something that swipes or scrolls inside the
  * view, past whose edge a shadow would show. It's made at other moments: as cards come and go, this one after each layout, too. And it
@@ -396,7 +399,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             for ((i, p) in pieces.withIndex()) {
                 val s = p.surface ?: continue
                 if (!p.moves || !p.shown) continue
-                val after = pieces.subList(i + 1, pieces.size).filter { it.shown }.map { it.box }
+                val after = pieces.subList(i + 1, pieces.size).filter { it.shown }.map { it.seenAt }
                 val moved = p.matrix
                 if (moved != null) castMoved(canvas, p, s, moved, except = after) else s.castAt(canvas, p.box, except = after, alpha = p.alpha, settle = ::later)
             }

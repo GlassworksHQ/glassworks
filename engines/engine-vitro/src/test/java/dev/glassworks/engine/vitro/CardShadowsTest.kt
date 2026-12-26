@@ -423,6 +423,21 @@ class CardShadowsTest {
         assertEquals("on the moved one", Color.RED, picture().getPixel(first.centerX(), first.bottom - 3))
     }
 
+    /** A fading card's shadow stays off a later one where that's seen, not where it would be without being shifted. */
+    @Test fun aFadingCardsShadowStaysOffAShiftedOne() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")
+        cards[1].translationX = 30f
+        frame()
+        ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        frame()
+        val (first, second) = cards.map(::at)
+        val (x, y) = first.right + 10 to second.top + 3
+        assertEquals("before", Color.WHITE, picture().getPixel(x, y))
+        cards[0].alpha = 0.5f
+        frame()
+        assertEquals("while it fades", Color.WHITE, picture().getPixel(x, y))
+    }
+
     /** A soft shadow that was pale in a fade is as strong as before once it's over: its copies share a paint. */
     @Test fun aSoftShadowIsWholeAgainAfterAFade() {
         for (shadow in listOf("0 8px 32px rgba(0,0,0,0.4)", "0 2px 6px rgba(0,0,0,0.45)", "0 2px 6px red, 0 4px 9px blue")) {
