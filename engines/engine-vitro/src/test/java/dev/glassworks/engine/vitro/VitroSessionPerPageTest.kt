@@ -87,13 +87,13 @@ class VitroSessionPerPageTest {
     private val engines = ArrayList<VitroEngine>()
 
     /**
-     * View 0 (masonry): an island card, a tile with its own theme and a card-mod font, and an auto-entities whose
+     * View 0 (masonry): an island card, a button with its own theme and a card-mod font, and an auto-entities whose
      * inner card has its own theme and is rebuilt when the lamp's state changes. View 1: one plain tile.
      */
     private val twoViews = """{"views": [
         {"title": "Living", "path": "living", "cards": [
           {"type": "custom:acme-wall-card", "rooms": [{"name": "Lounge"}]},
-          {"type": "tile", "entity": "light.lounge_lamp", "theme": "night",
+          {"type": "button", "entity": "light.lounge_lamp", "theme": "night",
            "card_mod": {"style": "ha-card { font-family: Georgia; }"}},
           {"type": "custom:auto-entities", "filter": {"include": [{"domain": "light", "state": "on"}]},
            "card": {"type": "entities", "theme": "night"}}

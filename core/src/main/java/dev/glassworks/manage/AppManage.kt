@@ -288,6 +288,8 @@ open class AppManage(
                     manageText("manage.about.source") to "github.com/GlassworksHQ/glassworks",
                 ),
                 legacy = runtime.engine.lockedDown,
+                theme = prefs.overlayPick.theme,
+                aspect = app.resources.displayMetrics.let { if (it.heightPixels > 0) it.widthPixels / it.heightPixels.toFloat() else PanelStatus.WIDE },
             )
         }
 
@@ -384,7 +386,8 @@ open class AppManage(
         }
         // The dashboard's own sign-in is the QR flow: offer it here while the panel has none.
         return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, manageText("manage.ha.dashboard"), if (connected) Tile.Tone.WORKING else Tile.Tone.OFF, href = "/signin")
-        else Tile("Home Assistant", value, host, if (connected) Tile.Tone.OK else if (prefs.haSeen) Tile.Tone.PROBLEM else Tile.Tone.OFF)
+        else Tile("Home Assistant", value, host, if (connected) Tile.Tone.OK else if (prefs.haSeen) Tile.Tone.PROBLEM else Tile.Tone.OFF,
+            trouble = manageText("manage.overview.reconnecting"))
     }
 
     private fun wifiTile(): Tile {
@@ -506,7 +509,7 @@ open class AppManage(
 
         fun wifiTile(link: WifiLink) = Tile(
             manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
-            listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let(dev.glassworks.settings.NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
         )
 
         internal fun memoryTile(total: Long, available: Long): Tile {

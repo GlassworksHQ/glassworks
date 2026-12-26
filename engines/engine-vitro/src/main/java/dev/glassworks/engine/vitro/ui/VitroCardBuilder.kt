@@ -35,6 +35,8 @@ import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.headerText
+import dev.glassworks.engine.vitro.cards.titleColor
+import dev.glassworks.engine.vitro.cards.titleSize
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.clarity.BuildSplit
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -43,11 +45,13 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.isBigCard
+import dev.glassworks.engine.vitro.ui.LayerPool.Companion.movesInside
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.spillsPastCard
 import dev.glassworks.engine.vitro.ui.LayerPool.LayerCheck
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.DEFAULT_FADE_MS
@@ -59,7 +63,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * composites the layers instead of replaying every card's text and shapes. With [CardLayers.ALL] every card gets
  * one (about 11 MB more PSS than no layers on a 2 GB panel, the S1); with [CardLayers.BIG] only a big card (at least
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
- * size and again when it changes. Never for a card that casts a shadow ([spillsPastCard]), which the layer's
+ * size and again when it changes. Never for a card that draws a shadow itself ([spillsPastCard], [CardShadows]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
  * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike;
  * a panel view's cards by [layerPanelCards].
@@ -81,7 +85,7 @@ internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: V
         when {
             !scrolls() || islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
-            spillsPastCard(v) -> LAYER_TYPE_NONE
+            spillsPastCard(v) || movesInside(v) -> LAYER_TYPE_NONE
             (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h, rank) -> LAYER_TYPE_HARDWARE
             else -> LAYER_TYPE_NONE
         }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
@@ -198,15 +202,19 @@ private fun ResolvedTheme.panelRadius(): String {
 
 private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", RegexOption.IGNORE_CASE)
 
-/** Keep the shape the cards around it give a card that picks a theme of its own, but for what that theme sets. */
+/**
+ * Keep what the cards around it hand down to a card with a theme of its own, but for what HA sets with that theme: it sets it on
+ * the card itself, so it wins.
+ */
 private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
-    if (theme.cardShape.isEmpty() && cardVars.keys.none { it in CardShape.NAMES }) return withTheme(override)
-    fun stays(name: String) = name !in CardShape.NAMES || name !in override.themeDeclared
+    if (theme.cardShape.isEmpty() && cardVars.isEmpty()) return withTheme(override)
+    fun stays(name: String) = name !in override.themeDeclared && !(override.dark && name in HaRootVars.setInDark)
     return forChild(cardVars.filterKeys(::stays), cardLayout).withTheme(override.withCardShape(theme.cardShape.filterKeys(::stays)))
 }
 
+/** The view's own theme named again is set on the card too, over what the cards around it hand down. */
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
-    if (card.theme != null && card.theme != ctx.theme.name) {
+    if (card.theme != null && (card.theme != ctx.theme.name || ctx.cardVars.isNotEmpty() || ctx.theme.cardShape.isNotEmpty())) {
         ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { t -> ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t }
     } else ctx.theme
 
@@ -306,7 +314,7 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
         pad(this)
         val header = stackTitle(ctx, title)
         // Its 24 and 16 px paddings, and its line box: 1.2 times its font size, as [stackTitle] sets it.
-        addView(ExactTextBlock(context, header, 24f, 16f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(ExactTextBlock(context, header, 24f, 16f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(root, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 }
@@ -320,9 +328,8 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
 internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
     val vars = ctx.theme.vars + ctx.cardVars
     fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
-    val size = v("ha-card-header-font-size")?.let { ThemeResolver.parseDimensionDp(it, 24f) } ?: 24f
-    val color = v("ha-card-header-color")?.let(ThemeResolver::parseColor) ?: ctx.theme.primaryTextColor
-    return cssBlockText(ctx.headerText(), size, color).apply {
+    val size = ctx.titleSize()
+    return cssBlockText(ctx.headerText(), size, ctx.titleColor()).apply {
         text = title
         setCssLetterSpacing(-0.012f)
         // By gravity: a `textAlignment` does nothing in an app without `supportsRtl`, as none of ours has it. Start and end are

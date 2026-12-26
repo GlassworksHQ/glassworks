@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaTimestamp
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -399,14 +400,14 @@ internal object HaStateDisplay {
         return (HaDisplay.attributeLabel(s, attribute, text, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, config)) ?: text) to ""
     }
 
-    /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "02:03". */
     private fun durationDigital(v: Double): String {
-        val h = floor(v / 3600).toLong()
-        val m = floor((v % 3600) / 60).toLong()
-        val s = v % 60
-        val sec = HaFormat.formatNumber(s, HaLocale.current, HaFormat.NumberOptions(maximumFractionDigits = 0)).padStart(2, '0')
-        val min = m.toString().padStart(2, '0')
-        return if (h > 0) "$h:$min:$sec" else "$min:$sec"
+        if (!v.isFinite()) return jsString(v)
+        val seconds = kotlin.math.abs(floor(v)).toLong()
+        val h = seconds / 3600
+        val min = (seconds / 60 % 60).toString().padStart(2, '0')
+        val sec = HaFormat.formatNumber(seconds % 60).padStart(2, '0')
+        val sign = if (v < 0 && seconds > 0) "-" else ""
+        return sign + if (h > 0) "$h:$min:$sec" else "$min:$sec"
     }
 
     /** HA's `getWeatherUnit`. */
@@ -427,8 +428,7 @@ internal object HaStateDisplay {
 
     /** JavaScript's `String(value)` for a scalar. */
     private fun jsString(v: Any): String = when (v) {
-        is Double -> if (v == floor(v) && !v.isInfinite() && kotlin.math.abs(v) < 1e21) v.toLong().toString() else v.toString()
-        is Float -> jsString(v.toDouble())
+        is Number -> VisibilityCondition.jsNumber(v.toDouble())
         else -> v.toString()
     }
 
@@ -438,7 +438,7 @@ internal object HaStateDisplay {
         is Map<*, *> -> v.entries.joinToString(",", "{", "}") { (k, x) -> JSONObject.quote(k.toString()) + ":" + jsonStringify(x) }
         is List<*> -> v.joinToString(",", "[", "]") { jsonStringify(it) }
         is String -> JSONObject.quote(v)
-        is Number -> jsString(v)
+        is Number -> if (v.toDouble().isFinite()) jsString(v) else "null"
         else -> v.toString()
     }
 

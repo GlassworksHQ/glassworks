@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Laddar om instrumentpanelen.",
   "manage.overview.restart": "Starta om appen",
   "manage.overview.restartStarted": "Appen startar om. Panelen visar instrumentpanelen igen om några sekunder.",
-  "manage.overview.running": "Körs",
   "manage.overview.summary": "{on} på · {off} av",
   "manage.overview.update": "Sök efter uppdateringar",
   "manage.overview.updateStarted": "Söker efter uppdateringar. Home Assistants uppdateringskort visar vad som hittas.",

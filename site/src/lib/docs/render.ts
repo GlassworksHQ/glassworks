@@ -232,11 +232,11 @@ export function cutSection(src: string, heading: string): string {
   return `# ${end > 0 ? rest.slice(0, end) : rest}`;
 }
 
-export async function render(src: string, r: Resolver): Promise<Rendered> {
+function pageProcessor(r: Resolver) {
   const out = { toc: [] as Toc[], ids: new Set<string>() };
   let head = { title: "", titleId: "", tagline: [] as ElementContent[], badges: [] as ElementContent[] };
   let lead = "";
-  const file = await unified()
+  const processor = unified()
     .use(remarkParse)
     .use(remarkGfm)
     .use(remarkRehype, { allowDangerousHtml: true })
@@ -245,10 +245,27 @@ export async function render(src: string, r: Resolver): Promise<Rendered> {
     .use(rehypeSlug)
     .use(() => (tree: Root) => {
       head = takeHeader(tree);
+      if (head.titleId) out.ids.add(head.titleId);
       const p = tree.children.find((n): n is Element => isEl(n, "p") && !hasImg(n));
       lead = p ? toString(p).replace(/\s+/g, " ").trim() : "";
     })
-    .use(transform, r, out)
+    .use(transform, r, out);
+  return { processor, out, header: () => ({ head, lead }) };
+}
+
+/** Only the final pass needs syntax highlighting and HTML serialization. */
+export function pageIds(src: string): Set<string> {
+  const { processor, out } = pageProcessor({
+    link: (href) => ({ href, kind: "site" }),
+    image: (src) => ({ src }),
+  });
+  processor.runSync(processor.parse(src));
+  return out.ids;
+}
+
+export async function render(src: string, r: Resolver): Promise<Rendered> {
+  const { processor, out, header } = pageProcessor(r);
+  const file = await processor
     .use(rehypeShiki, {
       themes: { light: "github-light", dark: "github-dark" },
       defaultColor: false,
@@ -267,12 +284,12 @@ export async function render(src: string, r: Resolver): Promise<Rendered> {
     .use(rehypeStringify)
     .process(src);
   // the header's badges and tagline get the same image and link rewriting as the body
+  const { head, lead } = header();
   const scratch = { toc: [] as Toc[], ids: new Set<string>() };
   const badges: Root = { type: "root", children: head.badges.filter((b) => !blank(b)) as RootContent[] };
   const tagline: Root = { type: "root", children: head.tagline as RootContent[] };
   transform(r, scratch)(badges);
   transform(r, scratch)(tagline);
-  if (head.titleId) out.ids.add(head.titleId);
   return {
     title: head.title,
     titleId: head.titleId,

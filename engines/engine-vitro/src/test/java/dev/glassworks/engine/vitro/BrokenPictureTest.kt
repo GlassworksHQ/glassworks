@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SvgFallback
+import dev.glassworks.engine.vitro.ui.SvgPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
@@ -125,6 +127,27 @@ class BrokenPictureTest {
     }
 
     private fun picture(card: View) = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE); card.draw(Canvas(it)) }
+
+    @Test fun aRefusedInlineEntityPictureShowsTheBrokenImageWhenItsViewStaysNative() {
+        val uri = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 50 50'%3E%3Ctext y='25'%3EHI%3C/text%3E%3C/svg%3E"
+        store.putLocal(EntityState("person.a", "home", mapOf("entity_picture" to uri)))
+        store.putLocal(EntityState("camera.a", "idle", mapOf("entity_picture" to uri)))
+        SvgPicture.resetForTests(turnedOff = true)
+        try {
+            for (type in listOf("picture-entity", "picture-glance")) {
+                val card = card("""{"type":"$type","entity":"person.a","entities":[],"show_entity_picture":true}""")
+                assertTrue(type, card.brokenShownForTests)
+            }
+            val config = """{"type":"picture-elements","camera_image":"camera.a","elements":[]}"""
+            val plan = PictureElementsCardView(ctx(), LovelaceParser.parseCard(JSONObject(config)))
+            activity.setContentView(FrameLayout(activity).apply { addView(plan, FrameLayout.LayoutParams(320, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            settle(plan, null)
+            assertEquals("the camera's broken picture", grey, picture(plan).getPixel(40, 40))
+        } finally {
+            SvgPicture.resetForTests()
+            SvgFallback.clear()
+        }
+    }
 
     @Test fun aGrayBoxWithABrokenPicture() {
         for (type in listOf("picture-entity", "picture-glance")) {

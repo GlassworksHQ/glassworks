@@ -1,0 +1,80 @@
+{
+ "title": "picture-elements: overflowing nowrap state-label stays start-aligned with text-align right and center, clipped or unclipped, LTR (#3994)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "aspect_ratio": "4:3",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.long_text",
+    "style": {
+     "left": "20%",
+     "top": "12%",
+     "width": "40px",
+     "text-align": "right",
+     "overflow": "visible",
+     "border": "2px solid #ff5252",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.long_text",
+    "style": {
+     "left": "20%",
+     "top": "34%",
+     "width": "40px",
+     "text-align": "right",
+     "overflow": "hidden",
+     "border": "2px solid #69f0ae",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.long_text",
+    "style": {
+     "left": "20%",
+     "top": "56%",
+     "width": "40px",
+     "text-align": "center",
+     "overflow": "visible",
+     "border": "2px solid #ffd740",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.long_text",
+    "style": {
+     "left": "20%",
+     "top": "78%",
+     "width": "40px",
+     "text-align": "center",
+     "overflow": "hidden",
+     "border": "2px solid #40c4ff",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.long_text": {
+    "state": "Long state",
+    "last_changed": "-12m",
+    "attributes": {
+     "friendly_name": "Long Text"
+    }
+   }
+  }
+ }
+}

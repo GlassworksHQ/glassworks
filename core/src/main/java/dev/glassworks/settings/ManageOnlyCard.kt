@@ -19,7 +19,7 @@ import dev.glassworks.ui.Inter
  * do nothing and the line says why.
  */
 internal class ManageOnlyCard(context: Context, private val onRow: (OnlyOnManage, String) -> Unit) : LinearLayout(context) {
-    private val g = Glass(context)
+    private val g = Glass(context, SETTINGS_COLORS)
     private var drawn: List<Any?>? = null
 
     init {
@@ -48,9 +48,9 @@ internal class ManageOnlyCard(context: Context, private val onRow: (OnlyOnManage
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = g.px(OverviewPage.ROW_MIN)
-                addView(g.text(16.5f, Glass.FA).apply { text = r.title }, LayoutParams(0, -2, 1f))
+                addView(g.text(16.5f, g.colors.fa).apply { text = r.title }, LayoutParams(0, -2, 1f))
                 if (address != null) {
-                    addView(g.text(24f, Glass.FA, Inter.LIGHT).apply { text = "›"; setPadding(g.px(12f), 0, 0, 0) })
+                    addView(g.text(24f, g.colors.fa, Inter.LIGHT).apply { text = "›"; setPadding(g.px(12f), 0, 0, 0) })
                     isClickable = true
                     setOnClickListener { onRow(r, address) }
                 }
