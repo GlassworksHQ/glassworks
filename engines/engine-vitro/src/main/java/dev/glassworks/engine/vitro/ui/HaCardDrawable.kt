@@ -334,7 +334,8 @@ class HaCardDrawable : GradientDrawable {
         if (radius > 0f && radius < w) return false
         strokePaint.color = ringPaint.color
         strokePaint.colorFilter = ringPaint.colorFilter
-        strokePaint.strokeWidth = w
+        // Skia draws a stroke of 1 px or less as a hairline, whose round corners are up to 17 of 255 off.
+        strokePaint.strokeWidth = maxOf(w, 1.01f)
         stroked.set(ringOuter)
         stroked.inset(w / 2f, w / 2f)
         if (radius == 0f) canvas.drawRect(stroked, strokePaint) else canvas.drawRoundRect(stroked, radius - w / 2f, radius - w / 2f, strokePaint)

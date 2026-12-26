@@ -90,9 +90,8 @@ class CardRingWithoutPathTest {
             val (now, nowMean) = off(b, truth)
             val (then, thenMean) = off(withPaths(fill, RING, width, radius), truth)
             report.append("$what: now $now, mean $nowMean; with paths $then, mean $thenMean\n")
-            if (now > maxOf(then + 3f, 8f)) worse = true
+            if (now > then + 3f || nowMean > thenMean + 1f) worse = true
         }
-        println("ZZRING\n$report")
         assertTrue(report.toString(), !worse)
     }
 
