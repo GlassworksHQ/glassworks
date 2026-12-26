@@ -23,6 +23,7 @@ import dev.glassworks.radio.ui.RadioFollowUp
 internal class TestInit(helper: Boolean = false) : SysProps {
     val props = HashMap<String, String>()
     val restarts = ArrayList<String>()
+    var statusOnRestart: String? = null
 
     init {
         for (s in AqaraRadio.ALL) props["init.svc.$s"] = "running" // stock boot state
@@ -37,7 +38,10 @@ internal class TestInit(helper: Boolean = false) : SysProps {
         when (name) {
             "ctl.start" -> props["init.svc.$value"] = "running"
             "ctl.stop" -> props["init.svc.$value"] = "stopped"
-            "ctl.restart" -> restarts += value
+            "ctl.restart" -> {
+                restarts += value
+                if (value == RadioHelper.SERVICE) statusOnRestart?.let { props[RadioHelper.PROP_STATUS] = it }
+            }
             else -> props[name] = value
         }
     }

@@ -199,7 +199,10 @@ class RadioSetupScreenTest {
         stopped.setFromSetup(RadioMode.ZIGBEE_TCP)
         assertEquals("its helper has stopped", listOf(RadioHelper.SERVICE), init.restarts)
 
-        runningPanel(RadioMode.OFF, "ok off: Aqara radio services stopped, radio idle").first.setFromSetup(RadioMode.ZIGBEE_TCP)
+        val off = runningPanel(RadioMode.OFF, "ok off: Aqara radio services stopped, radio idle").first
+        // The helper must answer for the new mode. Leaving the old status would poll forever on Robolectric's paused clock.
+        init.statusOnRestart = "ok zigbee_tcp: listening"
+        assertEquals(null, off.setFromSetup(RadioMode.ZIGBEE_TCP))
         assertEquals("another mode", listOf(RadioHelper.SERVICE), init.restarts)
         assertEquals(RadioMode.ZIGBEE_TCP.id, init.props[RadioHelper.PROP_MODE])
     }
@@ -224,6 +227,8 @@ class RadioSetupScreenTest {
         hold.set(false)
         gate.countDown()
         zigbee.join(20_000)
+        c.stop()
+        assertFalse("the queued choice finished", zigbee.isAlive)
         assertEquals("Zigbee ran after the queued Off", RadioMode.ZIGBEE_TCP, c.mode)
         assertEquals(RadioMode.ZIGBEE_TCP.id, base.props[RadioHelper.PROP_MODE])
     }
