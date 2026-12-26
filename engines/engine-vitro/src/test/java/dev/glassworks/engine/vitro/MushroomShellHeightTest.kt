@@ -14,6 +14,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
+import dev.glassworks.engine.vitro.cards.GapRow
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
 import dev.glassworks.engine.vitro.cards.MushroomCoverCardView
@@ -170,6 +171,11 @@ class MushroomShellHeightTest {
             fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
             val lines = texts(view).filter { it.text.isNotEmpty() }.take(2)
             assertEquals("Blind", lines[0].text.toString())
+            // The controls end where their row does: from 88.4 to 144.4 px at 1.33x, 56 px of the 55 they measured.
+            fun rows(v: View): List<GapRow> = if (v is GapRow) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { rows(g.getChildAt(it)) } }.orEmpty()
+            val row = rows(view).single()
+            if (dpi == 213) assertEquals(listOf(88, 56), listOf(generateSequence(row as View) { it.parent as View }.takeWhile { it !== view }.sumOf { it.top }, row.height))
+            for (i in 0 until row.childCount) assertEquals("$dpi dpi: control $i", listOf(0, row.height), listOf(row.getChildAt(i).top, row.getChildAt(i).bottom))
             assertEquals("$dpi dpi, $css high", want, lines.map { l -> generateSequence(l as View) { it.parent as View }.takeWhile { it !== view }.sumOf { it.top } + l.baseline })
         }
     }
