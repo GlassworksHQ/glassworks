@@ -232,6 +232,12 @@ class OfflineRelayScreen(
     /** The relays first again, for a screen that slept. */
     fun front() = stepAside(false)
 
+    /** Uncovers what is under the relays when there is something to see (Wi-Fi setup opened from Settings). */
+    fun stepAside() {
+        update()
+        if (action?.aside == true) stepAside(true)
+    }
+
     private fun act() {
         val a = action ?: return
         if (a.aside) stepAside(true) else { a.run(); update() }

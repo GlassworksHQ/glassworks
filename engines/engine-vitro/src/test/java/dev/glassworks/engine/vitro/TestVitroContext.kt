@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.camera.CameraPlayers
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.ForecastDay
 import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -105,6 +106,7 @@ fun testSession(
     pageStorage: () -> JSONObject? = { null },
     showToast: (HaToast) -> Unit = {},
     navigateReplace: (path: String) -> Unit = navigate,
+    callServiceWithError: ((String, String, JSONObject?, JSONObject?, (ServiceCallOutcome, JSONObject?) -> Unit) -> Unit)? = null,
 ): VitroSession = VitroSession(
     haBase = haBase,
     store = store,
@@ -149,6 +151,9 @@ fun testSession(
     pageStorage = pageStorage,
     showToast = showToast,
     navigateReplace = navigateReplace,
+    callServiceWithError = callServiceWithError ?: { domain, service, data, target, done ->
+        callServiceThen(domain, service, data, target) { ok -> done(if (ok) ServiceCallOutcome.ACCEPTED else ServiceCallOutcome.REFUSED, null) }
+    },
 )
 
 /**
