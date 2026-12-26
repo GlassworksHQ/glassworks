@@ -682,7 +682,7 @@ object ThemeResolver {
         val bg = colorOf("primary-background-color")
         // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
         val sheet = raw["card-mod-card"]?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
-        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to resolveValue(sheet, scope, 0)))
+        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to resolveValue(sheet, scope, 0)), resolved)
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
@@ -974,8 +974,8 @@ object ThemeResolver {
         return ThemeBackground.Solid(fallbackColor)
     }
 
-    /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. */
-    fun parseCardMod(vars: Map<String, String>): CardModStyle {
+    /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
+    fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars): CardModStyle {
         val sheet = vars["card-mod-card"].orEmpty()
         val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
         val css = CardModClasses.defaults(sheet)
@@ -989,7 +989,8 @@ object ThemeResolver {
 
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
-        val bg = CardModLayer.background(sheet, vars).let { layer -> if (layer == null) own else CssColors.parse(layer)?.let { over(it, own) } }
+        val layer = CardModLayer.background(sheet, theme)
+        val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"] ?: theme["card-background-color"])) }
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
@@ -1033,10 +1034,11 @@ object ThemeResolver {
         return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
     }
 
-    /** [top] drawn over [under], or [top] alone where that one lets nothing through or isn't given. */
-    private fun over(top: Int, under: Int?): Int {
+    /** [top] drawn over [under]: null, as [under] is, where nothing of [top] shows. */
+    private fun over(top: Int, under: Int?): Int? {
         val a = top ushr 24
         val b = (under ?: 0) ushr 24
+        if (a == 0) return under
         if (under == null || a == 255 || b == 0) return top
         val out = a + b * (255 - a) / 255f
         fun channel(shift: Int) = (((top shr shift and 0xFF) * a + (under shr shift and 0xFF) * b * (255 - a) / 255f) / out).roundToInt()

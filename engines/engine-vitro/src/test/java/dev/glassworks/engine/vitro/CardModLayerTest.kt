@@ -21,6 +21,11 @@ class CardModLayerTest {
         return Integer.toHexString(t.cardBackgroundColor)
     }
 
+    private fun assertNear(what: String, expected: Int, actual: String) {
+        val a = actual.toLong(16).toInt()
+        for (shift in listOf(24, 16, 8, 0)) assertEquals("$what: $actual", (expected shr shift and 0xFF).toFloat(), (a shr shift and 0xFF).toFloat(), 2f)
+    }
+
     /** Cyberpunk 2077: the red is the edge, and the texts have it too. */
     @Test fun theLayerIsTheFill() {
         assertEquals("ff4a1d1f", fill("ha-card { $stacks } ha-card:before { clip-path: none; } ha-card { background-color: var(--red); } ha-card:hover { background-color: cyan; } ha-card:before { background: var(--dark); $placed }", mapOf("red" to "#F44638", "dark" to "#4A1D1F")))
@@ -63,9 +68,13 @@ class CardModLayerTest {
 
     /** One that lets something through lies on the card's own color, and one Vitro can't draw takes that with it: both rules or neither. */
     @Test fun seeThroughAndUnreadable() {
-        assertEquals("ff7f007f", fill("ha-card { $stacks background: rgb(255, 0, 0); } ha-card::before { background: rgba(0, 0, 255, 0.5); $placed }").replace("ff7f0080", "ff7f007f"))
+        assertNear("over the card's own", 0xFF7F0080.toInt(), fill("ha-card { $stacks background: rgb(255, 0, 0); } ha-card::before { background: rgba(0, 0, 255, 0.5); $placed }"))
         assertEquals("ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: transparent; $placed }"))
         assertEquals("800000ff", fill("ha-card { $stacks background: transparent; } ha-card::before { background: rgba(0, 0, 255, 0.5); $placed }"))
+        // visionOS: its layer is there for the blur alone, and the card's color is the theme's.
+        assertEquals("ff445566", fill("ha-card { $stacks } ha-card::before { background: transparent; $placed }"))
+        assertEquals("4d000000", fill("ha-card { backdrop-filter: blur(4px); } ha-card::before { background: transparent; $placed }", mapOf("ha-card-background" to "rgba(0, 0, 0, 0.3)")))
+        assertNear("over the theme's", 0xFF222AB2.toInt(), fill("ha-card { $stacks } ha-card::before { background: rgba(0, 0, 255, 0.5); $placed }"))
         assertEquals("the theme's variable", "ff445566", fill("ha-card { $stacks background: red; } ha-card::before { background: linear-gradient(blue, green); $placed }"))
     }
 
