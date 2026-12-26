@@ -28,6 +28,9 @@ object HaMasonry {
     /** The column count for a view [widthDp] wide. */
     fun columns(widthDp: Int): Int = max(1, listOf(300, 600, 900, 1200).count { widthDp >= it })
 
+    /** As many as cards can use at [widthDp]: an open sidebar takes one ([docked]). */
+    fun available(widthDp: Int, docked: Boolean): Int = max(1, columns(widthDp) - if (docked) 1 else 0)
+
     /**
      * Each card's column (an index into the columns that keep a card), and how many columns that is, by each card's
      * settled size ([HaCardSize]; [shown]: whether a card shows now, which decides whether the cards inside it have
@@ -37,8 +40,7 @@ object HaMasonry {
         cards: List<CardConfig>, widthDp: Int, state: (CardConfig) -> EntityState? = { null },
         docked: Boolean = false, shown: (CardConfig) -> Boolean = { true },
     ): Pair<IntArray, Int> {
-        val available = columns(widthDp) - if (docked) 1 else 0
-        val n = min(max(1, available), cards.size)
+        val n = min(available(widthDp, docked), cards.size)
         if (n == 0) return IntArray(0) to 0
         val sizes = DoubleArray(n)
         val raw = IntArray(cards.size)
@@ -63,7 +65,7 @@ object HaMasonry {
  * `tile-card-style.ts`; the sensor card extends the entity card's). The flow cards (`energy-sankey`, `power-sankey`) are only
  * in a grid or a panel, 400 or 500 px elsewhere; a custom card's is its own and unknown, so it keeps its height. These cards
  * also fill a panel view ([fillsPanel]). A card pinned with card-mod's `position: fixed` resolves that
- * 100% against the viewport ([VitroView.pinnedLayoutParams]). Each type's spec says it (CardSpec.fullHeight); this
+ * 100% against the viewport ([pinnedLayoutParams]). Each type's spec says it (CardSpec.fullHeight); this
  * set of them is what the tests ask.
  */
 internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
@@ -71,10 +73,10 @@ internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
 }
 
 /**
- * The masonry view's `#columns`: a row of `flex: 1 0 0` columns, each at most [maxColumnPx] wide (500 px, 600 under a
- * 600 px screen), centered.
+ * The masonry view's `#columns`: a row of `flex: 1 0 0` columns, centered, each at most [maxColumnPx] wide: 500 px,
+ * or 600 on a page under 600 px, which it asks at each measure.
  */
-internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: Int) : LinearLayout(context) {
+internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: () -> Int) : LinearLayout(context) {
     init {
         orientation = HORIZONTAL
         gravity = android.view.Gravity.CENTER_HORIZONTAL
@@ -88,7 +90,7 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: I
             fun hasShown(c: View) = c is ViewGroup && (0 until c.childCount).any { c.getChildAt(it).visibility != GONE }
             val shown = (0 until childCount).count { hasShown(getChildAt(it)) }
             val inner = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-            val w = if (shown == 0) 0 else min(maxColumnPx, inner / shown).coerceAtLeast(0)
+            val w = if (shown == 0) 0 else min(maxColumnPx(), inner / shown).coerceAtLeast(0)
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val lp = c.layoutParams as LayoutParams

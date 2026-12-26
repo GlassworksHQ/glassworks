@@ -6,6 +6,9 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.PinLock
+import dev.glassworks.settings.WifiSettings
 import dev.glassworks.web.HttpRequest
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.PageShell
@@ -27,7 +30,7 @@ import java.util.concurrent.atomic.AtomicReference
  * Everything else needs a signed-in browser.
  *
  * Signing in: with Home Assistant ([HaSignIn]: local HA only, admins only, HA's token revoked at once), or
- * with the code on the panel's screen ([PanelCode]). Either gives the browser this page's own session
+ * with the code on the panel's screen ([PanelCode]), then the PIN if one is set ([ManagePin]). Either gives the browser this page's own session
  * ([SessionStore]): an HttpOnly, SameSite=Strict cookie, for 30 days when remembered.
  *
  * Every POST must come from this page: its `Origin` is the panel's own, and a signed-in one carries the
@@ -37,7 +40,8 @@ import java.util.concurrent.atomic.AtomicReference
 class ManageServer(
     private val host: ManageHost,
     /** The HA address the panel uses, or null. Sessions are tied to it. */
-    private val haBase: () -> String?,
+    /** The panel's Home Assistant address, whichever it is now. Everything below asks [haBase] instead. */
+    address: () -> String?,
     /** Setup is done: `/` is the Manage page, not the QR sign-in. */
     private val setUp: () -> Boolean,
     private val sessions: SessionStore,
@@ -57,7 +61,7 @@ class ManageServer(
     private val saveWaitMs: Long = SAVE_WAIT_MS,
     /** A monotonic clock in ms for the questions' expiry: a wall clock that jumps (NTP, a time zone) mustn't stretch or cut it. */
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
-    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]), or null when this build has none (#466). */
+    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]) and the pages' font, or null when this build has none (#466). */
     private val scripts: (String) -> ByteArray? = { null },
     /** How often kept Home Assistant sign-ins of ended sessions are revoked, off the request threads; 0 for never (tests call [sweep]). */
     sweepMs: Long = 60_000,
@@ -67,15 +71,25 @@ class ManageServer(
     private val usb: ManageUsbDebugging? = null,
     /** Installing and updating shards on the Shards page (#940); null leaves them out. */
     private val shards: ManageExtensions? = null,
+    /** The PIN the code sign-in asks for too, while one is set; null for none. */
+    pin: PinLock? = null,
 ) {
     private val random = SecureRandom()
 
+    private val pin = ManagePin(pin, monoMs)
+
+    /**
+     * The panel's Home Assistant, which vouches for people here: null while it isn't the one the settings PIN was set with
+     * ([PinLock.trustsHome]), as for a panel with none, so pointing the panel at another one gets nobody around the PIN.
+     */
+    private val haBase: () -> String? = { address()?.takeIf { pin?.trustsHome() != false } }
+
     /**
      * The requests whose body the server streams to this page instead of reading it ([dev.glassworks.web.HttpServer]'s
-     * `streamed`): a shard's upload, which [handle] checks before reading a byte of it.
+     * `streamed`): a shard's or a backup's upload, which [handle] checks before reading a byte of it.
      */
     fun streams(req: HttpRequest): Boolean = req.method == "POST" &&
-        (refusesShardPost(req.path) || req.path == shards?.uploadPath)
+        (refusesShardPost(req.path) || req.path == shards?.uploadPath || req.path == ManageBackup.UPLOAD)
 
     /** A Home Assistant token another panel's page brings, checked with this panel's own Home Assistant (#466). */
     /**
@@ -89,7 +103,27 @@ class ManageServer(
 
     private val handoffs = PerAddress(HANDOFFS_PER_WINDOW, HANDOFF_WINDOW_MS)
 
-    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask) { id, owner, section, key, value -> answered(id, owner, section, key, value) }
+    private val fleet = ManageFleet(host, event, ::apply, PENDING)
+
+    /** Remote control of this panel's screen, from its own page only. */
+    private val remote = ManageRemote(host, fleet, event, monoMs, later = { ms, f -> if (sweepMs > 0 && !stopping) clock.schedule({ runCatching(f) }, ms, TimeUnit.MILLISECONDS) })
+
+    /** Its checks' own thread: Home Assistant slow to take a revoke mustn't keep the panel's banner up. Made on first use. */
+    private val clockMade = lazy { java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "gw-manage-remote").apply { isDaemon = true } } }
+    private val clock by clockMade
+
+    /** Home Assistant said at [atMs] that a session's person is an administrator; it's asked again from [againAt]. */
+    private class Confirmed(val atMs: Long, val againAt: Long)
+
+    /** The last such yes, by session. */
+    private val confirmed = java.util.concurrent.ConcurrentHashMap<String, Confirmed>()
+
+    /** How many times Home Assistant said no ([noLonger]). */
+    private val refusals = java.util.concurrent.atomic.AtomicLong()
+
+    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
+
+    private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
     /** A question's answer (#269 verifier): the change it asked about, for one session, until it runs out. */
     private data class Asked(val session: String, val section: String, val key: String, val value: String, val untilMs: Long)
@@ -122,6 +156,9 @@ class ManageServer(
      */
     private fun endSession(session: String, now: Boolean = false) {
         asked.entries.removeIf { it.value.session == session }
+        backup.forget(session)
+        remote.end(session)
+        confirmed.remove(session)
         if (now) {
             val k = kept[session] ?: unrevoked[session]
             val ended = endKept(session)
@@ -252,6 +289,8 @@ class ManageServer(
      */
     fun stop() {
         stopping = true
+        remote.close()
+        if (clockMade.isInitialized()) clock.shutdownNow()
         sweeper?.shutdownNow()
         drain()
     }
@@ -260,7 +299,10 @@ class ManageServer(
      * Ends the kept sign-ins of sessions that have ended (run out, signed out elsewhere, HA's address changed). Runs
      * every [sweepMs] on its own thread, so no request waits on Home Assistant's revoke (CodeRabbit on #534).
      */
-    fun sweep() = dropEnded()
+    fun sweep() {
+        remote.sweep()
+        dropEnded()
+    }
 
     private fun dropEnded() {
         // Copies made by iterating: toList()'s one-item shortcut can call next() on a key another thread just took.
@@ -332,10 +374,11 @@ class ManageServer(
         if (req.path.startsWith(ManageApi.PREFIX)) return api.handle(req)
         if (req.path == HANDOFF) return if (req.method == "POST") handoff(req) else HttpResponse.seeOther("/")
         if (req.path.startsWith(SCRIPTS)) return script(req.path.removePrefix(SCRIPTS))
+        if (req.path == PageShell.FONT) return font()
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
-        if (req.bodyStream != null) return shardUpload(req, session)
+        if (req.bodyStream != null) return if (req.path == ManageBackup.UPLOAD) backupUpload(req, session) else shardUpload(req, session)
         // Back from the reload in signedOut() with the cookie: the same page, without the mark.
         // safeNext: a path on this panel only (`//host/` would leave it).
         if (session != null && req.method == "GET" && req.query[RELOADED] != null) return HttpResponse.seeOther(safeNext(withoutMark(req)))
@@ -366,7 +409,7 @@ class ManageServer(
 
     private fun signedOut(req: HttpRequest): HttpResponse {
         // All panels' calls get an answer the page can read: a redirect is an error to it, which it would take for an outage.
-        if (req.method == "POST" && (req.path == HA_ACCESS || req.path == HA_FORGET || req.path == HA_KEEP)) return json(401, JSONObject().put("problem", MANAGE_ENDED))
+        if (req.method == "POST" && (req.path == HA_ACCESS || req.path == HA_FORGET || req.path == HA_KEEP || req.path in ManageRemote.ACTIONS)) return json(401, JSONObject().put("problem", MANAGE_ENDED))
         if (req.method == "POST") return HttpResponse.seeOther("/")
         // Arrived from another site (HA's "Visit"): the SameSite=Strict cookie stayed behind. Load the page again
         // from here, which is same-site, so the cookie comes. Browsers send Sec-Fetch-Site only to https and
@@ -384,7 +427,8 @@ class ManageServer(
         val ha = haBase()
         val haOk = ha != null && signIn.isLocal(ha)
         val extra = preCookie(req)
-        return html(status, pages.signIn(name(), next, haOk, problem), formTargets = listOfNotNull(ha?.let(::origin)), extra = extra)
+        val why = problem ?: if (pin.homeMoved) manageText("manage.pin.homeMoved") else null
+        return html(status, pages.signIn(name(), next, haOk, why), formTargets = listOfNotNull(ha?.let(::origin)), extra = extra)
     }
 
     private fun startHa(req: HttpRequest): HttpResponse {
@@ -533,15 +577,90 @@ class ManageServer(
         // From the same read as the address the page gets: a kept sign-in counts only if it's for that address (CodeRabbit on #534).
         val haSignIn = ha != null && kept[session]?.haBase == ha
         val haOrigin = ha?.let(::origin)?.let { o -> " $o " + o.replaceFirst("http", "ws") }.orEmpty()
-        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; " +
+        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
             "connect-src 'self' http://*:$PORT$haOrigin; form-action 'self' http://*:$PORT"
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
+    }
+
+    /** This panel's screen, and touching it ([ManageRemote]): a script of its own, which talks to this panel only. */
+    private fun remotePage(status: PanelStatus, viewer: ManagePages.Viewer): HttpResponse {
+        val body = pages.remote(status, viewer, shown = host.screen != null, allowed = host.remoteControl.allowed)
+        return HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP))
+    }
+
+    /** Its calls: a Home Assistant administrator's only, a picture of the screen included, never the panel's code alone. */
+    private fun remoteAction(req: HttpRequest, s: Session): HttpResponse {
+        if (s.with != SignedInWith.HOME_ASSISTANT) return json(403, JSONObject().put("problem", manageText("manage.remote.admin")))
+        // Stopping never waits for Home Assistant.
+        if (req.path != ManageRemote.STOP) stillAdministrator(s)?.let { return json(403, JSONObject().put("problem", it)) }
+        val a = remote.handle(req, s.id, who(s))
+        val json = a.json ?: return HttpResponse(a.status, mapOf("Content-Type" to a.type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + a.headers, a.bytes!!)
+        return json(a.status, json)
+    }
+
+    /**
+     * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
+     * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one,
+     * and this one shows what's on the panel's screen. No sign-in kept (the app restarted since): signing in again gives one.
+     */
+    private fun stillAdministrator(s: Session): String? {
+        val now = monoMs()
+        if (confirmed[s.id]?.let { now < it.againAt } == true) return null
+        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
+        if (!haCalls.tryAcquire()) return unsure(s, now)
+        val before = refusals.get()
+        val who = try {
+            val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
+                is HaGateway.Tokens.Ok -> t.accessToken
+                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now)
+            }
+            signIn.gateway.whoIs(k.haBase, access)
+        } finally {
+            haCalls.release()
+        }
+        return when (who) {
+            WhoIs.NoAnswer -> unsure(s, now)
+            WhoIs.Refused -> noLonger(s, manageText("manage.remote.again"))
+            is WhoIs.Known -> if (who.user.isAdmin) {
+                // A no that came while this yes was on its way is the newer answer: this one isn't kept.
+                synchronized(confirmed) { if (refusals.get() == before) confirmed[s.id] = Confirmed(now, minOf(now + CONFIRM_MS, k.untilMs)) }
+                null
+            } else noLonger(s, manageText("manage.auth.notAdmin", "name" to who.user.name))
+        }
+    }
+
+    /**
+     * Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on, for
+     * [OUTAGE_MS] after its last yes at most, and nobody new starts.
+     */
+    private fun unsure(s: Session, now: Long): String? = synchronized(confirmed) {
+        val last = confirmed[s.id]
+        if (last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
+            confirmed[s.id] = Confirmed(last.atMs, minOf(now + AGAIN_MS, last.atMs + OUTAGE_MS))
+            return null
+        }
+        remote.end(s.id)
+        manageText("manage.remote.unsure")
+    }
+
+    /** Home Assistant said no: control ends, and another check still waiting for its answer can't extend it ([unsure]). */
+    private fun noLonger(s: Session, why: String): String = synchronized(confirmed) {
+        refusals.incrementAndGet()
+        confirmed.remove(s.id)
+        remote.end(s.id)
+        why
     }
 
     /** [ManagePages.PANELS_SCRIPT] and what it imports: GET, no session (they hold nothing but code). */
     private fun script(name: String): HttpResponse {
         val bytes = name.takeIf { it in SCRIPT_FILES }?.let(scripts) ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         return HttpResponse(200, mapOf("Content-Type" to "text/javascript; charset=utf-8", "Cache-Control" to "no-cache", "X-Content-Type-Options" to "nosniff"), bytes)
+    }
+
+    /** [PageShell.FONT]: no session, as the sign-in page is in Inter too. Its address changes with it, so browsers keep it. */
+    private fun font(): HttpResponse {
+        val bytes = scripts("inter.woff2") ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
+        return HttpResponse(200, mapOf("Content-Type" to "font/woff2", "Cache-Control" to "public,max-age=31536000,immutable", "X-Content-Type-Options" to "nosniff"), bytes)
     }
 
     /**
@@ -595,10 +714,12 @@ class ManageServer(
         val next = safeNext(req.form["next"])
         val remember = req.form["remember"] == "1"
         val (pre, cookie) = pre(req)
+        req.form["pin"]?.let { return pinSignIn(req, pre, it, next, remember) }
         val typed = req.form["code"]
         if (typed == null) {
+            pin.forget(pre)
             return when (val shown = code.show(PURPOSE_SIGN_IN, manageText("manage.code.purpose"), pre)) {
-                is PanelCode.Show.Ok -> HttpResponse.seeOther("/manage/code?next=" + enc(next) + if (remember) "&remember=1" else "", cookie)
+                is PanelCode.Show.Ok -> HttpResponse.seeOther(codePage(next, remember), cookie)
                 is PanelCode.Show.Locked -> codeLocked(req, next, remember)
                 is PanelCode.Show.Busy -> { capped(req, shown); codeDialog(req, busyText(shown), next, remember, 429) }
                 PanelCode.Show.Unavailable -> {
@@ -608,11 +729,11 @@ class ManageServer(
             }
         }
         return when (val c = code.check(PURPOSE_SIGN_IN, pre, typed)) {
-            PanelCode.Check.Ok -> {
-                val (token, s) = sessions.create(null, SignedInWith.PANEL_CODE, SessionStore.browserName(req.headers["user-agent"]), remember, haBase())
-                event("A browser signed in with the panel's code (${s.browser})")
-                HttpResponse.seeOther(next, mapOf("Set-Cookie" to sessionCookie(token, remember) + "\n" + clearCookie(PRE)))
-            }
+            // No session yet: someone at the panel can read its code without knowing the PIN.
+            PanelCode.Check.Ok -> if (pin.isSet) {
+                pin.codeGiven(pre)
+                HttpResponse.seeOther(codePage(next, remember), cookie)
+            } else signedInWithCode(req, next, remember, null)
             is PanelCode.Check.Wrong -> {
                 event("Wrong code typed to sign in")
                 codeDialog(req, if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft)
@@ -623,11 +744,40 @@ class ManageServer(
         }
     }
 
+    private fun codePage(next: String, remember: Boolean) = "/manage/code?next=" + enc(next) + if (remember) "&remember=1" else ""
+
+    /** [gave]: the PIN set when it was checked. One set since ends this session at its next request ([SessionStore]). */
+    private fun signedInWithCode(req: HttpRequest, next: String, remember: Boolean, gave: String?): HttpResponse {
+        val (token, s) = sessions.create(null, SignedInWith.PANEL_CODE, SessionStore.browserName(req.headers["user-agent"]), remember, haBase(), gave)
+        event("A browser signed in with the panel's code${if (gave != null) " and the PIN" else ""} (${s.browser})")
+        return HttpResponse.seeOther(next, mapOf("Set-Cookie" to sessionCookie(token, remember) + "\n" + clearCookie(PRE)))
+    }
+
+    /** The PIN after the code: only for the browser that just gave the right code ([ManagePin.codeGiven]). */
+    private fun pinSignIn(req: HttpRequest, browser: String, typed: String, next: String, remember: Boolean): HttpResponse {
+        if (!pin.expects(browser)) return codeDialog(req, manageText("manage.code.expired"), next, remember, 401)
+        val now = pin.id
+        val problem = pin.check(typed) ?: return if (pin.forget(browser)) signedInWithCode(req, next, remember, now)
+            else codeDialog(req, manageText("manage.code.expired"), next, remember, 401)
+        return pinDialog(problem, next, remember, if (pin.waiting) 429 else 401)
+    }
+
+    private fun pinDialog(problem: String?, next: String, remember: Boolean, status: Int) =
+        html(status, pages.pinDialog(name(), mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem, pin.homeMoved))
+
+    /** The PIN's dialog on the Security page ([SettingsItem.SignIn.digits]): a new one twice, or Turn off. */
+    private fun changePin(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String, key: String): HttpResponse {
+        val problem = pin.change(req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
+            ?: run { sessions.gavePin(s.id, pin.id); return HttpResponse.seeOther(page) }
+        return settingsPage(host.status(), viewer, page.removePrefix("/"), ManagePages.Dialog.Edit(key, problem), code = 422, mine = s.id)!!
+    }
+
     private fun codeLocked(req: HttpRequest, next: String, remember: Boolean) =
         codeDialog(req, manageText("manage.code.locked", "time" to hhmm(code.lockedUntil() ?: 0)), next, remember, 429)
 
     private fun codeDialog(req: HttpRequest, problem: String?, next: String = safeNext(req.query["next"]),
                            remember: Boolean = req.query["remember"] == "1", status: Int = 200): HttpResponse {
+        if (req.method == "GET" && req.cookies[PRE]?.let(pin::expects) == true) return pinDialog(pin.waitLine(), next, remember, 200)
         val html = pages.codeDialog(
             name(), manageText("manage.code.enter"), manageText("manage.code.visible"), "/manage/code", manageText("manage.code.signIn"),
             "/", mapOf("next" to next) + if (remember) mapOf("remember" to "1") else emptyMap(), problem, danger = false,
@@ -664,9 +814,12 @@ class ManageServer(
                 html(200, pages.log(status, viewer, log.read(level, q), level, q))
             }
             path == "/log/diagnostics.txt" -> diagnostics()
-            path == "/security" -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
+            path == "/security" && req.query["edit"] == null -> securityResponse(200, status, viewer, s.id, notice(req.query["done"]), req.query["usb"], req.query["net"])
             path == "/about" -> html(200, pages.about(status, viewer))
+            path == ManageBackup.PATH -> backup.page(req, s.id, viewer)
+            path == ManageBackup.DOWNLOAD -> backup.download(who(s))
             path == ManagePages.PANELS -> panels(status, viewer, s.id)
+            path == ManageRemote.PATH -> remotePage(status, viewer)
             path == "/confirm/reboot" -> html(200, rebootDialog(status, viewer, null))
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
@@ -714,6 +867,7 @@ class ManageServer(
         "pending" -> manageText("manage.change.pending")
         "installed" -> manageText("manage.shards.installed")
         "updated" -> manageText("manage.shards.updated")
+        DONE_WIFI -> dev.glassworks.settings.WifiSettings.SWITCHING
         else -> null
     }
 
@@ -733,6 +887,7 @@ class ManageServer(
         val item = ManageApi.find(section, key) ?: return HttpResponse.seeOther("$page?done=gone")
         val what = ManageApi.what(section, key)
         if (item is SettingsItem.SignIn) return changeSignIn(req, s, viewer, page, key, what, item)
+        if (item is SettingsItem.Wifi) return changeWifi(req, s, viewer, id, page, key, what, item)
         // An action only a Home Assistant administrator may run here (removing a shard): never for the panel's code alone.
         if (item is SettingsItem.Action && item.needsHomeAssistant && s.with != SignedInWith.HOME_ASSISTANT) {
             event(ManageUsbDebugging.refusedWithoutHa(who(s), "run $what"))
@@ -783,15 +938,18 @@ class ManageServer(
                          item: SettingsItem.Action, confirmed: Boolean): HttpResponse? {
         val purpose = "$PURPOSE_ACTION:$section/$key"
         val what = ManageApi.what(host.status().sections.first { it.id == section }, key)
-        fun dialog(problem: String?, status: Int) = html(status, actionCodeDialog(viewer, s, section, key, page, item, problem))
+        // A saved network's row is titled with its name: say what the code is for instead.
+        val forget = section == CoreSettings.NETWORK && WifiSettings.isForget(key)
+        val title = if (forget) WifiSettings.FORGETTING else item.title
+        fun dialog(problem: String?, status: Int) = html(status, actionCodeDialog(viewer, s, section, key, page, item, title, problem))
         val typed = req.form["code"]
-        if (typed == null || !confirmed) return when (val shown = code.show(purpose, item.title, s.id)) {
+        if (typed == null || !confirmed) return when (val shown = code.show(purpose, if (forget) WifiSettings.FORGET_CODE else title, s.id)) {
             is PanelCode.Show.Ok -> dialog(null, 200)
             is PanelCode.Show.Locked -> dialog(lockedText(), 429)
             is PanelCode.Show.Busy -> { capped(req, shown); dialog(busyText(shown), 429) }
             PanelCode.Show.Unavailable -> {
                 event("${who(s)}: $what refused, the panel can't show a code")
-                settingsPage(host.status(), viewer, page.removePrefix("/"), problem = manageText("manage.code.required", "title" to item.title), code = 503, mine = s.id)!!
+                settingsPage(host.status(), viewer, page.removePrefix("/"), problem = manageText("manage.code.required", "title" to title), code = 503, mine = s.id)!!
             }
         }
         return when (val c = code.check(purpose, s.id, typed)) {
@@ -807,10 +965,10 @@ class ManageServer(
 
     /** The code dialog over [page] for [item]: its answer is a fresh one-shot token for this session and this action. */
     private fun actionCodeDialog(viewer: ManagePages.Viewer, s: Session, section: String, key: String, page: String,
-                                 item: SettingsItem.Action, problem: String?): String {
+                                 item: SettingsItem.Action, title: String, problem: String?): String {
         val run = SettingsItem.Action.RUN
         val behind = settingsPage(host.status(), viewer, page.removePrefix("/"), mine = s.id)?.body?.toString(Charsets.UTF_8).orEmpty()
-        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to item.title),
+        return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
             "/settings", item.confirm?.action ?: item.label, page,
             mapOf("csrf" to viewer.csrf, "section" to section, "key" to key, "value" to run, "answer" to ask(s.id, section, key, run)), problem,
             // An action that asks first costs something (the reset): its button is rose, as Reboot's.
@@ -819,12 +977,73 @@ class ManageServer(
     }
 
     /**
+     * The Wi-Fi row (#660). Change opens the sheet and, for an item that [SettingsItem.Wifi.needsCode], shows the panel's
+     * code for this browser at the same time; Join sends the network, its password, the code and the sheet's one-shot
+     * answer. The name's checks come before the code's, so a typo doesn't use the code up; the change starts only with
+     * the right code. The password goes to the item's join and nowhere else: not to the Log, not back into the sheet.
+     * Started, the page says the panel is switching ([WifiSettings.SWITCHING][dev.glassworks.settings.WifiSettings]).
+     */
+    private fun changeWifi(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, section: String, page: String,
+                           key: String, what: String, item: SettingsItem.Wifi): HttpResponse {
+        val purpose = "$PURPOSE_ACTION:$section/$key"
+        // The sheet's own fields say it was sent: with nothing nearby there is no `pick`, and a blank name is a mistake to
+        // point out, not the row's Change again (which would replace the code just typed).
+        val sent = "network" in req.form || "pick" in req.form
+        val network = req.form["network"]?.takeIf { it.isNotBlank() } ?: req.form["pick"].orEmpty()
+        fun sheet(problem: String?, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"),
+            ManagePages.Dialog.Wifi(key, ask(s.id, section, key, WIFI_JOIN), item.needsCode, problem, network), code = status, mine = s.id)!!
+        fun refused(problem: String, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"), problem = problem, code = status, mine = s.id)!!
+        /** A code for this browser and the sheet with it, or why not. */
+        fun withCode(problem: String?, status: Int): HttpResponse {
+            if (!item.needsCode) return sheet(problem, status)
+            return when (val shown = code.show(purpose, manageText("manage.wifi.codeFor"), s.id)) {
+                is PanelCode.Show.Ok -> sheet(problem, status)
+                is PanelCode.Show.Locked -> sheet(lockedText(), 429)
+                is PanelCode.Show.Busy -> { capped(req, shown); sheet(busyText(shown), 429) }
+                PanelCode.Show.Unavailable -> {
+                    logWifi("${who(s)}: $what refused, the panel can't show a code")
+                    refused(manageText("manage.wifi.noCode"), 503)
+                }
+            }
+        }
+        if (!runCatching { item.open() }.getOrDefault(false)) return refused(SettingsChange.WIFI_BUSY, 409)
+        // Change on the row (no network yet), or a stale answer: the sheet, with the panel's code.
+        if (!sent || !answered(req.form["answer"], s.id, section, key, WIFI_JOIN)) return withCode(null, 200)
+        SettingsChange.wifiProblem(item, network, req.form["password"].orEmpty())?.let { return sheet(it, 422) }
+        if (item.needsCode) when (val c = code.check(purpose, s.id, req.form["code"].orEmpty())) {
+            PanelCode.Check.Ok -> {}
+            is PanelCode.Check.Wrong -> {
+                logWifi("Wrong code typed for $what")
+                return sheet(if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry"), 401)
+            }
+            PanelCode.Check.NoCode -> return sheet(manageText("manage.code.timeout"), 401)
+            is PanelCode.Check.Locked -> return sheet(lockedText(), 429)
+        }
+        val problem = onMain { done -> SettingsChange.wifi(item, network, req.form["password"].orEmpty(), done) }
+        if (problem == PENDING) {
+            logWifi("${who(s)} started a Wi-Fi change (still starting)")
+            return HttpResponse.seeOther("$page?done=pending")
+        }
+        if (problem == null) {
+            logWifi("${who(s)} started a Wi-Fi change")
+            return HttpResponse.seeOther("$page?done=$DONE_WIFI")
+        }
+        logWifi("${who(s)} couldn't start a Wi-Fi change: $problem")
+        // The code was used: another for the next try.
+        return withCode(problem, 422)
+    }
+
+    /** A line for the Log about a Wi-Fi change: never the network's name, since the Log goes into the diagnostics. */
+    private fun logWifi(line: String) = event(line)
+
+    /**
      * A sign-in's dialog: a user name and a new password, or Clear. The password is passed on to the item's
      * save and nowhere else: not to the Log, not back into the page when it didn't save. No route reads a
      * stored password back (maintainer, 2026-11-15).
      */
     private fun changeSignIn(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String,
                              key: String, what: String, item: SettingsItem.SignIn): HttpResponse {
+        if (item.digits != null) return changePin(req, s, viewer, page, key)
         val clear = req.form["clear"] == "1"
         val problem = onMain { done ->
             if (clear) SettingsChange.clear(item, done) else SettingsChange.signIn(item, req.form["user"].orEmpty(), req.form["password"].orEmpty(), done)
@@ -879,6 +1098,9 @@ class ManageServer(
                 is PanelCode.Check.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
             }
             "/settings" -> changeSetting(req, s, viewer)
+            in ManageRemote.ACTIONS -> remoteAction(req, s)
+            ManageBackup.RESTORE -> backup.restore(req, s.id, who(s))
+            ManageBackup.CANCEL -> backup.cancel(s.id)
             HA_ACCESS -> haAccess(s)
             HA_KEEP -> haKeep(req, s)
             HA_FORGET -> if (!haCalls.tryAcquire()) json(503, JSONObject().put("problem", BUSY))
@@ -907,6 +1129,16 @@ class ManageServer(
         }
     }
 
+    /** A backup's upload, its body not yet read: only for a signed-in browser that sent this page's form. */
+    private fun backupUpload(req: HttpRequest, s: Session?): HttpResponse {
+        if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
+        return backup.upload(req, s.id, ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT))
+    }
+
+    /** An upload's form is this session's: its token is in the address, since the body comes last. */
+    private fun uploadOk(req: HttpRequest, s: Session): Boolean =
+        req.query["csrf"]?.let { MessageDigest.isEqual(it.toByteArray(), s.csrf.toByteArray()) } ?: false
+
     // ------------------------------------------------------------------ shards (#940)
 
     /**
@@ -915,9 +1147,7 @@ class ManageServer(
      */
     private fun shardUpload(req: HttpRequest, s: Session?): HttpResponse {
         val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
-        if (s == null) return HttpResponse.text(403, manageText("manage.error.expired"))
-        val sent = req.query["csrf"]
-        if (sent == null || !MessageDigest.isEqual(sent.toByteArray(), s.csrf.toByteArray())) return HttpResponse.text(403, manageText("manage.error.expired"))
+        if (s == null || !uploadOk(req, s)) return HttpResponse.text(403, manageText("manage.error.expired"))
         val viewer = ManagePages.Viewer(who(s), s.csrf, homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
         if (!viewer.homeAssistant) {
             logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "upload a shard"))
@@ -1063,10 +1293,25 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-boot.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "security.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
-        const val SECURITY_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        val SECURITY_CSP = scriptCsp("data:", "'none'")
+
+        /** A page with a script of the panel's own: [img] is where its pictures come from, [connect] who it may talk to. */
+        private fun scriptCsp(img: String, connect: String) =
+            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+
+        /** The page with this panel's screen: its script talks to this panel, and draws the pictures it gets. */
+        val REMOTE_CSP = scriptCsp("blob:", "'self'")
+
+        /** How long Home Assistant's word that someone is an administrator holds for this panel's screen. */
+        const val CONFIRM_MS = 5 * 60_000L
+        /** When to ask again after it said nothing, for whoever is in control already. */
+        private const val AGAIN_MS = 60_000L
+
+        /** How long someone in control goes on without Home Assistant, from its last yes. */
+        const val OUTAGE_MS = 15 * 60_000L
 
         /** All panels' fresh access token from this session's kept Home Assistant sign-in, and its end (#466). */
         const val HA_ACCESS = "/manage/ha/access"
@@ -1092,6 +1337,9 @@ class ManageServer(
         const val PURPOSE_REBOOT = "reboot"
         /** A settings action that needs someone at the panel; the code's purpose names its section and key. */
         const val PURPOSE_ACTION = "action"
+        /** A Wi-Fi change's sheet answers this (#660), and its page says so after ([sectionNotice]). */
+        private const val WIFI_JOIN = "join"
+        private const val DONE_WIFI = "wifi"
 
         /** How long a question's answer stays good, and how many may wait at once. */
         private const val ASK_MS = 5 * 60_000L

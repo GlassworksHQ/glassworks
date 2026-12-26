@@ -196,17 +196,6 @@ internal class HaControlSelect(
     /** An icon past the row's end shows there: nothing round the row in its card clips it then. */
     private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
 
-    // A cached view comes back at the same size, with nothing in it measured again.
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateSpill()
-    }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     fun setOptions(list: List<Option>) {
         options = list
         removeAllViews()

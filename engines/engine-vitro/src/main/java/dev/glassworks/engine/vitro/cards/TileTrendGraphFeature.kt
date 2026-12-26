@@ -99,8 +99,9 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     private var history: List<HistoryState>? = null
 
     /**
-     * A refusal that came before HA's components were known (a kept dashboard drawn before `get_config`): HA's own
-     * graph never asks then, so it isn't final. Once the components are known, [recheck] asks again, or not at all.
+     * A refusal that came before HA's components were known (its `get_config` was refused or is late; a kept dashboard
+     * waits for answers that come after it): HA's own graph never asks then, so it isn't final. Once the components are
+     * known, [recheck] asks again, or not at all.
      */
     private var refusedBlind = false
     private var stream: HaGraph.Stream? = null
@@ -286,8 +287,7 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
     /** Tests: whether the history has arrived (else the loading line, from the state). */
     internal val hasHistoryForTests: Boolean get() = history != null
 
-    private val clip = Path()
-    private val clipRect = RectF()
+    private val round = RoundClip(this)
 
     /**
      * How far GeckoView draws the path off where this view draws it at a whole card top, whole device px. GeckoView
@@ -364,12 +364,8 @@ internal class TrendGraphFeatureView(private val ctx: VitroCardContext, config: 
         }
         val l = line ?: return
         // `border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; overflow: hidden`.
-        val r = 8f * dp
-        clipRect.set(0f, 0f, width.toFloat(), height.toFloat())
-        clip.reset()
-        clip.addRoundRect(clipRect, floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r), Path.Direction.CW)
         canvas.save()
-        canvas.clipPath(clip)
+        round.clipBottom(canvas, 8f * dp)
         canvas.translate(0f, originShiftY.toFloat())
         fill?.let { canvas.drawPath(it, fillPaint) }
         canvas.drawPath(l, linePaint)

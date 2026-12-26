@@ -1,0 +1,76 @@
+{
+ "title": "Mushroom alarm card with fill_container: true stretches to a taller sibling in horizontal-stack (#4234)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-alarm-control-panel-card",
+    "entity": "alarm_control_panel.home",
+    "states": [
+     "armed_home",
+     "armed_away"
+    ],
+    "fill_container": true
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     },
+     {
+      "type": "tile",
+      "entity": "sensor.hall_temp"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "brightness": 180,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch Light"
+    }
+   },
+   "sensor.hall_temp": {
+    "state": "21.4",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Hall Temp",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "alarm_control_panel.home": {
+    "state": "disarmed",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Home Alarm",
+     "supported_features": 3
+    }
+   }
+  }
+ }
+}

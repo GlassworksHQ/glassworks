@@ -51,6 +51,8 @@ object S1Settings {
         version: String = runtime.build.shown,
         /** A pane's Blueprints card by its id ([PanelBlueprints.item]), or null for none. */
         blueprints: (String) -> SettingsItem.Blueprints? = { null },
+        /** Opens the Wi-Fi setup screen from the panel's Network page while offline; null on the Manage page. */
+        openWifiSetup: (() -> Unit)? = null,
         /** The device: the frame's Device page and the Screen page's hardware ([ScreenHardware.of]) read it. */
         context: Context,
     ): KioskSettingsOverlay.Model {
@@ -62,7 +64,7 @@ object S1Settings {
         val core = CoreSettings(
             prefs, version,
             status = { runtime.screen.status(hardware) },
-            deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.DEVICE_SETTINGS_DETAIL) { c ->
+            deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.deviceSettingsDetail(frame)) { c ->
                 if (!frame.openSystemSettings(c)) Toast.makeText(c, settingsText("settings.device.unavailable"), Toast.LENGTH_LONG).show()
             },
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") { c -> (c as? Activity)?.let(Licences::show) },
@@ -107,7 +109,10 @@ object S1Settings {
             drawing = { runtime.engine.drawing() },
             device = device,
             deviceTitle = frameName(runtime),
+            pin = runtime.pinLock(context),
             brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
+            wifi = WifiSettings.items(runtime.wifiChange, { dev.glassworks.platform.NetworkUp.now(context) }, openWifiSetup),
+            discovery = runtime::discovery,
         )
         // One pane's failure leaves the others' pages.
         val sections = panes.flatMap { d ->
@@ -117,7 +122,7 @@ object S1Settings {
         val shards = runCatching { runtime.extensions?.page(context) { restartLater(runtime, context) } ?: shardsNotice() }
             .onFailure { Log.w(TAG, "the Shards page failed", it) }.getOrNull()
         // Include running shards before settingsOrder prunes links to missing sections.
-        val shardSections = runtime.extensions?.settings().orEmpty()
+        val shardSections = runtime.extensions?.let { SaverRow.with(it.settings(), it.screensavers(), prefs.screensaver) }.orEmpty()
         val ordered = settingsOrder(core.sections() + listOfNotNull(shards?.let { SettingsPlace.SHARDS to it }), sections + shardSections)
         val ha = withHaLink(ordered) { HaLink.of(connected = runtime.homeAssistantConnected(), added = prefs.haSeen) }
         return KioskSettingsOverlay.Model(ha, version, sections.map { it.id }.toSet(), frameName(runtime))

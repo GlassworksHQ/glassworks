@@ -24,12 +24,14 @@ import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -43,7 +45,7 @@ import kotlin.math.max
  */
 class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
-    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val column = CssColumn(ctx.context)
     private val equation = Wrapping()
     private val bar = Bar()
 
@@ -72,10 +74,10 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(equation, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        column.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        column.addView(content, ctx.cssRow(MATCH_PARENT, inside = listOf(12f, 12f)).apply { height = 0; weight = 1f })
         // The line in its middle stands out of the bar, over the words and under it.
         column.clipChildren = false
-        column.addView(bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(BAR + 2 * OUT)).apply { setMargins(pad, -ctx.px(OUT), pad, ctx.px(16f - OUT)) })
+        column.addView(bar, ctx.cssRow(MATCH_PARENT, BAR + 2 * OUT, top = -OUT, bottom = 16f - OUT).apply { leftMargin = pad; rightMargin = pad })
         addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(loading, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         loading.setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), ctx.px(16f))

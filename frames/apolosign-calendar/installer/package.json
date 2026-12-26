@@ -1,0 +1,22 @@
+{
+  "name": "@glassworks/apolosign-calendar-installer",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Kiln's unrooted USB-debugging and on-device installer for the Apolosign Digital Calendar family (15.6\", 21.5\", and 27\"), reusing Glassworks for generic Android.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./kiln": "./src/kiln.ts",
+    "./sim": "./src/sim.ts"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassworks/adb": "0.0.0",
+    "@glassworks/generic-android-installer": "0.0.0",
+    "@glassworks/kiln-core": "0.0.0"
+  }
+}

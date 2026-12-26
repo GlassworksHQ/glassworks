@@ -1176,7 +1176,7 @@ Who the device is: what `HelloResponse`, `DeviceInfoResponse` and the mDNS recor
 Assistant shows these on its device page.
 
 ```kotlin
-data class DeviceIdentity(val name: String, val friendlyName: String, val macAddress: String, val esphomeVersion: String, val compilationTime: String, val manufacturer: String, val model: String, val voiceFeatures: Int, val webserverPort: Int = 0)
+data class DeviceIdentity(val name: String, val friendlyName: String, val macAddress: String, val esphomeVersion: String, val compilationTime: String, val manufacturer: String, val model: String, val voiceFeatures: Int, val webserverPort: Int = 0, val projectName: String = "", val projectVersion: String = "")
 ```
 
 - `name`: The ESPHome node name, hostname-style, such as `aqara-s1-plus-a1b2c3`.
@@ -1188,7 +1188,10 @@ data class DeviceIdentity(val name: String, val friendlyName: String, val macAdd
 - `model`: Shown as the device's model.
 - `voiceFeatures`: `VoiceFeature` flags, or 0 for no voice assistant.
 - `webserverPort`: The port of the device's own web page, or 0 for none. Home Assistant then links the device page's "Visit" to `http://<host>:<port>` (`configuration_url`, components/esphome/manager.py).
+- `projectName`: The project the device's software belongs to, as `author.project`, or "" for none. Home Assistant then shows the two parts as the manufacturer and the model, instead of `manufacturer` and `model`. See `hasProject`.
+- `projectVersion`: The project's version. Home Assistant then shows it as the firmware version, with `esphomeVersion` behind it, instead of `compilationTime`.
 - `val macHex: String`: Lowercase hex without separators, as in ESPHome's mDNS `mac` TXT and Noise ServerHello.
+- `val hasProject: Boolean`: Whether the project is announced, in `DeviceInfoResponse` and over mDNS: both the name and the version are set, each at most 127 bytes (ESPHome's limit), and the name is `author.project`. Home Assistant takes the name apart at the dot and fails to set up a device whose name has none (components/esphome/manager.py), so any other name is left out.
 
 ### ApiEntity
 

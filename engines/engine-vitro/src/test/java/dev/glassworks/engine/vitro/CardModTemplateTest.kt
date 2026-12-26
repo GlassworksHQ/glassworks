@@ -49,8 +49,10 @@ class CardModTemplateTest {
             subscribeWs = { m, onEvent, _ -> Ask(m, onEvent).let { a -> asked += a; { a.ended = true } } },
             watchToken = { w -> userWatchers += w; { userWatchers -= w } },
             watchPage = { w -> pageWatchers += w; { pageWatchers -= w } },
-            cardModPanel = { view -> JSONObject().put("viewTitle", "View ${view.viewIndex}") }))
+            cardModPanel = { view -> JSONObject().put("viewTitle", "View ${view.viewIndex}").put("viewNarrow", narrow) }))
     }
+
+    private var narrow = false
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -130,6 +132,28 @@ class CardModTemplateTest {
         tile.endSubscriptions()
         assertEquals("the card is gone: its question too", true, open.ended)
         assertEquals(0, pageWatchers.size)
+    }
+
+    /** `panel.viewNarrow` is the page's width: a page that gets wider without being built again asks again. */
+    @Test fun itFollowsThePagesWidthOnlyWhenItReadsThePanel() {
+        val viewport = dev.glassworks.engine.vitro.ui.HostViewport(activity.resources)
+        ctx.session.viewport = viewport
+        viewport.resized(850, 800)
+        narrow = true
+        val tile = tile("{{ 'red' if panel.viewNarrow else 'blue' }}")
+        assertEquals(true, asked.single().variables!!.getJSONObject("panel").getBoolean("viewNarrow"))
+        tile("{{ config.entity }}")
+        val before = asked.size
+        narrow = false
+        viewport.resized(900, 800); idle()
+        assertEquals("the one that reads it", before + 1, asked.size)
+        assertEquals(false, asked.last().variables!!.getJSONObject("panel").getBoolean("viewNarrow"))
+        viewport.resized(910, 800); idle()
+        assertEquals("the same answer: nothing new", before + 1, asked.size)
+        tile.endSubscriptions()
+        narrow = true
+        viewport.resized(850, 800); idle()
+        assertEquals("the card is gone", before + 1, asked.size)
     }
 
     @Test fun theBrowsersIdIsNotSent() {

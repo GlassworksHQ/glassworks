@@ -1,0 +1,75 @@
+{
+ "title": "HA in Hebrew: vertical alert, toggle group and repairs cards, each with a Hebrew title (#4232)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "alert",
+    "entity": "binary_sensor.back_door",
+    "vertical": true
+   },
+   {
+    "type": "toggle-group",
+    "title": "מטבח",
+    "entities": [
+     "light.kitchen_ceiling"
+    ],
+    "vertical": true
+   },
+   {
+    "type": "repairs",
+    "vertical": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.kitchen_ceiling": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "מטבח",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ]
+    }
+   },
+   "binary_sensor.back_door": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "device_class": "door",
+     "friendly_name": "דלת אחורית"
+    }
+   }
+  },
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "repairs": [
+   {
+    "breaks_in_ha_version": null,
+    "created": "2026-12-01T00:00:00+00:00",
+    "dismissed_version": null,
+    "domain": "demo",
+    "ignored": false,
+    "is_fixable": true,
+    "issue_domain": null,
+    "issue_id": "outdated_integration",
+    "learn_more_url": null,
+    "severity": "warning",
+    "translation_key": "outdated",
+    "translation_placeholders": null
+   }
+  ]
+ }
+}

@@ -25,8 +25,10 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
@@ -74,16 +76,20 @@ internal object HaConfirmDialog {
     /** When the ask in progress began looking its words up ([SystemClock.elapsedRealtime]); -1 once it shows or ends. */
     private var lookupSince = -1L
 
+    /** Where it was asked ([OpenWindows.spot]). */
+    private var lookupOver: Any? = null
+
     /**
      * Whether a confirmation is being asked: its dialog is on screen, or its words are being looked up (for at most
-     * [LOOKUP_GRACE_MS], so a lookup that never answers can't keep every later confirmation away).
+     * [LOOKUP_GRACE_MS], so a lookup that never answers can't keep every later confirmation away). One whose view or dashboard
+     * is gone since opens nothing any more, and holds nothing up.
      */
     private fun busy(): Boolean {
         val owner = asking?.get() ?: return false
         // A page that went without closing its confirmation holds nothing up.
-        if (activityOf(owner)?.let { it.isFinishing || it.isDestroyed } == true) return false
+        if (OpenWindows.activityOf(owner)?.let { it.isFinishing || it.isDestroyed } == true) return false
         if (shown?.get()?.isShowing == true && shownGeneration == generation) return true
-        return lookupSince >= 0 && android.os.SystemClock.elapsedRealtime() - lookupSince < LOOKUP_GRACE_MS
+        return lookupSince >= 0 && lookupOver == OpenWindows.spot(owner) && android.os.SystemClock.elapsedRealtime() - lookupSince < LOOKUP_GRACE_MS
     }
 
     /** The ask [shown] belongs to. */
@@ -119,7 +125,9 @@ internal object HaConfirmDialog {
         asking = java.lang.ref.WeakReference(ctx.context)
         val gen = ++generation
         lookupSince = android.os.SystemClock.elapsedRealtime()
-        actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm) }
+        val over = OpenWindows.spot(ctx.context)
+        lookupOver = over
+        actionName(ctx, action) { name -> show(ctx, gen, words(confirmation, name), onConfirm, over = over) }
     }
 
     /** What [confirmation] says for an action named [action], HA's own words where it has none. */
@@ -147,7 +155,7 @@ internal object HaConfirmDialog {
 
     /**
      * Closes the confirmation [context] is asking, without running its action, and drops a lookup still out for it:
-     * the page that asked is going away (`dispose`). Main thread.
+     * the page that asked is going away (`close`). Main thread.
      */
     fun closeFor(context: android.content.Context) {
         // The card's context may wrap the page's (a card's own fonts): any context in its chain is the page's.
@@ -173,13 +181,6 @@ internal object HaConfirmDialog {
         closeFor(page)
         HaCodeDialog.closeFor(page)
         ServiceNames.forget(haBase)
-    }
-
-    /** The activity [context] is, or wraps (a card's font context wraps the page's). */
-    private fun activityOf(context: android.content.Context): android.app.Activity? {
-        var c: android.content.Context? = context
-        while (c != null && c !is android.app.Activity) c = (c as? android.content.ContextWrapper)?.baseContext
-        return c as? android.app.Activity
     }
 
     /** What the dialog says. [destructive] styles the confirm button as danger and focuses Cancel instead (`dialog-box`). */
@@ -213,12 +214,14 @@ internal object HaConfirmDialog {
         names.load(ctx, domain, language) { ctx.main.post { done(names.name(domain, service, language)?.ifEmpty { plain } ?: plain) } }
     }
 
-    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}) {
+    /** [over]: the view it was asked on. */
+    private fun show(ctx: VitroCardContext, gen: Int, words: Words, onConfirm: () -> Unit, onDismiss: () -> Unit = {}, over: Any? = OpenWindows.spot(ctx.context)) {
         // A close (the page went) or another ask since this one began: nothing to show.
         if (gen != generation || asking?.get() !== ctx.context) return
         lookupSince = -1L
-        val activity = activityOf(ctx.context)
-        if (activity != null && (activity.isFinishing || activity.isDestroyed)) {
+        val activity = OpenWindows.activityOf(ctx.context)
+        val gone = activity != null && (activity.isFinishing || activity.isDestroyed)
+        if (gone || over != OpenWindows.spot(ctx.context) || !OpenWindows.canOpen(ctx.context)) {
             asking = null
             onDismiss()
             return
@@ -226,18 +229,21 @@ internal object HaConfirmDialog {
         var settled = false
         lateinit var dialog: Dialog
         lateinit var view: ConfirmView
-        fun settle(confirmed: Boolean) {
+        var unwatch: () -> Unit = {}
+        fun settle(confirmed: Boolean, now: Boolean = false) {
             if (settled) return
             settled = true
+            unwatch()
             // Closed for its page meanwhile ([closeFor]): its OK runs nothing.
             val current = gen == generation
             if (current) asking = null
             if (confirmed && current) onConfirm() else if (!confirmed && current) onDismiss()
-            view.playExit { runCatching { if (dialog.isShowing) dialog.dismiss() } }
+            val dismiss = { runCatching { if (dialog.isShowing) dialog.dismiss() }; Unit }
+            if (now) dismiss() else view.playExit(dismiss)
         }
         val opened = runCatching {
             dialog = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
-            view = ConfirmView(ctx, words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
+            view = ConfirmView(ctx.forDialog(), words, onDismiss = { settle(false) }, onConfirm = { settle(true) })
             dialog.setContentView(view)
             // `preventScrimClose`: Back (Escape's equal) and the scrim leave it open.
             dialog.setCancelable(false)
@@ -253,6 +259,10 @@ internal object HaConfirmDialog {
             shown = java.lang.ref.WeakReference(dialog)
             shownView = java.lang.ref.WeakReference(view)
             shownGeneration = gen
+            dialog.setOnDismissListener { unwatch() }
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(false, now = true) })
+            // What it asked may not hold any more once Home Assistant is back.
+            unwatch = ctx.watchConnection { up -> if (!up) ctx.main.post { settle(false, now = true) } }
         }
         if (opened.isFailure) {
             asking = null
@@ -375,12 +385,15 @@ internal object HaConfirmDialog {
             /** The Home Assistant version each server's names were read under ([noteVersion]). */
             private val versions = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-            fun of(haBase: String): ServiceNames = byServer.getOrPut(haBase) { ServiceNames() }
+            /** Two homes in Pocket may be at one address. On a wall panel the space is always "". */
+            private fun key(haBase: String) = dev.glassworks.web.HaPageData.space + haBase
+
+            fun of(haBase: String): ServiceNames = byServer.getOrPut(key(haBase)) { ServiceNames() }
 
             /** Forgets what [haBase]'s confirmations read: signed out, or the panel moved to another Home Assistant. */
             fun forget(haBase: String) {
-                byServer.remove(haBase)
-                versions.remove(haBase)
+                byServer.remove(key(haBase))
+                versions.remove(key(haBase))
             }
 
             /**
@@ -388,8 +401,8 @@ internal object HaConfirmDialog {
              * (an upgrade, or another Home Assistant at the same address) are forgotten, and read again when asked.
              */
             fun noteVersion(haBase: String, version: String) {
-                val before = versions.put(haBase, version)
-                if (before != null && before != version) byServer.remove(haBase)
+                val before = versions.put(key(haBase), version)
+                if (before != null && before != version) byServer.remove(key(haBase))
             }
 
             /** Forgets every server's (tests). */
@@ -418,7 +431,7 @@ internal class ConfirmView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, RADIUS * ctx.dp, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme))
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
@@ -475,7 +488,7 @@ internal class ConfirmView(
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
                 setColor(dialogSurface(theme))
-                cornerRadius = RADIUS * ctx.dp
+                cornerRadius = DialogCorners.dialog(theme) * ctx.dp
             }
             clipToOutline = true
         }
@@ -545,7 +558,7 @@ internal class ConfirmView(
         footer.addView(confirmButton, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { marginStart = ctx.px(12f) })
         panel.addView(footer, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
-        val screenW = ctx.context.resources.displayMetrics.widthPixels
+        val screenW = ctx.context.resources.displayWidthPx
         addView(panel, LayoutParams(min(ctx.px(WIDTH), (screenW * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
         // The dialog is named by its title, as HA's `accessibleLabel`.
         panel.contentDescription = words.title
@@ -607,7 +620,6 @@ internal class ConfirmView(
 
     private companion object {
         const val WIDTH = 580f
-        const val RADIUS = 24f
         const val ENTER_SCALE = 0.94f
         const val ENTER_MS = 200L
         const val EXIT_MS = 180L

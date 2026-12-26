@@ -36,6 +36,8 @@ import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.SetupPrefs
+import dev.glassworks.manage.HaSignIn
+import dev.glassworks.settings.PinLock
 import dev.glassworks.setup.SetupState
 import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.ReleaseLine
@@ -230,6 +232,7 @@ class GlassworksRuntime(
         )
     }
     @Volatile override var setupHotspot: dev.glassworks.setup.SetupHotspot? = null
+    @Volatile override var wifiChange: dev.glassworks.net.WifiChange? = null
     @Volatile override var lanSetup: dev.glassworks.setup.LanSetup? = null
     @Volatile override var hotspotScan: List<dev.glassworks.setup.WifiNetwork> = emptyList()
 
@@ -240,11 +243,22 @@ class GlassworksRuntime(
     /** Set while KioskService runs: the ESPHome device, for the Manage page's status. */
     @Volatile var device: PanelDevice? = null
 
+    /** The screen as the activity draws it, and the overlay that says which panel this is ([dev.glassworks.manage.PanelScreen]). */
+    val panelScreen = dev.glassworks.manage.AppScreen()
+
     override fun homeAssistantConnected(): Boolean = device?.homeAssistantConnected() == true
 
     override fun docked(): Boolean? = device?.docked()
 
     override val panelCode = PanelCode()
+
+    private var pin: PinLock? = null
+
+    override fun pinLock(context: Context): PinLock = synchronized(this) {
+        pin ?: KioskPrefs(context.applicationContext).let { prefs ->
+            PinLock(prefs.rawFile, wayBack = { prefs.haBase?.let { HaSignIn.isLocal(it) } == true }, home = { prefs.haBase }, log = { Log.i(TAG, it) })
+        }.also { pin = it }
+    }
 
     override val dashboardAccount = dev.glassworks.auth.DashboardAccount({ dev.glassworks.auth.HaAuth.stored }, dev.glassworks.auth.HaAuth::askAccount)
 

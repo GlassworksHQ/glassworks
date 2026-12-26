@@ -81,6 +81,9 @@ interface ScreenSettings {
      */
     val approachWakes: Boolean get() = screenMode == "presence" && wakeOnApproach
 
+    /** Someone approaching leaves the screensaver up, and finds it on a screen they woke. Off: they get the dashboard. */
+    val approachKeepsSaver: Boolean get() = false
+
     /**
      * Whether the screen is off because someone turned it off (Home Assistant, an intent, the screen key), kept across
      * the app's restarts: a shard's wake stays refused until something else wakes it (#2489). None kept by default.

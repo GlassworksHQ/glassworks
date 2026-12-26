@@ -3,6 +3,9 @@ auth|client_id|String|null
 auth|ha_base|String|null
 auth|pending_signins|String|null
 auth|refresh_token|String|null
+homes|homes|String|null
+homes|sign_ins|-|-
+homes|spaces_gone|String|null
 kiosk|airplay_hardware_id|String|null
 kiosk|api_encryption|Boolean|false
 kiosk|api_key|String|""
@@ -34,13 +37,17 @@ kiosk|diagnostics_enabled|Boolean|true
 kiosk|dock_seen|Boolean|false
 kiosk|ha_seen|Boolean|false
 kiosk|ha_url|String|""
+kiosk|ha_url_chosen|Boolean|false
+kiosk|ha_url_id|String|null
 kiosk|ha_url_source|String|""
 kiosk|hide_header|Boolean|true
 kiosk|hide_sidebar|Boolean|true
 kiosk|idle_off_sec|Int|120
 kiosk|improv_auto|Boolean|true
 kiosk|improv_proximity_auth|Boolean|false
+kiosk|lan_setup_settings_until|Long|0
 kiosk|lan_setup_until|Long|0
+kiosk|manage_pin|-|-
 kiosk|manual_brightness|Float|-1.0
 kiosk|master_level|Float|-1.0
 kiosk|max_brightness|Float|1.0
@@ -67,6 +74,7 @@ kiosk|radio_ha_ipv4|String|null
 kiosk|radio_ha_ipv6|String|null
 kiosk|radio_mode|String|null
 kiosk|radio_zigbee_stack|String|null
+kiosk|remote_control|Boolean|false
 kiosk|remote_debug|Boolean|BuildConfig.DEBUG
 kiosk|return_to_dashboard_on_idle|Boolean|true
 kiosk|screen_mode|String|"always"
@@ -75,6 +83,7 @@ kiosk|screen_rotation|String|null
 kiosk|screensaver|String|""
 kiosk|screensaver_dashboard|String|""
 kiosk|screensaver_sec|Int|60
+kiosk|screensaver_stays_on_approach|Boolean|false
 kiosk|screensaver_view|String|""
 kiosk|screensaver_view_at|String|null
 kiosk|screensaver_view_clear|Boolean|true
@@ -130,6 +139,7 @@ sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
 setup|dashboard_answered|Boolean|false
+setup|first_run|String|null
 setup|opening|String|null
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false

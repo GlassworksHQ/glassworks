@@ -1,0 +1,67 @@
+{
+ "title": "Mushroom entity card with fill_container: false keeps natural height beside a taller sibling (#4234)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "horizontal-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.reading",
+    "fill_container": false
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "brightness": 180,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.porch": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Porch Light"
+    }
+   },
+   "sensor.hall_temp": {
+    "state": "21.4",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Hall Temp",
+     "unit_of_measurement": "°C"
+    }
+   },
+   "light.reading": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Reading Lamp"
+    }
+   }
+  }
+ }
+}

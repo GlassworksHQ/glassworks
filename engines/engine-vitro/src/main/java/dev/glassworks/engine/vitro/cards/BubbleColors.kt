@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaDropdown
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.min
@@ -57,11 +58,11 @@ internal class BubbleColors(
     fun mainBackground(): Int = paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
-    /** `--bubble-button-icon-background-color` … `--card-background-color`, `--ha-card-background`. */
+    /** `--bubble-button-icon-background-color` … `--card-background-color`, which Home Assistant's page always has, so Bubble's `--ha-card-background` after it is never used. */
     fun iconBackground(): Int = paint(
         mine("icon-background-color"), "bubble-icon-background-color", "bubble-secondary-background-color",
-        "card-background-color", "ha-card-background",
-    ) ?: ctx.theme.cardBackgroundColor
+        "card-background-color",
+    ) ?: ctx.theme.plainCardColor
 
     // ---- a media player's (cards/media-player/styles.css)
 
@@ -70,8 +71,8 @@ internal class BubbleColors(
     fun mediaRadius(rowHeight: Float): Float = buttonRadius(rowHeight)
     fun mediaButtonBackground(): Int = paint("bubble-media-player-button-background-color") ?: NONE
     fun mediaSliderBackground(): Int = paint(
-        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background",
-    ) ?: ctx.theme.cardBackgroundColor
+        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color",
+    ) ?: ctx.theme.plainCardColor
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))`. */
     fun accentColor(): Int = accent(false)
@@ -194,7 +195,7 @@ internal class BubbleColors(
         val round = px("bubble-select-list-border-radius") ?: px("bubble-border-radius")
         val background = paint(
             "bubble-select-list-background-color", "bubble-select-main-background-color", "bubble-main-background-color", "card-background-color",
-        ) ?: ctx.theme.cardBackgroundColor
+        ) ?: ctx.theme.plainCardColor
         val accent = paint("bubble-select-list-item-accent-color", "bubble-list-item-accent-color") ?: accent(false)
         return HaDropdown.Placement.Styled(px("bubble-select-list-width") ?: 200f, round ?: 32f, round ?: 24f, background, accent)
     }
@@ -225,7 +226,7 @@ internal class BubbleColors(
     }
 
     private fun plainBackground(): Int =
-        paint("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color", "ha-card-background") ?: ctx.theme.cardBackgroundColor
+        paint("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color") ?: ctx.theme.plainCardColor
 
     private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)

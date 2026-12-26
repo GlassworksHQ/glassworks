@@ -115,6 +115,50 @@ class DeviceFrameTest {
         assertNull(DeviceFrame.of { otherPlatform[it].orEmpty() })
     }
 
+    /** By their frame in all but the name: that stays the model's, as it was before they had one (1.2.0). */
+    @Test fun apolosignDigitalCalendarsGoByTheirFrameAndKeepTheirName() {
+        val pairs = listOf(
+            "FA1569T" to "Apolosign Calendar",
+            "FA1569T" to "FA1569T",
+            "FA158AT" to "FA158AT",
+            "WF1589T" to "WF1589T",
+            "FA2169T" to "Apolosign Calendar",
+            "WF2189T" to "Apolosign Calendar",
+            "WF2189T" to "WF2189T",
+            "FA2769T" to "Apolosign Calendar",
+            "FA2769T4K" to "Apolosign Calendar",
+        )
+        for ((dev, model) in pairs) {
+            val frame = device("Electron", model, mapOf("ro.product.device" to dev, "ro.product.model" to model))
+            val generic = device("Electron", model)
+            assertEquals("$dev/$model", if (model == dev) "${dev.lowercase()}-a1b2c3" else "apolosign-calendar-a1b2c3", frame.nodeName(mac))
+            assertEquals("$dev/$model", generic.nodeName(mac), frame.nodeName(mac))
+            assertEquals("$dev/$model", model, frame.friendlyName())
+            assertEquals("$dev/$model", "Apolosign", frame.hardware.manufacturer)
+            assertEquals("$dev/$model", "Digital Calendar", frame.hardware.model)
+            assertEquals("$dev/$model", "apolosign-calendar", frame.board)
+            assertEquals("$dev/$model", false, frame.mayHaveBattery)
+            assertEquals("$dev/$model", true, frame.mayAutoRotate)
+            assertEquals("$dev/$model", Orientation.ANY, frame.orientation)
+            assertEquals("$dev/$model", SleepMode.LOCK, frame.sleepMode)
+            assertNull("$dev/$model", frame.frameRelease)
+        }
+    }
+
+    @Test fun otherApolosignAndRk3576DevicesAreNotDigitalCalendars() {
+        val excluded = listOf(
+            "WF3289T" to "WF3289T",
+            "WA2489T" to "rk3576_u",
+            "AP2718T" to "AP2718T",
+            "SW3299T" to "SW3299T",
+            "rk3576_u" to "Apolosign Calendar",
+        )
+        for ((dev, model) in excluded) {
+            val props = mapOf("ro.product.device" to dev, "ro.product.model" to model)
+            assertNull("$dev/$model must not match APOLOSIGN_CALENDAR", DeviceFrame.of { props[it].orEmpty() })
+        }
+    }
+
     @Test fun aMirrorBootImageOnAnotherBoardIsNotAMirror() {
         val props = mirror + ("ro.board.platform" to "msm8953")
         assertNull(DeviceFrame.of { props[it].orEmpty() })

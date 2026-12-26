@@ -12,7 +12,7 @@ const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const KEY = 'a'.repeat(32);
 const DIGEST = `sha256:${'0'.repeat(64)}`;
 const NIGHTLY = {
-  path: '.github/workflows/pr.yml', head_branch: 'main', event: 'schedule', status: 'completed', conclusion: 'success', repository: { id: 1 }, head_repository: { id: 1 },
+  path: '.github/workflows/pr.yml', head_branch: 'main', event: 'schedule', status: 'completed', conclusion: 'success', created_at: '2026-12-24T10:20:00Z', repository: { id: 1 }, head_repository: { id: 1 },
 };
 const artifact = (over = {}) => ({ id: 5, name: NAME + KEY, expired: false, digest: DIGEST, created_at: '2026-12-24T11:00:00Z', workflow_run: { id: 7, head_branch: 'main' }, ...over });
 
@@ -34,7 +34,7 @@ test("the newest set with the run's own key is picked, and one from another run 
   const stored = { 7: 'success', 8: 'success', 9: 'success', 10: '', 11: 'failure', 12: 'skipped' };
   const pick = (...list) => pickSet(KEY, list, (id) => runs[id], (id) => stored[id]);
   const newer = (id, over) => artifact({ id: id * 10, created_at: '2026-12-24T12:00:00Z', workflow_run: { id, head_branch: 'main' }, ...over });
-  assert.deepEqual(pick(artifact()), { id: 5, digest: DIGEST, run: 7, at: '2026-12-24T11:00:00Z' });
+  assert.deepEqual(pick(artifact()), { id: 5, digest: DIGEST, run: 7, at: '2026-12-24T11:00:00Z', drawn: '2026-12-24T10:20:00Z' });
   assert.equal(pick(artifact(), newer(9)).id, 90, 'red elsewhere, but stored');
   for (const id of [10, 11, 12]) assert.equal(pick(artifact(), newer(id)).id, 5, `its storing job: ${stored[id] || 'still running'}`);
   assert.equal(pick(artifact(), newer(8)).id, 5, "a pull request's, though it is newer");
@@ -75,13 +75,13 @@ test("GitHub not answering is no failure: the run says that it draws afresh", { 
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   writeFileSync(join(dir, 'gh'), '#!/bin/sh\necho "gh: Resource not accessible by integration (HTTP 403)" >&2\nexit 1\n');
   chmodSync(join(dir, 'gh'), 0o755);
-  const run = (...args) => spawnSync(process.execPath, ['tools/vitro-parity/lib/webset.mjs', ...args], {
-    cwd: ROOT, encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, REPO: 'o/r', SET: '5', DIGEST, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, 'summary') },
+  const run = (script, ...args) => spawnSync(process.execPath, [`tools/vitro-parity/lib/${script}.mjs`, ...args], {
+    cwd: ROOT, encoding: 'utf8', env: { ...process.env, EVENT: 'push', PATH: `${dir}:${process.env.PATH}`, REPO: 'o/r', SET: '5', DIGEST, RUNNER_TEMP: dir, GITHUB_STEP_SUMMARY: join(dir, 'summary') },
   });
-  const found = run('find');
+  const found = run('keptset', 'find');
   assert.equal(found.status, 0, found.stderr);
-  assert.match(found.stdout, /^key=[0-9a-f]{32}\nset=\ndigest=\nrun=\n$/);
-  const got = run('fetch', join(dir, 'web-cache'));
+  assert.match(found.stdout, /^own=[0-9a-f]{32}\nkey=\nset=\ndigest=\nrun=\nprove=false\nreplaced=\nrule=\n$/);
+  const got = run('webset', 'fetch', join(dir, 'web-cache'));
   assert.equal(got.status, 0, got.stderr);
   assert.match(got.stdout, /::warning title=Stored pictures::/);
   assert.equal((readFileSync(join(dir, 'summary'), 'utf8').match(/drawn afresh/g) || []).length, 2);

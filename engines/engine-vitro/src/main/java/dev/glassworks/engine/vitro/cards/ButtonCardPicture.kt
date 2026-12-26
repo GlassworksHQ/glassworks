@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.LayerDrawable
-import dev.glassworks.engine.vitro.panels.AskWhenBack
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Length
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Size
@@ -91,7 +90,7 @@ internal object ButtonCardPicture {
     /**
      * The picture behind [card], put between the surface's fill and its border. It's loaded at the size it's drawn at, up to
      * twice that ([VitroCardContext.loadImage] decodes a half, a quarter, …), again when the card's size asks for another
-     * part (#4081), and a few times when it failed. The card's own styling never sees it: [takeOff] before, [putOn] after,
+     * part (#4081). One that got no answer is the loader's to ask for again. The card's own styling never sees it: [takeOff] before, [putOn] after,
      * which [restyle] does when the picture comes.
      */
     class Behind(private val card: CardSurface, private val ctx: VitroCardContext, private val restyle: () -> Unit) {
@@ -100,11 +99,9 @@ internal object ButtonCardPicture {
 
         /** The long edge [bitmap] was asked for at, or the one on its way is; 0 for none. */
         private var asked = 0
-        private var loading = false
-        private var failures = 0
 
-        /** Asks again once Home Assistant is back: a picture that failed may only have lacked the connection. */
-        private val whenBack = AskWhenBack(ctx)
+        /** The last ask came to nothing: another size doesn't ask again, the loader may still bring this one ([VitroCardContext.loadImage]). */
+        private var failed = false
 
         /** The card's background without the picture, while [isOn]. */
         private var plain: Drawable? = null
@@ -114,9 +111,7 @@ internal object ButtonCardPicture {
             if (next?.image != style?.image) {
                 bitmap = null
                 asked = 0
-                loading = false
-                failures = 0
-                whenBack.cancel()
+                failed = false
             }
             style = next
             load()
@@ -125,40 +120,23 @@ internal object ButtonCardPicture {
         /** Asks for the picture where the card has none at the size it draws. Called at each layout too. */
         fun load() {
             val url = style?.image ?: return
-            if (card.width <= 0 || card.height <= 0 || failures > RETRIES) return
+            if (card.width <= 0 || card.height <= 0 || failed) return
             val natural = bitmap?.let(VitroImageCache::naturalSize)
             val wanted = longEdge(natural)
             val same = if (natural == null) wanted == asked || bitmap != null
                 else max(natural.first, natural.second).let { ImageBody.sampleOf(it, wanted) == ImageBody.sampleOf(it, asked.coerceAtLeast(1)) }
             if (asked != 0 && same) return
             asked = wanted
-            loading = true
-            val epoch = ctx.haConnectionEpoch()
             // Full color: 5 or 6 bits a channel put bands in a sky drawn this large.
             ctx.loadImage(url, card, fullColor = true, maxDim = wanted) { got ->
                 if (style?.image != url || asked != wanted) return@loadImage
-                loading = false
-                if (got == null) {
-                    failures++
-                    asked = 0
-                    if (card.isAttachedToWindow) whenBack.begin(epoch, ::again)
-                    return@loadImage
-                }
-                whenBack.cancel()
+                failed = got == null
+                if (got == null) return@loadImage
                 bitmap = got
                 restyle()
                 load() // Its own size is known now, and says more than the card's.
             }
         }
-
-        /** Asks anew: the card is back on the page, or the connection is. */
-        fun again() {
-            failures = 0
-            load()
-        }
-
-        /** The card left the page: it asks again when it's back ([again]). */
-        fun away() = whenBack.cancel()
 
         /** Twice the long edge the picture is drawn at, px: of its own [natural] size, or as a square before that's known. */
         private fun longEdge(natural: Pair<Int, Int>?): Int {
@@ -199,6 +177,4 @@ internal object ButtonCardPicture {
             if (isOn) restyle()
         }
     }
-
-    private const val RETRIES = 3
 }

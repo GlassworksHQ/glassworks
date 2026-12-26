@@ -40,6 +40,9 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.min
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.displayHeightDp
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthDp
 
 /**
  * A cover's More Info: HA 2026.12's dialog ([MoreInfoCoverView]) on that release and later, in HA's `.content`, and
@@ -165,9 +168,9 @@ internal class MoreInfoCoverView(
 
     /** The content's width: the sheet's less its 24 px sides. */
     private fun maxWidth(): Int {
-        val cfg = ctx.context.resources.configuration
-        val window = ctx.px(cfg.screenWidthDp.toFloat())
-        val wide = cfg.screenWidthDp > 870 && cfg.screenHeightDp > 500
+        val screen = ctx.context.resources
+        val window = ctx.px(screen.displayWidthDp.toFloat())
+        val wide = screen.displayWidthDp > 870 && screen.displayHeightDp > 500
         val sheet = if (wide) min(ctx.px(580f), (window * 0.95f).toInt()) else window
         return (sheet - ctx.px(48f)).coerceAtLeast(0)
     }
@@ -181,7 +184,7 @@ internal class MoreInfoCoverView(
 
     /** `.control`'s `width: clamp(200px, 45vh, 300px)`, at most the content's width. */
     private fun controlSizePx(): Int {
-        val vh = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+        val vh = ctx.context.resources.displayHeightPx / ctx.dp
         val css = (vh * 0.45f).coerceIn(200f, 300f)
         return min(ctx.px(css), maxWidth())
     }

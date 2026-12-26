@@ -51,12 +51,13 @@ class MushroomShellLayoutTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
+    /** Context for a sections grid slot (`layout="grid"`, which [place] simulates). */
     private fun ctx() = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-    )
+    ).apply { cardLayout = "grid" }
 
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 

@@ -721,6 +721,22 @@ test('panel and bottom-sheet viewports fit inside the emulator skin and sort to 
   assert.equal(ordered[0].viewport || null, null);
 });
 
+test('a zoomed case keeps its device pixels, shares no screen with another zoom, and comes last (#4239)', () => {
+  const cards = { ...sensor('b'), frames: [], zoom: 1.25 };
+  const chrome = { ...sensor('c'), card: undefined, frames: [], zoom: 2, device_viewports: ['wide'], chrome: { sidebar: 'docked' }, view_config: { cards: [] } };
+  const batches = sortByViewport(planBatches([chrome, cards, sensor('a'), { ...sensor('d'), device_viewports: undefined }], { heightOf: () => 200, budget: 5400 }));
+  assert.deepEqual(batches.map((b) => [b.cases, b.zoom ?? 0]), [[['a', 'd'], 0], [['b'], 1.25], [['c'], 2]]);
+  assert.deepEqual(batches.map((b) => b.canvas), [undefined,
+    { width: 1296, height: 6480, density: 1.25 }, { id: 'wide', width: 810, height: 540, density: 2 }]);
+  const plain = { ...sensor('b'), frames: [] };
+  assert.equal(planBatches([plain], { heightOf: () => 200, budget: 5400 })[0].zoom, undefined);
+  for (const bad of [{ zoom: '2' }, { zoom: 9 }, { zoom: 2 }, { zoom: 1.25, frames: ['s1'] }]) {
+    assert.throws(() => planBatches([{ ...plain, ...bad }], { heightOf: () => 200, budget: 5400 }), /`zoom`/);
+  }
+  const device = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
+  assert.match(device, /if \(next && \(next\.zoom \|\| 0\) !== startZoom\)/);
+});
+
 test('chrome cases expand by device_viewports without a default canvas screen and carry a deterministic dashboard (#2211)', () => {
   const headerCase = {
     id: 'chrome-header-dark',

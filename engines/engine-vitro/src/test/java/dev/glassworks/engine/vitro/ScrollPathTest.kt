@@ -109,10 +109,11 @@ class ScrollPathTest {
             """{"type": "tile", "entity": "light.kitchen", "card_mod": {"style": "ha-card { background: linear-gradient(90deg, #102030, #405060); border: 3px solid #ff0000; border-radius: 40px }"}}""",
             true,
         ),
+        // Its rows keep `#states`' own 16 px, as in Home Assistant.
         Triple(
             "entities with card_mod padding 0",
             """{"type": "entities", "entities": ["switch.fan"], "card_mod": {"style": "ha-card { padding: 0px; background: #223344; }"}}""",
-            true,
+            false,
         ),
     )
 

@@ -61,7 +61,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
      * A masonry view's scroller, holding its culling: no registry elsewhere, so a scroller dropped with its view (a
      * rebuild, another dashboard) takes its culling and card tree with it.
      */
-    internal class Scroller(context: android.content.Context) : InsetScrollView(context) {
+    internal class Scroller(context: android.content.Context) : ReachingScrollView(context) {
         var cull: ViewportCull? = null
     }
 

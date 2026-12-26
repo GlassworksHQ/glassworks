@@ -255,6 +255,7 @@ class SectionsViewChromeTest {
             fun reconfigure(qualifiers: String, w: Int, h: Int) {
                 org.robolectric.RuntimeEnvironment.setQualifiers(qualifiers)
                 assertEquals("the window's width", w, activity.resources.displayMetrics.widthPixels)
+                vv.layoutParams = vv.layoutParams.apply { width = w; height = h } // as Android lays it out in the window's new size
                 vv.dispatchConfigurationChanged(activity.resources.configuration)
                 draw(vv, w, h)
                 ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -283,20 +284,20 @@ class SectionsViewChromeTest {
         }
     }
 
-    @Test fun aConfigurationChangeItselfRecountsTheColumns() {
-        // The window changed (here with the view laid out at its old size, so no new bounds tell it): the configuration
-        // change, dispatched down the tree, has the sections lay out again, which recounts at the window's new width.
+    @Test fun aConfigurationChangeAloneKeepsTheColumnsOfThePagesWidth() {
+        // The display is another, and the page in it still 400 px wide: Home Assistant's page would keep its column (#4159).
         org.robolectric.RuntimeEnvironment.setQualifiers("w400dp-h800dp-port-mdpi")
         try {
             val vv = render(JSONObject().put("sections", JSONArray().put(section(tile("light.a"))))
                 .put("sidebar", JSONObject().put("sections", JSONArray().put(section(heading("Summaries"))))), w = 400, h = 800)
+            vv.layoutParams = vv.layoutParams.apply { width = 400; height = 800 }
             assertTrue("one column: stacked", vv.find<SidebarColumn>().top >= vv.grid().bottom)
             org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
             vv.dispatchConfigurationChanged(activity.resources.configuration)
             draw(vv, 400, 800)
             ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
             draw(vv, 400, 800)
-            assertEquals("built for the window's new width: the sidebar beside the sections", vv.grid().top, vv.find<SidebarColumn>().top)
+            assertTrue("stacked still", vv.find<SidebarColumn>().top >= vv.grid().bottom)
         } finally {
             org.robolectric.RuntimeEnvironment.setQualifiers("w1440dp-h720dp-land-mdpi")
         }
@@ -933,6 +934,30 @@ class SectionsViewChromeTest {
         val vv = render(manyBadges("scroll"))
         assertEquals("one row", 1, vv.pills().map { it.top }.distinct().size)
     }
+
+    /** `hui-view-header` gives them no margin, where a masonry view's have `4px 8px` (#4352). */
+    @Test fun theHeadersBadgesStartAtItsEdgeAndAMasonryViewsEightPxIn() {
+        for (wrap in listOf(null, "scroll")) assertEquals("$wrap", 0, render(manyBadges(wrap)).pills().first().left)
+        val vv = render(manyBadges(null))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"cards": [{"type": "tile", "entity": "light.a"}], "badges": ["light.a"]}]}""")), null)
+        draw(vv, 1440, 720)
+        val row = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.BadgeWrapRow>().single()
+        assertEquals(listOf(8, 8), listOf(row.paddingLeft, row.paddingRight))
+    }
+
+    /** How many rows a `responsive` header's twelve badges take that `badges_wrap: scroll` keeps on one. */
+    private fun rowsBesideTheCard(w: Int, h: Int): Int {
+        val card = JSONObject().put("type", "markdown").put("text_only", true).put("content", "## Hi")
+        val view = manyBadges("scroll").put("header", JSONObject().put("layout", "responsive").put("badges_wrap", "scroll").put("card", card))
+        val pills = all(render(view, w = w, h = h)).filterIsInstance<dev.glassworks.engine.vitro.ui.BadgePill>()
+        return pills.map { p -> IntArray(2).also(p::getLocationInWindow)[1] }.distinct().size
+    }
+
+    /** `.layout.responsive.badges-scroll.has-heading` sets `--badges-wrap` back to `wrap` from 768 px on. */
+    @Test fun besideTheHeadersCardTheyWrapWhateverBadgesWrapSays() = assertTrue(rowsBesideTheCard(1440, 720) > 1)
+
+    @Config(qualifiers = "w600dp-h800dp-port-mdpi")
+    @Test fun underTheHeadersCardTheyScroll() = assertEquals(1, rowsBesideTheCard(600, 800))
 
     @Test fun theParitySlotsPairEachPinnedCardWithItsOwnPlaceholder() {
         // The sidebar is built before the sections, so its pinned card enters the overlay first; the slots list the

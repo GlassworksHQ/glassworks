@@ -46,6 +46,9 @@ export function splitBatch(b, byId, why, named = []) {
  * - `count`: a whole view was taken early on either side for holding a known count of slots (`byCount`,
  *   DeviceParityRun), and the two sides then drew different counts: a reference out of date, or cards that came later.
  *   The second draw waits the full time on both.
+ * - `empty`: Vitro's screen held nothing at the capture where HA's page drew something. Mostly a dialog that opened and
+ *   closed again before it: System UI was killed on CI's slow emulator, and Vitro closes a dialog when its page goes out
+ *   of sight (#4342). A screen that is empty twice is kept, and fails (lib/screenguard.mjs).
  * - `islands`: an island Vitro laid out wasn't drawn at the capture (`missedIslands`: composited only down to a line,
  *   a page that never finished within the island wait, or one that drew and lost its surface, #1442). Mostly CI's busy
  *   emulator, which draws every island on the next try; a Vitro island bug looks the same and stays missed. A card still
@@ -60,6 +63,7 @@ export function redrawReason(batch, r) {
   if (batch.blank) return 'blank';
   if (batch.textsLate) return 'texts';
   if (r?.ready && r.dump?.native !== false && (batch.webDraw?.byCount || r.byCount) && batch.webDraw?.slots !== (r?.dump?.slots?.length ?? 0)) return 'count';
+  if (r?.ready && r.dump?.native !== false && batch.webDraw?.slots > 0 && !r.dump?.slots?.length) return 'empty';
   if (r && r.ready && Array.isArray(r.missedIslands) && r.missedIslands.length) return 'islands';
   if (r && r.ready && unsettledWait(r.islands)) return 'unsettled';
   return null;
@@ -80,6 +84,7 @@ export function redrawNote(id, why, r, counts) {
   if (why === 'blank') return `${id}: drawing it once more for a capture that isn't blank${changes}`;
   if (why === 'texts') return `${id}: HA's page went on without its texts: drawing it once more${changes}`;
   if (why === 'count') return `${id}: Vitro drew ${r?.dump?.slots?.length ?? 0} slots, HA's page another count, after one side was taken as soon as its known count was there: drawing it once more, with the full wait${changes}`;
+  if (why === 'empty') return `${id}: nothing of Vitro's was left on the screen at the capture, where HA's page drew something: drawing it once more${changes}`;
   if (why === 'reuse') return `${id}: it differs from the reused picture: drawing it once more, to tell an old picture from one bad draw${changes}`;
   if (why === 'unsettled') {
     return `${id}: its islands hadn't gone still when the island wait ended (${r.islands.outcome})${changes}: drawing it once more`;
@@ -87,6 +92,16 @@ export function redrawNote(id, why, r, counts) {
   const w = r?.islands;
   const count = w ? ` (${w.drawn} of ${w.total} drawn when the island wait ended: ${w.outcome})` : '';
   return `${id}: ${r.missedIslands.length} island(s) not drawn at the capture${count}${changes}: drawing it once more`;
+}
+
+/**
+ * What the run says about a screen drawn once more because Vitro left it empty ([redrawReason]'s `empty`): its [cases],
+ * and, once it's [drawn] again, whether it stayed empty ([again]). In the job's summary, so that a dialog that closes by
+ * itself now and then can't hide behind the second try.
+ */
+export function emptiedNote(id, { cases, again }, drawn = false) {
+  const end = !drawn ? 'drawing it once more' : again ? 'and again on the second try' : 'the second try drew it';
+  return `${id} (${cases.join(', ')}): nothing of Vitro's was left on the screen at the capture, where HA's page drew something (#4342); ${end}`;
 }
 
 /**
@@ -99,6 +114,7 @@ export function redrawNote(id, why, r, counts) {
  * - `unframed`: Vitro drew no frame after its layout, with more than one card, while the shard's redraws for that
  *   aren't spent ([unframedSpent]): split in halves;
  * - `frontend`: Vitro handed the screen to HA's frontend, with more than one card: split to find the card;
+ * - `empty`: Vitro's screen held nothing where HA's page did: draw it once more;
  * - `islands`, `unsettled`: an island wasn't drawn at the capture, or the screen's islands hadn't gone still: draw it
  *   once more ([redrawReason]). Last, since every split above makes new screens, each drawn afresh;
  * - `keep`: keep the result.
@@ -111,7 +127,7 @@ export function vitroStep(batch, r, { unframedSpent = false } = {}) {
   const many = batch.cases.length > 1;
   if (r.ready && r.framed === false && many && !unframedSpent) return 'unframed';
   if (r.dump && r.dump.native === false && many) return 'frontend';
-  if (why === 'islands' || why === 'unsettled') return why;
+  if (why === 'empty' || why === 'islands' || why === 'unsettled') return why;
   return 'keep';
 }
 
@@ -153,7 +169,7 @@ export function mountChangesNote(counts) {
  * their islands (`islandIds`) and section; [sections] the screen's ({case}, by section: batches.mjs's batchSections), or
  * null for a whole view, whose one case is the screen's. A looping island no slot names fails every card on the screen.
  */
-const REDRAWS = ['blank', 'texts', 'count', 'islands', 'unsettled'];
+const REDRAWS = ['blank', 'texts', 'count', 'empty', 'islands', 'unsettled'];
 
 export function widthLoopFailures({ batch, step, r, counts, sections }) {
   const draw = REDRAWS.includes(step) ? 'first' : batch.redrawn ? 'second' : null;

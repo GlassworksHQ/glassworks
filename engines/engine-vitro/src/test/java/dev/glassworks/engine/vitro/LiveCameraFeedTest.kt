@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.camera.CameraStreamVideoSize
 import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.cards.CameraStatus
 import dev.glassworks.engine.vitro.cards.CameraStreamError
+import dev.glassworks.engine.vitro.cards.CameraRest
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -81,6 +82,15 @@ class LiveCameraFeedTest {
         override fun setRendering(rendering: Boolean) {
             calls += "rendering $rendering"
         }
+
+        /** Its sound, silent until it's told otherwise. */
+        class Sound : dev.glassworks.engine.vitro.camera.CameraSound {
+            override var hasSound = false
+                set(value) { field = value; onSound?.invoke() }
+            override var muted = true
+            override var onSound: (() -> Unit)? = null
+        }
+        override val sound = Sound()
 
         /** Like WebRTC's: closed rather than paused when its camera hides. */
         var closesWhenHidden = false
@@ -1926,6 +1936,132 @@ class LiveCameraFeedTest {
         idle()
         assertEquals(emptyList<CameraStreamKind>(), f.runningKinds)
         assertTrue(WEB_RTC in other.runningKinds)
+    }
+
+    private fun playing(ctx: VitroCardContext = context(store()), firstMs: Long = 42, kind: CameraStreamKind = WEB_RTC, f: LiveCameraFeed = feed(ctx)): LiveCameraFeed {
+        f.start()
+        idle()
+        picture(firstMs, kind)
+        return f
+    }
+
+    /** The open stream shows its first picture, [ms] after its start. */
+    private fun picture(ms: Long = 42, kind: CameraStreamKind = WEB_RTC) {
+        live(kind).frame()
+        live(kind).listener?.onFirstFrame(ms)
+        idle()
+    }
+
+    /** What shows until a rested camera is live again is a new still, not the one from before, which can be hours old: with a paused player too. */
+    @Test
+    fun aCameraThatWakesAsksForANewStill() {
+        closesWhenHiddenFor += WEB_RTC
+        for (kind in listOf(WEB_RTC, HLS)) {
+            capabilities = JSONObject().put("frontend_stream_types", JSONArray().put(if (kind == HLS) "hls" else "web_rtc"))
+            var asked = 0
+            val f = playing(kind = kind, f = LiveCameraFeed(context(store()), "camera.porch", { "/api/camera_proxy/camera.porch?token=t" }, host = FrameLayout(activity)) {})
+            f.snapshotsForTests = { asked++ }
+            f.seen(3_000, 1000)
+            ms(CameraRest.AFTER_MS)
+            assertEquals("$kind rests", 0, CameraVideoBudget.inUse)
+            assertEquals("$kind asks for none meanwhile", 0, asked)
+            f.seen(500, 1000)
+            assertEquals("$kind wakes", 1, asked)
+            f.stop()
+        }
+    }
+
+    /** Out of sight for half a minute with nothing moving, a camera rests: its stream closes, and opens again as its card comes near (#1549). */
+    @Test
+    fun aCameraOutOfSightRestsAndWakesAsItComesNear() {
+        closesWhenHiddenFor += WEB_RTC
+        val f = playing()
+        val screen = 1000
+        f.seen(400, screen)
+        ms(CameraRest.AFTER_MS - 1_000)
+        f.seen(1_900, screen)
+        ms(CameraRest.AFTER_MS - 1_000)
+        assertEquals("it moved meanwhile", listOf(WEB_RTC), f.runningKinds)
+        ms(1_000)
+        assertEquals("nobody sees it", emptyList<CameraStreamKind>(), running())
+        assertEquals("its slot is free", 0, CameraVideoBudget.inUse)
+        f.seen(1_500, screen)
+        assertEquals("closer, but not near", emptyList<CameraStreamKind>(), running())
+        f.seen(900, screen)
+        idle()
+        assertEquals("within a screen: a head start", listOf(WEB_RTC), f.runningKinds)
+        assertEquals("not drawn yet", Triple(true, true, false), f.stateForTests)
+        f.seen(0, screen)
+        idle()
+        picture()
+        assertEquals(listOf(WEB_RTC), f.runningKinds)
+        ms(CameraRest.AFTER_MS * 2)
+        assertEquals("on screen it stays", listOf(WEB_RTC), f.runningKinds)
+    }
+
+    /** Just below the screen's edge it rests too, and stays so when the page is only laid out again or moves away. */
+    @Test
+    fun aCameraJustOutOfSightRestsToo() {
+        closesWhenHiddenFor += WEB_RTC
+        val f = playing()
+        f.seen(200, 1000)
+        ms(CameraRest.AFTER_MS)
+        assertEquals(emptyList<CameraStreamKind>(), running())
+        f.seen(200, 1000)
+        f.seen(300, 1000)
+        idle()
+        assertEquals("not coming closer", emptyList<CameraStreamKind>(), running())
+        f.seen(250, 1000)
+        idle()
+        assertEquals("closer", listOf(WEB_RTC), f.runningKinds)
+        picture()
+        ms(CameraRest.AFTER_MS)
+        assertEquals("but nobody came", emptyList<CameraStreamKind>(), running())
+    }
+
+    /** One that takes long to show its first picture stays open, and one that wakes early takes no slot from a camera on screen. */
+    @Test
+    fun aSlowCameraStaysOpenAndNoneWakesAtAnothersCost() {
+        closesWhenHiddenFor += WEB_RTC
+        for ((kind, limit) in listOf(WEB_RTC to CameraRest.SLOW_MS, HLS to CameraRest.SLOW_HLS_MS)) for (over in listOf(false, true)) {
+            capabilities = JSONObject().put("frontend_stream_types", JSONArray().put(if (kind == HLS) "hls" else "web_rtc"))
+            val f = playing(firstMs = if (over) limit + 1 else limit, kind = kind)
+            f.seen(3_000, 1000)
+            ms(CameraRest.AFTER_MS)
+            assertEquals("$kind, over its limit: $over", if (over) 1 else 0, CameraVideoBudget.inUse)
+            f.stop()
+        }
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+
+        CameraVideoBudget.max = 1
+        val below = playing()
+        below.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        val onScreen = playing()
+        below.seen(500, 1000)
+        idle()
+        assertEquals("near, but the slot is taken", emptyList<CameraStreamKind>(), below.runningKinds)
+        assertEquals(listOf(WEB_RTC), onScreen.runningKinds)
+    }
+
+    /** Hidden with its view while it rests, it still rests when the view is back, and stopped and started it plays again. */
+    @Test
+    fun restingAndHiddenGoTogether() {
+        closesWhenHiddenFor += WEB_RTC
+        val f = playing()
+        f.seen(3_000, 1000)
+        ms(CameraRest.AFTER_MS)
+        f.setActive(false)
+        f.setActive(true)
+        idle()
+        assertEquals("still out of sight", emptyList<CameraStreamKind>(), running())
+        f.stop()
+        f.start()
+        idle()
+        assertEquals("a new start", listOf(WEB_RTC), f.runningKinds)
+        picture()
+        ms(CameraRest.AFTER_MS)
+        assertEquals("and out of sight as before", emptyList<CameraStreamKind>(), running())
     }
 
     /** What a frame does after a scroll: the window's scroll listeners hear it. */

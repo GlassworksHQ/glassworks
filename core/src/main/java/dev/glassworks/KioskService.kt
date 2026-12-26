@@ -30,6 +30,7 @@ import dev.glassworks.platform.WifiDriverRecovery
 import dev.glassworks.platform.WifiRadio
 import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.Platform
+import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.setup.CaptivePortal
 import dev.glassworks.setup.LanSetup
@@ -48,6 +49,9 @@ import dev.glassworks.frame.systemSettings
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.provisioning.ImprovController
+import dev.glassworks.provisioning.SettingsWifiRadio
+import dev.glassworks.provisioning.WifiChangeStore
+import dev.glassworks.net.WifiChange
 import dev.glassworks.provisioning.ImprovSelfAuth
 import dev.glassworks.provisioning.ImprovSerialServer
 import dev.glassworks.device.SecretHandoverServer
@@ -75,6 +79,10 @@ open class KioskService : Service() {
     private var secretHandover: AdbSocketServer? = null
     private var frameWork: ServiceWork? = null
     private var codeOverlay: CodeOverlay? = null
+    /** "Which panel is this?", asked from the Manage page. */
+    private var identify: dev.glassworks.manage.IdentifyOverlay? = null
+    /** "Alex is controlling this panel", while a browser does. */
+    private var remoteBanner: dev.glassworks.manage.RemoteBanner? = null
     private lateinit var foreground: KioskForeground
     private var hotspotNetworks: ConnectivityManager.NetworkCallback? = null
     private var wifiRecovery: WifiDriverRecovery? = null
@@ -91,7 +99,7 @@ open class KioskService : Service() {
             onRefused = { t, e -> Log.w("Glassworks", "foreground service types $t (${KioskForeground.names(t)}) refused", e) },
             startWith = { Platform.startForeground(this, NOTIFICATION_ID, notification, it) },
         )
-        pocket = PocketMode.on(this)
+        pocket = PocketMode.on(this) || FirstRun.open(this)
         if (pocket) {
             // Asked for just before Glassworks Pocket was picked, or brought back by Android after it. The foreground first:
             // a service that ends before it, when its start promised it, takes the app down. Android may refuse it to one
@@ -122,6 +130,8 @@ open class KioskService : Service() {
                 if (shown != null) main.postDelayed({ glassworks.panelCode.expire() }, (shown.untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 500)
             }
         }
+        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::inControl).also { runtime.panelScreen.show = it::show }
+        runtime.panelScreen.banner = dev.glassworks.manage.RemoteBanner(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH, screen = glassworks.screen, before = { identify?.hide() }).also { remoteBanner = it }::show
         val d = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 5_000)) { url, source ->
             // Applied by the activity (dashboard URL "auto", or a .local one reached by address: load it, or restart for
             // secure-context hosts).
@@ -145,6 +155,7 @@ open class KioskService : Service() {
         secretHandover = SecretHandoverServer.create(this).also { it.start() }
         startSetupHotspot()
         watchWifiDriver()
+        startWifiChange()
         Log.i("Glassworks", "KioskService started")
     }
 
@@ -192,6 +203,8 @@ open class KioskService : Service() {
             // Rule 1's own start finds Wi-Fi off (the Mirror's driver failed at boot): on first, and the saved network
             // gets its minutes before the hotspot takes the radio.
             switchRadioOn = { WifiRadio.switchedOff(this) && WifiRadio.ensureOn(this) },
+            // With a settings PIN on a touch panel, the hotspot opens only after the PIN (Settings → Network → Set up Wi-Fi).
+            autoStart = { !glassworks.pinLock(this).locksWifiSetup(glassworks.frame.input) },
         )
         glassworks.setupHotspot = hs
         val cb = object : ConnectivityManager.NetworkCallback() {
@@ -202,6 +215,25 @@ open class KioskService : Service() {
             .onSuccess { hotspotNetworks = cb }
             .onFailure { Log.w(HOTSPOT_TAG, "can't follow the networks; the 3-minute check still runs", it) }
         hs.start()
+    }
+
+    /**
+     * Changing Wi-Fi after setup (#660), on Improv's provisioner (up by now). A change a run of the app left part way
+     * finishes first ([WifiChange.resume]): on the new network with Home Assistant in reach, or back on the old one.
+     */
+    private fun startWifiChange() {
+        val prefs = KioskPrefs(this)
+        val c = WifiChange(
+            radio = SettingsWifiRadio(this, main, haAddress = { prefs.haToReach }, armHotspot = { glassworks.setupHotspot?.configured() },
+                bootId = { VitroSentinel.bootId(this) }, hotspotOn = { glassworks.setupHotspot?.let { it.isOn || it.view is dev.glassworks.setup.SetupHotspot.View.Starting } == true }),
+            store = WifiChangeStore(this),
+            clock = SystemClock::elapsedRealtime,
+            schedule = { delay, run -> val r = Runnable(run); main.postDelayed(r, delay); { main.removeCallbacks(r) } },
+            log = { Log.i(WIFI_TAG, it) },
+            reading = dev.glassworks.platform.MainRead(main)::run,
+        )
+        glassworks.wifiChange = c
+        c.resume()
     }
 
     /**
@@ -236,6 +268,8 @@ open class KioskService : Service() {
 
     override fun onDestroy() {
         if (pocket) return super.onDestroy()
+        glassworks.wifiChange?.close()
+        glassworks.wifiChange = null
         deferred.forEach { it() } // what hasn't started yet doesn't start after the service
         deferred.clear()
         wifiStates?.let { runCatching { unregisterReceiver(it) } }
@@ -265,6 +299,12 @@ open class KioskService : Service() {
         glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)
         codeOverlay?.show(null)
         codeOverlay = null
+        runtime.panelScreen.show = null
+        runtime.panelScreen.controlled(null) {}
+        runtime.panelScreen.banner = null
+        remoteBanner = null
+        identify?.hide()
+        identify = null
         frameWork?.stop()
         frameWork = null
         super.onDestroy()

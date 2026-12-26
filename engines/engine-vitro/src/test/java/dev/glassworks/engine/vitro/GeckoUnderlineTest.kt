@@ -71,4 +71,31 @@ class GeckoUnderlineTest {
         // Android's own underline stays off.
         assertEquals(0, view.paintFlags and Paint.UNDERLINE_TEXT_FLAG)
     }
+
+    /** Each line of a longer text from end to end, whichever way the page and the text run. */
+    @Test
+    fun everyLineIsUnderlinedInBothDirections() {
+        for (words in listOf("HHHH HHHH HHHH", "\u05d4\u05d4\u05d4\u05d4 \u05d4\u05d4\u05d4\u05d4 \u05d4\u05d4\u05d4\u05d4")) for (direction in listOf(View.TEXT_DIRECTION_LTR, View.TEXT_DIRECTION_RTL)) {
+            val view = GeckoUnderlineText(activity).apply {
+                setTextSize(TypedValue.COMPLEX_UNIT_PX, 42f)
+                setTextColor(Color.BLACK)
+                includeFontPadding = false
+                textDirection = direction
+                text = words
+                underlineAll = true
+            }
+            view.measure(View.MeasureSpec.makeMeasureSpec((view.paint.measureText(words.take(5)) + 8).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            val bmp = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bmp))
+            assertEquals(3, view.layout.lineCount)
+            for (line in 0 until 3) {
+                val y = view.layout.getLineBaseline(line) + GeckoUnderline.lineFor(view.paint).top
+                val left = view.layout.getLineLeft(line)
+                for (x in listOf(left + 4, left + view.layout.getLineMax(line) / 2, left + view.layout.getLineMax(line) - 5)) {
+                    assertTrue("$words, direction $direction, line $line at $x", Color.alpha(bmp.getPixel(x.toInt(), y)) > 128)
+                }
+            }
+        }
+    }
 }

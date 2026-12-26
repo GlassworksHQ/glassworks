@@ -54,12 +54,13 @@ jobs:
         run: |
           set -eu
           in="$RUNNER_TEMP/in"
-          [ -f "$in/pr.json" ] || { echo "Nothing to post."; exit 0; }
-          pr=$(python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["pr"]; assert type(v) is int and 0 < v < 10**7; print(v)' "$in/pr.json")
+          who="$in/pr.json"; [ -f "$who" ] || who="$in/generic/pr.json"   # the size job may have left nothing
+          [ -f "$who" ] || { echo "Nothing to post."; exit 0; }
+          pr=$(python3 -c 'import json,sys; v=json.load(open(sys.argv[1]))["pr"]; assert type(v) is int and 0 < v < 10**7; print(v)' "$who")
           # pr.json alone, marked skipped (pr.yml's changes job): this PR no longer changes anything that goes
           # into the APKs, so an earlier comment's numbers are stale. It only replaces a comment, never adds one. Not when
           # the generic app's size job was due (`generic`): without its report nothing is known.
-          skipped=$(python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); print(v.get("skipped") is True and v.get("generic") is not True)' "$in/pr.json")
+          skipped=$(python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); print(v.get("skipped") is True and v.get("generic") is not True)' "$who")
           # The reports there are, the S1's first.
           reports=()
           for f in "$in/size.json" "$in/generic/size.json"; do if [ -f "$f" ]; then reports+=("$f"); fi; done
