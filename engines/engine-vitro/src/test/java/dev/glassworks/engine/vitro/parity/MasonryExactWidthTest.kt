@@ -14,7 +14,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.GaugeCardView
+import dev.glassworks.engine.vitro.cards.HistoryGraphCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
@@ -200,7 +202,12 @@ class MasonryExactWidthTest {
     /** Forty cards, among them ones that read where they start as they measure, are each measured once in a pass. */
     @Test
     fun aLongColumnIsMeasuredOnce() {
-        val makes = kinds.values.toList() + { MarkdownCardView(ctx, config("""{"type":"markdown","content":"One line\n\nand another"}""")) }
+        // The last two report no exact height: a clock never does, a history graph not before it has its lines.
+        val makes = kinds.values.toList() + listOf(
+            { MarkdownCardView(ctx, config("""{"type":"markdown","content":"One line\n\nand another"}""")) },
+            { ClockCardView(ctx, config("""{"type":"clock"}""")) },
+            { HistoryGraphCardView(ctx, config("""{"type":"history-graph","title":"Tank","entities":["sensor.a"]}""")) },
+        )
         val cards = List(40) { Counted(activity, makes[it % makes.size]()) }
         val row = masonry(listOf(cards, listOf(kinds.getValue("button")())))
         // Not in the window, which lays it out by itself as well.
@@ -209,6 +216,13 @@ class MasonryExactWidthTest {
             cards.forEach { it.measures = 0 }
             row.pass(page)
             assertEquals(what, List(40) { 1 }, cards.map { it.measures })
+        }
+        // A card further down asks for a layout, as each does that comes in while the view builds: the others keep theirs.
+        for (pass in 1..3) {
+            cards.forEach { it.measures = 0 }
+            cards[30].getChildAt(0).requestLayout()
+            row.pass(1069)
+            assertEquals("pass $pass, only the one that asked", List(40) { if (it == 30) 1 else 0 }, cards.map { it.measures })
         }
     }
 

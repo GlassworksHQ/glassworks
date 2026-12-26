@@ -295,7 +295,7 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         if (settlingY) return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
         // The cards over it are measured: it's told where it starts before its own measure, and needs no second one.
         val expected = exactRun && ExactHeight.expected(child)
-        if (lp != null && !fractionOnly) placeFirst(child, lp, exact = expected && !lp.notExact)
+        if (lp != null && tells) placeFirst(child, lp, exact = expected && !lp.notExact)
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
         val exact = if (expected) ExactHeight.of(child, child.measuredHeight) else Double.NaN
         if (expected) lp?.notExact = exact.isNaN()
@@ -304,7 +304,10 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     /** What the cards measured so far in this pass are taller by than their whole px, while each reports its exact height. */
     private var exactExtra = 0.0
-    private var exactRun = true
+    private var exactRun = false
+
+    /** Whether this pass tells each card where it starts before it's measured. */
+    private var tells = false
 
     /** As [ExactHeight.giveFractionsY] has it after the measure: a card that isn't [exact] itself starts at a whole px. */
     private fun placeFirst(child: View, lp: CardParams, exact: Boolean) {
@@ -332,7 +335,9 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
             first = false
         }
         exactExtra = 0.0
-        exactRun = !fractionOnly
+        // Asked only how wide it would like to be, a LinearLayout measures its cards twice, and nothing is placed.
+        tells = !fractionOnly && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+        exactRun = tells
         super.onMeasure(widthMeasureSpec, unbounded)
         val fy = ExactOrigin.ofY(this)
         ExactHeight.settleFractionsY(
