@@ -264,7 +264,8 @@ class Uplight(context: Context) : View(context) {
             addUpdateListener {
                 val t = it.animatedFraction
                 progress = Soft.smoothstep(t)
-                settle = Soft.smoothstep((t - .85f) / .15f)
+                // Keep the last 5% on the filtered bitmap, at least one 30 Hz frame even on the 700 ms return.
+                settle = Soft.smoothstep((t - .85f) / .10f)
                 brush.alpha = (255 * Soft.smoothstep(t * 3.2f)).roundToInt()
                 val radius = .34f + (1.80f - .34f) * progress
                 // The soft edge stays .62 wide, even as the ellipse grows.

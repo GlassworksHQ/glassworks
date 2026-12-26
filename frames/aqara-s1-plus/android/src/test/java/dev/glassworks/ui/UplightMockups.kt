@@ -319,6 +319,7 @@ class UplightMockups {
         assertNotEquals(halfway, slit())
     }
 
+    @Config(sdk = [28, 34])
     @Test fun theVeilMatchesTheLayerWhileTheLampMovesAndDims() {
         val w = 960
         val h = 480
@@ -384,15 +385,16 @@ class UplightMockups {
         veil.place(410f, 464f, 0f)
         layer.place(410f, 464f, 0f)
         compareLayer(.8f)
-        advance(250)
+        advance(220)
         veil.draw(c)
         b.getPixels(reference, 0, w, 0, 0, w, h)
-        advance(50)
+        advance(60)
         compare("end")
         assertEquals(home.color, veil.colorNow)
         assertEquals(4, bakes)
     }
 
+    @Config(sdk = [28, 34])
     @Test fun aRevealLeavesNightAloneAndRequiresAPlainNightBackground() {
         val view = attached(240, 120)
         val b = Bitmap.createBitmap(240, 120, Bitmap.Config.ARGB_8888)
