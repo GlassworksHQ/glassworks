@@ -255,6 +255,27 @@ class PageStageTest {
         assertEquals("the picked one is picked already", listOf("0/dark"), picked)
     }
 
+    /** The first and the last theme's light ends inside the page, and picking another changes nothing but its place. */
+    @Test fun theThemesLightEndsBeforeThePagesEdge() {
+        val dp = context.resources.displayMetrics.density
+        for ((w, side) in listOf(692 to 28f, 704 to 28f, 527 to 36f, 906 to 36f)) {
+            val lights = List(themes.themes.size) { i ->
+                val o = stage("Appearance").apply { this.side = side; themes(themes.copy(at = i)) }.lay(w)
+                assertFalse(views(o).filterIsInstance<ThemeLamps>().single().grid)
+                val light = o.light!!
+                val wash = LitPage.wash(light, dev.glassworks.ui.LampLight.GLASSWORKS, dp)
+                val x = o.width * o.centre
+                val px = FloatArray(4)
+                for (edge in listOf(-side * dp - x, o.width + side * dp - x)) for (y in 0..light.high.toInt()) {
+                    wash.sample(edge, -y * dp, px)
+                    assertTrue("theme $i of a page $w wide, $y dp up: ${px.toList()}", px.all { it < 0.5f })
+                }
+                light to o.measuredHeight
+            }
+            assertEquals("one shape for all", 1, lights.distinct().size)
+        }
+    }
+
     @Test fun aNarrowPageHasTheThemesUnderItsLamp() {
         val o = stage("Appearance", narrow = true).apply { themes(themes) }.lay(440)
         val row = views(o).filterIsInstance<ThemeLamps>().single()

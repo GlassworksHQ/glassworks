@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -19,7 +20,10 @@ import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 
-/** Two or three short words side by side in a pill, one of them picked (Uplight, #4449). A tap picks another at once. */
+/**
+ * Two or three words side by side in a pill, one of them picked (Uplight, #4449). A tap picks another at once. Words too long
+ * for one line together stand one under the other.
+ */
 internal class Segment(context: Context, private val g: Glass, options: List<Pair<String, String>>, private val onPick: (String) -> Unit) : LinearLayout(context) {
     /** The picked option's id. */
     var picked: String? = null
@@ -34,23 +38,35 @@ internal class Segment(context: Context, private val g: Glass, options: List<Pai
     init {
         gravity = Gravity.CENTER_VERTICAL
         background = g.surface(999f, g.colors.s2)
-        val p = g.px(3f)
-        setPadding(p, p, p, p)
+        setPadding(g.px(EDGE), 0, g.px(EDGE), 0)
         parts.forEach { addView(it, LayoutParams(-2, -2)) }
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(widthMeasureSpec)
+        val stack = parts.sumOf { it.wide } + paddingLeft + paddingRight > room
+        if (stack != (orientation == VERTICAL)) {
+            orientation = if (stack) VERTICAL else HORIZONTAL
+            background = g.surface(if (stack) 24f else 999f, g.colors.s2)
+            parts.forEach { it.maxLines = if (stack) 3 else 1; it.layoutParams = LayoutParams(if (stack) -1 else -2, -2) }
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private inner class Part(private val id: String, name: String) : TextView(context) {
+        /** Room beside the letters: a text is cut at its padding, and a last letter can reach a pixel past its own width. */
+        val wide: Int
+
         init {
             text = name
             textSize = 14.5f
             typeface = Inter.typeface(context, Inter.MEDIUM, 14.5f)
             includeFontPadding = false
-            setSingleLine()
+            maxLines = 1
             gravity = Gravity.CENTER
-            minHeight = g.px(44f)
-            // Room beside the letters: a text is cut at its padding, and a last letter can reach a pixel past its own width.
-            setPadding(g.px(12f), 0, g.px(12f), 0)
-            minWidth = ceil(paint.measureText(name)).toInt() + g.px(32f)
+            minHeight = g.px(48f)
+            wide = ceil(paint.measureText(name)).toInt() + g.px(32f)
+            minWidth = wide
             setOnClickListener { if (this@Segment.picked != id) { this@Segment.picked = id; onPick(id) } }
             isFocusable = true
             restyle()
@@ -59,11 +75,14 @@ internal class Segment(context: Context, private val g: Glass, options: List<Pai
         fun restyle() {
             val on = this@Segment.picked == id
             setTextColor(if (on) Glass.TX else Glass.MU)
-            background = GradientDrawable().apply {
+            // The whole height takes a tap; what shows is a little less.
+            background = InsetDrawable(GradientDrawable().apply {
                 cornerRadius = 999f
                 setColor(if (on) Color.argb(33, 255, 255, 255) else Color.TRANSPARENT)
                 if (isFocused && !isInTouchMode) setStroke(g.px(2f), Glass.TX)
-            }
+            }, 0, g.px(EDGE), 0, g.px(EDGE))
+            // An inset is a background's padding too.
+            setPadding(g.px(12f), g.px(EDGE), g.px(12f), g.px(EDGE))
         }
 
         override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
@@ -78,6 +97,11 @@ internal class Segment(context: Context, private val g: Glass, options: List<Pai
             info.isCheckable = true
             @Suppress("DEPRECATION") info.isChecked = this@Segment.picked == id
         }
+    }
+
+    private companion object {
+        /** Between the pill's edge and the picked word's own. */
+        const val EDGE = 3f
     }
 }
 

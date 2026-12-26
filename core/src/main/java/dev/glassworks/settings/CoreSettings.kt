@@ -185,7 +185,7 @@ class CoreSettings(
     private fun appearance(): List<SettingsItem> {
         val theme = theme()
         // Following Home Assistant, light or dark is its answer once it has given one.
-        return LampRows(LampThemes(theme) { prefs.followHaDark && prefs.haDark != null }, listOf(
+        return LampRows(LampThemes(theme, chosen = { prefs.overlayDark }) { prefs.followHaDark && prefs.haDark != null }, listOf(
             SettingsItem.Group(THEME_TITLE, listOf(SettingsItem.Note { THEME_NOTE }, theme, followHaDark())),
             assistLook(),
             SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),

@@ -174,6 +174,12 @@ class SettingsLayoutMockups {
         Mockup.idle()
         Mockup.layout(o, w, h)
         if (Mockup.dir != null) { Mockup.save("page-$name-appearance-dune", o, w, h); Mockup.save("page-$name-appearance-dune-tall", o, w, h * 2) }
+        // The last in the row, at the page's other edge.
+        KioskPrefs(app).overlayTheme = "custom/dark"
+        o.previewSection(CoreSettings.APPEARANCE)
+        Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) Mockup.save("page-$name-appearance-custom", o, w, h)
         KioskPrefs(app).apply { haColors = null; overlayTheme = "glassworks/dark" }
         // And a pane that's on with something wrong: its lamp stands low.
         val fine = o.reload!!

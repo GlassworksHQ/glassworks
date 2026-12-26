@@ -303,6 +303,77 @@ class AppearanceTest {
         assertEquals("where the person had scrolled it", y, scroll.scrollY)
     }
 
+    /** Home Assistant decides what shows; what was chosen here is what's saved, and what comes back once it doesn't. */
+    @Test fun aPickWhileHomeAssistantDecidesKeepsTheChosenVariant() {
+        prefs.haColors = haDarkColors
+        prefs.overlayTheme = "dune/light"
+        prefs.followHaDark = true
+        prefs.haDark = true
+        val o = menu()
+        tap(o, lamp(o, "Dusk"))
+        assertTrue("Home Assistant's variant shows", checked(word(o, "Dark")) && checked(lamp(o, "Dusk")))
+        assertEquals("dusk/dark", prefs.overlayPick.id)
+        assertEquals("dusk/light", prefs.overlayTheme)
+        // Its own theme has no variant: the one after it takes the last one chosen.
+        tap(o, lamp(o, "Home Assistant"))
+        assertEquals(Themes.HA_PICK, prefs.overlayTheme)
+        tap(o, lamp(o, "Aurora"))
+        assertEquals("aurora/light", prefs.overlayTheme)
+        prefs.followHaDark = false
+        o.refresh()
+        assertEquals("aurora/light", prefs.overlayPick.id)
+        assertTrue(checked(word(o, "Light")) && word(o, "Light").isEnabled)
+    }
+
+    /** With a keyboard or a remote: picking draws the rows again in the theme's colors, and nothing loses its place. */
+    @Test fun theFocusStaysWhereItIsWhenTheThemeChanges() {
+        val o = menu()
+        val dusk = lamp(o, "Dusk")
+        assertTrue(dusk.requestFocusFromTouch())
+        tap(o, dusk)
+        assertEquals("dusk/dark", prefs.overlayTheme)
+        assertTrue("on the lamp: ${o.findFocus()}", lamp(o, "Dusk").isFocused)
+        tap(o, lamp(o, "Custom"))
+        lamp(o, "Custom").requestFocusFromTouch()
+        fun accent(c: Int) {
+            prefs.customTheme = Themes.custom(Themes.Palette(c, Themes.GLASSWORKS.dark.b, Themes.GLASSWORKS.dark.ground), Themes.GLASSWORKS.light)
+            o.refresh()
+            dev.glassworks.ui.Mockup.idle(); dev.glassworks.ui.Mockup.layout(o)
+        }
+        accent(0xff22d3ee.toInt())
+        assertTrue("Custom in new colors: ${o.findFocus()}", lamp(o, "Custom").isFocused)
+        // A row is another view after that, in the same place.
+        val orb = word(o, "Orb")
+        assertTrue(orb.requestFocusFromTouch())
+        accent(0xffff5722.toInt())
+        assertTrue("drawn again", orb !== word(o, "Orb"))
+        assertTrue("a row's option: ${o.findFocus()}", word(o, "Orb").isFocused)
+    }
+
+    /** Assist's two looks stay on the page however long their names are, whole, and with a finger's height each. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun theAssistLookStaysOnItsRowInEveryLanguage() {
+        try {
+            for ((tag, large) in listOf("pl", "fr", "es", "pt-BR", "en").flatMap { listOf(it to false, it to true) }) {
+                dev.glassworks.i18n.Language.setProfile(tag)
+                RuntimeEnvironment.setFontScale(if (large) 2f else 1f)
+                val words = dev.glassworks.i18n.Catalog("settings")
+                val o = menu()
+                dev.glassworks.ui.Mockup.layout(o, 480, 480)
+                for (key in listOf("orb", "glow")) {
+                    val part = word(o, words("settings.appearance.$key"))
+                    val at = android.graphics.Rect(0, 0, part.width, part.height).also { o.offsetDescendantRectToMyCoords(part, it) }
+                    assertTrue("$tag: “${part.text}” at $at", at.left >= 0 && at.right <= 480 && part.height >= 48)
+                    dev.glassworks.ui.Mockup.assertFullText(part)
+                }
+                if (!large && dev.glassworks.ui.Mockup.dir != null) { o.previewScrollTo(word(o, words("settings.appearance.glow")), alignBottom = true); dev.glassworks.ui.Mockup.save("assist-look-$tag", o, 480, 480) }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     // ---- #691: follow Home Assistant's dark mode
 
     private fun follow(s: SettingsSection) =

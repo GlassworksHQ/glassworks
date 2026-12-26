@@ -390,7 +390,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 if (s == null) current = firstPage(next)
                 // The same page drawn again stays where the person had scrolled it.
                 val y = if (s != null) scroll.scrollY else 0
+                // With the same rows (a theme picked: they're drawn in its colors), the one with the keyboard's focus keeps it.
+                val focus = if (s != null && shape(s).drop(LOOKS) == builtShape.drop(LOOKS)) focusables().indexOf(rows.findFocus()) else -1
                 build()
+                if (focus >= 0) focusables().getOrNull(focus)?.requestFocus()
                 if (y > 0) scroll.post { scroll.scrollTo(0, y) }
                 return
             }
@@ -405,6 +408,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (current != SettingsNav.OVERVIEW) bindLamp()
         bindMaster()
     }
+
+    private fun focusables(): List<View> = rows.getFocusables(View.FOCUS_FORWARD)
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         touchedAt = SystemClock.elapsedRealtime()
@@ -433,7 +438,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else -> listOf("${i::class.simpleName} ${titleOf(i).orEmpty()}")
             }
         }
-        // Switches and sliders are drawn in the theme's colors.
+        // Switches and sliders are drawn in the theme's colors. The items come after [LOOKS] others.
         return listOf(s.source, s.master?.value(), s.unavailable() != null, themeLight()) + of(s.items)
     }
 
@@ -533,6 +538,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val tall = c.screenHeightDp >= 600
             val (h, top) = when { n -> NARROW_PADDING_DP to 8f; tall -> 36f to 28f; else -> 28f to 20f }
             sectionPage.setPadding(px(h), px(top), px(h), px(20f))
+            stage.side = h
             stage.shape = PageStage.Shape.of(c.screenHeightDp.toFloat(), top, narrow = n)
             sectionLit.size = lampLight()
             overviewPage.shape = OverviewPage.Shape.of(if (n) c.screenWidthDp.toFloat() else c.screenWidthDp - side - 1, c.screenHeightDp.toFloat(), narrow = n)
@@ -1016,7 +1022,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun variants(): View {
         fun shown() = (over() as? LampThemes)?.now()
         val pill = Segment(context, g, listOf(LIGHT to settingsText("settings.appearance.variantLight"), DARK to settingsText("settings.appearance.variantDark"))) { v ->
-            shown()?.let { s -> s.picked?.let { t -> setTheme(s.copy(dark = v == DARK).id(t)) } }
+            shown()?.let { s -> s.picked?.let { t -> setTheme(if (v == DARK) t.darkId else t.lightId) } }
         }
         fun bind() { shown()?.let { pill.picked = if (it.dark) DARK else LIGHT; pill.fixed = it.fixed } }
         bind()
@@ -1024,9 +1030,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return WordsBeside(context, texts(settingsText("settings.appearance.variant"), "", TX), pill, px(16f), px(ROW_DP))
     }
 
-    /** Two short words with a line about each: there's room for both on the row. */
-    private fun isSegment(i: SettingsItem.Choice) = i.cards != null && i.swatch == null &&
-        runCatching { i.options() }.getOrNull()?.let { all -> all.size == 2 && all.all { it.second.length <= 14 } } == true
+    /** Two options with a line about each: both on the row, or under its words where they're long ([WordsBeside]). */
+    private fun isSegment(i: SettingsItem.Choice) = i.cards != null && i.swatch == null && runCatching { i.options() }.getOrNull()?.size == 2
 
     /** Such a choice, with the picked one's line under its name. */
     private fun segment(i: SettingsItem.Choice): View {
@@ -1858,6 +1863,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val OFF_BY_DEFAULT: String get() = settingsText("settings.menu.dimmed")
         /** A row's least height. */
         private const val ROW_DP = 60f
+        /** What a page's [shape] says before its items: how it looks, not what's on it. */
+        private const val LOOKS = 4
         /** The tag of a row's value (what [follow] updates). */
         private const val VALUE = "value"
         /** The two variants of a theme, for the pill that picks one. */
