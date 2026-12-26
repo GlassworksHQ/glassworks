@@ -114,8 +114,9 @@ class ThemePageTextTest {
         Sized("Attic", """{"type":"button","entity":"light.a"}""") { c, config -> ButtonCardView(c, config) },
     )
 
+    /** Home Assistant's page has a root font of 14 px. */
     @Test fun aThemesSizeIsTaken() {
-        for ((set, want) in listOf(null to 16f, "15px" to 15f, "1.125rem" to 18f, "calc(15px * var(--ha-font-size-scale))" to 15f, "big" to 16f)) for (p in large) {
+        for ((set, want) in listOf(null to 16f, "15px" to 15f, "1.125rem" to 15.75f, "calc(15px * var(--ha-font-size-scale))" to 15f, "big" to 16f)) for (p in large) {
             val vars = mapOf("ha-font-size-scale" to "1") + (if (set == null) emptyMap() else mapOf("ha-font-size-l" to set))
             val all = texts(p.make(ctx(vars), LovelaceParser.parseCard(JSONObject(p.json))))
             val t = all.firstOrNull { it.text.toString().trim() == p.text } ?: throw AssertionError("${p.json}: ${all.map { it.text }}")
