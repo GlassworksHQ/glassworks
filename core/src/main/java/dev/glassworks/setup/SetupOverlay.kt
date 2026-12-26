@@ -1600,11 +1600,11 @@ class SetupOverlay(
     /** The stack holds up a code with [text] in it. [opened]: a phone has it already. */
     private fun showCode(text: String, opened: Boolean = false) {
         val side = (shape.code * g.dp).toInt().coerceAtLeast(px(150f))
-        val made = code?.takeIf { it.first == text && it.second.width >= side * 3 / 4 }?.second ?: QrCode.plate(text, side).also { code = text to it }
+        val made = code?.takeIf { it.first == text && it.second.picture.width >= side * 3 / 4 }?.second ?: QrCode.plate(text, side).also { code = text to it }
         held = SetupStage.Held.Code(made, opened)
     }
 
-    private var code: Pair<String, Bitmap>? = null
+    private var code: Pair<String, QrCode.Plate>? = null
 
     /** The stack holds up a phone, which shows the three taps. */
     private fun showPhone(steps: SetupSteps) {

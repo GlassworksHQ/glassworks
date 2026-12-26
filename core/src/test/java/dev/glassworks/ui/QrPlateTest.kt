@@ -31,20 +31,26 @@ class QrPlateTest {
     }
 
     @Test fun aPhoneReadsItOnItsPlate() {
-        for (text in listOf("http://192.0.2.10:8099/signin", "WIFI:T:WPA;S:Glassworks Setup;P:harbour42lights;;")) for (size in listOf(200, 342, 420)) {
-            val code = QrCode.plate(text, size)
-            assertTrue("about $size: ${code.width}", code.width in size..size * 5 / 4)
-            // As the stack holds it up: 8.5 % round, on the night.
+        val page = "http://192.0.2.10:8099/signin"
+        for (text in listOf(page, "WIFI:T:WPA;S:Glassworks Setup;P:harbour42lights;;", page + "?next=" + "a".repeat(110))) for (size in listOf(200, 342, 420)) {
+            val plate = QrCode.plate(text, size)
+            val code = plate.picture
+            val modules = com.google.zxing.qrcode.encoder.Encoder.encode(text, com.google.zxing.qrcode.decoder.ErrorCorrectionLevel.M).matrix.width
+            assertTrue("about $size: ${code.width}", code.width in size until size + modules + 8)
             val night = Bitmap.createBitmap(code.width + 80, code.width + 80, Bitmap.Config.ARGB_8888)
             android.graphics.Canvas(night).apply {
                 drawColor(0xFF0A0B0F.toInt())
                 translate(40f, 40f)
-                clipPath(android.graphics.Path().apply { val s = code.width.toFloat(); addRoundRect(0f, 0f, s, s, s * .085f, s * .085f, android.graphics.Path.Direction.CW) })
+                clipPath(android.graphics.Path().apply { val s = code.width.toFloat(); addRoundRect(0f, 0f, s, s, s * plate.radius, s * plate.radius, android.graphics.Path.Direction.CW) })
                 drawBitmap(code, 0f, 0f, null)
             }
             assertEquals("$size", text, read(night))
-            // The white around it is wide enough that the corners take none of the code.
-            assertEquals(Color.WHITE, code.getPixel(code.width / 2, 4))
+            assertEquals("four white modules on each side", 0, code.width % (modules + 8))
+            val edge = 4 * (code.width / (modules + 8))
+            for (y in 0 until code.height) for (x in 0 until code.width) {
+                if (x < edge || y < edge || x >= code.width - edge || y >= code.height - edge) assertEquals(Color.WHITE, code.getPixel(x, y))
+            }
+            assertTrue("the radius fits the border", code.width * plate.radius <= edge + .001f)
         }
     }
 }
