@@ -67,7 +67,7 @@ internal object HomesMove {
         if (homes != null) {
             if (!homes.signInsReadable) return false
             val home = homes.current
-            val auth = home?.let { homes.signIn(it.id) }
+            val auth = home?.let { homes.signInAt(it, homes.reach(it)) } // a panel has the one address
             if (!homes.lend(home?.id)) return false
             val e = prefs.settingsFile.edit()
             fun put(key: String, value: String?) { if (value.isNullOrEmpty()) e.remove(key) else e.putString(key, value) }
@@ -106,12 +106,13 @@ internal object HomesMove {
 
     /**
      * Someone signed out of [auth] as a wall panel. The home the panel was given ([toPanel]) is signed out too, whether or not
-     * Home Assistant could be told. False when that couldn't be saved. An app that was never Pocket has none.
+     * Home Assistant could be told: it's the same sign-in, which the panel may have had for the home's other address, or a new
+     * one at the same Home Assistant. False when that couldn't be saved. An app that was never Pocket has none.
      */
     fun signedOutAsPanel(prefs: KioskPrefs, auth: StoredAuth): Boolean = synchronized(Homes.lock) {
         val homes = prefs.homesFile
         val lent = homes.takeIf { it.started }?.lent ?: return true
-        if (homes.signInsReadable && homes.signIn(lent.id)?.isFor(auth.haBase) != true) return true
+        if (homes.signInsReadable && homes.signIn(lent.id)?.let { it.refreshToken == auth.refreshToken || it.isFor(auth.haBase) } != true) return true
         runCatching { homes.keepSignIn(lent.id, null) }.isSuccess
     }
 

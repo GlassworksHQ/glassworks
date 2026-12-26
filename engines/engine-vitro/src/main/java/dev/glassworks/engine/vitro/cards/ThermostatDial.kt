@@ -189,8 +189,11 @@ internal class ThermostatDialView(
      */
     var humidifier = false
 
-    /** A dehumidifier (`device_class: dehumidifier`): HA's slider fills to the end. */
-    var dehumidifier = false
+    /** A humidifier's `device_class`, or null: a climate's target humidity has none, and an entity needn't have one. */
+    var deviceClass: String? = null
+
+    /** HA's slider fills to the end. */
+    private val dehumidifier get() = deviceClass == "dehumidifier"
 
     /**
      * `show_current_as_primary`: the reading is the big number and the target, or a range's two ends, the small line under
@@ -416,7 +419,7 @@ internal class ThermostatDialView(
     val isRange: Boolean get() = target == null && low != null && high != null
 
     /** HA's `stateActive`: off (or unavailable) greys the range out and hides its arcs. */
-    private val isActive: Boolean get() = mode != "off" && mode != "unavailable" && mode != "unknown"
+    private val isActive: Boolean get() = mode !in IDLE_MODES
 
     init {
         isFocusable = true
@@ -608,28 +611,22 @@ internal class ThermostatDialView(
         return ClimateTargets.roundToStep(snapped, step).coerceIn(min, max)
     }
 
+    private val modeColors = HashMap<String, Int?>()
+
     /**
-     * HA's `stateColorCss` for a climate mode (`--state-climate-<mode>-color`): the slider's color for that mode, or
-     * null for one HA gives no color (off).
+     * HA's `stateColorCss` for a mode (`--state-climate-<mode>-color`, a water heater's or humidifier's own), from the theme: the
+     * slider's color for that mode. Null for none, and for a mode that isn't a running one ([isActive]).
      */
-    private fun modeColor(m: String?): Int? = if (humidifier) {
-        // `--state-humidifier-on-color`.
-        if (m == "on") COOL_COLOR else null
-    } else if (waterHeater) when (m) {
-        // `--state-water_heater-<state>-color`.
-        "eco" -> AUTO_MODE_COLOR
-        "electric", "gas", "heat_pump" -> DRY_COLOR
-        "high_demand", "performance" -> HEAT_COLOR
-        else -> null
-    } else when (m) {
-        "heat" -> HEAT_COLOR
-        "cool" -> COOL_COLOR
-        "heat_cool" -> AUTO_COLOR
-        "auto" -> AUTO_MODE_COLOR
-        "dry" -> DRY_COLOR
-        "fan_only" -> FAN_COLOR
-        else -> null
+    private fun modeColor(m: String?): Int? {
+        if (m == null || m in IDLE_MODES) return null
+        val domain = if (humidifier) "humidifier" else if (waterHeater) "water_heater" else "climate"
+        // A humidifier's device class, when it has one, comes first in HA's list of names.
+        return modeColors.getOrPut("$domain $deviceClass $m") { HaStateColor.of(ctx, domain, deviceClass, m, active = true) }
     }
+
+    /** `--low-color` and `--high-color` while the thermostat is on, for the arcs and the buttons under the dial. */
+    private fun rangeColor(handle: ClimateHandle): Int =
+        modeColor(if (handle == ClimateHandle.LOW) "heat" else "cool") ?: ctx.theme.stateInactiveColor
 
     /**
      * HA's `--action-color`: the running action's mode color (`CLIMATE_HVAC_ACTION_TO_MODE`) while the thermostat is
@@ -648,11 +645,7 @@ internal class ThermostatDialView(
     }
 
     /** A range end's color: heat for the low end, cool for the high one, grey while the thermostat is off. */
-    fun handleColor(handle: ClimateHandle): Int = when {
-        !isActive -> ctx.theme.secondaryTextColor
-        handle == ClimateHandle.LOW -> HEAT_COLOR
-        else -> COOL_COLOR
-    }
+    fun handleColor(handle: ClimateHandle): Int = if (isActive) rangeColor(handle) else ctx.theme.secondaryTextColor
 
     private fun angleOf(v: Double): Float = 135f + 270f * ((v - min) / (max - min)).toFloat().coerceIn(0f, 1f)
 
@@ -848,16 +841,18 @@ internal class ThermostatDialView(
         val hi = high ?: return
         val cur = current
         if (isActive) {
-            halfArc(canvas, min, lo, HEAT_COLOR)
+            val lowColor = rangeColor(ClimateHandle.LOW)
+            val highColor = rangeColor(ClimateHandle.HIGH)
+            halfArc(canvas, min, lo, lowColor)
             val cLow = cur ?: min
             if (cLow <= lo) {
-                arc(canvas, cLow, lo, HEAT_COLOR)
+                arc(canvas, cLow, lo, lowColor)
                 if (cur != null && cur in min..max) onArcMarker(canvas, cur)
             }
-            halfArc(canvas, hi, max, COOL_COLOR)
+            halfArc(canvas, hi, max, highColor)
             val cHigh = cur ?: max
             if (hi <= cHigh) {
-                arc(canvas, hi, cHigh, COOL_COLOR)
+                arc(canvas, hi, cHigh, highColor)
                 if (cur != null && cur in min..max) onArcMarker(canvas, cur)
             }
         }
@@ -1361,14 +1356,10 @@ internal class ThermostatDialView(
     }
 
     companion object {
-        /** HA's `--state-climate-*-color`s: heat (deep orange), cool (blue), heat/cool (amber), auto, dry, fan. */
-        private const val AUTO_COLOR = 0xFFFFC107.toInt()
-        private const val AUTO_MODE_COLOR = 0xFF4CAF50.toInt()
-        private const val DRY_COLOR = 0xFFFF9800.toInt()
-        private const val FAN_COLOR = 0xFF00BCD4.toInt()
-        private const val HEAT_COLOR = 0xFFFF6F22.toInt()
-        private const val COOL_COLOR = 0xFF2196F3.toInt()
         private const val TARGET_MS = 200L
+
+        /** HA's `stateActive` is false for these. */
+        private val IDLE_MODES = setOf("off", "unavailable", "unknown")
 
         /** Half a unit of HA's ring (radius 145 of 320) in degrees: how far a dash starts before its value. */
         internal val DASH_SHIFT_DEG = Math.toDegrees(0.5 / 145.0).toFloat()

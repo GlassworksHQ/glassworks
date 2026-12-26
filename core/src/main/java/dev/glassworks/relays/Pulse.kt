@@ -1,0 +1,63 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.relays
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.view.View
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.SlowBeat
+import kotlin.math.PI
+import kotlin.math.cos
+
+/** A status dot in its colour's light. It takes one soft breath now and then and is still in between. Main thread. */
+internal class Pulse(context: Context) : View(context) {
+    var color = Glass.AMBER
+        set(v) { if (field != v) { field = v; light = null; invalidate() } }
+
+    private val beat = SlowBeat(this, BREATH_MS, STEP_MS, EVERY_MS)
+
+    var beating by beat::on
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var light: RadialGradient? = null
+
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    override fun onDraw(c: Canvas) {
+        val x = width / 2f
+        val y = height / 2f
+        val r = minOf(x, y)
+        if (r <= 0f) return
+        val breath = beat.at?.let { (0.5 + 0.5 * cos(2 * PI * it)).toFloat() } ?: 1f
+        paint.shader = light ?: RadialGradient(x, y, r, Color.argb(150, Color.red(color), Color.green(color), Color.blue(color)),
+            Color.TRANSPARENT, Shader.TileMode.CLAMP).also { light = it }
+        paint.alpha = (255 * (0.25f + 0.75f * breath)).toInt()
+        c.drawCircle(x, y, r, paint)
+        paint.shader = null
+        paint.color = color
+        paint.alpha = (255 * (0.8f + 0.2f * breath)).toInt()
+        c.drawCircle(x, y, DOT_DP / 2 * resources.displayMetrics.density, paint)
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { light = null }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); beat.sync() }
+
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); beat.sync() }
+
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); beat.stop() }
+
+    companion object {
+        const val DOT_DP = 7.5f
+        private const val BREATH_MS = 1_200L
+        private const val STEP_MS = 60L
+        private const val EVERY_MS = 20_000L
+    }
+}

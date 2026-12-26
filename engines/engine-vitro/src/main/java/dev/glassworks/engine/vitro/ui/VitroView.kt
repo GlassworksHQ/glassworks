@@ -371,6 +371,7 @@ class VitroView(
         set(value) {
             field = value.also { followIcons(field, it) }
             value?.stateDraws?.sheetOpen = { sheetOpen }
+            value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
         }
 

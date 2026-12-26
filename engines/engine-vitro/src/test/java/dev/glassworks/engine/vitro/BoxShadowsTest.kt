@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -108,7 +109,7 @@ class BoxShadowsTest {
             assertEquals(fill, 6f, card.elevation, 0f)
             val without = drawn(tile("ha-card { background: $fill; }"))
             assertTrue("$fill draws nothing itself", drawn(card).sameAs(without))
-            assertTrue(!LayerPool.spillsPastCard(card))
+            assertTrue("$fill: no layer, which would cut it", LayerPool.spillsPastCard(card))
         }
     }
 
@@ -400,6 +401,17 @@ class BoxShadowsTest {
         assertEquals("each has a bitmap", 2, BoxShadows.made - before)
         left.last().let { (h, held) -> held.at(h) }
         assertEquals("the one just drawn stayed", 2, BoxShadows.made - before)
+    }
+
+    /** A wide shadow that a panel below Android 9 can't show costs the card nothing: neither its layer nor a clip of its content. */
+    @Test @Config(sdk = [27]) fun onAnOlderPanelAShadowNobodySeesCostsNothing() {
+        val wide = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)"
+        val card = tile("ha-card { background: transparent; box-shadow: $wide; }")
+        assertTrue("not drawn", !card.drawsShadow)
+        assertEquals("nor an elevation, which shows nothing here", 0f, card.elevation, 0f)
+        assertTrue("so a layer cuts nothing", !LayerPool.spillsPastCard(card))
+        assertTrue("it looks like one without a shadow", drawn(card).sameAs(drawn(tile("ha-card { background: transparent; box-shadow: none; }"))))
+        assertTrue("a small one shows there", tile("ha-card { background: transparent; box-shadow: 0 2px 6px rgba(0,0,0,0.45); }").drawsShadow)
     }
 
     /** Below Android 9 a hardware canvas has no live blur: a wide one on a filled card stays an elevation there, a small one doesn't. */
