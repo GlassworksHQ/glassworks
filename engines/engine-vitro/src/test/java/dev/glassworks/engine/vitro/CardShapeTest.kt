@@ -286,6 +286,21 @@ class CardShapeTest {
         }
     }
 
+    @Test @Config(sdk = [27])
+    fun aLayeredGradientsOutlineHasTheShapeOfItsFill() {
+        val layers = CssBackground.parse("linear-gradient(red, transparent), linear-gradient(blue, green)", strict = true)!!
+        val d = CssBackgroundDrawable(layers, 1f)
+        d.setBounds(10, 20, 210, 120)
+        d.surfaceCorners = dev.glassworks.engine.vitro.ui.SurfaceCorners(dev.glassworks.engine.vitro.cards.CssCorners.parse("25% 0 / 50% 0", 14f)!!, 1f)
+        val outline = android.graphics.Outline()
+        d.getOutline(outline)
+        assertFalse(outline.isEmpty)
+        assertFalse("an uneven outline isn't a round rect", outline.getRect(android.graphics.Rect()))
+        d.clearCornerRadius()
+        d.getOutline(outline)
+        assertEquals(0f, outline.radius, 0f)
+    }
+
     /** `#0000c8 200%`: at the end of the box, the gradient is halfway; Android's own would be at its last color there. */
     @Test fun aGradientRunsOnPastItsBox() {
         fun at(css: String, x: Int): Int {

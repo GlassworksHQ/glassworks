@@ -392,6 +392,22 @@ class ConfigOptionParityTest {
         assertEquals(a.cardBoxHeight, a.background.bounds.height())
     }
 
+    @Test
+    fun anAlertsUnevenClipEndsAtTheCardEvenInATallerCell() {
+        val a = AlertCardView(ctx(), card("""{"type":"alert","entity":"binary_sensor.back_door","vertical":true}"""))
+        a.applyStyleCss("ha-card { border-radius: 0 0 0 25% / 0 0 0 50%; }")
+        a.measureAt(px(a, 246f), px(a, 170f))
+        a.layout(0, 0, a.measuredWidth, a.measuredHeight)
+        val pixels = android.graphics.Bitmap.createBitmap(a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(pixels)
+        a.surfaceCorners!!.clip(canvas, a)
+        canvas.drawColor(android.graphics.Color.RED)
+        assertTrue(a.cardBoxHeight < a.height)
+        assertEquals(0, pixels.getPixel(2, a.cardBoxHeight - 2))
+        assertEquals(android.graphics.Color.RED, pixels.getPixel(a.width - 2, a.cardBoxHeight - 2))
+        assertEquals(0, pixels.getPixel(a.width / 2, a.cardBoxHeight + 1))
+    }
+
     @Test @Config(qualifiers = "hdpi")
     fun anAlertsInfoIsAPixelWiderThanTheCardsContentLeavesIt() {
         // 150 px at 1.5x is 225 px; the 1 px border GeckoView draws (1.5 floored) leaves ha-tile-container's `margin:

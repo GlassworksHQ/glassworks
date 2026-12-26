@@ -127,6 +127,25 @@ class ButtonCardPictureTest {
         assertEquals(listOf("none", "red", "red", "none"), shot(card(picture + ("border" to "6px solid red"))).at(spots))
     }
 
+    @Test fun aLoadedPictureFollowsItsSurfaceThroughAnUnevenRestyleAndBack() {
+        store.putLocal(EntityState("light.a", "off", emptyMap()))
+        val on = JSONArray().put(JSONObject().put("value", "on").put("styles", styles(listOf("border-radius" to "0 40px"))))
+        val v = card("background" to quarters, "background-size" to "100% 100%", "border-radius" to "40px 0",
+            "box-shadow" to "0 0 0 5px red", state = on)
+        val surface = v.getChildAt(0) as CardSurface
+        for (state in listOf("off", "on", "off")) {
+            store.putLocal(EntityState("light.a", state, emptyMap()))
+            settle()
+            layout(v)
+            val around = Bitmap.createBitmap(220, 120, Bitmap.Config.ARGB_8888)
+            surface.draw(Canvas(around).apply { translate(10f, 10f) })
+            val first = state == "off"
+            assertEquals(state, if (first) listOf("none", "green", "blue", "none") else listOf("red", "none", "none", "yellow"),
+                around.at(13 to 13, 206 to 13, 13 to 106, 206 to 106))
+            assertEquals(state, if (first) listOf("none", "red") else listOf("red", "none"), around.at(13 to 7, 206 to 7))
+        }
+    }
+
     @Test @Config(sdk = [27])
     fun theBorderlessPicturesElevationFollowsItsUnevenCorners() {
         val v = card("background" to quarters, "border-radius" to "40px 0 / 35% 0")

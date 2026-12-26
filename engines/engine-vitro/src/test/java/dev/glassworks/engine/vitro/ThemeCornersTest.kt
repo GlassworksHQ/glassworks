@@ -62,6 +62,15 @@ class ThemeCornersTest {
     }
 
     @Test
+    fun absoluteLengthsUseTheCssInchOf96Pixels() {
+        for (inch in listOf("72pt", "6pc", "1in", "2.54cm", "25.4mm", "101.6Q")) {
+            assertEquals(inch, 96f, corners(inch)!!.even!!, 0.001f)
+        }
+        assertEquals(26.6667f, corners("20pt")!!.even!!, 0.001f)
+        check("calc(3pt + 1pc) 1in / 1q 0", 250f, 220f, 20f, 0.945f, 96f, 0f, 20f, 0.945f, 96f, 0f)
+    }
+
+    @Test
     fun aPercentageIsOfTheWidthAcrossAndOfTheHeightDown() {
         assertNull("known only with the box", corners("50%")!!.even)
         check("50%", 36f, 36f, 18f, 18f, 18f, 18f, 18f, 18f, 18f, 18f)
@@ -86,7 +95,7 @@ class ThemeCornersTest {
     @Test
     fun whatABrowserCantReadIsSquareAndWhatOnlyVitroCantIsHomeAssistantsOwn() {
         for (value in listOf("none", "banana", "-4px", "12", "1px 2px 3px 4px 5px", "4px red")) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
-        for (value in listOf("calc(50% - 2px)", "min(4px, 8px)", "1vw", "2pt 4px")) assertNull(value, corners(value))
+        for (value in listOf("calc(50% - 2px)", "min(4px, 8px)", "1vw", "2ch 4px")) assertNull(value, corners(value))
     }
 
     @Test
