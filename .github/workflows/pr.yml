@@ -93,7 +93,12 @@ permissions:
 # doing, below) asks Maven Central about every file it has, about 1,200 requests for libs-api23's lint, and Central
 # answers part of such a burst with 429 (docs/ci.md, Caches). The -D options reach the build's own JVM, with or
 # without a daemon.
+#
+# Git gives up on a server that sends nothing for a minute, and actions/checkout then tries again, three times in all
+# (docs/ci.md, Reruns). By itself it waits forever.
 env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
 
 # A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
