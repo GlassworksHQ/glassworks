@@ -236,10 +236,11 @@ class HaCardDrawable : GradientDrawable {
     internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && radii == null && Color.alpha(it) < 255 }
     internal val glassRadius: Float get() = radius
 
-    /** Whether this draws [boxShadows], round its box. */
-    internal val drawsShadow: Boolean
-        get() = !shadowElsewhere && boxShadows != null && solidFill && rectangle &&
-            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
+    /** Whether this draws [boxShadows], round its box: not where the panel can't show them, which would cost the card its layer for nothing. */
+    internal val drawsShadow: Boolean get() = !shadowElsewhere && canCast && (Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
+
+    /** Nothing fills the card, so an elevation, which is as strong as the fill, would show nothing. */
+    internal val seeThrough: Boolean get() = solidFill && rectangle && Color.alpha(fill) == 0
 
     /** What the card stands on draws its shadow ([CardShadows]): not this, nor Android. */
     internal var shadowElsewhere = false

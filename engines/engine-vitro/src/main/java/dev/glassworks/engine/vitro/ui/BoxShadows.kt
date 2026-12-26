@@ -465,7 +465,7 @@ internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: 
         surface.boxShadows = layers?.let { BoxShadows(it, dp, radiusDp * dp) }
         if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
     }
-    elevation = if (drawsShadow) 0f else elevationDp * dp
+    elevation = if (drawsShadow || layers != null && (background as? HaCardDrawable)?.seeThrough == true) 0f else elevationDp * dp
     if (was == drawsShadow) return
     // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]).
     if (layerType == View.LAYER_TYPE_HARDWARE && drawsShadow) setLayerType(View.LAYER_TYPE_NONE, null)

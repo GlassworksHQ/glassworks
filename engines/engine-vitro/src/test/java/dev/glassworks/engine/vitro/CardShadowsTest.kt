@@ -346,6 +346,12 @@ class CardShadowsTest {
         assertOnGround(2)
     }
 
+    /** Below Android 9, where a wide shadow isn't shown, a card in a theme that has one gets its layer all the same. */
+    @Test @Config(sdk = [27]) fun aLayerWhereTheShadowIsNotShown() {
+        show("""{"type":"masonry","cards":[$stacked]}""", shadow = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)")
+        assertEquals(List(5) { 1 }, cards.map(::layers))
+    }
+
     /** A card_mod takes the shadow off and gives it back. */
     @Test fun aCardModChangesIt() {
         show("""{"type":"masonry","cards":[$tile]}""", fill = "rgb(30, 44, 66)")
