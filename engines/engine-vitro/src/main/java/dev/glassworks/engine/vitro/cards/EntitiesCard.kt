@@ -204,12 +204,12 @@ class EntitiesCardView(
                 // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
                 // Without a title or an icon the `.name` is empty, with no line box: the header is its toggle's height.
                 if (nameLine) {
-                    minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
+                    minimumHeight = ((20f + 1.2f * ctx.titleSize() + 16f) * ctx.dp).roundToInt()
                     // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
                     // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
                     // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
                     // bottom padding gives the pixel back, so the header keeps its height.
-                    val line = ceil(28.8f * ctx.dp).toInt()
+                    val line = ceil(1.2f * ctx.titleSize() * ctx.dp).toInt()
                     setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
                 }
             }
@@ -220,10 +220,10 @@ class EntitiesCardView(
             if (headerIcon != null) {
                 // `.icon { padding: 0px 18px 0px 8px }` around the 24 px `ha-icon`, in the title's color
                 // (`fill: currentcolor`), centered on the line (`vertical-align: middle`).
-                header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.theme.primaryTextColor) },
+                header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.titleColor()) },
                     LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
             }
-            header.addView(cutTextView(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            header.addView(cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
                 tag = CARD_TITLE
                 text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
                 (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
@@ -252,7 +252,7 @@ class EntitiesCardView(
             }
             // With a title the header is 20 px, the title's 28.8 px line and 16 px: 97.2 device px at 1.5, which put
             // every row a fifth of a px lower than the whole 97 (the device run's `entities` at every width).
-            val exact = if (nameLine) ({ (20f + 28.8f + 16f) * ctx.dp }) else null
+            val exact = if (nameLine) ({ (20f + 1.2f * ctx.titleSize() + 16f) * ctx.dp }) else null
             if (scroll != null) scroll.title(header, exact) else {
                 col.addView(header)
                 if (exact != null) col.exactHeight(header, exact)

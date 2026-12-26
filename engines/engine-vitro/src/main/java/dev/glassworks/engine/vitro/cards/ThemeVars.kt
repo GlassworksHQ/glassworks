@@ -124,6 +124,20 @@ internal fun VitroCardContext.headerText(): VitroCardContext {
     return if (scope === this.scope) this else VitroCardContext(session, scope)
 }
 
+/**
+ * The size of a card's title in CSS px, before the dashboard's font scale: `ha-card`'s `--ha-card-header-font-size`, then
+ * `--ha-font-size-2xl`, which is 24 px unless a theme sets it.
+ */
+internal fun VitroCardContext.titleSize(): Float {
+    val size = cssVarFontSize("ha-card-header-font-size") ?: cssVarFontSize("ha-font-size-2xl") ?: TITLE_SIZE
+    // The scale is taken out of HA's own size again, which leaves it a hair off.
+    return if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+}
+
+/** A card's title's color, `--ha-card-header-color`, or [own]. */
+internal fun VitroCardContext.titleColor(own: Int = theme.primaryTextColor): Int = cssVarColor("ha-card-header-color") ?: own
+
+private const val TITLE_SIZE = 24f
 private const val HEADER_FONT = "ha-card-header-font-family"
 
 /** The tag of a text that is its card's title ([headerText]), for [retitle] to find it by. */
@@ -133,7 +147,7 @@ internal val CARD_TITLE = Any()
 internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>, before: Map<String, String>): Boolean {
     if (own[HEADER_FONT] == before[HEADER_FONT]) return false
     val scoped = if (HEADER_FONT !in own) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + (HEADER_FONT to own.getValue(HEADER_FONT)), ctx.cardLayout))
-    val face = VitroFonts.typeface(scoped.headerText().context, Inter.REGULAR, 24f)
+    val face = VitroFonts.typeface(scoped.headerText().context, Inter.REGULAR, scoped.titleSize())
     var changed = false
     fun visit(v: View) {
         if (v is TextView && v.tag === CARD_TITLE && v.typeface !== face) {
@@ -145,7 +159,7 @@ internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>
             if (boxes.isNotEmpty()) {
                 boxes.forEach(text::removeSpan)
                 v.text = text
-                lineBox(ctx, v, 24f, 1.2f, gecko = true)
+                lineBox(ctx, v, scoped.titleSize(), 1.2f, gecko = true)
             }
         }
         // The cards inside have titles of their own.

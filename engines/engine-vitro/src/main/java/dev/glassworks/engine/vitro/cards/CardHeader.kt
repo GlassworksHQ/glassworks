@@ -41,7 +41,7 @@ internal fun cardHeader(
     centerLink: Boolean = false,
     onLink: () -> Unit,
 ): CardHeaderRow {
-    val tv = cssText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+    val tv = cssText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
         tag = CARD_TITLE
         // The card's h1 inherits HA's `direction: rtl`: a wrapped Latin title's lines end on the right there too.
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
@@ -49,10 +49,10 @@ internal fun cardHeader(
         text = if (title.collapses()) "\u00a0" else title
         setCssLetterSpacing(-0.012f)
     }
-    lineBox(ctx, tv, 24f, 1.2f, gecko = true)
+    lineBox(ctx, tv, ctx.titleSize(), 1.2f, gecko = true)
     val chevron = MdiIconView(ctx.context).apply {
         // `ha-icon-next` points to the inline end: a left chevron in a right-to-left page (#3104).
-        setIcon(dev.glassworks.engine.vitro.ui.nextChevron(this), ctx.theme.primaryTextColor)
+        setIcon(dev.glassworks.engine.vitro.ui.nextChevron(this), ctx.titleColor())
         // HA's aria-label and tooltip for the link.
         contentDescription = linkLabel
         isClickable = true
@@ -69,12 +69,12 @@ internal fun cardHeader(
  * var(--ha-space-6)`.
  */
 internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
-    val header = cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+    val header = cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
         tag = CARD_TITLE
         text = title
         setCssLetterSpacing(-0.012f)
         setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
-        lineBox(ctx, this, 24f, 1.2f, gecko = true)
+        lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
     }
     return ExactTextBlock(ctx.context, header, 20f, 24f, 1.2f * header.textSize)
 }
