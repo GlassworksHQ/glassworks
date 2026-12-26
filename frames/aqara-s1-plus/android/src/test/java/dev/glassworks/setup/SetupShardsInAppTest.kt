@@ -52,6 +52,56 @@ class SetupShardsInAppTest {
     }
     private fun GeckoPinHarness.tap(text: String) { SetupEyes.button(overlay(), text).performClick(); advance(700) }
 
+    private fun setUpPanel(opening: Boolean) = GeckoPinHarness(prefs = { p ->
+        online()
+        p.urlSetting = "$base/lovelace/0"
+        p.haSeen = true
+        p.silentUpdatesAnswered = true
+        SetupPrefs(app).apply {
+            thisDeviceAnswered = true
+            thisDeviceMigrated = true
+            dashboardAnswered = true
+            extrasAnswered = true
+            if (opening) markOpening(dev.glassworks.ui.SetupLight.BRAND, 0)
+        }
+    })
+
+    @Test fun theFirstFrameAfterSetupHasOnlyTheLastPlate() = setUpPanel(true).use { h ->
+        assertTrue(h.overlay().isShowing)
+        assertEquals(SetupFlow.DONE, h.overlay().model?.step)
+        assertTrue(SetupEyes.sees(h.overlay(), "You're all set"))
+        assertEquals(1f, SetupEyes.stage(h.overlay()).alpha)
+        assertFalse("no boot behind the plate", h.loading.isShowing)
+        assertEquals(null, SetupPrefs(app).takeOpening())
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        assertFalse("nor while the page loads", h.loading.isShowing)
+        h.dashboard()
+        assertEquals(0, h.count("restart deferred"))
+    }
+
+    @Test fun anOrdinaryStartStillShowsTheBootScreen() = setUpPanel(false).use { h ->
+        assertTrue(h.loading.isShowing)
+        assertFalse(h.overlay().isShowing)
+    }
+
+    @Test fun aNamedDashboardComesBackByTheSameNameAfterOneRestart() = atTheShards { h, _ ->
+        dev.glassworks.KioskPrefs(app).dashboardsJson = """[{"url_path":"kitchen","title":"Kitchen 2"}]"""
+        SetupPrefs(app).extrasAnswered = true
+        h.until("the dashboard") { h.overlay().model?.step == "dashboard" }
+        h.tap("Faster")
+        h.tap("Continue")
+        h.tap("Kitchen 2")
+        h.tap("Open Kitchen 2")
+        h.until("the restart", 5) { h.count("restart deferred") == 1 }
+        assertTrue(SetupEyes.sees(h.overlay(), "Opening Kitchen 2."))
+        h.controller.recreate()
+        h.idle()
+        assertTrue(SetupEyes.sees(h.overlay(), "Opening Kitchen 2."))
+        h.advance(3_000)
+        assertEquals(1, h.count("restart deferred"))
+        assertEquals(null, SetupPrefs(app).takeOpening())
+    }
+
     /** A new panel at the shards' step, with only the dashboard's after it. */
     private fun atTheShards(test: (GeckoPinHarness, TestShards) -> Unit) {
         lateinit var shards: TestShards
