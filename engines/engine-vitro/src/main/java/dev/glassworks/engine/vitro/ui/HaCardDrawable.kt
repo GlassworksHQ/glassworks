@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import dev.glassworks.platform.Platform
 
 /**
@@ -215,6 +216,14 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
+    private val again = Runnable { invalidateSelf() }
+
+    /** The shadow was drawn for a size the card may be passing through: drawn once more when it hasn't changed for a while. */
+    private fun shadowAgain() {
+        unscheduleSelf(again)
+        scheduleSelf(again, SystemClock.uptimeMillis() + BoxShadows.SETTLED_MS)
+    }
+
     /** The fill is drawn behind the card, in its glass ([CardGlass]): not here too. */
     internal var fillElsewhere = false
         set(v) {
@@ -244,7 +253,7 @@ class HaCardDrawable : GradientDrawable {
     override fun draw(canvas: Canvas) {
         if (drawsShadow && !bounds.isEmpty) {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-            boxShadows?.draw(canvas, ringOuter, ringOuterRadii)
+            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, ::shadowAgain)
         }
         if (sided && !borderHidden) {
             drawSided(canvas)
