@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
   MATCHED_ROWS_NOTE,
+  NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
@@ -14,7 +15,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { cssPaint } from "./vitroCssPaint";
-import { confirmationNotes } from "./vitroNativeOptions";
+import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -696,6 +697,63 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+    expect(literals(python, "GRID_QUERY_NOTE")).toBe(GRID_QUERY_NOTE);
+    expect(literals(python, "GRID_GAP_NOTE")).toBe(GRID_GAP_NOTE);
+  });
+
+  it("notes a layout-card grid that one of its queries sends to Home Assistant", () => {
+    const audit = (view: object) => auditDashboard(JSON.stringify({ views: [view] }));
+    const config = (columns: string) => ({
+      layout: { "grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"', mediaquery: { "(max-width: 800px)": { "grid-template-areas": columns } } },
+      cards: [{ type: "markdown", content: "Hi", view_layout: { "grid-area": "b" } }],
+    });
+    const grid = (columns: string) => audit({ type: "custom:grid-layout", ...config(columns) });
+    const card = (columns: string) => audit({ cards: [{ type: "vertical-stack", cards: [{ type: "custom:layout-card", layout_type: "grid", ...config(columns) }] }] });
+    expect(card('"a a"').triggers).toEqual([]);
+    expect(card('"a a"').warnings).toEqual([`view_0/card[0].vertical-stack[0]: ${GRID_QUERY_NOTE}`]);
+    expect(card('"b a"').warnings).toEqual([]);
+    const generated = (columns: string) => audit({ cards: [{ type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      filter: { include: [{ domain: "light", options: { type: "custom:layout-card", layout_type: "grid", ...config(columns) } }] } }] });
+    expect(generated('"a a"').triggers).toEqual([]);
+    expect(generated('"a a"').warnings).toEqual([`view_0/card[0].generated: ${GRID_QUERY_NOTE}`, `view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(generated('"b a"').warnings).toEqual([`view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(grid('"a a"').triggers).toEqual([]);
+    expect(grid('"a a"').warnings).toContain(`view_0: ${GRID_QUERY_NOTE}`);
+    expect(grid('"b a"').warnings.join()).not.toContain(GRID_QUERY_NOTE);
+  });
+
+  it("notes a layout-card grid whose gap is a variable", () => {
+    const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
+    expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px" })).toEqual([]);
+  });
+
+  it("says what a native card with an icon of another set is native on, as the engine's report does", () => {
+    const view = (card: object) => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] }));
+    expect(view({ type: "tile", entity: "light.a", icon: "phu:ceiling" }).warnings).toContain(`view_0/card[0]: ${NAMED_ICON_NOTE}`);
+    expect(view({ type: "tile", entity: "light.a", icon: "mdi:lamp" }).warnings).toEqual([]);
+    const stack = view({ type: "vertical-stack", cards: [{ type: "entities", entities: [{ entity: "light.a", icon: "tst:b" }] }] });
+    expect(stack.warnings).toEqual([expect.stringMatching(/^view_0\/card\[0\]\.vertical-stack\[0\]: /)]);
+    const words = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/main/resources/dev/glassworks/i18n/vitro/en.json"), "utf8"));
+    expect(words["vitro.note.namedIcon"]).toBe(NAMED_ICON_NOTE);
+    expect(python.replace(/"\n\s+"/g, "")).toContain(`NAMED_ICON_NOTE = ("${NAMED_ICON_NOTE}")`);
+  });
+
+  it("looks for icons of other sets where the engine draws them", () => {
+    const noted = (dashboard: object) =>
+      auditDashboard(JSON.stringify(dashboard)).warnings.filter((w) => w.endsWith(NAMED_ICON_NOTE)).map((w) => w.split(":")[0]);
+    const tile = { type: "tile", entity: "light.a", icon: "mdi:lamp" };
+    const badge = { type: "entity", entity: "light.a", icon: "phu:ard" };
+    expect(noted({ views: [{ cards: [{ ...tile, icon: "MDI:lamp" }, { ...tile, icon: "Hass:lamp" }, { ...tile, icon: " PHU:Ard " }] }] })).toEqual(["view_0/card[2]"]);
+    expect(noted({ views: [{ cards: [{ ...tile, tap_action: { action: "perform-action", perform_action: "script.a", data: { variables: { icon: "phu:ard" } } } }] }] })).toEqual([]);
+    expect(noted({ views: [{ type: "sections", badges: ["light.b", badge] }] })).toEqual(["view_0/badge[1]"]);
+    expect(noted({ views: [{ type: "panel", cards: [tile], badges: [badge] }] })).toEqual([]);
+    const button = { type: "custom:button-card", entity: "light.a", template: "room" };
+    const templates = { button_card_templates: { room: { icon: "phu:ard" } } };
+    expect(noted({ ...templates, views: [{ cards: [button, { ...button, icon: "mdi:lamp" }] }] })).toEqual(["view_0/card[0]"]);
+    const popUp = { type: "custom:bubble-card", card_type: "pop-up", hash: "#a", icon: "phu:ard", cards: [{ ...tile, icon: "phu:ard" }] };
+    expect(noted({ views: [{ cards: [popUp] }] })).toEqual([]);
   });
 
   it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
@@ -1059,7 +1117,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "custom:clock-feature" }] }, "`features[0].type: custom:clock-feature`");
-    frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
+    frontend({ type: "entities", entities: [{ type: "custom:template-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:template-entity-row`");
     native({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] });
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     native({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png", style: { left: "50%", top: "50%", width: "25%", transform: "translate(-50%, -50%) rotate(-15deg)" } }] });

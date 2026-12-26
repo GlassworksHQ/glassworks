@@ -46,6 +46,9 @@ internal fun densityAlone(dpi: Int) = Configuration().apply { densityDpi = dpi; 
 internal val Resources.displayWidthPx: Int get() = displayMetrics.widthPixels
 internal val Resources.displayHeightPx: Int get() = displayMetrics.heightPixels
 
+/** The most px a picture can need on a side ([PictureBox.most]), whichever way the screen is turned. */
+internal val Resources.displayLongerPx: Int get() = maxOf(displayWidthPx, displayHeightPx)
+
 /** As media queries see it, whole CSS px. */
 internal val Resources.displayWidthDp: Int get() = atDensity(configuration.screenWidthDp)
 internal val Resources.displayHeightDp: Int get() = atDensity(configuration.screenHeightDp)

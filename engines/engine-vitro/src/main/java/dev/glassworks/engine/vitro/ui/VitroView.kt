@@ -400,7 +400,7 @@ class VitroView(
         androidTheme.changed()
         viewportChanged()
     }
-    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }
+    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized() }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
@@ -677,7 +677,7 @@ class VitroView(
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
-        dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+        dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
             backToParents = parents

@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Ricaricamento della plancia.",
   "manage.overview.restart": "Riavvia l’app",
   "manage.overview.restartStarted": "L’app si sta riavviando. Tra pochi secondi il pannello mostrerà di nuovo la plancia.",
-  "manage.overview.running": "In esecuzione",
   "manage.overview.summary": "{on} attivi · {off} disattivati",
   "manage.overview.update": "Verifica aggiornamenti",
   "manage.overview.updateStarted": "Ricerca di aggiornamenti in corso. I risultati appariranno nella scheda degli aggiornamenti di Home Assistant.",

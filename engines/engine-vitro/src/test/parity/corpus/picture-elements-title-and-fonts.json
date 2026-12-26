@@ -1,0 +1,95 @@
+{
+ "title": "picture-elements: card title header and broadened font-family on labels, badges, and service buttons (#3994)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "title": "Floorplan",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "aspect_ratio": "16:9",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Custom ",
+    "style": {
+     "left": "24%",
+     "top": "18%",
+     "color": "#ffffff",
+     "font-family": "segment7, sans-serif"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Mono ",
+    "style": {
+     "left": "74%",
+     "top": "18%",
+     "color": "#80d8ff",
+     "font-family": "'NoSuchFont', monospace"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Serif ",
+    "style": {
+     "left": "24%",
+     "top": "45%",
+     "color": "#ffd54f",
+     "font-family": "Assistant, serif"
+    }
+   },
+   {
+    "type": "state-badge",
+    "entity": "sensor.printer_black_ink",
+    "name": "Ink",
+    "style": {
+     "left": "74%",
+     "top": "52%",
+     "font-family": "monospace"
+    }
+   },
+   {
+    "type": "service-button",
+    "title": "Toggle",
+    "action": "light.toggle",
+    "style": {
+     "left": "24%",
+     "top": "78%",
+     "font-family": "monospace"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

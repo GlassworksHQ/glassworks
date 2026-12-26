@@ -245,7 +245,7 @@ internal object GroupSpeakersDialog {
                 place.visibility = if (secondary.isEmpty()) GONE else VISIBLE
                 if (place.text.toString() != secondary) {
                     place.text = secondary
-                    normalLineBox(place)
+                    normalLineBox(place, exact = true)
                 }
                 switch.contentDescription = primary
             }

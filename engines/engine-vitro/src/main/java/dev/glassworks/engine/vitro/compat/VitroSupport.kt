@@ -134,7 +134,8 @@ object VitroSupport {
      */
     val ENTITIES_ROW_TYPES: Set<String> = setOf(
         "divider", "section", "button", "call-service", "perform-action", "text", "weblink", "cast", "buttons", "conditional",
-        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row", "custom:mushroom-template-card",
+        "attribute", "simple-entity", "toggle-entity", "custom:slider-entity-row", "custom:multiple-entity-row",
+        "custom:mushroom-template-card",
     )
 
     // ---------------------------------------------------------------------------------------------------------

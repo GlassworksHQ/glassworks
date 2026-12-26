@@ -19,11 +19,15 @@ class AppScreen : PanelScreen {
     /** Shows a name across the screen; null, or why it can't. Any thread. */
     @Volatile var show: ((name: String) -> String?)? = null
 
-    /** Says who controls the panel, or stops saying it; null, or why it can't. Any thread. */
-    @Volatile var banner: ((who: String?, stop: () -> Unit) -> String?)? = null
+    /** Says who controls the panel, or only [watches] it, or stops saying it; null, or why it can't. Any thread. */
+    @Volatile var banner: ((who: String?, watches: Boolean, stop: () -> Unit) -> String?)? = null
 
     /** A browser controls the panel now, and the panel says so: only then does a browser's touch do anything. */
     @Volatile var inControl = false
+        private set
+
+    /** The panel says that a browser controls or watches it: nothing may cover that. */
+    @Volatile var saysWho = false
         private set
 
     /** What the activity does with a browser's touch. Main thread. */
@@ -39,12 +43,18 @@ class AppScreen : PanelScreen {
     override fun controlled(who: String?, stop: () -> Unit): String? {
         if (who == null) {
             inControl = false
+            saysWho = false
             Handler(Looper.getMainLooper()).post { if (!inControl) hands?.release() }
-            banner?.invoke(null, stop)
+            banner?.invoke(null, false, stop)
             return null
         }
         val banner = banner ?: return manageText("manage.screen.none")
-        return banner(who, stop).also { inControl = it == null }
+        return banner(who, false, stop).also { inControl = it == null; saysWho = inControl }
+    }
+
+    override fun watched(who: String, stop: () -> Unit): String? {
+        val banner = banner ?: return manageText("manage.screen.none")
+        return banner(who, true, stop).also { inControl = false; saysWho = it == null }
     }
 
     override fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit) = withHands(done) { it.touch(gesture, done) }
@@ -70,8 +80,9 @@ class AppScreen : PanelScreen {
 
     override fun identify(name: String): String? {
         val show = show ?: return manageText("manage.screen.none")
-        // Its full screen would cover the banner that says who controls the panel, and Stop.
+        // Its full screen would cover the banner that says who controls or watches the panel, and Stop.
         if (inControl) return manageText("manage.identify.controlled")
+        if (saysWho) return manageText("manage.identify.watched")
         return show(name)
     }
 }
