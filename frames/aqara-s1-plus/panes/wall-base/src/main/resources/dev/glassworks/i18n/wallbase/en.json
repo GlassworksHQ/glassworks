@@ -38,6 +38,5 @@
   "wallbase.title": "Wall base",
   "wallbase.detail": "The S1's wired base",
   "wallbase.off_note": "The wall base is off. The panel closes its port, and the base's relays and buttons are unavailable in Home Assistant until you turn it on.",
-  "wallbase.none.native": "What a wall base adds",
-  "wallbase.relay.on": "Relay {ch} on"
+  "wallbase.none.native": "What a wall base adds"
 }

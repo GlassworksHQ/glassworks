@@ -593,7 +593,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 cornerRadius = 4f * ctx.dp
             }
             for (c in 0 until cols) {
-                names += label(10f, ctx.theme.primaryTextColor, 700).apply {
+                names += label(10f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
                     isAllCaps = true
                     // Centered at its exact x by [textAt], from the view's start.
                     gravity = Gravity.START or Gravity.TOP

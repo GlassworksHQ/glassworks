@@ -92,7 +92,6 @@
   "settings.manage.scan": "Escaneie o código com um celular na mesma rede ou abra {address} em um navegador.",
   "settings.manage.title": "Somente na página Gerenciar",
   "settings.menu.dimmed": "Itens esmaecidos ficam desativados por padrão no Home Assistant. Ative-os lá para manter o histórico.",
-  "settings.menu.master": "Ativar {title}",
   "settings.menu.restart": "Reiniciar agora",
   "settings.menu.restartHint": "Isso entrará em vigor após o reinício do aplicativo. Leva cerca de 5 segundos.",
   "settings.menu.unavailable": "Este módulo não pode ser executado neste painel: {it}.",

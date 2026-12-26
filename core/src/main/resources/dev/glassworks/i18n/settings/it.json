@@ -92,7 +92,6 @@
   "settings.manage.scan": "Scansiona il codice con un telefono sulla stessa rete o apri {address} in un browser.",
   "settings.manage.title": "Solo nella pagina Gestisci",
   "settings.menu.dimmed": "Le voci in grigio sono disattivate per impostazione predefinita in Home Assistant. Attivale lì per conservarne la cronologia.",
-  "settings.menu.master": "{title} attivo",
   "settings.menu.restart": "Riavvia ora",
   "settings.menu.restartHint": "Questo avrà effetto dopo il riavvio dell’app. Ci vogliono circa 5 secondi.",
   "settings.menu.unavailable": "Questo modulo non può essere eseguito su questo pannello: {it}.",

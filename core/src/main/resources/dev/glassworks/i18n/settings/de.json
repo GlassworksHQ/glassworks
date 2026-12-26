@@ -92,7 +92,6 @@
   "settings.manage.scan": "Scanne den Code mit einem Smartphone im selben Netzwerk oder öffne {address} in einem Browser.",
   "settings.manage.title": "Nur auf der Verwaltungsseite",
   "settings.menu.dimmed": "Abgeblendete Einträge sind in Home Assistant standardmäßig deaktiviert. Aktiviere sie dort, um ihren Verlauf zu speichern.",
-  "settings.menu.master": "{title} ein",
   "settings.menu.restart": "Jetzt neu starten",
   "settings.menu.restartHint": "Die Änderung wird nach einem Neustart der App wirksam. Das dauert etwa 5 Sekunden.",
   "settings.menu.unavailable": "Dieses Modul kann auf diesem Panel nicht ausgeführt werden: {it}.",

@@ -70,7 +70,7 @@ internal class TileInfoStyle(
             GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
-    val primary = mushroom?.primary ?: line("ha-tile-info-primary", 14f, Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
+    val primary = mushroom?.primary ?: line("ha-tile-info-primary", 14f, if (own) ctx.pageWeight(PageWeight.MEDIUM) else Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
     val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", 12f, Inter.REGULAR, if (own) 14.4f else 16f, 0.4f)
 
     private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
@@ -87,6 +87,28 @@ internal class TileInfoStyle(
             ha = own == null,
         )
     }
+}
+
+/**
+ * Home Assistant's own text sizes and weights (`resources/theme/typography.globals.ts`), which a theme can set for the whole page. A card
+ * asks as it's built, not as it lays out.
+ */
+internal enum class PageSize(val variable: String, val css: Float) { L("ha-font-size-l", 16f) }
+internal enum class PageWeight(val variable: String, val css: Int) { MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD) }
+
+/** [size] in CSS px before the dashboard's font scale, as the card or the theme sets it, else Home Assistant's. No larger than [LARGEST]. */
+internal fun VitroCardContext.pageSize(size: PageSize): Float {
+    val px = cssVarFontSize(size.variable)?.coerceAtMost(LARGEST) ?: return size.css
+    // The scale is taken out of HA's own size again, which leaves it a hair off.
+    return if (kotlin.math.abs(px - size.css) < 0.001f) size.css else px
+}
+
+/** [weight] as the card or the theme sets it, else Home Assistant's. */
+internal fun VitroCardContext.pageWeight(weight: PageWeight): Int {
+    val value = cssVar(weight.variable) ?: return weight.css
+    val number = value.toFloatOrNull()
+    if (number != null && number !in 1f..1000f) return weight.css
+    return ThemeResolver.parseFontWeight(value) ?: weight.css
 }
 
 /**

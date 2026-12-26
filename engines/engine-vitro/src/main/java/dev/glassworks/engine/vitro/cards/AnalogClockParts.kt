@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.ui.Inter
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -36,9 +35,12 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** The numerals' text: the dashboard's font [scale], `--ha-font-weight-medium` and `--ha-font-size-l`. */
+internal data class AnalogNumerals(val scale: Float, val weight: Int, val largeCss: Float)
+
 internal data class AnalogDialSpec(
     val dp: Float,
-    val fontScale: Float,
+    val numerals: AnalogNumerals,
     val clockSizePx: Float,
     val padPx: Float,
     val borderPx: Int,
@@ -59,6 +61,8 @@ internal data class AnalogDialSpec(
 internal data class AnalogDateSpec(
     val dp: Float,
     val fontScale: Float,
+    /** `--ha-font-weight-medium`. */
+    val weight: Int,
     val lineCount: Int,
     val fontSizeCss: Float,
     val lineHeightFactor: Float,
@@ -105,10 +109,10 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         val numFontCss = when (spec.sizeKey) {
             "small" -> 12f
-            "large" -> 16f
+            "large" -> spec.numerals.largeCss
             else -> 14f
         }
-        numLinePx = numFontCss * spec.fontScale * 1.2f * spec.dp
+        numLinePx = numFontCss * spec.numerals.scale * 1.2f * spec.dp
 
         if ((spec.isNumbers || spec.isRoman) && spec.ticksMode != "none") {
             val entries: List<Pair<Float, Int>> = when (spec.ticksMode) {
@@ -121,8 +125,8 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
                     text = label
                     setTextColor(spec.primaryTextColor)
                     alpha = 0.8f
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, numFontCss * spec.fontScale * spec.dp)
-                    cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, numFontCss)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, numFontCss * spec.numerals.scale * spec.dp)
+                    cssTypeface = VitroFonts.typeface(context, spec.numerals.weight, numFontCss)
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     maxLines = 1
@@ -278,7 +282,7 @@ internal class AnalogDateBox(context: Context, private val spec: AnalogDateSpec)
             val tv = TextView(context).apply {
                 setTextColor(spec.textColor)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, spec.fontSizeCss * spec.fontScale * spec.dp)
-                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, spec.fontSizeCss)
+                cssTypeface = VitroFonts.typeface(context, spec.weight, spec.fontSizeCss)
                 includeFontPadding = false
                 maxLines = 1
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO

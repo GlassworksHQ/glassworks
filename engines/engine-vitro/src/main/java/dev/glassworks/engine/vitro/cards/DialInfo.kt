@@ -86,12 +86,16 @@ internal class DialInfo(
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, ctx.context.resources.displayMetrics)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
     }
+    /** `.info`'s `--ha-font-size-l`, and `.label`'s `--ha-font-weight-medium`, for its two small lines. */
+    private val infoCss = ctx.pageSize(PageSize.L)
+    private val infoWeight = ctx.pageWeight(PageWeight.MEDIUM)
+
     // The info texts: sized for the dial's size class in [sizeTexts].
-    private val labelPaint = textPaint(16f, Inter.MEDIUM).apply { textAlign = Paint.Align.CENTER }
+    private val labelPaint = textPaint(infoCss, infoWeight).apply { textAlign = Paint.Align.CENTER }
     private val bigPaint = textPaint(57f, Inter.REGULAR)
     private val unitPaint = textPaint(57f * 0.33f, Inter.REGULAR)
     private val decPaint = textPaint(57f * 0.42f, Inter.REGULAR)
-    private val curPaint = textPaint(16f, Inter.MEDIUM)
+    private val curPaint = textPaint(infoCss, infoWeight)
     private val offPaint = textPaint(36f, Inter.REGULAR).apply { textAlign = Paint.Align.CENTER }
     private var sizedFor: DialSize? = null
 
@@ -208,7 +212,7 @@ internal class DialInfo(
         if (sizedFor == sc) return
         sizedFor = sc
         val big = when (sc) { DialSize.LG -> 57f; DialSize.MD -> 44f; else -> 32f }
-        val info = if (sc == DialSize.SM) 14f else 16f
+        val info = if (sc == DialSize.SM) 14f else infoCss
         bigPaint.textSize = cssText(big)
         decPaint.textSize = cssText(big * 0.42f)
         unitPaint.textSize = cssText(big * 0.33f)

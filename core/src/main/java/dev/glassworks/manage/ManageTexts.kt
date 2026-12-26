@@ -206,5 +206,19 @@ internal fun remoteWords(): JSONObject = JSONObject().apply {
     put("screen", manageText("manage.remote.screen"))
 }
 
+/** What the Overview's script says (overview.js). */
+internal fun overviewWords(): JSONObject = JSONObject().apply {
+    put("drawing", manageText("manage.overview.drawing"))
+    put("show", manageText("manage.overview.live"))
+    put("live", manageText("manage.overview.liveOn", "minutes" to ManageRemote.WATCH_MS / 60_000))
+    put("ended", manageText("manage.overview.liveOff"))
+    put("lost", manageText("manage.overview.liveLost"))
+    put("looking", manageText("manage.remote.looking"))
+    put("stop", manageText("manage.remote.stop"))
+    put("gone", manageText("manage.remote.gone"))
+    put("signedOut", manageText("manage.remote.signedOut"))
+    put("screen", manageText("manage.remote.screen"))
+}
+
 internal fun String.inPanelLanguage() =
     replaceFirst("<html lang=\"en\">", """<html lang="${manageText.language()}">""")

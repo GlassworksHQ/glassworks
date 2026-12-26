@@ -133,7 +133,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                     clearScrollTarget()
                     activeScrollTarget = scrollTarget
                 }
-                if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.background !== drawable) scrollTarget.background = drawable
+                if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.groundBackground !== drawable) scrollTarget.groundBackground = drawable
                 host.backdrop.background = null
                 host.backdrop.visibility = GONE
                 host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -333,7 +333,7 @@ internal class ViewBackdropController(private val host: VitroView) {
         if (scroll.isFillViewport) scroll.getChildAt(0) ?: scroll else null
 
     private fun clearScrollTarget() {
-        activeScrollTarget?.background = null
+        activeScrollTarget?.groundBackground = null
         activeScrollTarget = null
     }
 

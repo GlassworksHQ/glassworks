@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.util.Log
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
@@ -116,7 +115,7 @@ internal object SvgPicture {
      * null; the job does the same for one AndroidSVG fails to parse. Null too when it's no SVG at all.
      */
     fun prepare(
-        url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean,
+        url: String, bytes: ByteArray, length: Int, total: Long, maxDim: Int, declared: Boolean, box: PictureBox? = null,
         needsFrontend: (String, String) -> Unit,
     ): (() -> Bitmap?)? {
         val seen = looksLikeSvg(bytes, length)
@@ -134,7 +133,9 @@ internal object SvgPicture {
         }
         val markup = bytes.copyOf(length)
         return {
-            render(markup, markup.size, maxDim, checked.width, checked.height)
+            // No memory for it at its card's size: at the usual one, as a photo.
+            val sized = box?.let { try { render(markup, markup.size, maxDim, checked.width, checked.height, it) } catch (_: OutOfMemoryError) { null } }
+            sized ?: render(markup, markup.size, maxDim, checked.width, checked.height)
                 ?: null.also { fallBack(url, "markup AndroidSVG can't read", needsFrontend) }
         }
     }
@@ -284,11 +285,12 @@ internal object SvgPicture {
      * [bytes] (its first [length], the same bytes [SvgCheck] read) drawn as HA's `img` shows it at full width: at its own
      * shape (its width and height, where the root gives them: [rootWidth], [rootHeight]; else its viewBox's; else CSS's
      * default object size, 300 x 150), [maxDim] px on its long edge, scaled to that size whatever size the root names.
+     * With a [box], at the size it's shown at there ([PictureBox.drawn]) instead, its px stretched as the browser stretches them.
      * Null when AndroidSVG can't parse it (an Exception); an Error is the caller's ([Job]).
      */
     // AndroidSVG throws assorted runtime exceptions on markup it can't parse or draw; each means "can't read it".
     @Suppress("TooGenericExceptionCaught")
-    fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean): Bitmap? = try {
+    fun render(bytes: ByteArray, length: Int, maxDim: Int, rootWidth: Boolean, rootHeight: Boolean, box: PictureBox? = null): Bitmap? = try {
         beforeRenderForTests?.invoke()
         // Never expanded (an entity declaration goes to HA's frontend before this; this is the second lock).
         SVG.setInternalEntitiesEnabled(false)
@@ -318,8 +320,10 @@ internal object SvgPicture {
         }
         svg.setDocumentWidth("100%")
         svg.setDocumentHeight("100%")
-        val bw = if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
-        val bh = if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val at = box?.drawn(ratio)
+        val bw = at?.first ?: if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
+        val bh = at?.second ?: if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val port = if (at == null) bh.toFloat() else bw / ratio
         val natW = when {
             w > 0f -> w
             h > 0f -> h * ratio
@@ -332,8 +336,8 @@ internal object SvgPicture {
             else -> DEFAULT_HEIGHT
         }
         Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
-            svg.renderToCanvas(Canvas(it), RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), bh.toFloat()))
-            VitroImageCache.recordDrawn(it)
+            svg.renderToCanvas(SvgTextCanvas(it, SvgTextCanvas.starts(String(bytes, 0, length, Charsets.UTF_8))).apply { scale(1f, bh / port) }, RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), port))
+            VitroImageCache.recordDrawn(it, ratio)
             VitroImageCache.recordNaturalSize(it, Math.round(natW).coerceAtLeast(1), Math.round(natH).coerceAtLeast(1))
         }
     } catch (e: Exception) {

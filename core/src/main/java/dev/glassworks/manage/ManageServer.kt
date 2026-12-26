@@ -582,6 +582,17 @@ class ManageServer(
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
 
+    /** The Overview. Its script, for the live screen, is there only for someone who may watch: any other time the page has none. */
+    private fun overviewPage(status: PanelStatus, viewer: ManagePages.Viewer, req: HttpRequest): HttpResponse {
+        val screen = when {
+            !viewer.homeAssistant || host.screen == null -> ManageOverview.Screen.DRAWN
+            host.remoteControl.allowed -> ManageOverview.Screen.LIVE
+            else -> ManageOverview.Screen.NOT_ALLOWED
+        }
+        val body = pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update(), screen)
+        return if (screen == ManageOverview.Screen.LIVE) HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP)) else html(200, body)
+    }
+
     /** This panel's screen, and touching it ([ManageRemote]): a script of its own, which talks to this panel only. */
     private fun remotePage(status: PanelStatus, viewer: ManagePages.Viewer): HttpResponse {
         val body = pages.remote(status, viewer, shown = host.screen != null, allowed = host.remoteControl.allowed)
@@ -592,7 +603,7 @@ class ManageServer(
     private fun remoteAction(req: HttpRequest, s: Session): HttpResponse {
         if (s.with != SignedInWith.HOME_ASSISTANT) return json(403, JSONObject().put("problem", manageText("manage.remote.admin")))
         // Stopping never waits for Home Assistant.
-        if (req.path != ManageRemote.STOP) stillAdministrator(s)?.let { return json(403, JSONObject().put("problem", it)) }
+        if (req.path != ManageRemote.STOP) stillAdministrator(s, watches = req.form[ManageRemote.WATCH] != null)?.let { return json(403, JSONObject().put("problem", it)) }
         val a = remote.handle(req, s.id, who(s))
         val json = a.json ?: return HttpResponse(a.status, mapOf("Content-Type" to a.type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + a.headers, a.bytes!!)
         return json(a.status, json)
@@ -602,24 +613,25 @@ class ManageServer(
      * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
      * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one,
      * and this one shows what's on the panel's screen. No sign-in kept (the app restarted since): signing in again gives one.
+     * [watches]: for the live view, which no outage is bridged for ([unsure]): only a yes of its own counts, not control's extra time.
      */
-    private fun stillAdministrator(s: Session): String? {
+    private fun stillAdministrator(s: Session, watches: Boolean): String? {
         val now = monoMs()
-        if (confirmed[s.id]?.let { now < it.againAt } == true) return null
+        if (confirmed[s.id]?.let { now < it.againAt && (!watches || now - it.atMs < CONFIRM_MS) } == true) return null
         val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
-        if (!haCalls.tryAcquire()) return unsure(s, now)
+        if (!haCalls.tryAcquire()) return unsure(s, now, watches)
         val before = refusals.get()
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now)
+                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now, watches)
             }
             signIn.gateway.whoIs(k.haBase, access)
         } finally {
             haCalls.release()
         }
         return when (who) {
-            WhoIs.NoAnswer -> unsure(s, now)
+            WhoIs.NoAnswer -> unsure(s, now, watches)
             WhoIs.Refused -> noLonger(s, manageText("manage.remote.again"))
             is WhoIs.Known -> if (who.user.isAdmin) {
                 // A no that came while this yes was on its way is the newer answer: this one isn't kept.
@@ -631,15 +643,16 @@ class ManageServer(
 
     /**
      * Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on, for
-     * [OUTAGE_MS] after its last yes at most, and nobody new starts.
+     * [OUTAGE_MS] after its last yes at most, and nobody new starts. One who [watches], or wants to, has none of that time, and
+     * doesn't end a control by asking.
      */
-    private fun unsure(s: Session, now: Long): String? = synchronized(confirmed) {
+    private fun unsure(s: Session, now: Long, watches: Boolean): String? = synchronized(confirmed) {
         val last = confirmed[s.id]
-        if (last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
+        if (!watches && last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
             confirmed[s.id] = Confirmed(last.atMs, minOf(now + AGAIN_MS, last.atMs + OUTAGE_MS))
             return null
         }
-        remote.end(s.id)
+        remote.end(s.id, if (watches) true else null)
         manageText("manage.remote.unsure")
     }
 
@@ -807,7 +820,7 @@ class ManageServer(
         // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
         if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
-            path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update()))
+            path == "/" -> overviewPage(status, viewer, req)
             path == "/log" -> {
                 val level = when (req.query["level"]) { "warning" -> LogEntry.Level.WARNING; "error" -> LogEntry.Level.ERROR; else -> LogEntry.Level.INFO }
                 val q = req.query["q"].orEmpty().take(100)
@@ -1299,7 +1312,7 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "overview.js", "overview-core.js", "security.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         val SECURITY_CSP = scriptCsp("data:", "'none'")
@@ -1308,7 +1321,7 @@ class ManageServer(
         private fun scriptCsp(img: String, connect: String) =
             "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-        /** The page with this panel's screen: its script talks to this panel, and draws the pictures it gets. */
+        /** A page with this panel's screen (Remote, and the Overview for someone who may watch): its script talks to this panel, and draws the pictures it gets. */
         val REMOTE_CSP = scriptCsp("blob:", "'self'")
 
         /** How long Home Assistant's word that someone is an administrator holds for this panel's screen. */

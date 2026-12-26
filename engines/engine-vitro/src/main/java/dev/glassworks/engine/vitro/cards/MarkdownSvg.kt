@@ -313,7 +313,7 @@ class MdSvg private constructor(
     companion object {
         private val SEPARATORS = Regex("""[\s,]+""")
         private val SPACES = Regex(" {2,}")
-        private val ELEMENT = Regex("""<(/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>""")
+        private val ELEMENT = java.util.regex.Pattern.compile("""<(/?)([a-zA-Z][\w:-]*)((?:\s+[^\s=/>]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(/?)>""")
         private val ATTR = Regex("""([^\s=/>]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
         /** Reads a `data:image/svg+xml` URI (percent-encoded, plain or base64), or null when it isn't one. */
@@ -356,13 +356,14 @@ class MdSvg private constructor(
             val textBuf = StringBuilder()
             var unrendered = 0
             var background: Int? = null
-            while (true) {
-                val m = ELEMENT.find(xml, pos) ?: break
-                if (openText != null) textBuf.append(xml, pos, m.range.first)
-                pos = m.range.last + 1
-                val closing = m.groupValues[1] == "/"
-                val name = m.groupValues[2].substringAfter(':').lowercase(Locale.ROOT)
-                val selfClose = m.groupValues[4] == "/"
+            // One matcher per document. Starting a new one at each tag makes large plans quadratic on Android (#4573).
+            val tag = ELEMENT.matcher(xml)
+            while (tag.find()) {
+                if (openText != null) textBuf.append(xml, pos, tag.start())
+                pos = tag.end()
+                val closing = tag.group(1) == "/"
+                val name = tag.group(2).orEmpty().substringAfter(':').lowercase(Locale.ROOT)
+                val selfClose = tag.group(4) == "/"
                 // Inside <defs> (and the other never-drawn containers) nothing is drawn directly: only their own
                 // nesting is followed, to know where they end.
                 if (unrendered > 0) {
@@ -389,7 +390,7 @@ class MdSvg private constructor(
                     continue
                 }
                 val own = LinkedHashMap<String, String>()
-                ATTR.findAll(m.groupValues[3]).forEach { own[it.groupValues[1]] = it.groupValues[2].ifEmpty { it.groupValues[3] } }
+                ATTR.findAll(tag.group(3).orEmpty()).forEach { own[it.groupValues[1]] = it.groupValues[2].ifEmpty { it.groupValues[3] } }
                 // `style="fill:…;stroke:…"` counts like attributes.
                 own["style"]?.split(';')?.forEach { d ->
                     val k = d.substringBefore(':').trim()

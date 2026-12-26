@@ -4,18 +4,23 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * The box a card shows a picture in, px, for the loader to read the picture at the size it's drawn at (#4153): at no more than
  * [VitroCardContext.MAX_IMAGE_DIM], and halved until it fits that, a 1920 px photo came in at 480 px and was stretched to three
  * times that across a tablet. [height] 0: the picture's own shape makes it. [fills]: the picture covers the box (`cover`), else it
- * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past. [small]: one that's drawn small
- * ([SmallPicture]), read at the half, quarter, … that's just no smaller, in full color, and cached as the usual ones are.
+ * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past. [across]: [width] to a
+ * fraction of a px, where the card knows it: an SVG's height comes from that. [small]: one that's drawn small ([SmallPicture]), read at the
+ * half, quarter, … that's just no smaller, in full color, and cached as the usual ones are.
  */
-data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val most: Int, val small: Boolean = false) {
+data class PictureBox(
+    val width: Int, val height: Int, val fills: Boolean, val most: Int, val across: Float = width.toFloat(), val small: Boolean = false,
+) {
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
         val scale = max(width.toDouble() / w, height.toDouble() / h)
@@ -36,6 +41,23 @@ data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val m
         }
         val drawn = ceil(max(w, h) * scale / STEP - 1e-6).toInt() * STEP
         return min(max(drawn, STEP), min(max(w, h), most))
+    }
+
+    /**
+     * The width and height, px, an SVG [ratio] times as wide as high is drawn at: exactly those it's shown at, as a browser does, so
+     * no line or letter in it is scaled afterwards (#2207). A box of its own shape is filled to the px; one of another is covered, or
+     * holds it. Null for a box without a size.
+     */
+    fun drawn(ratio: Float): Pair<Int, Int>? {
+        if (width <= 0 || !(ratio > 0f) || ratio.isInfinite()) return null
+        val own = across / ratio
+        val (w, h) = when {
+            height <= 0 || abs(own - height) < 1f -> width.toFloat() to (if (height > 0) height.toFloat() else own)
+            (own > height) == fills -> width.toFloat() to own
+            else -> height * ratio to height.toFloat()
+        }
+        val fit = min(1f, most / max(w, h))
+        return max(1, (w * fit).roundToInt()) to max(1, (h * fit).roundToInt())
     }
 
     companion object {

@@ -224,6 +224,13 @@ internal class LayerPool(context: Context) {
                 v is SpillsPastEdges ||
                 (v is android.view.ViewGroup && (0 until v.childCount).any { spillsPastCard(v.getChildAt(it)) })
 
+        /**
+         * Whether a card in [v] moves or fades just now, as a button-card in its container does while it blinks: a layer of [v] would be painted
+         * anew in each frame. One that moves as a whole keeps its layer, which makes that cheap.
+         */
+        fun movesInside(v: View): Boolean =
+            v is android.view.ViewGroup && (0 until v.childCount).any { i -> v.getChildAt(i).let { (it as? CardSurface)?.movesNow == true || movesInside(it) } }
+
         /** The share of the dashboard's area from which a card gets its own layer. */
         const val BIG_CARD_SHARE = 0.07f
 

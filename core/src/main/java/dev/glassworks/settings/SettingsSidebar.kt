@@ -34,7 +34,7 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
     /** What sits under the list, always reachable: the panel puts Done here. */
     val foot = FrameLayout(context)
 
-    private val g = Glass(context)
+    private val g = Glass(context, SETTINGS_COLORS)
     private val heading = g.text(18f, Glass.TX, Inter.MEDIUM)
     private val frameName = g.text(13.5f, Glass.MU).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val list = LinearLayout(context).apply { orientation = VERTICAL }
@@ -94,6 +94,9 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         }
     }
 
+    /** Lets go of the list: a narrow screen has [SettingsListPage]. */
+    fun clear() { drawn = null; shown = null; list.removeAllViews() }
+
     /** The page the list was last drawn for. */
     private var shown: String? = null
 
@@ -119,9 +122,10 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         setPadding(g.px(12f), 0, g.px(12f), 0)
         val on = id == selected
         val color = when {
-            state?.kind == PaneState.Kind.CANT_RUN -> Glass.FA
-            state?.kind == PaneState.Kind.OFF && !on -> Glass.MU
-            else -> Glass.TX
+            state?.kind == PaneState.Kind.CANT_RUN -> g.colors.fa
+            // The page that's open stands out, as in Manage's menu.
+            on -> Glass.TX
+            else -> Glass.MU
         }
         // A long name ("Home Assistant & dashboard" in the S1's narrow sidebar) takes a second line.
         addView(g.text(16f, color).apply { text = title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }, LayoutParams(0, -2, 1f))
@@ -141,9 +145,9 @@ class SettingsSidebar(context: Context) : LinearLayout(context) {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(g.px(12f), 0, g.px(12f), 0)
-        addView(g.text(13f, Glass.FA, Inter.MEDIUM).apply { text = settingsText("settings.nav.off", "n" to n); isAllCaps = true; letterSpacing = 0.12f }, LayoutParams(0, -2, 1f))
+        addView(g.text(13f, g.colors.fa, Inter.MEDIUM).apply { text = settingsText("settings.nav.off", "n" to n); isAllCaps = true; letterSpacing = 0.12f }, LayoutParams(0, -2, 1f))
         addView(TextView(context).apply {
-            text = "›"; textSize = 20f; setTextColor(Glass.FA); includeFontPadding = false
+            text = "›"; textSize = 20f; setTextColor(g.colors.fa); includeFontPadding = false
             rotation = if (open) 90f else 0f
         })
         contentDescription = settingsText("settings.nav.offLabel", "n" to n)

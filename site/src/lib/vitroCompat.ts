@@ -618,7 +618,8 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   if (type === "entity-filter") {
     const inner: Obj = isObj(card.card) ? { ...card.card } : {};
     if (!("type" in inner)) inner.type = "entities";
-    if (Array.isArray(card.entities)) {
+    // One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+    if (Array.isArray(card.entities) && !NATIVE_OPTIONS.filterSingleCards?.includes(String(inner.type))) {
       inner.entities = card.entities.map((e) => {
         if (!isObj(e) || (!("state_filter" in e) && !("conditions" in e))) return e;
         const copy: Obj = { ...e };

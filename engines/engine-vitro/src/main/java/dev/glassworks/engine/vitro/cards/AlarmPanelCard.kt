@@ -588,7 +588,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val danger = action == "disarm"
             val fg = buttonColor(ctx, if (danger) "danger" else "primary", on = true)
             val bg = buttonColor(ctx, if (danger) "danger" else "primary", on = false)
-            val b = extLabel(ctx, 14f, fg, Inter.MEDIUM, cut = true).apply {
+            val b = extLabel(ctx, 14f, fg, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
                 // ha-button `size="s"`: 12 px in inside Web Awesome's transparent 1 px border (CardSurface.borderPx),

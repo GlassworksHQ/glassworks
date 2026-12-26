@@ -680,7 +680,7 @@ internal object EntityRowSupport {
             visibility = if (firstWithoutHeader) GONE else VISIBLE
         }
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
-            textView(ctx, 14f, labelColor, Inter.MEDIUM).apply {
+            textView(ctx, 14f, labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
                 // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
                 val linePx = 22.4f * ctx.dp * ctx.theme.fontScale

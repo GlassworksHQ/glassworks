@@ -92,7 +92,6 @@
   "settings.manage.scan": "Skanna koden med en telefon i samma nätverk eller öppna {address} i en webbläsare.",
   "settings.manage.title": "Bara på hanteringssidan",
   "settings.menu.dimmed": "Nedtonade: av som standard i Home Assistant. Slå på dem där för att behålla deras historik.",
-  "settings.menu.master": "{title} på",
   "settings.menu.restart": "Starta om nu",
   "settings.menu.restartHint": "Det börjar gälla när appen startar om. Det tar cirka 5 sekunder.",
   "settings.menu.unavailable": "Den här modulen kan inte köras på den här panelen: {it}.",

@@ -1506,7 +1506,7 @@ class SetupOverlay(
         fun forgetPreview() { previewApplied = null }
 
         private fun card(i: Int, c: PaneChoice): View {
-            val t = g.toggle(false) { v -> if (!applying) on[i] = v; sync() } // locked while Continue applies
+            val t = g.toggle(false, c.title) { v -> if (!applying) on[i] = v; sync() } // locked while Continue applies
             toggles += t
             return LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1530,7 +1530,7 @@ class SetupOverlay(
         fun bindTitles() {
             titles.forEachIndexed { i, view ->
                 val title = choices[i].title
-                if (view.text != title) view.text = title
+                if (view.text != title) { view.text = title; toggles[i].contentDescription = title }
             }
         }
 

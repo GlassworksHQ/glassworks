@@ -38,6 +38,5 @@
   "wallbase.title": "Base a parete",
   "wallbase.detail": "La base cablata dell’S1",
   "wallbase.off_note": "La base a parete è disattivata. Il pannello chiude la porta di comunicazione e i relè e i pulsanti della base restano indisponibili in Home Assistant finché non la riattivi.",
-  "wallbase.none.native": "Cosa aggiunge una base a parete",
-  "wallbase.relay.on": "Relè {ch} attivo"
+  "wallbase.none.native": "Cosa aggiunge una base a parete"
 }

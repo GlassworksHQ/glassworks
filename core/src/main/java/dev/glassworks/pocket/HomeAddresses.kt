@@ -199,7 +199,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
 
     /** Only someone who has a VPN into the house knows that it leads there. */
     private fun vpn(on: Boolean) {
-        val toggle = ui.toggle(on).apply { isClickable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        val toggle = ui.toggle(on, T("pocket.reach.vpn")).apply { isClickable = false; isFocusable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         body.addView(LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = px(56)

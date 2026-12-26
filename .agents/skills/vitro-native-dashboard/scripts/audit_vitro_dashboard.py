@@ -2244,7 +2244,8 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     if ctype == "entity-filter":
         inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
         inner.setdefault("type", "entities")
-        if isinstance(card.get("entities"), list):
+        # One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+        if isinstance(card.get("entities"), list) and inner["type"] not in NATIVE_OPTIONS.get("filterSingleCards", ()):
             inner["entities"] = [
                 {k: v for k, v in e.items() if k not in ("state_filter", "conditions")}
                 if isinstance(e, dict) and ("state_filter" in e or "conditions" in e) else e

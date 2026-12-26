@@ -33,7 +33,9 @@ import dev.glassworks.ui.StackView
  */
 class IdentifyOverlay(
     private val context: Context, private val screen: ScreenPolicy,
-    /** A browser controls the panel ([RemoteBanner]): nothing of this covers the line that says so. */
+    /** A browser controls or watches the panel ([RemoteBanner]): nothing of this covers the line that says so. */
+    private val saysWho: () -> Boolean = { false },
+    /** It controls it, and so has the screen on: this doesn't turn it off again. */
     private val inControl: () -> Boolean = { false },
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
@@ -49,7 +51,7 @@ class IdentifyOverlay(
     }
 
     private fun up(name: String) {
-        if (inControl()) return
+        if (saysWho()) return
         val again = view != null
         remove()
         // Turned off by someone, not by idling: back to that once the name is gone.

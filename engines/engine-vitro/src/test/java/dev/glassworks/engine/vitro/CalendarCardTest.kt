@@ -13,6 +13,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -52,7 +53,7 @@ class CalendarCardTest {
         dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
     }
 
-    private fun card(config: String): CalendarCardView {
+    private fun card(config: String, at: Long = now): CalendarCardView {
         val store = EntityStore()
         store.putLocal(EntityState("calendar.maintenance", "off", mapOf("friendly_name" to "Maintenance")))
         val events = JSONArray("""[
@@ -65,7 +66,7 @@ class CalendarCardTest {
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { msg, onEvent, _ -> asked += msg; onEvent(JSONObject().put("events", events)); {} },
-            now = { now },
+            now = { at },
         )
         return CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject(config)))
     }
@@ -81,6 +82,25 @@ class CalendarCardTest {
         shadowOf(Looper.getMainLooper()).idle()
         c.measure(View.MeasureSpec.makeMeasureSpec((w * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec((h * dp).toInt(), View.MeasureSpec.EXACTLY))
         c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+    }
+
+    @Test fun aWeekAcrossDecemberStillShowsNovemberWithTheUsersFirstWeekday() {
+        val previous = HaLocale.current
+        try {
+            for ((first, start, end) in listOf(
+                Triple("sunday", "2026-11-01T07:00:00.000Z", "2026-12-13T08:00:00.000Z"),
+                Triple("monday", "2026-10-26T07:00:00.000Z", "2026-12-07T08:00:00.000Z"),
+            )) {
+                HaLocale.set(previous.copy(firstWeekday = first), notify = false)
+                val c = card("""{"type":"calendar","entities":["calendar.maintenance"],"initial_view":"dayGridWeek"}""", now + 6 * 86_400_000L)
+                show(c)
+                assertTrue("November 2026" in texts(c))
+                assertEquals(first, start, asked.last().getString("start"))
+                assertEquals(first, end, asked.last().getString("end"))
+            }
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test

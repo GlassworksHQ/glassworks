@@ -190,6 +190,12 @@ open class PlatformApi(
     val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
 
     /**
+     * An app can keep what it draws as a recording of its own (`android.graphics.RenderNode`, Android 10). Below it, a drawable is
+     * recorded again whenever its view is.
+     */
+    val hasRenderNode: Boolean get() = apiLevel >= 29
+
+    /**
      * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
      * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
      */

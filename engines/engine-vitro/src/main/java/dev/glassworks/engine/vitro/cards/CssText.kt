@@ -114,7 +114,9 @@ internal fun normalLineOf(tv: TextView, exact: Boolean = false): Pair<Int, Float
 /** How far the fonts of [tv]'s text reach over and under its baseline, px, when one of them isn't its own; else null. */
 private fun otherFontsLine(tv: TextView): IntArray? {
     val em = 1_000f
-    val line = HaControlSelectMenu.fallbackLine(android.text.TextPaint(tv.paint).apply { textSize = em }, tv.text)
+    // Before Android 9 a layout doesn't say so: the "▸" of a speaker's place comes from a font that reaches this far there too.
+    val line = if (!dev.glassworks.platform.Platform.hasFallbackLineSpacing && '\u25B8' in tv.text) intArrayOf(1_069, 293)
+    else HaControlSelectMenu.fallbackLine(android.text.TextPaint(tv.paint).apply { textSize = em }, tv.text)
     val own = android.text.TextPaint(tv.paint).apply { textSize = em }.fontMetrics
     if (line[0] <= -own.ascent + 1 && line[1] <= own.descent + 1) return null
     return IntArray(2) { kotlin.math.ceil(line[it] * tv.textSize / em - 1f / 64f).toInt() }

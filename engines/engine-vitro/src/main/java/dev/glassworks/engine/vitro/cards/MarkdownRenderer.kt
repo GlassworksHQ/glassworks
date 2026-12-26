@@ -873,7 +873,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             lineHeight = lineHeightFactor * fontSize
         }
         color = ctx.theme.primaryTextColor
-        custom = emptyMap()
+        // Clock and Markdown inherit custom properties through the cards around them, before their own sheets.
+        custom = ctx.cardVars
     }
 
     /**

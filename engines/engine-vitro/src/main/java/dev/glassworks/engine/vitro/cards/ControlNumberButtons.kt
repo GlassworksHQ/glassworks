@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.ui.Inter
 
 /**
  * HA's `ha-control-number-buttons` as the card features draw it: the value centered on the 20% fill, − at its start
@@ -27,7 +26,7 @@ import dev.glassworks.ui.Inter
  * [onStep] takes a tap's sign.
  */
 internal class ControlNumberButtons(private val ctx: VitroCardContext, private val onStep: (Int) -> Unit) : MirrorFrameLayout(ctx.context) {
-    private val value = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    private val value = textView(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         gravity = Gravity.CENTER
         fontFeatureSettings = "tnum"
         maxLines = 1

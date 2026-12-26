@@ -92,7 +92,6 @@
   "settings.manage.scan": "Zeskanuj kod telefonem w tej samej sieci lub otwórz {address} w przeglądarce.",
   "settings.manage.title": "Tylko na stronie zarządzania",
   "settings.menu.dimmed": "Przygaszone: domyślnie wyłączone w Home Assistant. Włącz je tam, aby zachować ich historię.",
-  "settings.menu.master": "{title}: wł.",
   "settings.menu.restart": "Uruchom ponownie teraz",
   "settings.menu.restartHint": "Zadziała po ponownym uruchomieniu aplikacji. To trwa około 5 sekund.",
   "settings.menu.unavailable": "Ten moduł nie może działać na tym panelu: {it}.",

@@ -30,12 +30,11 @@ const argv = process.argv.slice(2);
 const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 const caseId = argv[0];
 if (!caseId || caseId.startsWith('--')) {
-  console.error('usage: graph-footer-probe.mjs <case> [--span 1-4] [--stale <viewBox height>] [--out <dir>]');
+  console.error('usage: clock-probe.mjs <case> [--span 1-4] [--clock held|live|mono] [--out <dir>]');
   process.exit(2);
 }
 const span = Number(opt('--span', 4));
 if (!WIDTHS.some((w) => w.span === span)) { console.error(`--span: one of ${WIDTHS.map((w) => w.span).join(', ')}`); process.exit(2); }
-const stale = opt('--stale') === undefined ? null : Number(opt('--stale'));
 const out = resolve(opt('--out', 'out')); const clock = opt('--clock','held');
 mkdirSync(out, { recursive: true });
 

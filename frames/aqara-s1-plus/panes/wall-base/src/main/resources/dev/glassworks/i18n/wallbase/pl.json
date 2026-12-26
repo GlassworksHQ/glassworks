@@ -38,6 +38,5 @@
   "wallbase.title": "Podstawa ścienna",
   "wallbase.detail": "Przewodowa podstawa S1",
   "wallbase.off_note": "Podstawa ścienna jest wyłączona. Panel zamyka jej port, a przekaźniki i przyciski podstawy są niedostępne w Home Assistant, dopóki jej nie włączysz.",
-  "wallbase.none.native": "Co daje podstawa ścienna",
-  "wallbase.relay.on": "Przekaźnik {ch} wł."
+  "wallbase.none.native": "Co daje podstawa ścienna"
 }

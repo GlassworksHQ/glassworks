@@ -291,6 +291,18 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertNotIn(auditor.MATCHED_ROWS_NOTE, out)
 
+    def test_filtered_badges_match_the_engine(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [case for case in json.loads(path.read_text(encoding="utf-8"))["views"]
+                 if any(isinstance(b, dict) and b.get("type") == "entity-filter" for b in case["view"].get("badges", []))]
+        self.assertTrue(cases)
+        for case in cases:
+            with self.subTest(what=case["what"]):
+                rc, out, err = run_audit({"views": [case["view"]]})
+                self.assertEqual(err, "")
+                self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
+                self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
+
     def test_a_card_mod_that_names_home_assistants_own_variables_stays(self):
         """The same styles as CompatCheckerTest and vitroCompat.test.ts (#3984)."""
         for style in ("ha-card { --ha-tile-info-primary-font-size: var(--ha-font-size-l); }",

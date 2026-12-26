@@ -37,7 +37,8 @@ class ThemePicker(context: Context, private val item: SettingsItem.Choice, priva
     private val g = Glass(context)
     private val dp = context.resources.displayMetrics.density
     private val gap = (10 * dp).toInt()
-    private val minCard = (104 * dp).toInt()
+    /** Two orbs beside each other and the card's sides, a dp over for rounding. */
+    private val minCard = ((2 * (OrbSize + 12) + 2 + 2 * 8 + 1) * dp).toInt()
     private val cards = ArrayList<Card>()
 
     init {

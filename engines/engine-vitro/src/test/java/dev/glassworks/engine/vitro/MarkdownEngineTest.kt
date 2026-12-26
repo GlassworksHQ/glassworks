@@ -450,6 +450,26 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun calcRejectsUnknownUnitsAndCharactersAnywhere() {
+        for (expression in listOf(
+            "2vw + 8px", "8px + 2vh", "1ch", "0dvh", "2pxextra", "calc(1rem + 2foo) * 3",
+            "other(4px)", "calc (4px)", "@2px", "2px, + 1px", "2px!", "1px\u00a0+ 2px",
+        )) {
+            assertNull(expression, MdCascade.length("calc($expression)", 16f, 200f))
+        }
+        assertNull(styled("Text", "p { width: calc(100% - 2vw) }").find("p")!!.style!!.width)
+    }
+
+    @Test
+    fun nestedCalcKeepsItsGroupingAndPercentageBase() {
+        val width = styled("Text", "p { width: calc(2 * calc(25% - 4px) + calc(1rem + 3pt) / 2) }")
+            .find("p")!!.style!!.width!!
+        assertEquals(101f, width.resolve(200f))
+        assertEquals(151f, width.resolve(300f))
+        assertEquals(12f, MdCascade.length("calc(\tCALC(.5em + 4px)\n)", 16f, 0f))
+    }
+
+    @Test
     fun calcKeepsBothTermsWhenScaledFromEitherSide() {
         fun width(expression: String) = styled("Text", "ha-markdown-element p { width: calc($expression) }")
             .find("p")!!.style!!.width

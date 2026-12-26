@@ -6,8 +6,8 @@
 #   adb install -r glassworks-generic-test-<V>-arm64-v8a-<sha>.apk        (installs, or updates in place, data kept)
 #   adb install -r glassworks-generic-test-<V+1>-arm64-v8a-<sha>.apk      (the next patch, to try an update)
 #   glassworks-generic-legacy-test-<L>-arm64-v8a-<sha>.apk               (the legacy build, Android 6-7: the Mirror)
-#   glassworks-shelly-xl-test-<X>-arm64-v8a-<sha>.apk                    (the Shelly Wall Display XL's app)
-#   glassworks-nspanel-pro-120-test-<N>-arm64-v8a-<sha>.apk              (the SONOFF NSPanel Pro 120's app)
+#   glassworks-shelly-xl-test-<X>-arm64-v8a-<sha>.apk                    (the Shelly Wall Display XL's app; -x1i- and -x2i- theirs)
+#   glassworks-nspanel-pro-120-test-<N>-arm64-v8a-<sha>.apk              (the SONOFF NSPanel Pro 120's app; -pro-gen2- the second NSPanel Pro's)
 #
 # <V> is the `version` input, else the latest generic release (generic-android-vX.Y.Z), else 0.1.0; <L> the same
 # for the legacy line (generic-android-legacy-vX.Y.Z). <X> is always the latest Shelly Wall Display XL release
@@ -19,7 +19,7 @@
 #   - The release variant, applicationId dev.glassworks.generic_android. It never installs over the S1 app.
 #   - The legacy build too (#198): dev.glassworks.generic_android.legacy, minSdk 23, GeckoView 144, <L> and <L+1>
 #     for arm64-v8a (the Mirror's ABI), with the same key. Its APK carries desugar_jdk_libs code (GPL-2.0 with
-#     the Classpath exception), which the maintainer allowed on 2026-11-16 (AGENTS.md, rule 4).
+#     the Classpath exception), which the maintainer allowed on 2026-11-16 (AGENTS.md, rule 3).
 #   - Signed with Glassworks' release key (`release-signing` environment, GENERIC_* secrets;
 #     frames/generic-android/README.md, "Signing"), so a test build updates any earlier test build or release in
 #     place, settings kept. Once only: a build from before 2026-11-17 was signed with a key made for its own run,
