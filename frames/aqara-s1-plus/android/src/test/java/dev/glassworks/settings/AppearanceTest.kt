@@ -134,8 +134,8 @@ class AppearanceTest {
         assertTrue(after.contains("""<button class="th on" type="submit" name="value" value="dune/light" aria-pressed="true""""))
         assertTrue("another keeps the light that's picked", after.contains("""value="aurora/light" aria-pressed="false""""))
         assertTrue(after.contains("""value="dune/light" aria-pressed="true">Light</button>"""))
-        assertTrue("the Assist look, both on its row, with the picked one's line", after.contains("""aria-pressed="true">Orb</button>""") &&
-            after.contains("""aria-pressed="false">Edge glow</button>""") && after.contains(CoreSettings.ASSIST_ORB_LINE) && !after.contains(CoreSettings.ASSIST_GLOW_LINE))
+        assertTrue("the Assist look, both on its row, with the picked one's line", after.contains("""aria-pressed="false">Orb</button>""") &&
+            after.contains("""aria-pressed="true">Edge glow</button>""") && after.contains(dev.glassworks.web.PageShell.esc(CoreSettings.ASSIST_GLOW_LINE)) && !after.contains(CoreSettings.ASSIST_ORB_LINE))
     }
 
     // ---- #691's Custom themes: six colors, a light and a dark of each, on both surfaces
