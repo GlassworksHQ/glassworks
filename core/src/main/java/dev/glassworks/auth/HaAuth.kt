@@ -536,14 +536,19 @@ object HaAuth {
         val late = Runnable { say(Checked.NoAnswer) }
         main.postDelayed(late, CHECK_MS)
         apart {
+            val net = here()
             val auth = prefs.homes?.signIn(id)
             val found = if (auth == null) Checked.NoAnswer else runCatching {
                 compare(auth, prefs.homes?.run { get(id)?.let(::signInNow) }?.haBase ?: auth.haBase, { token(id, end) }, where, urls, end) { !over.get() && signedInAs(id, auth) }
             }.getOrElse { Checked.NoAnswer }
+            answered = (found as? Checked.Same)?.takeIf { net != null && stillOn(net) }?.let { Triple(id, it.url, net?.which) }
             main.post { main.removeCallbacks(late); say(found) }
         }
         return { over.set(true); main.removeCallbacks(late) }
     }
+
+    /** The home, the address and the connection where [checkAddress] last found the home's own Home Assistant. */
+    @Volatile private var answered: Triple<String, String, Long?>? = null
 
     /** An access token for the home [id] while it's the open one, by [end]. Blocks. */
     private fun token(id: String, end: Long): Access.Ok? {
@@ -891,11 +896,12 @@ object HaAuth {
 
     /**
      * Pocket: someone gave the home [home] the address [url], and its Home Assistant answered there. That says where the
-     * phone is only if this looks like the home's network already: else [lookAround] asks.
+     * phone is only if it's still on the connection where that was, and this looks like the home's network already: else
+     * [lookAround] asks.
      */
     internal fun addressKept(home: String, url: String) {
         val net = HomeNetwork.now(app ?: return)
-        if (prefs.homes?.get(home)?.let { val seen = HomeReach.seen(it, net); HomeReach.looks(it, seen) || HomeReach.sure(it, seen) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
+        if (answered == Triple(home, url, net.which) && prefs.homes?.get(home)?.let { val seen = HomeReach.seen(it, net); HomeReach.looks(it, seen) || HomeReach.sure(it, seen) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
     }
 
     /**

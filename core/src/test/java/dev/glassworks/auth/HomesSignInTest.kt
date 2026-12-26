@@ -515,6 +515,20 @@ class HomesSignInTest {
         y.gotNoSignIn()
     }
 
+    /** The check was on one network, and the phone is on the next one that looks the same as the address is saved. Nobody was asked there. */
+    @Test fun anAddressCheckedOnTheLastNetworkMakesTheNextOneNobodysHome() {
+        val (a, _) = two()
+        token()
+        for ((which, sure) in listOf(home.which to true, 77L to false)) {
+            homes.change(a) { it.copy(sure = null) }
+            net = home
+            assertEquals(HaAuth.Checked.Same(x.base), check(a, x.base))
+            net = home.copy(which = which)
+            HaAuth.addressKept(a, x.base)
+            assertEquals("on $which", which.takeIf { sure }, homes.get(a)!!.sure)
+        }
+    }
+
     /** Anyone can answer "200, welcome" to every request, and send someone on to where the link is taken. */
     @Test fun aStrangerThatTakesEverythingIsNotTheHomes() {
         val (a, _) = two()
