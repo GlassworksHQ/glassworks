@@ -30,6 +30,8 @@ object Motion {
      * A slow panel: Android calls it a low-memory device, or the app runs as a 32-bit process (the Aqara S1 Plus). It
      * keeps the moves that say something, and leaves out those that draw the whole screen again or never end.
      */
-    fun slow(context: Context): Boolean = "64" !in Platform.processAbi ||
-        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+    fun slow(context: Context): Boolean = "64" !in Platform.processAbi || lowMemory(context)
+
+    /** Android calls it a low-memory device. */
+    fun lowMemory(context: Context): Boolean = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
 }

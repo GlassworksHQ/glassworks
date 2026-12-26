@@ -594,9 +594,12 @@ where it stands belongs to the step (`StageShape.lamp`). It has the brand's sky 
 then the two colors of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
 `HaGatewayClient.greeting`): they spread from the lamp over the glass.
 
-A slow panel (`Motion.slow`: a 32-bit app process, as on the S1, or a device Android calls low on memory) takes a new light
-at once, moves the words as one, and draws one line to a ring. What the stack holds up fades in there without its way up.
-None of this has been measured on a real S1 yet.
+Some moves a small processor may not hold (`setup/SetupMove.kt`), in the order a panel gets them back: a home's colors
+spreading, what stands up from the stack, the words line by line, the band of light at the end, and the soft glow. A panel
+without one takes the shorter way there: everything is still shown, only at once. A device that Android calls low on memory has
+none of them, a 32-bit app process, as on the S1, has `ON_32_BIT`, and all others have all. The welcome picks its level by
+what its own frames cost, but that is 3D graphics and says little about these. `tools/perf/setup_moves.py <serial>` counts the
+frames of each move, and of those that come together, as a preview. None of it has been measured on a real S1 yet.
 
 Shapes: the stack is beside the words on a screen wider than 1.2 times its height, and over them on a square one or one
 that stands upright. On a small square one, what's held up stands beside the words. Nothing draws the whole screen as one

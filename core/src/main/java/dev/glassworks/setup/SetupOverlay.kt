@@ -38,6 +38,7 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
@@ -322,7 +323,9 @@ class SetupOverlay(
         for (v in listOf(words, back, previewChip)) v.importantForAccessibility = if (up) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
         words.descendantFocusability = if (up) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
         back.isFocusable = !up && arrowOn
-    } }
+    }
+        onVeil = { v -> veil = v; words.alpha = seen * (1f - .92f * v) }
+    }
     /** This screen's words and buttons, for the parts of it that draw scenes of their own. */
     private val scenes: SetupScene = object : SetupScene {
         override fun title(text: String) = cardTitle.put(text)
@@ -435,7 +438,12 @@ class SetupOverlay(
         if (welcomeUp) welcome.measure(exact(w), exact(h))
         back.measure(exact(px(52f)), exact(px(52f)))
         previewChip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-        if (more.up) more.measure(exact(w), exact(h))
+        if (more.visibility != View.GONE) {
+            // Over the words, not over what the stack holds up.
+            if (shape.over) more.area.set(14 * dp, h * .3f, w - 14 * dp, h - 14 * dp) else more.area.set(w * .485f, 14 * dp, w * .985f, h - 14 * dp)
+            more.size = shape.scale
+            more.measure(exact(w), exact(h))
+        }
         setMeasuredDimension(w, h)
     }
 
@@ -465,7 +473,7 @@ class SetupOverlay(
         }
         val top = if (hello) 44f else SetupPieces.HEADING
         fun fits(v: Float): Boolean { size(cardTitle, v * k, 650); return cardTitle.paint.measureText(cardTitle.text.toString()) + (if (trouble) 20 * g.dp else 0f) <= wide * g.dp }
-        if (!fits(top) && (hello || SMALLER.none { fits(it) })) size(cardTitle, top * k, 650)
+        if (!fits(top) && (hello || SMALLER.none { it * k > SetupPieces.BODY * letters * 1.1f && fits(it) })) size(cardTitle, top * k, 650)
         size(cardBody, (if (hello) 19f else SetupPieces.BODY) * letters, Inter.REGULAR)
     }
 
@@ -474,7 +482,7 @@ class SetupOverlay(
         for (v in lamp.views() + stage) v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
         if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
-        if (more.up) more.layout(0, 0, right - left, bottom - top)
+        if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
         val edge = px(8f)
         back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
         val w = right - left
@@ -778,8 +786,9 @@ class SetupOverlay(
         if (SetupLight.now == light) return
         SetupLight.now = light
         relight(this)
-        // The light is the whole screen, 1.7 s long: on a slow panel it changes while the plate's landing has the eye.
-        val moves = !slow && moves()
+        // The light is the whole screen, 1.7 s long: a panel that can't hold it changes it while the plate's landing has the eye. Android 6
+        // and 7 can't move it ([Uplight]). The plates' rims go with it, spread or at once.
+        val moves = SetupMove.LIGHT in can && AppWindow.movingShaders && moves()
         lamp.lamp(light, if (moves) SetupStage.TURN_MS.toLong() else 0, SetupStage.TURN_AFTER.toLong())
         stage.turnTo(light, if (moves) SetupStage.TURN_MS else 0f)
     }
@@ -789,11 +798,11 @@ class SetupOverlay(
         if (v is ViewGroup) for (i in 0 until v.childCount) relight(v.getChildAt(i))
     }
 
-    /** A slow panel ([Motion.slow]). Tests set it. */
-    var slow = Motion.slow(context)
-        set(v) { field = v; stage.slow = v; words.slow = v }
+    /** What this panel can hold of setup's movement. Tests set it, and the measuring does. */
+    var can: Set<SetupMove> = SetupMove.of(context)
+        set(v) { field = v; stage.can = v; words.lines = SetupMove.WORDS in v }
 
-    init { stage.slow = slow; words.slow = slow }
+    init { stage.can = can; words.lines = SetupMove.WORDS in can }
 
     /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
     private fun moves() = isShown && isAttachedToWindow && width > 0 && Motion.animatorsOn(context)
@@ -976,6 +985,9 @@ class SetupOverlay(
     }
 
     private var seen = 0f
+
+    /** How far the card behind "More" is up: the words under it step back. */
+    private var veil = 0f
     private var fading: ValueAnimator? = null
 
     /** How much of the screen there is. Each part fades on its own: never the whole screen as one layer. */
@@ -984,7 +996,7 @@ class SetupOverlay(
         lamp.show(if (welcoming && welcome.drawsAll) 0f else v) // the boot screen is still there, until the glass is
         stage.alpha = if (welcoming || (arriving && !along)) 0f else v
         if (welcomeUp && !welcome.drawsAll) welcome.alpha = v
-        words.alpha = v
+        words.alpha = v * (1f - .92f * veil)
         back.alpha = v * arrow
         previewChip.alpha = v
     }
@@ -1044,7 +1056,7 @@ class SetupOverlay(
         val title = cardTitle.text.toString()
         if (changed || title != sceneTitle) {
             words.letGo()
-            if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (slow) 560L else 1_000L)
+            if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (SetupMove.STANDS in can) 1_000L else 560L)
             column.toTop()
             more.close()
         }
@@ -1093,9 +1105,22 @@ class SetupOverlay(
     private var trouble = false
     private var low = false
 
+    private val measures = lazy { SetupMeasure(stage, lamp, words, object : SetupMeasure.Screen {
+        override var can by this@SetupOverlay::can
+        override fun picture(then: (Bitmap?) -> Unit) = takePicture(then)
+        override fun back() { lamp.lamp(SetupLight.now); model?.let(::bindStage) }
+    }) }
+
+    /** Plays one of setup's moves for `tools/perf/setup_moves.py`, in a preview. False: there's none of that name. */
+    fun measure(name: String, can: Set<SetupMove>, level: Float, ms: Long): Boolean {
+        val play = SetupMeasure.Play.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return false
+        measures.value.play(play, can, level, ms)
+        return true
+    }
+
     /** The stage as the step has it. */
     private fun bindStage(m: Model) {
-        if (welcoming || arriving) return // the mark is still on its way here
+        if (welcoming || arriving || (measures.isInitialized() && measures.value.on)) return // the mark is still on its way here
         val flow = flow()
         val current = flow.indexOf(m.step)
         // Read only once setup is at the panes: a panel that is set up never opens the catalog.
@@ -1334,7 +1359,7 @@ class SetupOverlay(
                 faceLight = SetupLight.now
                 // It takes its color from below, with the plates.
                 fun round(l: SetupLight) = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(SetupLight.mix(l.a, 0xFFFFFFFF.toInt(), 0.7f), l.a)).apply { shape = GradientDrawable.OVAL }
-                face.background = TransitionDrawable(arrayOf(round(SetupLight.BRAND), round(SetupLight.now))).apply { startTransition(if (slow || !moves()) 0 else SetupStage.TURN_MS.toInt()) }
+                face.background = TransitionDrawable(arrayOf(round(SetupLight.BRAND), round(SetupLight.now))).apply { startTransition(if (SetupMove.LIGHT !in can || !moves()) 0 else SetupStage.TURN_MS.toInt()) }
             }
             used += faceRow
         }
@@ -1580,7 +1605,7 @@ class SetupOverlay(
     private fun showStatus(text: String, color: Int) {
         // What went wrong has a rose dot before it, and the same quiet letters as the rest.
         val dot = color == ROSE
-        if (status.text.toString() != text || dotted(status) != dot) status.text = if (dot) RoseDot.before(text, g.dp) else text
+        if (status.text.toString() != text || dotted(status) != dot) status.text = if (dot) RoseDot.before(text, g.dp, hangs = true) else text
         status.setTextColor(if (dot) SetupPieces.SOFT else color)
         status.visibility = View.VISIBLE
     }

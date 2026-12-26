@@ -237,6 +237,9 @@ object ImprovController {
     /** It listens without anybody having asked for it ([listen]): the screen neither wakes nor stays on until a phone comes. */
     private var quiet = false
 
+    /** It only listens, and nobody has allowed anything here: that keeps no Wi-Fi setup open, a phone that just connects included. */
+    val onlyListens: Boolean get() = quiet && session?.state == ImprovState.AUTHORIZATION_REQUIRED
+
     /** Setup asks for Wi-Fi: a phone nearby may send it from now on. Called at every refresh of the setup screen. */
     fun listen() {
         if (!initialized || !listening.due(input, prefs.improvAuto, hasNetwork(), active, SystemClock.elapsedRealtime())) return

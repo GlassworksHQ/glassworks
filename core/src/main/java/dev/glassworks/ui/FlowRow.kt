@@ -10,7 +10,7 @@ import android.view.ViewGroup
 
 /** Views in a row, on to a next one where they don't fit: buttons, or a name and its badge. A child as wide as the row has one to itself. Pixels. */
 internal class FlowRow(context: Context, private val gap: Int, private val lines: Int) : ViewGroup(context) {
-    /** This one stands at the end of its row, away from the others. */
+    /** This one stands at the end of its row, away from the others there. */
     var last: View? = null
 
     /** Every row in the middle. */
@@ -46,7 +46,7 @@ internal class FlowRow(context: Context, private val gap: Int, private val lines
             val tall = line.maxOf { it.measuredHeight }
             var at = if (centered) (w - line.sumOf { it.measuredWidth } - gap * (line.size - 1)) / 2 else 0
             for (v in line) {
-                if (v === last && !centered) at = w - v.measuredWidth
+                if (v === last && !centered && line.size > 1) at = w - v.measuredWidth
                 put(v, at, y + (tall - v.measuredHeight) / 2)
                 at += v.measuredWidth + gap
             }

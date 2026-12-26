@@ -13,7 +13,6 @@ import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.Uplight
 import dev.glassworks.ui.UplightMath
-import kotlin.math.max
 
 /**
  * The one light behind setup's glass (#1878): [Uplight]'s lamp on plain night, with setup's own layers. [SetupStage] says where
@@ -45,6 +44,12 @@ class SetupLamp(context: Context) {
     private var on = 1f
     private var next: Runnable? = null
 
+    /** What's on the glass now: between the last colors and [colors] while they spread. */
+    val colorNow: LampLight get() = light.colorNow
+
+    /** Has [colors] ready, and nothing else: they aren't asked for yet. */
+    fun prepare(colors: SetupLight) { if (width > 0f) light.prepare(wash(colors)) }
+
     /** New colors are about to spread over the glass (tests). */
     val spreads: Boolean get() = next != null
 
@@ -60,12 +65,9 @@ class SetupLamp(context: Context) {
         light.prepare(wash(colors)) // there when it's first seen, also under the welcome
     }
 
-    private fun wash(of: SetupLight): UplightMath.Wash {
-        // A stack over the words on glass that is a little wider than high, a Shelly X1i's, has the light of a square one.
-        val h = if (underStack) max(width, height) else height
-        val home = if (of == SetupLight.BRAND) null else LampLight(of.a, of.b)
-        return if (home == null) UplightMath.setup(width, h) else UplightMath.setup(width, h, home = home, middle = of.middle)
-    }
+    private fun wash(of: SetupLight): UplightMath.Wash =
+        if (of == SetupLight.BRAND) UplightMath.setup(width, height, underStack = underStack)
+        else UplightMath.setup(width, height, home = LampLight(of.a, of.b), middle = of.middle, underStack = underStack)
 
     private fun set(revealMs: Long) {
         next?.let(light::removeCallbacks)

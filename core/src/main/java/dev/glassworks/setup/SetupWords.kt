@@ -23,8 +23,8 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     /** The step before, as it fades out over the one that comes in. */
     private val leaving = ImageView(context).apply { visibility = View.GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    /** A slow panel moves them as one, and keeps no picture of the old ones. */
-    var slow = false
+    /** The old ones fade, and the new ones come line by line. Else they come as one, at once in the old ones' place ([SetupMove.WORDS]). */
+    var lines = true
 
     /** They're under the stack: they come from below, else from the right. */
     var under = false
@@ -49,7 +49,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     private var last: Picture? = null
 
     fun remember() {
-        last = if (slow || !moves()) null else Picture().apply { column.draw(beginRecording(column.width, column.height)); endRecording() }
+        last = if (!lines || !moves()) null else Picture().apply { column.draw(beginRecording(column.width, column.height)); endRecording() }
     }
 
     /** It's something else now: what [remember] saw fades. */
@@ -67,7 +67,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     fun comeIn(after: Long = COMES_AFTER_MS) {
         settle()
         if (!moves()) return
-        val parts = if (slow) listOf(column) else column.parts
+        val parts = if (lines) column.parts else listOf(column)
         val far = (if (under) UNDER_DP else ASIDE_DP) * dp
         parts.forEachIndexed { i, v ->
             coming += v

@@ -69,7 +69,7 @@ class SetupFootTest {
 
     /** This device's rows with large letters (#524): they scroll over Continue, which stays. */
     @Test fun rowsScrollAndTheButtonStaysWithLargeLetters() {
-        RuntimeEnvironment.setFontScale(1.6f)
+        RuntimeEnvironment.setFontScale(2f)
         val s = thisDevice()
         val go = button(s, "Continue")
         assertTrue("Continue is whole", SetupEyes.whole(s, go))
@@ -79,7 +79,7 @@ class SetupFootTest {
         rows.scrollTo(0, rows.getChildAt(0).height)
         Mockup.layout(s)
         assertTrue("the undo line ends in view", box(s, Mockup.label(s, ThisDeviceStep.SCREEN_OFF)).run { height() > 0 && bottom <= box(s, rows).bottom })
-        SetupEyes.assertWhole("S1 at 1.6", s, Mockup.W, Mockup.H)
+        SetupEyes.assertWhole("S1 at 2", s, Mockup.W, Mockup.H)
     }
 
     /** A redraw of the same step (every couple of seconds) keeps the step's own view attached, so a drag isn't cut (#524). */

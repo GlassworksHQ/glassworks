@@ -80,8 +80,8 @@ class SetupStage(context: Context) : View(context) {
     private val paint = StagePaint()
     private val dp = resources.displayMetrics.density
 
-    /** A slow panel ([Motion.slow]): one line to a ring, no light around things, and what's held up fades in without its way there. */
-    var slow = false
+    /** What this panel can hold of its movement. */
+    var can: Set<SetupMove> = SetupMove.ALL
 
     var shape: StageShape = StageShape.of(960f, 480f)
         set(v) {
@@ -254,7 +254,7 @@ class SetupStage(context: Context) : View(context) {
             held == null -> {}
             // What was scanned becomes your plate; the phone folds into it, and the dashboard into the last one.
             gained && code && from == s.plates - 1 -> { layDown(s, 760f); aim(s, 900f, 60f); return }
-            gained && s.plates == 3 -> { layDown(s, 960f); aim(s, if (slow) 560f else 1_050f, 60f); return }
+            gained && s.plates == 3 -> { layDown(s, 960f); aim(s, if (SetupMove.STANDS in can) 1_050f else 560f, 60f); return }
             phone && s.plates == 2 -> { foldPhone(); aim(s, 900f, 200f); link(s.linked); return }
             else -> drop()
         }
@@ -392,7 +392,7 @@ class SetupStage(context: Context) : View(context) {
         clock.set(full, 0f); clock.set(turn, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(cone, 0f)
         clock.set(opened, if ((what as? Held.Code)?.opened == true) 1f else 0f)
         clock.set(upA, 0f); clock.set(picture, 0f)
-        if (slow) {
+        if (SetupMove.STANDS !in can) {
             clock.set(up, 1f); clock.set(picture, 1f)
             clock.to(upA, 1f, 220f, LINEAR, 260f)
             clock.to(cone, 1f, 220f, LINEAR, 260f)
@@ -418,7 +418,7 @@ class SetupStage(context: Context) : View(context) {
             if (s.camera == Camera.END) finale()
         }
         clock.to(cone, 0f, 200f, LINEAR)
-        if (slow || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; clock.after(if (s.camera == Camera.END) 620f else 420f, PLATES) { there() }; return }
+        if (SetupMove.STANDS !in can || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; clock.after(if (s.camera == Camera.END) 620f else 420f, PLATES) { there() }; return }
         clock.to(lum, LIT[i], 200f, LINEAR)
         clock.to(picture, 0f, 260f, LINEAR, 60f)
         clock.to(opened, 0f, 160f, LINEAR)
@@ -428,7 +428,7 @@ class SetupStage(context: Context) : View(context) {
     /** The phone lies down into your plate, which stays. */
     private fun foldPhone() {
         clock.to(cone, 0f, 200f, LINEAR)
-        if (slow || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; return }
+        if (SetupMove.STANDS !in can || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; return }
         from = 1
         folding = true
         clock.to(picture, 0f, 240f, LINEAR, 80f)
@@ -452,12 +452,12 @@ class SetupStage(context: Context) : View(context) {
         if (!moving()) return
         plates.forEachIndexed { i, p ->
             clock.set(p.flash, if (i == 2) .62f else .34f); clock.to(p.flash, 0f, 1_100f, OUT)
-            if (!slow) { clock.set(p.sweep, 0f); clock.to(p.sweep, 1f, 1_200f, SMOOTH, 60f + 70f * (2 - i)) { p.sweep.now = -1f } }
+            if (SetupMove.BAND in can) { clock.set(p.sweep, 0f); clock.to(p.sweep, 1f, 1_200f, SMOOTH, 60f + 70f * (2 - i)) { p.sweep.now = -1f } }
         }
         ring(false, 1_500f, 1.95f)
         clock.after(300f, PLATES) { ring(false, 1_500f, 1.95f) }
         clock.set(glow, 1.3f); clock.to(glow, 0f, 1_500f, OUT)
-        if (!slow) clock.to(sparks, 1f, 1_300f, OUT, 0f)
+        if (SetupMove.GLOW in can) clock.to(sparks, 1f, 1_300f, OUT, 0f)
         chips.forEachIndexed { i, c -> clock.to(c.gone, 1f, 420f, LINEAR, 40f * i) }
     }
 
@@ -550,13 +550,14 @@ class SetupStage(context: Context) : View(context) {
 
     // ---- the frames
 
-    /** Goes on as long as something moves. Nothing here draws a frame for nothing. */
+    /** A frame after the other for as long as something moves. Nothing here draws a frame for nothing. */
     private val frames = ValueAnimator.ofFloat(0f, 1f).apply {
         duration = 1_000
         repeatCount = ValueAnimator.INFINITE
         addUpdateListener { frame(it.currentPlayTime) }
     }
     private var lastFrame = 0L
+    private var stepping = false
 
     private val busy: Boolean get() = !clock.idle || rings.isNotEmpty() || seeking.now > 0f || floats.now > 0f || sparks.now > 0f || held is Held.Phone
 
@@ -566,7 +567,9 @@ class SetupStage(context: Context) : View(context) {
     private fun run() {
         invalidate()
         if (!moving()) { clock.finishStill(); return }
-        if (busy && !frames.isStarted) { lastFrame = 0L; frames.start() }
+        // Anew with every change: Robolectric plays what never ends only twice, and this move has to end there too.
+        // Not from within a frame: the next one comes anyway.
+        if (busy && !stepping) { frames.cancel(); lastFrame = 0L; frames.start() }
     }
 
     private fun StageClock.finishStill() { finish(); rings.clear() }
@@ -580,7 +583,9 @@ class SetupStage(context: Context) : View(context) {
     }
 
     private fun step(ms: Float) {
+        stepping = true
         clock.advance(ms)
+        stepping = false
         rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
         lamp?.let { if (it.x != lampX.now || it.y != lampY.now) it.place(lampX.now, lampY.now); it.turn(lampOn.now) }
         night?.invoke(1f - smooth((full.now - .45f) / .45f))
@@ -634,7 +639,7 @@ class SetupStage(context: Context) : View(context) {
         val t = clock.time
         if (a > 0f) {
             val sum = plates.sumOf { it.lit.now.toDouble() }.toFloat()
-            if (!slow) paint.glow(canvas, camX.now, camY.now, 127f * u, 89f * u, a * (.05f + .075f * sum + .5f * glow.now), tones(1))
+            if (SetupMove.GLOW in can) paint.glow(canvas, camX.now, camY.now, 127f * u, 89f * u, a * (.05f + .075f * sum + .5f * glow.now), tones(1))
             for (r in rings) ring(canvas, r, t, u, a)
             links(canvas)
             if (sparks.now > 0f) bits(canvas, t, u, a, far = true)
@@ -653,7 +658,7 @@ class SetupStage(context: Context) : View(context) {
         val k = if (r.back) mix(2.35f, 1f, SMOOTH(t)) else mix(1f, r.far, OUT3(t))
         val alpha = (if (r.back) smooth(t * 2.5f) * .95f else .80f * (1 - t).pow(1.5f) * smooth(t * 6f)) * gone * a
         pose.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
-        paint.ring(c, pose, alpha, u, tones(0), slow)
+        paint.ring(c, pose, alpha, u, tones(0), plain = SetupMove.GLOW !in can)
     }
 
     private fun plate(c: Canvas, i: Int, t: Float, u: Float, a: Float) {
@@ -670,7 +675,7 @@ class SetupStage(context: Context) : View(context) {
         } else {
             if (lit < 1f) paint.clear(c, pose, (1 - lit) * a, u, low(i), wave, tone)
             if (lit > 0f) {
-                if (!slow) paint.glow(c, camX.now, pose.v[5] + 30 * u, 68 * u, 42 * u, (.20f * lit + .7f * p.flash.now) * a, tone)
+                if (SetupMove.GLOW in can) paint.glow(c, camX.now, pose.v[5] + 30 * u, 68 * u, 42 * u, (.20f * lit + .7f * p.flash.now) * a, tone)
                 glass.a = lit * a; glass.lit = LIT[i]; glass.low = min(1.25f, low(i) + .3f * wave); glass.flash = p.flash.now; glass.sweep = p.sweep.now; glass.standing = 0f
                 paint.glass(c, pose, glass, u, tone)
             }
@@ -790,7 +795,7 @@ class SetupStage(context: Context) : View(context) {
         val st = smooth(if (f > 0f) f * 1.4f else e * 1.15f)
         val edge = mix(u, shape.rest.unit * dp, e)
         if (e > 0f && f <= 0f && camA.now > 0f) {
-            if (!slow) paint.glow(c, pose.midX, pose.midY, max(pose.v[0], pose.v[3]) * .92f, max(pose.v[0], pose.v[3]) * .8f, .34f * e * a, tone)
+            if (SetupMove.GLOW in can) paint.glow(c, pose.midX, pose.midY, max(pose.v[0], pose.v[3]) * .92f, max(pose.v[0], pose.v[3]) * .8f, .34f * e * a, tone)
             paint.beam(c, camX.now, 27 * u, camY.now - gap.now * u + 12 * u, pose.midX, pose.v[0] * .45f, pose.v[5] + pose.v[3] - 4 * dp, cone.now * smooth(e) * a * camA.now, tone)
         }
         val shows = picture.now

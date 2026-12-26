@@ -5,11 +5,13 @@
 package dev.glassworks.setup
 
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.FlowRow
 
@@ -29,7 +31,7 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         rows.forEach { v -> if (v.layoutParams == null) addView(v, LinearLayout.LayoutParams(-1, -2)) else addView(v) }
     }
     // The last one is "More": it stands at the other end.
-    private val foot = FlowRow(context, px(BUTTON_GAP), px(2f)).apply { buttons.forEach { addView(it) }; last = buttons.last() }
+    private val foot = FlowRow(context, px(BUTTON_GAP), px(2f)).apply { buttons.forEach { addView(it) }; last = buttons.last().apply { (this as? TextView)?.gravity = Gravity.CENTER_VERTICAL or Gravity.END } }
     private val words = Words(context)
     private val scroll = ScrollView(context).apply {
         isVerticalFadingEdgeEnabled = true
@@ -39,6 +41,9 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         clipChildren = false
         addView(words, FrameLayout.LayoutParams(-1, -2))
     }
+
+    /** What's between the words and the buttons. */
+    private var gap = 0
 
     /** The buttons go with what scrolls: there's no room for them to stay. */
     private var footScrolls = false
@@ -82,7 +87,9 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         foot.measure(exactly(w), free)
         val buttons = foot.shown()
-        val gap = if (buttons) px(FOOT_GAP) else 0
+        rows.measure(exactly(w), free)
+        // Closer together where that saves the scroll.
+        gap = if (!buttons) 0 else if (rows.measuredHeight + px(FOOT_GAP) + foot.measuredHeight <= h) px(FOOT_GAP) else px(TIGHT_GAP)
         val under = if (buttons) foot.measuredHeight + gap else 0
         footScrolls = buttons && (h - under) < px(LEAST_ROOM)
         val home: ViewGroup = if (footScrolls) words else this
@@ -95,7 +102,6 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val gap = if (foot.shown()) px(FOOT_GAP) else 0
         val under = if (footScrolls || !foot.shown()) 0 else foot.measuredHeight + gap
         val top = if (fromTop) 0 else ((b - t - scroll.measuredHeight - under) / 2).coerceAtLeast(0)
         scroll.layout(0, top, r - l, top + scroll.measuredHeight)
@@ -126,6 +132,7 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
 
     companion object {
         private const val FOOT_GAP = 22f
+        private const val TIGHT_GAP = 10f
         private const val BUTTON_GAP = 22f
         /** The least room over the buttons that keeps them where they are. */
         private const val LEAST_ROOM = 150f

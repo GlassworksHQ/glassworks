@@ -184,32 +184,31 @@ internal class StagePaint {
         drawPath(path, line)
     }
 
-    /** How thick a plate is: what's seen of its side, under its near edges. */
-    private fun side(c: Canvas, p: Pose, a: Float, u: Float, dark: Int, t: Tones, low: Float, full: Boolean) {
+    /** How thick a plate is: what's seen of its side, under its near edges. [dark]: what it's filled with; clear glass is only its edge there. */
+    private fun side(c: Canvas, p: Pose, a: Float, u: Float, dark: Int?, t: Tones, low: Float) {
         val d = THICK * u
         val v = p.v
         val foot = v[5] + v[1] + v[3] + d
         val half = v[5] + (v[1] + v[3]) * .45f
         outline(p, d)
-        c.fill(null, a * if (full) .92f else 1f, dark)
-        c.fill(down(t.side, half, foot), a * if (full) .24f + .30f * low else .06f)
+        if (dark != null) { c.fill(null, a * .92f, dark); c.fill(down(t.side, half, foot), a * (.24f + .30f * low)) }
         c.stroke(down(t.side, half, foot), a * (.30f + .55f * low), .42f * u)
     }
 
     /** A plate with nothing in it yet: clear glass, with what's behind it showing through. [low]: how much light reaches it from below; [wave] passes. */
     fun clear(c: Canvas, p: Pose, a: Float, u: Float, low: Float, wave: Float, t: Tones) {
         if (a <= .004f) return
-        side(c, p, a * .85f, u, 0xFF141720.toInt(), t, low * .8f, full = false)
+        side(c, p, a * .85f, u, null, t, low * .8f)
         outline(p)
         c.fill(null, a * .20f, 0xFF0C0E15.toInt())
-        c.fill(on(p, t.insideClear, 1.05f, 1.05f, 1.15f), a * (.75f + .5f * wave) * (.34f + .16f * low))
+        c.fill(on(p, t.insideClear, 1.05f, 1.05f, 1.15f), a * (.75f + .25f * wave) * (.34f + .16f * low))
         c.fill(on(p, faint, .26f, .14f, .60f), a)
         c.fill(on(p, glint), a)
         c.stroke(null, a * .11f, 1.5f * u, 0xFFC4CEE2.toInt())
         val v = p.v
         c.stroke(down(edgeClear, v[5], v[5] + v[1] + v[3]), a, .62f * u)
         c.stroke(down(t.foot, v[5], v[5] + v[1] + v[3]), a * (.24f + .42f * low), .62f * u)
-        c.stroke(null, a * .35f * wave, .62f * u)
+        c.stroke(null, a * .38f * wave, .62f * u)
     }
 
     /** How a lit plate is: [lit] how brightly, [low] from below, [flash] white over it, [sweep] a band of light that crosses once, [standing] 0 lying to 1 front on. */
@@ -219,7 +218,7 @@ internal class StagePaint {
         val a = g.a
         if (a <= .003f) return
         val st = g.standing
-        if (st < 1f) side(c, p, a * (1 - st), u, t.sideDark, t, g.low, full = true)
+        if (st < 1f) side(c, p, a * (1 - st), u, t.sideDark, t, g.low)
         outline(p)
         c.fill(null, a * mix(.90f, 1f, st), 0xFF12131A.toInt())
         c.fill(on(p, if (st > .5f) t.standing else t.lying), a * .95f * g.lit)

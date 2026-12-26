@@ -44,6 +44,7 @@ import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.SetupHotspot
+import dev.glassworks.setup.SetupMove
 import dev.glassworks.setup.WifiSettingsWay
 import dev.glassworks.clarity.ClarityFrames
 import dev.glassworks.auth.FrontendUrls
@@ -838,7 +839,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun checkWifiSetupIdle(instant: Boolean = false) {
         if (!wifiSetupUnlocked || !wifiSetupPinLocked()) return
         // Its five minutes start when that ends, so there's time to read why a join failed.
-        if (wifiJoinInFlight() || ImprovController.active || setupHotspotRuns()) { wifiSetupTouchedAt = SystemClock.elapsedRealtime(); return }
+        if (wifiJoinInFlight() || (ImprovController.active && !ImprovController.onlyListens) || setupHotspotRuns()) { wifiSetupTouchedAt = SystemClock.elapsedRealtime(); return }
         if (SystemClock.elapsedRealtime() - wifiSetupTouchedAt >= KioskSettingsOverlay.IDLE_MS) closeWifiSetup(instant)
     }
 
@@ -1079,6 +1080,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             setupOverlay.welcome(only = WelcomeLevel.entries.firstOrNull { it.name == intent.getStringExtra("welcome_level") }, until = intent.getFloatExtra("welcome_until", Float.MAX_VALUE),
                 untilGone = intent.getFloatExtra("welcome_gone", Float.MAX_VALUE))
             startSetupPreview(SetupFlow.WIFI)
+            return
+        }
+        if (asked == MOVES && intent.getBooleanExtra("show_setup", true)) {
+            // One of setup's moves, played once so that its frames can be counted (tools/perf/setup_moves.py). Changes nothing.
+            if (!setupPreview) startSetupPreview(SetupFlow.SIGNIN)
+            val can = intent.getStringExtra("moves_can")?.let { SetupMove.named(it) } ?: SetupMove.ALL
+            if (!setupOverlay.measure(intent.getStringExtra("moves_play").orEmpty(), can, intent.getFloatExtra("moves_level", 1f), intent.getIntExtra("moves_ms", 1_700).toLong())) Log.e(TAG, "moves_play: no such move")
             return
         }
         if (asked != null && step == null) Log.e(TAG, "setup_step '$asked' is not a step: ${previewFlow()}")
@@ -2473,6 +2481,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val WIFI_SETUP = "setup-hotspot"
         /** `--es setup_step welcome`. */
         private const val WELCOME = "welcome"
+        /** `--es setup_step moves`. */
+        private const val MOVES = "moves"
 
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"

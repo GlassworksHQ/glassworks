@@ -104,10 +104,10 @@ class SetupStageTest {
     @Test fun onlyALookThatGoesOnKeepsDrawing() {
         pass(50)
         stage.show(SetupStage.Scene(seeks = true))
-        pass(6_000)
-        assertTrue("it looks for something (on a window ${stage.isAttachedToWindow}, shown ${stage.isShown}, ${stage.width} wide)", stage.running)
+        pass(1_900) // Robolectric ends what never ends after its second round
+        assertTrue("it looks for something", stage.running)
         stage.show(SetupStage.Scene(plates = 1))
-        pass(6_000)
+        pass(1_900) // nor may it only end because of that
         assertFalse("and then it's found, and rests", stage.running)
         stage.visibility = View.GONE
         stage.show(SetupStage.Scene(seeks = true))
@@ -160,6 +160,19 @@ class SetupStageTest {
         val arrived = picture()
         stage.alongWelcome(null)
         assertTrue("it's where the stack stands, $there", arrived.sameAs(picture()))
+    }
+
+    /** Empty plates are clear glass: your home's, lit, is seen through both of them. */
+    @Test fun yourHomeShowsThroughTheEmptyPlates() {
+        stage.preview(SetupStage.Scene())
+        stage.previewAfter(1_000f)
+        // Where all three lie over each other.
+        fun there() = light(picture(), 221, 240, 30, 6)
+        val empty = there()
+        stage.preview(SetupStage.Scene(plates = 1))
+        stage.previewAfter(3_000f)
+        val lit = there()
+        assertTrue("$empty, then $lit", lit > empty + 25)
     }
 
     /** The light that goes up through the plates while the panel looks swells and fades: no plate is ever switched on or off. */

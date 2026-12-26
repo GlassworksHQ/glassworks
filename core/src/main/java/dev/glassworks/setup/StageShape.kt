@@ -88,7 +88,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
         )
         private val SQUARE = Laid(
             480f, 480f, Spot(240f, 82f, .8f), Spot(240f, 88f, 1f), null, Point(122f, 240f), 190f, Point(136f, 243f), Point(190f, 190f),
-            Box(28f, 154f, 424f, 314f), Spot(240f, 166f, 1.7f), 312f, 38f, Point(240f, 132f), Point(240f, 282f),
+            Box(28f, 146f, 424f, 330f), Spot(240f, 166f, 1.7f), 312f, 38f, Point(240f, 132f), Point(240f, 282f),
             Point(122f, 392f), Box(238f, 16f, 218f, 448f), .92f, over = true,
         )
         private val WIDE = Laid(

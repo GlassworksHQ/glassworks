@@ -65,17 +65,17 @@ internal class SetupPieces(val context: Context) {
 }
 
 /** A rose dot before the first word: something went wrong, and the words say what. It's not in the text, so nothing reads it out. */
-internal class RoseDot(private val dp: Float) : android.text.style.LeadingMarginSpan {
+internal class RoseDot(private val dp: Float, private val hangs: Boolean) : android.text.style.LeadingMarginSpan {
     private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.ROSE }
-    override fun getLeadingMargin(first: Boolean) = if (first) (20 * dp).toInt() else 0
+    override fun getLeadingMargin(first: Boolean) = if (first || hangs) (20 * dp).toInt() else 0
     override fun drawLeadingMargin(c: Canvas, p: Paint, x: Int, dir: Int, top: Int, baseline: Int, bottom: Int, text: CharSequence, start: Int, end: Int, first: Boolean, layout: android.text.Layout?) {
         if (first) c.drawCircle(x + dir * 5 * dp, baseline - p.textSize * .34f, 4 * dp, ink)
     }
 
     companion object {
-        /** [text] with the dot before it. */
-        fun before(text: CharSequence, dp: Float): CharSequence =
-            android.text.SpannableString(text).apply { setSpan(RoseDot(dp), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+        /** [text] with the dot before it. [hangs]: every line begins where the first does. */
+        fun before(text: CharSequence, dp: Float, hangs: Boolean = false): CharSequence =
+            android.text.SpannableString(text).apply { setSpan(RoseDot(dp, hangs), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
     }
 }
 

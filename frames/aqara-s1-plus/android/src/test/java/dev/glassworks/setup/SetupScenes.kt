@@ -96,7 +96,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("02k-wifi-far", m(installer = mine(InstallerWifi.Phase.FAILED, WifiProvisioner.TIMED_OUT)))
         show("02l-wifi-failed", m(installer = mine(InstallerWifi.Phase.FAILED, WifiProvisioner.NOT_RECORDED)))
         SetupEyes.tap(s, words("onboarding.wifi.other"))
-        val asks = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Explain("android.permission.NEARBY_WIFI_DEVICES", words("onboarding.wifi.body")), null)
+        val asks = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Explain("android.permission.NEARBY_WIFI_DEVICES", words("onboarding.permission.nearby.explain")), null)
         show("02m-wifi-list-again", m(spot = asks))
         SetupEyes.tap(s, words("onboarding.wifi.phone"))
         save("02n-wifi-phone-permission")

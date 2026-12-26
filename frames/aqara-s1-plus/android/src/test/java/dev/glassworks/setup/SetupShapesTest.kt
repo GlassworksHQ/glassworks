@@ -93,7 +93,7 @@ class SetupShapesTest {
             var most = 0
             spread = false
             SetupScenes(1440, 720, { TestFrames.s1() }) { _, _ -> }.apply {
-                overlay.slow = slow
+                overlay.can = if (slow) SetupMove.QUIET else SetupMove.ALL
                 watch = {
                     spread = spread || overlay.lampSpreads
                     most = maxOf(most, SetupEyes.views(overlay).filterIsInstance<ImageView>().count { it.isShown && it.drawable is PictureDrawable })

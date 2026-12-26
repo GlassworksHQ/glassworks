@@ -102,7 +102,9 @@ internal object SetupEyes {
             val word = t.text.toString().split(Regex("\\s+")).maxOf { t.paint.measureText(it) }
             assertTrue("$at: '${t.text}' breaks inside a word", t is EditText || word <= t.width - t.totalPaddingLeft - t.totalPaddingRight + 1 || Regex("[a-z]:[/0-9]").containsMatchIn(t.text)) // an address
         }
-        val taps = views(s).filter { it !== s && it.isShown && it.isClickable }.toList()
+        // Under the card behind "More" nothing takes a tap, and beside it a tap closes it.
+        val over = views(s).firstOrNull { it.isShown && named(it, "SetupMore") }
+        val taps = views(over ?: s).filter { it !== s && it !== over && it.isShown && it.isClickable }.toList()
         for ((i, a) in taps.withIndex()) for (b in taps.drop(i + 1)) {
             if (up(a).any { it === b } || up(b).any { it === a }) continue
             val ra = seen(s, a); val rb = seen(s, b)
