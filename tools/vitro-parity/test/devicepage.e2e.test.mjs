@@ -2044,3 +2044,46 @@ test('visible text: a nested ha-card is clipped by an outer ha-card with overflo
     await browser.close();
   }
 });
+
+test("a panel view's card that drew without its layout is told again, and the page waits for it (#4404)", { skip: !run }, async (t) => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 700, height: 900 } });
+  await page.setContent('<style>body{margin:0;height:900px}</style><hui-panel-view style="display:block;height:100%"></hui-panel-view>');
+  await page.evaluate(() => {
+    // The energy sankey's own rules: 400 px, or its panel's height once it has drawn with `layout: panel`.
+    const define = (tag, declares) => customElements.define(tag, class extends HTMLElement {
+      static elementProperties = new Map(declares ? [['layout', {}]] : []);
+      isUpdatePending = false;
+      drawn = 0;
+      connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<style>:host{display:block;height:100%}ha-card{display:block;height:400px}ha-card.is-panel{height:100%}</style><ha-card></ha-card>'; }
+      requestUpdate() {
+        this.isUpdatePending = true;
+        setTimeout(() => { this.drawn++; this.shadowRoot.querySelector('ha-card').className = this.layout === 'panel' ? 'is-panel' : ''; this.isUpdatePending = false; }, 50);
+      }
+    });
+    define('sankey-like', true);
+    define('own-idea', false);
+    const root = document.querySelector('hui-panel-view').attachShadow({ mode: 'open' });
+    for (const tag of ['sankey-like', 'own-idea']) {
+      const card = document.createElement('hui-card');
+      card.style.cssText = 'display:block;height:100%';
+      card.layout = 'panel';
+      card.appendChild(document.createElement(tag));
+      root.append(card);
+    }
+  });
+  const probe = (o) => page.evaluate(`(${probeSource(topLevelViewCards)})(${JSON.stringify(o)})`);
+  const state = () => page.evaluate(() => [...document.querySelector('hui-panel-view').shadowRoot.querySelectorAll('hui-card')].map((c) => {
+    const e = c.firstElementChild;
+    return [e.localName, e.shadowRoot.querySelector('ha-card').clientHeight, e.drawn];
+  }));
+  assert.deepEqual(await state(), [['sankey-like', 400, 0], ['own-idea', 400, 0]]);
+  assert.equal((await probe({})).chartsPending, 1, 'the page waits');
+  await page.waitForTimeout(120);
+  assert.equal((await probe({})).chartsPending, 0);
+  assert.equal((await probe({ freeze: true })).chartsPending, 0);
+  // Drawn once more, at the panel's height; a card without a layout of its own is left alone.
+  assert.deepEqual(await state(), [['sankey-like', 900, 1], ['own-idea', 400, 0]]);
+});

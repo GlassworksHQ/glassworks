@@ -3416,6 +3416,7 @@ export function energyComparePending({ mode, collections }) {
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
  * slider-entity-row's rows that hid their state for another width measure again ([sliderRowSettle]): in `chartsPending` too.
  * ha-chart-base charts with `sampling: 'minmax'` lines re-sample at their final width ([haChartSettle]): in `chartsPending` too.
+ * A panel view's card is told its layout again and drawn once more ([panelLayoutSettle]): in `chartsPending` until it is.
  * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
 export function probeSource(topLevelViewCards) {
@@ -3434,6 +3435,7 @@ export function probeSource(topLevelViewCards) {
     const a = (${apexSettle})(opts);
     const rows = (${sliderRowSettle})();
     const hc = (${haChartSettle})();
+    const panelLayout = (${panelLayoutSettle})();
     const h = (${hasSettle})();
     const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
     const extra = {
@@ -3475,7 +3477,7 @@ export function probeSource(topLevelViewCards) {
     r.graphsPending = g.pending + g.reset;
     r.graphsReset = g.reset;
     r.graphs = g.graphs;
-    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending + hc.pending;
+    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending + hc.pending + panelLayout;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
     r.energyPending = compared;
@@ -3546,6 +3548,37 @@ export function haChartSettle() {
     }
   }
   return { pending, asked };
+}
+
+/**
+ * The card of each panel view on the page (`hui-panel-view`) drawn once more with the view's layout, and how many still have to
+ * draw. Runs inside HA's page: self-contained, as [pageProbe].
+ *
+ * `hui-card` hands its `layout` on to the card it holds, and a card that knows it fills the panel by it: the energy sankey
+ * sets `is-panel` (`height: 100%`) when it draws. In one run it had drawn without it and stood 400 px tall, its height
+ * outside a panel, in a panel of 5,400 px, with nothing pending (`panel-energy-sankey`, run 51901304862). So each card that
+ * declares a `layout` gets it again, and draws, once for each layout.
+ */
+export function panelLayoutSettle() {
+  let pending = 0;
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'hui-panel-view') {
+        for (const card of (e.shadowRoot || e).querySelectorAll('hui-card')) {
+          const el = card.firstElementChild;
+          if (!card.layout || !el?.requestUpdate || !el.constructor.elementProperties?.has('layout')) continue;
+          if (el.__gwLaidOut !== card.layout) {
+            el.__gwLaidOut = card.layout;
+            el.layout = card.layout;
+            el.requestUpdate();
+            pending++;
+          } else if (el.isUpdatePending) pending++;
+        }
+      } else if (e.shadowRoot) walk(e.shadowRoot);
+    }
+  };
+  walk(document);
+  return pending;
 }
 
 /**
