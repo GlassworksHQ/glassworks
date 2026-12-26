@@ -474,7 +474,7 @@ class WebIslandCardView(
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
                     ctx.main.post {
-                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                        if (viewport.pausedByCard) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
                     }
                 }
 
@@ -665,8 +665,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
-                        // A new Gecko surface can show a page that is still scrolled away.
-                        if (viewport.pausedByScroll) islandPage?.setActive(false)
+                        // Gecko can show a page still waiting for its script or scrolled away.
+                        if (viewport.pausedByCard) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }
@@ -826,6 +826,7 @@ class WebIslandCardView(
         clearSenders()
         slotId?.let { ctx.islandServer?.unregisterSlot(it) }
         slotId = null
+        viewport.forgetPage()
         islandPage?.close()
         islandPage = null
         // No page, nothing that runs past the slot: an error tile fills it. One handed on ([handOff]) keeps what it had.
@@ -852,8 +853,7 @@ class WebIslandCardView(
         waitingMessage = message
         val error = filledErrorCard(ctx)
         waitingError = error
-        // The page draws nothing yet: the card's height is the error card's.
-        if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx) }
+        viewport.setWaiting(islandPage?.view, true)
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
@@ -870,6 +870,7 @@ class WebIslandCardView(
         removeView(error)
         (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
+        viewport.setWaiting(islandPage?.view, false)
         // The page says how far its card runs past only when that changes: what it said before counts again.
         tellRunsPast()
     }

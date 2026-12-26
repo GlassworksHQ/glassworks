@@ -487,28 +487,29 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
 }
 
 /**
- * The surfaces under the native view (the islands' GeckoViews), hidden while the fallback shows a page and shown again
- * with the dashboard. Android 6 hides a SurfaceView only when it, or its window, goes invisible, not an ancestor (API
- * 24's onVisibilityAggregated does): on the legacy engine an island's card stayed drawn over Home Assistant's pages.
+ * Android 6 and 11 can keep a SurfaceView alive under a hidden parent. Hide the surface itself. A card waiting for its
+ * script and the dashboard under HA's page can each hide it, in either order. Only the last one back can show it.
  */
 internal class IslandSurfaces {
-    private val hidden = ArrayList<android.view.SurfaceView>()
+    private val hidden = LinkedHashSet<android.view.SurfaceView>()
 
-    /** Hides every visible surface under [root]. */
     fun hide(root: View) {
-        fun walk(v: View) {
-            if (v is android.view.SurfaceView) {
-                if (v.visibility == View.VISIBLE) { v.visibility = View.INVISIBLE; hidden += v }
-            } else if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
-            }
+        if (root is android.view.SurfaceView) {
+            val holds = root.getTag(R.id.vitro_surface_holds) as? Int ?: 0
+            if (holds == 0 && root.visibility != View.VISIBLE) return
+            if (hidden.add(root)) root.setTag(R.id.vitro_surface_holds, holds + 1)
+            root.visibility = View.INVISIBLE
+        } else if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) hide(root.getChildAt(i))
         }
-        walk(root)
     }
 
-    /** Shows again the surfaces [hide] hid. */
     fun show() {
-        for (v in hidden) if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+        for (v in hidden) {
+            val holds = v.getTag(R.id.vitro_surface_holds) as Int
+            v.setTag(R.id.vitro_surface_holds, if (holds == 1) null else holds - 1)
+            if (holds == 1 && v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+        }
         hidden.clear()
     }
 

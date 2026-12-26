@@ -13,6 +13,8 @@
     <item name="vitro_card_config" type="id" />
     <!-- The view tag that holds a fallback page's load still waiting for its size (LoadWhenSized). -->
     <item name="vitro_load_when_sized" type="id" />
+    <!-- How many IslandSurfaces owners still need this surface hidden. -->
+    <item name="vitro_surface_holds" type="id" />
     <!-- True on a view whose touches never drag the More Info sheet (HA's isSwipeLocked). -->
     <item name="vitro_sheet_swipe_locked" type="id" />
     <!-- Where a camera control's fade is going (fadeControl). -->
