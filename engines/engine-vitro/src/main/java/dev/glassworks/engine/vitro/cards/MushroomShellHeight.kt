@@ -8,6 +8,7 @@ import android.content.Context
 import android.view.View
 import android.view.View.GONE
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -29,17 +30,17 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
     }
 
     /**
-     * The middle of the state item, exact px from the top of a card [height] px high whose content starts at [over]: of the height the
-     * [controls] leave, or of its own at the top. Beside them ([beside]), it's the middle of the card's. NaN in a slot too low for it,
+     * The middle of the state item, exact px from the top of a card whose content starts at [from] and has [room] px: of the height the
+     * [controls] leave, or of its own at the top. Beside them ([beside]), it's the middle of the content's. NaN in a slot too low for it,
      * where its lines are cut already.
      */
-    fun headerCentre(height: Int, over: Float, controls: CssColumn, beside: Boolean): Float = when {
-        stretched && beside -> height / 2f
+    fun headerCentre(from: Float, room: Float, controls: CssColumn, beside: Boolean): Float = when {
+        stretched && beside -> from + room / 2
         stretched -> {
-            val room = height - 2 * over - if (controls.visibility == GONE) 0f else controls.exactHeightPx
-            if (room > headerPx() - 1) over + room / 2 else Float.NaN
+            val left = room - if (controls.visibility == GONE) 0f else controls.exactHeightPx
+            if (left > headerPx() - 1) from + left / 2 else Float.NaN
         }
-        else -> over + (if (beside) uncutPaddingsPx / 2 else 0f) + headerPx() / 2
+        else -> from + (if (beside) uncutPaddingsPx / 2 else 0f) + headerPx() / 2
     }
 
     override fun exactOf(c: View): Double {
@@ -48,6 +49,13 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
         // More than its sizes can lose: something in it has a height this doesn't know, and it keeps its own.
         return if (px.isNaN() || abs(px - c.measuredHeight) > 4) super.exactOf(c) else px.toDouble()
     }
+}
+
+/** card_mod's paddings over and under the card's content before [CardSurface] cut them, device px. */
+internal fun CardSurface.uncutPaddingsPx(ctx: VitroCardContext): Pair<Float, Float> {
+    val mod = activeCardMod
+    fun uncut(css: Float?, px: Int) = if (css != null && ctx.px(css) == px) css * ctx.dp else px.toFloat()
+    return uncut(mod.paddingInsets?.top ?: mod.paddingDp, paddingTop) to uncut(mod.paddingInsets?.bottom ?: mod.paddingDp, paddingBottom)
 }
 
 /**

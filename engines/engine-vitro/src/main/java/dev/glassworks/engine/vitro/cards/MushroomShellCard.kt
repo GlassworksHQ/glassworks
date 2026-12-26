@@ -352,7 +352,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // same rule as the tile's `ha-tile-container`.
         val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         hostOver = over
-        placeInBorder(container, over)
+        val (top, bottom) = uncutPaddingsPx(ctx)
+        placeInBorder(container, over, top - paddingTop, bottom - paddingBottom)
         val heightSpec = if (fillsContainer) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         super.measureCard(widthMeasureSpec, heightSpec)
     }
@@ -360,14 +361,15 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         if (appearance.noContent) return
-        val column = container as MushroomShellColumn
-        alignMushroomLines(ctx, sizes, appearance, this, column.headerCentre(height - borderPastTopPx(BORDER_BOTTOM), hostOver, controlRows, horizontal), primary, secondary)
+        val (over, under) = uncutPaddingsPx(ctx).let { it.first + hostOver to it.second + hostOver }
+        val centre = (container as MushroomShellColumn).headerCentre(over, height - borderPastTopPx(BORDER_BOTTOM) - over - under, controlRows, horizontal)
+        alignMushroomLines(ctx, sizes, appearance, this, centre, primary, secondary)
         if (!vertical) return
         val slot = shape.parent as? View ?: return
         val item = slot.parent as View
         val header = item.parent as View
         val below = container.height - header.height
-        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - borderPastTopPx(BORDER_BOTTOM) - below - item.height) / 2f, sizes)
+        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height + paddingTop - paddingBottom - borderPastTopPx(BORDER_BOTTOM) - below - item.height) / 2f, sizes)
     }
 
     // mushroom-state-info sets explicit `--card-primary-font-size` (14 px) and `--card-secondary-font-size` (12 px),

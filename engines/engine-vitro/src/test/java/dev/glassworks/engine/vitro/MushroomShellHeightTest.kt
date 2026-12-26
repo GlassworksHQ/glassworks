@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -63,17 +64,25 @@ class MushroomShellHeightTest {
     private lateinit var activity: Activity
     private val store = EntityStore()
 
-    private fun at(dpi: Int, vars: Map<String, String> = emptyMap()): VitroCardContext {
+    private fun at(dpi: Int, vars: Map<String, String> = emptyMap(), layout: String? = null): VitroCardContext {
         RuntimeEnvironment.setQualifiers("+${dpi}dpi")
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         for ((id, state) in STATES) store.putLocal(EntityState(id, state.first, state.second))
         val theme = if (vars.isEmpty()) ThemeResolver.resolve(ThemeCatalog(), true)
             else ThemeResolver.resolve(ThemeCatalog(themes = mapOf("t" to ThemeCatalog.ThemeDefinition(base = vars))), dark = true, overrideTheme = "t")
-        return VitroCardContext(
+        val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
+        return if (layout == null) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(emptyMap(), layout))
+    }
+
+    private fun View.texts(): List<GeckoCutText> = if (this is GeckoCutText) listOf(this) else (this as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { g.getChildAt(it).texts() } }.orEmpty()
+
+    /** How far the letters of [card]'s name and state stand under its top. */
+    private fun baselines(card: View) = card.texts().filter { it.text.isNotEmpty() }.take(2).map { l ->
+        generateSequence(l as View) { it.parent as View }.takeWhile { it !== card }.sumOf { it.top } + l.drawnBaseline
     }
 
     private fun card(ctx: VitroCardContext, name: String, rest: String = ""): CardSurface {
@@ -198,9 +207,82 @@ class MushroomShellHeightTest {
         }
     }
 
+    /**
+     * card_mod's padding, 5 CSS px over the content and 3 under it: 118 high, its lines 5 further down. In a slot of 140 (`fill_container`,
+     * or a sections grid) they're in the middle of what the paddings and the actions leave. Worked out from the CSS sizes.
+     */
+    @Test fun aCardsOwnPadding() {
+        val pad = """, "card_mod": {"style": "ha-card { padding: 5px 0 3px }"}"""
+        fun build(ctx: VitroCardContext, rest: String): CardSurface {
+            val json = """{"type": "custom:mushroom-cover-card", "entity": "cover.a", "name": "Blind", "show_buttons_control": true$rest}"""
+            val config = LovelaceParser.parseCard(JSONObject(json))
+            return MushroomCoverCardView(ctx, config).also { it.applyCardMod(config); activity.setContentView(it); ShadowLooper.idleMainLooper() }
+        }
+        for ((dpi, own, slot) in listOf(Triple(160, listOf(30, 48), listOf(41, 59)), Triple(213, listOf(39, 62), listOf(54, 77)), Triple(420, listOf(78, 123), listOf(108, 153)))) {
+            val ctx = at(dpi)
+            val card = build(ctx, pad)
+            card.lay((324 * ctx.dp).toInt())
+            val want = 118 * ctx.dp + border(ctx.dp)
+            assertEquals("$dpi dpi", want.toDouble(), ExactHeight.of(card, card.measuredHeight), 0.02)
+            assertEquals("$dpi dpi, drawn", ExactOrigin.roundHalfUp(want.toDouble()), card.measuredHeight)
+            assertEquals("$dpi dpi", own, baselines(card))
+            for (layout in listOf(null, "grid")) {
+                val c = at(dpi, layout = layout)
+                val filled = build(c, pad + if (layout == null) """, "fill_container": true""" else "")
+                val h = Math.round(140 * c.dp)
+                filled.measure(MeasureSpec.makeMeasureSpec((324 * c.dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                filled.layout(0, 0, filled.measuredWidth, h)
+                assertEquals("$dpi dpi, in a slot, layout $layout", slot, baselines(filled))
+            }
+        }
+        // `layout: vertical`: the 24 px icon in its 36, under 5 and 10 px.
+        val ctx = at(160)
+        val card = build(ctx, """$pad, "layout": "vertical"""")
+        card.lay(324)
+        fun icon(v: View): View? = if (v is MdiIconView) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { icon(g.getChildAt(it)) } }
+        assertEquals(21, generateSequence(icon(card)!!) { it.parent as View }.takeWhile { it !== card }.sumOf { it.top })
+    }
+
+    /** A light's actions come with it as it turns on: the card and its stack grow by them, and shrink again. */
+    @Test fun aStackGrowsWithTheActionsOfALightThatTurnsOn() {
+        val ctx = at(420)
+        val stack = ExactStackColumn(activity)
+        val light = card(ctx, "light", """, "collapsible_controls": true""")
+        for (c in listOf(light, card(ctx, "person"))) stack.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        activity.setContentView(stack)
+        for ((state, css) in listOf("off" to 56f, "on" to 110f, "off" to 56f)) {
+            store.putLocal(EntityState("light.a", state, STATES.getValue("light.a").second))
+            ShadowLooper.idleMainLooper()
+            stack.lay((324 * ctx.dp).toInt())
+            assertEquals(state, (css + 56) * ctx.dp + 2 * border(ctx.dp), stack.exactHeightPx, 0.05f)
+            assertEquals(state, ExactOrigin.roundHalfUp((css * ctx.dp + border(ctx.dp)).toDouble()), stack.getChildAt(1).top)
+        }
+    }
+
+    /** A page that reads from right to left has the same heights and lines. */
+    @Test fun aPageFromRightToLeft() {
+        for (dpi in DENSITIES) {
+            fun drawn(rtl: Boolean): Pair<Int, List<Int>> {
+                val ctx = at(dpi)
+                val view = card(ctx, "cover")
+                view.layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR
+                activity.setContentView(view)
+                ShadowLooper.idleMainLooper()
+                view.lay((324 * ctx.dp).toInt())
+                return view.measuredHeight to baselines(view)
+            }
+            assertEquals("$dpi dpi", drawn(false), drawn(true))
+        }
+    }
+
     /** `--chip-height` between two borders of whole px, `--chip-spacing` between the rows, and card_mod's padding. */
     @Test fun rowsOfChips() {
         for (dpi in DENSITIES) {
+            val themed = at(dpi, mapOf("mush-chip-height" to "31px", "mush-chip-spacing" to "5px"))
+            val chip = """{"type": "entity", "entity": "lock.a", "content_info": "none"}"""
+            val two = MushroomChipsCardView(themed, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-chips-card", "chips": [$chip, $chip]}""")))
+            two.lay((50 * themed.dp).toInt())
+            assertEquals("$dpi dpi, the theme's sizes in two rows", 67 * themed.dp + 4 * floor(themed.dp), two.exactHeightPx, 0.02f)
             val ctx = at(dpi)
             fun check(css: Float, rows: Int, chips: Int, rest: String = "") {
                 val list = List(chips) { """{"type": "entity", "entity": "lock.a", "content_info": "none"}""" }.joinToString()

@@ -79,11 +79,12 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     /**
      * What the margins that hold this column in its card lost to whole px: a tile's reaches [over] px past the card at both ends, and is
-     * placed at [near] and [far]. Without it the column would round up on its own, and the card be a px too tall.
+     * placed at [near] and [far]. Without it the column would round up on its own, and the card be a px too tall. [lostTop] and [lostBottom]
+     * are what the card's own paddings lost.
      */
-    fun around(over: Float, near: Int, far: Int) {
-        val px = 2 * over - near - far
-        shiftPx = over - near
+    fun around(over: Float, near: Int, far: Int, lostTop: Float = 0f, lostBottom: Float = 0f) {
+        val px = 2 * over - near - far + lostTop + lostBottom
+        shiftPx = over - near + lostTop
         if (px == lostAroundPx) return
         lostAroundPx = px
         requestLayout()
