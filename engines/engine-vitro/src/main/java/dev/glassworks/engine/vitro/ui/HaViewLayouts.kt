@@ -360,9 +360,17 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     }
 
     // A card a fraction of a px tall (a heading's 25.6 CSS px title, a vertical tile) moves the ones under it as GeckoView does (#3005, #3444).
+    // Each is laid out where it's drawn at once: one laid out at its whole px first and then moved would lay out what's in it
+    // again whenever a card comes into the column.
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        super.onLayout(changed, l, t, r, b)
-        ExactHeight.stack(this, ExactOrigin.ofY(this))
+        var at = paddingTop
+        ExactHeight.stackEach(this, ExactOrigin.ofY(this), topOf = { at + (it.layoutParams as LayoutParams).topMargin }) { c, by ->
+            val lp = c.layoutParams as LayoutParams
+            val left = paddingLeft + lp.leftMargin
+            val top = at + lp.topMargin
+            c.layout(left, top + by, left + c.measuredWidth, top + by + c.measuredHeight)
+            at = top + c.measuredHeight + lp.bottomMargin
+        }
         for (i in layOutAgainY.indices) ExactOrigin.layOutReaders(layOutAgainY[i])
         layOutAgainY.clear()
     }
