@@ -34,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 
 /** HA's picture-elements overlays: a bare 40 px state-badge for `state-icon`, a padded 14 px `state-label`. */
@@ -143,6 +144,29 @@ class PictureElementsLookTest {
         val height = (slot.exactWidthPx - card.paddingLeft - card.paddingRight) / 2f
         assertEquals("the SVG sets the shape even after rounding to whole pixels", height, plan.exactHeightPx, 0.001f)
         assertEquals("draw at the height the plan needs", Math.round(height), bitmap.height)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun untransformedLabelEdgesSnapFromTheExactFloorplanHeight() {
+        // GeckoView's four borders in picture-elements-label-overflow-align and its RTL counterpart (#4605).
+        val elements = listOf(12, 34, 56, 78).joinToString(",") { top ->
+            """{"type":"state-label","entity":"sensor.long_text","style":{"top":"$top%","width":"40px","border":"2px solid red","transform":"none"}}"""
+        }
+        val config = JSONObject("""{"type":"picture-elements","aspect_ratio":"4:3","elements":[$elements]}""")
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.long_text", "Long state", emptyMap()))
+        val card = PictureElementsCardView(testContext(activity, store), LovelaceParser.parseCard(config))
+        val plan = ParityViews.all(card).filterIsInstance<FloorplanLayout>().single()
+        fun edges(css: Float): List<Pair<Int, Int>> {
+            card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = css }
+            card.measure(MeasureSpec.makeMeasureSpec(Math.round(css * 1.5f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            return (1..4).map { plan.getChildAt(it).let { box -> box.top to box.bottom } }
+        }
+        assertEquals(listOf(20 to 84, 57 to 120, 94 to 157, 130 to 194), edges(150f))
+        assertEquals(listOf(67 to 131, 190 to 253, 313 to 376, 436 to 499), edges(497.8f))
     }
 
     @Test
