@@ -96,8 +96,20 @@ object HomeReach {
      */
     fun anotherHere(home: Home, on: HomeNetwork): Home = home.copy(sure = null, stranger = on.which)
 
+    /** Another Home Assistant said that at [home]'s address [on] this network. If it can't be written, the disk is full, say, it counts all the same for as long as the app runs. */
+    internal fun anotherHere(homes: Homes, home: Home, on: HomeNetwork) {
+        if (!homes.change(home.id) { anotherHere(it, on) }) synchronized(this) { unwritten += Said(home.id, inside(home), on.which) }
+    }
+
+    private data class Said(val home: String, val at: String?, val which: Long)
+
+    @Volatile private var unwritten: Set<Said> = emptySet()
+
+    /** Someone says that this is the home [home] all the same. */
+    @Synchronized internal fun thisIsIt(home: String) { unwritten = unwritten.filterTo(mutableSetOf()) { it.home != home } }
+
     /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
-    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which) net.copy(stranger = true) else net
+    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which || Said(home.id, inside(home), net.which) in unwritten) net.copy(stranger = true) else net
 
     /** [learnt] for a new [home] that was signed in to [on] that network, if it goes by its address at home. */
     fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && inside(home) == home.base) learnt(home, on) else home
@@ -145,9 +157,17 @@ object HomeReach {
     /** [mayCarry] now, on the network the phone is on. */
     internal fun allowed(context: Context, home: Home, url: String): Boolean = mayCarry(home, url, seen(home, HomeNetwork.now(context)))
 
-    /** The way to [home] that's in use, or the one that's right now if none is yet. */
-    internal fun inUse(context: Context, homes: Homes, home: Home): Way =
-        using?.takeIf { it.home == home.id && it.fits(homes, home) }?.way ?: settle(context, homes, home)
+    /**
+     * The way to [home] that's in use, or the one that's right now if none is yet. Only the open home's is kept, and only while
+     * nobody else has settled one: a thread that still asks about another home, or that was slow, mustn't make the app forget
+     * where its page is. That page would stay when the phone leaves its network ([noLonger]).
+     */
+    internal fun inUse(context: Context, homes: Homes, home: Home): Way {
+        val was = using
+        was?.takeIf { it.home == home.id && it.fits(homes, home) }?.let { return it.way }
+        val open = homes.current?.id == home.id
+        return look(context, homes, home).also { way -> if (open) synchronized(this) { if (using === was) using = Using(home.id, way) } }
+    }
 
     /** An address that isn't the home's any more is nothing to go on with. */
     private fun Using.fits(homes: Homes, home: Home) = way !is Way.At || isIts(homes, home, way.url)
@@ -156,7 +176,7 @@ object HomeReach {
     internal fun isIts(homes: Homes, home: Home, url: String) = url == homes.reach(home) || url == home.base || url == home.other?.url
 
     /** Looks where [home] is reached now, and uses that from here on. */
-    internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { using = Using(home.id, it) }
+    internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { way -> synchronized(this) { using = Using(home.id, way) } }
 
     internal fun look(context: Context, homes: Homes, home: Home): Way {
         val net = HomeNetwork.now(context)

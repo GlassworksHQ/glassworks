@@ -33,10 +33,11 @@ internal object DataImageLoader {
         context: Context,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
         done: (Bitmap?) -> Unit,
     ) {
         pool.execute {
-            val decoded = runCatching { decode(uri, fullColor, maxDim, naturalSizeOut) }.getOrNull()
+            val decoded = runCatching { decode(uri, fullColor, maxDim, naturalSizeOut, box) }.getOrNull()
             main.post {
                 val bmp = when (decoded) {
                     is Bitmap -> decoded
@@ -54,6 +55,7 @@ internal object DataImageLoader {
         fullColor: Boolean,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
     ): Any? {
         if (rawUri.length > MAX_DATA_IMAGE_CHARS) return null
         val uri = DataImages.urlOf(rawUri)
@@ -61,7 +63,7 @@ internal object DataImageLoader {
         if (head.startsWith("data:image/svg+xml")) return MdSvg.fromDataUri(uri)
         if (!head.endsWith(";base64")) return null
         val bytes = DataImages.decodeBase64(uri.substringAfter(',')) ?: return null
-        return ImageBody.decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut)
+        return ImageBody.decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box)
     }
 
     /** [svg] drawn into a bitmap of its own shape, [maxDim] px on its long side (as vectors). */
@@ -88,7 +90,17 @@ internal object DataImageLoader {
             naturalSizeOut[0] = natW
             naturalSizeOut[1] = natH
         }
+        VitroImageCache.recordDrawn(bmp)
         VitroImageCache.recordNaturalSize(bmp, natW, natH)
         return bmp
+    }
+}
+
+/** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
+internal fun VitroCardContext.fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, box: PictureBox?, done: (LoadedPicture) -> Unit) {
+    val load = ImageLoads.start("data image", uri)
+    val generation = VitroImageCache.generation
+    DataImageLoader.load(uri, fullColor, ImagePool.forBox(box), main, context, maxDim, box = box) { bmp ->
+        try { (generation == VitroImageCache.generation).let { done(LoadedPicture(bmp?.takeIf { _ -> it }, refused = it && bmp == null)) } } finally { ImageLoads.end(load) }
     }
 }

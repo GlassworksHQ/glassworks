@@ -185,8 +185,12 @@ test('a borderline picture is listed, a failed draw is not the set\'s fault', ()
   const failed = verdict(driver, [row({ status: 'error', reasons: ['the web capture stayed blank'] })]);
   assert.deepEqual([failed.ok, failed.judged], [true, 0]);
   assert.match(describe(driver, failed), /stayed blank \(this draw failed, which says nothing about the stored picture\)/);
-  const moving = verdict(driver, [row({ status: 'unsettled', checks: ['ink'], clearChecks: ['ink'] })]);
-  assert.deepEqual([moving.ok, moving.judged, moving.unjudged], [true, 0, ['w498/a: it was still moving']]);
+  // Why a card wasn't judged is the report's to say: a neighbour's spill read as "still moving" for weeks.
+  const spilled = "another card's content covers 52% of its crop, past the 50% a card is judged with";
+  for (const why of ['it moved in Vitro', spilled]) {
+    const v = verdict(driver, [row({ status: 'unsettled', checks: ['ink'], clearChecks: ['ink'], unsettled: why })]);
+    assert.deepEqual([v.ok, v.judged, v.unjudged], [true, 0, [`w498/a: ${why}`]]);
+  }
 });
 
 test('checked screens nobody compared are not a pass', () => {

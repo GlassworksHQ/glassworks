@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
+import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
@@ -24,6 +25,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -226,6 +228,44 @@ class BrokenPictureTest {
         settle(hidden, null)
         assertEquals("not asked for", 1, asked.get())
         assertFalse("not seen yet", hidden.brokenShownForTests)
+    }
+
+    /** A large photo is read at its card's size (#4153): refused it shows the box, and one that got no answer comes sharp, not as the small copy. */
+    @Test @Config(qualifiers = "w1600dp-h1000dp-mdpi") fun aLargePhotoRefusedOrLate() {
+        fun card(image: String): PictureCardView {
+            val card = PictureCardView(ctx().also { it.session.big = BigPictures(32L * 1024 * 1024) }, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"light.a","image":"/local/$image","show_name":false,"show_state":false}""")))
+            activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(1500, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+            return card
+        }
+        fun wait(done: () -> Boolean) {
+            val until = System.nanoTime() + 5_000_000_000L
+            while (!done() && System.nanoTime() < until) { shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS); Thread.sleep(5) }
+        }
+        fun width(card: PictureCardView) = (0 until card.childCount).map(card::getChildAt).filterIsInstance<ImageView>().first().drawable?.intrinsicWidth ?: 0
+
+        val there = card("ok-1920x1081.png")
+        wait { width(there) > 720 }
+        assertTrue("one that's there: ${width(there)} px", width(there) >= 1500)
+
+        val gone = card("gone-1920x1080.png")
+        wait { gone.brokenShownForTests }
+        assertTrue("the box", gone.brokenShownForTests)
+
+        answer = 0
+        up = false
+        val late = card("ok-1920x1080.png")
+        val before = asked.get()
+        wait { asked.get() > before }
+        wait { VitroCardContext.pendingImageLoads.get() <= pending }
+        assertFalse("no box", late.brokenShownForTests)
+        assertEquals("and no picture", 0, width(late))
+        answer = 200
+        up = true
+        epoch++
+        connection.toList().forEach { it(true) }
+        wait { width(late) > 720 }
+        assertTrue("sharp: ${width(late)} px", width(late) >= 1500)
+        assertFalse(late.brokenShownForTests)
     }
 
     /** picture-elements' picture and its image elements are hui-images too. */

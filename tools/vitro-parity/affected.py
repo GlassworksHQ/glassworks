@@ -65,10 +65,11 @@ def tap_only(path):
     return matches(path, TAP_ONLY)
 
 
-# Action dialogs (HaConfirmDialog, HaCodeDialog, a logbook entry's detail): the device run opens them on a dialog case's
-# screen (#2212, #3989).
+# Action dialogs (HaConfirmDialog, HaCodeDialog, a logbook entry's detail, the speakers'): the device run opens them on a dialog case's
+# screen (#2212, #3989, #4416).
 DIALOG_FILES = (VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaCodeDialog.kt",
                 VITRO_SRC + "dev/glassworks/engine/vitro/cards/HaConfirmDialog.kt",
+                VITRO_SRC + "dev/glassworks/engine/vitro/cards/GroupSpeakersDialog.kt",
                 VITRO_SRC + "dev/glassworks/engine/vitro/cards/LogbookDetail*.kt")
 DIALOG = "(dialog)"
 
@@ -909,8 +910,8 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
     read only when it changed. [device_known]: () -> the device-known.json keys that differ. [native_options]: () ->
     the card types whose native-options.json entry differs, or None when anything else in it does.
     [ref_provenance_only]: (path) -> True when a modified ref JSON differs only in REF_PROVENANCE_KEYS. [pr_no_full]: a
-    pull request that draws what its change directly affects even when something in it affects every case: the rest of
-    its Kotlin is still traced (#3949)."""
+    pull request, whose own cases are found even when something in it affects every case: the rest of its Kotlin is
+    still traced (#3949)."""
     sel = Selection()
     if full_label:
         sel.everything("the pull request has the `device-full` label")
@@ -1034,8 +1035,9 @@ def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
         sel.everything(f"`{rel}`: every case reads it")
 
 
-def plan(sel, cases, *, pr_no_full=False):
-    """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}."""
+def plan(sel, cases, *, pr_no_full=False, full_label=False):
+    """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}. [full_label]: a
+    pull request that draws everything, whose own cases are still named (#1612)."""
     lines = ["### Device parity: which cases this pull request draws", ""]
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
@@ -1058,9 +1060,11 @@ def plan(sel, cases, *, pr_no_full=False):
         return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
                 "affected_cases": sorted(affected), "summary": lines + reason_lines(sel)}
     if sel.full:
-        return {"mode": "full", "cases": [],
-                "affected": 0, "smoke": 0, "affected_cases": [],
-                "summary": lines + [f"**The whole corpus:** {sel.full}.", ""] + reason_lines(sel)}
+        # Only a pull request has cases of its own: a push or the nightly that draws everything names none.
+        own = sorted(affected) if full_label else []
+        lines += [f"**The whole corpus:** {sel.full}." + (f" {len(own)} case(s) are ones this change can affect." if own else ""), ""]
+        return {"mode": "full", "cases": [], "affected": len(own), "smoke": 0, "affected_cases": own,
+                "summary": lines + reason_lines(sel)}
     lines += [f"**{len(ids)} case(s):** {len(affected)} this change can affect, {len(smoke)} from the "
               "smoke set (the device harness itself). The nightly and the `device-full` label draw the whole corpus.", ""]
     if not_drawn:
@@ -1073,8 +1077,9 @@ def plan(sel, cases, *, pr_no_full=False):
         if len(affected) > 400:
             lines += [f"| … | {len(affected) - 400} more |"]
         lines += ["", "</details>", ""]
-    # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check
-    # fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what can have fixed it.
+    # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check or a
+    # card that wasn't judged fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what
+    # can have fixed or broken it.
     return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
             "affected_cases": sorted(affected), "summary": lines}
 
@@ -1255,8 +1260,8 @@ def main(argv=None):
         sel = choose(changes, cases, kotlin=kotlin, device_known=lambda: device_known_diff(a.base, a.head),
                      native_options=lambda: native_options_diff(a.base, a.head),
                      ref_provenance_only=is_prov_only, full_label=a.full_label,
-                     pr_no_full=a.pr_no_full and not a.full_label)
-    p = plan(sel, cases, pr_no_full=bool(changes is not None and a.pr_no_full and not a.full_label))
+                     pr_no_full=a.pr_no_full or a.full_label)  # with the label too: its own cases are traced the same way
+    p = plan(sel, cases, pr_no_full=bool(changes is not None and a.pr_no_full and not a.full_label), full_label=a.full_label)
     text = "\n".join(p["summary"]) + "\n"
     print(json.dumps({"mode": p["mode"], "cases": p["cases"]}) if a.json else text)
     if a.summary:

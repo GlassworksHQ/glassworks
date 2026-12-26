@@ -122,6 +122,11 @@ internal class ErrorCardRow(private val ctx: VitroCardContext) : LinearLayout(ct
         super.onDetachedFromWindow()
     }
 
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        mirrorChildren(this)
+    }
+
     private companion object {
         /** HA's `--ha-font-size-m` and `--ha-line-height-normal`. */
         const val FONT = 14f
@@ -174,6 +179,7 @@ internal fun errorCardContent(
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
+            pageParagraph = true
         }.also { addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f)) }
     } else {
         null

@@ -327,12 +327,50 @@ function loadCasesAll() {
 /**
  * Runs in the page: the top-level card slots, in order, document px. A Sections view's are the grid cells of each grid
  * section; another view's are its top-level cards (`topLevelViewCards`, lib/slots.mjs, passed in as source: a
- * stack's rows are part of the stack's slot, never slots of their own).
+ * stack's rows are part of the stack's slot, never slots of their own). The view's badges come last, each its own slot.
  */
 const slotsInPage = (topLevelViewCards) => {
   const all = [];
   const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
   walk(document);
+  const row = all.find((e) => e.localName === 'hui-view-badges' && !e.hidden);
+  const badges = row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')] : [];
+  const pillOf = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      const own = e.localName === 'ha-badge' && e.shadowRoot ? e.shadowRoot.querySelector('.badge') : e.shadowRoot && pillOf(e.shadowRoot);
+      if (own) return own;
+    }
+    return null;
+  };
+  // GeckoView lays a border out in whole device px, rounded down (`CardSurface.borderPx`). Chromium lays HA's 1 px out as
+  // 1.5 device px at 1.5x, and a row of eight badges ended 8 device px further than on a panel. It takes no width between
+  // whole CSS px, so a badge's padding gives the difference, once.
+  for (const pill of badges.map(pillOf)) {
+    if (!pill || pill.dataset.gwBorder) continue;
+    const { borderLeftWidth, paddingLeft } = getComputedStyle(pill);
+    const border = parseFloat(borderLeftWidth);
+    const over = border - Math.max(Math.floor(border * devicePixelRatio), 1) / devicePixelRatio;
+    if (!(border > 0) || !(parseFloat(paddingLeft) > 0)) continue;
+    if (over > 0) pill.style.padding = `0 ${parseFloat(paddingLeft) - over}px`;
+    pill.dataset.gwBorder = 'whole';
+  }
+  // The corners a badge is drawn with (`ha-badge`'s `.badge`), CSS px across, from the top left clockwise: where two
+  // don't fit beside each other all of them are made smaller, as CSS does (a pill's 999 px on 36 px are 18).
+  const cornerOf = (badge, r) => {
+    const pill = pillOf(badge);
+    if (!pill) return {};
+    const s = getComputedStyle(pill);
+    // "6px", "50%", or both ways of an ellipse: "6px 8px".
+    const both = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => {
+      const [x, y] = String(s[`border${c}Radius`]).split(' ');
+      const px = (v, side) => (v.endsWith('%') ? (parseFloat(v) / 100) * side : parseFloat(v)) || 0;
+      return [px(x, r.width), px(y || x, r.height)];
+    });
+    const [tl, tr, br, bl] = both;
+    const fit = (room, sum) => (sum > room ? room / sum : 1);
+    const f = Math.min(fit(r.width, tl[0] + tr[0]), fit(r.width, bl[0] + br[0]), fit(r.height, tl[1] + bl[1]), fit(r.height, tr[1] + br[1]));
+    return { corners: both.map(([x]) => Math.round(x * f * 100) / 100) };
+  };
   const slots = [];
   for (const sec of all.filter((e) => e.localName === 'hui-grid-section')) {
     for (const cell of sec.shadowRoot.querySelectorAll('.container > .card')) {
@@ -377,6 +415,13 @@ const slotsInPage = (topLevelViewCards) => {
       if (r.width < 1 || r.height < 1) continue;
       slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null });
     }
+  }
+  // The view's badges (`hui-view-badges`), after its cards.
+  for (const badge of badges) {
+    const inner = [...badge.children].find((c) => c.localName !== 'style');
+    const r = badge.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    slots.push({ x: r.x + scrollX, y: r.y + scrollY, w: r.width, h: r.height, type: inner ? inner.localName : null, ...cornerOf(badge, r) });
   }
   // A panel case's page (`panel`: HA's History panel, #1736) has no cards: its panel element is its one slot, the
   // whole page, once it's done loading (no spinner of its own left: its charts or its empty state drawn).

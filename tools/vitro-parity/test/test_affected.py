@@ -260,6 +260,8 @@ class KotlinTest(unittest.TestCase):
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        # The media card's button with the speakers opens it, as More Info's does (#4416).
+        ("GroupSpeakersDialog.kt", "GroupSpeakersDialog"): {"MediaControlCard.kt:MediaControlCardView"},
         # A row's tap opens its entry's detail, its card closes it when it goes, and the engine when the page does (#3989).
         ("LogbookDetailDialog.kt", "LogbookDetailDialog"): {"VitroEngine.kt:VitroEngine"},
         ("LogbookDetailDialog.kt", "LogbookDetails"): {"LogbookCard.kt:LogbookCardView", "LogbookRows.kt:LogbookRows"},
@@ -531,6 +533,13 @@ class ChooseTest(unittest.TestCase):
             plan = A.plan(sel, self.cases, pr_no_full=True)
             self.assertEqual((plan["mode"], plan["affected_cases"]), ("selected", gauges), (shared, list(ranges)))
             self.assertEqual(sel.full is None, not shared and ranges is dial)
+            # With the label everything is drawn, and the change's own cases are the same ones (#1612).
+            sel = self.choose(*shared, *ranges, kotlin=lambda r=ranges: ((m, m), {p: (x, x) for p, x in r.items()}),
+                              full_label=True, pr_no_full=True)
+            plan = A.plan(sel, self.cases, full_label=True)
+            self.assertEqual((plan["mode"], plan["cases"], plan["affected"], plan["affected_cases"]), ("full", [], 2, gauges))
+            # A push that draws everything has none.
+            self.assertEqual(A.plan(sel, self.cases)["affected_cases"], [])
         # A declaration more cases than the limit draw with is shared too: the smoke set checks it.
         with patch.object(A, "SHARED_CASES", 1):
             sel = self.choose(*dial, kotlin=lambda: ((m, m), {p: (x, x) for p, x in dial.items()}), pr_no_full=True)
@@ -1032,6 +1041,24 @@ internal object CustomButtonCardSpec : CardSpec(
                 affected_only = f.read().splitlines()
         self.assertEqual(affected_only, ["clock"])
         self.assertEqual(drawn_cases, ["clock", *A.SMOKE])
+
+    def test_the_full_label_still_names_the_changes_own_cases(self):
+        # #1612: with `device-full` the list was empty, so nothing of the pull request's own could fail its run.
+        change = [("M", "engines/engine-vitro/src/test/parity/corpus/clock.json"), ("M", ".github/workflows/pr.yml")]
+        with tempfile.TemporaryDirectory() as d, patch.object(A, "changed_files", return_value=change):
+            for flag, mode, own in (("--full-label", "full", "clock"), ("--pr-no-full", "selected", "clock"), (None, "full", "")):
+                out = os.path.join(d, f"out{flag}")
+                with patch.object(sys, "stdout", new_callable=io.StringIO):
+                    A.main(["--base", "HEAD", "--github-output", out, *filter(None, [flag])])
+                with open(out, encoding="utf-8") as f:
+                    got = dict(line.split("=", 1) for line in f.read().splitlines())
+                self.assertEqual((got["mode"], got["affected_cases"]), (mode, own), flag)
+        with open(os.path.join(ROOT, ".github/workflows/pr.yml"), encoding="utf-8") as f:
+            step = f.read().split("- name: The change's own cases\n")[1].split("- name:")[0]
+        self.assertIn("if: github.event_name != 'push' && (", step)  # a push's own cases only warn
+        self.assertIn("|| needs.vitro-parity-select.outputs.affected_cases != '')", step)
+        self.assertIn("-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt", step)
+
 
 if __name__ == "__main__":
     unittest.main()
