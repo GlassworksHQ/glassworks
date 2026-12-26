@@ -172,7 +172,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
      * HA's `ha-card.unavailable`: "Entity is currently unavailable: <name> (<entity>)" in 16 px, centered in a
      * 100 px card (`height: 100px; padding: 10px 20px`), whatever its grid slot's height ([UnavailableSurface]).
      */
-    private val unavailableText = graphLabel(ctx, 16f, ctx.theme.primaryTextColor).apply {
+    private val unavailableText = graphLabel(ctx, ctx.pageSize(PageSize.L), ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         visibility = GONE
         setPadding(ctx.px(20f), ctx.px(10f), ctx.px(20f), ctx.px(10f))
@@ -239,7 +239,7 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
                         "ui.panel.lovelace.warning.entity_unavailable",
                         "entity" to "${config.name(s) ?: s?.displayName ?: eid} ($eid)",
                     )
-                    lineBox(ctx, unavailableText, 16f, 1.6f)
+                    lineBox(ctx, unavailableText, ctx.pageSize(PageSize.L), 1.6f)
                 }
                 headerIcon.setCondition(state)
                 condition.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it.isNotEmpty() && it != state } ?: conditionLabel(state)
@@ -479,7 +479,8 @@ class WeatherCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(c
         if (forecast.isNotEmpty()) renderForecast()
     }
 
-    private fun unitSize(): Float = if (narrow) 16f else 24f
+    private fun unitSize(): Float = if (narrow) largeCss else 24f
+    private val largeCss = ctx.pageSize(PageSize.L)
 
     /** `.temp` with its `span`: as wide as the number and [marginEnd], the unit drawn from the number's end, 1 px down. */
     private class TempWithUnit(context: Context, private val number: View, private val unit: View) : ViewGroup(context) {

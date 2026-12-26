@@ -48,10 +48,12 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val raw = config.raw
     private val statisticId = config.entity.orEmpty()
     private val external = ':' in statisticId
-    private val nameView = smallText(ctx, 16f, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
+    /** `--ha-font-size-l`, the name's and the unit's. */
+    private val largeCss = ctx.pageSize(PageSize.L)
+    private val nameView = smallText(ctx, largeCss, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
     private val iconView = MdiIconView(ctx.context)
     private val valueView = smallText(ctx, 28f, ctx.theme.primaryTextColor)
-    private val unitView = smallText(ctx, 16f, ctx.theme.secondaryTextColor)
+    private val unitView = smallText(ctx, largeCss, ctx.theme.secondaryTextColor)
     private val body = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
     private val error = smallText(ctx, 14f, ctx.theme.primaryTextColor).apply {
         maxLines = 3
@@ -107,7 +109,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
             addView(unitView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginStart = ctx.px(4f) })
         }
         lineBox(valueView, 28f)
-        lineBox(unitView, 16f)
+        lineBox(unitView, largeCss)
         // `ha-card { height: 100%; flex-direction: column; justify-content: space-between }`: in a taller slot (a
         // sections grid's two rows) the value sits at the bottom.
         body.addView(View(ctx.context), LinearLayout.LayoutParams(0, 0, 1f))

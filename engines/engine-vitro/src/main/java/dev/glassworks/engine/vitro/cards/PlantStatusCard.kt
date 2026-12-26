@@ -157,7 +157,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         // (1.6) box at 24 px, or 16 px lines on a picture. An empty one (`name: ""`, `" "`) leaves no line box, only the
         // header's padding.
         val name = (config.name(s) ?: s.displayName).orNoLine()
-        val headerSize = if (hasPicture) 16f else 24f
+        val headerSize = if (hasPicture) ctx.pageSize(PageSize.L) else 24f
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
         val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
             if (hasPicture) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR).apply {

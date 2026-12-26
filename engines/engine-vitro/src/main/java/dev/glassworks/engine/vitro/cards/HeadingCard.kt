@@ -391,7 +391,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
         // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size, a subtitle's 1.2, unless a theme
         // sets the line too.
-        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else 16f
+        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else ctx.pageSize(PageSize.L)
         val lineRatio = if (isSubtitle) 1.2f else 1.6f
         val lineCss = ctx.cssVarLine("$own-line-height", sizeCss)
         val weight = ctx.cssVar("$own-font-weight")?.let(ThemeResolver::parseFontWeight) ?: if (isSubtitle) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR

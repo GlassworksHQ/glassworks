@@ -50,7 +50,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             dropSurface()
             elevation = 0f
         }
-        val titleSize = when (size) { "medium" -> 16f; "large" -> 24f; else -> 14f }
+        val titleSize = when (size) { "medium" -> ctx.pageSize(PageSize.L); "large" -> 24f; else -> 14f }
         val dateSize = when (size) { "medium" -> 28f; "large" -> 40f; else -> 20f }
         val big = size != null
         val gap = ctx.px(if (big) 12f else 6f)

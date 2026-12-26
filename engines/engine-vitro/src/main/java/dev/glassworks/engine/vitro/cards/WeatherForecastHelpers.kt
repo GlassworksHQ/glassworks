@@ -493,6 +493,7 @@ internal object WeatherForecastHelpers {
         roundTemperature: Boolean,
     ): View? {
         if (day.templow == null && day.temperature == null) return null
+        val large = ctx.pageSize(PageSize.L)
         val cell = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -554,11 +555,11 @@ internal object WeatherForecastHelpers {
             )
         }
         cell.addView(
-            cssText(ctx, 16f, ctx.theme.primaryTextColor).apply {
+            cssText(ctx, large, ctx.theme.primaryTextColor).apply {
                 text = day.temperature?.let { formatTemperatureNumber(it, roundTemperature) + "°" } ?: "—"
                 maxLines = 1
                 gravity = Gravity.CENTER
-                openLineBox(ctx, this, 16f, 1f)
+                openLineBox(ctx, this, large, 1f)
             },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = gap },
         )

@@ -41,10 +41,14 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     override fun minContentWidthPx(): Int = if (header.visibility == GONE) 0 else ctx.px(336f) + paddingLeft + paddingRight
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
+    /** `.title`: `--ha-font-size-l` on a line twice as high (`--ha-line-height-expanded`), 8 px over and under it. */
+    private val titleCss = ctx.pageSize(PageSize.L)
+    private val titleRowCss = 2f * titleCss + 16f
+
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
     // (hui-thermostat-card.ts:226-236, hui-humidifier-card.ts:216-226), in the page's direction: an English name too long
     // for its line on a Hebrew page keeps its end, "…hermostat" (#3027).
-    private val titleView = graphLabel(ctx, 16f, ctx.theme.primaryTextColor, cut = true).apply {
+    private val titleView = graphLabel(ctx, titleCss, ctx.theme.primaryTextColor, cut = true).apply {
         (this as GeckoCutText).pageParagraph = true
         // GeckoView sets it with "fi" as two letters, as it does a glance card's lines. Joined they're a px narrower, and a
         // cut title kept the space before its "…" (w150/rtl-he-humidifier-features: "… Humidifier", #3586).
@@ -90,8 +94,8 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private fun titleLine(name: String): CharSequence {
         if (name.isEmpty()) return name
         val fm = titleView.paint.fontMetrics
-        val above = 8f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, titleView.textSize, 32f * ctx.dp)
-        val row = 48f * ctx.dp
+        val above = 8f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, titleView.textSize, 2f * titleCss * ctx.dp)
+        val row = titleRowCss * ctx.dp
         val text = android.text.SpannableString(name)
         text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, row - above)), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         return text
@@ -104,7 +108,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
     private fun setTitle(name: String) {
         val renamed = titleView.text.toString() != name
         titleView.text = titleLine(name)
-        val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(48f)
+        val rowPx = if (name.isEmpty()) ctx.px(16f) else ctx.px(titleRowCss)
         val lp = header.layoutParams as? LinearLayout.LayoutParams ?: return
         if (lp.height != rowPx) {
             lp.height = rowPx
@@ -140,7 +144,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             // As the features show now: a binder that hides one asks for this measure.
             val bar = features?.heightNow ?: 0
             val containerH = if (fixed) {
-                val titleRow = (header.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(48f)
+                val titleRow = (header.layoutParams as? LinearLayout.LayoutParams)?.height ?: ctx.px(titleRowCss)
                 (MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom - titleRow - bar).coerceAtLeast(0)
             } else {
                 minOf(w, ctx.px(336f))
@@ -193,7 +197,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         // Header: the name centred in `.title`'s 30 px padding (18 px in from the column's 12), under the ⋮ button for
         // more-info, which sits over the card's top-right corner (`.more-info`: `position: absolute; top: 0; right: 0`,
         // in the secondary text color, a 24 px icon in its 48 px), whatever the title row's height.
-        header.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(48f)).apply {
+        header.addView(titleView, LayoutParams(MATCH_PARENT, ctx.px(titleRowCss)).apply {
             leftMargin = ctx.px(18f); rightMargin = ctx.px(18f)
         })
         val dots = FrameLayout(ctx.context).apply {
@@ -204,7 +208,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
                 LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { eid?.let { ctx.performAction(ActionConfig("more-info"), it) } }
         }
-        col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(48f)))
+        col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(titleRowCss)))
 
         // Dial, with the outlined − and + in the opening at its bottom.
         dialFrame.addView(dial, LayoutParams(MATCH_PARENT, ctx.px(262f), Gravity.CENTER_VERTICAL))

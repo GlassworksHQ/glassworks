@@ -230,6 +230,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 dp = dp,
                 fontScale = ctx.theme.fontScale,
                 weight = ctx.pageWeight(PageWeight.MEDIUM),
+                largeCss = ctx.pageSize(PageSize.L),
                 clockSizePx = clockSizePx,
                 padPx = padPx,
                 borderPx = borderPx,
@@ -249,7 +250,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
             val smallLong = df.isLong && size == null
             val dateFontCss = when {
                 size == "large" -> 20f
-                size == "medium" -> 16f
+                size == "medium" -> ctx.pageSize(PageSize.L)
                 smallLong -> 10f
                 else -> 12f
             }

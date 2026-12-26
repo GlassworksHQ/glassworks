@@ -11,6 +11,7 @@ import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
 import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityState
@@ -38,7 +40,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The text weights a theme sets for the whole page (`--ha-font-weight-medium` and `-bold`) reach the texts Home Assistant gives them to. */
+/** The text size and weights a theme sets for the whole page (`--ha-font-size-l`, `--ha-font-weight-medium` and `-bold`) reach the texts Home Assistant gives them to. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ThemePageTextTest {
@@ -96,6 +98,44 @@ class ThemePageTextTest {
             val paint = TextPaint().also(runs.single()::updateMeasureState)
             assertSame("$vars", VitroFonts.system(want), paint.typeface)
         }
+    }
+
+    private class Sized(val text: String, val json: String, val make: (VitroCardContext, CardConfig) -> View)
+
+    /** The texts in `--ha-font-size-l`. */
+    private val large = listOf(
+        Sized("Attic", """{"type":"heading","heading":"Attic"}""") { c, config -> HeadingCardView(c, config) },
+        Sized("Attic", """{"type":"entity","entity":"sensor.a"}""") { c, config -> EntityCardView(c, config) },
+        Sized("\u00b0C", """{"type":"entity","entity":"sensor.a"}""") { c, config -> EntityCardView(c, config) },
+        Sized("Attic", """{"type":"statistic","entity":"sensor.a","stat_type":"mean","period":{"calendar":{"period":"day"}}}""") { c, config -> StatisticCardView(c, config) },
+        Sized("Attic", """{"type":"picture-glance","title":"Attic","image":"/local/a.png","entities":[]}""") { c, config -> PictureCardView(c, config) },
+        Sized("Attic", """{"type":"picture-entity","entity":"light.a","image":"/local/a.png"}""") { c, config -> PictureCardView(c, config) },
+        Sized("Hall", """{"type":"thermostat","entity":"climate.a"}""") { c, config -> ThermostatCardView(c, config) },
+        Sized("Attic", """{"type":"button","entity":"light.a"}""") { c, config -> ButtonCardView(c, config) },
+    )
+
+    @Test fun aThemesSizeIsTaken() {
+        for ((set, want) in listOf(null to 16f, "15px" to 15f, "1.125rem" to 18f, "calc(15px * var(--ha-font-size-scale))" to 15f, "big" to 16f)) for (p in large) {
+            val vars = mapOf("ha-font-size-scale" to "1") + (if (set == null) emptyMap() else mapOf("ha-font-size-l" to set))
+            val all = texts(p.make(ctx(vars), LovelaceParser.parseCard(JSONObject(p.json))))
+            val t = all.firstOrNull { it.text.toString().trim() == p.text } ?: throw AssertionError("${p.json}: ${all.map { it.text }}")
+            assertEquals("${p.json} with $set", want * activity.resources.displayMetrics.density, t.textSize, 0.01f)
+        }
+    }
+
+    /** The thermostat's title is on a line twice its size: what's under it follows. The button's name is on one of 1.2. */
+    @Test fun whatsBelowFollows() {
+        fun height(json: String, size: String?, make: (VitroCardContext, CardConfig) -> View): Int {
+            val card = make(ctx(if (size == null) emptyMap() else mapOf("ha-font-size-l" to size)), LovelaceParser.parseCard(JSONObject(json)))
+            card.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            return card.measuredHeight
+        }
+        val thermostat = { size: String? -> height("""{"type":"thermostat","entity":"climate.a"}""", size) { c, config -> ThermostatCardView(c, config) } }
+        assertEquals(thermostat(null), thermostat("16px"))
+        assertEquals(thermostat(null) + 8, thermostat("20px"))
+        val button = { size: String? -> height("""{"type":"button","entity":"light.a","show_icon":false}""", size) { c, config -> ButtonCardView(c, config) } }
+        assertEquals(button(null), button("16px"))
+        assertEquals(button(null) + 12f, button("26px").toFloat(), 1f)
     }
 
     @Test fun theCardsOwnComesFirstAndNonsenseIsNone() {

@@ -40,6 +40,8 @@ internal data class AnalogDialSpec(
     val fontScale: Float,
     /** `--ha-font-weight-medium`. */
     val weight: Int,
+    /** `--ha-font-size-l`. */
+    val largeCss: Float,
     val clockSizePx: Float,
     val padPx: Float,
     val borderPx: Int,
@@ -108,7 +110,7 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         val numFontCss = when (spec.sizeKey) {
             "small" -> 12f
-            "large" -> 16f
+            "large" -> spec.largeCss
             else -> 14f
         }
         numLinePx = numFontCss * spec.fontScale * 1.2f * spec.dp
