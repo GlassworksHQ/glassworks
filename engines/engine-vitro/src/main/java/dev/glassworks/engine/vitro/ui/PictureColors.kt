@@ -70,15 +70,24 @@ internal object PictureColors {
     fun lighter(picture: Bitmap, soft: Boolean = isSoft(picture)): Bitmap {
         if (picture.config != Bitmap.Config.ARGB_8888 || picture.hasAlpha()) return picture
         val out = try {
-            Bitmap.createBitmap(picture.width, picture.height, Bitmap.Config.RGB_565)
+            inHalf(picture.width, picture.height) { put(picture, picture.height, it, 0, soft, IntArray(picture.width * min(ROWS, picture.height))); true }
         } catch (_: OutOfMemoryError) {
-            return picture
-        }
-        val rows = IntArray(picture.width * min(ROWS, picture.height))
-        put(picture, picture.height, out, 0, soft, rows)
+            null
+        } ?: return picture
         picture.recycle()
         return out
     }
+
+    /** A picture in 16 bits a pixel that [fill] fills: null, and freed at once, when it can't, or when memory runs out on the way. */
+    private inline fun inHalf(w: Int, h: Int, fill: (Bitmap) -> Boolean): Bitmap? {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        var done = false
+        try { done = fill(out) } finally { if (!done) out.recycle() }
+        return out.takeIf { done }
+    }
+
+    /** What [use] makes of this one, which is freed after, whatever happens. */
+    private inline fun <T> Bitmap.once(use: (Bitmap) -> T): T = try { use(this) } finally { recycle() }
 
     /** The first [count] rows of [from] into [to], from its row [top] on. */
     private fun put(from: Bitmap, count: Int, to: Bitmap, top: Int, soft: Boolean, rows: IntArray) {
@@ -107,26 +116,28 @@ internal object PictureColors {
 
     /**
      * [picture] at [scale] times its size, in 16 bits, and itself let go: brought down as it's scaled, a strip at a time, so there's no second
-     * copy of it at 32 bits. Null for one that's see-through in parts, which stays as it is.
+     * copy of it at 32 bits. Null for one that's see-through in parts, which stays as it is; one there's no memory for is let go of too.
      */
     fun scaled(picture: Bitmap, scale: Float): Bitmap? {
         if (picture.config != Bitmap.Config.ARGB_8888 || picture.hasAlpha()) return null
         val w = max(1, (picture.width * scale).roundToInt())
         val h = max(1, (picture.height * scale).roundToInt())
         if (w == picture.width && h == picture.height) return lighter(picture)
-        val soft = isSoft(picture)
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
         val high = min(h, max(16, STRIP / w))
-        val part = Bitmap.createBitmap(w, high, Bitmap.Config.ARGB_8888)
-        val rows = IntArray(w * min(ROWS, high))
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
-        for (top in 0 until h step high) {
-            Canvas(part).drawBitmap(picture, Matrix().apply { setScale(w / picture.width.toFloat(), h / picture.height.toFloat()); postTranslate(0f, -top.toFloat()) }, paint)
-            put(part, min(high, h - top), out, top, soft, rows)
+        return picture.once {
+            val soft = isSoft(picture)
+            inHalf(w, h) { out ->
+                Bitmap.createBitmap(w, high, Bitmap.Config.ARGB_8888).once { part ->
+                    val rows = IntArray(w * min(ROWS, high))
+                    val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                    for (top in 0 until h step high) {
+                        Canvas(part).drawBitmap(picture, Matrix().apply { setScale(w / picture.width.toFloat(), h / picture.height.toFloat()); postTranslate(0f, -top.toFloat()) }, paint)
+                        put(part, min(high, h - top), out, top, soft, rows)
+                    }
+                }
+                true
+            }
         }
-        part.recycle()
-        picture.recycle()
-        return out
     }
 
     /**
@@ -141,6 +152,7 @@ internal object PictureColors {
             val marker = at(i + 1)
             when (marker) {
                 0xFF -> { i++; continue }
+                0x01, in 0xD0..0xD7 -> { i += 2; continue } // These have no length.
                 0xC0, 0xC1 -> return false
                 0xC2, 0xDA, 0xD9 -> return true
             }
@@ -152,6 +164,10 @@ internal object PictureColors {
     /** How large a strip of the file is read at once in [inStrips], px: 2 MB. */
     private const val STRIP = 512 * 1024
 
+    /** How many pictures were read in strips so far (tests). */
+    @Volatile var stripped = 0
+        private set
+
     /**
      * A JPEG of [width] x [height] px, read at one [sample]th and scaled to [long] px on its long side, in 16 bits. Strip by strip: whole at 32
      * bits, a photo across a tablet would take 8 MB for a moment. Null when Android can't read a part of it.
@@ -161,30 +177,30 @@ internal object PictureColors {
         val w = max(1, (width / sample * scale).roundToInt())
         val h = max(1, (height / sample * scale).roundToInt())
         // Read once more at an eighth to see what it's like: the whole picture gets the pattern or none of it does.
-        val soft = regions.decodeRegion(Rect(0, 0, width, height), options(max(8, sample)))?.let { small -> isSoft(small).also { small.recycle() } } ?: return null
-        val out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
+        val soft = regions.decodeRegion(Rect(0, 0, width, height), options(max(8, sample)))?.let { small -> small.once(::isSoft) } ?: return null
         val high = max(16, (STRIP / (width / sample) * scale).toInt()).coerceAtMost(h)
-        val part = Bitmap.createBitmap(w, high, Bitmap.Config.ARGB_8888)
-        val rows = IntArray(w * min(ROWS, high))
-        val paint = Paint(Paint.FILTER_BITMAP_FLAG)
         val across = w / (width / sample).toFloat()
         val down = h / (height / sample).toFloat()
         // A JPEG's own blocks: a strip starts at one, so its rows are those of the whole picture.
         val block = 16 * sample
-        var top = 0
-        while (top < h) {
-            val n = min(high, h - top)
-            // Two rows more on each side, which the scaling looks at.
-            val from = (max(0, floor(top / down).toInt() - 2) * sample) / block * block
-            val to = min(height, (ceil((top + n) / down).toInt() + 2) * sample)
-            val strip = regions.decodeRegion(Rect(0, from, width, to), options(sample)) ?: run { out.recycle(); part.recycle(); return null }
-            Canvas(part).drawBitmap(strip, Matrix().apply { setTranslate(0f, (from / sample).toFloat()); postScale(across, down); postTranslate(0f, -top.toFloat()) }, paint)
-            strip.recycle()
-            put(part, n, out, top, soft, rows)
-            top += n
-        }
-        part.recycle()
-        return out
+        return inHalf(w, h) { out ->
+            Bitmap.createBitmap(w, high, Bitmap.Config.ARGB_8888).once { part ->
+                val rows = IntArray(w * min(ROWS, high))
+                val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+                for (top in 0 until h step high) {
+                    val n = min(high, h - top)
+                    // Two rows more on each side, which the scaling looks at.
+                    val from = (max(0, floor(top / down).toInt() - 2) * sample) / block * block
+                    val to = min(height, (ceil((top + n) / down).toInt() + 2) * sample)
+                    val strip = regions.decodeRegion(Rect(0, from, width, to), options(sample)) ?: return null
+                    strip.once {
+                        Canvas(part).drawBitmap(strip, Matrix().apply { setTranslate(0f, (from / sample).toFloat()); postScale(across, down); postTranslate(0f, -top.toFloat()) }, paint)
+                    }
+                    put(part, n, out, top, soft, rows)
+                }
+            }
+            true
+        }?.also { stripped++ }
     }
 
     private fun options(sample: Int) = BitmapFactory.Options().apply {

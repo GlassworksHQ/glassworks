@@ -521,7 +521,7 @@ class BubbleCardView internal constructor(
         }
         if (url == null) {
             pictureLoading = null
-            return
+            return smallPicture.clear()
         }
         if (url == pictureShown) {
             picture?.visibility = VISIBLE
@@ -529,7 +529,11 @@ class BubbleCardView internal constructor(
             return
         }
         val now = android.os.SystemClock.uptimeMillis()
-        if (url == pictureLoading || (url == pictureFailed && now - pictureFailedAt < PICTURE_RETRY_MS)) return
+        if (url == pictureLoading) return
+        if (url == pictureFailed && now - pictureFailedAt < PICTURE_RETRY_MS) {
+            pictureLoading = null
+            return smallPicture.clearUnless(url)
+        }
         pictureLoading = url
         val target = picture ?: return
         // Loaded when the card shows (the picture itself stays hidden until it has loaded).
