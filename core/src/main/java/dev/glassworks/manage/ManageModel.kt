@@ -15,7 +15,7 @@ import dev.glassworks.theme.Themes
  * the home, a Wi-Fi network: what the diagnostics file says in its place. [trouble]: the Overview's headline while this is a
  * [Tone.PROBLEM], when "needs a look" isn't it (the panel is already on it).
  */
-data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null, val inFile: String? = null, val trouble: String? = null) {
+data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null, val inFile: String? = null, val trouble: String? = null, val note: String? = null) {
     enum class Tone { OK, WORKING, PROBLEM, OFF }
 }
 

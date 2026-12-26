@@ -6,7 +6,7 @@
 // can be done to it, alone or to every picked one at once. The logic is panels-fleet.js'; panels.js keeps the list and the sign-in.
 
 import { fill, usable, words } from './panels-core.js';
-import { ASKS, backupOf, can, drawn, fileName, identify, looksFirst, needs, picture, run, tally, verdict, zip } from './panels-fleet.js';
+import { ASKS, backupOf, can, drawn, fileName, headline, identify, looksFirst, needs, picture, run, tally, verdict, zip } from './panels-fleet.js';
 import { countText, dot, h, note, pressing, redraw, save } from './panels-bits.js';
 
 /**
@@ -202,24 +202,21 @@ export function cards(ctx) {
   }
 
   /** How the home is doing, in one line. */
-  function headline(list, t) {
-    if (!list.length || t.asking && !t.look.length) return words.title;
-    if (t.look.length === 1) return fill(words.oneLook, { name: t.look[0].name });
-    return t.look.length ? countText(words.manyLook, t.look.length) : countText(words.allFine, list.length);
-  }
+  const said = (list, t) => ({ title: () => words.title, one: () => fill(words.oneLook, { name: t.look[0].name }),
+    many: () => countText(words.manyLook, t.look.length), fine: () => countText(words.allFine, list.length) })[headline(list)]();
 
   function draw(name = user) {
     user = name;
     if (held()) return;
     const list = looksFirst(ctx.panels());
     const t = tally(list);
-    ctx.head(headline(list, t), fill(words.user, { user }) + ' · ', h('button', { class: 'lk', type: 'button', 'data-f': 'signout', onclick: ctx.signOut }, words.signOut),
+    ctx.head(said(list, t), fill(words.user, { user }) + ' · ', h('button', { class: 'lk', type: 'button', 'data-f': 'signout', onclick: ctx.signOut }, words.signOut),
       t.asking ? ' · ' + countText(words.stillAsking, t.asking) : '');
     // The first panel to look at that has a page to open; else the way to look for updates.
     const main = t.look.find((p) => p.reach.state === 'up');
-    const fine = list.length - t.look.length - t.asking;
+    const fine = list.length - t.look.length - t.asking - t.silent;
     redraw(ctx.card,
-      list.length ? h('div', { class: 'home' }, h('div', { class: 'lamp' + (list.length > t.asking && !fine ? ' off' : ''), style: `--h:${t.asking ? 1 : (0.3 + 0.7 * fine / list.length).toFixed(2)}` }), ...ctx.panels().map(hung)) : null,
+      list.length ? h('div', { class: 'home' + (list.length > 6 ? ' many' : '') }, h('div', { class: 'lamp' + (t.look.length && !fine ? ' off' : ''), style: `--h:${t.asking ? 1 : (0.3 + 0.7 * fine / list.length).toFixed(2)}` }), ...ctx.panels().map(hung)) : null,
       ...(list.length ? list.map((p) => card(p, p === main)) : [note(words.empty)]), toolbar(list, !main));
   }
 

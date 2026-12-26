@@ -135,6 +135,7 @@ internal fun panelWords(): JSONObject {
         put("noBackup", manageText("manage.panels.noBackup"))
         put("lookAll", manageText("manage.panels.lookAll"))
         put("control", manageText("manage.panels.control"))
+        put("silent", manageText("manage.panels.silent"))
         put("oneLook", manageText("manage.panels.oneLook"))
         put("findSetting", manageText("manage.panels.findSetting"))
         put("tabPanels", manageText("manage.panels.tabPanels"))

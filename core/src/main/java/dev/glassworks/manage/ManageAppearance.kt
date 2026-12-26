@@ -32,9 +32,7 @@ internal object ManageAppearance {
                 "lights" to ManageOverview.night(night.a, night.b, "n") + ";" + ManageOverview.day(day.a, day.b, "d"), "lamp_html" to if (i == s.at) HTML.fill("lamp") else "",
             )
         }
-        return HTML.fill("stage", "id" to id, "title" to over.choice.title, "fields_html" to fields, "count" to s.themes.size.toString(),
-            // A word longer than this would break in the middle on a phone, four to a row.
-            "row" to (if (s.themes.any { t -> t.name.split(' ').any { it.length > LONG } }) 3 else 4).toString(), "themes_html" to themes)
+        return HTML.fill("stage", "id" to id, "title" to over.choice.title, "fields_html" to fields, "count" to s.themes.size.toString(), "themes_html" to themes)
     }
 
     /** The picked theme's light or dark variant; grayed out while Home Assistant decides. */
@@ -54,8 +52,6 @@ internal object ManageAppearance {
         val options = item.options()
         return two(item.title, item.cards?.invoke(now).orEmpty(), options, options.indexOfFirst { it.first == now }, fixed = false, id, fields)
     }
-
-    private const val LONG = 11
 
     private fun two(title: String, line: String, options: List<Pair<String, String>>, at: Int, fixed: Boolean, id: String, fields: String) = HTML.fill(
         "choice", "id" to id, "title" to title, "line_html" to if (line.isEmpty()) "" else HTML.fill("line", "text" to line), "fields_html" to fields,

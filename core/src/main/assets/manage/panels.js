@@ -371,7 +371,7 @@ const otherSettings = (before, now) => !applying && copying.includes(now.origin)
 /** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
 async function readAll(p, t, stale) {
   const got = await readPanel(p, t, undefined, undefined, undefined, undefined, stale);
-  return { ...got, health: undefined, old: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
+  return { ...got, health: undefined, old: undefined, silent: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
 }
 
 const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, head: top, stale: () => { const mine = generation; return () => mine !== generation; } };

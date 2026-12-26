@@ -20,16 +20,16 @@ const auth = (access) => ({ Authorization: 'Bearer ' + access });
 
 /**
  * [p]'s health (`GET /manage/api/health`) as `{ health }`; `{ old: true }` from a panel on a version from before this
- * page, which has no such answer; `{}` when it didn't say. Its settings were read, so it's up either way.
+ * page, which has no such answer; `{ silent: true }` when it didn't say. Its settings were read, so it's up either way.
  */
 export async function readHealth(p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = () => false) {
   if (!usable(p)) return {};
   try {
     const r = await retrying(() => timed(fetchFn, p.origin + '/manage/api/health', { headers: auth(access) }, ms), sleep, stop);
     if (r.status === 200 && r.body && Array.isArray(r.body.tiles)) return { health: r.body };
-    return r.status === 404 ? { old: true } : {};
+    return r.status === 404 ? { old: true } : { silent: true };
   } catch {
-    return {};
+    return { silent: true };
   }
 }
 
@@ -44,9 +44,11 @@ export function verdict(p) {
   if (state !== 'up') return { tone: state === 'remote' ? 'off' : state === 'busy' || state === 'unchecked' ? 'work' : 'bad', notes: [{ tone: 'bad', text: p.reach.why }] };
   const h = p.health;
   if (p.old) notes.push({ tone: 'work', text: words.oldPanel });
+  if (silent(p)) notes.push({ tone: 'work', text: words.silent });
   if (h) {
     for (const t of h.tiles) if (t.tone === 'bad') notes.push({ tone: 'bad', text: line(t.label, t.value, t.detail), page: '/' });
     for (const x of h.panes || []) notes.push({ tone: 'bad', text: line(x.title, x.detail), page: '/' + x.id });
+    for (const t of h.tiles) if (t.tone === 'work') notes.push({ tone: 'work', text: line(t.label, t.detail || t.value), page: '/' });
     const u = h.update;
     if (u && u.installing) notes.push({ tone: 'work', text: words.updating });
     else if (u && u.version) notes.push({ tone: 'work', text: fill(words.updateReady, { version: u.version }) });
@@ -56,9 +58,25 @@ export function verdict(p) {
 
 const line = (name, ...rest) => name + ': ' + rest.filter(Boolean).join(' · ');
 
-/** The [panels] that need a look, and how many are still being asked. An update that's ready or a panel that's busy is no trouble. */
+/** [p] is up, but nobody knows how it's doing: it didn't say when it was asked. */
+const silent = (p) => p.reach?.state === 'up' && !p.health && !p.old && p.silent === true;
+
+/** Whether [p] is still being asked: whether it's there, or, once its settings are read, how it's doing. */
+export const asked = (p) => p.reach.state === 'asking' || p.reach.state === 'up' && !p.health && !p.old && !p.silent;
+
+/**
+ * The [panels] that need a look, how many are still being asked, and how many didn't say how they're doing: only without any of
+ * these are they all fine. An update that's ready or a panel that's busy is no trouble.
+ */
 export function tally(panels) {
-  return { look: panels.filter((p) => p.reach.state !== 'asking' && needs(p)), asking: panels.filter((p) => p.reach.state === 'asking').length };
+  return { look: panels.filter((p) => p.reach.state !== 'asking' && needs(p)), asking: panels.filter(asked).length, silent: panels.filter(silent).length };
+}
+
+/** What the headline says of [panels]: `one` or `many` need a look, they're all `fine`, or `title`, the page's own name, while that isn't known. */
+export function headline(panels) {
+  const t = tally(panels);
+  if (t.look.length) return t.look.length === 1 ? 'one' : 'many';
+  return !panels.length || t.asking || t.silent ? 'title' : 'fine';
 }
 
 /** Whether something is wrong with [p], or it can't be reached. */

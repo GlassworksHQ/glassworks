@@ -381,6 +381,7 @@
   "manage.panels.outOfReach": "{n, plural, one {{count} can't be reached now, and keeps its settings} other {{count} can't be reached now, and keep their settings}}",
   "manage.panels.savedOn": "{n, plural, one {Saved on {count} panel.} other {Saved on {count} panels.}}",
   "manage.panels.allFine": "{n, plural, one {{count} panel is fine} other {All {count} panels are fine}}",
+  "manage.panels.silent": "It didn't say how it's doing. The page asks again in a minute.",
   "manage.panels.oneLook": "{name} needs a look",
   "manage.panels.manyLook": "{n, plural, one {{count} panel needs a look} other {{count} panels need a look}}",
   "manage.panels.findSetting": "Find a setting, a value or a panel",
