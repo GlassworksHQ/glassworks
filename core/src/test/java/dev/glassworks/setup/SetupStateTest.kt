@@ -552,4 +552,31 @@ class SetupStateTest {
         assertFalse(backOnline.show)
         assertEquals(SetupFlow.DONE, backOnline.step)
     }
+
+    @Test
+    fun aSetupScreenThatIsUpGoesAwayOfflineBehindThePin() {
+        // Reviews on #4440: Sign in was up, Wi-Fi dropped, and the screen turned into Wi-Fi setup without the PIN.
+        val up = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true, showing = true)
+        assertFalse(SetupState.decide(up).show)
+        assertFalse("also when it hid for the panel's own login page", SetupState.decide(up.copy(showing = false, hidForPanelLogin = true)).show)
+        assertTrue("without the lock it stays", SetupState.decide(up.copy(wifiSetupLocked = false)).show)
+        assertTrue("a fresh panel has nothing to lock", SetupState.decide(up.copy(neverSetUp = true)).show)
+        val back = SetupState.decide(up.copy(online = true, offlineForMs = 0, signedIn = false, signedOut = true))
+        assertTrue(back.show)
+        assertEquals("back online, the steps left are up again", SetupFlow.SIGNIN, back.step)
+    }
+
+    @Test
+    fun behindThePinOnlyAJoinUnderWayShows() {
+        val offline = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true)
+        fun installer(p: InstallerWifi.Phase) = SetupState.decide(offline.copy(installer = InstallerWifi("Garden Shed", p))).show
+        assertTrue(installer(InstallerWifi.Phase.CONNECTING))
+        assertFalse("a failed join is no way in", installer(InstallerWifi.Phase.FAILED))
+        fun improv(s: dev.glassworks.improv.ImprovState) = SetupState.decide(offline.copy(improv = ImprovFacts(running = true, state = s))).show
+        assertTrue(improv(dev.glassworks.improv.ImprovState.PROVISIONING))
+        assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZED))
+        assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED))
+    }
 }

@@ -312,7 +312,7 @@
   "settings.wifi.unsaved": "On {target}, but Android couldn't save it, so the panel may lose it when it restarts. Restart the panel, then change Wi-Fi again if it isn't on {target}",
   "settings.wifi.goingBack": "{target} didn't work: {why}. Going back to {previous}",
   "settings.wifi.back": "Back on {previous}. {target} didn't work: {why}",
-  "settings.wifi.stuck": "{target} didn't work, and {previous} didn't come back. If the panel stays offline, it opens its setup hotspot",
+  "settings.wifi.stuck": "{target} didn't work, and {previous} didn't come back. Set up Wi-Fi again to connect the panel",
   "settings.wifi.whyPassword": "the password was wrong",
   "settings.wifi.whyConnection": "the panel couldn't connect",
   "settings.wifi.whyKeptPassword": "it was saved outside Glassworks, so Android kept its old password, and that one didn't work",
