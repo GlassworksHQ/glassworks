@@ -149,6 +149,8 @@ class ManageLiveScreenTest {
         assertEquals("Alex", f.banner)
         f.refreshAnswer = HaGateway.Tokens.Failed("no answer", unreachable = true)
         repeat((ManageServer.CONFIRM_MS / 10_000).toInt()) { f.monoMs += 10_000; assertEquals("control is bridged", 200, send(ManageRemote.PICTURE, mapOf("live" to "1")).status) }
+        start().isNo("not while in control either", 403)
+        assertEquals("and asking doesn't end the control", "Alex", f.banner)
         send(ManageRemote.STOP, emptyMap())
         assertNull(f.banner)
         start().isNo("without Home Assistant's word", 403)

@@ -619,19 +619,19 @@ class ManageServer(
         val now = monoMs()
         if (confirmed[s.id]?.let { now < it.againAt && (!watches || now - it.atMs < CONFIRM_MS) } == true) return null
         val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
-        if (!haCalls.tryAcquire()) return unsure(s, now)
+        if (!haCalls.tryAcquire()) return unsure(s, now, watches)
         val before = refusals.get()
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now)
+                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now, watches)
             }
             signIn.gateway.whoIs(k.haBase, access)
         } finally {
             haCalls.release()
         }
         return when (who) {
-            WhoIs.NoAnswer -> unsure(s, now)
+            WhoIs.NoAnswer -> unsure(s, now, watches)
             WhoIs.Refused -> noLonger(s, manageText("manage.remote.again"))
             is WhoIs.Known -> if (who.user.isAdmin) {
                 // A no that came while this yes was on its way is the newer answer: this one isn't kept.
@@ -643,15 +643,15 @@ class ManageServer(
 
     /**
      * Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on, for
-     * [OUTAGE_MS] after its last yes at most, and nobody new starts.
+     * [OUTAGE_MS] after its last yes at most, and nobody new starts. One who [watches], or wants to, has none of that time, and doesn't end a control by asking.
      */
-    private fun unsure(s: Session, now: Long): String? = synchronized(confirmed) {
+    private fun unsure(s: Session, now: Long, watches: Boolean): String? = synchronized(confirmed) {
         val last = confirmed[s.id]
-        if (last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
+        if (!watches && last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
             confirmed[s.id] = Confirmed(last.atMs, minOf(now + AGAIN_MS, last.atMs + OUTAGE_MS))
             return null
         }
-        remote.end(s.id)
+        remote.end(s.id, if (watches) true else null)
         manageText("manage.remote.unsure")
     }
 

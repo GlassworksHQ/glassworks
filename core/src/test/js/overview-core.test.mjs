@@ -85,6 +85,7 @@ test('stopped before the panel answered, it is told once it has', async () => {
   let go;
   p.hold = new Promise((ok) => { go = ok; });
   const started = p.watch.start();
+  await settle();
   p.watch.stop(() => {});
   p.hold = null;
   go();
@@ -113,8 +114,11 @@ test('stopped and started again before the panel answered, only the first view i
   let go;
   p.hold = new Promise((ok) => { go = ok; });
   const first = p.watch.start();
+  await settle();
   p.watch.stop();
   const second = p.watch.start();
+  await settle();
+  assert.deepEqual(p.asked, ['start'], 'the next one waits, so the two reach the panel in order');
   p.hold = null;
   go();
   await Promise.all([first, second]);
@@ -166,6 +170,23 @@ test('one picture in between starts the count again', async () => {
   for (let i = 0; i < 6; i++) await p.tick();
   assert.equal(p.state, 'on');
   assert.equal(p.shown, 'jpeg');
+});
+
+test('a start stopped while it waits is never sent', async () => {
+  const p = page();
+  let go;
+  p.hold = new Promise((ok) => { go = ok; });
+  const first = p.watch.start();
+  await settle();
+  p.watch.stop();
+  const second = p.watch.start();
+  p.watch.stop();
+  p.hold = null;
+  go();
+  await Promise.all([first, second]);
+  await settle();
+  assert.deepEqual(p.asked, ['start', 'stop']);
+  assert.equal(p.state, 'off');
 });
 
 for (const [status, problem, said] of [[410, 'x', 'ended'], [401, null, 'signed out'], [403, 'no administrator', 'no administrator']]) {

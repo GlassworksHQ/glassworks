@@ -25,6 +25,8 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
   let missed = 0;
   /** The view that is on, once the panel said so. */
   let id = null;
+  /** The last start sent, until it is answered: the next one waits, so the panel hears them in order. */
+  let begun = Promise.resolve();
 
   function end(text) {
     run++;
@@ -76,7 +78,9 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
       missed = 0;
       state = 'starting';
       say(state, words.looking);
-      const r = await post('start');
+      begun = begun.then(() => (mine === run ? post('start') : null));
+      const r = await begun;
+      if (!r) return;
       if (mine !== run) {
         // Stopped before the panel answered: it began there all the same.
         if (r.status === 200) post('stop', r.watch);
