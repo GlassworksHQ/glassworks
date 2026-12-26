@@ -6,6 +6,8 @@ package dev.glassworks.setup
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import dev.glassworks.auth.SignInServer
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -20,6 +22,20 @@ object SetupSignals {
     /** Home Assistant subscribed to the panel's states in this process: it has added the panel. */
     @Volatile var haSubscribed = false
         private set
+
+    /** What the phone that scanned the panel's sign-in code did last, [at] a moment since boot. One per event: the same again is new. */
+    class PhoneSignIn(val did: SignInServer.Phone, val at: Long)
+
+    /** Null while no phone has opened the code, and once the panel is signed in. */
+    @Volatile var phone: PhoneSignIn? = null
+        private set
+
+    /** [did] null: the panel is signed in, however that came. Any thread. */
+    fun onPhone(did: SignInServer.Phone?) {
+        if (did == null && phone == null) return
+        phone = did?.let { PhoneSignIn(it, SystemClock.elapsedRealtime()) }
+        notifyChanged()
+    }
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val main by lazy { Handler(Looper.getMainLooper()) }

@@ -95,7 +95,22 @@ class SignInServer(
     private val addressWaitMs: Long = 5_000,
     /** The panel is signed in to the dashboard's Home Assistant ([HaAuth.signedIn]): a new sign-in would replace it. */
     private val signedIn: () -> Boolean = { false },
+    /** What the phone that scanned the panel's code is doing, for the panel's own screen. On a connection thread. */
+    private val onPhone: (Phone) -> Unit = {},
 ) {
+    /** A sign-in from the panel's QR code, as the panel hears of it. That it worked is [onSignedIn]'s to say. */
+    enum class Phone {
+        /** A phone opened the page the code leads to. */
+        OPENED,
+
+        /** It came back after its ten minutes. */
+        RAN_OUT,
+
+        /** Home Assistant, or whoever holds the phone, said no; or the panel couldn't finish it. */
+        FAILED,
+    }
+
+
     private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
     private val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "signin-http").apply { isDaemon = true } }
@@ -140,7 +155,11 @@ class SignInServer(
         val manage: Boolean = false,
     )
 
-    class Response(val status: Int, val reason: String, val headers: Map<String, String>, val body: ByteArray)
+    class Response(
+        val status: Int, val reason: String, val headers: Map<String, String>, val body: ByteArray,
+        /** It says that the sign-in took longer than it may ([expired]). For the panel, not for the phone. */
+        val ranOut: Boolean = false,
+    )
 
     private fun serve(s: Socket) {
         val id = ids.incrementAndGet()
@@ -161,7 +180,7 @@ class SignInServer(
     fun handle(req: Request): Response {
         if (req.method != "GET" && req.method != "HEAD") return page(405, "Method Not Allowed", T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
         return when (req.path) {
-            "/", "", "/signin" -> if (mayReplace(req)) landing() else alreadySignedIn()
+            "/", "", "/signin" -> if (mayReplace(req)) landing().also { r -> if (r.status == 200 && req.path == "/signin" && req.method == "GET" && !signedIn()) onPhone(Phone.OPENED) } else alreadySignedIn()
             // Whether this sign-in may replace a stored one is decided here, once: a sign-in saved by another
             // connection between this check and the pending state doesn't lend it that right.
             CONTINUE -> if (mayReplace(req)) signin(req, replaces = req.manage) else alreadySignedIn()
@@ -230,7 +249,11 @@ class SignInServer(
         val state = req.query["state"]?.takeIf { STATE.matches(it) }
         val bound = state != null && bindings(req).any { (_, v) -> MessageDigest.isEqual(v.toByteArray(), state.toByteArray()) }
         val pending = states.consume(state, PendingSignIn.PURPOSE_SIGNIN)
-        return callback(req.query, pending, bound)
+        val mine = pending?.then == Then.QR || (pending == null && !bound)
+        return callback(req.query, pending, bound).also { r ->
+            // Only what began at the code on the panel, and not what a panel that is signed in turned away.
+            if (mine && r.status != 200 && !signedIn()) onPhone(if (r.ranOut) Phone.RAN_OUT else Phone.FAILED)
+        }
     }
 
     private fun callback(q: Map<String, String>, pending: PendingSignIn?, bound: Boolean): Response {
@@ -341,6 +364,7 @@ class SignInServer(
             null -> T("auth.page.expired.unknown")
         },
         button = if (then == Then.SETUP) backToSetupButton() else "", foot = T("auth.page.expired.foot"))
+        .let { Response(it.status, it.reason, it.headers, it.body, ranOut = true) }
 
     /**
      * Signed in from Kiln (`then=kiln`): Kiln opened this window and moves on by itself when the panel reports the

@@ -159,6 +159,76 @@ class SignInServerTest {
         assertEquals("AT2", r.accessToken)
     }
 
+    // ---- what the panel's own screen hears of the phone
+
+    private val phone = Collections.synchronizedList(ArrayList<SignInServer.Phone>())
+
+    /** A server the panel's screen listens to; [now] is its clock, [done] whether the panel is signed in. */
+    private fun heard(now: () -> Long = System::currentTimeMillis, done: () -> Boolean = { false }) =
+        SignInServer(0, { "$haBase/" }, HaTokenClient(UrlConnectionPoster()), { auth, ok -> signedIn = auth to ok },
+            states = StateStore(clock = now), bindAddress = loopback, signedIn = done, onPhone = { phone += it })
+
+    private fun SignInServer.get(path: String, method: String = "GET"): SignInServer.Response {
+        val q = path.substringAfter('?', "")
+        return handle(SignInServer.Request(method, path.substringBefore('?'), OAuth.parseQuery(q), mapOf("host" to "192.0.2.41:8099")))
+    }
+
+    /** Continue on the phone: what Home Assistant is asked for. */
+    private fun SignInServer.asks(then: String = "") = OAuth.parseQuery(URI(get(SignInServer.CONTINUE + then).headers.getValue("Location")).rawQuery)
+
+    @Test
+    fun thePanelHearsOfAPhoneThatOpenedItsCode() {
+        val s = heard()
+        s.get("/signin", "HEAD")
+        s.get("/")
+        s.get("/favicon.ico")
+        s.get("/setup")
+        assertEquals("only the code's own page", emptyList<SignInServer.Phone>(), phone)
+        s.get("/signin")
+        assertEquals(listOf(SignInServer.Phone.OPENED), phone)
+        val q = s.asks()
+        issueCode("c0de", q)
+        assertEquals(200, s.get("/callback?code=c0de&state=${OAuth.enc(q["state"]!!)}").status)
+        assertEquals("a sign-in that worked says so itself", 1, phone.size)
+    }
+
+    @Test
+    fun aSignInThatTookTooLongRanOut() {
+        var now = 1_000_000L
+        val s = heard({ now })
+        val q = s.asks()
+        now += 10 * 60_000L
+        assertEquals(400, s.get("/callback?code=c0de&state=${OAuth.enc(q["state"]!!)}").status)
+        assertEquals(listOf(SignInServer.Phone.RAN_OUT), phone)
+    }
+
+    @Test
+    fun aSignInThatWasRefusedFailed() {
+        val s = heard()
+        s.get("/callback?error=access_denied&state=${OAuth.enc(s.asks()["state"]!!)}")
+        s.get("/callback?state=${OAuth.enc(s.asks()["state"]!!)}")
+        assertEquals(listOf(SignInServer.Phone.FAILED, SignInServer.Phone.FAILED), phone)
+        ha.stop(0)
+        s.get("/callback?code=c0de&state=${OAuth.enc(s.asks()["state"]!!)}")
+        assertEquals("nor could the panel reach Home Assistant", 3, phone.count { it == SignInServer.Phone.FAILED })
+    }
+
+    /** The setup page and Kiln say themselves how their sign-in went, and nobody looks at the panel's code then. */
+    @Test
+    fun aSignInFromTheSetupPageOrKilnIsNotThePanelsCode() {
+        val s = heard()
+        for (then in listOf("?then=setup", "?then=kiln")) s.get("/callback?error=access_denied&state=${OAuth.enc(s.asks(then)["state"]!!)}")
+        assertEquals(emptyList<SignInServer.Phone>(), phone)
+    }
+
+    @Test
+    fun aPanelThatIsSignedInHearsNothing() {
+        val s = heard(done = { true })
+        s.get("/signin")
+        s.get("/callback?error=access_denied&state=made-up")
+        assertEquals(emptyList<SignInServer.Phone>(), phone)
+    }
+
     /**
      * #99: other processes on the machine listen on 127.0.0.1 ports too (Gradle test servers, dev
      * servers). On macOS a wildcard listener on port 0 can get one of their ports, and a request to
