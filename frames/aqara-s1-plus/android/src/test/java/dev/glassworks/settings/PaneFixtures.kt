@@ -155,6 +155,9 @@ class PaneFixtures(private val app: Application) {
         return p
     }
 
+    /** One time for both surfaces: the minute may change between the panel's page and Manage's (#4456). */
+    private val opened = java.time.Instant.now()
+
     /** Europe/Madrid, kept by the root helper; Home Assistant's clock as the POSIX rule it sends ([haRule]). */
     fun timeZone(haRule: String = "CET-1CEST,M3.5.0,M10.5.0/3"): TimeZonePane {
         TimeZone.setDefault(TimeZone.getTimeZone("Europe/Madrid"))
@@ -163,7 +166,7 @@ class PaneFixtures(private val app: Application) {
             override fun get(name: String) = values[name].orEmpty()
             override fun set(name: String, value: String) { values[name] = value }
         }
-        val p = TimeZonePane(ctx, TimeZonePrefs(PanePrefs(app).paneFile("time-zone")), TimeZoneKeeper(S1TimeZone(props), inline = true))
+        val p = TimeZonePane(ctx, TimeZonePrefs(PanePrefs(app).paneFile("time-zone")), TimeZoneKeeper(S1TimeZone(props), inline = true), now = { opened })
         p.start()
         p.onEvent(PanelEvent.HomeAssistantTimeZone(haRule))
         return p

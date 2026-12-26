@@ -7,6 +7,7 @@ package dev.glassworks.net
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
@@ -55,6 +56,22 @@ class HttpClientTest {
     @Test fun `a body cut short is an IOException when it is wanted`() {
         answer("HTTP/1.1 401 Unauthorized\r\nContent-Length: 100\r\n\r\n")
         try { http.request("GET", url); fail() } catch (_: IOException) {}
+    }
+
+    /** Each byte comes well within the time for one read: only a limit on the whole answer ends it. */
+    @Test fun `an answer that trickles in is over when its time is`() {
+        for (head in listOf("HTTP/1.1 200 OK\r\nX: ", "HTTP/1.1 200 OK\r\nContent-Length: 100000\r\n\r\n")) {
+            Thread {
+                server.accept().use { s ->
+                    s.getOutputStream().apply { write(head.toByteArray()); try { repeat(400) { write('a'.code); flush(); Thread.sleep(20) } } catch (_: IOException) {} }
+                }
+            }.apply { isDaemon = true; start() }
+            val from = System.nanoTime()
+            try { http.request("GET", url, withinMs = 300); fail() } catch (_: IOException) {}
+            assertTrue((System.nanoTime() - from) / 1_000_000 < 3_000)
+        }
+        answer("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        assertEquals("one in time is as ever", "ok", String(http.request("GET", url, withinMs = 5_000).body))
     }
 
     @Test fun `a port out of range is an IOException`() {

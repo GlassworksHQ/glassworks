@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.MarkdownInline
+import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -719,6 +720,18 @@ class ThemeResolverTest {
         // The cascade among the card's own: the last one, an important one first.
         assertEquals(argb(0xFF0000FF), of("ha-card { background: red; } ha-card { background: blue; }").backgroundColor)
         assertEquals(argb(0xFFFF0000), of("ha-card { background-color: red !important; } ha-card { background: blue; }").backgroundColor)
+    }
+
+    /** Matched card by card too, once a sheet has a rule with a class: Frosted Glass's took every card its border so (#4385). */
+    @Test
+    fun aRuleForSomeCardsIsntEveryCardsWhereClassesAreMatched() {
+        val sheet = "ha-card { background: blue; } ha-card.text-only { border: 3px solid red; } ha-card[style*=\"background: transparent\"] { border: none; } ha-card::before { opacity: 0; }"
+        fun of(card: String) = ThemeResolver.parseCardMod(CardModClasses.select(sheet, null, null, JSONObject(card)).orEmpty())
+        val tile = of("""{"type": "tile"}""")
+        assertEquals(argb(0xFF0000FF), tile.backgroundColor)
+        assertNull("no border of its own, so the theme's stays", tile.borderWidthDp)
+        assertNull(tile.opacity)
+        assertEquals("the class still matches", 3f, of("""{"type": "markdown", "text_only": true}""").borderWidthDp!!, 0f)
     }
 
     @Test

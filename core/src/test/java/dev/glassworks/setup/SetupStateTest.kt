@@ -44,7 +44,7 @@ class SetupStateTest {
 
     @Test
     fun theSetupScreenCarriedAcrossTheRestartConnectsUntilTheSignInIsKnown() {
-        val d = SetupState.decide(afterRestart.copy(showing = true, afterOwnRestart = true))
+        val d = SetupState.decide(afterRestart.copy(showing = true, addressIsNew = true))
         assertTrue(d.show)
         assertEquals(SetupFlow.SIGNIN, d.step)
         assertTrue(d.signinChecking)
@@ -54,7 +54,7 @@ class SetupStateTest {
 
     @Test
     fun theSignInCheckEndsWhenThePageAnswersOrAfterAWhile() {
-        val up = afterRestart.copy(showing = true, afterOwnRestart = true)
+        val up = afterRestart.copy(showing = true, addressIsNew = true)
         // Home Assistant's login page: a sign-in is needed, asked at once
         SetupState.decide(up.copy(onAuthPage = true)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertFalse(it.signinChecking) }
         // the dashboard with a session it has: no sign-in, and nothing else left
