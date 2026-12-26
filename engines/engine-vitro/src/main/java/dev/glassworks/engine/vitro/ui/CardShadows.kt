@@ -45,6 +45,10 @@ import java.util.WeakHashMap
  * more have come for [WAIT_MS] ([Ground.waiting]): with all of the page's recorded again after each batch, a heavy page on that XL was
  * complete 0.6 s later.
  *
+ * A frame looks only at the cards that changed since the last one, which Android tells a view above them ([changed]): with all 128 of a
+ * page looked at before each frame, an NSPanel Pro 120 took 2 to 2.7 ms more for it, in any theme. After a layout it's all of them, as it
+ * is in every frame where nothing is told ([told]). A change nobody asks a frame for (`invalidate`) is seen with the next layout.
+ *
  * A card keeps its own shadow where it's on another card, in something that scrolls or swipes inside the view, or overlaps a card before
  * it, and where Android has no such shadow ([BoxShadows.shows]).
  *
@@ -60,7 +64,21 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     private var seen = -1
     private var laidOut = true
 
+    /** The views that changed since the last frame, those that aren't a card's content: cards, what holds them, a scroller. */
+    private var changed = HashSet<View>()
+    private var spare = HashSet<View>()
+
+    /** The built views that were followed in the last frame. */
+    private val followed = HashSet<View>()
+    private var attached = false
+
+    /** [view] asked for a redraw. A graph or a text in a card does so for its card, too ([CardSurface.onDescendantInvalidated]). */
+    fun changed(view: View) {
+        if (attached && view is ViewGroup) changed += view
+    }
+
     fun attach() {
+        attached = true
         host.viewTreeObserver.addOnPreDrawListener(this)
         host.viewTreeObserver.addOnGlobalLayoutListener(this)
         laidOut = true
@@ -69,6 +87,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     fun detach() {
         host.viewTreeObserver.removeOnPreDrawListener(this)
         host.viewTreeObserver.removeOnGlobalLayoutListener(this)
+        attached = false
+        changed.clear()
+        followed.clear()
     }
 
     override fun onGlobalLayout() { laidOut = true }
@@ -80,14 +101,26 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             laidOut = false
             seen = IslandSpill.epoch
             views.keys.retainAll { it.parent === content }
+            followed.retainAll { it.parent === content }
         }
+        val all = again || !told(host)
+        // What this frame's look changes itself is for the next one.
+        val now = changed
+        changed = spare
+        spare = now
         for (i in 0 until content.childCount) {
             val view = content.getChildAt(i)
-            if (view.visibility != View.VISIBLE) continue
+            if (view.visibility != View.VISIBLE) {
+                followed -= view
+                continue
+            }
             if (again || view !in views) find(view)
             val grounds = views[view] ?: continue
-            grounds.forEach { it.follow() }
+            val only = if (all || view !in followed) null else now
+            grounds.forEach { it.follow(only) }
+            followed += view
         }
+        now.clear()
         return true
     }
 
@@ -123,6 +156,24 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             var y = 0f
             var alpha = 1f
             var shown = true
+            private var scrollX = 0
+            private var scrollY = 0
+
+            /** Something of this isn't as it was when it was last worked out. */
+            var changed = true
+                private set
+
+            /** [v] is there now. */
+            fun settle(v: View, x: Float, y: Float, alpha: Float, shown: Boolean, moved: Boolean) {
+                changed = this.x != x || this.y != y || this.alpha != alpha || this.shown != shown || this.moved || moved || scrollX != v.scrollX || scrollY != v.scrollY
+                this.x = x
+                this.y = y
+                this.alpha = alpha
+                this.shown = shown
+                this.moved = moved
+                scrollX = v.scrollX
+                scrollY = v.scrollY
+            }
 
             /** It, or something that holds it, is moved, turned or scaled: its cards are looked at one by one. */
             var moved = false
@@ -138,19 +189,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (h.frame == frame) return h
             climbed++
             h.frame = frame
-            h.x = 0f
-            h.y = 0f
-            h.alpha = 1f
-            h.shown = true
-            h.moved = false
-            if (v === ground) return h
-            val parent = v.parent as? ViewGroup ?: return h.also { it.shown = false }
+            val parent = v.parent as? ViewGroup
+            if (v === ground || parent == null) return h.also { it.settle(v, 0f, 0f, 1f, shown = v === ground, moved = false) }
             val up = of(parent)
-            h.x = up.x + v.left - parent.scrollX
-            h.y = up.y + v.top - parent.scrollY
-            h.alpha = up.alpha * v.alpha
-            h.shown = up.shown && v.visibility == View.VISIBLE
-            h.moved = up.moved || !v.matrix.isIdentity
+            h.settle(
+                v, up.x + v.left - parent.scrollX, up.y + v.top - parent.scrollY, up.alpha * v.alpha,
+                shown = up.shown && v.visibility == View.VISIBLE, moved = up.moved || !v.matrix.isIdentity,
+            )
             return h
         }
     }
@@ -187,6 +232,16 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             private set
         private var movedAt = 0L
 
+        /** As they were when the card was last followed: where only what holds it says it changed, they tell whether it did. */
+        private var visibility = 0
+        private var culled = false
+
+        /** The last look among the changed ones that picked it ([Ground.among]). */
+        var look = 0
+
+        /** Whether the card came, went, or is drawn again after it was too far off screen, when nothing it does is told. */
+        val cameOrWent: Boolean get() = card.visibility != visibility || card.culled != culled
+
         /** The sheets are still without what [follow] found: it was out of sight. */
         var waits = false
 
@@ -205,6 +260,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** Where the card is on [ground] and whether its shadow is drawn there: what of it changed. Runs before every frame: it makes nothing. */
         fun follow(ground: View, holders: Holders): Change {
+            looked++
+            visibility = card.visibility
+            culled = card.culled
             before.set(box)
             val hadSurface = surface
             val hadShadows = shadows
@@ -301,6 +359,15 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     /** What cards stand on: [view]'s background, then their shadows on it, then the cards, then what of a shadow lies on an earlier card. */
     private class Ground(val view: View) {
         private var pieces: List<Piece> = emptyList()
+        private var byCard: Map<View, Piece> = emptyMap()
+
+        /** The cards in each view that holds some, or null: not worked out since the last layout. */
+        private var within: Map<View, List<Piece>>? = null
+        private val picked = ArrayList<Piece>()
+        private var look = 0
+
+        /** Some card moves or fades: each is followed till it's been still ([STILL_MS]). */
+        private var move = false
         private val holders = Holders(view)
         private val under = Sheet(::drawUnder)
         private val over = Sheet(::drawOver)
@@ -319,10 +386,14 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** The next [follow] works out [earlier] for new [pieces], whatever else it finds. */
         private var fresh = false
 
+        /** The next [follow] looks at every card. */
+        private var redo = false
+
         fun hold(cards: List<CardSurface>) {
             if (cards.size == pieces.size && cards.indices.all { cards[it] === pieces[it].card }) return
             val had = pieces.associateBy { it.card }
             pieces = cards.map { had[it] ?: Piece(it) }
+            byCard = pieces.associateBy { it.card }
             fresh = true
             val kept = cards.toHashSet()
             val gone = had.values.filter { it.card !in kept }
@@ -333,13 +404,48 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             draw()
         }
 
-        fun follow() {
+        /** Those of the cards that [changed] may be about, and those on their way. */
+        private fun among(changed: Set<View>): List<Piece> {
+            picked.clear()
+            look++
+            fun pick(p: Piece) { if (p.look != look) { p.look = look; picked += p } }
+            for (v in changed) {
+                val piece = byCard[v]
+                if (piece != null) pick(piece)
+                if (piece != null || v === view) continue
+                // In a software layer nothing below it is told.
+                val any = v.layerType == View.LAYER_TYPE_SOFTWARE
+                for (p in within()[v] ?: continue) {
+                    val parent = p.card.parent as? ViewGroup
+                    if (any || parent == null || p.cameOrWent || holders.of(parent).changed) pick(p)
+                }
+            }
+            if (move) for (p in pieces) if (p.moves) pick(p)
+            return picked
+        }
+
+        private fun within(): Map<View, List<Piece>> = within ?: HashMap<View, ArrayList<Piece>>().also { map ->
+            for (p in pieces) {
+                var v = p.card.parent as? View
+                while (v != null && v !== view) {
+                    map.getOrPut(v) { ArrayList() } += p
+                    v = v.parent as? View
+                }
+            }
+            within = map
+        }
+
+        /** Looks at the cards [changed] may be about, or at all when it's null. */
+        fun follow(changed: Set<View>?) {
             holders.next()
+            if (changed == null) within = null
+            val these = if (changed == null || fresh || redo) pieces else among(changed)
+            redo = false
             came.setEmpty()
             var placed = fresh
             var now = false
             var moved = false
-            for (p in pieces) {
+            for (p in these) {
                 val before = p.moves
                 val change = p.follow(view, holders)
                 if (change == Change.LOOK) now = true
@@ -353,7 +459,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             // Also while others wait out of sight: that can take as long as the page is being built.
             if (moved && !now) moving.renew()
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
-            if (pieces.any { it.moves }) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
+            if (these.isNotEmpty()) move = pieces.any { it.moves }
+            if (move) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
         }
 
         /** Has the sheets drawn again if any of what they're without can be seen (true), else once no more has come for a while. */
@@ -376,7 +483,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 // One that's on its way isn't looked at till it stands.
                 val lay = p.overlaps
                 if (!p.moves) p.overlaps = p.shown && p.seenAt.let { at -> (0 until i).any { k -> pieces[k].shown && RectF.intersects(at, pieces[k].seenAt) } }
-                if (p.overlaps) p.giveBack() else if (lay) view.postInvalidateOnAnimation() // the ground takes its shadow in the next frame
+                if (p.overlaps) p.giveBack() else if (lay) {
+                    // The ground takes its shadow in the next frame.
+                    redo = true
+                    view.postInvalidateOnAnimation()
+                }
                 val shadows = p.surface?.boxShadows ?: continue
                 if (!p.shown) continue
                 // Most cards are nowhere near: only the few a shadow gets to are worth asking how strong it is there.
@@ -547,6 +658,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     }
 
     internal companion object {
+        /** Whether Android tells [changed] of all that changes in [VitroView]: from Android 8 on, drawn by the graphics chip (or a test's answer). */
+        internal var told: (View) -> Boolean = { Platform.hasDescendantInvalidated && it.isHardwareAccelerated }
+
+        /** Cards looked at so far for a change (tests). */
+        var looked = 0
+            private set
+
         /** How often a ground worked out which cards its shadows reach (tests). */
         var ordered = 0
             private set

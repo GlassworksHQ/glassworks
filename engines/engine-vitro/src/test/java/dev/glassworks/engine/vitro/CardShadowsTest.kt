@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.CardShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
@@ -51,9 +52,16 @@ class CardShadowsTest {
 
     private val worker = CardGlass.worker
 
-    @Before fun atOnce() { CardGlass.worker = java.util.concurrent.Executor { it.run() } }
+    @Before fun atOnce() {
+        CardGlass.worker = java.util.concurrent.Executor { it.run() }
+        // Most of these change a card more often than they draw it, which Android wouldn't tell: they look at every card, as below Android 8.
+        CardShadows.told = { false }
+    }
+
+    private val told = CardShadows.told
 
     @After fun close() {
+        CardShadows.told = told
         CardGlass.worker = worker
         controller.close()
     }
@@ -559,6 +567,97 @@ class CardShadowsTest {
         ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
         frame()
         assertEquals("but twice as high", Color.RED, picture().getPixel(at(first).centerX(), at(first).bottom - 2))
+    }
+
+    /** As the window draws after each frame's look: every view records itself, and what changes after that is told again. */
+    private fun drawn() {
+        val node = android.graphics.RenderNode("window").apply { setPosition(0, 0, view.width, view.height) }
+        view.draw(node.beginRecording())
+        node.endRecording()
+    }
+
+    private fun next() {
+        view.viewTreeObserver.dispatchOnPreDraw()
+        drawn()
+    }
+
+    /** A frame that only scrolls looks at no card, whether the theme has a shadow or not, and one in which a card changes only at that. */
+    @Test fun aFrameLooksOnlyAtWhatChanged() {
+        for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) {
+            show(long, fill = "rgb(255,255,255)", shadow = shadow)
+            CardShadows.told = told
+            assertTrue("Android tells here, too", told(view))
+            repeat(3) { next() }
+            val scroll = generateSequence<View>(cards[0]) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
+            val before = CardShadows.looked
+            for (y in 1..40) { scroll.scrollTo(0, y * 20); next() }
+            assertEquals("$shadow: a scroll", before, CardShadows.looked)
+            cards[20].alpha = 0.5f
+            next()
+            assertEquals("$shadow: one card", 1, CardShadows.looked - before)
+        }
+    }
+
+    /** Whatever changes is seen in the next frame: a look at every card after it finds nothing more, and changes no px. */
+    @Test fun aChangeIsSeenAtOnce() {
+        val stacks = """{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,{"type":"horizontal-stack","cards":[$tile,$tile]}]},$tile]}"""
+        fun row() = generateSequence<View>(cards[2]) { it.parent as? View }.first { g -> g is ViewGroup && ParityViews.all(g).contains(cards[3]) }
+        val changes = listOf<Pair<String, () -> Unit>>(
+            "opacity" to { cards[1].alpha = 0.4f },
+            "place" to { cards[0].translationX = 40f },
+            "size" to { cards[4].scaleX = 0.8f },
+            "hidden" to { cards[2].visibility = View.INVISIBLE },
+            "shown again" to { cards[2].visibility = View.VISIBLE },
+            "its fill" to { cards[1].applyStyleCss("ha-card { background: rgb(0, 80, 0); }") },
+            "its shadow" to { cards[1].applyStyleCss("ha-card { box-shadow: 0 0 0 3px rgb(0,0,255); }") },
+            "none" to { cards[1].applyStyleCss("ha-card { box-shadow: none; }") },
+            "its corners" to { (cards[4].background as HaCardDrawable).cornerRadius = 20f },
+            "its stack's opacity" to { row().alpha = 0.5f },
+            "its stack's place" to { row().translationY = 6f },
+            "its stack hidden" to { row().visibility = View.INVISIBLE },
+            "its stack shown again" to { row().visibility = View.VISIBLE },
+        )
+        show(stacks, fill = "rgb(255,255,255)")
+        for ((what, change) in changes) {
+            CardShadows.told = told
+            repeat(2) { next() }
+            change()
+            next()
+            val seen = picture()
+            val (recorded, ordered) = CardShadows.recorded to CardShadows.ordered
+            CardShadows.told = { false }
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("$what: nothing left to draw again", recorded to ordered, CardShadows.recorded to CardShadows.ordered)
+            assertTrue("$what: the same picture", picture().sameAs(seen))
+        }
+    }
+
+    /** A card too far off screen isn't drawn, so Android doesn't tell all it does. It's looked at as it comes back. */
+    @Test fun aCardThatChangedFarOffScreenIsSeenAsItComesBack() {
+        val culls = ScrollPath.cull
+        ScrollPath.cull = true
+        try {
+            show("""{"type":"masonry","cards":[${List(120) { tile }.joinToString()}]}""", fill = "rgb(255,255,255)")
+            CardShadows.told = told
+            repeat(3) { frame(); drawn() }
+            val last = cards.maxBy { at(it).bottom }
+            assertTrue("left out", last.culled)
+            // Only a redraw is asked for, and the second time not even that is told: it wasn't drawn since the first.
+            val looked = CardShadows.looked
+            for (radius in listOf(4f, 28f)) { (last.background as HaCardDrawable).cornerRadius = radius; next() }
+            assertEquals("told once", 1, CardShadows.looked - looked)
+            val scroll = generateSequence<View>(last) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
+            scroll.scrollTo(0, 100_000)
+            next()
+            assertTrue("back", !last.culled)
+            assertRing(last, picture())
+            CardShadows.told = { false }
+            val recorded = CardShadows.recorded
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("nothing left to draw again", recorded, CardShadows.recorded)
+        } finally {
+            ScrollPath.cull = culls
+        }
     }
 
     /** Who scrolls down before the page is complete finds the shadows there in the same frame. */
