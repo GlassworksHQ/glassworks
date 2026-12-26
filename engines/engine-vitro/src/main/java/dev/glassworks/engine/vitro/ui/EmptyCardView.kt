@@ -26,10 +26,10 @@ internal object MushroomEmptyCardSpec : CardSpec(
     gridDefaults = { HaGridSize(6, 1) },
 )
 
-/** layout-card's `custom:gap-card` (2.4.7, `gap-card.ts`): an empty box [heightPx] tall, whatever its slot offers. */
-internal class GapCardView(context: Context, private val heightPx: Int) : EmptyCardView(context) {
+/** layout-card's `custom:gap-card` (2.4.7, `gap-card.ts`): an empty box [exactHeightPx] tall, whatever its slot offers. */
+internal class GapCardView(context: Context, override val exactHeightPx: Float) : EmptyCardView(context), ExactHeight {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
-        setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthMeasureSpec), heightPx)
+        setMeasuredDimension(getDefaultSize(suggestedMinimumWidth, widthMeasureSpec), ExactOrigin.roundHalfUp(exactHeightPx.toDouble()))
 }
 
 /** `config.height ?? 50`. */
@@ -37,13 +37,13 @@ private fun gapHeight(raw: JSONObject): Double = if (raw.isNull("height")) 50.0 
 
 internal object GapCardSpec : CardSpec(
     type = "custom:gap-card",
-    build = { GapCardView(context, ctx.px(gapHeight(card.raw).toFloat())) },
+    build = { GapCardView(context, gapHeight(card.raw).toFloat() * ctx.dp) },
     masonry = MasonrySize.Live { if (raw.isNull("size")) ceil(gapHeight(raw) / 50) else raw.optDouble("size", 0.0) },
 )
 
 /** `custom:layout-break` (`layout-break.ts`) where no layout-card reads it: `display: none`. */
 internal object LayoutBreakSpec : CardSpec(
     type = "custom:layout-break",
-    build = { GapCardView(context, 0) },
+    build = { GapCardView(context, 0f) },
     masonry = MasonrySize.Live { 0.0 },
 )

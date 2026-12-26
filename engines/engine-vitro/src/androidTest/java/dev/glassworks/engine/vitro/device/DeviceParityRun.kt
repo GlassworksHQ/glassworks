@@ -563,6 +563,8 @@ class DeviceParityRun {
                     // screen with two large SVG floor plans (#1804: about a second each on the loader's three threads)
                     // arrived after two still screenshots. Up to half the budget, as HA's pending flags above.
                     if (engine == "vitro" && dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
+                    // Nor while it reads an icon the view names out of the set's own files, which starts once the view is built.
+                    if (engine == "vitro" && waited < timeoutMs / 2 && onMain { dev.glassworks.engine.vitro.icons.IconSets.reading }) continue
                     // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),
@@ -583,6 +585,7 @@ class DeviceParityRun {
                         dialogPending = d.optInt("dialogPending"),
                         dialogOpenElapsedMs = d.optLong("dialogOpenElapsedMs", waited),
                         dialogSwitchExhausted = d.optBoolean("dialogSwitchExhausted", false),
+                        problem = d.optString("dialogSwitchProblem").ifEmpty { null },
                     )?.let { reason ->
                         Log.w(TAG, "$id $engine: $reason")
                         dialogError = reason
@@ -738,7 +741,11 @@ class DeviceParityRun {
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else {
                         // HA's page has its sidebar, and an administrator so the dialog's gear and menu (#2473).
                         vv.header.sidebarInView = { true }
-                        vv.openMoreInfo(moreInfo)
+                        if (moreInfoTab?.startsWith("details") == true) vv.openMoreInfoDetails(moreInfo) else vv.openMoreInfo(moreInfo)
+                        if (moreInfoTab == "details-yaml") {
+                            val braces = dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.toggle_yaml_mode")
+                            vv.openSheet?.let { sheet -> VitroDump.all(sheet).firstOrNull { it.isClickable && it.contentDescription == braces }?.performClick() }
+                        }
                     }
                 }
                 if (engine == "vitro" && batch.optBoolean("moreInfoLightColor")) {

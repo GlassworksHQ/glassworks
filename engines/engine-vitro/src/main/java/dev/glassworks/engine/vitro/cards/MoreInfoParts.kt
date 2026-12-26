@@ -328,18 +328,12 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     private var rtl = false
     var onPick: ((String) -> Unit)? = null
 
-    /** The lines [fitLine] has given a box of their own. */
-    private val boxed = HashSet<TextView>()
-
     /** [tv] as high as its text's line on a left-to-right page: with Hebrew or Thai in it higher than its own font's, its baseline where that puts it. */
     private fun fitLine(tv: TextView) {
         takeButtonLine(tv)
         val (line, above) = buttonLine(tv)
-        // Latin letters alone stay as Android centers them; a line that had a box needs the one of its new text.
-        if (line > buttonLinePx(tv) || tv in boxed) {
-            boxed += tv
-            (tv as? GeckoCutText)?.setNormalLineBox(line, Math.round(above))
-        }
+        // Latin letters alone stay as Android centers them, also after a text that needed more.
+        if (tv is GeckoCutText) if (line > buttonLinePx(tv)) tv.setNormalLineBox(line, Math.round(above)) else tv.dropLineBox()
     }
 
     /**

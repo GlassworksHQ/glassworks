@@ -89,3 +89,10 @@ internal class StateImageLoader(
         return if (s != null) MediaSourceResolver.imageEntityUrl(id, s) else url.takeUnless { ctx.store.isMissing(id) }
     }
 }
+
+/** The last path segment of [url] ("kitchen.jpg"), decoded; null for a `data:` image, which has no file. */
+internal fun pictureFileName(url: String?): String? {
+    if (url == null || url.trimStart().startsWith("data:")) return null
+    val name = url.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
+    return runCatching { java.net.URLDecoder.decode(name, "UTF-8") }.getOrDefault(name).ifBlank { null }
+}

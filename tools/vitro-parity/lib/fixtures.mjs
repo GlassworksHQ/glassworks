@@ -35,6 +35,7 @@ export function fixtureFrames(view, port) {
 
 const TYPES = {
   '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
   '.ttf': 'font/ttf',
   '.otf': 'font/otf',
   '.woff': 'font/woff',
@@ -46,16 +47,20 @@ const TYPES = {
   '.webp': 'image/webp',
 };
 
-/** A case's `resources`, checked: only `type: css` files under FIXTURE_PREFIX. Throws otherwise. */
+/**
+ * A case's `resources`, checked: only `type: css` files, and on the device alone `type: module` ones (`.js`: an icon set,
+ * #3350), under FIXTURE_PREFIX. Throws otherwise.
+ */
 export function fixtureResources(c) {
   const list = c.resources ?? [];
   if (!Array.isArray(list)) throw new Error(`${c.id}: resources is a list`);
   return list.map((r) => {
     // Checked as the page will request it too: `${FIXTURE_PREFIX}../x.css` normalizes to a path HA serves.
-    if (r?.type !== 'css' || typeof r.url !== 'string' || !r.url.startsWith(FIXTURE_PREFIX) || !staysInFixtures(r.url)) {
-      throw new Error(`${c.id}: a resource is a type: css file under ${FIXTURE_PREFIX}, not ${JSON.stringify(r)}`);
+    const module = r?.type === 'module' && c.frames?.length === 0;
+    if ((r?.type !== 'css' && !module) || module !== /\.js$/.test(r.url) || typeof r.url !== 'string' || !r.url.startsWith(FIXTURE_PREFIX) || !staysInFixtures(r.url)) {
+      throw new Error(`${c.id}: a resource is a type: css file under ${FIXTURE_PREFIX}, or with "frames": [] a type: module .js file there, not ${JSON.stringify(r)}`);
     }
-    return { type: 'css', url: r.url };
+    return { type: r.type, url: r.url };
   });
 }
 

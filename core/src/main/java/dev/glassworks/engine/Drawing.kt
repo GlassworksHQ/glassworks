@@ -12,8 +12,12 @@ package dev.glassworks.engine
 class Drawing(
     /** The view on screen, or null before the engine has one up. */
     val shown: ViewDrawing?,
+    private val iconSets: () -> List<String> = { emptyList() },
     views: () -> List<ViewDrawing> = { emptyList() },
 ) {
+    /** The icon sets whose icons the dashboard shows and the engine can't find or read, by their prefix, now. Any thread. */
+    val unreadIconSets: List<String> get() = runCatching(iconSets).getOrDefault(emptyList())
+
     /**
      * Each view of the dashboard on screen, in its order, [shown] among them; empty when the page isn't a dashboard the
      * engine draws. Worked out the first time it's read (on any thread), then kept with the snapshot.

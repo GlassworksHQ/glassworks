@@ -369,18 +369,19 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
  */
 internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false) {
     val was = drawsShadow
+    val past = was || elevation > 0f
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
     (background as? HaCardDrawable)?.let { surface ->
         surface.boxShadows = layers?.let { BoxShadows(it, dp, radiusDp * dp) }
         if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
     }
-    elevation = if (drawsShadow) 0f else elevationDp * dp
-    if (was == drawsShadow) return
-    // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]).
-    if (layerType == View.LAYER_TYPE_HARDWARE && drawsShadow) setLayerType(View.LAYER_TYPE_NONE, null)
-    layerHostSpillChanged()
-    requestLayout()
+    elevation = if (drawsShadow || layers != null && (background as? HaCardDrawable)?.seeThrough == true) 0f else elevationDp * dp
+    val now = drawsShadow || elevation > 0f
+    // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]): Android's own shadow too.
+    if (layerType == View.LAYER_TYPE_HARDWARE && now) setLayerType(View.LAYER_TYPE_NONE, null)
+    if (past != now) layerHostSpillChanged()
+    if (was != drawsShadow) requestLayout()
 }
 
 /** Draws [HaCardDrawable.boxShadows] directly even on an opaque fill (e.g. a sections view's footer). */

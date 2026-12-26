@@ -38,6 +38,9 @@ internal object ExactOrigin {
      */
     interface CarrierY {
         var originFractionY: Float
+
+        /** The exact height its parent stretches the child to, device px; NaN when it doesn't, or can't tell. */
+        val exactHeightPx: Float get() = Float.NaN
     }
 
     /**
@@ -93,6 +96,16 @@ internal object ExactOrigin {
             v = v.parent as? View
         }
         return 0f
+    }
+
+    /** What [view]'s whole px lack of the exact height it's stretched to ([CarrierY.exactHeightPx]), device px: NaN when nobody tells. */
+    private fun lostHeightPx(view: View): Float {
+        var v: View? = view
+        while (v != null && v !is VitroView && v.height == view.height) {
+            (v.layoutParams as? CarrierY)?.let { return it.exactHeightPx - view.height }
+            v = v.parent as? View
+        }
+        return Float.NaN
     }
 
     /**
@@ -197,7 +210,9 @@ internal object ExactOrigin {
                 else -> null
             }
             if (exact != null) {
-                val adds = if (measuring < 0) view.width + insets == v.width else kotlin.math.abs(measuring + insets - exact) < 1f
+                // A height that's asked for after the view's measure, before it's laid out, is of the width it measured.
+                val adds = if (measuring < 0) view.width + insets == v.width || kotlin.math.abs(view.measuredWidth + insets - exact) < 1f
+                    else kotlin.math.abs(measuring + insets - exact) < 1f
                 return if (!exact.isNaN() && adds) exact - insets else null
             }
             if (lp is android.view.ViewGroup.MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
@@ -273,6 +288,10 @@ internal object ExactOrigin {
         val dp = ctx.dp
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
         val contentTop = containerShiftPx + rowTop + row.paddingTop
+        // Centred in a stretched card's exact height: 112.6 px, laid out as 112, has its lines 0.3 px further down (#3493).
+        val lost = lostHeightPx(card)
+        val told = !lost.isNaN()
+        var down = if (told) lost / 2.0 else 0.0
         val frameExact = 36.0 * dp
         val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
 
@@ -292,6 +311,7 @@ internal object ExactOrigin {
                 (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
                 (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
             unstretchedVertical = !stretched
+            if (!stretched) down = 0.0
             if (stretched) {
                 contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
             } else {
@@ -304,7 +324,7 @@ internal object ExactOrigin {
             val wrap = glyph.parent as? View
             if (wrap != null) {
                 val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
-                val exact = shapeTop + insetPx
+                val exact = shapeTop + down + insetPx
                 val snapped = snap(f, exact)
                 val at = snapped - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
@@ -340,10 +360,11 @@ internal object ExactOrigin {
             // A vertical tile at its own height: its shape and lines start at -0.5 px at 1.5x, where the view's start at 0
             // (#3502, b734: "Reading lamp" at 107.3 px in GeckoView, 108 here). A text that centres a tall font in its line
             // when it draws keeps its place.
-            if (unstretchedVertical && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
-                return (snap(f, base) - (rowTop + column.top + view.top + view.baseline)).toFloat()
+            // So does a name in a height its parent told: laid out in whole px, it stood a px over its line at 2x (#3493).
+            if ((unstretchedVertical || told && view === title) && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
+                return (snap(f, base + down) - (rowTop + column.top + view.top + view.baseline)).toFloat()
             }
-            return (snap(f, base) - snap(0f, base)).toFloat()
+            return (snap(f, base + down) - snap(0f, base)).toFloat()
         }
         title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
         state.translationY = if (showsState) shift(state, secondaryTop, secondary) else 0f
