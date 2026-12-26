@@ -50,7 +50,7 @@ while [ $# -gt 0 ]; do
     --capture-env) need_value "$@"; capture_env="$2"; shift ;;
     --ha) need_value "$@"; ha="$2"; shift ;;
     --out) need_value "$@"; out="$2"; shift ;;
-    -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/{/^set -euo/!p}' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
   shift
