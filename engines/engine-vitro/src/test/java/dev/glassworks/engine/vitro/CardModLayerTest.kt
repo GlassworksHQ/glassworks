@@ -89,6 +89,64 @@ class CardModLayerTest {
         assertEquals("the theme's variable", "ff445566", fill("ha-card { $stacks background: red; } ha-card::before { background: linear-gradient(blue, green); $placed }"))
     }
 
+    /** Themes come from outside: nothing in a sheet may throw. */
+    @Test fun aBrokenLineIsNoLine() {
+        for (broken in listOf("inset: !important", "left: !important", "background: !important", "background-color:", ": 3px", "inset", "width: calc(", "z-index: -", "opacity: !important")) {
+            assertEquals(broken, "ff0000ff", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed $broken; }"))
+        }
+        assertEquals("nothing but such lines", "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; content: ''; position: absolute; z-index: -1; inset: !important; }"))
+    }
+
+    @Test fun aStripBetweenTwoSidesDoesntCover() {
+        val between = "content: ''; position: absolute; z-index: -1; inset: 0;"
+        for (size in listOf("width: 3px", "height: 8px", "width: 50%", "height: calc(100% - 20px)", "max-width: 3px", "max-height: 8px")) {
+            assertEquals(size, "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $between $size; }"))
+        }
+        for (size in listOf("width: 100%", "height: auto", "width: calc(100% - 2px)")) {
+            assertEquals(size, "ff0000ff", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $between $size; }"))
+        }
+    }
+
+    @Test fun aKeywordForNoneMakesNoStackingContext() {
+        for (keyword in listOf("unset", "initial", "revert", "revert-layer", "inherit")) {
+            for (name in listOf("backdrop-filter", "transform", "filter", "clip-path", "perspective", "mix-blend-mode", "isolation", "z-index", "opacity")) {
+                assertEquals("$name: $keyword", "ffff0000", fill("ha-card { background: red; $name: $keyword; } ha-card::before { background: blue; $placed }", mapOf(name to "x")))
+            }
+            assertEquals("the layer's content: $keyword", "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed content: $keyword; }"))
+            assertEquals("the layer's background: $keyword", "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: $keyword; $placed }"))
+        }
+        assertEquals("over the theme's blur", "ffff0000", fill("ha-card { background: red; backdrop-filter: unset; } ha-card::before { background: blue; $placed }", mapOf("ha-card-backdrop-filter" to "blur(4px)")))
+    }
+
+    /** An important line and a later one for a part of the same thing: not worked out. */
+    @Test fun importantAcrossAShorthandIsLeftAlone() {
+        for (lines in listOf(
+            "background-color: blue !important; background: green", "background: blue !important; background-color: green", "background: blue; inset: 0 !important; left: 9px", "background: blue; left: 0 !important; inset: 9px",
+        )) assertEquals(lines, "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { content: ''; position: absolute; z-index: -1; inset: 0; $lines; }"))
+    }
+
+    @Test fun oneOfSomethingInTheCardIsntTheCards() {
+        for (inside in listOf("ha-card ::before", "ha-card *::before", ":host ha-card :before", "ha-card > ::before", "::before", ":host ::before")) {
+            assertEquals(inside, "ffff0000", fill("ha-card { $stacks background: red; } $inside { background: blue; $placed }"))
+        }
+    }
+
+    @Test fun aSheetWithNothingButTheLayer() {
+        assertEquals("ff0000ff", fill("ha-card::before { background: blue; $placed }", mapOf("ha-card-backdrop-filter" to "blur(4px)")))
+        assertEquals("behind the card", "ff445566", fill("ha-card::before { background: blue; $placed }"))
+    }
+
+    @Test fun anImageOrAConditionIsLeftAlone() {
+        val layer = "ha-card::before { background: blue; $placed }"
+        assertEquals("ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; background-image: linear-gradient(red, green); $placed }"))
+        assertEquals("ff0000ff", fill("ha-card { $stacks background: red; } ha-card::before { background-image: linear-gradient(red, green); background: blue; $placed }"))
+        for (media in listOf("@media (hover: hover) { ha-card::before { background: green; } }", "@media (max-width: 600px) { ha-card:before { display: none; } }")) {
+            assertEquals(media, "ffff0000", fill("ha-card { $stacks background: red; } $layer $media"))
+        }
+        assertEquals("one that's about something else", "ff0000ff", fill("ha-card { $stacks background: red; } $layer @media (hover: hover) { ha-card:hover { opacity: 0.8; } }"))
+        assertEquals("a rule nested in it", "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed &:hover { opacity: 0; } }"))
+    }
+
     @Test fun importantWinsAsInTheCascade() {
         assertEquals("ff0000ff", fill("ha-card { $stacks background: red !important; } ha-card::before { background: blue !important; $placed } ha-card::before { background: green; }"))
     }

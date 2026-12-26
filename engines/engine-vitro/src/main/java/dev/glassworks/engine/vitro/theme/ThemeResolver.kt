@@ -979,7 +979,8 @@ object ThemeResolver {
         val sheet = vars["card-mod-card"].orEmpty()
         val complex = "$" in sheet || "::part" in sheet || "@keyframes" in sheet || "{{" in sheet || "ha-state-icon" in sheet
         val css = CardModClasses.defaults(sheet)
-        if (css.isBlank()) return CardModStyle(hasComplexSelectors = complex)
+        val layer = CardModLayer.background(sheet, theme)
+        if (css.isBlank() && layer == null) return CardModStyle(hasComplexSelectors = complex)
         val lowerCss = css.lowercase(Locale.ROOT)
         // The cascade: the last `!important` one, else the last.
         fun prop(vararg names: String): String? {
@@ -989,7 +990,6 @@ object ThemeResolver {
 
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
-        val layer = CardModLayer.background(sheet, theme)
         val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"] ?: theme["card-background-color"])) }
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
