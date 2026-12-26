@@ -277,10 +277,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (want != row.top) row.offsetTopAndBottom(want - row.top)
     }
 
-    // ha-tile-info centers both lines together. The container's negative border margins
-    // cancel around the center, but rounding its edges first can move the state down a pixel.
+    // Outside fixed grid rows, center both lines together before rounding the negative border margins.
     private fun snapTileState(container: View) {
         if (verticalInfo || titleView.visibility != VISIBLE || stateView.visibility != VISIBLE || missingWarning != null) return
+        if (!exactFeatureSlot(this).isNaN()) return
         // GeckoCutText already centers tall web fonts inside the line box at draw time.
         if (stateView is GeckoCutText && stateView.lineBoxShiftPx != 0) return
         val labels = stateView.parent as View

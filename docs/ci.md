@@ -4,6 +4,23 @@
 branch) and, once a night, the whole repo. It needs no secrets, so it runs the same on forks. This page
 says which jobs run for which change, and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run, which runs on pull requests, pushes to `exp/vitro`, manual runs and nightly — never on pushes to `main`, since PRs already run it and the nightly run covers the full corpus ([Emulator tests](#emulator-tests)).
 
+## Sharing METIS
+
+When several agents use METIS, have one run the integration checks for a given revision and share
+the results. Run standalone Gradle commands in Ubuntu-24.04 through the host's queue, for example
+`~/bin/gw-gradle ./gradlew --max-workers=2 :pane-timers:testDebugUnitTest --tests '*TimerBoardTest'`.
+
+The queue defaults to two slots and requires at least 6 GiB available in WSL before admitting a
+build. A slot release wakes the next waiter. Windows can still be short of RAM even when WSL has
+room, so check host memory before starting another heavy job. Leave other sessions' processes alone.
+
+For [device comparisons](../tools/vitro-parity/README.md#device-parity-on-metis-before-you-push),
+`device.sh` builds under a separate lock (`/tmp/gw-heavy.lock`) outside the two slots, so check
+available memory first and run it without wrapping it in `gw-gradle`.
+
+To reproduce a timing or memory failure,
+use the CI job's worker settings on an idle runner.
+
 ## Only what a change needs
 
 The free runner pool is shared by every open PR. On 2026-11-18 a PR's run took 50 to 65 minutes, and most

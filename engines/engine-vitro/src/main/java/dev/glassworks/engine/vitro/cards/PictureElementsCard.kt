@@ -353,7 +353,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         el.title?.let(::setDescription)
         // HA's tooltip (computeTooltip) when the element has no title: "Window light: Off", what TalkBack reads.
         val eid = el.entity ?: el.raw.text("camera_image") ?: el.raw.text("image_entity")
-        if (el.title == null && eid != null && el.type != "state-label") {
+        // An `icon`'s is read as Home Assistant has it, with the entity's name: its state shows nowhere there.
+        fun tooltip(name: String = "") = if (el.raw.has("title") && el.raw.isNull("title")) "" else PictureTooltip.of(el.raw, name)
+        if (el.title == null && eid != null && el.type == "icon") {
+            observe(eid) { s -> setDescription(tooltip(s?.displayName ?: eid)) }
+        } else if (el.title == null && eid != null && el.type != "state-label") {
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
         elementAlpha(style)?.let { view.alpha = it }
@@ -361,7 +365,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.theme.primaryTextColor)?.let(view::setBackgroundColor)
         }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
-        if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
+        if (el.title == null && eid == null && el.type != "state-label") setDescription(tooltip())
         floorplan.addView(
             view,
             FloorplanLayout.Params(
@@ -554,17 +558,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun plainIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
         // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335), else the text's: hui-icon-element
-        // reads its `entity` only for actions, never for a color (#4515).
+        // reads its `entity` only for actions and the tooltip, never for a color (#4515) or the icon.
         val side = iconPx(el, 24f)
         val box = iconLine(icon, side)
         if (bindOwnActions) bindActions(box, el, "more-info")
-        val color = styleColor(el) ?: ctx.theme.primaryTextColor
-        val eid = el.entity
-        if (eid != null) {
-            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color) }
-        } else {
-            icon.setIcon(el.icon ?: "mdi:home", color)
-        }
+        icon.setIcon(el.icon.orEmpty(), styleColor(el) ?: ctx.theme.primaryTextColor)
         return box
     }
 

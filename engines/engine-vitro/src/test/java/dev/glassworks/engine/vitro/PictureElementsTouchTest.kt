@@ -45,6 +45,9 @@ class PictureElementsTouchTest {
     private val opened = mutableListOf<String>()
     private val calls = mutableListOf<String>()
 
+    /** The entity each of [calls] is for. */
+    private val entities = mutableListOf<String>()
+
     @Before
     fun setUp() {
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A", "brightness" to 166)))
@@ -57,7 +60,10 @@ class PictureElementsTouchTest {
 
     private fun card(elements: String, extra: String = "", rtl: Boolean = false): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it },
-            callService = { d, s, _, _ -> calls += "$d.$s" }))
+            callService = { d, s, data, target ->
+                calls += "$d.$s"
+                entities += (target?.opt("entity_id") ?: data?.opt("entity_id")).toString()
+            }))
         val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", $extra"elements": [$elements]}""")))
         if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(card)
@@ -68,7 +74,7 @@ class PictureElementsTouchTest {
     private fun floor(card: View) = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
 
     /** A finger down at one place and up at another (CSS px of the floorplan), [holdMs] later; what opened. */
-    private fun touch(card: View, x: Float, y: Float, toX: Float = x, toY: Float = y, holdMs: Long = 40): List<String> {
+    private fun touch(card: View, x: Float, y: Float, toX: Float = x, toY: Float = y, holdMs: Long = 40, after: Long = 400): List<String> {
         opened.clear()
         val floor = floor(card)
         val at = IntArray(2).also { floor.getLocationInWindow(it) }
@@ -82,7 +88,7 @@ class PictureElementsTouchTest {
         idleMainLooper(holdMs, TimeUnit.MILLISECONDS)
         if (toX != x || toY != y) send(MotionEvent.ACTION_MOVE, toX, toY)
         send(MotionEvent.ACTION_UP, toX, toY)
-        idleMainLooper(400, TimeUnit.MILLISECONDS)
+        idleMainLooper(after, TimeUnit.MILLISECONDS)
         return opened.toList()
     }
 
@@ -163,6 +169,29 @@ class PictureElementsTouchTest {
         val card = card("""{"type": "state-icon", "entity": "light.a", "tap_action": {"action": "none"}, "style": {"left": "100px", "top": "60px"}}""")
         assertEquals(emptyList<String>(), touch(card, 100f, 82f))
         assertEquals(listOf("light.a"), touch(card, 100f, 82f, holdMs = 600))
+    }
+
+    /** The actions an icon's config names are for its entity, as a state icon's are; `none` takes the tap and the hold away. */
+    @Test
+    fun anIconsEntityIsWhatItsActionsAreFor() {
+        fun icon(more: String, type: String = "icon") = card("""{"type": "$type", "icon": "mdi:lamp", "entity": "light.a", "style": {"left": "100px", "top": "60px"}$more}""")
+        val none = icon(""", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}""")
+        assertEquals("neither", emptyList<String>(), touch(none, 100f, 60f) + touch(none, 100f, 60f, holdMs = 600))
+        fun called(type: String, action: String, taps: Int = 1, holdMs: Long = 40): List<String> {
+            // A toggle asks for the other state, and shows it at once.
+            store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+            val card = icon(""", "$action": {"action": "toggle"}""", type)
+            calls.clear()
+            entities.clear()
+            repeat(taps) { touch(card, 100f, 60f, holdMs = holdMs, after = if (it < taps - 1) 40 else 400) }
+            return calls.toList()
+        }
+        for ((action, taps, holdMs) in listOf(Triple("tap_action", 1, 40L), Triple("hold_action", 1, 600L), Triple("double_tap_action", 2, 40L))) {
+            val calls = called("icon", action, taps, holdMs)
+            assertEquals("$action: one call", 1, calls.size)
+            assertEquals("$action: for its own light", listOf("light.a"), entities)
+            assertEquals(action, called("state-icon", action, taps, holdMs), calls)
+        }
     }
 
     @Test

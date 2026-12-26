@@ -171,7 +171,7 @@ on `/tmp/gw-vp-full`'s report):
 |---|---|---|---|
 | Shape (worst square's SSIM) | ≥ 0.80 | ≥ 0.50 | Two groups: another shape under 0.2 (910 cards), the same shape antialiased 0.6 and up; 131 between 0.2 and 0.5 |
 | Ink share | ≤ 5% | ≤ 15% | Icon edges alone reach about 15% of a narrow card's ink (a lamp, a fan, the date card's digits, checked by eye) |
-| Region color | none | Δ ≤ 0.10 | A 16 px square's mean color: blind to antialiasing, not to an icon in the wrong color, which a larger ink share would hide |
+| Region color | none | Δ ≤ 0.05 | A 16 CSS px square's mean color catches a small icon in the wrong color even when most of the card matches. |
 
 Text weight and width keep their gates: below their breaks (about ±12% weight, 6–10% width) sat Vitro's own
 typesetting, which #1156 then fixed (width failures went from 756 cards to 118 on the next run). Runs of one to three

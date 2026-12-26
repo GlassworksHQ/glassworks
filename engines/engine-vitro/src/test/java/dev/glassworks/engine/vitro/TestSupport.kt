@@ -292,6 +292,8 @@ class FakeHaServer {
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
 
+    val todoItems = org.json.JSONArray()
+
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
         """[{"datetime": "2026-11-25T12:00:00+00:00", "condition": "sunny", "temperature": 14.0, "templow": 6.0}]""",
@@ -732,7 +734,7 @@ class FakeHaServer {
             }
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
-                event(sock, id, JSONObject().put("items", org.json.JSONArray()))
+                event(sock, id, JSONObject().put("items", todoItems))
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())

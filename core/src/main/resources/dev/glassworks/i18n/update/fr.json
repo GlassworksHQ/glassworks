@@ -42,7 +42,7 @@
   "update.silent.fix.target": "Pour changer ce réglage, attends une version ciblant le niveau d’API {needed} ou définis l’application comme propriétaire de l’appareil sur un appareil réinitialisé sans compte",
   "update.silent.fix.target_unknown_apps": "Pour changer ce réglage, attends une version ciblant le niveau d’API {needed} et accorde à l’application l’autorisation « Installer des applications inconnues ». Tu peux aussi définir l’application comme propriétaire de l’appareil sur un appareil réinitialisé sans compte",
   "update.silent.fix.unknown_apps": "Pour changer ce réglage, accorde cette autorisation dans les paramètres Android, sous Applications",
-  "update.service.stopped": "undefined",
+  "update.service.stopped": "Le service de mise à jour n’est pas en cours d’exécution.",
   "update.frame.version.boot_image": "{version} (image de démarrage)",
   "update.frame.version.before": "Avant {first}",
   "update.frame.version.before_image": "Avant {first} ({image})",
