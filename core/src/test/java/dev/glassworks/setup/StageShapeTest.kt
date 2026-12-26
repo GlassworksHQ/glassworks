@@ -15,6 +15,7 @@ class StageShapeTest {
     /** Every size a frame has or a tablet is likely to, in dp. */
     private val sizes = listOf(
         960f to 480f, 1280f to 800f, 480f to 480f, 800f to 1280f, 390f to 760f, // the five that were laid out
+        480f to 408f, // a square one with Android's bar
         500f to 889f, 540f to 960f, 1024f to 600f, 480f to 800f, 360f to 800f, 640f to 360f, 1080f to 1920f, 720f to 720f, 1920f to 1080f,
     )
 

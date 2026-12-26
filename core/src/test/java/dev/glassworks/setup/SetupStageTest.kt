@@ -126,7 +126,7 @@ class SetupStageTest {
 
     /** The light behind it stands under the stack, or in the middle at the end, and only reaches further once the plate has landed. */
     @Test fun theLampGoesAlong() {
-        val lamp = SetupLamp(SetupSky(1f))
+        val lamp = SetupLamp(a)
         stage.lamp = lamp
         stage.preview(SetupStage.Scene(plates = 1, held = code))
         stage.previewAfter(3_000f)

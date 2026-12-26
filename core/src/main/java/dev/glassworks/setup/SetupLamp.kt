@@ -4,19 +4,26 @@
 
 package dev.glassworks.setup
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
-import android.animation.ValueAnimator
+import android.content.Context
+import android.graphics.drawable.ColorDrawable
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.ui.Uplight
+import dev.glassworks.ui.UplightMath
+import kotlin.math.max
 
 /**
- * The one light behind setup's glass: where it stands, how far it reaches and whose colors it has. [SetupStage] moves it with
- * its scenes, the screen turns its colors to a home's.
- *
- * For now that's today's glow ([SetupSky]), which only knows colors. The calls are the shared light's own, so that one takes
- * its place here: `Uplight.lamp`, `place`, `level` and `colorNow` (#4471). Main thread.
+ * The one light behind setup's glass (#1878): [Uplight]'s lamp on plain night, with setup's own layers. [SetupStage] says where
+ * it stands and how far it reaches, scene by scene; the screen gives it a home's colors. Everything lit in setup is lit from
+ * here. Its two views, [night] and then the light over it, lie under all the others. Main thread.
  */
-class SetupLamp(private val sky: SetupSky) {
+class SetupLamp(context: Context) {
+    private val light = Uplight(context)
+    val night = View(context).apply { background = ColorDrawable(Glass.BG); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
+
     /** Where it stands on the glass, in pixels. */
     var x = 0f
         private set
@@ -27,36 +34,81 @@ class SetupLamp(private val sky: SetupSky) {
     var level = SetupStage.LEVELS[0]
         private set
 
-    private var turning: ValueAnimator? = null
-    private var from = sky.light
+    /** Whose colors it has, or is on its way to. */
+    var colors = SetupLight.BRAND
+        private set
 
-    /** The colors to match with now, also while a home's come in over the last ones. */
-    val colorNow: SetupLight get() = if (turning == null) sky.light else SetupLight.between(from, sky.light, sky.mix)
+    private var width = 0f
+    private var height = 0f
+    private var underStack = false
+    private var shown = 1f
+    private var on = 1f
+    private var next: Runnable? = null
 
-    /** It has [light]'s colors now; [revealMs] above 0: they come in over that long, [after] a moment. */
-    fun lamp(light: SetupLight, revealMs: Long = 0, after: Long = 0) {
-        from = colorNow
-        turning?.cancel()
-        turning = null
-        sky.turnTo(light)
-        if (revealMs <= 0) { sky.mix = 1f; return }
-        turning = ValueAnimator.ofFloat(0f, 1f).apply {
-            startDelay = after
-            duration = revealMs
-            addUpdateListener { sky.mix = it.animatedFraction }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { if (turning === animation) { turning = null; sky.mix = 1f } }
-            })
-            start()
-        }
+    /** New colors are about to spread over the glass (tests). */
+    val spreads: Boolean get() = next != null
+
+    fun into(parent: ViewGroup) { parent.addView(night); parent.addView(light) }
+
+    fun views(): List<View> = listOf(night, light)
+
+    /** The glass is [width] by [height] pixels. [underStack]: the lamp stands under the stack ([StageShape.over]), not at the foot of the glass. */
+    fun glass(width: Float, height: Float, underStack: Boolean) {
+        if (this.width == width && this.height == height && this.underStack == underStack) return
+        this.width = width; this.height = height; this.underStack = underStack
+        set(0)
+        light.prepare(wash(colors)) // there when it's first seen, also under the welcome
     }
 
-    fun place(x: Float, y: Float) { this.x = x; this.y = y }
+    private fun wash(of: SetupLight): UplightMath.Wash {
+        // A stack over the words on glass that is a little wider than high, a Shelly X1i's, has the light of a square one.
+        val h = if (underStack) max(width, height) else height
+        val home = if (of == SetupLight.BRAND) null else LampLight(of.a, of.b)
+        return if (home == null) UplightMath.setup(width, h) else UplightMath.setup(width, h, home = home, middle = of.middle)
+    }
+
+    private fun set(revealMs: Long) {
+        next?.let(light::removeCallbacks)
+        next = null
+        if (width <= 0f || height <= 0f) return
+        light.lamp(wash(colors), x, y, 0f, revealMs = revealMs)
+        light.level(level)
+    }
+
+    /** It has [colors] now; [revealMs] above 0: they spread from the lamp over that long, [after] a moment to get them ready. */
+    fun lamp(colors: SetupLight, revealMs: Long = 0, after: Long = 0) {
+        if (colors == this.colors && next == null) return
+        this.colors = colors
+        if (revealMs <= 0 || width <= 0f) return set(0)
+        light.prepare(wash(colors))
+        next?.let(light::removeCallbacks)
+        next = Runnable { set(revealMs) }.also { light.postDelayed(it, after) }
+    }
+
+    fun place(x: Float, y: Float) {
+        this.x = x
+        this.y = y
+        light.place(x, y, 0f)
+    }
 
     /** It reaches as far as [value] in [durationMs]. */
-    @Suppress("UNUSED_PARAMETER") // today's glow is always as large
-    fun level(value: Float, durationMs: Long = 0) { level = value }
+    fun level(value: Float, durationMs: Long = 0) { level = value; light.level(value, durationMs) }
 
-    /** Nothing of it is needed any more: the next setup starts in the brand's colors. */
-    fun rest() { turning?.cancel(); turning = null; sky.rest() }
+    /** How much of setup is there: it fades in, and out to the dashboard. */
+    fun show(v: Float) { shown = v; night.alpha = v; light.alpha = v * on }
+
+    /** How much of the light is on, 0 to 1. The night stays. */
+    fun turn(v: Float) { if (on != v) { on = v; light.alpha = shown * v } }
+
+    /** The panel woke. */
+    fun retry() = light.retry()
+
+    /** Setup is off the screen: no picture is kept, and the next one starts in the brand's colors. */
+    fun rest() {
+        next?.let(light::removeCallbacks)
+        next = null
+        light.release()
+        colors = SetupLight.BRAND
+        set(0)
+    }
 }

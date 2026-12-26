@@ -240,8 +240,7 @@ class SetupOverlay(
 
     // ---- the pieces
 
-    private val sky = SetupSky(g.dp)
-    private val lamp = SetupLamp(sky)
+    private val lamp = SetupLamp(context)
     private val stage = SetupStage(context)
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
@@ -285,8 +284,8 @@ class SetupOverlay(
         onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
         onPlain = { see(0f); fade(1f, 250) }
-        // Under the rest: its mark flies to where the stack will be, and the words come in over it.
-        this@SetupOverlay.addView(this, 0)
+        // Over the light, under the rest: its mark flies to where the stack will be, and the words come in over it.
+        this@SetupOverlay.addView(this, lamp.views().size)
     } }
     private val welcome by welcomeScene
     private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
@@ -378,11 +377,11 @@ class SetupOverlay(
     }
 
     init {
-        background = sky
         clipChildren = false
         isClickable = true // swallow touches meant for the page underneath
         isFocusable = true
         elevation = 20 * g.dp
+        lamp.into(this)
         addView(stage)
         addView(words)
         addView(back)
@@ -417,6 +416,7 @@ class SetupOverlay(
             shapedFor[0] = w.toFloat(); shapedFor[1] = h.toFloat(); shapedFor[2] = letters
             shape = StageShape.of(w / dp, h / dp, letters)
             stage.shape = shape
+            lamp.glass(w.toFloat(), h.toFloat(), shape.over)
             stage.namesFit = letters < StageShape.LARGE_LETTERS
         }
         val ends = shown() == SetupFlow.DONE
@@ -430,7 +430,7 @@ class SetupOverlay(
         area.leftMargin = (at.x * dp).toInt()
         area.topMargin = (at.y * dp).toInt()
         fun exact(v: Int) = MeasureSpec.makeMeasureSpec(v.coerceAtLeast(0), MeasureSpec.EXACTLY)
-        stage.measure(exact(w), exact(maxOf(h, shapedFor[1].toInt())))
+        for (v in lamp.views() + stage) v.measure(exact(w), exact(maxOf(h, shapedFor[1].toInt())))
         words.measure(exact((at.width * dp / words.size).toInt()), exact((at.height * dp / words.size).toInt()))
         if (welcomeUp) welcome.measure(exact(w), exact(h))
         back.measure(exact(px(52f)), exact(px(52f)))
@@ -471,7 +471,7 @@ class SetupOverlay(
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val area = words.layoutParams as LayoutParams
-        stage.layout(0, 0, stage.measuredWidth, stage.measuredHeight)
+        for (v in lamp.views() + stage) v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
         if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
         if (more.up) more.layout(0, 0, right - left, bottom - top)
@@ -619,7 +619,7 @@ class SetupOverlay(
         leavingWelcome = true
         removeCallbacks(welcomeEnds)
         arriving = true
-        sky.shown = seen // under the glass, which covers it until it's gone
+        lamp.show(seen) // under the glass, which covers it until it's gone
         stage.show(SetupStage.Scene())
         // The step's words come while the mark is on its way; none do where something else waits for its end.
         fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
@@ -643,6 +643,8 @@ class SetupOverlay(
 
     /** The mark travels as the glass has it, and the stack's plates with it. */
     private var along = false
+
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); if (isVisible) lamp.retry() }
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
@@ -872,7 +874,7 @@ class SetupOverlay(
             if (!asked) return
             asked = false
             if (!unfolding || run != unfoldings) return // called off, or called off and started again
-            stage.unfold(b, each = { sky.shown = it }, done = { if (unfolding) over() })
+            stage.unfold(b, each = { lamp.show(it) }, done = { if (unfolding) over() })
         }
         postDelayed({ go(null) }, PICTURE_MS)
         takePicture(::go)
@@ -979,7 +981,7 @@ class SetupOverlay(
     /** How much of the screen there is. Each part fades on its own: never the whole screen as one layer. */
     private fun see(v: Float) {
         seen = v
-        sky.shown = if (welcoming && welcome.drawsAll) 0f else v // the boot screen is still there, until the glass is
+        lamp.show(if (welcoming && welcome.drawsAll) 0f else v) // the boot screen is still there, until the glass is
         stage.alpha = if (welcoming || (arriving && !along)) 0f else v
         if (welcomeUp && !welcome.drawsAll) welcome.alpha = v
         words.alpha = v
@@ -1314,6 +1316,10 @@ class SetupOverlay(
     }
 
     // ---- the moments
+
+    /** Whose colors setup is lit in (tests). */
+    val lampColors: SetupLight get() = lamp.colors
+    val lampSpreads: Boolean get() = lamp.spreads
 
     private var faceLight: SetupLight? = null
 

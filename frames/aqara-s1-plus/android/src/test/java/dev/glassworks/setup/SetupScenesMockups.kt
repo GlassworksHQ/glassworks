@@ -34,6 +34,7 @@ class SetupScenesMockups {
     @Before fun ready() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         Mockup.interFromSources()
+        dev.glassworks.ui.uplightInPlace()
     }
 
     @After fun reset() { RuntimeEnvironment.setFontScale(1f); SetupLight.now = SetupLight.BRAND }
@@ -44,6 +45,7 @@ class SetupScenesMockups {
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = shape(1280, 800, "1280x800") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun small() = shape(1024, 600, "1024x600") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480() = shape(480, 480, "480x480") { TestFrames.tablet(it) }.all()
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun shellyX1i() = shape(480, 408, "480x408") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") fun square720() = shape(720, 720, "720x720") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = Mockup.PORTRAIT) fun nspanel() = shape(750, 1334, "750x1334") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = shape(720, 1600, "phone") { TestFrames.phone(it) }.all()
@@ -58,16 +60,17 @@ class SetupScenesMockups {
         val shot = Mockup.dir!!.let { File(it, "page.png") }.takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
         val a = Mockup.activity()
         val stage = SetupStage(a)
-        val sky = SetupSky(a.resources.displayMetrics.density)
-        a.setContentView(android.widget.FrameLayout(a).apply { background = sky; addView(stage, ViewGroup.LayoutParams(-1, -1)) })
+        val lamp = SetupLamp(a)
+        val all = android.widget.FrameLayout(a).apply { lamp.into(this); addView(stage, ViewGroup.LayoutParams(-1, -1)) }
+        a.setContentView(all)
+        lamp.glass(1440f, 720f, underStack = false)
+        stage.lamp = lamp
         Mockup.idle()
         fun save(name: String, ms: Int) {
-            Mockup.layout(stage)
+            Mockup.idle()
+            Mockup.layout(all)
             val b = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
-            val c = Canvas(b)
-            sky.setBounds(0, 0, 1440, 720)
-            sky.draw(c)
-            stage.draw(c)
+            all.draw(Canvas(b))
             File(Mockup.dir!!, "$name-${ms.toString().padStart(4, '0')}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
         fun play(name: String, scene: SetupStage.Scene, vararg at: Int) {
@@ -81,7 +84,7 @@ class SetupScenesMockups {
         play("move-2-found", SetupStage.Scene(plates = 1, names = names, camera = SetupStage.Camera.BIG), 200, 450, 620, 900, 2_000)
         val code = SetupStage.Held.Code(dev.glassworks.ui.QrCode.plate("http://192.0.2.10:8099/signin", 342))
         play("move-3-code", SetupStage.Scene(plates = 1, names = names, held = code), 200, 400, 600, 800, 1_100, 1_800)
-        light?.let { stage.previewTurn(it); sky.turnTo(it); sky.mix = 1f }
+        light?.let { stage.previewTurn(it); lamp.lamp(it) }
         play("move-4-you", SetupStage.Scene(plates = 2, names = names, camera = SetupStage.Camera.BIG), 200, 400, 600, 800, 1_000, 2_400)
         stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.PLAY, dev.glassworks.ui.LineIcon.BLUETOOTH))
         stage.turnOn(booleanArrayOf(true, true, false))

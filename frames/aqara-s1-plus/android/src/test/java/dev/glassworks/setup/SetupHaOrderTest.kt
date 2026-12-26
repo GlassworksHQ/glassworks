@@ -99,7 +99,7 @@ class SetupHaOrderTest {
                 .greet("Alex Rivera", dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"))
             val b = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
             val again = HaOrderCases.screen(b, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
-            assertEquals(dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"), (again.background as SetupSky).light)
+            assertEquals(dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"), again.lampColors)
         } finally { dev.glassworks.ui.SetupLight.now = dev.glassworks.ui.SetupLight.BRAND }
     }
 

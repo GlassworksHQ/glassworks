@@ -586,12 +586,13 @@ the stage finds the way there from what was. The same scene again moves nothing.
 | `setup/SetupPieces.kt`, `ui/LitGlass.kt` | The button that turns into the wait, lists and tiles |
 
 While the panel looks for something, rings go out from the stack. When something went wrong there's a rose dot before the
-words that say what, and the light goes low. How far the light reaches (`SetupStage.LEVELS`) and where it comes from
-(`StageShape.lamp`) belong to the step.
+words that say what, and the light goes low.
 
-The glow behind (`setup/SetupSky.kt`) is the brand's sky and violet until the panel is signed in, and then the two colors
-of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
-`HaGatewayClient.greeting`). It is baked once for a size and a light, with the backdrop's dither, so it has no rings.
+One light is behind all of it (`setup/SetupLamp.kt`, the shared `ui/Uplight.kt`). It comes from a lamp at the foot of the
+screen, or under the stack where that stands over the words. How far it reaches is the progress (`SetupStage.LEVELS`), and
+where it stands belongs to the step (`StageShape.lamp`). It has the brand's sky and violet until the panel is signed in, and
+then the two colors of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
+`HaGatewayClient.greeting`): they spread from the lamp over the glass.
 
 A slow panel (`Motion.slow`: a 32-bit app process, as on the S1, or a device Android calls low on memory) takes a new light
 at once, moves the words as one, and draws one line to a ring. What the stack holds up fades in there without its way up.

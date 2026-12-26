@@ -360,6 +360,7 @@ class SetupStage(context: Context) : View(context) {
         val up = if (mark == null) 1f else smooth((t - .08f) / .8f)
         clock.set(camA, up)
         clock.set(lampOn, up)
+        lamp?.turn(up)
         invalidate()
     }
 
@@ -543,6 +544,7 @@ class SetupStage(context: Context) : View(context) {
         real = null
         night = null
         clock.set(full, 0f); clock.set(lampOn, 1f); clock.set(sparks, 0f)
+        lamp?.turn(1f)
         settle()
     }
 
@@ -580,7 +582,7 @@ class SetupStage(context: Context) : View(context) {
     private fun step(ms: Float) {
         clock.advance(ms)
         rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
-        lamp?.let { if (it.x != lampX.now || it.y != lampY.now) it.place(lampX.now, lampY.now) }
+        lamp?.let { if (it.x != lampX.now || it.y != lampY.now) it.place(lampX.now, lampY.now); it.turn(lampOn.now) }
         night?.invoke(1f - smooth((full.now - .45f) / .45f))
         invalidate()
     }

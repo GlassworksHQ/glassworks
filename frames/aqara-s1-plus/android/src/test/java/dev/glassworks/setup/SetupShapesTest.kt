@@ -78,6 +78,7 @@ class SetupShapesTest {
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun smallTablet() = walk(1024, 600)
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun tabletUpright() = walk(800, 1280)
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480() = walk(480, 480)
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun aSquareWithAndroidsBar() = walk(480, 408) // what a Shelly X1i gives the app
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480WithLargeLetters() = walk(480, 480, 2f)
     @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") fun square720() = walk(720, 720)
     @Test @Config(qualifiers = Mockup.PORTRAIT) fun portraitPanel() = walk(750, 1334)
@@ -87,23 +88,23 @@ class SetupShapesTest {
     /** A slow panel keeps no picture of the step that goes, and has the new light at once. What it holds up comes without its way there. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aSlowPanelDrawsLess() {
-        var turned = 1f
+        var spread = false
         fun pictures(slow: Boolean): Int {
             var most = 0
-            turned = 1f
+            spread = false
             SetupScenes(1440, 720, { TestFrames.s1() }) { _, _ -> }.apply {
                 overlay.slow = slow
                 watch = {
-                    turned = minOf(turned, (overlay.background as SetupSky).mix)
+                    spread = spread || overlay.lampSpreads
                     most = maxOf(most, SetupEyes.views(overlay).filterIsInstance<ImageView>().count { it.isShown && it.drawable is PictureDrawable })
                 }
             }.all()
             return most
         }
         assertEquals("a slow panel", 0, pictures(slow = true))
-        assertEquals("the sky has its new light at once", 1f, turned, 0f)
+        assertTrue("the light has its new colors at once", !spread)
         SetupLight.now = SetupLight.BRAND // it turns again
         assertEquals("any other: the step that goes fades over the new one", 1, pictures(slow = false))
-        assertTrue("and the sky turns", turned < 1f)
+        assertTrue("and the new colors spread", spread)
     }
 }
