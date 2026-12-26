@@ -10,6 +10,7 @@ import android.content.Context
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -1058,14 +1059,21 @@ class LayoutCardExactHeightTest {
 
     /**
      * Two tiles beside a card over both rows, 255.2 px high: each is 112.6 px, laid out as 113 and 112, and its state is centred in the 112.6.
-     * GeckoView's baseline is 79.1 px under each tile's exact top at 1.5x; the second was drawn a px high (`view-layout-grid-areas`).
+     * GeckoView's state is 79.1 px under each tile's exact top at 1.5x; the second was drawn a px high (`view-layout-grid-areas`), and at 2x both names.
      * Measured again, when the tiles answer from their cache and stand stretched, it's the same.
      */
     @Test
-    fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeight() {
+    fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeight() = stretchedTilesInNamedAreas(1.5f)
+
+    @Test
+    @Config(qualifiers = "w960dp-h2400dp-port-xhdpi")
+    fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeightAt2x() = stretchedTilesInNamedAreas(2f)
+
+    private fun stretchedTilesInNamedAreas(dp: Float) {
+        assertEquals(dp, ctx.dp, 0f)
         for (id in listOf("light.a", "light.b")) ctx.store.putLocal(EntityState(id, "on", mapOf("friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))))
         for (tenth in 0..20) {
-            val side = 254.4f + tenth / 10f
+            val side = 169.6f * dp + tenth / 10f
             val tiles = ArrayList<TileCardView>()
             val lc = LayoutCardView(ctx, LovelaceParser.parseCard(JSONObject(
                 """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr","grid-gap":"8px","grid-template-areas":"\"side a\" \"side b\""},
@@ -1073,16 +1081,20 @@ class LayoutCardExactHeightTest {
                 { c -> if (c.type == "tile") TileCardView(ctx, c).also { tiles += it } else StubExactCard(ctx.context, side.roundToInt(), side) }, widthDp = 800)
             for (pass in 1..2) {
                 for (p in generateSequence(tiles.firstOrNull()?.parent as? View) { it.parent as? View }) p.forceLayout()
-                lc.measure(MeasureSpec.makeMeasureSpec(1200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                lc.measure(MeasureSpec.makeMeasureSpec((800 * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 lc.layout(0, 0, lc.measuredWidth, lc.measuredHeight)
             }
             assertEquals(2, tiles.size)
-            // Less the 4 and 8 px margins and the 8 px gap of the two rows, 30 px at 1.5x.
-            val tall = (side - 30.0) / 2
+            // Less the 4 and 8 px margins and the 8 px gap of the two rows.
+            val tall = (side - 20.0 * dp) / 2
+            val name = (tall - 36.8 * dp) / 2
             for ((i, tile) in tiles.withIndex()) {
-                val at = generateSequence(tile.stateView as View) { it.parent as View }.takeWhile { it !== tile }.sumOf { it.top }
-                val exact = (tall - 55.2) / 2 + 33.6 + 16.8
-                assertEquals("side $side, tile $i of ${tile.height}", ExactOrigin.snap(ExactOrigin.ofY(tile), exact), (at + tile.stateView.baseline + tile.stateView.translationY).roundToInt())
+                for ((line, top, high) in listOf(Triple(tile.titleView, name, 22.4f * dp), Triple(tile.stateView, name + 22.4 * dp, 14.4f * dp))) {
+                    val at = generateSequence(line as View) { it.parent as View }.takeWhile { it !== tile }.sumOf { it.top }
+                    val fm = line.paint.fontMetrics
+                    val exact = top + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, line.textSize, high, line.typeface)
+                    assertEquals("side $side, tile $i of ${tile.height}: ${line.text}", ExactOrigin.snap(ExactOrigin.ofY(tile), exact), (at + line.baseline + line.translationY).roundToInt())
+                }
             }
         }
     }
