@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.span
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -1221,7 +1222,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * ([MoreInfoHistoryView]). Without [stateRow], the History tab of a domain with controls.
      */
     private fun buildSensor(id: String, stateRow: Boolean): (EntityState?) -> Unit {
-        val side = ctx.px(24f)
+        val side = ctx.span(0f, 24f)
         var update: (EntityState?) -> Unit = {}
         // computeShowLogBookComponent: the Activity section after the history (`ha-more-info-logbook`).
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
@@ -1240,30 +1241,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             var control: EntityRowControls.Control? = null
             var stateCard: MoreInfoStateCard? = null
+            val row = ctx.cssRow(MATCH_PARENT, bottom = if (historyLoaded() || logbook) 16f else 0f).apply {
+                marginStart = side
+                marginEnd = side
+            }
             if (number) {
                 // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
                 // in the `.flex` that takes the rest of the row.
-                val labels = NumberStateLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
+                val labels = StateInfoLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
                 val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
                 val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
                     rowWidthCss = { card.rowWidthPx / ctx.dp }, flexWidthCss = { card.flexWidthPx / ctx.dp })
                 control = c
                 card.setControl(c.view)
-                body.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    marginStart = side
-                    marginEnd = side
-                    if (historyLoaded() || logbook) bottomMargin = ctx.px(16f)
-                })
+                body.addView(card, row)
             } else {
                 // Every other domain's row ([MoreInfoStateCard]): the state on the right, or a select's menu, a button's
                 // Press, an alert's toggle, an event's time and type.
                 val card = MoreInfoStateCard(ctx, id)
                 stateCard = card
-                body.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    marginStart = side
-                    marginEnd = side
-                    if (historyLoaded() || logbook) bottomMargin = ctx.px(16f)
-                })
+                body.addView(card, row)
             }
             update = update@{ s ->
                 stateCard?.let { it.bind(s); return@update }
@@ -1291,7 +1288,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 history.stop()
                 if (historyView === history) historyView = null
             }
-            body.addView(history, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (stateRow) bottomMargin = ctx.px(16f) })
+            body.addView(history, ctx.cssRow(MATCH_PARENT, bottom = if (stateRow) 16f else 0f))
         }
         if (!logbook) return update
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
@@ -1310,12 +1307,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             activity.stop()
             if (logbookView === activity) logbookView = null
         }
-        body.addView(activity, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            // `ha-more-info-history + ha-more-info-logbook` on the History tab; under the default view's history it's
-            // not the last child (more-info-content follows), so 16 px under it.
-            if (!stateRow && withHistory) topMargin = ctx.px(16f)
-            if (stateRow) bottomMargin = ctx.px(16f)
-        })
+        // The History tab separates its two sections. The default view has more-info-content below Activity.
+        body.addView(activity, ctx.cssRow(MATCH_PARENT, top = if (!stateRow && withHistory) 16f else 0f, bottom = if (stateRow) 16f else 0f))
         return { st ->
             update(st)
             activity.tick()

@@ -79,10 +79,12 @@ internal class MoreInfoBody(private val ctx: VitroCardContext) : LinearLayout(ct
             val css = lp as? CssColumn.RowParams
             y += lp.topMargin + (css?.lostAbovePx ?: 0f)
             val top = ExactOrigin.roundHalfUp(y)
+            val fraction = (y - top).toFloat()
             slot += lp.topMargin
             if (slot != top) child.offsetTopAndBottom(top - slot)
             y += if (flexible && lp.weight > 0f) share * lp.weight else heights[i]
             child.endAt(child.top + ExactOrigin.roundHalfUp(y) - top)
+            if (child is MoreInfoHistoryView) child.placeCharts(fraction)
             slot += child.measuredHeight + lp.bottomMargin
             y += lp.bottomMargin + (css?.lostBelowPx ?: 0f)
         }

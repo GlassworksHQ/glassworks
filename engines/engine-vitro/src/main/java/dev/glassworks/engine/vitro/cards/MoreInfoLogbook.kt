@@ -24,10 +24,13 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.ui.Inter
@@ -49,7 +52,7 @@ internal class MoreInfoLogbookView(
     private var capped: Boolean,
     private val onEntry: (LogbookEntry, HaLogbook.Users) -> Unit,
     private val onShowMore: (String) -> Unit,
-) : LinearLayout(ctx.context) {
+) : CssColumn(ctx.context) {
     private val theme = ctx.theme
     private val side = px(24f)
     private val list = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -93,7 +96,7 @@ internal class MoreInfoLogbookView(
         orientation = VERTICAL
         // .header: Activity at the inline start, Show more at the end (from the right in a right-to-left page), 8 px over
         // the list, 24 px sides.
-        val header = MirrorLinearLayout(ctx.context).apply {
+        val header = RecorderHeading(ctx).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)
@@ -101,11 +104,11 @@ internal class MoreInfoLogbookView(
         val h2 = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM)
         h2.text = HaText.ui("ui.dialogs.more_info_control.logbook")
         (h2 as? GeckoCutText)?.pageParagraph = true
-        lineBox(ctx, h2, 20f, 1.6f)
+        lineBox(ctx, h2, 20f, 1.6f, gecko = true)
         header.addView(h2, LayoutParams(0, WRAP_CONTENT, 1f))
         val showMore = moreInfoShowMoreLink(ctx) { onShowMore(showMoreHref(entityId, ctx.now())) }
         header.addView(showMore, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(header, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8f) })
+        addView(header, ctx.cssRow(ViewGroup.LayoutParams.MATCH_PARENT, bottom = 8f))
         addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         render()
     }
@@ -333,10 +336,12 @@ internal class MoreInfoLogbookView(
             setIcon(nextChevron(row), theme.secondaryTextColor)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }, LayoutParams(px(24f), px(24f)).apply { marginStart = px(8f) })
-        body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        if (!lastOfDay) {
+        // Inline entries center their contents above the bottom border, like the logbook card.
+        val border = if (lastOfDay) 0 else CardSurface.borderPx(1f, ctx.dp)
+        body.addView(line, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { bottomMargin = border })
+        if (border > 0) {
             body.addView(View(ctx.context).apply { setBackgroundColor(theme.dividerColor) },
-                FrameLayout.LayoutParams(MATCH_PARENT, px(1f).coerceAtLeast(1), Gravity.BOTTOM))
+                FrameLayout.LayoutParams(MATCH_PARENT, border, Gravity.BOTTOM))
         }
         row.addView(body, LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         // role="button": TalkBack reads the value, what caused it and when, and offers the tap.

@@ -13,9 +13,14 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MoreInfoFlex
+import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
+import dev.glassworks.engine.vitro.cards.TextControlButton
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -107,5 +112,35 @@ class MoreInfoGeometryTest {
         assertEquals(px(900f - 8f), sheet.surface.bottom)
         assertEquals(sheet.surface.height, scroll.bottom)
         assertEquals(3000 + px(40f) - px(8f), body.height)
+    }
+
+    @Test fun theStateKeepsBothLineHeightsAndGrowsForATallerTimeAction() {
+        val state = MoreInfoStateHeader(ctx)
+        place(state, px(500f))
+        assertEquals(96.8 * ctx.dp, ExactHeight.of(state, state.measuredHeight), 0.01)
+        val action = View(activity).apply { minimumHeight = 137 }
+        state.setAfterTime(action)
+        place(state, px(500f))
+        assertEquals(63.2 * ctx.dp + 137, ExactHeight.of(state, state.measuredHeight), 0.01)
+    }
+
+    @Test fun lockActionCentersItsLabelWhenTheSpareHeightIsOdd() {
+        val button = TextControlButton(ctx, 24f).apply { setText("Unlock") }
+        val label = button.getChildAt(0)
+        for (height in listOf(px(60f), px(60f) + 1)) {
+            place(button, px(150f), exact(height))
+            assertEquals(Math.round((height - label.height) / 2f), label.top)
+        }
+    }
+
+    @Test fun recorderHeadingsLeaveEightCssPixelsBeforeTheList() {
+        val history = MoreInfoHistoryView(ctx, "sensor.hall", {})
+        val activity = MoreInfoLogbookView(ctx, "sensor.hall", true, { _, _ -> }, {})
+        for (section in listOf<ViewGroup>(history, activity)) {
+            place(section, px(500f))
+            val content = section.getChildAt(1)
+            assertEquals(px(32f + 8f), content.top)
+            assertEquals(40.0 * ctx.dp + content.measuredHeight, ExactHeight.of(section, section.measuredHeight), 0.01)
+        }
     }
 }
