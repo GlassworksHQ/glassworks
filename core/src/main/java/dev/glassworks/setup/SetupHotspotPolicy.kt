@@ -64,8 +64,11 @@ class SetupHotspotPolicy(
     var lastStop: Stop? = null
         private set
 
-    /** After any change in [connected], and when the last [Decision.wakeInMs] is up. */
-    fun update(connected: Boolean, now: Long): Decision {
+    /**
+     * After any change in [connected], and when the last [Decision.wakeInMs] is up. When [auto] is false (a settings
+     * PIN guards Wi-Fi setup on a touch panel), the hotspot never starts by itself: only [ask] starts it.
+     */
+    fun update(connected: Boolean, now: Long, auto: Boolean = true): Decision {
         val before = state
         // Offline from now: the 3 minutes count from the drop, not from the last update that saw the link.
         val s = if (!connected && wasConnected && before is State.Waiting) before.copy(since = now) else before
@@ -78,10 +81,15 @@ class SetupHotspotPolicy(
                     State.Idle
                 }
             }
+            !auto && s is State.Waiting -> State.Idle
+            !auto && s is State.On && !s.asked -> {
+                lastStop = Stop.CANCELLED
+                State.Idle
+            }
             s is State.Waiting && now - s.since >= graceMs -> State.On(now, now + maxOnMs, asked = false, armed = true)
             s is State.On && now >= s.until -> {
                 lastStop = Stop.TIMED_OUT
-                if (s.armed) State.Waiting(now) else State.Idle
+                if (s.armed && auto) State.Waiting(now) else State.Idle
             }
             else -> s
         }
@@ -92,11 +100,11 @@ class SetupHotspotPolicy(
      * The setup screen asks for the hotspot. Refused (false) while [connected] (rule 2); the panel is on the
      * network, and the setup page is already there.
      */
-    fun ask(connected: Boolean, now: Long): Boolean {
+    fun ask(connected: Boolean, now: Long, auto: Boolean = true): Boolean {
         if (connected) return false
         val s = state
         if (s is State.On) return true
-        state = State.On(now, now + maxOnMs, asked = true, armed = s is State.Waiting)
+        state = State.On(now, now + maxOnMs, asked = true, armed = auto && s is State.Waiting)
         return true
     }
 
@@ -107,25 +115,25 @@ class SetupHotspotPolicy(
     }
 
     /**
-     * Wi-Fi details arrived (the setup page, Bluetooth, USB): off, so the panel can join, and armed again. A
-     * connection in the next [graceMs] (the old network, before the panel leaves it) keeps it armed: if the new
-     * network then fails, the hotspot comes back [graceMs] after the panel was last connected. A connection that
-     * outlasts the hold disarms it as usual: a join that starts only after [graceMs] and fails gets no hotspot until
-     * the next start or an [ask] (docs/manage.md says so).
+     * Wi-Fi details arrived (the setup page, Bluetooth, USB): off, so the panel can join, and armed again when [auto]
+     * allows automatic starts. A connection in the next [graceMs] (the old network, before the panel leaves it) keeps
+     * it armed: if the new network then fails, the hotspot comes back [graceMs] after the panel was last connected. A
+     * connection that outlasts the hold disarms it as usual: a join that starts only after [graceMs] and fails gets no
+     * hotspot until the next start or an [ask] (docs/manage.md says so).
      */
-    fun configured(now: Long) {
+    fun configured(now: Long, auto: Boolean = true) {
         if (state is State.On) lastStop = Stop.CONFIGURED
-        state = State.Waiting(now, holdUntil = now + graceMs)
+        state = if (auto) State.Waiting(now, holdUntil = now + graceMs) else State.Idle
     }
 
     /**
      * Android closed the hotspot by itself (S1, Android 10: SoftApManager's 10-minute timeout with no station). As
      * after [maxOnMs]: the saved network gets [graceMs], then rule 1 again (S1 panel run on e7d2d49d).
      */
-    fun androidStopped(now: Long) {
+    fun androidStopped(now: Long, auto: Boolean = true) {
         val s = state as? State.On ?: return
         lastStop = Stop.ANDROID
-        state = if (s.armed) State.Waiting(now) else State.Idle
+        state = if (s.armed && auto) State.Waiting(now) else State.Idle
     }
 
     /**

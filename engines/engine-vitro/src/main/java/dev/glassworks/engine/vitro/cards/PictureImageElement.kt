@@ -363,7 +363,7 @@ internal class PictureImageElement(
         val f = feed ?: return
         if (!isAttachedToWindow) return
         val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        runGuarded("camera") { f.setOnScreen(on) }
+        runGuarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
     }
 
     private fun followShown() {

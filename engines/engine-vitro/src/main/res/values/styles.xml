@@ -5,4 +5,12 @@
 <resources>
     <!-- Android 6 and 7 do not draw a default focus highlight. -->
     <style name="VitroCameraStreamBadge" />
+
+    <!-- Over the panel's own theme, for the dashboard alone (dashboardContext). The Aqara S1's spaces every text's lines out by 1.1 (#4431). -->
+    <style name="VitroTheme">
+        <item name="android:textViewStyle">@style/VitroText</item>
+    </style>
+    <style name="VitroText" parent="@android:style/Widget.Material.TextView">
+        <item name="android:lineSpacingMultiplier">1</item>
+    </style>
 </resources>
