@@ -115,6 +115,25 @@ internal class GeneratedDashboards(
     private var delivered: String? = null
     private var energy: HomeEnergy? = null
 
+    // The deadline and the socket can finish Home on different threads. The first one drains
+    // the queue, including anything that arrives while it parses or calls the listener.
+    private val homeAnswers = java.util.ArrayDeque<() -> Unit>()
+
+    private fun inHomeOrder(answer: () -> Unit) {
+        lock.locked {
+            homeAnswers.addLast(answer)
+            if (homeAnswers.size > 1) return
+        }
+        var next = answer
+        while (true) {
+            HaWsTransport.contained("Home answer", next)
+            next = lock.locked {
+                homeAnswers.removeFirst()
+                homeAnswers.peekFirst() ?: return
+            }
+        }
+    }
+
     /** The Home panel's generation while one runs ([configChanged] starts it again), else null. */
     @Volatile private var onConfigChange: (() -> Unit)? = null
 
@@ -126,6 +145,9 @@ internal class GeneratedDashboards(
 
     /** Tests: runs as [start] begins, before it decides whether its fetch still owns the generation. */
     @Volatile internal var beforeStart: (() -> Unit)? = null
+
+    /** Tests can pause a Home delivery after the comparison, before the listener sees the parsed config. */
+    @Volatile internal var beforeHomeDelivery: (() -> Unit)? = null
 
     /**
      * The Home overview's alert entities' subscription (`subscribe_entities`), its ids, what it knows of them, and whether
@@ -154,7 +176,8 @@ internal class GeneratedDashboards(
             // The old Home watcher would hear the next connection's registries before its
             // dashboard is ready. The next Home start installs its own watcher.
             if (livePath != HomeDashboardStrategy.PANEL) return
-            energy?.cancel()
+            // A read started after the generation bump still reports an unqueued request.
+            energy?.takeUnless { it.connection == transport.generation }?.cancel()
             running = false
             again = false
             liveRun = null
@@ -389,23 +412,16 @@ internal class GeneratedDashboards(
             if (running) { again = true; return }
             running = true
             energy?.cancel()
-            energy = if (overview) HomeEnergy() else null
+            energy = if (overview) HomeEnergy(transport.generation) else null
             energy
         }
         // The panels deliver only a dashboard that changed: their generations follow more than the registries.
         val home = overview || panel != null
-        val made = { done: (JSONObject?, String?) -> Unit ->
-            when {
-                panel != null -> readPanel(panel, mine, done)
-                read != null -> readHome(mine, raw, read, done)
-                else -> read { inputs, error -> done(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
-            }
-        }
-        made { config, error ->
+        fun finish(config: JSONObject?, error: String?) {
             val text = if (home) config?.toString() else null
             var same = false
             val rerun = lock.locked {
-                if (epoch != mine || read?.active == false) return@made
+                if (epoch != mine || read?.active == false) return
                 running = false
                 same = text != null && text == delivered
                 again.also { again = false }
@@ -416,13 +432,19 @@ internal class GeneratedDashboards(
                 config != null && !same -> {
                     // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
                     if (home) lock.locked {
-                        if (epoch != mine || read?.active == false) return@made
+                        if (epoch != mine || read?.active == false) return
                         delivered = text
                     }
+                    if (read != null) beforeHomeDelivery?.invoke()
                     deliver(LovelaceParser.parseDashboard(config, text))
                 }
             }
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
+        }
+        when {
+            panel != null -> readPanel(panel, mine, ::finish)
+            read != null -> readHome(mine, raw, read) { config, error -> inHomeOrder { finish(config, error) } }
+            else -> read { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
 

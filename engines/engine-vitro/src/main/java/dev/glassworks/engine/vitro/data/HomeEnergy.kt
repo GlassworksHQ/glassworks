@@ -11,7 +11,7 @@ import org.json.JSONObject
  * Give it Home's 200 ms regeneration window before drawing the other cards without it.
  * A late answer belongs only to this generation, even if the panel is opened again.
  */
-internal class HomeEnergy {
+internal class HomeEnergy(val connection: Int) {
     @Volatile var active = true
         private set
     private var requested = false

@@ -3639,6 +3639,82 @@ class HaDashboardClientTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.grid"}]}""")
     }
 
+    @Test fun aLateEnergyAnswerCannotOvertakeHomeOnTheTimer() = homeDeliveryOrder(regenerate = false)
+
+    @Test fun aNewGenerationCannotOvertakeHomeOnTheTimer() = homeDeliveryOrder(regenerate = true)
+
+    private fun homeDeliveryOrder(regenerate: Boolean) {
+        homeWithEnergy()
+        server.holdTypes += "energy/get_prefs"
+        server.holdTypes += "usage_prediction/common_control"
+        val clock = ManualClock()
+        val c = newClient(clock = clock)
+        val gen = generatedOf(c)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var timerThread: Thread? = null
+        fun readerPastReply(): Thread {
+            val seen = java.util.concurrent.CompletableFuture<Thread>()
+            transportOf(c).request(JSONObject().put("type", "get_config")) { seen.complete(Thread.currentThread()) }
+            return seen.get(10, TimeUnit.SECONDS)
+        }
+        gen.beforeHomeDelivery = {
+            gen.beforeHomeDelivery = null
+            timerThread = Thread.currentThread()
+            entered.countDown()
+            resume.await(15, TimeUnit.SECONDS)
+        }
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("overview waiting for predictions", tick = { clock.advance(0) }) {
+            server.commands("usage_prediction/common_control").isNotEmpty()
+        }
+        server.release("usage_prediction/common_control")
+        readerPastReply()
+        val timer = Thread { clock.advance(200) }
+        timer.start()
+        try {
+            assertTrue("timer reached delivery", entered.await(10, TimeUnit.SECONDS))
+            server.release("energy/get_prefs")
+            if (regenerate) {
+                server.holdTypes += "usage_prediction/common_control"
+                val security = JSONObject().put("alert_entities", JSONArray())
+                server.systemData["security"] = security
+                server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", security))
+                awaitCondition("second generation") { server.commands("usage_prediction/common_control").size == 2 }
+                server.release("usage_prediction/common_control")
+            }
+            // A reply on the socket after the energy or prediction reply proves that the reader got past it.
+            assertTrue(timerThread !== readerPastReply())
+            assertTrue("nothing overtook the timer", listener.configs.isEmpty())
+        } finally {
+            resume.countDown()
+            timer.join(10_000)
+        }
+        awaitCondition("Home including energy") { listener.configs.size == 2 }
+        assertFalse(listener.configs.first().second.source!!.contains("/energy?"))
+        assertTrue(listener.configs.last().second.source!!.contains("/energy?"))
+    }
+
+    @Test fun anAreaAddedAfterTheEarlyReadsIsInTheNextHome() {
+        homeWithEnergy()
+        server.holdTypes += "frontend/get_system_data"
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("early reads answered") {
+            "get_states" in server.answered && server.answered.count { it == "config/floor_registry/list" } >= 2
+        }
+        val before = server.commands("config/area_registry/list").size
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Lounge"},{"area_id":"studio","name":"Studio"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated").put("data", JSONObject()))
+        awaitCondition("registry refreshed while Home options are held") { server.commands("config/area_registry/list").size > before }
+        server.release("frontend/get_system_data")
+        awaitCondition("Home regenerated with Studio") {
+            server.commands("get_states").size >= 2 && listener.configs.lastOrNull()?.second?.views?.any { it.path == "areas-studio" } == true
+        }
+    }
+
     @Test fun homeStartsIndependentReadsBeforeItsOptionsArrive() {
         homeWithEnergy()
         server.holdTypes += "frontend/get_system_data"
