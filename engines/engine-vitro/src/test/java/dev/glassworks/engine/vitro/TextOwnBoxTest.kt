@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -105,19 +104,29 @@ class TextOwnBoxTest {
         HaLocale.set(FrontendLocale(language = "he"), notify = false)
         try {
             fun draw(gravity: Int): Bitmap {
-                val t = subtitle("אורח").apply { this.gravity = gravity or Gravity.CENTER_VERTICAL }
+                val t = subtitle("אורח").apply {
+                    this.gravity = gravity or Gravity.CENTER_VERTICAL
+                    centreExactly = true
+                }
                 t.measure(free, free)
-                val width = t.measuredWidth
-                // Give the line the extra layout pixel used by layOutWhole, then draw into the original box.
-                at(width + 1, t)
+                // The name is 44.42 px wide. At 44 px Android cuts it and layOutWhole gives it a 45 px layout.
+                val width = t.measuredWidth - 1
+                if (gravity == Gravity.CENTER_HORIZONTAL) {
+                    t.maxWidth = width
+                    t.measure(free, free)
+                    assertEquals(width, t.measuredWidth)
+                }
+                t.layout(0, 0, t.measuredWidth, t.measuredHeight)
                 val box = width - t.compoundPaddingLeft - t.compoundPaddingRight
                 assertEquals(Layout.DIR_RIGHT_TO_LEFT, t.layout.getParagraphDirection(0))
                 assertEquals(box + 1, t.layout.width)
                 assertEquals("אורח", shown(t))
-                t.textOriginPx = if (gravity == Gravity.RIGHT) -1f else GeckoTextCentre().ownBoxOffset(
-                    t.layout, t.text, box, t.paint, t.resources.displayMetrics.density,
-                )
-                return Bitmap.createBitmap(width, t.height, Bitmap.Config.ARGB_8888).also { t.draw(Canvas(it)) }
+                return Bitmap.createBitmap(width, t.height, Bitmap.Config.ARGB_8888).also {
+                    val canvas = Canvas(it)
+                    // Put the uncut reference's right edge at the same place as the centered view's.
+                    canvas.translate((width - t.width).toFloat(), 0f)
+                    t.draw(canvas)
+                }
             }
             assertTrue(draw(Gravity.RIGHT).sameAs(draw(Gravity.CENTER_HORIZONTAL)))
         } finally {

@@ -358,9 +358,10 @@ internal object ExactOrigin {
         val primaryTop: Double
         val secondaryTop: Double
         if (!vertical) {
-            val hasState = state.visibility != View.GONE
-            primaryTop = contentTop + (room - primary - (if (hasState) secondary else 0f)) / 2.0
-            secondaryTop = primaryTop + primary
+            val nameHeight = if (title.visibility != View.GONE) primary else 0f
+            val stateHeight = if (state.visibility != View.GONE) secondary else 0f
+            primaryTop = contentTop + (room - nameHeight - stateHeight) / 2.0
+            secondaryTop = primaryTop + nameHeight
         } else {
             val infoTop = shapeTop + frameExact + gapExact
             if (fixedInfo) {

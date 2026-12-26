@@ -193,6 +193,25 @@ class TrendGraphOriginYTest {
     }
 
     @Test
+    fun horizontalFixedRowsCenterOnlyTheLinesThatTakeSpace() {
+        // At 1.5x the state baseline is 6 device px below its center. The graph leaves 66 CSS px
+        // for the labels instead of 56. A name above the state moves its center down by 11.2 CSS px.
+        for (graph in listOf(false, true)) {
+            val card = JSONObject(GRAPH)
+            if (!graph) card.remove("features")
+            for (name in listOf("", org.json.JSONArray(), "Lounge")) {
+                card.put("name", name)
+                val tile = laid(120.25f, card.toString(), if (graph) 2 else 1, cardLayout = "grid").tile
+                val named = name == "Lounge"
+                assertEquals(if (named) View.VISIBLE else View.GONE, tile.titleView.visibility)
+                assertEquals(View.VISIBLE, tile.stateView.visibility)
+                val center = (if (graph) 33.0 else 28.0) + if (named) 11.2 else 0.0
+                assertEquals(card.toString(), floor(0.25 + center * 1.5 + 6.0 + 0.5).toInt(), baselines(tile).last())
+            }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h480dp-land-213dpi")
     fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(60.0 / 45, 6.5, 5.5)
 
