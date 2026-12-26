@@ -145,12 +145,32 @@ class SetupHomeTest {
             assertEquals("what's known of it stays with it", listOf(base, "home"), listOf(prefs.haUrl, prefs.homesFile.firstRun?.first))
             assertFalse("nor does another one take its place", SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS)))
             assertEquals(base, prefs.haUrl)
+            assertFalse("not with a sign-in of its own either", SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS, auth = auth(other))))
+            assertEquals(base, prefs.haUrl)
             assertEquals("home", prefs.homesFile.firstRun?.first)
             FakeAndroidKeyStore.down = false
             SetupHome.forget(app)
             assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
             assertNull(prefs.homesFile.firstRun)
             assertEquals("", prefs.haUrl)
+        } finally {
+            FakeAndroidKeyStore.uninstall()
+        }
+    }
+
+    /** The key store works, and has lost the key: the old sign-in never opens again. Nobody is stuck with it. */
+    @Test fun aNewSignInTakesThePlaceOfOneWhoseKeyIsGone() {
+        FakeAndroidKeyStore.install()
+        try {
+            HomeNetwork.read = { home }
+            assertTrue(SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), on = home)))
+            FakeAndroidKeyStore.keys.clear()
+            assertNull("it reads as none", prefs.auth)
+            assertTrue(SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS, auth = auth(other), on = home)))
+            assertEquals(auth(other), prefs.auth)
+            assertEquals(other, prefs.haUrl)
+            assertEquals("home", prefs.homesFile.firstRun?.first)
+            SetupHome.forget(app)
         } finally {
             FakeAndroidKeyStore.uninstall()
         }
