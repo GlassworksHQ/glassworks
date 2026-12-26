@@ -106,6 +106,11 @@ class SettingsLampContrastTest {
             // The words themselves: a pill's corners are not behind them.
             val lines = t.layout ?: continue
             val words = Rect(lines.let { l -> (0 until l.lineCount).minOf { l.getLineLeft(it) } }.toInt(), 0, lines.let { l -> (0 until l.lineCount).maxOf { l.getLineRight(it) } }.toInt(), lines.height)
+            // One line's letters or digits as they are, without the font's empty space over and under them: a large number has a lot of it.
+            if (lines.lineCount == 1) Rect().also { t.paint.getTextBounds(t.text.toString(), 0, t.text.length, it) }.let { ink ->
+                words.top = lines.getLineBaseline(0) + ink.top
+                words.bottom = lines.getLineBaseline(0) + ink.bottom
+            }
             val r = inMenu(t).let { v -> words.apply { offset(v.left + t.totalPaddingLeft, v.top + t.totalPaddingTop) } }
             // What a page fades at its edge is on its way out: a text counts where all of it is clear of that.
             val port = generateSequence(t.parent as? View) { it.parent as? View }.takeWhile { it !== o }.firstOrNull { it is ScrollView }

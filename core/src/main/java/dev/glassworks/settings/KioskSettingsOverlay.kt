@@ -1017,7 +1017,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 val dim = r.offByDefault || now.dimmed
                 if (box.childCount > 1) box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
                 val name = g.text(16f, if (dim) MU else TX).apply { text = r.name }
-                val value = g.text(15f, if (dim) FA else MU).apply { text = r.value; gravity = Gravity.END }
+                val value = g.text(15f, if (dim) g.colors.fa else MU).apply { text = r.value; gravity = Gravity.END }
                 values += value
                 box.addView(object : LinearLayout(context) {
                     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -1040,7 +1040,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             // Every row dimmed for the link: the off-by-default line would explain the wrong thing.
-            if (!now.dimmed && list.any { it.offByDefault }) box.addView(g.text(13.5f, FA).apply { text = OFF_BY_DEFAULT; setLineSpacing(0f, 1.2f) },
+            if (!now.dimmed && list.any { it.offByDefault }) box.addView(g.text(13.5f, g.colors.fa).apply { text = OFF_BY_DEFAULT; setLineSpacing(0f, 1.2f) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
         }
         bind()
@@ -1164,7 +1164,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
     }
 
-    private fun chevron() = g.text(24f, FA, Inter.LIGHT).apply { text = "›"; setPadding(px(12f), 0, 0, 0) }
+    private fun chevron() = g.text(24f, g.colors.fa, Inter.LIGHT).apply { text = "›"; setPadding(px(12f), 0, 0, 0) }
 
     private fun toggleRow(i: SettingsItem.Switch): View {
         lateinit var t: Glass.Toggle
@@ -1394,7 +1394,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             textSize = fieldSp
             typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)
-            setHintTextColor(FA)
+            setHintTextColor(g.colors.fa)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setSingleLine()
             background = g.surface(16f, Glass.S2)

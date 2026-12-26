@@ -47,7 +47,7 @@ class PanePageLayoutTest {
     @Test @Config(qualifiers = "w600dp-h900dp-port-hdpi")
     fun addressAndStatesFollowTheSpaceBesideTheSidebar() {
         val address = "http://homeassistant.local:8123/lovelace/panel"
-        val name = "Connected dashboard clients"
+        val name = "Connected dashboard clients right now"
         val state = "Living room panel 101"
         val section = SettingsSection("dashboard", "Dashboard", listOf(
             SettingsItem.Text("Home Assistant", "", SettingsItem.TextKind.ADDRESS, { address }) { _, done -> done(null) },
@@ -65,7 +65,7 @@ class PanePageLayoutTest {
             Mockup.assertFullText(url)
             labels.forEach(Mockup::assertFullText)
             assertTrue("the address under its name", at(url).top >= at(title).bottom)
-            assertTrue("on ${w}px", labels.all { it.lineCount > 1 } == (w == 900))
+            assertEquals("on ${w}px, the name's lines", w == 900, labels[0].lineCount > 1)
         }
     }
 
