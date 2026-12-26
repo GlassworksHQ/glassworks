@@ -7,6 +7,8 @@ package dev.glassworks.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.provider.Settings
 import dev.glassworks.theme.Themes
@@ -315,6 +317,103 @@ class UplightMockups {
         advance(900)
         assertNotEquals(start, halfway)
         assertNotEquals(halfway, slit())
+    }
+
+    @Test fun theVeilMatchesTheLayerWhileTheLampMovesAndDims() {
+        val w = 960
+        val h = 480
+        val veil = attached(w, h)
+        val layer = attached(w, h)
+        // Keep the night ground below the reference layer, as it was when only the wash went into it.
+        layer.background = object : ColorDrawable(Themes.GLASSWORKS.dark.ground) {
+            override fun draw(canvas: Canvas) = Unit
+        }
+        val ours = UplightMath.setup(w.toFloat(), h.toFloat())
+        val home = UplightMath.setup(w.toFloat(), h.toFloat(), home = pale, middle = middle)
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        var bakes = 0
+        Uplight.bakeOn = { bakes++; it.run() }
+        for (view in listOf(veil, layer)) {
+            // The reference view scales as usual but leaves all dimming to the canvas layer.
+            val level = if (view == layer) ours.level.copy(alpha = 1f) else ours.level
+            view.lamp(ours.copy(level = level), 236f, 480f, 0f)
+            view.draw(c)
+            view.prepare(home.copy(level = level))
+            view.lamp(home.copy(level = level), 236f, 480f, 0f, revealMs = 1700)
+        }
+        val reference = IntArray(w * h)
+        val actual = IntArray(w * h)
+        fun compare(level: Float) {
+            layer.level(level)
+            veil.level(level)
+            c.drawColor(Themes.GLASSWORKS.dark.ground)
+            val save = c.saveLayerAlpha(0f, 0f, w.toFloat(), h.toFloat(), Math.round(255 * ours.level.opacity(level)))
+            layer.draw(c)
+            c.restoreToCount(save)
+            b.getPixels(reference, 0, w, 0, 0, w, h)
+            veil.draw(c)
+            b.getPixels(actual, 0, w, 0, 0, w, h)
+            var worst = 0
+            var outliers = 0
+            for (i in actual.indices) {
+                var difference = 0
+                for (shift in 0..16 step 8) {
+                    val delta = (actual[i] shr shift and 255) - (reference[i] shr shift and 255)
+                    difference = maxOf(difference, kotlin.math.abs(delta))
+                }
+                worst = maxOf(worst, difference)
+                if (difference > 2) outliers++
+            }
+            check(worst <= 3 && outliers <= 10) { "level $level: worst $worst, $outliers pixels over two" }
+        }
+        advance(5)
+        for (ms in listOf(255, 595, 595)) {
+            advance(ms)
+            assertNotEquals(ours.color, veil.colorNow)
+            assertNotEquals(home.color, veil.colorNow)
+            for (level in listOf(.3f, .8f, 1f)) compare(level)
+        }
+        veil.place(410f, 464f, 0f)
+        layer.place(410f, 464f, 0f)
+        compare(.8f)
+        advance(300)
+        assertEquals(home.color, veil.colorNow)
+        assertEquals(4, bakes)
+    }
+
+    @Test fun aRevealLeavesNightAloneAndRequiresAPlainNightBackground() {
+        val view = attached(240, 120)
+        val b = Bitmap.createBitmap(240, 120, Bitmap.Config.ARGB_8888)
+        val c = Canvas(b)
+        val night = Themes.GLASSWORKS.dark.ground
+        val ours = UplightMath.setup(240f, 120f)
+        val home = UplightMath.setup(240f, 120f, home = pale, middle = middle)
+        Uplight.picture = { w, h, _ ->
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                // One half night and one half transparent, like the very edge of the picture.
+                Canvas(this).drawRect(0f, 0f, w / 2f, h.toFloat(), Paint().apply { color = night })
+            }
+        }
+        view.lamp(ours, 60f, 80f, 0f)
+        view.draw(c)
+        view.lamp(home, 60f, 80f, 0f, revealMs = 1700)
+        view.draw(c)
+        advance(850)
+        assertNotEquals(home.color, view.colorNow)
+        for (level in listOf(0f, .3f, .8f, 1f)) {
+            view.level(level)
+            view.draw(c)
+            assertEquals("night at $level", night, b.getPixel(30, 70))
+            assertEquals("transparent at $level", night, b.getPixel(90, 70))
+            assertEquals("outside at $level", night, b.getPixel(60, 110))
+        }
+        view.setBackgroundColor(0xff335577.toInt())
+        view.draw(c)
+        assertEquals(home.color, view.colorNow)
+        view.lamp(ours, 60f, 80f, 0f, revealMs = 1700)
+        view.draw(c)
+        assertEquals(ours.color, view.colorNow)
     }
 
     @Test fun reveal() {
