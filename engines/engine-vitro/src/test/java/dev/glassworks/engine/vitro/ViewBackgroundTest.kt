@@ -36,6 +36,7 @@ import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -832,6 +833,57 @@ class ViewBackgroundTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("reconnect must not re-resolve an already-loaded backdrop", 2, wsCalls.get())
         assertEquals("reconnect must not re-fetch an already-loaded backdrop", 1, httpHits.get())
+    }
+
+    @Test
+    fun aSlowImageCannotReplaceANewerBackdropOrItsCacheEntry() {
+        val first = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val workers = Executors.newFixedThreadPool(2)
+        val old = testPngBytes(8, 4)
+        val fresh = testPngBytes(12, 6)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = workers
+            createContext("/local/") { ex ->
+                val png = if (ex.requestURI.path == "/local/old.png") {
+                    first.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    old
+                } else fresh
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        server = srv
+        try {
+            val base = "http://127.0.0.1:${srv.address.port}"
+            val image = "media-source://image/image.front"
+            val store = EntityStore()
+            fun update(name: String) = store.putLocal(EntityState("image.front", name, mapOf("entity_picture" to "/local/$name.png")))
+            update("old")
+            val vv = VitroView(activity, store, Color.BLACK).apply { session = makeSession(base, store) }
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{
+                "path":"a", "background":{"image":"$image"}, "cards":[{"type":"markdown","content":"A"}]
+            }]}""")), "a")
+            val controller = vv.backdropController
+            drainMain { first.count == 0L }
+            assertEquals("first request started", 0L, first.count)
+            update("new")
+            drainMain { controller.activeImageDrawableForTests != null }
+            val shown = controller.activeImageDrawableForTests!!.bitmap
+            assertEquals(12, shown.width)
+            release.countDown()
+            drainMain { "backdrop" !in ImageLoads.describe() }
+            assertFalse(ImageLoads.describe(), "backdrop" in ImageLoads.describe())
+            assertSame(shown, controller.activeImageDrawableForTests!!.bitmap)
+            val key = VitroImageCache.BackdropKey(base, image, controller.targetDecodeDim())
+            assertSame(shown, VitroImageCache.getBackdrop(key, "/local/new.png".hashCode())?.bitmap)
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+        }
     }
 
     @Test
