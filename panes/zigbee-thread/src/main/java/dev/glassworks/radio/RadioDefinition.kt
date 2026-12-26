@@ -26,7 +26,6 @@ import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.auth.HaAuth
@@ -233,20 +232,26 @@ class RadioDefinition(
      * Setup's "Leave it off": off already, the step is answered without asking the radio again. An Off that failed or was
      * refused (the controller stores it before applying) asks again.
      */
-    internal fun leaveOff(): String? = keepOrSet(RadioMode.OFF.id, "setup screen", panel = true)
+    internal fun leaveOff(): String? = answerWith(RadioMode.OFF)
+
+    /**
+     * Continue on the panel's own radio step. [mode] is in effect already, or on its way: the radio isn't asked again, and
+     * a Continue that comes while it still takes the last answer waits for that one ([ask]). Public for tests.
+     */
+    fun answerWith(mode: RadioMode): String? = keepOrSet(mode.id, "setup screen", panel = true, inTurn = true)
 
     /**
      * A request for the mode in effect, from any [source], would restart the helper for nothing: it only answers the
      * step. Not while another request is queued: the mode read here isn't the one that will run, so
      * this one goes after it (as the settings switch's Off does).
      */
-    private fun keepOrSet(id: String, source: String, panel: Boolean): String? {
+    private fun keepOrSet(id: String, source: String, panel: Boolean, inTurn: Boolean = false): String? {
         val r = readout.controller()
         val mode = readout.mode()
         if (r != null && !r.modeChangePending && mode.id == id &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) { stepDone = true; return null }
-        return setModeFrom(id, source, panel)
+        return setModeFrom(id, source, panel, inTurn)
     }
 
     // ------------------------------------------------------------------ setup channel
@@ -291,18 +296,50 @@ class RadioDefinition(
      */
     internal fun setMode(id: String): String? = keepOrSet(id, "the installer", panel = false)
 
-    /** [setMode], saying in the log where the request came from ([source]). */
-    internal fun setModeFrom(id: String, source: String, panel: Boolean = true): String? {
+    /** A mode the radio was asked for. It may take or refuse it long after somebody was told that it didn't answer. */
+    private class Ask(val radio: RadioController, val mode: RadioMode) {
+        val handled = CountDownLatch(1)
+        @Volatile var accepted = false
+        /** Still to be taken: not once another controller runs, nor when this one dropped it. */
+        fun open(now: RadioController) = handled.count > 0 && radio === now && radio.requestPending
+    }
+
+    private val asking = Any()
+    private var asked: Ask? = null
+
+    /** How long setup waits for the radio to take a mode (public for tests, which shorten it). */
+    var acceptMs = RADIO_ACCEPT_MS
+
+    /**
+     * Asks [r] for [mode]. [inTurn]: never while it still has another one to take. The same one again then only waits on, and
+     * a different one goes after it. The one that was taken or refused, or null when that hasn't happened by [until]; one
+     * that had to wait for another until then was never sent.
+     */
+    private fun ask(r: RadioController, mode: RadioMode, source: String, inTurn: Boolean, until: Long): Ask? {
+        fun Ask.wait() = handled.await((until - SystemClock.elapsedRealtime()).coerceAtLeast(0L), TimeUnit.MILLISECONDS)
+        while (true) {
+            var before: Ask? = null
+            val mine = synchronized(asking) {
+                before = asked?.takeIf { inTurn && it.open(r) }
+                before?.takeIf { it.mode == mode } ?: if (before != null) null else Ask(r, mode).also { a ->
+                    Log.i(TAG, "radio mode ${mode.label} from $source")
+                    choices.incrementAndGet()
+                    r.request(mode.label, "installer") { ok -> a.accepted = ok; a.handled.countDown() }
+                    asked = a
+                }
+            }
+            if (mine != null) return mine.takeIf { it.wait() }
+            if (!before!!.wait()) return null
+        }
+    }
+
+    /** [setMode], saying in the log where the request came from ([source]). [inTurn]: never while the radio still has an earlier one to take ([ask]). */
+    internal fun setModeFrom(id: String, source: String, panel: Boolean = true, inTurn: Boolean = false): String? {
         val mode = RadioMode.fromId(id)?.takeIf { m -> m in supportedModes && RadioStep.OPTIONS.any { it.mode == m } }
             ?: return if (panel) radioText("radio.unknownMode", "id" to id) else "Unknown radio mode '$id'."
         val r = readout.controller() ?: return if (panel) radioText("radio.notRunning") else CHANNEL_NOT_RUNNING
-        val accepted = AtomicBoolean(false)
-        val handled = CountDownLatch(1)
-        Log.i(TAG, "radio mode ${mode.label} from $source")
-        choices.incrementAndGet()
-        r.request(mode.label, "installer") { ok -> accepted.set(ok); handled.countDown() }
-        if (!handled.await(RADIO_ACCEPT_MS, TimeUnit.MILLISECONDS)) return if (panel) radioText("radio.late") else "The radio didn't answer in time."
-        if (!accepted.get()) return r.statusText()
+        val ask = ask(r, mode, source, inTurn, SystemClock.elapsedRealtime() + acceptMs) ?: return if (panel) radioText("radio.late") else "The radio didn't answer in time."
+        if (!ask.accepted) return r.statusText()
         val until = SystemClock.elapsedRealtime() + RADIO_FOLLOW_MS
         while (true) {
             val status = r.statusText()

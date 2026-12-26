@@ -158,7 +158,7 @@ class RadioSetupScreen(
         problem = null
         host.redraw()
         val result = AtomicReference<String?>()
-        val worker = Thread({ result.set(if (mode == RadioMode.OFF) def.leaveOff() else def.setModeFrom(mode.id, SOURCE)) }, "s1-setup-radio").apply { isDaemon = true; start() }
+        val worker = Thread({ result.set(def.answerWith(mode)) }, "s1-setup-radio").apply { isDaemon = true; start() }
         val started = System.currentTimeMillis()
         fun check() {
             when {
