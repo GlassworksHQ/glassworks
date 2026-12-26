@@ -239,7 +239,10 @@ class HaCardDrawable : GradientDrawable {
     /** Whether this draws [boxShadows], round its box. */
     internal val drawsShadow: Boolean
         get() = !shadowElsewhere && boxShadows != null && solidFill && rectangle &&
-            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
+            (Color.alpha(fill) == 0 || (drawOpaqueBoxShadows || drawsOwn) && boxShadows?.shows == true)
+
+    /** This draws the shadow for now, whatever fills the card: it moves ([CardShadows]). */
+    internal var drawsOwn = false
 
     /** What the card stands on draws its shadow ([CardShadows]): not this, nor Android. */
     internal var shadowElsewhere = false

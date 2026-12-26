@@ -13,6 +13,7 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
@@ -31,7 +32,8 @@ import dev.glassworks.engine.vitro.cards.SwipeCardView
  * theme's glass ([CardGlass]) go over the shadows, whose part under a card would be blurred there: they hide it. Where the glass is
  * behind all that scrolls, so are the shadows ([Behind]).
  *
- * A card keeps its own shadow where it's on another card, in something that scrolls or swipes inside the view, or overlaps a card
+ * A card that moves or fades draws its own until it's been still for [STILL_MS]: a blinking button-card would have the whole page's
+ * shadows recorded again in every frame. A card keeps its own shadow where it's on another card, in something that scrolls or swipes inside the view, or overlaps a card
  * before it, and where Android has no such shadow ([BoxShadows.shows]). Main thread.
  */
 internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnGlobalLayoutListener {
@@ -124,6 +126,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** It overlaps a card before it: what of its shadow lies on that one isn't worked out, so it draws its own. */
         var overlaps = false
 
+        /** The card moves or fades, and when it last did. */
+        var moves = false
+            private set
+        private var movedAt = 0L
+
         /** Drawn by the ground now, and where it would be without a [matrix]. */
         val straight: Boolean get() = surface != null && shown && matrix == null
 
@@ -138,33 +145,46 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val wasGlass = glass
             val s = card.background as? HaCardDrawable
             val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
-            if (!casts || overlaps) giveBack() else if (surface !== s || !s!!.shadowElsewhere) take(s!!)
+            if (moves && SystemClock.uptimeMillis() - movedAt >= STILL_MS) moves = false
+            if (!casts || overlaps) giveBack() else if (!moves && (surface !== s || !s!!.shadowElsewhere)) take(s!!)
             shadows = s?.boxShadows
             place(ground)
             if (s != null) alpha *= s.alpha / 255f
             glass = s?.fillElsewhere == true
+            if (hadMatrix != matrix || hadAlpha != alpha) {
+                movedAt = SystemClock.uptimeMillis()
+                // Not as it's first seen here, nor as its place or its shadow changes, too.
+                if (hadSurface != null && hadSurface === surface && before == box) { moves = true; giveBack(own = true) }
+            }
             return when {
                 hadSurface !== surface || hadShadows !== shadows || wasShown != shown || wasGlass != glass || before != box -> Change.PLACE
-                hadMatrix != matrix || hadAlpha != alpha -> Change.LOOK
+                !moves && (hadMatrix != matrix || hadAlpha != alpha) -> Change.LOOK
                 else -> Change.NONE
             }
         }
 
         private fun take(s: HaCardDrawable) {
             surface = s
-            elevation = card.elevation
+            if (!s.drawsOwn) elevation = card.elevation
+            s.drawsOwn = false
             s.shadowElsewhere = true
             card.elevation = 0f
             card.layerHostSpillChanged()
             card.invalidate()
         }
 
-        fun giveBack() {
+        /** The card draws its shadow again: as it did before, or, for [own], as the ground did, past whatever holds it. */
+        fun giveBack(own: Boolean = false) {
             val s = surface ?: return
             surface = null
             // Another surface came with a shadow of its own ([castShadow]).
             if (card.background !== s || !s.shadowElsewhere) return
             s.shadowElsewhere = false
+            s.drawsOwn = own
+            if (own) {
+                var p = card.parent as? ViewGroup
+                while (p != null && p !is ScrollView) { if (p.clipChildren) p.clipChildren = false; p = p.parent as? ViewGroup }
+            }
             if (!s.drawsShadow) card.elevation = elevation
             card.layerHostSpillChanged()
             card.invalidate()
@@ -231,6 +251,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             var most = Change.NONE
             for (p in pieces) most = maxOf(most, p.follow(view))
             if (most == Change.PLACE) order() else if (most == Change.LOOK) draw()
+            // One that has stopped is looked at once more, also when nothing else asks for a frame.
+            if (pieces.any { it.moves }) { view.removeCallbacks(still); view.postDelayed(still, STILL_MS + 1) }
         }
 
         private fun order() {
@@ -255,8 +277,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         }
 
         private val again = Runnable(::draw)
+        private val still = Runnable { view.postInvalidateOnAnimation() }
 
         private fun draw() {
+            recorded++
             under.invalidateSelf()
             over.invalidateSelf()
             behind?.again()
@@ -270,7 +294,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** The cards [p]'s shadow lies on, by [reached]: not while one of the two is moved, nor where something else is the view's foreground. */
         private fun on(p: Piece, reached: IntArray): List<RectF> =
-            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }.filter { it.shown && it.matrix == null }.map { it.box }
+            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }.filter { it.shown && !it.moves && it.matrix == null }.map { it.box }
 
         fun drawUnder(canvas: Canvas) {
             for ((i, p) in pieces.withIndex()) {
@@ -388,9 +412,16 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         var ordered = 0
             private set
 
+        /** How often one asked for its shadows to be drawn again (tests). */
+        var recorded = 0
+            private set
+
         /** A shadow fainter than this on the card before it isn't worth drawing there: 2 of 255. */
         private const val FAINTEST = 0.01f
         private val NONE = IntArray(0)
+
+        /** How long a card has to be still before its ground draws its shadow again. */
+        const val STILL_MS = 500L
     }
 }
 

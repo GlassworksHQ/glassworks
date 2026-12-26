@@ -454,7 +454,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
  * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow.
  */
 internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false) {
-    (background as? HaCardDrawable)?.shadowElsewhere = false // looked at again before the next frame ([CardShadows])
+    (background as? HaCardDrawable)?.let { it.shadowElsewhere = false; it.drawsOwn = false } // looked at again before the next frame ([CardShadows])
     val was = drawsShadow
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
