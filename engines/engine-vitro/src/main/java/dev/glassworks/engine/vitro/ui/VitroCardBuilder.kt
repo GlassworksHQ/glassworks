@@ -45,6 +45,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
@@ -201,15 +202,19 @@ private fun ResolvedTheme.panelRadius(): String {
 
 private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", RegexOption.IGNORE_CASE)
 
-/** Keep the shape the cards around it give a card that picks a theme of its own, but for what that theme sets. */
+/**
+ * Keep what the cards around it hand down to a card with a theme of its own, but for what HA sets with that theme: it sets it on
+ * the card itself, so it wins.
+ */
 private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
-    if (theme.cardShape.isEmpty() && cardVars.keys.none { it in CardShape.NAMES }) return withTheme(override)
-    fun stays(name: String) = name !in CardShape.NAMES || name !in override.themeDeclared
+    if (theme.cardShape.isEmpty() && cardVars.isEmpty()) return withTheme(override)
+    fun stays(name: String) = name !in override.themeDeclared && !(override.dark && name in HaRootVars.setInDark)
     return forChild(cardVars.filterKeys(::stays), cardLayout).withTheme(override.withCardShape(theme.cardShape.filterKeys(::stays)))
 }
 
+/** The view's own theme named again is set on the card too, over what the cards around it hand down. */
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
-    if (card.theme != null && card.theme != ctx.theme.name) {
+    if (card.theme != null && (card.theme != ctx.theme.name || ctx.cardVars.isNotEmpty() || ctx.theme.cardShape.isNotEmpty())) {
         ThemeResolver.resolve(themeCatalog, darkMode, card.theme).let { t -> ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t }
     } else ctx.theme
 
