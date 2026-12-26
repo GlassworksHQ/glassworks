@@ -11,6 +11,7 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.i18n.Language
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import org.junit.After
 import org.junit.Assert.assertEquals
