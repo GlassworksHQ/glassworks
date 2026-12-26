@@ -56,6 +56,8 @@ class HaCardDrawable : GradientDrawable {
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val stroked = RectF()
     private val outer = Path()
     private val ring = Path()
 
@@ -272,7 +274,7 @@ class HaCardDrawable : GradientDrawable {
         if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
-            canvas.drawPath(outer, fillPaint)
+            drawFill(canvas)
         }
         if (Color.alpha(stroke) > 0 && !borderHidden) {
             ringPaint.color = modulate(stroke, a)
@@ -308,16 +310,45 @@ class HaCardDrawable : GradientDrawable {
 
     /**
      * The border ring in [ringPaint]. Android 10 on, two rounded rects Skia draws analytically; below it, and when the
-     * border fills the box, the even-odd path, which Skia rasterizes into a coverage mask on the RenderThread (one per
-     * card on a heavy dashboard).
+     * border fills the box, a stroke ([strokeRing]) or else the even-odd path, which is rasterized into a coverage mask on the
+     * RenderThread (one per card on a heavy dashboard).
      */
     private fun drawRing(canvas: Canvas) {
         if (Platform.hasDoubleRoundRect && !ringInner.isEmpty) {
             Api29.ring(canvas, ringOuter, ringOuterRadii, ringInner, ringInnerRadii, ringPaint)
-        } else {
+        } else if (Platform.hasDoubleRoundRect || !strokeRing(canvas)) {
             canvas.drawPath(ring, ringPaint)
         }
     }
+
+    /**
+     * The same ring as one stroked round rect, where its width and its corners are the same all round: below Android 10 every path is
+     * a mask in a cache of a few MB, which the see-through cards of a page overrun in a scroll as the opaque ones did ([drawRounds],
+     * #2800). False, with nothing drawn, for another ring.
+     */
+    private fun strokeRing(canvas: Canvas): Boolean {
+        val radius = evenCorners ?: return false
+        val w = ringInner.left - ringOuter.left
+        if (ringInner.isEmpty || w != ringInner.top - ringOuter.top || w != ringOuter.right - ringInner.right || w != ringOuter.bottom - ringInner.bottom) return false
+        // Inside a corner smaller than the border's width the ring's own corner is sharp, a stroke's isn't.
+        if (radius > 0f && radius < w) return false
+        strokePaint.color = ringPaint.color
+        strokePaint.colorFilter = ringPaint.colorFilter
+        strokePaint.strokeWidth = w
+        stroked.set(ringOuter)
+        stroked.inset(w / 2f, w / 2f)
+        if (radius == 0f) canvas.drawRect(stroked, strokePaint) else canvas.drawRoundRect(stroked, radius - w / 2f, radius - w / 2f, strokePaint)
+        return true
+    }
+
+    /** The fill over the whole box in [fillPaint]: no path below Android 10 either ([strokeRing]). */
+    private fun drawFill(canvas: Canvas) {
+        val radius = if (Platform.hasDoubleRoundRect) null else evenCorners
+        if (radius == null) canvas.drawPath(outer, fillPaint) else canvas.drawRoundRect(ringOuter, radius, radius, fillPaint)
+    }
+
+    /** The radius all four corners are drawn with, px, or null when they differ. */
+    private val evenCorners: Float? get() = ringOuterRadii[0].takeIf { r -> ringOuterRadii.all { it == r } }
 
     private object Api29 {
         fun ring(canvas: Canvas, outer: RectF, outerRadii: FloatArray, inner: RectF, innerRadii: FloatArray, paint: Paint) =
@@ -349,7 +380,7 @@ class HaCardDrawable : GradientDrawable {
         } else if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
-            canvas.drawPath(outer, fillPaint)
+            drawFill(canvas)
         }
         val colors = sideColors ?: return
         ringPaint.colorFilter = filter
