@@ -178,6 +178,30 @@ class CardShadowsTest {
         assertRing(card, picture())
     }
 
+    /** A moving card isn't taken for one that lies on the first: its shadow, and so its layer, stays as it was. */
+    @Test fun aMovingCardKeepsItsLayer() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""")
+        val second = cards[1]
+        second.translationX = 7f
+        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertTrue("none draws its own", cards.none { it.drawsShadow })
+        assertEquals(listOf(1, 1), cards.map(::layers))
+        second.translationX = 0f
+        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertOnGround(2)
+    }
+
+    /** Cards pulled over each other: the later one draws its own, over the one before it. */
+    @Test fun aCardOverAnotherDrawsItsOwn() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""")
+        cards[1].let { it.offsetTopAndBottom(-20) }
+        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertEquals(listOf(false, true), cards.map { it.drawsShadow })
+        cards[1].let { it.offsetTopAndBottom(20) }
+        repeat(3) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertOnGround(2)
+    }
+
     /** A card_mod takes the shadow off and gives it back. */
     @Test fun aCardModChangesIt() {
         show("""{"type":"masonry","cards":[$tile]}""", fill = "rgb(30, 44, 66)")

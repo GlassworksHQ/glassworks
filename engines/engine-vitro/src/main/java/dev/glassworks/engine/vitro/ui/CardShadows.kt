@@ -211,7 +211,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             earlier = Array(pieces.size) { none }
             leftOut = Array(pieces.size) { none }
             for ((i, p) in pieces.withIndex()) {
-                p.overlaps = p.shown && (0 until i).any { pieces[it].let { o -> o.shown && RectF.intersects(p.box, o.box) } }
+                // While one moves, what it laid over before stands.
+                if (p.matrix == null) p.overlaps = p.shown && (0 until i).any { pieces[it].let { o -> o.shown && o.matrix == null && RectF.intersects(p.box, o.box) } }
                 if (p.overlaps) p.giveBack()
                 val shadows = p.surface?.boxShadows ?: continue
                 if (!p.straight) continue
