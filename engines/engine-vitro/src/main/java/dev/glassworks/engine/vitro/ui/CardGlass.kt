@@ -23,6 +23,8 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import java.util.concurrent.Executor
@@ -68,6 +70,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     /** The see-through cards in [space], as last found ([IslandSpill.epoch]). */
     private val pieces = ArrayList<Piece>()
     private var seen = -1
+
+    /** What scrolls the cards in [space], found with them. */
+    private val scrollers = ArrayList<View>()
 
     /** Pictures made so far (tests). */
     internal var picturesMade = 0
@@ -135,6 +140,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     private fun leave() {
         dropPicture()
         pieces.clear()
+        scrollers.clear()
         seen = -1
         space?.let { if (it.background === pane) it.background = null }
         space = null
@@ -153,6 +159,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         waits = false
         make(into)
         if (pane.glass == null) return true
+        // A fling takes its step as the page is drawn, after this: the pieces would be where the cards were a frame ago, hundreds of px off on
+        // a slow panel. Taken now, that one finds nothing left to do: the animation clock stands still during a frame (Android 7 and later).
+        for (s in scrollers) if (s.isShown) s.computeScroll()
         if (seen != IslandSpill.epoch) find(into)
         var changed = false
         for (p in pieces) if (p.follow(into)) changed = true
@@ -223,7 +232,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         seen = IslandSpill.epoch
         val had = pieces.associateBy { it.card }
         pieces.clear()
+        scrollers.clear()
         fun walk(v: View) {
+            if (v is ScrollView || v is HorizontalScrollView) scrollers += v
             if (v is CardSurface) {
                 // One without a surface has no piece now, but a template can give it one ([Piece.follow]).
                 if (value(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
