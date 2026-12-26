@@ -175,6 +175,13 @@ class CardTextColorsTest {
         }
     }
 
+    @Test fun aSetButUnusableStateColorInheritsTextInsteadOfTryingAnotherVariable() {
+        val root = stack("""{"type":"tile","entity":"switch.a","card_mod":{"style":"ha-card { --state-switch-on-color: banana; }"}}""")
+        val tile = root.all<TileCardView>().single()
+        answer("shade", ":host { --primary-text-color: cyan; --state-switch-active-color: lime; }")
+        assertEquals(Color.CYAN, tile.tileColor(store["switch.a"]))
+    }
+
     @Test fun aHeadingAndItsSubtitleFollowTheStack() {
         val root = stack("""{"type":"heading","heading":"Kitchen","icon":"mdi:lamp"},
             {"type":"heading","heading":"Lights","heading_style":"subtitle"}""")
