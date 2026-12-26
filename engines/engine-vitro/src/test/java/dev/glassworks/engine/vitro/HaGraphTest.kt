@@ -531,17 +531,10 @@ class HaGraphTest {
         assertEquals(1, exact.ticks.count { kotlin.math.abs(it - 0.3) < 1e-12 })
     }
 
+    private val left = graphWorkLeft()
+
     /** Runs the main looper until every graph job has handed its result back. */
-    private fun drainGraphWork() {
-        val deadline = System.nanoTime() + 10_000_000_000L
-        do {
-            org.robolectric.shadows.ShadowLooper.idleMainLooper()
-            if (dev.glassworks.engine.vitro.cards.GraphWork.pending.get() == 0) break
-            Thread.sleep(5)
-        } while (System.nanoTime() < deadline)
-        org.robolectric.shadows.ShadowLooper.idleMainLooper()
-        assertEquals(0, dev.glassworks.engine.vitro.cards.GraphWork.pending.get())
-    }
+    private fun drainGraphWork() = awaitGraphWork(left)
 
     @Test fun calcCoordsClosesTheFillOnZero() {
         // coordinates.ts `calcPoints`' yAxisOrigin, which the tile's trend graph closes its fill on.
