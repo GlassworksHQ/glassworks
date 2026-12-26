@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.OutlineClip
+import dev.glassworks.engine.vitro.ui.borderSurface
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -267,9 +268,10 @@ class BoxShadowsTest {
             "0px 0px 4px 1px red, inset 0 0 4px red, 0 1px 2px #000" to listOf(BoxShadow(0f, 0f, 4f, 1f, Color.RED), BoxShadow(0f, 1f, 2f, 0f, Color.BLACK)),
             "0 0 5px" to listOf(BoxShadow(0f, 0f, 5f, 0f, text)),
             "0 0 5px currentColor" to listOf(BoxShadow(0f, 0f, 5f, 0f, text)),
+            "0 0.5em calc(2px * 3 + 1rem) color-mix(in srgb, rgb(255, 0, 0) 100%, #000)" to listOf(BoxShadow(0f, 7f, 20f, 0f, Color.RED)),
             "0 0 5px transparent" to emptyList(), "none" to emptyList(), "" to emptyList(),
             // Not read: the card keeps its elevation.
-            "0 0.1em 5px red" to null, "0 0 -5px red" to null, "0 0 5px nocolor" to null, "red" to null,
+            "0 1vh 5px red" to null, "0 0 calc(1vw + 2px) red" to null, "0 0 10% red" to null, "0 0 -5px red" to null, "0 0 5px nocolor" to null, "red" to null,
         )
         for ((css, want) in cases) assertEquals(css, want, BoxShadows.parse(css, text))
     }
@@ -592,6 +594,96 @@ class BoxShadowsTest {
         // vertical-stack-in-card takes it off with the rest.
         val held = tile("ha-card { background: #ffffff; border: none; border-radius: 0; box-shadow: inset 0 0 0 9px red; }").apply { makeBorderless() }
         assertEquals(Color.WHITE, drawn(held).getPixel(63, 110))
+    }
+
+    /** A browser drops a declaration it can't read: the one before it stays, and alone it's as if it weren't there. */
+    @Test fun anInvalidShadowIsDropped() {
+        val rest = "background: #ffffff; border: none; border-radius: 0;"
+        for (css in listOf("0 2 4px red", "0 0 4px nocolor", "0 0 -4px red")) {
+            val after = drawn(tile("ha-card { $rest box-shadow: 0 0 0 3px red; box-shadow: $css; }"))
+            assertEquals("$css: the one before it", Color.RED, after.getPixel(58, 110))
+            val alone = tile("ha-card { $rest box-shadow: $css; }")
+            assertTrue(css, drawn(alone).sameAs(drawn(tile("ha-card { $rest }"))))
+            assertEquals(css, 0f, alone.elevation, 0f)
+        }
+    }
+
+    /** An em is the card's own font size, and a list in ems or a `calc()` still counts as one that shows. */
+    @Test fun emsFollowTheCardsFontSize() {
+        fun ring(css: String) = drawn(tile("ha-card { background: #ffffff; border: none; border-radius: 0; $css }"))
+        val plain = ring("box-shadow: 0 0 0 1em red;")
+        val large = ring("font-size: 20px; box-shadow: 0 0 0 calc(1em + 1px) red;")
+        assertEquals("14 px", listOf(Color.RED, Color.WHITE), listOf(plain.getPixel(47, 110), plain.getPixel(45, 110)))
+        assertEquals("21 px", listOf(Color.RED, Color.WHITE), listOf(large.getPixel(40, 110), large.getPixel(38, 110)))
+    }
+
+    /** With a negative spread the hole is larger than the box, however far: nothing past it shows (`-3px` leaves a little of its blur). */
+    @Test fun aNegativeSpreadTakesAnInsetBlurAway() {
+        fun at(css: String): (Int, Int) -> Double {
+            val layers = BoxShadows.parse(css, Color.BLACK, inset = true)!!
+            val bmp = Bitmap.createBitmap(300, 300, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE); BoxShadows(layers, 1f, 0f, inside = true).draw(Canvas(it), RectF(50f, 50f, 250f, 250f), FloatArray(8)) }
+            return { x, y -> dark(bmp, x, y) }
+        }
+        val far = at("inset 0 0 40px -59px #000")
+        for (d in 0..20) assertEquals("$d px in", 0.0, far(150, 50 + d), 0.004)
+        val near = at("inset 0 0 6px -3px #000")
+        for (d in 0..6) assertEquals("$d px in", past(d + 0.5 + 3, 3.0), near(150, 50 + d), 0.03)
+        val moved = at("inset 0 5px 6px -3px #000")
+        for (d in 0..6) {
+            assertEquals("$d px down", past(d + 0.5 - 2, 3.0), moved(150, 50 + d), 0.03)
+            assertEquals("$d px up", 0.0, moved(150, 249 - d), 0.02)
+        }
+    }
+
+    /** A sharp line is one smooth shape: on the screen, a cut along the round corner would leave steps. */
+    @Test fun aSharpInsetLineCutsNothing() {
+        var cuts = 0
+        val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
+        val canvas = object : Canvas(bmp) { override fun clipPath(path: Path): Boolean { cuts++; return super.clipPath(path) } }
+        BoxShadows(BoxShadows.parse("inset 0 0 0 4px red, inset 6px 0 blue", Color.BLACK, inset = true)!!, 1f, 40f, inside = true).draw(canvas, RectF(20f, 20f, 180f, 180f), FloatArray(8) { 40f })
+        assertEquals(0, cuts)
+        assertEquals(listOf(Color.WHITE, Color.RED, Color.RED, Color.BLUE, Color.WHITE, Color.RED), listOf(19, 20, 23, 25, 26, 179).map { bmp.getPixel(it, 100) })
+        assertEquals("outside the corner", Color.WHITE, bmp.getPixel(29, 29))
+        assertEquals("on its curve", Color.RED, bmp.getPixel(33, 33))
+    }
+
+    /** CSS paints it over the fill and under the border: a see-through border keeps its color where the two meet at a round corner. */
+    @Test fun anInsetShadowIsUnderTheBorder() {
+        for (fill in listOf("transparent", "linear-gradient(#ffffff, #ffffff)", "rgba(255,255,255,0.5)")) {
+            val order = ArrayList<Int>()
+            val card = tile("ha-card { background: $fill; border: 2px solid rgba(0,0,255,0.5); box-shadow: inset 0 0 0 3px rgb(255,0,0); }")
+            lay(card, 200, 100)
+            card.borderSurface!!.apply { setBounds(0, 0, 200, 100) }.draw(object : Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)) {
+                override fun drawPath(path: Path, paint: Paint) { order += paint.color or 0xFF000000.toInt(); super.drawPath(path, paint) }
+                override fun drawDoubleRoundRect(a: RectF, ar: FloatArray, b: RectF, br: FloatArray, paint: Paint) { order += paint.color or 0xFF000000.toInt(); super.drawDoubleRoundRect(a, ar, b, br, paint) }
+            })
+            assertEquals(fill, listOf(Color.RED, Color.BLUE), order.takeLast(2))
+        }
+    }
+
+    /** Below Android 9 a hardware canvas has no live blur (the NSPanel Pro 120): sharp lines show there all the same, alone or beside a wide blur. */
+    @Test @Config(sdk = [26, 27]) fun onAnOlderPanelSharpLinesShow() {
+        fun shown(css: String, radius: Float?, corner: Float, inset: Boolean): Bitmap {
+            val bmp = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
+            val hardware = object : Canvas(bmp) { override fun isHardwareAccelerated() = true }
+            BoxShadows(BoxShadows.parse(css, Color.BLACK, inset)!!, 1f, radius, inside = inset).draw(hardware, RectF(100f, 100f, 400f, 400f), FloatArray(8) { corner })
+            return bmp
+        }
+        fun red(b: Bitmap, x: Int) = b.getPixel(x, 250).let { Color.red(it) > 240 && Color.green(it) < 30 && Color.blue(it) < 30 }
+        for ((radius, corner) in listOf(0f to 0f, 18f to 18f, null to 150f)) {
+            val name = "corners of $radius"
+            for (css in listOf("inset 0 0 0 2px red", "inset 0 0 0 2px red, inset 0 0 200px 9px #00f")) {
+                val b = shown(css, radius, corner, true)
+                assertTrue("$name, $css", red(b, 100) && red(b, 101) && red(b, 399) && !red(b, 102) && !red(b, 99))
+            }
+            val ring = shown("0 0 0 3px red, 0 0 200px #00f", radius, corner, false)
+            assertTrue("$name, a ring", red(ring, 97) && red(ring, 402) && !red(ring, 100) && !red(ring, 96))
+            assertEquals("$name: the wide blur alone isn't there", Color.WHITE, shown("0 0 200px #00f", radius, corner, false).getPixel(90, 250))
+        }
+        val percent = shown("inset 0 0 8px red", null, 150f, true)
+        assertTrue("a small blur, corners in percent", Color.green(percent.getPixel(100, 250)) < 200)
+        val card = tile("ha-card { background: transparent; box-shadow: 0 0 0 3px red, 0 0 200px #00f; }")
+        assertTrue("the card draws its ring", card.drawsShadow)
     }
 
     /** In corners of their own sizes (#4569), it goes round each as the border does. */

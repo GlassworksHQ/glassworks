@@ -4,6 +4,7 @@
 // (`button_card_templates`) are merged first, as button-card merges them.
 import manifest from "../../public/vitro-compat.json";
 import { stripCssComments } from "./vitroCss";
+import { shadowKind } from "./vitroCssShadow";
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -159,6 +160,8 @@ function problem(part: string, name: string, value: string): string | null {
         return !isPictureSize(v);
       case "background-repeat":
         return !["repeat", "no-repeat", "repeat-x", "repeat-y"].includes(v);
+      case "box-shadow":
+        return shadowKind(v) === "browser";
       case "transform":
         return v !== "none" && !/^translate(x|y)?\([^)]*\)$/.test(v);
       case "animation":

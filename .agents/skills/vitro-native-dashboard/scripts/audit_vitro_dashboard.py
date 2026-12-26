@@ -1881,6 +1881,109 @@ def unread_side_border(prop: str, value: str) -> bool:
             and not readable_side_border(prop, value))
 
 
+_SHADOW_NUMBER = r"(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?"
+_SHADOW_TOKEN = re.compile(rf"(?<![\w.)])[+-]?({_SHADOW_NUMBER})([a-z]*)(?![\w.])|[a-z-]+")
+_SHADOW_UNITS = {"px", "em", "rem", "in", "cm", "mm", "q", "pt", "pc"}
+_BROWSER_UNITS = re.compile(r"[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max)")
+_SHADOW_MATH = re.compile(r"\b(?:min|max|clamp|round|mod|rem|abs|hypot|sign|sqrt|pow|exp|log|sin|cos|tan|env)\(")
+_SYSTEM_COLORS = set(
+    "canvas canvastext linktext visitedtext activetext buttonface buttontext buttonborder field fieldtext highlight highlighttext "
+    "selecteditem selecteditemtext mark marktext graytext accentcolor accentcolortext".split())
+
+
+def _shadow_length(word: str) -> str:
+    """What a word of a box-shadow is as a length: "read", "browser", or "" when it's none."""
+    if "%" in word:
+        return ""
+    if re.match(r"[a-z-]+\(", word) and _SHADOW_MATH.search(word):
+        return "browser" if re.match(r"(?:calc|min|max|clamp|round|mod|rem|abs|hypot|env)\(", word) else ""
+    calc = word.startswith("calc(")
+    seen = set()
+
+    def token(m) -> str:
+        if m.group(1) is None:
+            name = m.group(0)
+            if name == "calc":
+                return ""
+            if not re.search("[a-z]", name):
+                return name
+            seen.add({"pi": "read", "e": "read", "infinity": "browser", "nan": "browser"}.get(name, "bad"))
+            return "N"
+        zero, unit = float(m.group(1)) == 0, m.group(2)
+        if not unit:
+            return "L" if zero and not calc else "N"
+        if _BROWSER_UNITS.fullmatch(unit):
+            seen.add("read" if zero else "browser")
+        elif unit not in _SHADOW_UNITS:
+            seen.add("bad")
+        return "L"
+
+    # Each number a N, each length an L: `*` and `/` first, then sums from the left, each between two of a kind and with spaces round its sign.
+    text, before = _SHADOW_TOKEN.sub(token, word), None
+    while before != text:
+        before = text
+        text = re.sub(r"\(\s*([LN])\s*\)", r"\1", text)
+        text = re.sub(r"N\s*[*/]\s*N", "N", text, count=1)
+        text = re.sub(r"N\s*\*\s*L|L\s*[*/]\s*N", "L", text, count=1)
+        if text == before:
+            text = re.sub(r"(\(\s*)([LN])\s+[+-]\s+\2(?!\s*[*/])", r"\1\2", text, count=1)
+    if text != "L" or "bad" in seen:
+        return ""
+    return "browser" if "browser" in seen else "read"
+
+
+def _shadow_color(word: str) -> str:
+    if word in ("currentcolor", "transparent") or css_paint(word, "color"):
+        return "read"
+    name, bracket, inner = word.partition("(")
+    if not bracket:
+        return "browser" if word in _SYSTEM_COLORS else "invalid"
+    inner = inner.removesuffix(")").strip()
+    parts = [p for p, _ in css_parts(inner, ",")]
+    channels = len([c for c in re.split(r"[\s/]+", inner) if c])
+    if name in ("rgb", "rgba", "hsl", "hsla", "hwb"):
+        takes = bool(re.search(r"^from\s|\b(?:calc|min|max|clamp|round|abs|env|attr)\(", inner))
+    elif name in ("lab", "lch", "oklab", "oklch"):
+        takes = len(parts) == 1 and channels >= 3
+    elif name == "color":
+        takes = channels >= 4
+    elif name == "light-dark":
+        takes = len(parts) == 2 and all(_shadow_color(p) != "invalid" for p in parts)
+    elif name == "color-mix":
+        share = r"^\d+(?:\.\d+)?%\s+|\s+\d+(?:\.\d+)?%$"
+        colors = [re.sub(share, "", p, count=1).strip() for p in parts if not p.startswith("in ")]
+        takes = len(colors) >= 2 and all(_shadow_color(c) != "invalid" for c in colors)
+    else:
+        takes = name in ("contrast-color", "attr", "env", "if") and bool(inner)
+    return "browser" if takes else "invalid"
+
+
+def shadow_kind(css: str) -> str:
+    """What a box-shadow is to Vitro, as CssShadow says it: "read", "browser" (only a browser works it out), or "invalid" (no browser takes it, so it's dropped)."""
+    value = css.strip().lower()
+    if value in ("", "none", "initial", "inherit", "unset", "revert", "revert-layer") or "var(" in value:
+        return "read"
+    if value.endswith(","):
+        return "invalid"
+    kind = "read"
+    for layer, _ in css_parts(value, ","):
+        words = [w for w, _ in css_parts(" ".join(layer.split()), " ") if w]
+        lengths = [_shadow_length(w) for w in words]
+        at = [i for i, length in enumerate(lengths) if length]
+        colors = [w for w, length in zip(words, lengths) if not length and w != "inset"]
+        if not 2 <= len(at) <= 4 or at[-1] - at[0] != len(at) - 1 or words.count("inset") > 1 or len(colors) > 1:
+            return "invalid"
+        # A blur can't be below zero; a calculation that comes to less counts as zero.
+        if len(at) > 2 and re.match(r"-(?![0.]+(?![\d.]))", words[at[2]]):
+            return "invalid"
+        color = _shadow_color(colors[0]) if colors else "read"
+        if color == "invalid":
+            return "invalid"
+        if color == "browser" or "browser" in lengths:
+            kind = "browser"
+    return kind
+
+
 def unsupported_mod_value(prop: str, value: str) -> bool:
     """CardCompat.checkDeclarations and checkCardValue for a mod-card's own surface."""
     if prop.startswith("--"):
@@ -1897,6 +2000,8 @@ def unsupported_mod_value(prop: str, value: str) -> bool:
         return bool(BORDER_STYLES.intersection(value.split())) or unread_side_border(prop, value)
     if prop in COMPAT["cardSideBorderProperties"]:
         return unread_side_border(prop, value)
+    if prop == "box-shadow":
+        return shadow_kind(value) == "browser"
     if prop == "height":
         return value not in UNSET | {"100%", "inherit", "fit-content"}
     return False

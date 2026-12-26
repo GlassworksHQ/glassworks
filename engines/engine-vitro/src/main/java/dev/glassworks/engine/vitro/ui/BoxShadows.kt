@@ -14,7 +14,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.View
-import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.platform.Platform
 import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
@@ -71,16 +72,27 @@ internal class BoxShadows(
     private val margin = if (inside) 0 else reach
 
     private val blurred = layers.any { it.blur > 0f }
-    private val kept = blurred && radiusPx != Float.POSITIVE_INFINITY
+
+    /** Below Android 9 a sharp one is copied too: a hardware canvas there cuts a path without smoothing its edge. */
+    private val kept = (blurred || !Platform.hasHardwareShapeShadows) && radiusPx != Float.POSITIVE_INFINITY
 
     /**
      * Whether it shows on this panel's screen: Android has no blur of its own there before 9. A copy needs none, but what a wide
-     * one costs on such a panel hasn't been measured, so only a small one shows there (#4418).
+     * one costs on such a panel hasn't been measured, so only a small one shows there (#4418), or of several layers the sharp ones.
      */
-    val shows: Boolean get() = Platform.hasHardwareShapeShadows || !blurred || small
+    val shows: Boolean get() = Platform.hasHardwareShapeShadows || !blurred || small || softOnAnyCorner || sharp != null
+
+    private fun smallAt(radius: Float) = kept && (2L * ceil(radius).toInt() + 2L * reach + 2L * margin + 3).let { side -> side * side * 4 <= SMALL_BYTES }
 
     /** One whose bitmap takes at most [SMALL_BYTES] with four bytes a px. */
-    private val small = kept && radiusPx != null && (2L * ceil(radiusPx).toInt() + 2L * reach + 2L * margin + 3).let { side -> side * side * 4 <= SMALL_BYTES }
+    private val small = radiusPx != null && smallAt(radiusPx)
+
+    /** One with a small blur, round corners whose size only the card's says: a large bitmap is then the corners', not the blur's. */
+    private val softOnAnyCorner = radiusPx == null && smallAt(0f)
+
+    /** What shows of the layers where a panel can't blur all of them: those without a blur, if any is past the box's edge. */
+    private val sharp: BoxShadows? = if (Platform.hasHardwareShapeShadows || !blurred) null
+        else layers.filter { it.blur == 0f && (it.spread > 0f || it.dx != 0f || it.dy != 0f) }.takeIf { it.isNotEmpty() }?.let { BoxShadows(it, dp, radiusPx, inside = inside) }
 
     /**
      * The layers' one color, opaque, which a tile of nothing but alpha is painted in; null when they differ, and for a [small] one,
@@ -202,10 +214,14 @@ internal class BoxShadows(
 
     private fun copyOrPaint(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?) {
         if (box.isEmpty) return
-        val live = Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
-        if (!live && !small) return
+        val live = live(canvas)
+        if (!live && !fits(radii)) {
+            if (!blurred) return paintIn(canvas, box, radii, parts)
+            sharp?.let { it.fade = fade; it.copyOrPaint(canvas, box, radii, null, parts) }
+            return
+        }
         // At a fraction of a px a copy would be moved to whole ones.
-        if (!kept || live && !soft && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
+        if (!kept || live && !blurred || live && !soft && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
         val corner = ceil(radii.max()).toInt() + reach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
@@ -278,10 +294,16 @@ internal class BoxShadows(
         }
     }
 
+    /** Whether [canvas] can draw any shadow in place, however it's blurred. */
+    private fun live(canvas: Canvas) = Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
+
+    /** Whether one with corners of [radii] is copied on a panel that can't blur it in place. */
+    private fun fits(radii: FloatArray) = small || softOnAnyCorner && bytes(radii.max()) <= MOST_BYTES
+
     /** Whether [draw] copies a tile in whole px. */
     private fun copies(canvas: Canvas, box: RectF, radii: FloatArray): Boolean =
         kept && !soft && whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom) && partsFor(radii.max()) == null &&
-            (Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated || small)
+            (if (live(canvas)) blurred else fits(radii))
 
     private fun whole(px: Float) = px == floor(px)
 
@@ -346,14 +368,11 @@ internal class BoxShadows(
 
     /** Works the shadows out and paints them. */
     internal fun paint(canvas: Canvas, box: RectF, radii: FloatArray) {
+        // The first layer is on top.
+        if (inside) return layers.asReversed().forEach { paintInside(canvas, box, radii, it) }
         val saved = canvas.save()
         if (!soft) clip(canvas, box, radii)
-        // The first layer is on top.
         for (l in layers.asReversed()) {
-            if (inside) {
-                paintInside(canvas, box, radii, l)
-                continue
-            }
             val spread = l.spread * dp
             rect.set(box)
             rect.inset(-spread, -spread)
@@ -377,7 +396,7 @@ internal class BoxShadows(
         canvas.restoreToCount(saved)
     }
 
-    /** An `inset` layer: all but a hole the size of [box]. */
+    /** An `inset` layer: all but a hole the size of [box]. A sharp one is one shape, as a hardware canvas cuts no smooth edge round a corner. */
     private fun paintInside(canvas: Canvas, box: RectF, radii: FloatArray, l: BoxShadow) {
         val spread = l.spread * dp
         val sigma = (l.blur * dp / 2f).let { if (canvas.isHardwareAccelerated) it else softwareSigma(it) }
@@ -386,8 +405,8 @@ internal class BoxShadows(
         val dy = if (sigma > 0f) l.dy * dp else floor(l.dy * dp + 0.5f)
         val away = if (sigma > 0f) AWAY else 0f
         shape.reset()
-        // Far enough past the box that the outer edge's own blur doesn't show in it.
-        val past = 2f * reach + abs(dx) + abs(dy)
+        // Far enough past the box, and past a hole that a negative spread makes larger than it, that the outer edge's own blur doesn't show in it.
+        val past = 3f * l.blur * dp + abs(dx) + abs(dy) + (-spread).coerceAtLeast(0f) + 2f
         shape.addRect(box.left - past - away, box.top - past, box.right + past - away, box.bottom + past, Path.Direction.CW)
         rect.set(box)
         rect.inset(spread, spread)
@@ -395,14 +414,20 @@ internal class BoxShadows(
         if (rect.width() > 0f && rect.height() > 0f) {
             shape.addRoundRect(rect, FloatArray(8) { if (spread < 0f) spreadRadius(radii[it], -spread) else (radii[it] - spread).coerceAtLeast(0f) }, Path.Direction.CCW)
         }
-        if (sigma > 0f) {
-            paint.color = Color.BLACK
-            paint.setShadowLayer(((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f), away + dx, dy, l.color)
-        } else {
+        if (sigma <= 0f) {
             paint.color = l.color
             paint.clearShadowLayer()
+            outside.reset()
+            outside.addRoundRect(box, radii, Path.Direction.CW)
+            if (shape.op(outside, Path.Op.INTERSECT)) canvas.drawPath(shape, paint)
+            return
         }
+        paint.color = Color.BLACK
+        paint.setShadowLayer(((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f), away + dx, dy, l.color)
+        val saved = canvas.save()
+        if (!soft) clip(canvas, box, radii)
         canvas.drawPath(shape, paint)
+        canvas.restoreToCount(saved)
     }
 
     /** Leaves only what's outside the box, or [inside] it. */
@@ -520,25 +545,14 @@ internal class BoxShadows(
         private fun far(px: Float) = px.coerceIn(-FARTHEST, FARTHEST)
         private const val FARTHEST = 4_000f
 
-        private val TOKEN = Regex("""[a-z-]+\([^)]*\)|[^\s,]+|,""", RegexOption.IGNORE_CASE)
-        private val LENGTH = Regex("""([+-]?(?:\d+\.?\d*|\.\d+))(px)?""", RegexOption.IGNORE_CASE)
-
-        /** The outer layers of [css] that show, or the [inset] ones, or null when it isn't one Vitro reads. A color left out is [currentColor]. */
-        fun parse(css: String?, currentColor: Int, inset: Boolean = false): List<BoxShadow>? {
-            val value = css?.trim().orEmpty()
-            if (value.isEmpty() || value.equals("none", ignoreCase = true)) return emptyList()
-            val layers = ArrayList<List<String>>()
-            var layer = ArrayList<String>().also(layers::add)
-            for (t in TOKEN.findAll(value)) if (t.value == ",") layer = ArrayList<String>().also(layers::add) else layer += t.value
-            return layers.mapNotNull { tokens ->
-                val lengths = tokens.mapNotNull { LENGTH.matchEntire(it)?.takeIf { m -> m.groupValues[2].isNotEmpty() || m.groupValues[1].toFloat() == 0f }?.groupValues?.get(1)?.toFloat() }
-                val words = tokens.filterNot { LENGTH.matches(it) || it.equals("inset", ignoreCase = true) }
-                if (lengths.size !in 2..4 || words.size > 1 || lengths.getOrElse(2) { 0f } < 0f) return null
-                val color = words.firstOrNull()?.takeUnless { it.equals("currentcolor", ignoreCase = true) }?.let { CssColors.parse(it) ?: return null } ?: currentColor
-                if (Color.alpha(color) == 0 || tokens.any { it.equals("inset", ignoreCase = true) } != inset) null
-                else BoxShadow(far(lengths[0]), far(lengths[1]), far(lengths.getOrElse(2) { 0f }), far(lengths.getOrElse(3) { 0f }), color)
+        /** The outer layers of [css] that show, or the [inset] ones, or null when it isn't one Vitro reads. A color left out is [currentColor], and an em is [em] px, or not read where that's NaN: the font size isn't known. */
+        fun parse(css: String?, currentColor: Int, inset: Boolean = false, em: Float = CssLength.HA_ROOT_FONT_PX): List<BoxShadow>? =
+            CssShadow.read(css, em)?.mapNotNull { l ->
+                val color = l.color ?: currentColor
+                val (dx, dy) = l.lengths
+                if (Color.alpha(color) == 0 || l.inset != inset) null
+                else BoxShadow(far(dx), far(dy), far(l.lengths.getOrElse(2) { 0f }), far(l.lengths.getOrElse(3) { 0f }), color)
             }
-        }
     }
 }
 
@@ -546,16 +560,16 @@ internal class BoxShadows(
  * The card's `box-shadow`, [css]: [elevationDp] while something fills the card, else drawn round its corners of [radiusDp]
  * ([BoxShadows]), at the card's own place among its neighbours, as CSS paints it. One the card sets itself ([own]) is
  * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow. [insets]: its `inset`
- * layers are drawn too, inside the card's border.
+ * layers are drawn too, inside the card's border. [em]: the card's font size, CSS px.
  */
-internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false, insets: Boolean = false, corners: SurfaceCorners? = null) {
+internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false, insets: Boolean = false, corners: SurfaceCorners? = null, em: Float = CssLength.HA_ROOT_FONT_PX) {
     // What it stands on takes it again before the next frame ([CardShadows]): till then the card keeps its layer.
     val elsewhere = shadowSurface?.shadowElsewhere == true
     shadowSurface?.shadowElsewhere = false
     val was = drawsShadow
     val past = elsewhere || was || elevation > 0f
-    val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
-    val within = if (insets) BoxShadows.parse(css, currentColor, inset = true)?.takeIf { it.isNotEmpty() } else null
+    val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor, em = em)?.takeIf { it.isNotEmpty() } else null
+    val within = if (insets) BoxShadows.parse(css, currentColor, inset = true, em = em)?.takeIf { it.isNotEmpty() } else null
     if (background == null && (layers != null || within != null)) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
     setCorners(corners)
     // Keep the surface when a button-card puts its picture over it. The pane and the card share its one shadow.

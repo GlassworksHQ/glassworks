@@ -224,6 +224,7 @@ class CompatCheckerTest {
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: 0 0 calc(2px + 1em) red, inset 0 0 1vw red", true),
         )
         for ((json, css, noted) in cases) {
             val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))
@@ -500,6 +501,13 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { height: 120px }"), "height")
         assertIsland(tileWith("ha-card { width: 50% }"), "only applies to pinned")
         assertNative(tileWith("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"))
+        assertNative(tileWith("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"))
+        // One layer it can't read, and a browser draws the others too.
+        for (css in listOf("0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)")) {
+            assertIsland(tileWith("ha-card { box-shadow: $css }"), "only a browser reads")
+        }
+        // One no browser takes is dropped: it costs nobody a native card.
+        for (css in listOf("0 2 4px red", "0 0 4px nocolor", "0 0 -4px red")) assertNative(tileWith("ha-card { box-shadow: $css }"))
         assertIsland(tileWith("ha-card { color: red }"), "`color: red` isn't supported here")
         // The same `color` on a Markdown card flows into its text through the cascade.
         assertNative("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { color: red; font-size: 18px }")}}}""")
