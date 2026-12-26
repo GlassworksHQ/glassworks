@@ -14,6 +14,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +41,20 @@ class ExoAudioPlayerTest {
         player.warmUp()
         player.releaseAndWait()
         assertTrue(player.built)
+    }
+
+    @Test fun playingMediaDoesNotLogItsAddress() {
+        val output = ByteArrayOutputStream()
+        val previous = System.out
+        try {
+            System.setOut(PrintStream(output))
+            player.play(listOf("file:///private-announcement.mp3?example=private-value")) {}
+            player.releaseAndWait()
+        } finally {
+            System.setOut(previous)
+        }
+        assertTrue(player.built)
+        assertFalse(output.toString().contains("private-"))
     }
 
     @Test fun nothingQueuedBehindTheReleaseBuildsIt() {

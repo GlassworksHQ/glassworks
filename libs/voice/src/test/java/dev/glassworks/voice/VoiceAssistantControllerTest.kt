@@ -6,6 +6,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
 
 class VoiceAssistantControllerTest {
 
@@ -236,6 +238,34 @@ class VoiceAssistantControllerTest {
         assertTrue(VoiceEvent.Heard("turn off the lights") in events)
         assertTrue(VoiceEvent.Reply("Turned off the lights", announcement = false) in events)
         assertTrue(events.indexOf(VoiceEvent.Heard("turn off the lights")) < events.indexOf(VoiceEvent.Thinking))
+    }
+
+    @Test
+    fun speechAndMediaStayOutOfLogsButStillReachThePlayerAndOverlay() {
+        val response = "https://homeassistant.local/response.mp3?example=private-response"
+        val chime = "https://homeassistant.local/chime.mp3?example=private-chime"
+        val message = "https://homeassistant.local/message.mp3?example=private-message"
+        val output = ByteArrayOutputStream()
+        val previous = System.out
+        try {
+            System.setOut(PrintStream(output))
+            startRun()
+            controller.onEvent(VoiceEventType.STT_END, mapOf("text" to "private-transcript"))
+            controller.onEvent(VoiceEventType.TTS_START, mapOf("text" to "private-reply"))
+            controller.onEvent(VoiceEventType.TTS_END, mapOf("url" to response))
+            pendingDone!!(true)
+            controller.onAnnounce(message, "private-announcement", chime, startConversation = false)
+            controller.onTimer(TimerEventType.STARTED, "private-id", "private-timer", 30, 30, true)
+            controller.onEvent(VoiceEventType.ERROR, mapOf("message" to "cannot play $message"))
+        } finally {
+            System.setOut(previous)
+        }
+        assertEquals(listOf(listOf(response), listOf(chime, message)), played)
+        assertTrue(VoiceEvent.Reply("private-announcement", announcement = true) in events)
+        val log = output.toString()
+        assertTrue(log.contains("Glassworks.Voice"))
+        assertFalse(log.contains("private-"))
+        assertFalse(log.contains("homeassistant.local"))
     }
 
     @Test
