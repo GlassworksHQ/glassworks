@@ -152,6 +152,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // and ha-card's `overflow: hidden` cuts it at the card's edge, with no "…". Its baseline where GeckoView
             // snaps it (34.1 device px under the line's top at 1.5x, where the Blink-style split gave 33: a row high).
             val title = label(ctx.titleSize(), ctx.titleColor()).apply {
+                tag = CARD_TITLE_IN_ITS_FONT
                 text = t
                 maxLines = 1
                 setHorizontallyScrolling(true)

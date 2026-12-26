@@ -82,9 +82,15 @@ data class CardScope(
     /** Set for a card in a view beside the page ([IdleBlock]). */
     val beside: Beside? = null,
 ) {
-    /** The size of a card's title with [titleSizeOf] for [cardVars], once it was asked for ([dev.glassworks.engine.vitro.cards.titleSize]): layouts ask each time. */
+    /** What the card's card_mod says of its title now ([dev.glassworks.engine.vitro.cards.retitle]): a template can change its mind. */
+    internal var titleVars: Map<String, String> = emptyMap()
+
+    /** The color the title was built in, before [titleVars] first changed it. */
+    internal var titleColorBefore: Int? = null
+
+    /** The title's size with [titleSizeOf] for [cardVars] and [titleVars], once it was asked for ([dev.glassworks.engine.vitro.cards.titleSize]): layouts ask each time. */
     internal var titleSizeCss = 0f
-    internal var titleSizeOf: Map<String, String>? = null
+    internal var titleSizeOf: Pair<Map<String, String>, Map<String, String>>? = null
 
     /**
      * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write

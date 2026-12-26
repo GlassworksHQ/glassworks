@@ -77,7 +77,7 @@ internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
         setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
         lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
     }
-    return ExactTextBlock(ctx.context, header, 20f, 24f, 1.2f * header.textSize)
+    return ExactTextBlock(ctx.context, header, 20f, 24f)
 }
 
 /**

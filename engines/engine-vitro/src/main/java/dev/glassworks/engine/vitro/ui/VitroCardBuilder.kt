@@ -308,7 +308,7 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
         pad(this)
         val header = stackTitle(ctx, title)
         // Its 24 and 16 px paddings, and its line box: 1.2 times its font size, as [stackTitle] sets it.
-        addView(ExactTextBlock(context, header, 24f, 16f, 1.2f * header.textSize), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(ExactTextBlock(context, header, 24f, 16f), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(root, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 }

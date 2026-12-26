@@ -11,21 +11,28 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.CARD_TITLE
+import dev.glassworks.engine.vitro.cards.CalendarCardView
 import dev.glassworks.engine.vitro.cards.CardHeaderRow
 import dev.glassworks.engine.vitro.cards.GlanceCardView
+import dev.glassworks.engine.vitro.cards.LogbookCardView
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.TodoListCardView
 import dev.glassworks.engine.vitro.cards.cardHeader
 import dev.glassworks.engine.vitro.cards.titleSize
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -102,6 +109,62 @@ class CardTitleSizeTest {
         assertEquals("as before", its, usual, 0.5f)
     }
 
+    /** A card_mod template's answer comes once the card is built, and can leave a line out the next time. */
+    @Test fun aTemplateSetsTheTitleAndTakesItBack() {
+        val cards = mapOf<String, (VitroCardContext, CardConfig) -> CardSurface>(
+            """{"type":"entities","title":"Living","icon":"mdi:sofa","show_header_toggle":true,"entities":["light.a"]}""" to ::EntitiesCardView,
+            """{"type":"entities","title":"Living","entities":["light.a"]}""" to ::EntitiesCardView,
+            """{"type":"glance","title":"Living","entities":["light.a"]}""" to ::GlanceCardView,
+            """{"type":"markdown","title":"Living","content":"Bins"}""" to ::MarkdownCardView,
+            """{"type":"logbook","title":"Living","entities":["light.a"]}""" to ::LogbookCardView,
+            """{"type":"todo-list","title":"Living","entity":"todo.a"}""" to ::TodoListCardView,
+            """{"type":"calendar","title":"Living","entities":["calendar.a"]}""" to ::CalendarCardView,
+        )
+        fun look(v: View): List<Any> {
+            v.forceLayout()
+            repeat(2) {
+                v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            }
+            val title = views(v).filterIsInstance<TextView>().first { "Living" in it.text }
+            val icons = views(v).filterIsInstance<MdiIconView>().filter { it.tag === CARD_TITLE }.map { it.tintColor }
+            return listOf(title.textSize, title.currentTextColor, title.height, title.top, v.height, icons)
+        }
+        for ((json, make) in cards) {
+            val config = LovelaceParser.parseCard(JSONObject(json))
+            val plain = look(make(context(emptyMap()), config))
+            val small = look(make(context(mapOf("ha-card-header-font-size" to "16px", "ha-card-header-color" to "#f7a83b")), config))
+            assertNotEquals(json, plain, small)
+            val card = make(context(emptyMap()), config)
+            assertEquals(json, plain, look(card))
+            repeat(2) {
+                card.applyStyleCss("ha-card { --ha-card-header-font-size: 16px; --ha-card-header-color: #f7a83b; }")
+                assertEquals("$json as one built with it", small, look(card))
+                card.applyStyleCss("ha-card { --something: 1; }")
+                assertEquals("$json as before", plain, look(card))
+            }
+        }
+    }
+
+    /** The header is as tall as what's drawn in it: its icon, or the title at the dashboard's font scale. */
+    @Test fun anEntitiesHeaderCountsItsIconAndTheFontScale() {
+        fun exact(size: Int, scale: String, icon: Boolean): Float {
+            val ctx = context(mapOf("ha-card-header-font-size" to "${size}px", "ha-font-size-scale" to scale))
+            val v = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "entities").put("title", "Living").put("entities", org.json.JSONArray(listOf("light.a"))).apply { if (icon) put("icon", "mdi:sofa") }))
+            v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            val title = views(v).filterIsInstance<TextView>().first { "Living" in it.text }
+            val header = title.parent as View
+            assertEquals("$size px at $scale, icon $icon: the card counts what it draws", v.height.toFloat(), v.exactHeightPx, 1f)
+            return header.height.toFloat()
+        }
+        assertEquals("the icon's 24 px", 60f, exact(16, "1", true), 0f)
+        assertEquals("the title's 19.2", 55f, exact(16, "1", false), 0f)
+        assertEquals("28.8 at 1.5", 65f, exact(16, "1.5", false), 0f)
+        assertEquals("43.2", 79f, exact(24, "1.5", true), 0f)
+        assertEquals("as before", 65f, exact(24, "1", true), 0f)
+    }
+
     @Test fun theSizeFollowsTheCardsVariables() {
         val ctx = context(mapOf("ha-card-header-font-size" to "15px"))
         assertEquals(15f, ctx.titleSize(), 0.001f)
@@ -145,6 +208,10 @@ class CardTitleSizeTest {
             }
             vv.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(1000, 1500, android.graphics.Bitmap.Config.ARGB_8888)))
             assertEquals(size, emptyList<String>(), caught)
+            val drawn = mapOf("0" to 0f, "0px" to 0f, "0.01px" to 0.01f, "calc(1px * 0)" to 0f, "100000px" to 200f, "1e30px" to 200f)[size]
+            val titles = views(vv).filterIsInstance<TextView>().filter { it.tag === CARD_TITLE }
+            assertTrue("$size: ${titles.size} titles", titles.size >= 6)
+            if (drawn != null) for (t in titles) assertEquals("$size: ${t.text}", drawn, t.textSize, 0.001f)
             val cards = views(vv).filterIsInstance<CardSurface>()
             assertEquals("$size: ${cards.map { it.cardType }}", true, cards.size >= 8)
             for (c in cards) assertEquals("$size: ${c.cardType} is ${c.height} px high", true, c.height in 1..3000)

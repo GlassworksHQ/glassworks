@@ -64,6 +64,10 @@ class EntitiesCardView(
         if (col.visibility == GONE || headerFooter?.none != true) return 0
         return CssMinContent.naturalWidthPx(col) + paddingLeft + paddingRight
     }
+    /** The header's height and the title's place in it, by the title's size now. */
+    private var fitTitle: () -> Unit = {}
+    override fun onTitleFont() = fitTitle()
+
     /** The card's title and rows ([build]), stacked at their unrounded heights. */
     private var column: FractionalColumn? = null
 
@@ -201,17 +205,6 @@ class EntitiesCardView(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
-                // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
-                // Without a title or an icon the `.name` is empty, with no line box: the header is its toggle's height.
-                if (nameLine) {
-                    minimumHeight = ((20f + 1.2f * ctx.titleSize() + 16f) * ctx.dp).roundToInt()
-                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
-                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
-                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
-                    // bottom padding gives the pixel back, so the header keeps its height.
-                    val line = ceil(1.2f * ctx.titleSize() * ctx.dp).toInt()
-                    setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
-                }
             }
             // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
             // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
@@ -220,7 +213,7 @@ class EntitiesCardView(
             if (headerIcon != null) {
                 // `.icon { padding: 0px 18px 0px 8px }` around the 24 px `ha-icon`, in the title's color
                 // (`fill: currentcolor`), centered on the line (`vertical-align: middle`).
-                header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.titleColor()) },
+                header.addView(MdiIconView(ctx.context).apply { tag = CARD_TITLE; setIcon(headerIcon, ctx.titleColor()) },
                     LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
             }
             val name = cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
@@ -233,10 +226,26 @@ class EntitiesCardView(
                 // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
                 ownFontLineHeight()
             }
-            header.addView(name, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f).apply {
+            header.addView(name, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f))
+            // The `.name`'s line, px: an icon taller than the title's makes it as tall as itself.
+            fun iconLine() = TitleIconLine(name.paint, 24f * ctx.dp)
+            fun nameLinePx() = if (headerIcon != null) iconLine().height else 1.2f * name.textSize
+            fitTitle = {
+                // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
+                // Without a title or an icon the `.name` is empty, with no line box: the header is its toggle's height.
+                if (nameLine) {
+                    header.minimumHeight = (36f * ctx.dp + nameLinePx()).roundToInt()
+                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
+                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
+                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
+                    // bottom padding gives the pixel back, so the header keeps its height.
+                    header.setPadding(header.paddingLeft, header.paddingTop, header.paddingRight, (header.minimumHeight - header.paddingTop - ceil(nameLinePx() - 0.01f).toInt()).coerceAtLeast(0))
+                }
                 // Beside an icon taller than its line a small title sits above the middle, where the row puts it.
-                if (headerIcon != null) TitleIconLine(name.paint, 24f * ctx.dp).let { bottomMargin = ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
-            })
+                if (headerIcon != null) (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
+                    iconLine().let { ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
+            }
+            fitTitle()
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"
@@ -256,7 +265,7 @@ class EntitiesCardView(
             }
             // With a title the header is 20 px, the title's 28.8 px line and 16 px: 97.2 device px at 1.5, which put
             // every row a fifth of a px lower than the whole 97 (the device run's `entities` at every width).
-            val exact = if (nameLine) ({ (20f + 1.2f * ctx.titleSize() + 16f) * ctx.dp }) else null
+            val exact = if (nameLine) ({ 36f * ctx.dp + maxOf(nameLinePx(), masterSwitch?.takeIf { it.visibility == VISIBLE }?.measuredHeight?.toFloat() ?: 0f) }) else null
             if (scroll != null) scroll.title(header, exact) else {
                 col.addView(header)
                 if (exact != null) col.exactHeight(header, exact)
