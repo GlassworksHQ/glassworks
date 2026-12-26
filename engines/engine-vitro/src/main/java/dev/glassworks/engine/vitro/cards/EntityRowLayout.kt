@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.span
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -153,7 +154,7 @@ internal class EntityRowLayout(
         if ((labels.visibility == View.GONE) == hide) return
         val dp = resources.displayMetrics.density
         labels.visibility = if (hide) View.GONE else View.VISIBLE
-        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = ((if (hide) 8f else 24f) * dp).roundToInt() }
+        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = span(dp, 48f, if (hide) 56f else 72f) }
         control.layoutParams = (control.layoutParams as LayoutParams).apply {
             width = if (hide) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
             weight = if (hide) 1f else 0f
@@ -299,18 +300,20 @@ internal class EntityRowLayout(
         }.also { badgePicture = it }).bind(ctx, url, corners)
     }
 
+    /** An entity's picture fills the 40 px badge, which starts 8 px before the icon: its size and its left edge, px. */
+    internal val pictureSize = span(resources.displayMetrics.density, 16f, 56f)
+    private val beforeIcon = span(resources.displayMetrics.density, 16f, 24f)
+    internal fun pictureLeft(icon: View): Int = if (pageRtl(this)) icon.right + beforeIcon - pictureSize else icon.left - beforeIcon
+
     override fun dispatchDraw(canvas: Canvas) {
         if (empty) return
         val drawPic: () -> Unit = {
             badgePicture?.let { pic ->
                 val icon = getChildAt(0)
                 if (icon != null) {
-                    val dp = resources.displayMetrics.density
-                    val size = Math.round(40f * dp)
-                    val pad = (size - icon.width) / 2
                     // Until a column places the row, LinearLayout has already centered the icon.
-                    val top = if (exactAu == null) icon.top - pad else pictureTop
-                    pic.draw(canvas, icon.left - pad, top, size)
+                    val top = if (exactAu == null) icon.top - (pictureSize - icon.height) / 2 else pictureTop
+                    pic.draw(canvas, pictureLeft(icon), top, pictureSize)
                 }
             }
         }
