@@ -101,7 +101,6 @@ internal fun TileCardView.buildMushroomTemplate() {
         raw.optJSONObject("grid_options")?.opt("rows") != "auto"
     val shapeBox = ctx.px(48f)
     val shapeSize = ctx.px(36f)
-    val primaryText = ctx.theme.primaryTextColor
     // Mushroom 5's default icon action: toggle for an entity of a toggling domain, else none.
     val iconAction = ActionConfig.parse(raw.optJSONObject("icon_tap_action"), mushroomIconDefault(config.entity))
     // `icon_hold_action` (no default): the icon is interactive with either (`_hasIconAction`).
@@ -164,19 +163,26 @@ internal fun TileCardView.buildMushroomTemplate() {
         })
     }
     val dp = ctx.dp
-    fun infoStyle(size: Float, weight: Int, lh: Float, ls: Float) = MdStyle().apply {
-        fontSize = size; fontWeight = weight; lineHeight = lh; letterSpacing = ls; color = primaryText
+    fun style(line: TileInfoStyle.Line, height: Float) = MdStyle().apply {
+        fontSize = ctx.scaledSp(line.size)
+        fontWeight = line.weight
+        lineHeight = height
+        letterSpacing = line.spacingEm * fontSize
+        color = line.color
     }
     // `fixed-info-height`: the primary sits on a 16 px line, centered in a 32 px box.
-    val primary = MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(14f, 500, if (fixedInfo) 16f else 22.4f, 0.1f)).apply {
+    val primaryHeight = if (fixedInfo) 16f else ctx.scaledSp(infoStyle.primary.line)
+    val secondaryHeight = ctx.scaledSp(infoStyle.secondary.line)
+    val primary = MarkdownRenderer.cssLine(ctx.context, dp, "", style(infoStyle.primary, primaryHeight)).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    val secondary: TextView = if (multiline) manyLines(ctx, primaryText, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(12f, 400, 14.4f, 0.4f)).apply {
+    val secondaryStyle = style(infoStyle.secondary, secondaryHeight)
+    val secondary: TextView = if (multiline) manyLines(ctx, secondaryStyle, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", secondaryStyle).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
     // Lines under each other stack at their fractional heights, each baseline on the px nearest its place.
-    val primaryLine = if (multiline) geckoLines(primary, (if (fixedInfo) 16f else 22.4f) * dp) else null
-    val secondaryLine = if (multiline) geckoLines(secondary, 14.4f * dp) else null
+    val primaryLine = if (multiline) geckoLines(primary, primaryHeight * dp) else null
+    val secondaryLine = if (multiline) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
         primary.gravity = Gravity.CENTER_HORIZONTAL
         secondary.gravity = Gravity.CENTER_HORIZONTAL
@@ -190,8 +196,8 @@ internal fun TileCardView.buildMushroomTemplate() {
     val labels = (if ((vertical || multiline) && !fixedInfo) CssLinesColumn(ctx.context).apply {
         // The content starts over the card's border, which the browser draws a whole px wide.
         if (multiline) originPx = { containerMarginPx }
-        line(primary, 22.4f * dp)
-        line(secondary, 14.4f * dp)
+        line(primary, primaryHeight * dp)
+        line(secondary, secondaryHeight * dp)
     } else LinearLayout(ctx.context)).apply {
         orientation = LinearLayout.VERTICAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
@@ -452,17 +458,17 @@ private fun cssOneLine(text: String): String = text.replace(CSS_SPACES, " ")
  * `multiline_secondary`: `white-space: pre-wrap` in ha-tile-info's `overflow: hidden; text-overflow: ellipsis`. A line
  * breaks between words only, and a word wider than the text is cut there.
  */
-private fun manyLines(ctx: VitroCardContext, color: Int, centered: Boolean) = GeckoWrapText(ctx.context).apply {
+private fun manyLines(ctx: VitroCardContext, style: MdStyle, centered: Boolean) = GeckoWrapText(ctx.context).apply {
     preLine = true
     breakHyphens = true
     pageParagraph = true
     centerLines = centered
     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-    setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * ctx.dp)
-    cssTypeface = MdFonts.typeface(ctx.context, 400, false, null, 12f)
-    setTextColor(color)
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, style.fontSize * ctx.dp)
+    cssTypeface = MdFonts.typeface(ctx.context, style.fontWeight, false, null, style.fontSize)
+    setTextColor(style.color)
     includeFontPadding = false
-    setCssLetterSpacing(0.4f / 12f)
+    if (style.fontSize > 0f) setCssLetterSpacing(style.letterSpacing / style.fontSize)
 }
 
 /** The line boxes of [tv], each [linePx] tall, stacked and placed as GeckoView does. */
