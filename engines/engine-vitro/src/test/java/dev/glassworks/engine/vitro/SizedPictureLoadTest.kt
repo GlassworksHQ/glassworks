@@ -20,8 +20,10 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.ImageLoads
+import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONObject
@@ -38,8 +40,10 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 
 /** One picture in cards of several sizes, asked for at once (#4153): how often it's fetched, and that every card gets it. */
@@ -336,6 +340,44 @@ class SizedPictureLoadTest {
     @Test fun aMissingPictureIsAskedForOnce() {
         shownNothing("/none.jpg", 3)
         assertEquals(1, asked.size)
+    }
+
+    @Test fun anotherSizeSharesA404UntilItIsDelivered() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val session = testSession(haBase = "http://localhost:${server.address.port}")
+        val ctx = testContext(a.get(), session.store, session = session)
+        val path = "/later.jpg"
+        val before = VitroCardContext.pendingImageLoads.get()
+        val results = ArrayList<Bitmap?>()
+        val refused = ArrayList<Int>()
+        fun ask(width: Int) {
+            ctx.loadImage(path, box = PictureBox(width, 0, fills = true, most = 1440), refused = { refused += width }) { results += it }
+        }
+
+        ask(200)
+        // Hold all workers after the first GET, without letting the main looper deliver the 404 yet.
+        val idle = CountDownLatch(ImagePool.THREADS)
+        val release = CountDownLatch(1)
+        try {
+            repeat(ImagePool.THREADS) { ImagePool.executor.execute { idle.countDown(); release.await() } }
+            assertTrue(idle.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf(path), asked.toList())
+            assertTrue(results.isEmpty())
+            ask(300)
+            ask(400)
+        } finally {
+            release.countDown()
+        }
+        awaitImageLoads(before)
+        assertEquals(listOf<Bitmap?>(null, null, null), results)
+        assertEquals(listOf(200, 300, 400), refused.sorted())
+        assertEquals("one request for all three sizes", listOf(path), asked.toList())
+
+        // The missing picture can appear later. A fresh request after delivery must reach the server.
+        files[path] = image(80, 60, Bitmap.CompressFormat.JPEG)
+        ask(300)
+        awaitImageLoads(before)
+        assertEquals(80, results.last()?.width)
+        assertEquals(2, asked.size)
     }
 
     private fun shownNothing(path: String, cards: Int) = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
