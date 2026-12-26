@@ -48,16 +48,21 @@ class TextWithRoomTest {
         val vv = VitroView(activity, store, Color.BLACK).apply { useTestSession(haBase = "http://homeassistant.local:8123"); holdFirstBuildForStatesMs = 0 }
         vv.setThemes(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(theme + ("a" to "b")))).put("default_theme", "T").put("default_dark_theme", "T")))
         activity.setContentView(vv)
-        val cards = JSONArray(texts.mapIndexed { i, t -> JSONObject(cardOf(i, JSONObject.quote(t))) })
-        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "panel").put("cards", JSONArray().put(JSONObject().put("type", "vertical-stack").put("cards", cards)))))), null)
+        val cards = JSONArray(texts.mapIndexed { i, t -> JSONObject(cardOf(i, JSONObject.quote(t))).put("grid_options", JSONObject().put("columns", "full")) })
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(JSONObject().put("type", "sections").put("max_columns", 1).put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", cards)))))), null)
         repeat(4) {
-            vv.measure(MeasureSpec.makeMeasureSpec(1000, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(2000, MeasureSpec.EXACTLY))
-            vv.layout(0, 0, 1000, 2000)
+            vv.measure(MeasureSpec.makeMeasureSpec(1000, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(HIGH, MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1000, HIGH)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         }
         val shown = all(vv).filter { v -> texts.any { it.startsWith(v.text.toString().trim().take(4).ifEmpty { "-" }) } }
         assertTrue("${shown.size} of ${texts.size} texts", shown.size >= texts.size)
         return shown.filter { it.layout != null && ("\u2026" in it.layout.text || it.layout.getEllipsisCount(0) > 0) }.map { it.layout.text.toString() }
+    }
+
+    private companion object {
+        /** So high that every card is on the first screen, and built. */
+        const val HIGH = 60_000
     }
 
     @Test fun aTextWithRoomIsWhole() {
