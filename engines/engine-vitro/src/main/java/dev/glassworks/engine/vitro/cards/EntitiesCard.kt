@@ -568,7 +568,7 @@ class EntitiesCardView(
             val stateTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
-            control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
+            row.controlHeightDp = if (isCover) ({ 48f }) else control?.rowHeightDp
             val fan = if (isFan) FanRow(ctx, rowCfg.entity, { spokenName }, { row.contentWidth }) else null
             row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false

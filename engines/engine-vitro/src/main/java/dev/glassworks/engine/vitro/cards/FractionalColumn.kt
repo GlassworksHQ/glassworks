@@ -104,6 +104,7 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
 
     /** The width spec of the last measure, so a change measures every child again ([forceMeasure]). */
     private var lastWidthSpec: Int? = null
+    private var measuredSinceLayout = false
 
     /**
      * Gives [child] the unrounded height [height] (px) in this column's stacking. It counts only while it rounds to the
@@ -115,21 +116,26 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     protected open fun exact(c: View): (() -> Float)? = given[c] ?: (c as? FractionalHeight)?.let { f -> { f.fractionalHeight() } }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (lastWidthSpec != null && lastWidthSpec != widthMeasureSpec) {
+        val newWidth = lastWidthSpec != widthMeasureSpec
+        if (lastWidthSpec != null && newWidth) {
             for (i in 0 until childCount) forceMeasure(getChildAt(i))
         }
         lastWidthSpec = widthMeasureSpec
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            // A FractionalHeight's height comes from its lines at its width, never from the height it was given, so it
-            // keeps the one the column gave it: a second measure at the same width measures each such child once.
-            if (exact(c) == null || c is FractionalHeight) continue
+            // isLayoutRequested stays true until layout. Repeated measures at this width can keep the row's
+            // assigned height. A new width or a request after layout lets it find its natural height again.
+            if (c is FractionalHeight) {
+                if (c !in assigned) continue
+                if (!newWidth && (measuredSinceLayout || !c.isLayoutRequested)) continue
+            } else if (exact(c) == null) continue
             val lp = c.layoutParams ?: continue
             // What it asked for, unless the column set this: someone else changed it since, and that is its own now.
             if (assigned[c] != lp.height) natural[c] = lp.height
             lp.height = natural[c] ?: lp.height
             assigned.remove(c)
         }
+        measuredSinceLayout = true
         lastPasses = 1
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // In the column's px, as its children's tops are: from under its top padding.
@@ -154,10 +160,9 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
             total += lp.bottomMargin
             prev = Math.round(total)
             if (px != c.measuredHeight) {
+                if (c is FractionalHeight && c !in assigned) natural[c] = lp.height
                 lp.height = px
-                // A FractionalHeight keeps what the column gives it (the first loop skips it), so only a given height
-                // needs to remember it set this.
-                if (c !is FractionalHeight) assigned[c] = px
+                assigned[c] = px
                 changed = true
             }
         }
@@ -188,6 +193,7 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        measuredSinceLayout = false
         super.onLayout(changed, l, t, r, b)
         val settled = originOffset()
         if (abs(settled - offset) > 0.01f) {
@@ -218,7 +224,13 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
      */
     override fun onViewRemoved(child: View?) {
         super.onViewRemoved(child)
-        child?.let { given.remove(it); natural.remove(it); assigned.remove(it); lostAbove.remove(it) }
+        if (child == null) return
+        val own = natural.remove(child)
+        val px = assigned.remove(child)
+        val lp = child.layoutParams
+        if (own != null && lp != null && lp.height == px) lp.height = own
+        given.remove(child)
+        lostAbove.remove(child)
     }
 
     /** How many children the column keeps something for (tests): never more than it holds. */
