@@ -133,6 +133,8 @@ class OfflineRelaysMockups {
     @Config(qualifiers = "w480dp-h480dp-mdpi")
     @Test fun square() {
         shot("gen2-clock", Under.DASHBOARD, 0, w = 480, h = 480, columns = 2)
+        dev.glassworks.i18n.Language.setProfile("sv")
+        try { shot("gen2-swedish-clock", Under.DASHBOARD, 0, w = 480, h = 480, columns = 2) } finally { dev.glassworks.i18n.Language.setProfile(null) }
         shot("gen2-connecting", Under.CONNECTING, 2, w = 480, h = 480, floor = GEN2_FLOOR)
         shot("gen2-dashboard-aside", Under.DASHBOARD, 2, aside = true, w = 480, h = 480, columns = 2)
     }

@@ -122,7 +122,7 @@ class OfflineRelayScreen(
     private val light = Uplight(context)
     private val deck = LinearLayout(context)
     private val bigTime = g.text(1f, Glass.TX, DISPLAY).apply { setSingleLine(); gravity = Gravity.CENTER; letterSpacing = -0.05f; fontFeatureSettings = "tnum" }
-    private val returns = g.text(20f, SOFT, Inter.REGULAR).apply { gravity = Gravity.CENTER; text = T("panel.offline.returns") }
+    private val returns = g.text(RETURNS_SP, SOFT, Inter.REGULAR).apply { gravity = Gravity.CENTER; text = T("panel.offline.returns") }
     private val clockFace = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
@@ -192,6 +192,7 @@ class OfflineRelayScreen(
     /** The relays' names all in one size, the largest the longest of them has room for; the time as large as the glass takes. */
     private fun fit(w: Int, h: Int) {
         if (relays.isEmpty()) {
+            fitReturns(w - px(48f))
             val size = minOf(h * 0.42f, (w - px(48f)) / 2.55f)
             if (bigTime.textSize != size) {
                 bigTime.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
@@ -211,6 +212,14 @@ class OfflineRelayScreen(
         val size = NAME_SP.firstOrNull { sp -> cards.all { it.fits(sp, room) } } ?: NAME_SP.last()
         val top = if (upright) px(18f) else ((h - px(HEADER_DP)) * 0.12f).toInt()
         cards.forEach { it.shape(size, side, top) }
+    }
+
+    /** The line under the time a little smaller where it has no [room] on one line: a second one would lie in the bright light. */
+    private fun fitReturns(room: Int) {
+        val full = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, RETURNS_SP, resources.displayMetrics)
+        val long = android.text.TextPaint(returns.paint).apply { textSize = full }.measureText(returns.text.toString())
+        val size = full * (room * 0.99f / long).coerceIn(RETURNS_LEAST, 1f)
+        if (returns.textSize != size) returns.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
     }
 
     // ------------------------------------------------------------------ coming and going
@@ -573,6 +582,9 @@ class OfflineRelayScreen(
         private const val TWO_LINES_SP = 40f
         /** Where the time and the text under it end, down the screen, if they fit above that. */
         private const val CLOCK_ENDS = 0.57f
+        private const val RETURNS_SP = 20f
+        /** The line under the time shrinks to this share of its size at most, then it wraps. */
+        private const val RETURNS_LEAST = 0.7f
         private val CARD = Color.parseColor("#16171c")
         /** The line under the time: it lies on the light's soft upper part. */
         private val SOFT = Color.parseColor("#e4e4e7")
