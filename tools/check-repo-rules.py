@@ -277,10 +277,11 @@ def check_core_license_headers(root: Path, files: list[str]) -> list[str]:
 
 
 def changed_files(root: Path, revision: str) -> list[str]:
-    # Include staged and unstaged edits. Treat a rename as a deletion plus a new path.
-    out = git(root, 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d',
-              '--end-of-options', revision, '--')
-    return [os.fsdecode(path) for path in out.split(b'\0') if path]
+    # An unstaged deletion is still tracked, so path-only rules (e.g. vendor binaries)
+    # still apply. A staged deletion or the old name of a staged rename is gone.
+    out = git(root, 'diff', '--name-only', '-z', '--no-renames', '--end-of-options', revision, '--')
+    changed = {os.fsdecode(path) for path in out.split(b'\0') if path}
+    return [path for path in tracked_files(root) if path in changed]
 
 
 def run_all(root: Path = ROOT, *, changed_since: str | None = None) -> list[str]:
@@ -308,7 +309,8 @@ def main() -> int:
         parser.error(str(error))
     for v in violations:
         print(v)
-    scope = f' (changes since {args.changed_since})' if args.changed_since is not None else ''
+    scope = (f' (only tracked files changed since {args.changed_since}, plus all research indexes and user guides)'
+             if args.changed_since is not None else '')
     print(f'repo rules{scope}: {len(violations)} violation(s)')
     return 1 if violations else 0
 

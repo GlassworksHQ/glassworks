@@ -38,6 +38,11 @@ class CheckRepoRulesTest(unittest.TestCase):
             self.assertEqual({h.split(':')[0] for h in hits}, {'binaries', 'license', 'user-docs'})
             self.assertEqual(len(hits), 3)
             self.assertEqual(len(MOD.run_all(root)), 4)
+            (root / 'unchanged.img').unlink()
+            self.assertEqual(MOD.run_all(root, changed_since='HEAD'), MOD.run_all(root))
+            self.assertEqual(len(MOD.run_all(root, changed_since='HEAD')), 4)
+            MOD.git(root, 'add', '-u')
+            self.assertEqual(len(MOD.run_all(root, changed_since='HEAD')), 3)
             with self.assertRaisesRegex(MOD.GitError, 'missing-revision'):
                 MOD.changed_files(root, 'missing-revision')
 
