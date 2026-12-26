@@ -218,6 +218,7 @@ class AppearanceTest {
         val radio = dev.glassworks.radio.radioDefinition(app, dev.glassworks.radio.FixedReadout(null, running = false))
         fun model() = MenuFixture.model(app, radio, panes = listOf(radio))
         o.reload = ::model
+        o.theme = { prefs.overlayPick.theme } // as on the panel: the page is drawn in its colors
         o.show(model())
         o.previewSection(CoreSettings.APPEARANCE)
         dev.glassworks.ui.Mockup.layout(o)
