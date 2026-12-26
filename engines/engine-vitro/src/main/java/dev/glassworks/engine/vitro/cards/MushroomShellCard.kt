@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -107,6 +108,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** The card's icon (its `mushroom-shape-icon`), for tests. */
     internal val iconView: View get() = shape
     protected val shapeIcon = MdiIconView(ctx.context)
+    private val smallPicture = SmallPicture(ctx, this) { shapePicture.width to shapePicture.height }
     protected val shapePicture = ImageView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         visibility = GONE
@@ -489,6 +491,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected fun setShapePicture(url: String?, round: Boolean = true) {
         if (url == pictureUrl) return
         pictureUrl = url
+        smallPicture.clear()
         if (url == null) {
             shapePicture.setImageDrawable(null)
             shapePicture.visibility = GONE
@@ -503,8 +506,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         shapePicture.setImageDrawable(null)
         shapePicture.visibility = GONE
         shapeIcon.visibility = VISIBLE
-        ctx.loadImage(url, this) { bmp ->
-            if (pictureUrl != url) return@loadImage
+        smallPicture.load(url) { bmp ->
+            if (pictureUrl != url) return@load
             shapePicture.setImageBitmap(bmp)
             shapePicture.visibility = if (bmp != null) VISIBLE else GONE
             shapeIcon.visibility = if (bmp != null) GONE else VISIBLE

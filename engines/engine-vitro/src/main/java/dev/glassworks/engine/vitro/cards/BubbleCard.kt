@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -170,6 +171,7 @@ class BubbleCardView internal constructor(
     /** The button's icon and picture views (null for a separator). */
     private var iconView: View? = null
     private var picture: ImageView? = null
+    private val smallPicture = SmallPicture(ctx, this) { (picture?.width ?: 0) to (picture?.height ?: 0) }
 
     internal var subLayer: BubbleSubButtonLayer? = null
         private set
@@ -531,13 +533,13 @@ class BubbleCardView internal constructor(
         pictureLoading = url
         val target = picture ?: return
         // Loaded when the card shows (the picture itself stays hidden until it has loaded).
-        ctx.loadImage(url, this) { bmp ->
-            if (pictureWanted != url) return@loadImage
+        smallPicture.load(url) { bmp ->
+            if (pictureWanted != url) return@load
             pictureLoading = null
             if (bmp == null) {
                 pictureFailed = url
                 pictureFailedAt = android.os.SystemClock.uptimeMillis()
-                return@loadImage
+                return@load
             }
             pictureShown = url
             target.setImageBitmap(bmp)

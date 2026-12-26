@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -138,6 +139,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** `show_entity_picture`: the entity's picture in the icon's place (a 36 px rounded square), once it has loaded. */
     private var pictureView: ImageView? = null
     private var pictureUrl: String? = null
+    private val smallPicture = SmallPicture(ctx, this) { (pictureView?.width ?: 0) to (pictureView?.height ?: 0) }
     /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
     private var pictureWanted: String? = null
 
@@ -1049,14 +1051,15 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         showPicture(false)
         // The icon stays for a picture not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
-        if (url == null) return
+        // One skipped just below may still be on its way: Home Assistant didn't answer, and is asked again once it's back.
+        if (url == null) return smallPicture.clear()
         if (PictureFallback.skip(url)) { pictureUrl = null; return }
         val gen = PictureFallback.started()
-        ctx.loadImage(url, this) { bmp ->
+        smallPicture.load(url) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureWanted != url) return@loadImage
+            if (pictureWanted != url) return@load
             // A failed load (HA's image server down) is tried again by a later render, after the backoff.
-            if (bmp == null) { pictureUrl = null; return@loadImage }
+            if (bmp == null) { pictureUrl = null; return@load }
             pictureUrl = url
             val corners: () -> CssCorners = when (s?.domain) {
                 "update" -> ({ CssCorners.SQUARE })
