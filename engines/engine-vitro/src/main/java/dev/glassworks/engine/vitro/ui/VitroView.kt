@@ -400,7 +400,7 @@ class VitroView(
         androidTheme.changed()
         viewportChanged()
     }
-    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }
+    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized() }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { frames, installLink } from "../frames";
-import { render, type Resolver } from "./render";
+import { pageIds, render, type Resolver } from "./render";
 
 const REPO = path.resolve(process.cwd(), "..");
 const identity: Resolver = {
@@ -46,6 +46,21 @@ describe("docs render header extraction", () => {
     expect(rendered.html).toContain("md-callout md-tip");
     expect(rendered.html).toContain("https://www.glassworks.dev/frames");
     expect(rendered.html).toContain("https://kiln.glassworks.dev/android/tablet");
+  });
+
+  it("checks links against exactly the anchors kept by the rendered page", async () => {
+    const src = [
+      "# Example",
+      '- <a id="removed" href="#part">Part</a>\n- [Next](#part-1)\n- [End](#end)',
+      "## Part",
+      '<a name="old"></a>',
+      "~~~js\nconst text = '## Hidden';\n~~~",
+      "## Part",
+      "## End",
+    ].join("\n\n");
+    const ids = pageIds(src);
+    expect(ids).toEqual(new Set(["example", "part", "old", "part-1", "end"]));
+    expect(ids).toEqual((await render(src, identity)).ids);
   });
 
   it("highlights fenced code on demand and falls back to text for an unknown language", async () => {

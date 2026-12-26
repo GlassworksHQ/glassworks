@@ -1,0 +1,207 @@
+{
+ "title": "Card titles in the size and color a theme sets, and what sits under them (#4480)",
+ "frames": [],
+ "theme_vars": {
+  "ha-card-header-font-size": "16px",
+  "ha-card-header-color": "#f7a83b"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "entities",
+      "title": "Living room",
+      "icon": "mdi:sofa",
+      "entities": [
+       "light.sofa",
+       "light.shelf"
+      ]
+     },
+     {
+      "type": "glance",
+      "title": "At a glance",
+      "entities": [
+       "light.sofa",
+       "light.shelf"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "markdown",
+      "title": "Bins",
+      "content": "Paper goes out on Monday."
+     },
+     {
+      "type": "todo-list",
+      "entity": "todo.chores",
+      "title": "Shopping"
+     },
+     {
+      "type": "alarm-panel",
+      "entity": "alarm_control_panel.house_alarm",
+      "name": "House alarm"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "logbook",
+      "target": {
+       "entity_id": [
+        "automation.good_night"
+       ]
+      },
+      "hours_to_show": 24,
+      "title": "What happened"
+     },
+     {
+      "type": "vertical-stack",
+      "title": "Lights",
+      "cards": [
+       {
+        "type": "tile",
+        "entity": "light.sofa"
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "automation.good_night": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Good night"
+    }
+   },
+   "todo.chores": {
+    "state": "0",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 12
+    }
+   },
+   "alarm_control_panel.house_alarm": {
+    "state": "disarmed",
+    "last_changed": "-230m",
+    "attributes": {
+     "code_format": "number",
+     "changed_by": null,
+     "code_arm_required": false,
+     "friendly_name": "House Alarm",
+     "supported_features": 6
+    }
+   },
+   "light.sofa": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Sofa",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "supported_features": 0
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.good_night",
+    "en": "Good night",
+    "ai": "bedroom"
+   },
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   },
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "template",
+    "en": "House Alarm"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-7h",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by time",
+    "source": "time"
+   },
+   {
+    "when": "-25m",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by state of light.lounge",
+    "source": "state of light.lounge"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Ask about the boiler",
+     "uid": "item-1",
+     "status": null,
+     "due": null,
+     "description": null
+    },
+    {
+     "summary": "Sort the garage shelf",
+     "uid": "item-2",
+     "status": null,
+     "due": null,
+     "description": null
+    }
+   ]
+  }
+ }
+}

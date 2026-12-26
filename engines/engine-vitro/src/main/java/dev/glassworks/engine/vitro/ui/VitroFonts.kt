@@ -231,10 +231,10 @@ object VitroFonts {
                 else -> Typeface.NORMAL
             }
             when (face) {
-                Face.SERIF -> Typeface.create(Typeface.SERIF, style)
+                Face.SERIF -> Typeface.create(Typeface.SERIF, style).also { dev.glassworks.engine.vitro.cards.CssLineBoxSpan.registerBuiltInFace(it, monospace = false) }
                 // Android's fonts.xml has a "cursive" family on every version Glassworks runs on.
                 Face.CURSIVE -> Typeface.create("cursive", style)
-                else -> Typeface.create(Typeface.MONOSPACE, style)
+                else -> Typeface.create(Typeface.MONOSPACE, style).also { dev.glassworks.engine.vitro.cards.CssLineBoxSpan.registerBuiltInFace(it, monospace = true) }
             }
         }
     }
