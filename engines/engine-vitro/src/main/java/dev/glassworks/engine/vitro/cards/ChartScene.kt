@@ -68,7 +68,7 @@ class ChartScene {
     fun timeAt(x: Float): Double = plot?.let { if (it.width() > 0f) from + (x - it.left) / it.width() * span else from } ?: Double.NaN
     fun xOf(time: Double): Float = plot?.let { (it.left + (time - from) / span * it.width()).toFloat() } ?: Float.NaN
 
-    /** Over another scene ([ChartView.over]): the lines of these colors are drawn brighter there, as ECharts' touched ones are. */
+    /** Over another scene ([ChartView.over]): the lines of these colors and the areas under them are drawn brighter there, as ECharts' touched ones are (`_changePolyState`). */
     var lit: Set<Int> = emptySet()
 
     /** The one bar of that scene that's touched: brighter, too. */
@@ -106,12 +106,12 @@ class ChartScene {
     fun halo(t: Text) { order += t }
 
     internal companion object {
-        /** Draws an [item] of a scene that isn't a text; a touched line's or bar's color under [over] is brighter. */
+        /** Draws an [item] of a scene that isn't a text; a touched line's color, its area's and a touched bar's are brighter under [over]. */
         fun paint(canvas: Canvas, item: Any, paint: Paint, over: ChartScene? = null) {
             when (item) {
                 is Fill -> {
                     paint.style = Paint.Style.FILL
-                    paint.color = item.color
+                    paint.color = over?.lift(item.color) ?: item.color
                     paint.shader = item.gradient
                     clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
                     paint.shader = null

@@ -196,6 +196,17 @@ class ChartTapsTest {
         assertEquals("none", scene.order, ChartScene().over(scene))
     }
 
+    /** ECharts' `_changePolyState`: the area under a touched line is brighter as well, as see-through as it was. */
+    @Test fun aTouchedLinesAreaIsBrighterToo() {
+        fun drawn(color: Int, lit: Int): Int = android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888).also {
+            val area = ChartScene.Fill(android.graphics.Path().apply { addRect(0f, 0f, 10f, 10f, android.graphics.Path.Direction.CW) }, color, null)
+            ChartScene.paint(android.graphics.Canvas(it), area, android.graphics.Paint(), ChartScene().apply { this.lit = setOf(lit) })
+        }.getPixel(5, 5)
+        assertEquals(0xFF4873E4.toInt(), drawn(0xFF4269D0.toInt(), 0xFF4269D0.toInt()))
+        assertEquals("another line's", 0xFF4269D0.toInt(), drawn(0xFF4269D0.toInt(), 0xFFF4BD4A.toInt()))
+        assertEquals(0x33, Color.alpha(drawn(0x334269D0, 0xFF4269D0.toInt())))
+    }
+
     /** Only the bar that's touched is brighter, by the tenth ECharts lifts it. */
     @Test fun aTouchedBarIsBrighter() {
         val t = timeline()
