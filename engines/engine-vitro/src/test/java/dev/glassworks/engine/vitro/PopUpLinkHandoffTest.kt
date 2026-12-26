@@ -145,6 +145,18 @@ class PopUpLinkHandoffTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun todoTapsKeepTheEncodedAddressAndReachTheNamedViewAndPopUp() = tapLinks(todo = true)
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun markdownOpensANativePopUpWithoutADashboardResource() {
+        server.resources = JSONArray()
+        tapLinks(todo = false)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun todoOpensANativePopUpWithoutADashboardResource() {
+        server.resources = JSONArray()
+        tapLinks(todo = true)
+    }
+
     private fun tapLinks(todo: Boolean) {
         val links = "[Kitchen](/wall-test/küche) [Room](</wall-test/Upper floor>) " +
             "[Open](/wall-test/start#küche) [Local](#küche) [Web](</wall-test/Küche plan>)"
@@ -619,6 +631,7 @@ class PopUpLinkHandoffTest {
         // (for `extra_module_url` setups), NOT FrontendLinks.popUpReason(), and keeps `#kitchen` (Finding 3).
         val livingView = LovelaceParser.parseDashboard(JSONObject(WALL_DASHBOARD)).views[2]
         assertFalse(FrontendLinks.opensPopUp("$living#kitchen", livingView, IslandScripts.of(emptyList())))
+        assertTrue("no native pop-up or known script to claim the link", vitroView(page).popUps.linkHashes(livingView).isEmpty())
         tapNavigate(page, "/wall-test/living#kitchen")
         awaitMain("BubbleFallback opened living#kitchen") { fb.opens.any { it.background == Color.BLACK } }
         assertEquals(listOf("$living#kitchen"), fb.fallbackPage().loads.toList())

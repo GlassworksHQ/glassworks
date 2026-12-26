@@ -72,6 +72,12 @@ internal class PopUpHost(private val owner: VitroView) {
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
     fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
 
+    /** Use the same native pop-ups for plain links as for a navigation action on this view. */
+    fun linkHashes(view: ViewConfig): Set<String> =
+        FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList)) {
+            BubblePopUps.of(view).values.mapNotNullTo(LinkedHashSet()) { if (reason(view, it) == null) it.hash else null }
+        }
+
     /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
     private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
 
@@ -206,7 +212,7 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun context(view: ViewConfig, popUp: BubblePopUp): VitroCardContext? {
         val theme = themeOf(view)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-        val hashes = FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList))
+        val hashes = linkHashes(view)
         return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
     }
 

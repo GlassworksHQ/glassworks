@@ -111,11 +111,11 @@ internal object FrontendLinks {
     }
 
     /**
-     * All raw Bubble Card pop-up `hash` strings declared on [view] when Bubble Card is loaded ([scripts]).
-     * Baked into island pages so plain `<a href="#popup">` links route to Vitro while in-card anchors stay local.
+     * Declared hashes for links in cards and islands. Without a dashboard resource, only a pop-up Vitro can
+     * open itself claims the link. Bubble may be installed through `frontend: extra_module_url`.
      */
-    fun popUpHashes(view: ViewConfig, scripts: IslandScripts): Set<String> {
-        if (!scripts.provides(BUBBLE_CARD)) return emptySet()
+    fun popUpHashes(view: ViewConfig, scripts: IslandScripts, nativeHashes: () -> Set<String>): Set<String> {
+        if (!scripts.provides(BUBBLE_CARD)) return nativeHashes()
         val out = LinkedHashSet<String>()
         fun walk(card: CardConfig) {
             if (card.type == BUBBLE_CARD && (card.raw.opt("card_type") as? String) == POP_UP) {
