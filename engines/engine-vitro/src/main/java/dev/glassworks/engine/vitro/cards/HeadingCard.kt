@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -213,7 +214,7 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         content.measure(unspecified, unspecified)
-        val maxContent = content.measuredWidth
+        val maxContent = content.measuredWidth + shortOfGecko(content)
         val slack = slack(content)
         if (hasBadges) badges.measure(unspecified, unspecified)
         // The sidebar asks how wide the heading wants to be (AT_MOST) before sharing the free space.
@@ -263,6 +264,17 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
      */
     private fun exactWidth(tv: TextView): Float =
         (android.text.Layout.getDesiredWidth(tv.text, tv.paint) + tv.paddingLeft + tv.paddingRight).coerceAtMost(tv.measuredWidth.toFloat())
+
+    /**
+     * The px a title right in [group] is too narrow by for its own text: Android's width of it in whole px, where GeckoView's can be a hair
+     * more. A 128 px title that takes 128.03 was cut to "Living roo…" with all the room there is, as it's cut by GeckoView's width.
+     */
+    private fun shortOfGecko(group: ViewGroup): Int = (0 until group.childCount).map(group::getChildAt).filterIsInstance<GeckoCutText>().filter { it.visibility != GONE }.sumOf { tv ->
+        val au = GeckoSnap.perPx(dp)
+        val text = tv.transformationMethod?.getTransformation(tv.text, tv) ?: tv.text
+        val wide = kotlin.math.ceil(GeckoTextCut.cachedAdvances(text, tv.paint, au).sum() / au.toDouble()).toInt()
+        (wide + tv.paddingLeft + tv.paddingRight - tv.measuredWidth).coerceAtLeast(0)
+    }
 
     /** What whole px add to the widths of the texts right in [group]. */
     private fun slack(group: ViewGroup): Float =
