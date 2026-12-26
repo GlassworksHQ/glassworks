@@ -81,6 +81,32 @@ internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
 }
 
 /**
+ * A line of a title's font on `--ha-line-height-condensed` with an icon of [icon] px in it, inline with `vertical-align: middle`: the icon's
+ * middle sits half the x-height above the baseline, and one that's too tall for the line makes it taller. All in px.
+ */
+internal class TitleIconLine(paint: android.graphics.Paint, icon: Float) {
+    /** The line without the icon, and with it. */
+    val line = 1.2f * paint.textSize
+    val height: Float
+
+    /** How far down in it the icon starts, and the line the text has without the icon. */
+    val iconDown: Float
+    val textDown: Float
+
+    init {
+        val fm = paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, line)
+        val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
+        val bounds = android.graphics.RectF().also { @Suppress("DEPRECATION") x.computeBounds(it, true) }
+        val iconAbove = icon / 2f - bounds.top / 2f
+        val top = max(above, iconAbove)
+        height = top + max(line - above, icon - iconAbove)
+        iconDown = top - iconAbove
+        textDown = top - above
+    }
+}
+
+/**
  * The header's flex row (`justify-content: space-between`): the title, a text flex item, is as wide as its text on one
  * line (max-content) and shrinks to the room the [link] leaves, but never under its longest word (min-content), so a
  * word too long for that room overflows the row, pushing the link past it, and is never broken. With room to spare,
@@ -161,17 +187,10 @@ internal class CardHeaderRow(
      * makes the line taller, and the row with it.
      */
     private fun measureLinkLine() {
-        val paint = title.paint
-        val fm = paint.fontMetrics
-        val line = 1.2f * paint.textSize
-        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, paint.textSize, line)
-        val x = android.graphics.Path().also { paint.getTextPath("x", 0, 1, 0f, 0f, it) }
-        val bounds = android.graphics.RectF().also { @Suppress("DEPRECATION") x.computeBounds(it, true) }
-        val linkAbove = linkSize / 2f - bounds.top / 2f
-        val top = max(above, linkAbove)
-        linkLine = top + max(line - above, linkSize - linkAbove)
-        linkDown = top - linkAbove
-        val lines = title.lineCount * line
+        val with = TitleIconLine(title.paint, linkSize.toFloat())
+        linkLine = with.height
+        linkDown = with.iconDown
+        val lines = title.lineCount * with.line
         linkIsTaller = linkLine > lines + 0.01f
         // The logbook centers the title and the link's line on each other (#3122); the other two start both at the top.
         titleDown = if (centerLink && linkIsTaller) (linkLine - lines) / 2f else 0f

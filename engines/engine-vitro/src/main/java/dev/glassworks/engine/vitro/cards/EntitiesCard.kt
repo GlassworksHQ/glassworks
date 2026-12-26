@@ -223,7 +223,7 @@ class EntitiesCardView(
                 header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.titleColor()) },
                     LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
             }
-            header.addView(cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
+            val name = cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
                 tag = CARD_TITLE
                 text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
                 (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
@@ -232,7 +232,11 @@ class EntitiesCardView(
                 setCssLetterSpacing(-0.012f)
                 // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
                 ownFontLineHeight()
-            }, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f))
+            }
+            header.addView(name, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f).apply {
+                // Beside an icon taller than its line a small title sits above the middle, where the row puts it.
+                if (headerIcon != null) TitleIconLine(name.paint, 24f * ctx.dp).let { bottomMargin = ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
+            })
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"

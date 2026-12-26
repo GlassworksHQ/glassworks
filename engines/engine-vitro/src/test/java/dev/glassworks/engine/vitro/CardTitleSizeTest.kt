@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -82,6 +83,23 @@ class CardTitleSizeTest {
     /** Where they were before the arrow's line was reckoned with. */
     @Test fun theArrowBesideATitleOfTheUsualSize() {
         for (center in listOf(true, false)) assertEquals(listOf(20, 25, 49), row(24, center).let { listOf(it.title.top, it.getChildAt(1).top, it.height) })
+    }
+
+    /** An icon taller than a small title's line lifts it off the line's middle: 1.2 px at 16 px. */
+    @Test fun aSmallTitleBesideItsIcon() {
+        fun middles(size: Int): Pair<Float, Float> {
+            val ctx = context(mapOf("ha-card-header-font-size" to "${size}px"))
+            val v = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"entities","title":"Living","icon":"mdi:sofa","entities":["light.a"]}""")))
+            v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+            val title = views(v).filterIsInstance<TextView>().first { "Living" in it.text }
+            val icon = (title.parent as ViewGroup).getChildAt(0)
+            return (title.top + title.bottom) / 2f to (icon.top + icon.bottom) / 2f
+        }
+        val (small, icon) = middles(16)
+        assertTrue("$small above $icon", icon - small in 0.5f..2f)
+        val (usual, its) = middles(24)
+        assertEquals("as before", its, usual, 0.5f)
     }
 
     @Test fun theSizeFollowsTheCardsVariables() {
