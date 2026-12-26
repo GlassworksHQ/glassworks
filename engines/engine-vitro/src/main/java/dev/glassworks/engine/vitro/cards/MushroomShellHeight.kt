@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.view.View
 import android.view.View.GONE
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
 import kotlin.math.max
@@ -26,11 +28,40 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
         headerPx = px
     }
 
+    /**
+     * The middle of the state item, exact px from the top of a card [height] px high whose content starts at [over]: of the height the
+     * [controls] leave, or of its own at the top. Beside them ([beside]), it's the middle of the card's.
+     */
+    fun headerCentre(height: Int, over: Float, controls: CssColumn, beside: Boolean): Float = when {
+        stretched && beside -> height / 2f
+        stretched -> (height - if (controls.visibility == GONE) 0f else controls.exactHeightPx) / 2f
+        else -> over + (if (beside) uncutPaddingsPx / 2 else 0f) + headerPx() / 2
+    }
+
     override fun exactOf(c: View): Double {
         if (c !== header || stretched && (c.layoutParams as LayoutParams).weight > 0f) return super.exactOf(c)
         val px = headerPx()
         // More than its sizes can lose: something in it has a height this doesn't know, and it keeps its own.
         return if (px.isNaN() || abs(px - c.measuredHeight) > 4) super.exactOf(c) else px.toDouble()
+    }
+}
+
+/**
+ * Puts the letters of the card's two lines on their exact baselines, around the state item's [centre], as GeckoView does: cut to whole px
+ * one by one, the lines' box and the letters in it stood up to 1 px too high.
+ */
+internal fun alignMushroomLines(
+    ctx: VitroCardContext, sizes: MushroomSizes, look: MushroomAppearance, card: View, centre: Float, primary: TextView, secondary: TextView,
+) {
+    val lines = listOf(primary to sizes.primary, secondary to sizes.secondary).filter { it.first.visibility != GONE }.map { (v, l) -> v to ctx.scaledSp(l.line) * ctx.dp }
+    val all = lines.fold(0f) { sum, line -> sum + line.second }
+    val icon = if (look.layout != "vertical" || look.iconType == "none") 0f else (sizes.iconSizeDp + sizes.spacingDp) * ctx.dp
+    var top = centre - (icon + all) / 2 + icon
+    for ((view, line) in lines) {
+        val fm = view.paint.fontMetrics
+        val base = top + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
+        view.baselineAt(ExactOrigin.roundHalfUp(base.toDouble()) - GeckoSnap.topIn(view.parent as View, card))
+        top += line
     }
 }
 

@@ -358,7 +358,10 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        if (!vertical || appearance.noContent) return
+        if (appearance.noContent) return
+        val column = container as MushroomShellColumn
+        alignMushroomLines(ctx, sizes, appearance, this, column.headerCentre(height - borderPastTopPx(BORDER_BOTTOM), hostOver, controlRows, horizontal), primary, secondary)
+        if (!vertical) return
         val slot = shape.parent as? View ?: return
         val item = slot.parent as View
         val header = item.parent as View

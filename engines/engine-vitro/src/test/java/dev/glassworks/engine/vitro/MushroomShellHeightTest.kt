@@ -8,9 +8,11 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MushroomAlarmControlPanelCardView
 import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.cards.MushroomClimateCardView
@@ -145,6 +147,27 @@ class MushroomShellHeightTest {
         highAs(46f + 44, "cover", vars = sizes)
         highAs(80f + 44, "cover", """, "layout": "vertical"""", sizes)
         highAs(46f, "cover", """, "layout": "horizontal"""", sizes)
+    }
+
+    /**
+     * The letters stand on their exact baselines. In a slot of 120 CSS px GeckoView has the name's at 40 and the state's at 63 px at 1.33x,
+     * and at 79 and 124 px at 2.625x: a line's box and its letters, each cut, had them a px too high.
+     */
+    @Test fun theLinesStandOnTheirExactBaselines() {
+        for ((dpi, want) in listOf(213 to listOf(40, 63), 420 to listOf(79, 124))) {
+            val ctx = at(dpi)
+            val view = MushroomCoverCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                """{"type": "custom:mushroom-cover-card", "entity": "cover.a", "name": "Blind", "show_buttons_control": true, "fill_container": true}""")))
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            val h = Math.round(120 * ctx.dp)
+            view.measure(MeasureSpec.makeMeasureSpec((324 * ctx.dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            view.layout(0, 0, view.measuredWidth, h)
+            fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
+            val lines = texts(view).filter { it.text.isNotEmpty() }.take(2)
+            assertEquals("Blind", lines[0].text.toString())
+            assertEquals("$dpi dpi", want, lines.map { l -> generateSequence(l as View) { it.parent as View }.takeWhile { it !== view }.sumOf { it.top } + l.baseline })
+        }
     }
 
     /** `--chip-height` between two borders of whole px, `--chip-spacing` between the rows, and card_mod's padding. */
