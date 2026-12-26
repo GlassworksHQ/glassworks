@@ -11,6 +11,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FloorplanLayout
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -59,6 +60,43 @@ class PictureElementsLookTest {
         assertNull(label.background)
         assertEquals(14f, label.textSize / dp, 0.5f)
         assertEquals((8 * dp).toInt(), label.paddingLeft)
+    }
+
+    /** state-badge.ts, the same in 2026.10, 2026.11 and 2026.12: the state's color, then `rgb_color`, then `hvac_action`, dimmed with the light (#4515). */
+    @Test
+    fun anIconHasTheColorOfItsState() {
+        val store = EntityStore()
+        val ctx = testContext(activity, store)
+        fun tint(s: EntityState, element: String = "\"type\": \"state-icon\""): Int {
+            store.putLocal(s)
+            val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                """{"type": "picture-elements", "image": "/x.png", "elements": [{$element, "entity": "${s.entityId}"}]}""")))
+            fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+            return all(card).filterIsInstance<MdiIconView>().single().tintColor
+        }
+        fun hex(c: Int) = String.format("%08x", c)
+        val rgb = listOf(255, 170, 89)
+        val lamp = EntityState("light.a", "on", mapOf("brightness" to 200, "rgb_color" to rgb))
+        assertEquals("89 % of 255, 170, 89", hex(0xFFE3974F.toInt()), hex(tint(lamp)))
+        assertEquals("full", hex(0xFFFFAA59.toInt()), hex(tint(lamp.copy(attributes = mapOf("brightness" to 255, "rgb_color" to rgb)))))
+        val plain = ctx.theme.stateIconColor
+        fun state(id: String, state: String, vararg more: Pair<String, Any?>) = EntityState(id, state, mapOf(*more))
+        val battery = "device_class" to "battery"
+        for ((s, name) in listOf(
+            state("sensor.b", "80", battery) to "state-sensor-battery-high-color",
+            state("sensor.b", "40", battery) to "state-sensor-battery-medium-color",
+            state("sensor.b", "10", battery) to "state-sensor-battery-low-color",
+            state("climate.a", "heat", "hvac_action" to "cooling") to "state-climate-cool-color",
+            state("climate.a", "heat") to "state-climate-heat-color",
+            state("alarm_control_panel.a", "triggered") to "state-alarm_control_panel-triggered-color",
+            state("lock.a", "unlocked") to "state-lock-unlocked-color",
+            state("switch.a", "on") to "state-switch-active-color",
+            state("light.a", "unavailable") to "state-unavailable-color",
+        )) assertEquals("$s", hex(HaStateColor.property(ctx, name)!!), hex(tint(s)))
+        for (s in listOf(state("light.a", "off"), state("sensor.t", "21"), state("climate.a", "heat", "hvac_action" to "idle"), state("switch.a", "off")))
+            assertEquals("$s", hex(plain), hex(tint(s)))
+        assertEquals("state_color: false", hex(plain), hex(tint(lamp, "\"type\": \"state-icon\", \"state_color\": false")))
+        assertEquals("an icon has the text's color, whatever its entity's state", hex(ctx.theme.primaryTextColor), hex(tint(lamp, "\"type\": \"icon\", \"icon\": \"mdi:lamp\"")))
     }
 
     @Test

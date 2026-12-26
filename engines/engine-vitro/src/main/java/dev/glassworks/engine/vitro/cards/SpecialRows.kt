@@ -294,6 +294,13 @@ internal object SpecialRows {
     internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int = iconInsetAu(paint, dp, 40f)
 
     /**
+     * How far the svg of an `ha-icon` as tall as its box ([iconCss]) sits under the box's top, app units: the icon's line, on
+     * a strut line of [line] app units, starts there and overflows the box at its bottom.
+     */
+    internal fun iconOverflowAu(paint: android.graphics.Paint, dp: Float, line: Int, iconCss: Float): Int =
+        offsetAuOf(haIconParts(paint, dp, line, iconCss))
+
+    /**
      * How far the svg of an `ha-icon` centred in a box [boxCss] CSS px tall sits under the box's top, app units: the
      * box centres the icon's line ([haIconLineAu]), the svg sits where the line's strut puts it ([offsetAuOf]), both
      * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units,
