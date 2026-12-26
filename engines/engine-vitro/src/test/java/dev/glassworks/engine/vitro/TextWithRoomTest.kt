@@ -38,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TextWithRoomTest {
-    private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val rooms = listOf("Living room", "Kitchen", "Bedroom", "Bathroom", "Office", "Hallway", "Garage", "Garden", "Basement", "Attic", "Laundry", "Dining room", "Kids' room", "Guest room", "Terrace", "Balcony", "Pantry", "Studio", "Workshop", "Entrance")
     private val texts = rooms.flatMap { room -> listOf("", " lights", " climate", " & music", " 2", " today", " sensors", " upstairs").map { room + it } }
 
@@ -46,13 +46,14 @@ class TextWithRoomTest {
 
     private fun all(v: View): List<TextView> = if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
 
-    /** The texts of [texts] that are cut, each in a card of its own, 1,000 px wide. */
+    /** The texts of [texts] that are cut, each in a card of its own, 667 CSS px wide. */
     private fun cut(theme: Map<String, String>, make: (VitroCardContext, CardConfig) -> View, json: (Int, String) -> String): List<String> {
         val ctx = testContext(activity, store = store, theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(theme + ("a" to "b")))).put("default_theme", "T")), true, "T"))
+        val width = (667 * activity.resources.displayMetrics.density).toInt()
         return texts.mapIndexedNotNull { i, text ->
             val card = make(ctx, LovelaceParser.parseCard(JSONObject(json(i, JSONObject.quote(text)))))
             repeat(2) {
-                card.measure(MeasureSpec.makeMeasureSpec(1000, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 card.layout(0, 0, card.measuredWidth, card.measuredHeight)
             }
             val shown = all(card).filter { it.isShownIn(card) && it.text.toString().trim() == text }
@@ -66,7 +67,14 @@ class TextWithRoomTest {
 
     private class Place(val name: String, val make: (VitroCardContext, CardConfig) -> View, val theme: Map<String, String> = emptyMap(), val json: (Int, String) -> String)
 
-    @Test fun aTextWithRoomIsWhole() {
+    /** Which texts fall on the edge depends on the px: the S1's, the NSPanel Pro 120's, a panel's at 1.5 and a phone's. */
+    @Test @Config(qualifiers = "mdpi") fun aTextWithRoomIsWholeAt1() = everyTextIsWhole(1f)
+    @Test @Config(qualifiers = "213dpi") fun aTextWithRoomIsWholeAt1331() = everyTextIsWhole(1.33125f)
+    @Test fun aTextWithRoomIsWholeAt15() = everyTextIsWhole(1.5f)
+    @Test @Config(qualifiers = "420dpi") fun aTextWithRoomIsWholeAt2625() = everyTextIsWhole(2.625f)
+
+    private fun everyTextIsWhole(density: Float) {
+        assertEquals(density, activity.resources.displayMetrics.density, 0f)
         val heading = { c: VitroCardContext, config: CardConfig -> HeadingCardView(c, config) }
         val places = listOf(
             Place("heading", heading) { _, t -> """{"type":"heading","heading":$t,"icon":"mdi:sofa"}""" },
