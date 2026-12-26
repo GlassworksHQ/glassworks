@@ -993,7 +993,7 @@ class SetupOverlay(
     private fun unfold() {
         if (unfolding) return
         val preview = model?.preview == true
-        fun over() { gone(); if (preview) onClosePreview?.invoke() }
+        fun over() { dev.glassworks.OpeningTime.mark("dashboard"); gone(); if (preview) onClosePreview?.invoke() }
         if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
         unfolding = true
         val run = ++unfoldings
@@ -1004,10 +1004,12 @@ class SetupOverlay(
             if (!asked) return
             asked = false
             if (!unfolding || run != unfoldings) return // called off, or called off and started again
+            dev.glassworks.OpeningTime.mark(if (b == null) "noPicture" else "picture")
             stage.unfold(b, each = { lamp.show(it) }, done = { if (unfolding) over() })
         }
         late = { go(null) }
         postDelayed(pictureLate, PICTURE_MS)
+        dev.glassworks.OpeningTime.mark("capture")
         takePicture(::go)
     }
 

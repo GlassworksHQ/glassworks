@@ -343,6 +343,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var handedOver = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        OpeningTime.mark("activity")
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
         if (FirstRun.opens(this, intent)) {
@@ -538,6 +539,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         runtime.panelScreen.picture = pictureOfThis
         runtime.panelScreen.hands = remoteHands
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                OpeningTime.mark(if (openingAfterRestart) "plate" else "firstFrame")
+                return true
+            }
+        })
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
@@ -549,8 +557,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private fun startSession() {
+        OpeningTime.mark("engine")
         val runs = glassworks.engine.started != null // another activity's, before this one: the address may have changed since
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
+        OpeningTime.mark("opened")
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
         bottomCover?.let(p::setBottomCover)
@@ -570,6 +580,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * ([dev.glassworks.engine.Page.loadHome]).
      */
     private fun loadDashboard(home: Boolean = false) {
+        OpeningTime.mark("load")
         if (addressing) return
         if (!home) firstDashboardView = null
         awaitingDashboardView = false
@@ -2269,6 +2280,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Not the end of the connecting screen: Home Assistant's first paint is its own white launch
         // screen. The page says when it's drawn ("ready", content.js); this only arms the fallback.
         override fun onFirstPaint() {
+            OpeningTime.mark("paint")
             if (webPageStarted) glassworks.afterFirstFrame.reached("first paint")
             handler.post {
                 handler.removeCallbacks(hideLoading)
@@ -2427,6 +2439,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page is drawn ([PageMessages.Host.ready]): the connecting screen cross-fades into it, once its frame shows. */
     private fun onPageReady(why: String, settleMs: Long, signInPage: Boolean) {
+        OpeningTime.mark("ready")
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
         val shown = !signInPage
         if (awaitingDashboardView && shown) {
@@ -2438,6 +2451,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
             nowShown(shown)
+            OpeningTime.mark("settled")
             hideConnecting("ready, ${why.ifEmpty { "page" }}")
             // Vitro's dashboard is drawn, or a page it handed to the web engine: this start got going.
             VitroSentinel.pageDrawn()
