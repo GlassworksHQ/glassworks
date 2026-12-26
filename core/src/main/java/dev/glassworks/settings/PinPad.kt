@@ -439,11 +439,12 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         setMeasuredDimension(w, h)
     }
 
-    /** [t] as large as [fits] allows, from [from] sp down. */
+    /** [t] as large as [fits] allows, from [from] sp down to [LEAST] dp: with larger text in Android's settings there's more to give. */
     private fun fit(t: TextView, from: Float, fits: (TextView) -> Boolean) {
+        val least = LEAST / resources.configuration.fontScale.coerceAtLeast(1f)
         var sp = from
         size(t, sp)
-        while (sp > LEAST && !fits(t)) { sp -= 1f; size(t, sp) }
+        while (sp > least && !fits(t)) { sp = maxOf(sp - 1f, least); size(t, sp) }
     }
 
     /** How high [text] is as the line under the name, [width] px wide. */
