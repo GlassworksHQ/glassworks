@@ -28,7 +28,7 @@ internal class SurfaceCorners(val css: CssCorners, val dp: Float) {
     private val box = RectF()
     private var last: FloatArray? = null
     private var even: Float? = null
-    var shadow: BoxShadows? = null
+    var caster: HaCardDrawable? = null
 
     fun radii(bounds: Rect) = css.radii(bounds.width().toFloat(), bounds.height().toFloat(), dp)
 
@@ -47,10 +47,12 @@ internal class SurfaceCorners(val css: CssCorners, val dp: Float) {
         (clip ?: RoundClip(card).also { clip = it }).clip(canvas, css, dp)
     }
 
-    fun drawShadow(canvas: Canvas, card: CardSurface) {
-        val layers = shadow?.takeIf { it.shows } ?: return
-        box.set(0f, 0f, card.width.toFloat(), (card.height - (card.borderSurface?.bottomInset ?: 0)).toFloat())
-        layers.draw(canvas, box, css.radii(box.width(), box.height(), dp)) { card.postInvalidateDelayed(BoxShadows.SETTLED_MS) }
+    /** Only when a picture replaced the drawable and the pane hasn't taken its shadow. */
+    fun drawReplacedShadow(canvas: Canvas, card: CardSurface) {
+        val surface = caster ?: return
+        if (!surface.drawsShadow || surface === card.borderSurface) return
+        box.set(0f, 0f, card.width.toFloat(), (card.height - surface.bottomInset).toFloat())
+        surface.castAt(canvas, box) { card.postInvalidateDelayed(BoxShadows.SETTLED_MS) }
     }
 }
 

@@ -309,16 +309,16 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val hadBack = back
             val wasTinted = tinted
             val wasShaped = shaped
-            val s = card.background as? HaCardDrawable
+            val s = card.shadowSurface
             val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
             val moved = moves
             if (!casts || overlaps) giveBack() else if (surface !== s || !s!!.shadowElsewhere) take(s!!)
             shadows = s?.boxShadows
             place(ground, holders)
             if (s != null) alpha *= s.alpha / 255f
-            back = s
+            back = card.background as? HaCardDrawable
             shaped = s?.shaped ?: 0
-            tinted = Color.alpha(s?.glassFill ?: 0) > 0
+            tinted = Color.alpha(back?.glassFill ?: 0) > 0
             val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadBack !== back || wasTinted != tinted || wasShaped != shaped || before != box
             val now = SystemClock.uptimeMillis()
             val looks = hadMatrix != matrix || hadAlpha != alpha
@@ -348,7 +348,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val s = surface ?: return
             surface = null
             // Another surface came with a shadow of its own ([castShadow]).
-            if (card.background !== s || !s.shadowElsewhere) return
+            if (card.shadowSurface !== s || !s.shadowElsewhere) return
             s.shadowElsewhere = false
             if (!s.drawsShadow) card.elevation = elevation
             card.layerHostSpillChanged()

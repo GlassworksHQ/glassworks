@@ -140,9 +140,27 @@ class CardShadowsTest {
         val b = at(c)
         val bmp = picture()
         assertTrue("the card can keep its layer", !c.drawsShadow && c.elevation == 0f && layers(c) == 1)
+        val page = bmp.getPixel(b.centerX(), b.bottom + 60)
         val red = Color.red(bmp.getPixel(b.centerX(), b.top - 3))
-        assertTrue("half-red ring: $red", red in 126..130)
+        assertEquals("half-red ring", (255 + Color.red(page)) / 2f, red.toFloat(), 2f)
         assertEquals("around the arc", red, Color.red(bmp.getPixel(b.left + 6, b.top + 6)))
+    }
+
+    @Test fun aButtonPictureCanReplaceTheFillWhileTheGroundKeepsTheShadow() {
+        val button = """{"type":"custom:button-card","entity":"light.a","styles":{"card":[{"border-radius":"25% 0 / 50% 0"}]}}"""
+        show("""{"type":"masonry","cards":[$button]}""")
+        val c = ParityViews.all(view).filterIsInstance<CardSurface>().single()
+        val b = at(c)
+        val plain = c.background
+        for (fill in listOf(plain, android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), plain)) {
+            c.background = fill
+            frame()
+            val bmp = picture()
+            assertTrue(!c.drawsShadow && c.elevation == 0f)
+            assertRing(c, bmp)
+            assertTrue(bmp.getPixel(b.left + 2, b.top - 3) != Color.RED)
+            assertEquals(Color.RED, bmp.getPixel(b.right - 3, b.top - 3))
+        }
     }
 
     @Test fun sidebar() = show("""{"type":"sidebar","cards":[$tile,{"type":"tile","entity":"light.a","view_layout":{"position":"sidebar"}}]}""").run { assertOnGround(2) }
