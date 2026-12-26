@@ -314,6 +314,31 @@ class WifiSetupLockTest {
         }
     }
 
+    /** While it asks for Wi-Fi the panel listens for a phone by itself. Nobody uses it for that, so its five minutes go on. */
+    @Test fun listeningForAPhoneDoesntKeepItOpen() {
+        offline()
+        panel { h ->
+            h.unlock()
+            h.advance(3_000)
+            assertTrue("it listens, and nobody asked it to", ImprovController.active && ImprovController.onlyListens)
+            h.advance(KioskSettingsOverlay.IDLE_MS + 3_000)
+            assertFalse("closed again", h.setup.isShowing)
+            assertFalse("and it no longer listens", ImprovController.active)
+        }
+    }
+
+    /** Whoever started Bluetooth setup here waits for their phone: that does keep it open. */
+    @Test fun bluetoothSetupSomebodyStartedKeepsItOpen() {
+        offline()
+        panel { h ->
+            h.unlock()
+            h.startBluetooth()
+            assertFalse(ImprovController.onlyListens)
+            h.advance(KioskSettingsOverlay.IDLE_MS + 3_000)
+            assertTrue(h.setup.isShowing)
+        }
+    }
+
     // ---- the panel's own setup and its welcome (#1878)
 
     /** Everything the setup screen could start or show without the PIN, a minute and more after it was locked. */
