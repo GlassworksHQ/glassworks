@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.text.Layout
 import android.util.TypedValue
@@ -94,6 +96,21 @@ class TextOwnBoxTest {
             t.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), free)
             assertEquals("another text's line is its own", 0f, t.textOriginPx, 0f)
         }
+    }
+
+    @Test fun aCenteredNameFillsItsOwnBox() {
+        fun draw(gravity: Int): Bitmap {
+            val t = subtitle("Guest room").apply {
+                this.gravity = gravity or Gravity.CENTER_VERTICAL
+                centreExactly = true
+            }
+            t.measure(free, free)
+            at(t.measuredWidth, t)
+            assertEquals("Guest room", shown(t))
+            assertEquals(t.width - t.compoundPaddingLeft - t.compoundPaddingRight + 1, t.layout.width)
+            return Bitmap.createBitmap(t.width, t.height, Bitmap.Config.ARGB_8888).also { t.draw(Canvas(it)) }
+        }
+        assertTrue("the same pixels in the same box", draw(Gravity.LEFT).sameAs(draw(Gravity.CENTER_HORIZONTAL)))
     }
 
     @Test @Config(qualifiers = "213dpi") fun aValueAndItsUnitThatJustFitStayWhole() {

@@ -687,18 +687,23 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     /** Recomputes [textOriginPx] lazily for [centreExactly] (reusing [exactCentre]) without invalidating inside draw. */
     protected fun syncCentreOrigin() {
         if (!centreExactly || rtlEllipsis) return
-        originPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
-            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
-        } else 0f
+        originPx = centreOrigin()
     }
 
     /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
     private fun updateRtlLeftOrigin() {
         if (rtlEllipsis) { layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }; return }
-        if (!centreExactly) return
-        textOriginPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
-            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
-        } else 0f
+        if (centreExactly) textOriginPx = centreOrigin()
+    }
+
+    private fun centreOrigin(): Float {
+        if (!GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) return 0f
+        val box = width - compoundPaddingLeft - compoundPaddingRight
+        val line = layout ?: return 0f
+        // Undo only the centering, keeping the same half letter spacing as a left-aligned line.
+        if (laidOutWider && line.width == box + 1)
+            return paint.letterSpacing * textSize / 2f - exactCentre.androidCentredLeft(line, text, line.width, paint, resources.displayMetrics.density)
+        return exactCentre.offset(line, text, box, paint, resources.displayMetrics.density)
     }
 
     private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || GeckoCutTransforms.isCut(transformationMethod))
