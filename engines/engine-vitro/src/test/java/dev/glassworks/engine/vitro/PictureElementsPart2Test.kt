@@ -118,6 +118,17 @@ class PictureElementsPart2Test {
     private fun all(v: View): List<View> =
         listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
+    private fun waitUntil(label: String, timeoutMs: Long = 10_000L, cond: () -> Boolean) {
+        val deadline = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadline) {
+            idleMainLooper()
+            if (cond()) return
+            Thread.sleep(5)
+        }
+        idleMainLooper()
+        assertTrue("$label timed out after ${timeoutMs}ms", cond())
+    }
+
     private fun pngDataUri(w: Int, h: Int): String {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         for (y in 0 until h) for (x in 0 until w) bmp.setPixel(x, y, if ((x + y) % 2 == 0) Color.RED else Color.BLUE)
@@ -187,8 +198,12 @@ class PictureElementsPart2Test {
             widthPx = 480,
         )
         val tallFloor = all(tallCard).first { it.javaClass.simpleName == "FloorplanLayout" }
+        val tallBg = all(tallFloor).filterIsInstance<ImageView>().first()
+        waitUntil("tallCard background image loads") { tallBg.drawable is BitmapDrawable }
         val bmp = Bitmap.createBitmap(tallCard.measuredWidth, tallCard.measuredHeight, Bitmap.Config.ARGB_8888)
         tallCard.draw(android.graphics.Canvas(bmp))
+        val floorSample = bmp.getPixel(tallCard.measuredWidth / 2, tallFloor.top + tallFloor.height / 2)
+        assertTrue("floorplan draws the checkerboard image", floorSample == Color.RED || floorSample == Color.BLUE)
         val headerSample = bmp.getPixel(tallCard.measuredWidth / 2, tallFloor.top / 2)
         assertNotEquals("CENTER_CROP floorplan image must not paint over the card header", Color.RED, headerSample)
         assertNotEquals("CENTER_CROP floorplan image must not paint over the card header", Color.BLUE, headerSample)
@@ -317,14 +332,14 @@ class PictureElementsPart2Test {
         )
         val imgs = all(card).filterIsInstance<PictureImageElement>()
         assertEquals(4, imgs.size)
-        fun isFiltered(el: PictureImageElement): Boolean {
-            val iv = all(el).filterIsInstance<ImageView>().first()
-            return (iv.drawable as BitmapDrawable).paint.isFilterBitmap
-        }
-        assertFalse("pixelated disables bilinear bitmap filtering", isFiltered(imgs[0]))
-        assertFalse("crisp-edges keeps bitmap filtering off even with multi-step CSS filter", isFiltered(imgs[1]))
-        assertTrue("auto keeps bilinear bitmap filtering on", isFiltered(imgs[2]))
-        assertTrue("default keeps bilinear bitmap filtering on", isFiltered(imgs[3]))
+        val views = imgs.map { all(it).filterIsInstance<ImageView>().first() }
+        // DataImageLoader decodes data: PNGs asynchronously on ImagePool and posts back to main.
+        waitUntil("all 4 image-rendering elements load") { views.all { it.drawable is BitmapDrawable } }
+        fun isFiltered(iv: ImageView): Boolean = (iv.drawable as BitmapDrawable).paint.isFilterBitmap
+        assertFalse("pixelated disables bilinear bitmap filtering", isFiltered(views[0]))
+        assertFalse("crisp-edges keeps bitmap filtering off even with multi-step CSS filter", isFiltered(views[1]))
+        assertTrue("auto keeps bilinear bitmap filtering on", isFiltered(views[2]))
+        assertTrue("default keeps bilinear bitmap filtering on", isFiltered(views[3]))
     }
 
     @Test
