@@ -61,8 +61,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         g.quiet(this, true, BAR_INSET_DP)
         setOnClickListener { turnOff() }
     }
-    // Digits of one width: the time left counts down in it on a square screen.
-    private val heading = g.heading(BIG).apply { setLineSpacing(0f, 1.05f); fontFeatureSettings = "tnum" }
+    private val heading = g.heading(BIG).apply { setLineSpacing(0f, 1.05f) }
+    private val features = heading.fontFeatureSettings
     private val line = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
     private val dots = Dots()
 
@@ -321,6 +321,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             square = even
             out.visibility = if (even) GONE else VISIBLE
             back.visibility = if (even) VISIBLE else GONE
+            // Digits of one width: the time left counts down in the name there.
+            heading.fontFeatureSettings = if (even) "tnum" else features
             // Two lines in the middle are about as long as each other.
             line.breakStrategy = if (even && !small) android.text.Layout.BREAK_STRATEGY_BALANCED else android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
             words(if (busy) 0 else lock?.waitMs() ?: 0)
