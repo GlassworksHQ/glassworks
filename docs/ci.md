@@ -380,7 +380,8 @@ A test job that stopped printing used to sit there until the job's time limit, a
 (#4577). So on CI every test task names each class as it starts, and watches its processes (`TestHangWatch`, the root
 `build.gradle.kts`). When no test of a process has started or ended for 5 minutes and the process hardly computes, the
 task fails, and the log has the test that ran and all the process's threads. Search it for `has been silent for`. A test that
-computes goes on for up to 20 minutes: the corpus comparison is one test of about 7.
+computes goes on for up to 20 minutes: the corpus comparison is one test of about 7. A process that has done all its tests
+and doesn't end is caught the same way.
 
 If a silent job has no such message, Gradle stood still too, and it was the runner. On your own computer nothing is
 watched, since a debugger's breakpoint is silent as well. `CI=1 ./gradlew … -PtestSilenceSeconds=20 -PtestLimitSeconds=70`

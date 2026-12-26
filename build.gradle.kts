@@ -337,7 +337,7 @@ class TestProcessGuard : TestListener {
  * Names each test class as it starts, and ends a test process that hangs (#4577, docs/ci.md, "A test process that hangs"):
  * no test of it has started or ended for [silence] seconds, and it hardly computes, so its tests wait for something that
  * won't come. One that computes may be a long test, so it gets until [limit]. The log then has the test that ran and all
- * the process's threads, and the task fails.
+ * the process's threads, and the task fails. A process whose tests are all done is watched until it's gone, too.
  */
 class TestHangWatch(private val task: String, private val logger: Logger, private val silence: Long, private val limit: Long) : TestListener {
     /** What a test process last said it did, and when. [cpu], its processor time in ms, and [at] are from the last look at a silent one. */
@@ -367,13 +367,21 @@ class TestHangWatch(private val task: String, private val logger: Logger, privat
 
     override fun afterTest(test: TestDescriptor, result: TestResult) = event(test, "after ${test.className}.${test.name}")
 
-    override fun afterSuite(suite: TestDescriptor, result: TestResult) = event(suite, "after ${suite.className ?: suite.name}", ended = suite.className == null)
+    override fun afterSuite(suite: TestDescriptor, result: TestResult) {
+        if (suite.parent == null) finished() else event(suite, suite.className?.let { "after $it" } ?: DONE)
+    }
+
+    /** Gradle ends the whole run once its processes are gone. */
+    @Synchronized
+    private fun finished() {
+        timer?.cancel()
+        running.clear()
+    }
 
     @Synchronized
-    private fun event(d: TestDescriptor, doing: String, ended: Boolean = false) {
-        if (d.parent == null) { if (ended) { timer?.cancel(); running.clear() }; return }
+    private fun event(d: TestDescriptor, doing: String) {
         val name = generateSequence(d) { it.parent }.map { it.name }.firstOrNull { it.startsWith("Gradle Test Executor") } ?: return
-        if (ended) running.remove(name) else running[name] = Process(System.nanoTime(), doing)
+        running[name] = Process(System.nanoTime(), doing)
     }
 
     @Synchronized
@@ -384,7 +392,12 @@ class TestHangWatch(private val task: String, private val logger: Logger, privat
             if (quiet < silence) continue
             // Gradle gives the process its name as the last argument.
             val process = ProcessHandle.current().descendants().filter { it.info().arguments().orElse(emptyArray()).lastOrNull()?.trim('\'') == name }.findFirst().orElse(null)
-                ?: throw GradleException("no process is $name, silent for $quiet s ${p.doing}")
+            // Done with its tests, and gone: others still run.
+            if (process == null) {
+                if (p.doing != DONE) logger.warn("$task: $name, ${p.doing}, has been silent for $quiet s, and isn't among Gradle's processes")
+                running.remove(name)
+                continue
+            }
             val cpu = process.info().totalCpuDuration().map { it.toMillis() }.orElse(0)
             // Less than a twentieth of one processor since the last look is waiting. The first look only takes the time.
             val waits = p.cpu >= 0 && cpu - p.cpu < (now - p.at) / 1_000_000 / 20
@@ -405,6 +418,10 @@ class TestHangWatch(private val task: String, private val logger: Logger, privat
         val answered = jcmd.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
         if (!answered) jcmd.destroyForcibly()
         return (out.readText() + if (answered) "" else "\njcmd got no answer in 30 s: the process can't stop its own threads.").also { out.delete() }
+    }
+
+    private companion object {
+        const val DONE = "with all its tests done"
     }
 }
 
