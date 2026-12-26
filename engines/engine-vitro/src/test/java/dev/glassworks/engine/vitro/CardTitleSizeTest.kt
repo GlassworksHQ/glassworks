@@ -112,13 +112,13 @@ class CardTitleSizeTest {
     /** A card_mod template's answer comes once the card is built, and can leave a line out the next time. */
     @Test fun aTemplateSetsTheTitleAndTakesItBack() {
         val cards = mapOf<String, (VitroCardContext, CardConfig) -> CardSurface>(
-            """{"type":"entities","title":"Living","icon":"mdi:sofa","show_header_toggle":true,"entities":["light.a"]}""" to ::EntitiesCardView,
-            """{"type":"entities","title":"Living","entities":["light.a"]}""" to ::EntitiesCardView,
-            """{"type":"glance","title":"Living","entities":["light.a"]}""" to ::GlanceCardView,
-            """{"type":"markdown","title":"Living","content":"Bins"}""" to ::MarkdownCardView,
-            """{"type":"logbook","title":"Living","entities":["light.a"]}""" to ::LogbookCardView,
-            """{"type":"todo-list","title":"Living","entity":"todo.a"}""" to ::TodoListCardView,
-            """{"type":"calendar","title":"Living","entities":["calendar.a"]}""" to ::CalendarCardView,
+            """{"type":"entities","title":"Living","icon":"mdi:sofa","show_header_toggle":true,"entities":["light.a"]}""" to { c, config -> EntitiesCardView(c, config) },
+            """{"type":"entities","title":"Living","entities":["light.a"]}""" to { c, config -> EntitiesCardView(c, config) },
+            """{"type":"glance","title":"Living","entities":["light.a"]}""" to { c, config -> GlanceCardView(c, config) },
+            """{"type":"markdown","title":"Living","content":"Bins"}""" to { c, config -> MarkdownCardView(c, config) },
+            """{"type":"logbook","title":"Living","entities":["light.a"]}""" to { c, config -> LogbookCardView(c, config) },
+            """{"type":"todo-list","title":"Living","entity":"todo.a"}""" to { c, config -> TodoListCardView(c, config) },
+            """{"type":"calendar","title":"Living","entities":["calendar.a"]}""" to { c, config -> CalendarCardView(c, config) },
         )
         fun look(v: View): List<Any> {
             v.forceLayout()
