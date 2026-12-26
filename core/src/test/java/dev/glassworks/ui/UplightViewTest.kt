@@ -8,10 +8,12 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -21,19 +23,105 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/** The lamp on screen: a light there is no memory for (one more try each time the panel wakes), and how the light glides. */
+/** How the lamp glides, changes pictures and recovers when there is no memory for one. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class UplightViewTest {
     private val bakeOn = Uplight.bakeOn
     private val picture = Uplight.picture
 
+    /** A late light from another thread can draw a frame in the next test. */
+    @Before fun setUp() { Uplight.bakeOn = { it.run() } }
+
     @After fun tearDown() { Uplight.bakeOn = bakeOn; Uplight.picture = picture }
+
+    @Test @Config(sdk = [25])
+    fun androidSevenSwapsImmediatelyEvenWithMotionOn() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val view = Uplight(activity)
+        activity.setContentView(view)
+        view.layout(0, 0, 200, 100)
+        assertTrue(view.isAttachedToWindow && Motion.animatorsOn(activity))
+        val c = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))
+        val ours = UplightMath.setup(200f, 100f)
+        val home = UplightMath.setup(200f, 100f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt()))
+        view.lamp(ours, 50f, 100f, 0f)
+        view.draw(c)
+        assertEquals(ours.color, view.colorNow)
+        view.lamp(home, 50f, 100f, 0f, revealMs = 1700)
+        view.draw(c)
+        assertEquals(home.color, view.colorNow)
+    }
+
+    @Test fun preparingAFailedForegroundLightRetriesOnceWithoutWaitingForWake() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 200, 100)
+        val c = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))
+        val wash = UplightMath.setup(200f, 100f)
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        Uplight.picture = { _, _, _ -> throw OutOfMemoryError("test") }
+        view.lamp(wash, 50f, 100f, 0f)
+        view.draw(c)
+        jobs.single().run()
+        repeat(3) { view.draw(c) }
+        assertEquals(1, jobs.size)
+        Uplight.picture = picture
+        repeat(3) { view.prepare(wash) }
+        assertEquals(2, jobs.size)
+        jobs.last().run()
+        view.retry()
+        repeat(3) { view.draw(c) }
+        assertEquals(2, jobs.size)
+    }
+
+    @Test fun foregroundAndPreparedLightsRetryIndependentlyAndReleaseForgetsBoth() {
+        var tries = 0
+        var memory = false
+        Uplight.picture = { w, h, _ ->
+            tries++
+            if (!memory) throw OutOfMemoryError("test")
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        }
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 200, 100)
+        val c = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))
+        val ours = UplightMath.setup(200f, 100f)
+        val home = UplightMath.setup(200f, 100f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt()))
+        view.lamp(ours, 50f, 100f, 0f)
+        repeat(3) { view.draw(c); view.prepare(home) }
+        assertEquals(2, tries)
+        memory = true
+        view.retry()
+        repeat(3) { view.draw(c) }
+        assertEquals(4, tries)
+        assertEquals(ours.color, view.colorNow)
+        view.lamp(home, 50f, 100f, 0f)
+        view.draw(c)
+        assertEquals(home.color, view.colorNow)
+        assertEquals(4, tries)
+
+        memory = false
+        view.prepare(ours)
+        view.lamp(ours, 50f, 100f, 0f)
+        view.draw(c)
+        assertEquals(5, tries)
+        memory = true
+        view.retry()
+        view.draw(c)
+        assertEquals(6, tries)
+        assertEquals(ours.color, view.colorNow)
+        memory = false
+        view.prepare(home)
+        view.release()
+        view.retry()
+        assertEquals(7, tries)
+    }
 
     @Test fun aLightWithoutMemoryIsTriedAgainOnceWhenThePanelWakes() {
         var tries = 0
         var memory = false
-        Uplight.bakeOn = { it.run() }
         Uplight.picture = { w, h, _ -> tries++; if (memory) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else throw OutOfMemoryError("test") }
         val lamp = Uplight(RuntimeEnvironment.getApplication()).apply {
             lamps(listOf(true))
@@ -56,7 +144,6 @@ class UplightViewTest {
     }
 
     @Test fun theLightGlidesOnlyWhereItMayAndDrawsNothingAtRest() {
-        Uplight.bakeOn = { it.run() } // else its light comes from another thread, and a frame with it
         val window = CountedWindow(Robolectric.buildActivity(Activity::class.java).setup().get())
         val lamp = Uplight(window.context).apply { lamps(listOf(true)) }
         window.addView(lamp)
@@ -74,6 +161,24 @@ class UplightViewTest {
         framesIn(500)
         lamp.drifting = false
         assertEquals("cut short, it rests at once and nothing is left waiting", 1, framesIn(600_000))
+    }
+
+    @Test fun switchingToASingleWashStopsTheGlideAndKeepsItStill() {
+        val window = CountedWindow(Robolectric.buildActivity(Activity::class.java).setup().get())
+        val lamp = Uplight(window.context).apply { lamps(listOf(true)); drifting = true }
+        window.addView(lamp)
+        val main = shadowOf(Looper.getMainLooper())
+        lamp.glide()
+        main.idleFor(Duration.ofMillis(500))
+        assertTrue(window.frames > 1)
+        lamp.lamp(UplightMath.setup(200f, 100f), 50f, 100f, 0f)
+        main.idleFor(Duration.ofMillis(100))
+        window.frames = 0
+        main.idleFor(Duration.ofSeconds(3))
+        assertEquals(0, window.frames)
+        lamp.glide()
+        main.idleFor(Duration.ofSeconds(3))
+        assertEquals(0, window.frames)
     }
 
     /** The longest glide on the S1's 1440x720, step by step: no pixel changes by more than an eye can tell in motion. */
