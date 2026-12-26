@@ -94,11 +94,12 @@ internal class SetupMeasure(private val stage: SetupStage, private val lamp: Set
     private fun watch(what: Play, home: SetupLight, level: Float, ms: Long) {
         val to = LampLight(home.a, home.b)
         val spreads = what.ms == 0L
-        val asked = System.nanoTime()
+        var asked = 0L
         var began = 0L
         clock.postFrameCallback(object : Choreographer.FrameCallback {
             override fun doFrame(now: Long) {
                 if (!on) return
+                if (asked == 0L) asked = now
                 val spreading = lamp.colorNow != to && lamp.colorNow != LampLight.GLASSWORKS
                 if (began == 0L && (!spreads || spreading)) began = now
                 val over = if (spreads) began != 0L && !spreading else now - began >= what.ms * 1_000_000
