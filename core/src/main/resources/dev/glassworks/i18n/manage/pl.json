@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Odświeżanie dashboardu.",
   "manage.overview.restart": "Restart aplikacji",
   "manage.overview.restartStarted": "Aplikacja uruchamia się ponownie. Za kilka sekund panel znowu pokaże dashboard.",
-  "manage.overview.running": "Działa",
   "manage.overview.summary": "Wł.: {on} · wył.: {off}",
   "manage.overview.update": "Sprawdź aktualizacje",
   "manage.overview.updateStarted": "Sprawdzanie aktualizacji. Karta aktualizacji w Home Assistant pokaże, co znajdzie.",

@@ -954,32 +954,55 @@ def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
     if not card_objs:
         return None
     allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
-    layouts = [layout]
-    mq = layout.get("mediaquery")
-    if isinstance(mq, dict):
-        for over in mq.values():
-            if not isinstance(over, dict):
-                continue
-            merged = dict(layout)
-            for k, v in over.items():
-                if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content")):
-                    merged[k] = v
-            layouts.append(merged)
-    for eff in layouts:
-        areas = _parse_area_info(eff.get("grid-template-areas"))
-        col_tokens = _expand_column_tokens(eff.get("grid-template-columns"))
-        area_cols = areas[0] if areas else 0
-        total_cols = max(len(col_tokens), area_cols)
-        multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
-        if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
-            return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
-        names = areas[1] if areas else set()
-        for c in card_objs:
-            vl = c.get("view_layout")
-            ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
-            if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
-                return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    areas = _parse_area_info(layout.get("grid-template-areas"))
+    col_tokens = _expand_column_tokens(layout.get("grid-template-columns"))
+    area_cols = areas[0] if areas else 0
+    total_cols = max(len(col_tokens), area_cols)
+    multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
+    if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
+        return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+    names = areas[1] if areas else set()
+    for c in card_objs:
+        vl = c.get("view_layout")
+        ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
+        if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+            return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
     return None
+
+
+# What a layout-card grid with a `mediaquery` is native on (the engine's LayoutGridRoute.kt decides as the view opens).
+GRID_QUERY_NOTE = ("layout-card: while a `mediaquery` of the grid matches that puts a card Vitro can't measure in a column as wide as "
+                   "the card, the view opens in Home Assistant's frontend")
+
+
+# What a layout-card grid whose `grid-gap` has a `var()` is native on.
+GRID_GAP_NOTE = ("layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in "
+                 "Home Assistant's frontend")
+
+
+def grid_notes(layout, cards) -> list[str]:
+    """What a native grid is native on: GRID_QUERY_NOTE when one of its queries sends it to HA's frontend, GRID_GAP_NOTE."""
+    if not isinstance(layout, dict):
+        return []
+    queries = layout.get("mediaquery")
+    queries = [over for over in queries.values() if isinstance(over, dict)] if isinstance(queries, dict) else []
+    notes = []
+    for over in queries:
+        now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
+        if _auto_grid_column_reason("", now, cards):
+            notes.append(GRID_QUERY_NOTE)
+            break
+    if any("var(" in gap for gap in (part.get("grid-gap") for part in [layout, *queries]) if isinstance(gap, str)):
+        notes.append(GRID_GAP_NOTE)
+    return notes
+
+
+def _card_layout(card: dict) -> dict | None:
+    """A layout-card card's `layout || layout_options`."""
+    layout = card.get("layout")
+    if not layout and not isinstance(layout, dict):
+        layout = card.get("layout_options")
+    return layout if isinstance(layout, dict) else None
 
 
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
@@ -993,9 +1016,7 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     if not w.reasons and ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
-        raw_l = card.get("layout")
-        l = raw_l if isinstance(raw_l, dict) else (card.get("layout_options") if not raw_l and isinstance(card.get("layout_options"), dict) else None)
-        r = _auto_grid_column_reason(f"`{ctype}`", l, card.get("cards"))
+        r = _auto_grid_column_reason(f"`{ctype}`", _card_layout(card), card.get("cards"))
         if r:
             w.reasons.append(r)
     return w.reasons
@@ -2223,7 +2244,8 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     if ctype == "entity-filter":
         inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
         inner.setdefault("type", "entities")
-        if isinstance(card.get("entities"), list):
+        # One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+        if isinstance(card.get("entities"), list) and inner["type"] not in NATIVE_OPTIONS.get("filterSingleCards", ()):
             inner["entities"] = [
                 {k: v for k, v in e.items() if k not in ("state_filter", "conditions")}
                 if isinstance(e, dict) and ("state_filter" in e or "conditions" in e) else e
@@ -3007,8 +3029,10 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     # The engine expands a button-card's templates before it looks.
     if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
-    if names_theme(card):
+    if ctype in NATIVE_OPTIONS["themedCards"] and names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
+    if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
+        warnings += [f"  WARN  {loc}: {note}" for note in grid_notes(_card_layout(card), card.get("cards"))]
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -3018,10 +3042,14 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         entries = sum(isinstance(e, (str, dict)) for e in as_list(card.get("entities"))) if param == "cards" else 0
         # Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
         found: list[str] = []
+        grids: list[str] = []
         for label, _, gen in produced_cards(card, ctype, True)[len(children) + entries:]:
             sub_triggers: list[str] = []
-            walk_card(gen, f"{loc}.generated", {"tier1": 0, "tier2": 0, "tier3": 0}, sub_triggers, [])
+            sub_warnings: list[str] = []
+            walk_card(gen, f"{loc}.generated", {"tier1": 0, "tier2": 0, "tier3": 0}, sub_triggers, sub_warnings)
             found += sub_triggers
+            grids += [note for note in (GRID_QUERY_NOTE, GRID_GAP_NOTE) if note not in grids and any(w.endswith(note) for w in sub_warnings)]
+        warnings += [f"  WARN  {loc}.generated: {note}" for note in grids]
         frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
         if frontend:
             # The whole view goes to HA's frontend: nothing else in the card changes that.
@@ -3166,6 +3194,8 @@ def audit(data: dict) -> int:
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
+        elif view.get("type") == "custom:grid-layout":
+            vwarnings += [f"  WARN  {vname}: {note}" for note in grid_notes(view.get("layout"), view.get("cards"))]
         roots = view_roots(view, vname)
         for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)

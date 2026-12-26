@@ -92,7 +92,7 @@ class VitroDrawingManageTest {
     @Test fun afterCrashesTheEngineTileOpensTheExplanationAndSwitch() {
         prefs.turnVitroOffAfterCrashes("Failed to draw the view", 0L)
         val browser = browser(runtime(Reporting(null)))
-        assertTrue(browser.get("/").text().contains("""class="tile" href="/dashboard""""))
+        assertTrue(browser.get("/").text().contains("""class="vt" href="/dashboard""""))
         val page = browser.get("/dashboard").text()
         assertTrue(page.contains(CoreSettings.VITRO_OFF_TITLE))
         assertTrue(page.contains("Failed to draw the view"))
@@ -125,7 +125,7 @@ class VitroDrawingManageTest {
         // The Overview's Engine tile says how, and opens the details page.
         val overview = browser.get("/").text()
         assertTrue(overview, overview.contains("HA's frontend"))
-        assertTrue(overview, overview.contains("""class="tile" href="/vitro""""))
+        assertTrue(overview, overview.contains("""class="vt" href="/vitro""""))
     }
 
     @Test fun thePanelsMenuShowsTheSameRows() {

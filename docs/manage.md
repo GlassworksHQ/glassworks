@@ -146,6 +146,8 @@ It's off until then, and stays on until someone turns it off in the same place.
 
 Then click **Take control** on the Remote page. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
 
+**On the Overview** you see a drawing of the panel. With the same yes at the panel, **Show it live** puts its real screen there, only to look at, for up to two minutes at a time. It also stops when you switch to another tab or leave the page, when someone presses **Stop** at the panel, and when someone takes control on the Remote page. While the panel's screen is dark, or shows its settings, a QR code or an entity's details, the drawing stays. The panel says *"Alex is watching this panel"* the whole time. Watching neither wakes its screen nor keeps it on, and the pictures aren't kept anywhere.
+
 **The panel always says so.** *"Alex is controlling this panel"* stays at the top of its screen the whole time, with a **Stop** button on panels with touch. A panel that can't show that can't be controlled.
 
 **It ends by itself** 20 seconds after your browser goes away, after 10 minutes without a touch, when you sign out, and when Security turns it off. One browser controls a panel at a time, and anyone touching the panel itself goes first.
