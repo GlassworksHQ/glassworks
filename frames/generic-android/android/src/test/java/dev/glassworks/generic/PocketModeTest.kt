@@ -2336,7 +2336,7 @@ class PocketModeTest {
     }
 
     /** On the cabin's Wi-Fi with the house's page from outside, which stays: the cabin is only offered. Then [goes] takes that page, and the homes are looked at again. */
-    private fun readingAsThePageGoes(goes: (house: String) -> Unit) {
+    private fun readingAsThePageGoes(goes: (house: String) -> Unit): String {
         on(null)
         atHome()
         drawn()
@@ -2353,6 +2353,21 @@ class PocketModeTest {
         assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
         pass(1_300)
         assertEquals(house, open)
+        return house
+    }
+
+    /** Home Assistant names another address, and nobody has shown yet that it's the same one there. That may take a while, or fail. */
+    @Test fun aPageSomeoneReadsWaitsForItsHomesNewAddress() = countingEnds {
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        pass(20_000)
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
+        pass(1_300)
+        assertEquals("also once nothing more is heard", house, open)
+        assertFalse(loads().toString(), loads().any { it.startsWith("https://pier.example/") })
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = it.other!!.copy(checked = true)) })
+        pass(1_300)
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
     }
 
     @Test fun aPageSomeoneReadsGoesOnWhereItsHomeMovedTo() = countingEnds {

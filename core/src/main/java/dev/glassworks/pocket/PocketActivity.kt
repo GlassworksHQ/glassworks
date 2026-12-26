@@ -323,7 +323,10 @@ class PocketActivity : Activity() {
      * The page is at the home's second address, and that's none of its own any more: Home Assistant named another one, or
      * someone changed it. The page gets no token there now. A home that goes by another one itself opens anew ([changeHome]).
      */
-    private val leftBehind get() = loaded && !pageGone && withHome { homes, home -> home.base == openedFor && openedAt?.let { !HomeReach.isIts(homes, home, it) } == true } == true
+    private val leftBehind get() = loaded && !pageGone && addressGone
+
+    /** As [leftBehind], also once that page is gone, until one opens somewhere else. */
+    private val addressGone get() = withHome { homes, home -> home.base == openedFor && openedAt?.let { !HomeReach.isIts(homes, home, it) } == true } == true
 
     private inline fun <R> withHome(ask: (Homes, Home) -> R): R? = prefs.homes?.let { homes -> homes.current?.takeIf { it.base != null }?.let { ask(homes, it) } }
 
@@ -553,11 +556,12 @@ class PocketActivity : Activity() {
      * Whether the app may go to another home by itself: once for each time the phone comes somewhere, and never away from
      * someone. With a page there, only for someone who just came and hasn't done anything. Over the loading screen until
      * someone uses that: they wait for this home, or are about to do something about it. A page that the app closed under
-     * someone goes on at the home's other address, if there's one to go on at: then they're still at it.
+     * someone goes on at the home's other address, if there's one to go on at: then they're still at it. One that Home
+     * Assistant just named has to prove itself first ([HomeAddress.checked]), and they wait for that.
      */
     private fun mayMove(net: HomeNetwork): Boolean = when {
         finderFrame != null || signsInElsewhere || menu.isOpen || prefs.homes?.movedOn == net.which -> false
-        closedInUse && !failed && withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true -> false
+        closedInUse && !failed && (addressGone || withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true) -> false
         failed || loading.isShowing -> !usingIt
         else -> untouched
     }
