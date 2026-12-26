@@ -24,11 +24,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * #691: the Appearance page, the same on the panel and on the Manage page. One card per theme with a light and a dark
- * orb; a pick is saved as `<theme>/<variant>`, Glassworks dark by default, and a factory reset clears it.
+ * #691: the Appearance page, the same settings on the panel and on the Manage page. There, one card per theme with a light and a
+ * dark orb; on the panel, a lamp per theme (#4449). A pick is saved as `<theme>/<variant>`, Glassworks dark by default, and a factory reset clears it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 class AppearanceTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private lateinit var prefs: KioskPrefs
@@ -210,40 +211,168 @@ class AppearanceTest {
         assertEquals("custom/dark", prefs.overlayTheme)
     }
 
-    @Test fun thePanelsPickerRedrawsWhenTheCustomColorsChangeElsewhere() {
-        prefs.customTheme = Themes.CUSTOM_START
-        prefs.overlayTheme = "custom/dark"
+    // ---- on the panel (#4449): a lamp per theme, and light or dark beside them
+
+    private fun menu(): KioskSettingsOverlay {
         val o = dev.glassworks.ui.Mockup.show(KioskSettingsOverlay(dev.glassworks.ui.Mockup.activity()))
         val radio = dev.glassworks.radio.radioDefinition(app, dev.glassworks.radio.FixedReadout(null, running = false))
-        o.show(MenuFixture.model(app, radio, panes = listOf(radio)))
+        fun model() = MenuFixture.model(app, radio, panes = listOf(radio))
+        o.reload = ::model
+        o.theme = { prefs.overlayPick.theme } // as on the panel: the page is drawn in its colors
+        o.show(model())
         o.previewSection(CoreSettings.APPEARANCE)
-        fun picker(v: android.view.View = o): ThemePicker? = when (v) {
-            is ThemePicker -> v
-            is android.view.ViewGroup -> (0 until v.childCount).firstNotNullOfOrNull { picker(v.getChildAt(it)) }
-            else -> null
-        }
-        val first = picker()!!
-        o.refresh()
-        assertTrue("nothing changed: the same picker", first === picker())
-        // The page's scroll, the one the picker is in (the sidebar has its own).
-        fun scroll(): android.widget.ScrollView? {
-            var v: android.view.View? = picker()
-            while (v != null && v !is android.widget.ScrollView) v = v.parent as? android.view.View
-            return v as? android.widget.ScrollView
-        }
         dev.glassworks.ui.Mockup.layout(o)
-        scroll()!!.scrollTo(0, 200)
-        val y = scroll()!!.scrollY
+        return o
+    }
+
+    private fun views(v: android.view.View): List<android.view.View> =
+        listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::views) }.orEmpty())
+    private fun choices(o: KioskSettingsOverlay) = views(o).filter { it.isShown && it.accessibilityClassName == android.widget.RadioButton::class.java.name }
+    private fun checked(v: android.view.View) = v.createAccessibilityNodeInfo().let { @Suppress("DEPRECATION") it.isChecked }
+    private fun lamps(o: KioskSettingsOverlay) = choices(o).filter { it.contentDescription != null }
+    private fun lamp(o: KioskSettingsOverlay, name: String) = lamps(o).single { it.contentDescription.startsWith(name) }
+    private fun word(o: KioskSettingsOverlay, text: String) = choices(o).filterIsInstance<android.widget.TextView>().single { it.text.toString() == text }
+    private fun tap(o: KioskSettingsOverlay, v: android.view.View) {
+        v.performClick()
+        dev.glassworks.ui.Mockup.idle()
+        dev.glassworks.ui.Mockup.layout(o)
+    }
+
+    @Test fun onThePanelEachThemeIsALampAndAPickKeepsLightOrDark() {
+        val o = menu()
+        assertEquals(listOf("Glassworks, Default", "Aurora", "Dusk", "Dune", "Graphite", "Custom"), lamps(o).map { it.contentDescription.toString() })
+        assertEquals(listOf("Glassworks, Default"), lamps(o).filter(::checked).map { it.contentDescription.toString() })
+        tap(o, lamp(o, "Dune"))
+        assertEquals("dune/dark", prefs.overlayTheme)
+        assertEquals(listOf("Dune"), lamps(o).filter(::checked).map { it.contentDescription.toString() })
+        assertTrue(checked(word(o, "Dark")))
+        tap(o, word(o, "Light"))
+        assertEquals("dune/light", prefs.overlayTheme)
+        assertTrue(checked(word(o, "Light")) && !checked(word(o, "Dark")))
+        tap(o, lamp(o, "Dusk"))
+        assertEquals("light stays", "dusk/light", prefs.overlayTheme)
+    }
+
+    @Test fun lightOrDarkIsntAskedWhileHomeAssistantDecides() {
+        prefs.overlayTheme = "dusk/light"
+        prefs.followHaDark = true
+        val o = menu()
+        assertTrue("Home Assistant hasn't said yet", word(o, "Dark").isEnabled)
+        prefs.haDark = true
+        o.refresh()
+        assertFalse(word(o, "Light").isEnabled)
+        assertTrue("it shows what Home Assistant said", checked(word(o, "Dark")))
+        prefs.followHaDark = false
+        prefs.haColors = haDarkColors
+        prefs.overlayTheme = Themes.HA_PICK
+        o.refresh()
+        assertFalse("its theme is light or dark by itself", word(o, "Light").isEnabled)
+        assertTrue(checked(lamp(o, "Home Assistant")))
+    }
+
+    @Test fun theAssistLookIsPickedOnItsRow() {
+        val o = menu()
+        assertTrue(checked(word(o, "Edge glow")))
+        tap(o, word(o, "Orb"))
+        assertEquals(KioskPrefs.ASSIST_ORB, prefs.assistLook)
+        assertTrue(views(o).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == CoreSettings.ASSIST_ORB_LINE })
+    }
+
+    @Test fun aChangeElsewhereReachesTheLampsWithoutMovingThePage() {
+        prefs.customTheme = Themes.CUSTOM_START
+        prefs.overlayTheme = "custom/dark"
+        val o = menu()
+        val first = lamp(o, "Custom")
+        var v: android.view.View? = first
+        while (v != null && v !is android.widget.ScrollView) v = v.parent as? android.view.View
+        val scroll = v as android.widget.ScrollView
+        scroll.scrollTo(0, 200)
+        val y = scroll.scrollY
         assertTrue("the page scrolls", y > 0)
-        // Manage changes the dark Custom accent: the pick is still custom/dark, but the Custom orb's colors changed.
+        val row = first.parent as android.view.ViewGroup
+        fun drawn() = android.graphics.Bitmap.createBitmap(row.width, row.height, android.graphics.Bitmap.Config.ARGB_8888).also { row.draw(android.graphics.Canvas(it)) }
+        prefs.overlayTheme = "dune/dark"
+        o.refresh()
+        val before = drawn()
+        // Manage changes the dark Custom accent.
         prefs.customTheme = Themes.custom(Themes.Palette(0xff22d3ee.toInt(), Themes.GLASSWORKS.dark.b, Themes.GLASSWORKS.dark.ground), Themes.GLASSWORKS.light)
         o.refresh()
-        val next = picker()!!
-        assertTrue("drawn again", first !== next)
         dev.glassworks.ui.Mockup.layout(o)
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-        assertEquals("where the person had scrolled it", y, scroll()!!.scrollY)
-        assertEquals("custom/dark", prefs.overlayTheme)
+        dev.glassworks.ui.Mockup.idle()
+        assertTrue("the same lamp, so what has the focus keeps it", first === lamp(o, "Custom"))
+        assertFalse("in its new colors", before.sameAs(drawn()))
+        assertEquals("where the person had scrolled it", y, scroll.scrollY)
+    }
+
+    /** Home Assistant decides what shows; what was chosen here is what's saved, and what comes back once it doesn't. */
+    @Test fun aPickWhileHomeAssistantDecidesKeepsTheChosenVariant() {
+        prefs.haColors = haDarkColors
+        prefs.overlayTheme = "dune/light"
+        prefs.followHaDark = true
+        prefs.haDark = true
+        val o = menu()
+        tap(o, lamp(o, "Dusk"))
+        assertTrue("Home Assistant's variant shows", checked(word(o, "Dark")) && checked(lamp(o, "Dusk")))
+        assertEquals("dusk/dark", prefs.overlayPick.id)
+        assertEquals("dusk/light", prefs.overlayTheme)
+        // Its own theme has no variant: the one after it takes the last one chosen.
+        tap(o, lamp(o, "Home Assistant"))
+        assertEquals(Themes.HA_PICK, prefs.overlayTheme)
+        tap(o, lamp(o, "Aurora"))
+        assertEquals("aurora/light", prefs.overlayTheme)
+        prefs.followHaDark = false
+        o.refresh()
+        assertEquals("aurora/light", prefs.overlayPick.id)
+        assertTrue(checked(word(o, "Light")) && word(o, "Light").isEnabled)
+    }
+
+    /** With a keyboard or a remote: picking draws the rows again in the theme's colors, and nothing loses its place. */
+    @Test fun theFocusStaysWhereItIsWhenTheThemeChanges() {
+        val o = menu()
+        val dusk = lamp(o, "Dusk")
+        assertTrue(dusk.requestFocusFromTouch())
+        tap(o, dusk)
+        assertEquals("dusk/dark", prefs.overlayTheme)
+        assertTrue("on the lamp: ${o.findFocus()}", lamp(o, "Dusk").isFocused)
+        tap(o, lamp(o, "Custom"))
+        lamp(o, "Custom").requestFocusFromTouch()
+        fun accent(c: Int) {
+            prefs.customTheme = Themes.custom(Themes.Palette(c, Themes.GLASSWORKS.dark.b, Themes.GLASSWORKS.dark.ground), Themes.GLASSWORKS.light)
+            o.refresh()
+            dev.glassworks.ui.Mockup.idle(); dev.glassworks.ui.Mockup.layout(o)
+        }
+        accent(0xff22d3ee.toInt())
+        assertTrue("Custom in new colors: ${o.findFocus()}", lamp(o, "Custom").isFocused)
+        // A row is another view after that, in the same place.
+        val orb = word(o, "Orb")
+        assertTrue(orb.requestFocusFromTouch())
+        accent(0xffff5722.toInt())
+        assertTrue("drawn again", orb !== word(o, "Orb"))
+        assertTrue("a row's option: ${o.findFocus()}", word(o, "Orb").isFocused)
+    }
+
+    /** Assist's two looks stay on the page however long their names are, whole, and with a finger's height each. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun theAssistLookStaysOnItsRowInEveryLanguage() {
+        try {
+            for ((tag, large) in listOf("pl", "fr", "es", "pt-BR", "en").flatMap { listOf(it to false, it to true) }) {
+                dev.glassworks.i18n.Language.setProfile(tag)
+                RuntimeEnvironment.setFontScale(if (large) 2f else 1f)
+                val words = dev.glassworks.i18n.Catalog("settings")
+                val o = menu()
+                dev.glassworks.ui.Mockup.layout(o, 480, 480)
+                for (key in listOf("orb", "glow")) {
+                    val part = word(o, words("settings.appearance.$key"))
+                    val at = android.graphics.Rect(0, 0, part.width, part.height).also { o.offsetDescendantRectToMyCoords(part, it) }
+                    assertTrue("$tag: “${part.text}” at $at", at.left >= 0 && at.right <= 480 && part.height >= 48)
+                    dev.glassworks.ui.Mockup.assertFullText(part)
+                }
+                if (!large && dev.glassworks.ui.Mockup.dir != null) { o.previewScrollTo(word(o, words("settings.appearance.glow")), alignBottom = true); dev.glassworks.ui.Mockup.save("assist-look-$tag", o, 480, 480) }
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+            RuntimeEnvironment.setFontScale(1f)
+        }
     }
 
     // ---- #691: follow Home Assistant's dark mode

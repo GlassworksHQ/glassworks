@@ -1,0 +1,153 @@
+{
+ "title": "picture-elements: the colors of state icons: batteries, a lock, a climate entity cooling, an alarm, a dim light (#4515)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAMAAAADACAIAAADdvvtQAAABZElEQVR42u3SMQ0AQAjAwOeFMDHiXx8WCPOdhKaR1Q+uvgQYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAYCANhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGAgNhIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQGAgDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBgIDYSAMhIEwEBgIA2EgDAQGwkAYCAOBgTAQBsJAYCAMhIEwEAYCA2EgDISBwEAYCANhIDAQBsJAGAgMhIEwEAYCA2EgDISBMBAYCANhIAwEBsJAGAgDgYEwEAbCQGAgDISBMBAGAgNhIAyEgcBAGAgDYSAwEAbCQBgIDISBMBAGwkBgIAyEgTAQGAgDYSAMBAbCQBgIA4GBMBAGwkBgIAyEgTAQBgIDYSAMhIHAQBgIA2EgMBAGwkAYCAyEgTAQBsJAYCAMhIEwEGwNUFYB7mY0t10AAAAASUVORK5CYII=",
+  "aspect_ratio": "2:1",
+  "elements": [
+   {
+    "type": "state-icon",
+    "entity": "sensor.remote_battery",
+    "style": {
+     "left": "20%",
+     "top": "25%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "sensor.leak_battery",
+    "style": {
+     "left": "40%",
+     "top": "25%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "sensor.door_battery",
+    "style": {
+     "left": "60%",
+     "top": "25%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "lock.back_door",
+    "style": {
+     "left": "80%",
+     "top": "25%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "climate.hall",
+    "style": {
+     "left": "20%",
+     "top": "60%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "alarm_control_panel.house",
+    "style": {
+     "left": "40%",
+     "top": "60%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "light.hall_ceiling",
+    "style": {
+     "left": "60%",
+     "top": "60%"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.remote_battery": {
+    "state": "82",
+    "last_changed": "-50m",
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "friendly_name": "Remote battery"
+    }
+   },
+   "sensor.leak_battery": {
+    "state": "45",
+    "last_changed": "-50m",
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "friendly_name": "Leak sensor battery"
+    }
+   },
+   "sensor.door_battery": {
+    "state": "12",
+    "last_changed": "-50m",
+    "attributes": {
+     "device_class": "battery",
+     "unit_of_measurement": "%",
+     "friendly_name": "Door sensor battery"
+    }
+   },
+   "lock.back_door": {
+    "state": "unlocked",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "Back door",
+     "supported_features": 0
+    }
+   },
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-50m",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool"
+     ],
+     "hvac_action": "cooling",
+     "current_temperature": 22,
+     "temperature": 21,
+     "min_temp": 7,
+     "max_temp": 35,
+     "friendly_name": "Hall",
+     "supported_features": 1
+    }
+   },
+   "alarm_control_panel.house": {
+    "state": "armed_away",
+    "last_changed": "-50m",
+    "attributes": {
+     "friendly_name": "House",
+     "code_format": null,
+     "supported_features": 3
+    }
+   },
+   "light.hall_ceiling": {
+    "state": "on",
+    "last_changed": "-50m",
+    "attributes": {
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "color_mode": "rgb",
+     "brightness": 60,
+     "rgb_color": [
+      255,
+      170,
+      89
+     ],
+     "friendly_name": "Hall ceiling",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

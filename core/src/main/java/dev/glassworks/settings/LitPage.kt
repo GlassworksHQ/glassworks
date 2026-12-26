@@ -29,7 +29,17 @@ internal class LitPage(context: Context, val content: View) : FrameLayout(contex
     private val light = Uplight(context)
     private val line = View(context).apply { setBackgroundColor(Glass.BD) }
 
-    /** Where the lamp stands: at this view's foot, [centre] of its width from the left. */
+    /** A [stage] that says itself where its lamp stands, once it's measured. */
+    interface Stand {
+        /** How far the stage goes on under its lamp's foot, in px. */
+        val below: Int
+        /** The lamp's place, as a share of the stage's width from the left. */
+        val centre: Float
+        /** The lamp's own light, in place of [size]. */
+        val light: Light?
+    }
+
+    /** Where the lamp stands: at this view's foot, [centre] of its width from the left, or where the view says ([Stand]). */
     var stage: View? = null
         set(v) { if (field !== v) { field = v; requestLayout() } }
     var centre = 0.5f
@@ -53,8 +63,29 @@ internal class LitPage(context: Context, val content: View) : FrameLayout(contex
         set(v) {
             if (field == v) return
             field = v
-            light.level(v, if (isShown) MOVE_MS else 0)
+            light.level(v, if (isShown && !held) MOVE_MS else 0)
         }
+
+    /** Whether the lamp is on: out, only its slit shows. */
+    var lit = true
+        set(v) {
+            if (field == v) return
+            field = v
+            light.turn(0, v, animate = isShown && !held)
+        }
+
+    /** Whether [level] and [lit] change at once now: a finger holds the light, or another page takes this one's place. */
+    private var held = false
+
+    /** What [change] does to the light shows at once, and so does what it was still on its way to. */
+    fun atOnce(change: LitPage.() -> Unit) {
+        held = true
+        try { change() } finally { held = false }
+        if (laid) { light.level(level); light.turn(0, lit, animate = false) }
+    }
+
+    /** The light has been laid out once: from then on it keeps being on or out itself. */
+    private var laid = false
 
     /** The menu closed: the light's picture isn't kept. */
     fun release() = light.release()
@@ -72,15 +103,17 @@ internal class LitPage(context: Context, val content: View) : FrameLayout(contex
         line.visibility = light.visibility
         if (s == null) return
         val at = android.graphics.Rect(0, 0, s.width, s.height).also { offsetDescendantRectToMyCoords(s, it) }
-        val x = at.left + at.width() * centre
-        val y = at.bottom - FOOT_DP * dp
+        val stand = s as? Stand
+        val size = stand?.light ?: size
+        val x = at.left + at.width() * (stand?.centre ?: centre)
+        val y = at.bottom - (stand?.below ?: 0) - FOOT_DP * dp
         val foot = (y + size.under * dp).roundToInt().coerceAtMost(height)
         light.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(foot, MeasureSpec.EXACTLY))
         light.layout(0, 0, width, foot)
         val hair = dp.roundToInt().coerceAtLeast(1)
         line.layout(0, y.roundToInt(), width, y.roundToInt() + hair)
         light.lamp(wash(size, colors, dp), x, y, size.width * dp)
-        light.level(level)
+        if (!laid) { laid = true; light.level(level); light.turn(0, lit, animate = false) }
     }
 
     companion object {
@@ -107,6 +140,9 @@ internal class LitPage(context: Context, val content: View) : FrameLayout(contex
 internal val SETTINGS_COLORS = Glass.Colors.NIGHT.let {
     Glass.Colors(it.bg, it.s1, it.s2, it.bd, it.tx, it.mu, 0xff7a7a84.toInt(), it.primary, it.a, it.b, knob = it.bg)
 }
+
+/** These colors, with what's on lit in [light]: the picked theme's, as the lamp is. */
+internal fun Glass.Colors.lit(light: LampLight) = Glass.Colors(bg, s1, s2, bd, tx, mu, fa, primary, light.a, light.b, knob)
 
 /** A bar's button: a finger's 64 dp to tap, [BAR_INSET_DP] less at its top and foot to see. */
 internal const val BAR_INSET_DP = 9f

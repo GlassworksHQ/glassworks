@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SharpPictures
@@ -38,6 +39,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.ReflectionHelpers
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** A sharp picture nobody uses is freed, and one that somebody does never is (#4153). */
@@ -210,7 +212,155 @@ class SharpPicturesTest {
         draws(scroll, rows)
     }
 
+    /** Keep the copy on its worker while the page changes. No amount of main-thread idling can finish it. */
+    private fun whileCopying(outgoing: Bitmap, action: () -> Unit) {
+        val release = CountDownLatch(1)
+        val make = SizedPicture.shrink
+        try {
+            SizedPicture.shrink = { from, w, h ->
+                if (from === outgoing) check(release.await(30, TimeUnit.SECONDS))
+                make(from, w, h)
+            }
+            action()
+        } finally {
+            SizedPicture.shrink = make
+            release.countDown()
+        }
+    }
+
+    private fun start(rows: List<Row>) {
+        rows.forEachIndexed { i, r ->
+            r.load(photo(0xff112233.toInt() + 8 * i))
+            until("loaded $i") { r.now != null }
+        }
+        turn(10) // Let the first layout's look and the last copy's frame pass.
+    }
+
+    /** Let a worker deliver its result without advancing to the next frame or scheduled look. */
+    private fun finishCopy(done: () -> Boolean) {
+        repeat(2_000) {
+            ShadowLooper.idleMainLooper()
+            if (done()) return
+            Thread.sleep(2)
+        }
+        throw AssertionError("copy did not arrive")
+    }
+
+    @Test fun theOutgoingOneCountsThroughItsLastFrame() = page(3, room = 1) { scroll, rows ->
+        start(rows)
+        val pictures = rows[0].sized.picturesForTests
+        val first = rows[0].now!!
+        val one = first.allocationByteCount * 2L
+        try {
+            whileCopying(first) {
+                scroll.to(2)
+                until("the visible card did not wait for the copy") { rows[2].sharp }
+                assertTrue(rows[0].sharp)
+                assertEquals(2 * one, pictures.used)
+                org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+                org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+            }
+            finishCopy { !rows[0].sharp }
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            assertFalse(first.isRecycled)
+            assertEquals(2 * one, pictures.used)
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            assertTrue(first.isRecycled)
+            assertEquals(one, pictures.used)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        }
+    }
+
+    @Test fun backBeforeTheCopyFinishesReusesTheSharpPhoto() = page(3, room = 1) { scroll, rows ->
+        start(rows)
+        val first = rows[0].now!!
+        val second = rows[1].now!!
+        whileCopying(first) {
+            scroll.to(2)
+            until("last is sharp") { rows[2].sharp }
+            scroll.to(0)
+            until("the first has the room back") { !rows[2].sharp }
+            assertSame(first, rows[0].now)
+            assertSame(second, rows[1].now)
+        }
+        until("only the first remains") { rows[0].sized.picturesForTests.used == first.allocationByteCount * 2L }
+        assertSame(first, rows[0].now)
+        assertEquals(1, rows[0].all.size)
+        draws(scroll, rows)
+    }
+
+    @Test fun backWhenTheCopyArrivesBeforeTheNextLook() = page(3, room = 1) { scroll, rows ->
+        start(rows)
+        val first = rows[0].now!!
+        whileCopying(first) {
+            scroll.to(2)
+            until("last is sharp") { rows[2].sharp }
+            scroll.to(0)
+        }
+        finishCopy { !rows[0].sharp || !rows[2].sharp }
+        assertSame(first, rows[0].now)
+        assertEquals(1, rows[0].all.size)
+    }
+
+    @Test fun removingThePictureWakesTheNextWithoutAScroll() = page(2, room = 1) { _, rows ->
+        start(rows)
+        assertFalse(rows[1].sharp)
+        rows[0].sized.clear()
+        until("room after clear") { rows[1].sharp }
+    }
+
+    @Test fun detachingTheOwnerWakesTheNextWithoutAScroll() = page(2, room = 1) { scroll, rows ->
+        start(rows)
+        assertFalse(rows[1].sharp)
+        val column = scroll.getChildAt(0) as LinearLayout
+        column.suppressLayout(true)
+        column.removeView(rows[0].view)
+        until("room after detach") { rows[1].sharp }
+    }
+
+    @Test fun onlyThePhotoOffScreenWaitsForTheCopy() = page(4, room = 2) { scroll, rows ->
+        start(rows)
+        // One space is free before the visible request starts. The prefetch must leave it for that request.
+        rows[1].sized.clear()
+        rows[1].view.setImageDrawable(null)
+        whileCopying(rows[0].now!!) {
+            scroll.to(3)
+            until("the last is sharp while the first is still held") { rows[3].sharp }
+            turn(10)
+            assertFalse(rows[2].sharp)
+        }
+        until("room for the next one without another scroll") { rows[2].sharp }
+    }
+
+    @Test fun afterAFailedCopyThePageRecoversWithoutAnotherScroll() = recoverAfter(OutOfMemoryError("test"))
+
+    @Test fun aRejectedResizeDoesNotBlockPrefetch() = recoverAfter(IllegalArgumentException("test"))
+
+    private fun recoverAfter(failure: Throwable) = page(5, room = 1) { scroll, rows ->
+        start(rows)
+        val pictures = rows[0].sized.picturesForTests
+        val first = rows[0].now!!
+        val make = SizedPicture.shrink
+        try {
+            SizedPicture.shrink = { from, w, h -> if (from === first) throw failure else make(from, w, h) }
+            scroll.to(2)
+            until("the failed copy released its source") { pictures.tight && !pictures.releasing }
+            scroll.to(4)
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            assertFalse(rows[4].sharp)
+        } finally {
+            SizedPicture.shrink = make
+        }
+        ShadowLooper.idleMainLooper(BigPictures.TIGHT_MS, TimeUnit.MILLISECONDS)
+        until("last alone, no new scroll") { rows[4].sharp && rows.count { it.sharp } == 1 }
+        draws(scroll, rows)
+        rows[4].sized.clear()
+        until("prefetch resumed") { rows[3].sharp }
+    }
+
     @Test fun aFastScrollUpAndDownNeverShowsAFreedOne() = page(12, room = 2) { scroll, rows ->
+        val start = System.nanoTime()
         rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 20 * i)) }
         until("all are there") { rows.all { it.now != null } }
         val before = SharpPictures.freed
@@ -219,8 +369,10 @@ class SharpPicturesTest {
             turn(if (round == 1) 5 else 1)
             draws(scroll, rows)
         }
-        until("the one on screen is sharp") { rows[0].sharp }
-        turn(20)
+        val pictures = rows[0].sized.picturesForTests
+        until("sharp on screen, copies and their frames finished") {
+            rows[0].sharp && ImageLoads.startedSince(start) == 0 && !pictures.releasing
+        }
         assertTrue("they were freed on the way", SharpPictures.freed - before > 4)
         val alive = rows.flatMap { it.all }.distinctBy { System.identityHashCode(it) }.filter { it.width == 1440 && !it.isRecycled }
         assertTrue("no more than there's room for: ${alive.size}", alive.size <= 2)
@@ -335,6 +487,7 @@ class SharpPicturesTest {
         } finally { SizedPicture.shrink = make }
         ShadowLooper.idleMainLooper(BigPictures.TIGHT_MS, TimeUnit.MILLISECONDS)
         until("the last alone is sharp, once there's memory") { scroll.to(5); turn(5); rows.map { it.sharp } == List(6) { it == 5 } }
+        until("the old ones passed their last frame") { !pictures.releasing }
         assertEquals(one, pictures.used)
         draws(scroll, rows)
     }

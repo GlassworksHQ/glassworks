@@ -27,6 +27,7 @@ import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.HaStateControlToggle
+import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
@@ -1484,7 +1485,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private fun hasPendingWork(view: View): Boolean =
         ownImageLoads() > 0 ||
             WebFonts.pending.get() > 0 ||
-            GraphWork.pending.get() > 0 ||
+            GraphWork.pending.get() > graphAtStart ||
             dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
             (view as? VitroView)?.buildInProgress == true
 
@@ -1528,11 +1529,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private var loadsSince = 0L
     private var unnamedAtStart = 0
 
+    /** The graph jobs earlier tests lost, as of the same moment: only those above them are this renderer's ([graphWorkLeft]). */
+    private var graphAtStart = 0
+
     private fun unnamedImageLoads(): Int = VitroCardContext.pendingImageLoads.get() - ImageLoads.size
 
     private fun takeImageFloor() {
         loadsSince = System.nanoTime()
         unnamedAtStart = unnamedImageLoads()
+        graphAtStart = graphWorkLeft()
     }
 
     /** This renderer's own picture loads still in flight: named ones started since its floor, and unnamed counts above it. */
@@ -1597,7 +1602,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
             if (System.nanoTime() - startedAt > effectiveTimeoutMs * 1_000_000L) {
                 throw IllegalStateException(
-                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $effectiveTimeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get() - graphAtStart} graph job(s) still pending after $effectiveTimeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
                         // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
@@ -1637,6 +1642,23 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         }
         shadowOf(Looper.getMainLooper()).idle()
         layout(view, w, h)
+        (view as? VitroView)?.backdropController?.glass?.let { awaitGlass(view, it, w, h) }
+    }
+
+    /**
+     * A theme's glass shows the page's background, blurred on a thread of its own for the page's size, and follows its cards before each
+     * frame. After [settle]'s last layout no frame comes, so it would keep the window's lower page, or none at all, by how fast that thread was.
+     */
+    private fun awaitGlass(view: VitroView, glass: dev.glassworks.engine.vitro.ui.CardGlass, w: Int, h: Int) {
+        val until = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
+        glass.onPreDraw()
+        while (glass.late) {
+            check(System.nanoTime() < until) { "$caseId: the blurred background behind the cards isn't there after $IMAGE_TIMEOUT_MS ms" }
+            Thread.sleep(5L)
+            shadowOf(Looper.getMainLooper()).idle()
+            layout(view, w, h)
+            glass.onPreDraw()
+        }
     }
 }
 

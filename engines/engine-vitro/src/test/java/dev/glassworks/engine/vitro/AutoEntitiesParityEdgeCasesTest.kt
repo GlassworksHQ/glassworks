@@ -29,6 +29,18 @@ class AutoEntitiesParityEdgeCasesTest {
         AutoEntitiesFilter.evaluate(JSONObject(raw), st.ordered(), st::get).map { it.entityId }
 
     @Test
+    fun numericSortingUsesTheLeadingNumberAfterJavaScriptWhitespace() {
+        val st = store(
+            EntityState("sensor.high", "9", emptyMap()),
+            EntityState("sensor.low", "\uFEFF2.5 kWh", emptyMap()),
+        )
+        assertEquals(
+            listOf("sensor.low", "sensor.high"),
+            ids("""{"filter":{"include":[{"domain":"sensor"}]},"sort":{"method":"state","numeric":true}}""", st),
+        )
+    }
+
+    @Test
     fun sortWithoutMethodOrNoneNeverReversesAndIgnoresCountZero() {
         val st = store(
             EntityState("light.c", "on", emptyMap()),
