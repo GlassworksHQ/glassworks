@@ -38,6 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.ReflectionHelpers
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /** A sharp picture nobody uses is freed, and one that somebody does never is (#4153). */
@@ -207,6 +208,112 @@ class SharpPicturesTest {
             draws(scroll, rows)
         }
         until("sharp as before") { rows[0].sharp && rows[1].sharp }
+        draws(scroll, rows)
+    }
+
+    /** Keep the copy on its worker while the page changes. No amount of main-thread idling can finish it. */
+    private fun whileCopying(outgoing: Bitmap, action: () -> Unit) {
+        val release = CountDownLatch(1)
+        val make = SizedPicture.shrink
+        try {
+            SizedPicture.shrink = { from, w, h ->
+                if (from === outgoing) check(release.await(30, TimeUnit.SECONDS))
+                make(from, w, h)
+            }
+            action()
+        } finally {
+            SizedPicture.shrink = make
+            release.countDown()
+        }
+    }
+
+    private fun start(rows: List<Row>) {
+        rows.forEachIndexed { i, r ->
+            r.load(photo(0xff112233.toInt() + 8 * i))
+            until("loaded $i") { r.now != null }
+        }
+    }
+
+    @Test fun theOutgoingOneCountsThroughItsLastFrame() = page(3, room = 1) { scroll, rows ->
+        start(rows)
+        val pictures = rows[0].sized.picturesForTests
+        val first = rows[0].now!!
+        val one = first.allocationByteCount * 2L
+        try {
+            whileCopying(first) {
+                scroll.to(2)
+                until("the visible card did not wait for the copy") { rows[2].sharp }
+                assertTrue(rows[0].sharp)
+                assertEquals(2 * one, pictures.used)
+                org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+                org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+            }
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (rows[0].sharp && System.nanoTime() < end) {
+                ShadowLooper.idleMainLooper()
+                Thread.yield()
+            }
+            assertFalse(rows[0].sharp)
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            assertFalse(first.isRecycled)
+            assertEquals(2 * one, pictures.used)
+            ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
+            assertTrue(first.isRecycled)
+            assertEquals(one, pictures.used)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        }
+    }
+
+    @Test fun backBeforeTheCopyFinishesReusesTheSharpPhoto() = page(3, room = 1) { scroll, rows ->
+        start(rows)
+        val first = rows[0].now!!
+        val second = rows[1].now!!
+        whileCopying(first) {
+            scroll.to(2)
+            until("last is sharp") { rows[2].sharp }
+            scroll.to(0)
+            until("the first has the room back") { !rows[2].sharp }
+            assertSame(first, rows[0].now)
+            assertSame(second, rows[1].now)
+        }
+        until("only the first remains") { rows[0].sized.picturesForTests.used == first.allocationByteCount * 2L }
+        assertSame(first, rows[0].now)
+        assertEquals(1, rows[0].all.size)
+        draws(scroll, rows)
+    }
+
+    @Test fun removingThePictureWakesTheNextWithoutAScroll() = page(2, room = 1) { _, rows ->
+        start(rows)
+        assertFalse(rows[1].sharp)
+        rows[0].sized.clear()
+        until("room after clear") { rows[1].sharp }
+    }
+
+    @Test fun detachingTheOwnerWakesTheNextWithoutAScroll() = page(2, room = 1) { scroll, rows ->
+        start(rows)
+        assertFalse(rows[1].sharp)
+        (scroll.getChildAt(0) as LinearLayout).removeView(rows[0].view)
+        until("room after detach") { rows[1].sharp }
+    }
+
+    @Test fun afterAFailedCopyThePageRecoversWithoutAnotherScroll() = page(5, room = 1) { scroll, rows ->
+        start(rows)
+        val pictures = rows[0].sized.picturesForTests
+        val first = rows[0].now!!
+        val make = SizedPicture.shrink
+        try {
+            SizedPicture.shrink = { from, w, h -> if (from === first) throw OutOfMemoryError("test") else make(from, w, h) }
+            scroll.to(2)
+            until("failed") { pictures.tight }
+            scroll.to(4)
+            ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            assertFalse(rows[4].sharp)
+        } finally {
+            SizedPicture.shrink = make
+        }
+        ShadowLooper.idleMainLooper(BigPictures.TIGHT_MS, TimeUnit.MILLISECONDS)
+        until("last alone, no new scroll") { rows[4].sharp && rows.count { it.sharp } == 1 }
         draws(scroll, rows)
     }
 
