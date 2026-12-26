@@ -142,8 +142,11 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             // Deliberately limit the actual peak on night, not the film’s estimate from the layer strengths.
             val top = limit ?: return 1f
             val pixel = FloatArray(4)
-            // Allow for the full noise and rounding even at the peak.
-            fun channel(c: Int, k: Float) = linear[(night[c] + pixel[c] * k + 2f).toInt().coerceAtMost(255)]
+            fun channel(c: Int, k: Float): Double {
+                val v = (night[c] + pixel[c] * k).coerceAtMost(255f)
+                val i = v.toInt()
+                return linear[i] + (v - i) * (linear[min(i + 1, 255)] - linear[i])
+            }
             fun bright(k: Float) = .2126 * channel(0, k) + .7152 * channel(1, k) + .0722 * channel(2, k) > top
             var gain = 1f
             fun check(x: Int, y: Int) {
@@ -183,6 +186,15 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 for (c in 0..2) {
                     val base = if (limit == null) 0 else night[c]
                     px[o + c] = (base + gain * pixel[c] + noise * d.noise()).roundToInt().coerceIn(0, a).toByte()
+                }
+                // Don't dim the entire picture to leave room for noise. Only at the very peak can
+                // rounding and noise tip a pixel over the limit, by at most two steps per channel.
+                if (limit != null) for (step in 1..2) {
+                    val r = px[o].toInt() and 255
+                    val g = px[o + 1].toInt() and 255
+                    val b = px[o + 2].toInt() and 255
+                    if (.2126 * linear[r] + .7152 * linear[g] + .0722 * linear[b] <= limit) break
+                    for (c in 0..2) px[o + c] = (px[o + c] - 1).toByte()
                 }
                 px[o + 3] = a.toByte()
             }

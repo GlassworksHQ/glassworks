@@ -10,6 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.MessageDigest
+import kotlin.math.roundToInt
 
 /** The baked light ([UplightMath]): where it is, its colours, and a picture Android can draw. */
 class UplightTest {
@@ -195,7 +196,8 @@ class UplightTest {
                 wash.sample(width * u - x, height * v - y, c)
                 for (n in 0..2) {
                     val actual = listOf(10, 11, 15)[n] + c[n] * gain
-                    assertEquals("$width $home at ($u, $v), channel $n", expected[i++], actual, 3f)
+                    // Compare at the precision of the film's table, tenths of an RGB step.
+                    assertEquals("$width $home at ($u, $v), channel $n", expected[i++], (actual * 10).roundToInt() / 10f, 3f)
                 }
             }
         }
