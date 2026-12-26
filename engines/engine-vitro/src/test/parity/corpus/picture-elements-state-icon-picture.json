@@ -1,0 +1,105 @@
+{
+ "title": "picture-elements: state-icon shows entity_picture with domain corners (person, media_player, update, unavailable) unless icon is overridden (#4517)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "aspect_ratio": "2:1",
+  "elements": [
+   {
+    "type": "state-icon",
+    "entity": "person.alex",
+    "style": {
+     "left": "16%",
+     "top": "35%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "media_player.living_room",
+    "style": {
+     "left": "38%",
+     "top": "35%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "update.home_assistant_core",
+    "style": {
+     "left": "60%",
+     "top": "35%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "person.alex",
+    "icon": "mdi:account",
+    "style": {
+     "left": "82%",
+     "top": "35%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "person.unavailable_with_pic",
+    "style": {
+     "left": "35%",
+     "top": "74%"
+    }
+   },
+   {
+    "type": "state-icon",
+    "entity": "person.unavailable_no_pic",
+    "style": {
+     "left": "65%",
+     "top": "74%"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "person.alex": {
+    "state": "home",
+    "last_changed": "-15m",
+    "attributes": {
+     "friendly_name": "Alex",
+     "entity_picture": "/local/vitro-harness-fixtures/images/person.png"
+    }
+   },
+   "media_player.living_room": {
+    "state": "playing",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Living Room",
+     "entity_picture": "/local/vitro-harness-fixtures/images/album.png"
+    }
+   },
+   "update.home_assistant_core": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Core Update",
+     "entity_picture": "/local/vitro-harness-fixtures/images/brand.png"
+    }
+   },
+   "person.unavailable_with_pic": {
+    "state": "unavailable",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Away",
+     "entity_picture_local": "/local/vitro-harness-fixtures/images/person.png"
+    }
+   },
+   "person.unavailable_no_pic": {
+    "state": "unavailable",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Offline"
+    }
+   }
+  }
+ }
+}
