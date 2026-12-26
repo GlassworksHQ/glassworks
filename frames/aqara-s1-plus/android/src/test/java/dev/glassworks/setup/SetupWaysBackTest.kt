@@ -68,17 +68,36 @@ class SetupWaysBackTest {
             haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = signedIn,
         )
 
-        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle() }
+        /** Until what only shows for a moment and goes on by itself is over: "Hi" is the longest. */
+        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle(); wait(SetupOverlay.HELLO_MS) }
+
+        fun wait(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+        fun hasBack() = SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }
 
         fun title() = SetupEyes.views(s).filterIsInstance<TextView>().first { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE && it.isShown }.text.toString()
 
         /** The button that goes on: the one white one. */
         fun go() = SetupEyes.go(s)!!.also { assertTrue("${title()}: \"${it.text}\" can be tapped", it.isEnabled) }
 
-        fun back() { assertTrue("\"${title()}\" has a way back", SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }); SetupEyes.button(s, "Back").performClick(); settle() }
+        fun back() { assertTrue("\"${title()}\" has a way back", hasBack()); SetupEyes.button(s, "Back").performClick(); settle() }
 
         /** What Continue started on another thread has come back too. */
         fun settle() = repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(3) }
+    }
+
+    /** "Hi" goes on by itself, so it has no arrow. The step after it has: nobody is left without a way back. */
+    @Test
+    fun theArrowIsBackOnceHiIsOver() {
+        val x = Setup()
+        x.go(x.at(SetupFlow.SIGNIN, signedIn = false))
+        x.s.render(x.at(SetupFlow.HA))
+        x.wait(SetupOverlay.HELLO_MS - 300)
+        val hi = x.title()
+        assertTrue("\"$hi\" is still up, without an arrow", !x.hasBack())
+        x.wait(700)
+        assertTrue("then comes the step itself: ${x.title()}", x.title() != hi)
+        assertTrue("\"${x.title()}\" has a way back", x.hasBack())
     }
 
     @Test
