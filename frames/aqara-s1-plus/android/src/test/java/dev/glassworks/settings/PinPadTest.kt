@@ -224,6 +224,9 @@ class PinPadTest {
             }
             val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
             assertEquals(10, keys.size)
+            fun at(v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (pad as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+            val buttons = views(pad).filter { it.isShown && it.isClickable && it is TextView && it.text.length > 1 }.toList()
+            for (b in buttons) for (k in keys) assertFalse("$name $state: “${(b as TextView).text}” ${at(b)} over ${k.text} ${at(k)}", android.graphics.Rect.intersects(at(b), at(k)))
             assertTrue("$name: a key is ${keys[0].width / dp} dp", keys.all { minOf(it.width, it.height) >= 48 * dp })
         }
         val o = menu()

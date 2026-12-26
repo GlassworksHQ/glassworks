@@ -377,7 +377,9 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         if (wide) {
             top = wordsTop(h)
             x = w - margin - grid()
-            y = ((h - px(FOOT_DP) - tall) / 2).coerceAtLeast(px(if (small) 10f else 14f))
+            val middle = ((h - px(FOOT_DP) - tall) / 2).coerceAtLeast(px(if (small) 10f else 14f))
+            // On a small square the button at the top reaches as far as the keys: they start under it.
+            y = if (margin + out.measuredWidth > x) maxOf(middle, minOf(outTop + out.measuredHeight, h - px(FOOT_DP + 4f) - tall)) else middle
             put(off, margin, dotsTop(top) + dots.measuredHeight + under() - off.measuredHeight + px(BAR_INSET_DP))
         } else {
             // What room is left goes over the words, under them and under the keys alike.
