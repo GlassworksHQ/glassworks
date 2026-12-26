@@ -106,6 +106,32 @@ class SettingsOverlayTest {
         assertFalse("slider hides again when auto brightness turns back on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
     }
 
+    /** #4449: the brightness over the Screen page's lamp. While it follows the room it says so, and set there it's by hand again. */
+    @Test
+    fun theNumberOverTheLampSetsTheBrightness() {
+        prefs.autoBrightness = false
+        prefs.manualBrightness = 0.5f
+        val o = open()
+        o.reload = { MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true))) }
+        o.previewSection("screen")
+        Mockup.idle()
+        assertTrue(shown(o, "50") && shown(o, CoreSettings.BRIGHTNESS_TITLE))
+        assertTrue("its slider isn't a row under it too", views(o).filterIsInstance<dev.glassworks.ui.GlassSlider>().filter { it.isShown }.count { it.contentDescription == CoreSettings.BRIGHTNESS_TITLE } == 1)
+        Mockup.label(o, "+").performClick()
+        settle()
+        assertEquals(0.55f, prefs.manualBrightness, 0.001f)
+        assertTrue(shown(o, "55"))
+
+        prefs.autoBrightness = true
+        o.refresh(); Mockup.idle()
+        assertTrue(shown(o, "Set by the room"))
+        Mockup.label(o, "−").performClick()
+        settle()
+        assertFalse("taken over", prefs.autoBrightness)
+        assertEquals(0.5f, prefs.manualBrightness, 0.001f)
+        assertTrue(shown(o, CoreSettings.BRIGHTNESS_TITLE))
+    }
+
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */
     @Test
     fun aSignInsPasswordNeverShows() {

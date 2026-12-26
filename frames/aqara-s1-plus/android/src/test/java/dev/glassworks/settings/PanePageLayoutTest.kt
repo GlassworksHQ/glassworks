@@ -39,10 +39,10 @@ class PanePageLayoutTest {
         return o
     }
 
-    private fun x(v: View) = IntArray(2).also { v.getLocationInWindow(it) }[0]
+    /** Where [v] is in the menu. */
+    private fun at(v: View) = IntArray(2).also { v.getLocationInWindow(it) }.let { (x, y) -> android.graphics.Rect(x, y, x + v.width, y + v.height) }
 
-    /** The card a label sits in: its nearest parent with a background. */
-    private fun cardOf(v: View): ViewGroup = generateSequence(v.parent as View) { it.parent as? View }.first { it.background != null } as ViewGroup
+    private fun rowOf(v: View): View = generateSequence(v) { it.parent as? View }.first { it.parent.javaClass.simpleName == "Columns" }
 
     @Test @Config(qualifiers = "w600dp-h900dp-port-hdpi")
     fun addressAndStatesFollowTheSpaceBesideTheSidebar() {
@@ -64,46 +64,55 @@ class PanePageLayoutTest {
             Mockup.layout(o, w, if (w == 900) 1350 else Mockup.H)
             Mockup.assertFullText(url)
             labels.forEach(Mockup::assertFullText)
-            if (w == 900) {
-                assertTrue(url.top >= title.bottom)
-                assertTrue(labels.all { it.lineCount > 1 })
-            } else {
-                assertTrue(url.left >= title.right)
-                assertTrue(labels.all { it.lineCount == 1 })
-            }
+            assertTrue("the address under its name", at(url).top >= at(title).bottom)
+            assertTrue("on ${w}px", labels.all { it.lineCount > 1 } == (w == 900))
         }
     }
 
     @Test
-    fun aRowsValueSitsOnItsRight() {
+    fun aRowsValueSitsUnderItsName() {
         val o = open()
-        val name = Mockup.label(o, "Wake word").let { l -> generateSequence(l as View) { it.parent as? View }.first { it.isClickable } as ViewGroup }
+        val name = Mockup.label(o, "Wake word")
         val value = Mockup.label(o, "Okay Nabu")
-        assertEquals("on the row itself", name, value.parent)
-        assertTrue("right of its name", x(value) > x(name.getChildAt(0)) + name.getChildAt(0).width)
-        assertTrue("at least 52 dp: ${name.height}", name.height >= (52 * o.resources.displayMetrics.density).toInt())
+        assertEquals(at(name).left, at(value).left)
+        assertTrue(at(value).top >= at(name).bottom)
+        assertTrue("a finger's height: ${rowOf(name).height}", rowOf(name).height >= (60 * o.resources.displayMetrics.density).toInt())
     }
 
+    /** #4449: groups stand two by two under the lamp, each under its name; the status line has the whole width. */
     @Test
-    fun eachGroupAndInHomeAssistantIsACardOfItsOwn() {
+    fun groupsStandSideBySideWhereThereIsRoom() {
         val o = open()
-        val group = cardOf(Mockup.label(o, "Sound when listening"))
-        val ha = cardOf(Mockup.label(o, "Assist in progress"))
-        assertTrue("two cards", group !== ha)
-        assertTrue(Mockup.label(o, "In Home Assistant").let { generateSequence(it as View) { v -> v.parent as? View }.any { v -> v === ha } })
-        // The status line sits between the head and the cards, in no card.
-        assertTrue(generateSequence(Mockup.label(o, "Listening").parent as View) { it.parent as? View }.takeWhile { it !== o }.none { it.background != null })
+        val first = at(Mockup.label(o, "On the panel"))
+        val second = at(Mockup.label(o, "In Home Assistant"))
+        assertEquals("their names at one height", first.top, second.top)
+        assertTrue(second.left > first.right)
+        val rows = listOf("Wake word", "Sound when listening").map { at(rowOf(Mockup.label(o, it))) }
+        assertTrue("in half a page one row under the other", rows[1].top > rows[0].bottom && rows[1].left == rows[0].left && rows[0].right < second.left)
+        assertTrue(at(Mockup.label(o, "Listening")).bottom < first.top)
+        // No room for two: one under the other.
+        Mockup.layout(o, 1000, 720)
+        assertTrue(at(Mockup.label(o, "In Home Assistant")).top > at(Mockup.label(o, "Sound when listening")).bottom)
     }
 
+    /** Rows with no group go two by two, as high as each other; one alone, and a line of text, have the whole width. */
     @Test
-    fun aCardHasTheSamePaddingOnEverySideAndNoLineAboveItsFirstRow() {
-        val o = open()
-        o.previewSection("other")
+    fun rowsGoTwoByTwo() {
+        fun link(n: String, line: String = "") = SettingsItem.Link(n, line) {}
+        val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
+        o.show(KioskSettingsOverlay.Model(listOf(
+            SettingsSection("four", "Four", listOf(link("A", "a line that needs more than one line in half of a page, so its row is higher than the other"), link("B"), SettingsItem.Note { "a note" }, link("C"))),
+            SettingsSection("one", "One", listOf(link("Alone"))),
+        ), "0.4.3"))
         Mockup.idle(); Mockup.layout(o)
-        val card = cardOf(Mockup.label(o, "x"))
-        assertEquals("the Note is the card's first child: no hairline above it", Mockup.label(o, "x"), card.getChildAt(0))
-        assertEquals(card.paddingTop, card.paddingBottom)
-        assertEquals(card.paddingLeft, card.paddingRight)
+        fun row(n: String) = at(rowOf(Mockup.label(o, n)))
+        assertTrue(row("A").top == row("B").top && row("A").bottom == row("B").bottom && row("B").left > row("A").right)
+        assertTrue("the note under both", row("a note").top >= row("A").bottom && row("a note").width() > row("A").width() * 2)
+        assertTrue(row("C").top >= row("a note").bottom && row("C").left == row("A").left)
+        val whole = row("a note").width()
+        o.previewSection("one")
+        Mockup.idle(); Mockup.layout(o)
+        assertEquals(whole, row("Alone").width())
     }
 
     @Test

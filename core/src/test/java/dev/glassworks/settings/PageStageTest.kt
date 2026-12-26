@@ -1,0 +1,143 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.settings
+
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.GlassSlider
+import dev.glassworks.ui.PaneIcon
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** The top of a settings page (#4449): a number to set over the lamp, and a page's name that keeps clear of what's there. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w960dp-h480dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class PageStageTest {
+    private val context = RuntimeEnvironment.getApplication()
+    private val g = Glass(context, SETTINGS_COLORS)
+    private val title = g.heading(35f)
+    private val set = ArrayList<Float>()
+    private var level = 40f
+    private var lit = true
+
+    private val dial = LampDial(SettingsItem.Slider("Volume", { level }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done -> level = v; done(null) }, { if (lit) "Volume" else "Muted" }, { lit })
+
+    private fun stage(name: String = "Sound", narrow: Boolean = false) = PageStage(context, g, title, FrameLayout(context)).apply {
+        title.text = name
+        shape = PageStage.Shape.of(480f, if (narrow) 8f else 20f, narrow)
+        onSet = { set += it }
+    }
+
+    private fun PageStage.lay(w: Int = 692) = apply { measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), 0); layout(0, 0, measuredWidth, measuredHeight) }
+    private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { p -> List(p.childCount) { p.getChildAt(it) }.flatMap(::views) }.orEmpty())
+    private fun label(o: View, text: String) = views(o).filterIsInstance<TextView>().single { it.text.toString() == text }
+    private fun handle(o: View) = views(o).filterIsInstance<GlassSlider>().single()
+    private fun at(v: View) = Rect(v.left, v.top, v.right, v.bottom)
+
+    /** A finger down in the light, along [path], and up. */
+    private fun drag(o: View, vararg path: Pair<Float, Float>) {
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float, y: Float) = MotionEvent.obtain(t, t, action, x, y, 0).let { o.dispatchTouchEvent(it); it.recycle() }
+        val x = o.width / 2f; val y = o.height * 0.6f
+        send(MotionEvent.ACTION_DOWN, x, y)
+        path.forEach { (dx, dy) -> send(MotionEvent.ACTION_MOVE, x + dx, y + dy) }
+        path.last().let { (dx, dy) -> send(MotionEvent.ACTION_UP, x + dx, y + dy) }
+    }
+
+    @Test fun itsButtonsAndKeysSetTheNumber() {
+        val o = stage().apply { dial(dial) }.lay()
+        assertTrue(o.lit)
+        label(o, "40")
+        label(o, "+").performClick()
+        label(o, "−").performClick()
+        label(o, "−").performClick()
+        assertEquals(listOf(45f, 40f, 35f), set)
+        label(o, "35")
+        handle(o).onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(36f, set.last(), 0f)
+        // Where it is now, asked again: what was set elsewhere shows.
+        level = 80f
+        o.follow()
+        label(o, "80")
+        assertEquals(0.8f, o.level(o.value), 0.001f)
+    }
+
+    @Test fun aSidewaysDragSetsItOnceAndUpAndDownIsTheScrollsNotIts() {
+        val o = stage().apply { dial(dial) }.lay()
+        val moves = ArrayList<Float>()
+        o.onMove = { moves += it }
+        drag(o, 0f to -30f, 0f to -90f)
+        assertTrue("nothing moves with the page: $moves", moves.isEmpty() && set.isEmpty())
+        // The first step only says it's a drag; then 3 dp are a hundredth.
+        drag(o, 40f to 0f, 100f to 0f)
+        assertEquals("while it's held", 60f, moves.last(), 0f)
+        assertEquals("saved when it's let go", listOf(60f), set)
+        assertFalse(handle(o).dragging)
+    }
+
+    @Test fun aScreenReaderHearsASliderWithItsNameAndNamedButtons() {
+        val o = stage().apply { dial(dial) }.lay()
+        val info = AccessibilityNodeInfo.obtain().also { handle(o).onInitializeAccessibilityNodeInfo(it) }
+        assertEquals(SeekBar::class.java.name, info.className)
+        assertEquals("Volume", info.contentDescription)
+        assertEquals(40f, info.rangeInfo.current, 0f)
+        assertEquals(listOf("Lower", "Higher"), listOf("−", "+").map { label(o, it).contentDescription })
+        // The number is the slider's to say, once.
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO, label(o, "40").importantForAccessibility)
+    }
+
+    @Test fun mutedItSaysSoAndKeepsTheNumber() {
+        val o = stage().apply { dial(dial) }.lay()
+        lit = false
+        o.follow()
+        label(o, "Muted")
+        assertEquals(Glass.MU, label(o, "40").currentTextColor)
+    }
+
+    /** A name as long as they get, in one word and in several: never cut or broken, and clear of what's over the lamp. */
+    @Test fun aLongNameKeepsClear() {
+        for ((narrow, w) in listOf(false to 692, true to 440)) for (name in listOf("Voice", "Benachrichtigungen", "Zigbee / Thread radio", "Sprachsteuerung")) {
+            val o = stage(name, narrow).apply { icon(PaneIcon.of("assist"), on = true) }.lay(w)
+            val picture = views(o).single { it is PaneIcon.IconView }
+            val why = "$name, ${if (narrow) "narrow" else "wide"}: ${at(title)} by ${at(picture)}"
+            assertFalse(why, Rect.intersects(at(title), at(picture)))
+            assertTrue(why, title.left >= 0 && title.right <= w && picture.bottom < o.height)
+            val l = title.layout
+            assertEquals("$why isn't cut", 0, (0 until l.lineCount).sumOf { l.getEllipsisCount(it) })
+            for (i in 0 until l.lineCount - 1) assertTrue("$why breaks between words", name[l.getLineEnd(i) - 1] in " /")
+        }
+        val o = stage("Bildschirm", narrow = true).apply { dial(dial) }.lay(440)
+        for (t in listOf("Volume", "40", "−", "+")) assertFalse("$t: ${at(label(o, t))} on ${at(title)}", Rect.intersects(at(label(o, t)), at(title)))
+    }
+
+    /** A page about neither has no lamp and is as high as its name; the number is gone, not hidden. */
+    @Test fun withoutEitherThereIsOnlyTheName() {
+        val o = stage().apply { dial(dial) }.lay()
+        val high = o.height
+        o.clear()
+        o.lay()
+        assertFalse(o.lit)
+        assertTrue(o.height < high / 2)
+        assertTrue(views(o).none { it is GlassSlider })
+    }
+}

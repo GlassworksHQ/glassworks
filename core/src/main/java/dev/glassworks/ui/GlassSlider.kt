@@ -30,11 +30,11 @@ private val T = Catalog("ui")
  * minus/plus) step it, and accessibility services see a range with scroll forward/backward and set
  * progress, each setting the value at once. Snaps to [step]. Main thread.
  */
-class GlassSlider(
+open class GlassSlider(
     context: Context,
-    private val min: Float,
-    private val max: Float,
-    private val step: Float,
+    protected val min: Float,
+    protected val max: Float,
+    protected val step: Float,
 ) : View(context) {
 
     var value: Float = min
@@ -45,7 +45,11 @@ class GlassSlider(
 
     /** A finger is on it: a value read from elsewhere waits until it lets go. */
     var dragging = false
-        private set
+        protected set
+
+    /** The lights its track is lit in, left and right. */
+    var light = LampLight(Glass.SKY, Glass.VIOLET)
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     private val dp = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -56,6 +60,9 @@ class GlassSlider(
     private var downValue = min
 
     init { isClickable = true; isFocusable = true; contentDescription = T("ui.slider") }
+
+    /** [by] more or less, the way a key sets it: at once. */
+    fun nudge(by: Float) { if (isEnabled) setFromAction(value + by) }
 
     /** Sets [v] the way a key or an accessibility action does: at once, through [onMove] and [onSet]. */
     private fun setFromAction(v: Float): Boolean {
@@ -90,7 +97,7 @@ class GlassSlider(
         paint.color = Color.argb(30, 255, 255, 255)
         c.drawRoundRect(left, cy - trackH / 2, right, cy + trackH / 2, trackH, trackH, paint)
         paint.color = Color.WHITE // the shader's colours, unmuted
-        paint.shader = LinearGradient(left, 0f, right, 0f, Glass.SKY, Glass.VIOLET, Shader.TileMode.CLAMP)
+        paint.shader = LinearGradient(left, 0f, right, 0f, light.a, light.b, Shader.TileMode.CLAMP)
         paint.alpha = if (isEnabled) 255 else 90
         c.drawRoundRect(left, cy - trackH / 2, x, cy + trackH / 2, trackH, trackH, paint)
         paint.shader = null

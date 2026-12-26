@@ -98,7 +98,7 @@ class OverviewPage(context: Context) : FrameLayout(context) {
         page.level = health.level
         // Drawn anew only when what it's made of changes: a rebuild would cancel a tap in progress. The
         // uptime and the facts' readings change in place.
-        val now = listOf(settingsText.language(), health.headline, health.troubles.map { listOf(it.title, it.detail, it.href) }, s.tiles.map { it.label to it.tone },
+        val now = listOf(settingsText.language(), page.colors, health.headline, health.troubles.map { listOf(it.title, it.detail, it.href) }, s.tiles.map { it.label to it.tone },
             s.panes.map { listOf(it.id, it.title, it.state, PanelHealth.switchOf(s, it)?.value()) }, answer, more, shape)
         if (now == drawn) { meta?.text = meta(s); s.tiles.forEachIndexed { n, t -> facts.getOrNull(n)?.invoke(t) }; return }
         drawn = now
@@ -295,7 +295,7 @@ class OverviewPage(context: Context) : FrameLayout(context) {
             addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
             if (master != null && id != null) {
                 lateinit var t: Glass.Toggle
-                t = g.toggle(master.value(), p.title) { v -> onSwitch?.invoke(id, v, t) }
+                t = Glass(context, SETTINGS_COLORS.lit(page.colors)).toggle(master.value(), p.title) { v -> onSwitch?.invoke(id, v, t) }
                 t.reach(card)
                 addView(t)
             }
