@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.PasswordDots
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -154,6 +155,18 @@ class InputRowsTest {
         assertEquals("HA sends it too, and its answer says why not", listOf("text.set_value(value=12ab)"), calls)
         put("text.pin", "5678", "min" to 4, "max" to 8, "pattern" to "[0-9]*", "mode" to "password")
         assertFalse(field.showsInvalid)
+    }
+
+    @Test fun aPasswordStandsAsDotsAndOtherTextAsItIs() {
+        put("text.pin", "", "min" to 0, "max" to 8, "mode" to "password")
+        val field = one<HaInputField>(card("text.pin"))
+        PasswordDots.check("a password", field.editor)
+        put("text.pin", "1234", "min" to 0, "max" to 8, "mode" to "text")
+        assertEquals("1234", PasswordDots.drawn(field.editor))
+        put("text.pin", "", "min" to 0, "max" to 9, "mode" to "password")
+        PasswordDots.check("a password again", field.editor)
+        val lines = HaInputField(ctx, multiline = true).apply { bind("", "", "PIN", disabled = false, rules = HaInputField.Rules(password = true)) }
+        PasswordDots.check("made for several lines", lines.editor)
     }
 
     @Test fun aTextFieldKeepsItsInputsWidthInANarrowRow() {
