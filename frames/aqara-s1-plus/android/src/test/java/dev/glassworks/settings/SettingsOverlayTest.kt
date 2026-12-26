@@ -343,7 +343,8 @@ class SettingsOverlayTest {
         val list = views(sheet).filterIsInstance<android.widget.ScrollView>().single()
         assertTrue("it scrolls", list.canScrollVertically(1) && list.canScrollVertically(-1))
         val picked = views(list).filterIsInstance<TextView>().first { it.text.toString() == "Zone 40" }
-        assertTrue("the picked one shows: ${at(picked)} in ${at(list)}", at(picked).top >= at(list).top && at(picked).bottom <= at(list).bottom)
+        val seen = at(list).apply { offset(0, list.scrollY) } // a view's own scrolling counts in its place
+        assertTrue("the picked one shows: ${at(picked)} in $seen", at(picked).top >= seen.top && at(picked).bottom <= seen.bottom)
         save.performClick()
         settle()
         assertTrue("the same one again saves nothing", saved.isEmpty() && o.previewSheet() == null)
