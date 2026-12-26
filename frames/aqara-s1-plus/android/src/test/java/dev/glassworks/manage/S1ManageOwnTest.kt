@@ -46,7 +46,7 @@ class S1ManageOwnTest {
         val server = manage().server
         @Suppress("UNCHECKED_CAST")
         val served = dev.glassworks.manage.ManageServer::class.java.getDeclaredField("qrPaths").apply { isAccessible = true }.get(server) as Set<String>
-        assertEquals(setOf("/signin", SignInServer.CONTINUE, "/callback", ThreadJoin.PATH, SignInServer.THREAD_CONTINUE, ThreadJoin.CALLBACK), served)
+        assertEquals(setOf("/signin", SignInServer.CONTINUE, "/callback", "/signin/panel", ThreadJoin.PATH, SignInServer.THREAD_CONTINUE, ThreadJoin.CALLBACK), served)
     }
 
     @Test fun theDiagnosticsEndWithTheRootSide() {

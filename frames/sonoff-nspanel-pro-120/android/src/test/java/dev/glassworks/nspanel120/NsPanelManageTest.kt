@@ -49,7 +49,7 @@ class NsPanelManageTest {
         assertEquals(thread, NsPanelParts.NSPANEL_MANAGE.qrPaths)
         @Suppress("UNCHECKED_CAST")
         val served = ManageServer::class.java.getDeclaredField("qrPaths").apply { isAccessible = true }.get(manage().server) as Set<String>
-        assertEquals(setOf("/signin", SignInServer.CONTINUE, "/callback") + thread, served)
+        assertEquals(setOf("/signin", SignInServer.CONTINUE, "/callback", "/signin/panel") + thread, served)
     }
 
     @Test fun theRadiosRowLinksTheThreadShare() {
