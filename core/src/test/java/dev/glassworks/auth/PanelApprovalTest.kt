@@ -7,6 +7,8 @@ package dev.glassworks.auth
 
 import dev.glassworks.auth.SignInServer.Request
 import dev.glassworks.auth.SignInServer.Response
+import java.net.InetAddress
+import java.net.Socket
 import java.net.URI
 import java.util.concurrent.FutureTask
 import org.json.JSONArray
@@ -121,7 +123,8 @@ class PanelApprovalTest {
                 """{"access_token":"fixture","token_type":"Bearer","refresh_token":"fixture","expires_in":1800}"""
             override fun get(url: String, maxBytes: Int) = -1 to ""
         }
-        val server = SignInServer(0, { site.base }, HaTokenClient(poster), { auth, _ -> stored = auth },
+        val loopback = InetAddress.getLoopbackAddress()
+        val server = SignInServer(0, { site.base }, HaTokenClient(poster), { auth, _ -> stored = auth }, bindAddress = loopback,
             signedIn = { stored != null }, onScreen = { "abcdef" }).also { it.approval = gate }
         private val headers = mapOf("host" to host)
         fun begin(code: String = "abcdef") = server.handle(Request("GET", SignInServer.CONTINUE, mapOf("c" to code), headers))
@@ -224,6 +227,26 @@ class PanelApprovalTest {
         assertEquals(null, screen!!.notice)
     }
 
+    @Test fun theServerReadsTheFormAndRedirectsToACleanGet() = with(Home()) {
+        offer()
+        server.start()
+        try {
+            val body = "nonce=$nonce&action=add"
+            val reply = Socket(loopback, server.localPort).use { socket ->
+                socket.soTimeout = 5000
+                socket.getOutputStream().write(("POST ${PanelApproval.PATH} HTTP/1.1\r\nHost: $host\r\nOrigin: http://$host\r\n" +
+                    "Cookie: $cookie\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\n\r\n$body").toByteArray())
+                socket.getInputStream().bufferedReader().readText()
+            }
+            assertTrue(reply.startsWith("HTTP/1.1 303 ") && reply.contains("Location: ${PanelApproval.PATH}\r\n"))
+            assertFalse(reply.contains(nonce) || reply.contains(cookie))
+            runJob()
+            assertTrue(html().contains("Panel added"))
+        } finally {
+            server.stop()
+        }
+    }
+
     @Test fun noAdminNoDiscoveryAmbiguousDiscoveryAndExistingEntryLeaveOnlyTheSteps() {
         for (change in listOf<Home.() -> Unit>({ admin = false }, { admin = null }, { existing = ours }, { online = false },
             { discoveries = emptyList() }, { discoveries = listOf("other" to other) }, { discoveries += "twin" to ours },
@@ -294,6 +317,14 @@ class PanelApprovalTest {
         assertTrue(html().contains("Couldn’t confirm the panel"))
         assertTrue(html().contains("three steps"))
         assertEquals(listOf("POST", "POST/mine", "DELETE/mine"), writes)
+    }
+
+    @Test fun withoutAnIdThereIsNoFlowWeCanSafelyCancel() = with(Home()) {
+        offer()
+        afterStart = { throw java.io.IOException() }
+        add()
+        assertTrue(html().contains("three steps"))
+        assertEquals(listOf("POST"), writes)
     }
 
     @Test fun aReassignedAddressIsNeverSubmitted() = with(Home()) {
