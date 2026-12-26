@@ -47,6 +47,7 @@ class FrameEntitiesTest {
     private val app = RuntimeEnvironment.getApplication()
 
     /** The core's screen entities and the camera's presence, in the order the S1 lists them. */
+    private val rangeIds = listOf("custom_brightness_range", "min_manual_brightness", "max_manual_brightness")
     private val screenIds = listOf(
         "screen", "auto_brightness", "presence", "illuminance", "screen_mode", "idle_timeout", "max_brightness",
         "presence_range", "screen_rotation", "camera_presence",
@@ -75,12 +76,12 @@ class FrameEntitiesTest {
         ) { sensor(Sensor.TYPE_LIGHT); camera() },
         Case(
             "lululemon-mirror: a camera, no sensors, no touch", { generic(dev.glassworks.s1.frame.TestFrames.MIRROR_PROPS) },
-            listOf("screen", "screen_mode", "idle_timeout", "screen_rotation", "camera_presence"),
+            listOf("screen", "screen_mode", "idle_timeout") + rangeIds + listOf("screen_rotation", "camera_presence"),
         ) { camera(); keysOnly() },
     )
 
     @Test fun eachFrameListsTheScreenEntitiesItsHardwareBacks() {
-        for (c in cases) assertEquals(c.name, c.screen, entityIds(c).filter { it in screenIds })
+        for (c in cases) assertEquals(c.name, c.screen, entityIds(c).filter { it in screenIds || it in rangeIds })
     }
 
     /**

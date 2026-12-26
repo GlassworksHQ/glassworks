@@ -714,6 +714,7 @@ class PanelDevice(
         "presence" -> presence is ScreenHardware.Presence.Sensor
         "presence_range" -> (presence as? ScreenHardware.Presence.Sensor)?.ranged == true
         "auto_brightness", "illuminance", "max_brightness" -> light
+        "custom_brightness_range", "min_manual_brightness", "max_manual_brightness" -> backlightOff
         else -> true
     }
 
@@ -772,6 +773,26 @@ class PanelDevice(
             get = { Math.round(prefs.maxBrightness * 100f).toFloat() },
             set = { prefs.maxBrightness = (it / 100f).coerceIn(0.05f, 1f); ui { screen.refreshBrightness(immediate = true) } },
         ),
+        SwitchEntity(
+            "custom_brightness_range", name = "Custom brightness range", icon = "mdi:brightness-percent", category = EntityCategory.CONFIG,
+            disabledByDefault = true, get = { prefs.customBrightnessRange },
+            set = {
+                prefs.useBrightnessRange(it, hardware.light) { screen.currentBrightness(prefs.manualBrightness) }
+                ui { screen.refreshBrightness() }
+            },
+        ).apply { authOnly = true },
+        NumberEntity(
+            "min_manual_brightness", name = "Minimum manual brightness", icon = "mdi:brightness-5", disabledByDefault = true,
+            min = 1f, max = 99f, step = 1f, unit = "%", mode = 1,
+            get = { prefs.minManualBrightness.toFloat() },
+            set = { prefs.minManualBrightness = Math.round(it); ui { screen.refreshBrightness() } },
+        ).apply { authOnly = true },
+        NumberEntity(
+            "max_manual_brightness", name = "Maximum manual brightness", icon = "mdi:brightness-7", disabledByDefault = true,
+            min = 2f, max = 100f, step = 1f, unit = "%", mode = 1,
+            get = { prefs.maxManualBrightness.toFloat() },
+            set = { prefs.maxManualBrightness = Math.round(it); ui { screen.refreshBrightness() } },
+        ).apply { authOnly = true },
         NumberEntity(
             "presence_range", "Presence range", "mdi:signal-distance-variant", disabledByDefault = true, min = 0f, max = 2.5f, step = 0.1f,
             unit = "m", mode = 2, deviceClass = "distance",

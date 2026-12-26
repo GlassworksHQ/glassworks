@@ -216,6 +216,28 @@ class ScreenByFrameTest {
         assertTrue(rows.none { it is SettingsItem.Slider && it.title == "Presence range" })
     }
 
+    @Test fun onlyBacklightOffFramesOfferAManualRangeAndItsEndsStayOrdered() {
+        val mirror = TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test"))
+        val title = "Custom brightness range"
+        assertFalse(title in screen(generic()).first.titles())
+        val (rows, html) = screen(mirror)
+        assertTrue(title in html)
+        assertFalse("Minimum manual brightness" in rows.titles())
+        rows.filterIsInstance<SettingsItem.Switch>().single { it.title == title }.save(true) {}
+        assertFalse(prefs.autoBrightness)
+        assertTrue(prefs.manualBrightness > 0f)
+        val sliders = screen(mirror).first.filterIsInstance<SettingsItem.Slider>()
+        val min = sliders.single { it.title == "Minimum manual brightness" }
+        val max = sliders.single { it.title == "Maximum manual brightness" }
+        min.save(1f) {}
+        max.save(30f) {}
+        assertEquals(1..30, prefs.manualBrightnessRange)
+        min.save(40f) {}
+        assertEquals(29..30, prefs.manualBrightnessRange)
+        max.save(2f) {}
+        assertEquals(29..30, prefs.manualBrightnessRange)
+    }
+
     @Test fun theMirrorHasNoLinkToAndroidsSettings() {
         camera()
         assertTrue("a tablet has it, on Device", SettingsMenu.ANDROID_TITLE in page(generic(), "device").second)

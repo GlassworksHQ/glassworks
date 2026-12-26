@@ -24,12 +24,13 @@ import org.robolectric.shadows.ShadowSensor
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.shadows.ShadowPowerManager
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.s1.frame.TestFrames
 
 /**
- * The two numbers Home Assistant's night mode sets (#473), driven through their entities as HA does: Idle timeout
- * and Max auto brightness.
+ * Screen settings driven through their entities as Home Assistant does, including night mode (#473).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -39,7 +40,10 @@ class PanelDeviceScreenNumbersTest {
 
     private val runtime = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
 
-    private fun withDevice(block: PanelDevice.(set: (String, Float) -> Unit, state: (String) -> Float) -> Unit) {
+    private fun withDevice(
+        runtime: GlassworksRuntime = this.runtime,
+        block: PanelDevice.(set: (String, Float) -> Unit, state: (String) -> Float) -> Unit,
+    ) {
         val device = PanelDevice(app, runtime, runtime::devicePanes)
         try {
             device.initEntities(
@@ -128,6 +132,31 @@ class PanelDeviceScreenNumbersTest {
         assertEquals(0.2f, runtime.screen.brightness, 1e-4f)
         set("max_brightness", 100f)
         assertEquals("and back up for the day, as quickly", 1f, runtime.screen.brightness, 1e-4f)
+    }
+
+    @Test fun mirrorLimitsChangeTheWindowButNotTheScreenLight() {
+        val mirror = KioskApp.runtime(TestFrames.mirror(app), build = AppBuild("1.0.0", 10000, debug = false))
+        withDevice(mirror) { set, state ->
+            mirror.screen.start(app)
+            var window = -1f
+            mirror.screen.onBrightness = { window = it }
+            for (id in listOf("custom_brightness_range", "min_manual_brightness", "max_manual_brightness")) {
+                assertTrue(id, entityList().single { it.objectId == id }.authOnly)
+            }
+            val toggle = entityList().single { it.objectId == "custom_brightness_range" }
+            toggle.command(ProtoMessage(ProtoWriter().fixed32(1, toggle.key, true).bool(2, true).toByteArray()))
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(mirror.screen.brightness > 0f)
+            mirror.screen.setManualBrightness(0.01f)
+            set("min_manual_brightness", 5f)
+            assertEquals(5f, state("min_manual_brightness"), 0f)
+            assertEquals(0.05f, window, 0f)
+            val light = entityList().single { it.objectId == "screen" }
+            assertEquals(0.01f, ProtoMessage(light.state()!!.toByteArray()).float(3), 0f)
+            mirror.screen.setManualBrightness(1f)
+            set("max_manual_brightness", 30f)
+            assertEquals(0.3f, window, 0f)
+        }
     }
 
     @Test fun maxAutoBrightnessIsAPercentOfTheCurvesCeiling() = withDevice { set, state ->

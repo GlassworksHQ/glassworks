@@ -9,6 +9,7 @@ import android.hardware.Sensor
 import android.hardware.SensorManager
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
+import dev.glassworks.frame.SleepMode
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.PaneDefinition
 import kotlin.math.roundToInt
@@ -24,6 +25,7 @@ data class ScreenHardware(
     val light: Boolean,
     val touch: Boolean,
     val autoRotate: Boolean = false,
+    val backlightOff: Boolean = false,
 ) {
 
     /** Who tells the screen that someone is near. */
@@ -69,6 +71,7 @@ data class ScreenHardware(
                 light = frame.light?.available(context) == true,
                 touch = frame.input == Input.TOUCH,
                 autoRotate = canAutoRotate(frame, context),
+                backlightOff = frame.sleepMode == SleepMode.BACKLIGHT_OFF,
             )
         }
 

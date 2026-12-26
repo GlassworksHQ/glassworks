@@ -113,7 +113,22 @@ class ManageBackup(
 
     fun cancel(session: String): HttpResponse { forget(session); return HttpResponse.seeOther(PATH) }
 
-    /** Makes the changes the form picked (`r<id>`), in the file's order: a pane's on/off comes before its settings. */
+    // Each brightness limit clamps against the other. Widen the range first when restoring both,
+    // even if a file lists the maximum first. Leave single selections and other settings alone.
+    private fun restoreOrder(rows: List<SettingsBackup.Row>): List<SettingsBackup.Row> {
+        fun limit(key: String) = rows.indexOfFirst {
+            it.entry.section == "screen" && it.entry.key == key && it.item is SettingsItem.Slider
+        }
+        val min = limit("min_manual_brightness")
+        val max = limit("max_manual_brightness")
+        if (min < 0 || max < 0) return rows
+        val currentMax = (rows[max].item as SettingsItem.Slider).value()
+        val maxFirst = rows[min].entry.value.toFloat() >= currentMax
+        if (maxFirst == (max < min)) return rows
+        return rows.toMutableList().also { java.util.Collections.swap(it, min, max) }
+    }
+
+    /** Makes the changes the form picked (`r<id>`), keeping a pane's on/off before its settings. */
     fun restore(req: HttpRequest, session: String, who: String): HttpResponse {
         val w = waitingFor(session) ?: return HttpResponse.seeOther("$PATH?done=$GONE")
         synchronized(w) {
@@ -122,8 +137,8 @@ class ManageBackup(
             var done = 0
             var restart = false
             val problems = ArrayList<Pair<String, String>>()
-            for (row in w.backup.plan(host.status()).rows) {
-                if (req.form["r${row.id}"] != "1") continue
+            val picked = w.backup.plan(host.status()).rows.filter { req.form["r${it.id}"] == "1" }
+            for (row in restoreOrder(picked)) {
                 val item = row.item ?: continue
                 val e = row.entry
                 if (row.ask != null && !answered(req.form["a${row.id}"], session, e.section, e.key, e.value)) {

@@ -719,6 +719,35 @@ class KioskPrefs(
         get() = sp.getFloat("manual_brightness", -1f)
         set(v) = sp.edit().putFloat("manual_brightness", v).apply()
 
+    val customBrightnessRange: Boolean get() = sp.getBoolean("custom_brightness_range", false)
+
+    // A frame without a light sensor can still have Auto brightness on from the default settings.
+    fun useBrightnessRange(enabled: Boolean, hasLight: Boolean, level: () -> Float) {
+        val edit = sp.edit().putBoolean("custom_brightness_range", enabled)
+        if (enabled && (!hasLight || !autoBrightness) && (autoBrightness || manualBrightness <= 0f)) {
+            edit.putFloat("manual_brightness", level().coerceIn(0.01f, 1f)).putBoolean("auto_brightness", false)
+        }
+        edit.apply()
+    }
+
+    // Keep the other end in place when a slider or Home Assistant crosses it.
+    var minManualBrightness: Int
+        get() = sp.getInt("min_manual_brightness", 10)
+        set(v) = synchronized(brightnessLock) {
+            sp.edit().putInt("min_manual_brightness", v.coerceIn(1, maxManualBrightness - 1)).apply()
+        }
+
+    var maxManualBrightness: Int
+        get() = sp.getInt("max_manual_brightness", 100)
+        set(v) = synchronized(brightnessLock) {
+            sp.edit().putInt("max_manual_brightness", v.coerceIn(minManualBrightness + 1, 100)).apply()
+        }
+
+    override val manualBrightnessRange: IntRange?
+        get() = synchronized(brightnessLock) {
+            if (customBrightnessRange) minManualBrightness..maxManualBrightness else null
+        }
+
     /**
      * Screen orientation override: [dev.glassworks.screen.ScreenRotation.DEFAULT] follows the frame's own
      * ([dev.glassworks.frame.Frame.orientation]); any other value locks the activity to that orientation.
@@ -866,6 +895,8 @@ class KioskPrefs(
     }
 
     companion object {
+        // Manage and ESPHome use different KioskPrefs instances for the same file.
+        private val brightnessLock = Any()
         internal const val SCREENSAVER = "screensaver"
         internal const val SCREENSAVER_SEC = "screensaver_sec"
         private const val SETUP_UP_AT_RESTART = "setup_up_at_restart"
