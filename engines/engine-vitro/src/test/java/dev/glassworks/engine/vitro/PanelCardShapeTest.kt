@@ -115,13 +115,36 @@ class PanelCardShapeTest {
     }
 
     @Test fun aColorThemeOnTheChildKeepsThePanelShape() {
-        val tinted = """{"type":"tile","theme":"Tint","entity":"light.lounge"}"""
+        val tinted = """{"type":"button","theme":"Tint","entity":"light.lounge"}"""
         assertShape(cards("""{"type":"custom:mod-card","card":$tinted}""").single(), 0f, 0)
     }
 
     @Test fun theChildThemeCanExplicitlySetItsOwnBorderAndRadius() {
-        val framed = """{"type":"tile","theme":"Frame","entity":"light.lounge"}"""
+        val framed = """{"type":"button","theme":"Frame","entity":"light.lounge"}"""
         assertShape(cards("""{"type":"custom:mod-card","card":$framed}""").single(), 6f, 3)
+    }
+
+    @Test fun theStacksRadiusVariableReachesItsCards() {
+        val root = """{"type":"vertical-stack","card_mod":{"style":":host { --ha-card-border-radius: 20px 4px; }"},"cards":[$entity]}"""
+        val child = cards(root, "masonry").single()
+        assertArrayEquals(floatArrayOf(20f, 20f, 4f, 4f, 20f, 20f, 4f, 4f),
+            child.surfaceCorners!!.css.radii(200f, 100f, 1f), 0.01f)
+    }
+
+    /** A button, an entity card, a tile and a Mushroom card with [theme] in a stack whose card_mod sets a radius of 2 px, on a page whose theme sets 8 px. */
+    private fun themed(theme: String): List<CardSurface> {
+        val inner = listOf("button", "entity", "tile", "custom:mushroom-entity-card").joinToString { """{"type":"$it","theme":"$theme","entity":"light.lounge"}""" }
+        val stack = """{"type":"vertical-stack","card_mod":{"style":":host { --ha-card-border-radius: 2px }"},"cards":[$inner]}"""
+        return cards(stack, "masonry", mapOf("ha-card-border-radius" to "8px"))
+    }
+
+    private fun radii(cards: List<CardSurface>) = cards.map { (it.background as GradientDrawable).cornerRadius / 1.5f }
+
+    /** Home Assistant sets a card's theme on the card itself, and only some cards take one (applyThemesOnElement). */
+    @Test fun aCardsOwnThemeWinsOverTheCardModAroundItIfTheCardTakesOne() {
+        assertEquals("the theme sets a radius", listOf(4f, 4f, 2f, 2f), radii(themed("Frame")))
+        assertEquals("it sets none", listOf(2f, 2f, 2f, 2f), radii(themed("Tint")))
+        assertEquals("the page's own theme, named again", listOf(8f, 8f, 2f, 2f), radii(themed("Page")))
     }
 
     @Test fun nearerCardModPropertiesWinOverThePanelDefaults() {

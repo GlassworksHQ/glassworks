@@ -1,17 +1,19 @@
 package dev.glassworks.urlcast
 
+import org.json.JSONException
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.DataInputStream
-import java.io.EOFException
 import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -85,12 +87,12 @@ class UrlcastReceiverTest {
 
         /** The receiver closed the connection. */
         fun closedByReceiver(): Boolean = try {
-            while (true) next()
-            @Suppress("UNREACHABLE_CODE") false
-        } catch (_: EOFException) {
+            while (input.read() != -1) Unit
             true
-        } catch (_: IOException) {
-            true
+        } catch (_: SocketTimeoutException) {
+            false
+        } catch (_: SocketException) {
+            !socket.isClosed // a reset by the peer
         }
 
         /** Connects as a version 3 sender, through Initial and the first PlaybackUpdate. */
@@ -226,6 +228,29 @@ class UrlcastReceiverTest {
         s.send(UrlcastReceiver.SEEK, """{"time":1}""")
         assertEquals("seek 1.0", call())
         assertTrue(plays.isEmpty())
+    }
+
+    @Test fun aQuietConnectionIsStillOpen() {
+        start()
+        val s = FakeSender().handshake()
+        s.socket.soTimeout = 100
+        assertFalse(s.closedByReceiver())
+        s.send(UrlcastReceiver.SEEK, """{"time":12}""")
+        assertEquals("seek 12.0", call())
+    }
+
+    @Test fun nonpositiveSenderLimitsAreRejectedBeforeListening() {
+        for (n in listOf(0, -1)) {
+            assertThrows(IllegalArgumentException::class.java) { UrlcastReceiver("Kitchen", listener, maxSenders = n) }
+        }
+    }
+
+    @Test fun playlistNumbersAndEventTypesCannotWrapIntoRange() {
+        for (key in listOf("offset", "forwardCache", "backwardCache")) {
+            assertNull(key, Playlist.parse("""{"contentType":0,"items":[],"$key":2147483648}"""))
+        }
+        assertEquals(Int.MAX_VALUE, Playlist.parse("""{"contentType":0,"items":[],"forwardCache":2147483647}""")?.forwardCache)
+        assertThrows(JSONException::class.java) { Codec.subscription(JSONObject("""{"event":{"type":4294967296}}""")) }
     }
 
     @Test fun aPacketWithNoOpcodeOrPastTheLimitClosesTheConnection() {

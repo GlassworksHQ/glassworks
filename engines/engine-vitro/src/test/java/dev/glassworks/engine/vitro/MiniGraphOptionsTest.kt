@@ -37,7 +37,6 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * mini-graph-card 0.13.0 with several states, theme colors and configs it refuses. The boxes and colors are what the card
@@ -47,6 +46,7 @@ import org.robolectric.shadows.ShadowLooper
 @Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniGraphOptionsTest {
+    private val left = graphWorkLeft()
     private val now = 1_794_499_680_000L
     private val opened = ArrayList<String>()
     private val theme by lazy { ThemeResolver.resolve(ThemeCatalog(), true) }
@@ -64,7 +64,7 @@ class MiniGraphOptionsTest {
             fetchHistory = { ids, _, done -> done(ids.associateWith { points }) }, subscribeTemplate = { _, _ -> {} }, now = { now },
         )
         val card = MiniGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mini-graph-card", "name": "Home", $options}""")))
-        withGraphWork { ShadowLooper.idleMainLooper() }
+        awaitGraphWork(left)
         if (HaLocale.current.language == "he") card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         card.measure(View.MeasureSpec.makeMeasureSpec((width * 1.5).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, card.measuredWidth, card.measuredHeight)

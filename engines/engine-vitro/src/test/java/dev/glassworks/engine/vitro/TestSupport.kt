@@ -14,12 +14,18 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.ui.ImagePool
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPausedLooper
+import org.robolectric.util.ReflectionHelpers
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -285,6 +291,8 @@ class FakeHaServer {
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
+
+    val todoItems = org.json.JSONArray()
 
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
@@ -726,7 +734,7 @@ class FakeHaServer {
             }
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
-                event(sock, id, JSONObject().put("items", org.json.JSONArray()))
+                event(sock, id, JSONObject().put("items", todoItems))
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
@@ -984,18 +992,73 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
  * discards this test's queue. Waiting for a message leaves the virtual minute timer alone.
  */
 internal fun withGraphWork(test: () -> Unit) {
+    val before = graphWorkLeft()
     try {
         test()
     } finally {
         val main = ShadowLooper.getShadowMainLooper() as ShadowPausedLooper
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (GraphWork.pending.get() > 0) {
+        while (GraphWork.pending.get() > before) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0) break
             main.poll(TimeUnit.NANOSECONDS.toMillis(remaining).coerceAtLeast(1))
             main.idle()
         }
-        assertEquals("Unfinished graph work at test teardown", 0, GraphWork.pending.get())
+        assertTrue("Unfinished graph work at test teardown: ${GraphWork.pending.get()} jobs, $before before the test", GraphWork.pending.get() <= before)
+    }
+}
+
+/**
+ * The graph jobs earlier tests left behind for good, for [awaitGraphWork]: taken as a test starts. [GraphWork.pending] is one
+ * count for the whole test process, and Robolectric drops what a test left on its looper, a job's last step too: then the
+ * count stays up for all the tests after it, and one that waits for 0 waits forever (#4577).
+ *
+ * A slow job isn't a lost one, however long it takes: every thread that runs them is asked to get through what it has, and what
+ * they hand to the main looper lands, until nothing more comes. What's still counted then never will be counted down.
+ */
+internal fun graphWorkLeft(): Int {
+    val main = ShadowLooper.getShadowMainLooper()
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (GraphWork.pending.get() > graphJobsLost) {
+        if (System.nanoTime() > until) fail("an earlier test's graph jobs have been starting new ones for 30 s")
+        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1, until)
+        getThrough(GraphWork.lines, 1, until)
+        getThrough(GraphWork.labels, 1, until)
+        getThrough(ImagePool.executor, ImagePool.THREADS, until)
+        if (main.isIdle) { graphJobsLost = GraphWork.pending.get(); break }
+        main.idle()
+    }
+    return GraphWork.pending.get()
+}
+
+/** Waits until [on], [threads] threads that take their jobs in order, is done with all it had: each of them holds an empty job at once then. */
+private fun getThrough(on: Executor, threads: Int, until: Long) {
+    val all = CountDownLatch(threads)
+    // Only the caller can release a worker. Otherwise a worker that times out could take a second
+    // place at the barrier while another thread is still busy with an earlier test.
+    val release = CountDownLatch(1)
+    try {
+        repeat(threads) { on.execute { all.countDown(); release.await() } }
+        val remaining = until - System.nanoTime()
+        if (remaining <= 0 || !all.await(remaining, TimeUnit.NANOSECONDS)) {
+            fail("an earlier test's graph or picture jobs have not finished within 30 s")
+        }
+    } finally {
+        release.countDown()
+    }
+}
+
+/** Those known to be lost, so that only the first test after one asks the threads. */
+@Volatile internal var graphJobsLost = 0
+
+/** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after 30 s. */
+internal fun awaitGraphWork(before: Int) {
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (true) {
+        ShadowLooper.idleMainLooper()
+        if (GraphWork.pending.get() <= before) return
+        if (System.nanoTime() > until) fail("${GraphWork.pending.get()} graph jobs after 30 s, $before before the test")
+        Thread.sleep(2)
     }
 }
 

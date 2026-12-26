@@ -10,13 +10,14 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.view.View
+import dev.glassworks.engine.vitro.ui.CardSurface
 
 /**
  * HA's `mwc-ripple` / `ha-ripple`: a Material ripple clipped to [cornerRadiusPx] (999 for pills and circles), set
  * as the view's foreground so it draws over whatever background the view already has. Cards never scale on press.
  */
 internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean, corners: (() -> CssCorners?)? = null) {
-    view.foreground = HaRipple(cornerRadiusPx, isDark, view.resources.displayMetrics.density, corners)
+    view.foreground = HaRipple(cornerRadiusPx, isDark, view.resources.displayMetrics.density, corners ?: view.cardCorners())
 }
 
 /**
@@ -24,7 +25,12 @@ internal fun applyHaRipple(view: View, cornerRadiusPx: Float, isDark: Boolean, c
  * finger lands, never before, so it's the color the card has then and costs nothing until then. [cardRipple] gives one.
  */
 internal fun applyCardRipple(view: View, cornerRadiusPx: Float, isDark: Boolean, color: () -> Int) {
-    view.foreground = HaRipple(cornerRadiusPx, isDark, pressColor = color)
+    view.foreground = HaRipple(cornerRadiusPx, isDark, view.resources.displayMetrics.density, view.cardCorners(), pressColor = color)
+}
+
+private fun View.cardCorners(): (() -> CssCorners?)? {
+    if (this !is CardSurface) return null
+    return { surfaceCorners?.css }
 }
 
 /** A press in [color] at [opacity] (HA's cards: 0.12). */
@@ -52,6 +58,9 @@ internal class HaRipple(
         private set
 
     private fun color(): Int = (pressColor?.invoke() ?: if (isDark) 0x22FFFFFF else 0x1A000000).also { lastColor = it }
+
+    /** A ripple already masked to the card's own shape needs no second clip. */
+    internal fun follows(css: CssCorners, scale: Float) = corners?.invoke() === css && dp == scale
 
     /** The radius it's masked to, 0 when its corners differ. */
     internal val cornerRadiusPx: Float get() = corners?.invoke().let { if (it == null) radiusPx else (it.even ?: 0f) * dp }

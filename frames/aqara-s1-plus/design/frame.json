@@ -4,8 +4,8 @@
   "name": "Aqara S1 Plus",
   "brand": "Aqara",
   "status": "stable",
-  "summary": "The reference frame. Every pane runs on it, including the Zigbee/Thread radio and the wall base.",
-  "tagline": "A133 wall panel, rooted. The reference frame.",
+  "summary": "A 6.9-inch touchscreen with a Zigbee/Thread radio and relays in the wall base.",
+  "tagline": "Rooted A133 wall panel with Zigbee and Thread.",
   "project": {
     "name": "Glassworks",
     "href": "https://github.com/GlassworksHQ/glassworks"

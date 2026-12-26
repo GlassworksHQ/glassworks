@@ -14,7 +14,7 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | **Overview** | App version (plus a **Legacy** badge on Android 6–7 builds explaining engine limits), uptime, Home Assistant status, Wi-Fi status, web engine and memory usage, and every supported pane with its live state. Quick actions: **Reload dashboard**, **Restart app**, **Reboot** (when device owner), and **Check for updates**. |
 | **All panels** | Look after every Glassworks panel from one page: how each one is doing, what's on its screen, which one it is on the wall, updates and restarts, one setting on many panels, and a backup of them all ([details below](#other-panels-through-home-assistant)). |
 | **Remote** | See this panel's screen, and use it from your browser once someone at the panel has allowed it ([details below](#remote-control)). |
-| **Home Assistant & dashboard, Screen, Sound, Appearance, and each pane** | Every setting from the panel's on-device settings menu, laid out in the same order with live editing. **Sound** sets the master volume for everything the panel plays. Under **Appearance**, pick the color theme for Glassworks overlays: five built-in themes in light and dark, a custom theme you can dial in with your browser's color picker, and, once your dashboard has loaded, a **Home Assistant** theme that uses your dashboard's own colors. A switch below the themes follows Home Assistant's dark mode automatically. The voice overlay and the timers both use the theme. Screen and supported panes also include one-click [Home Assistant blueprints](blueprints.md#adding-one-from-the-manage-page). Each pane page has an on/off toggle in the top right and live status details. |
+| **Home Assistant & dashboard, Screen, Sound, Appearance, and each pane** | Every setting from the panel's on-device settings menu, laid out in the same order with live editing. **Sound** sets the master volume for everything the panel plays. Under **Appearance**, pick the color theme for Glassworks overlays, a lamp each in its own colors: five built-in themes, a custom theme you can dial in with your browser's color picker, and, once your dashboard has loaded, a **Home Assistant** theme that uses your dashboard's own colors. Below them, choose light or dark, or let it follow Home Assistant's dark mode automatically. The voice overlay and the timers both use the theme. Screen and supported panes also include one-click [Home Assistant blueprints](blueprints.md#adding-one-from-the-manage-page). Each pane page has an on/off toggle in the top right and live status details. |
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
 | **Network** | The Wi-Fi network the panel is on, with **Change** to move it to another one. Behind the panel's code, and the panel goes back to its old network on its own if the new one doesn't work ([details below](#changing-the-panels-wi-fi)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
@@ -146,6 +146,8 @@ It's off until then, and stays on until someone turns it off in the same place.
 
 Then click **Take control** on the Remote page. Click to tap, hold to hold, and drag or scroll to swipe. **Back**, **Dashboard** and **Wake the screen** do what they say.
 
+**On the Overview** you see a drawing of the panel. With the same yes at the panel, **Show it live** puts its real screen there, only to look at, for up to two minutes at a time. It also stops when you switch to another tab or leave the page, when someone presses **Stop** at the panel, and when someone takes control on the Remote page. While the panel's screen is dark, or shows its settings, a QR code or an entity's details, the drawing stays. The panel says *"Alex is watching this panel"* the whole time. Watching neither wakes its screen nor keeps it on, and the pictures aren't kept anywhere.
+
 **The panel always says so.** *"Alex is controlling this panel"* stays at the top of its screen the whole time, with a **Stop** button on panels with touch. A panel that can't show that can't be controlled.
 
 **It ends by itself** 20 seconds after your browser goes away, after 10 minutes without a touch, when you sign out, and when Security turns it off. One browser controls a panel at a time, and anyone touching the panel itself goes first.
@@ -242,22 +244,22 @@ The **All panels** page (right below Overview in the sidebar) lets you look afte
 
 1. **Single sign-in:** If you signed in to Manage using Home Assistant, **All panels** reuses that session automatically. If you signed in with a panel code (or after a panel restart), click **Continue with Home Assistant** once to sign in as an administrator. Opening another panel via **Manage** hands off a short-lived admin session so you do not have to log in again; clicking **Sign out** revokes the session cleanly.
 2. **Live discovery:** The page asks Home Assistant for every ESPHome device whose **Visit** link points to a Manage page on port `8099`. Unreachable panels show as **Down** after 6 seconds, while panels that reject your credentials show **Refused**, **Busy**, or **No answer**. Any non-panel device or off-LAN address is ignored and never receives your token.
-3. **How each panel is doing:** Its area, model, version and uptime, and its connection to Home Assistant, Wi-Fi, web engine and memory. Anything that needs you comes first: a lost connection, a pane with a problem, or an update that's ready. The page checks again every minute while you look at it.
+3. **How each panel is doing:** The headline says whether they're all fine. Your panels stand over one lamp, each in its own shape, and one that needs you goes dark. Below, each has its area, model, version and uptime, the ones that need you first, with what's wrong: a lost connection, a pane with a problem, or a panel that can't be reached. The page checks again every minute while you look at it.
 4. **One-click access:** Click **Manage** on any panel to open its own Manage page in a new tab, already signed in.
 
 ### What you can do from there
 
-Each panel has these on its own card. The bar above the cards does them for every panel you leave checked.
+Each panel has these on its own row, most of them under **···**. The buttons below the rows do them for every panel you leave checked.
 
 | Action | What it does |
 |---|---|
-| **See the screen** | Shows what's on the panel's screen now. Click the picture to see it large and take a new one. A dark screen isn't woken. Where the panel can still draw its dashboard, you see what it shows once it wakes; otherwise it says there's nothing to show until someone wakes it. |
+| **See the screen** | Shows what's on the panel's screen now. It takes the place of the drawing over the lamp. Click it to see it large and take a new one. A dark screen isn't woken. Where the panel can still draw its dashboard, you see what it shows once it wakes; otherwise it says there's nothing to show until someone wakes it. |
 | **Show which one** | Wakes the panel and puts its name across its screen for 12 seconds, so you can tell which one on the wall it is. A tap closes it, and a screen that was turned off goes dark again. |
 | **Reload dashboard**, **Restart app**, **Check for updates** | The same as on the panel's own Overview. A restart takes a second click. |
 | **Install update** | Shows when the panel has found one. On a tablet where Android asks before each install, someone still has to tap it on the panel. |
 | **Back up** | Saves the panel's settings as a file its [Backup](#back-up-and-restore-settings) page can restore. For several panels, you get one `.zip` with a file for each. |
 
-**Open its screen**, under **More**, goes to that panel's [Remote](#remote-control) page. A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
+**Open its screen**, under **···**, goes to that panel's [Remote](#remote-control) page. A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
 
 **The Settings tab** has your panels' settings as each panel's own page shows them. At the top, *Applying settings to* says which panels they're for: all of them, until you pick others. A panel that can't be reached keeps its settings. If you pick panels one by one, a panel that comes back later isn't added to them.
 
