@@ -39,6 +39,10 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     @Volatile var gone = -1f
         private set
 
+    /** [time] of the last picture its surface got. [time] itself is already the one being drawn. */
+    @Volatile var shown = WelcomeMotion.START
+        private set
+
     /** For the previews: its clock runs up to here and no further. */
     @Volatile var until = Float.MAX_VALUE
     @Volatile var untilGone = Float.MAX_VALUE
@@ -226,7 +230,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             motion.at(time, gone)
             egl.renderer.draw(motion, (time * 60).toInt())
             // A surface that takes no more pictures: the plain one, rather than the last of these for good.
-            if (egl.show()) unshown = 0 else if (++unshown == 10) { Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
+            if (egl.show()) { unshown = 0; shown = time } else if (++unshown == 10) { Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
         }
 
         private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) > 0.004f
