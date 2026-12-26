@@ -21,7 +21,6 @@ class PagePictureGuardTest {
         "BoxShadows.kt" to "a card's shadow, not the card or a text on it",
         "GlassPicture.kt" to "a dashboard's background alone, without cards or text; in memory only",
         "CardGlass.kt" to "a card's color on that blurred background; in memory only",
-        "SetupOverlay.kt" to "setup's own step as it fades out, over setup itself; in memory only",
     )
 
     @Test fun whoeverTakesAPictureAsksFirst() {

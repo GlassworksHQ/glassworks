@@ -11,9 +11,9 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
+import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.ui.Glass
@@ -29,7 +29,7 @@ private val T = Catalog("onboarding")
 internal class SetupPassword(context: Context, private val onGo: () -> Unit) : LinearLayout(context) {
     private val pieces = SetupPieces(context)
 
-    private val letters = EditText(context).apply {
+    private val letters = TypingField(context).apply {
         textSize = 17f
         typeface = Inter.typeface(context, Inter.REGULAR, 17f)
         setTextColor(Glass.TX)

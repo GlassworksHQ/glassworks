@@ -107,7 +107,9 @@ class SetupStageTest {
         pass(1_900) // Robolectric ends what never ends after its second round
         assertTrue("it looks for something", stage.running)
         stage.show(SetupStage.Scene(plates = 1))
-        pass(1_900) // nor may it only end because of that
+        pass(1_900)
+        stage.turnOn(booleanArrayOf()) // it begins to count anew, so what ends now ends by itself
+        pass(1_000)
         assertFalse("and then it's found, and rests", stage.running)
         stage.visibility = View.GONE
         stage.show(SetupStage.Scene(seeks = true))
