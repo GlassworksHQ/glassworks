@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { describe, expect, it } from 'vitest';
-import { Opcode, RockUsbDevice, RockUsbError, SECTOR_SIZE, WebUsbRockUsb, buildCbw, parseCsw, patchUbootReadLimit } from '../src/index.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { Opcode, RockUsbDevice, RockUsbError, SECTOR_SIZE, WebUsbRockUsb, buildCbw, cdbLba, parseCsw, patchUbootReadLimit } from '../src/index.ts';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit, type BuiltUbootFit } from './fakes.ts';
 
 const WALL_LBA = 65536;
@@ -19,6 +19,11 @@ function dev(opts?: ConstructorParameters<typeof FakeRockUsbDevice>[0]): { d: Ro
 }
 
 describe('protocol framing', () => {
+  it.each([NaN, 1.5])('refuses to round a non-integer LBA or sector count (%s)', (n) => {
+    expect(() => cdbLba(Opcode.WriteLba, n, 1)).toThrow(/LBA/);
+    expect(() => cdbLba(Opcode.ReadLba, 0, n)).toThrow(/sector count/);
+  });
+
   it('builds a 31-byte CBW with the right signature, tag and flags', () => {
     const cbw = buildCbw(0x1234, 512, 0x80, 0, Uint8Array.of(0x14, 0, 0, 0, 0, 0, 0, 0, 1, 0));
     expect(cbw.length).toBe(31);
@@ -114,6 +119,19 @@ describe('a failing status throws', () => {
 });
 
 describe('reset', () => {
+  it('tolerates a disconnect while waiting for reset status', async () => {
+    const { d, fake } = dev();
+    fake.bulkIn = async () => { throw new Error('disconnected'); };
+    await d.reset(0);
+    expect(fake.resetLog).toEqual([0]);
+  });
+
+  it('rejects a malformed status received during reset', async () => {
+    const { d, fake } = dev();
+    fake.bulkIn = async (length) => new Uint8Array(length);
+    await expect(d.reset(0)).rejects.toThrow(/signature/);
+  });
+
   it('records the subcode', async () => {
     const { d, fake } = dev();
     await d.reset(0);
@@ -195,9 +213,10 @@ describe('BOT serialization, CSW residue, and transport timeout safety', () => {
     await expect(d.readLba(0, 1)).rejects.toThrow(/nonzero CSW residue \(512 bytes\)/);
   });
 
-  it('poisons a WebUsbRockUsb session after a timeout and stops on zero-length stalls', async () => {
-    const makeUsb = (transferIn: () => Promise<USBInTransferResult>) => ({
+  function makeUsb(transferIn = async (): Promise<USBInTransferResult> => { throw new Error('unexpected read'); }) {
+    return {
       opened: true,
+      open: vi.fn(async () => {}),
       configuration: {
         interfaces: [{
           interfaceNumber: 0,
@@ -212,13 +231,49 @@ describe('BOT serialization, CSW residue, and transport timeout safety', () => {
           }],
         }],
       },
-      claimInterface: async () => {},
+      claimInterface: vi.fn(async () => {}),
       transferOut: async () => ({ status: 'ok', bytesWritten: 1 }),
       transferIn,
-      releaseInterface: async () => {},
-      close: async () => {},
-    }) as unknown as USBDevice;
+      releaseInterface: vi.fn(async () => {}),
+      close: vi.fn(async () => {}),
+    } as unknown as USBDevice;
+  }
 
+  it.each([0, -1, 0.5, NaN, Infinity])('rejects an invalid transfer size (%s) before touching USB', async (limit) => {
+    const device = makeUsb();
+    await expect(WebUsbRockUsb.open(device, limit)).rejects.toThrow(/maxOut/);
+    expect(device.claimInterface).not.toHaveBeenCalled();
+  });
+
+  it.each([false, true])('unwinds its own claim on failed alternate selection (already open: %s)', async (opened) => {
+    const device = makeUsb();
+    Object.assign(device, { opened, selectAlternateInterface: async () => { throw new Error('selection failed'); } });
+    Object.assign(device.configuration!.interfaces[0]!.alternate, { alternateSetting: 1 });
+    await expect(WebUsbRockUsb.open(device)).rejects.toThrow('selection failed');
+    expect(device.releaseInterface).toHaveBeenCalledWith(0);
+    expect(device.close).toHaveBeenCalledTimes(opened ? 0 : 1);
+  });
+
+  it('does not release a pre-existing claim on setup failure', async () => {
+    const device = makeUsb();
+    Object.assign(device, { selectAlternateInterface: async () => { throw new Error('selection failed'); } });
+    const iface = device.configuration!.interfaces[0]!;
+    Object.assign(iface, { claimed: true });
+    Object.assign(iface.alternate, { alternateSetting: 1 });
+    await expect(WebUsbRockUsb.open(device)).rejects.toThrow('selection failed');
+    expect(device.releaseInterface).not.toHaveBeenCalled();
+    expect(device.close).not.toHaveBeenCalled();
+  });
+
+  it('closes a newly opened device with no matching interface', async () => {
+    const device = makeUsb();
+    Object.assign(device, { opened: false, configuration: { interfaces: [] } });
+    await expect(WebUsbRockUsb.open(device)).rejects.toThrow(/interface/);
+    expect(device.releaseInterface).not.toHaveBeenCalled();
+    expect(device.close).toHaveBeenCalledOnce();
+  });
+
+  it('poisons a WebUsbRockUsb session after a timeout and stops on zero-length stalls', async () => {
     const stalled = await WebUsbRockUsb.open(makeUsb(() => new Promise(() => {})));
     await expect(stalled.bulkIn(13, 25)).rejects.toThrow(/timed out/);
     await expect(stalled.bulkOut(new Uint8Array([1]), 25)).rejects.toThrow(/close and reopen/);

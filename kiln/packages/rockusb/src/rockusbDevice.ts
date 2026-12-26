@@ -97,13 +97,14 @@ export class RockUsbDevice {
         if (flags === CBW_FLAG_IN) data = await this.transport.bulkIn(dataLength);
         else await this.transport.bulkOut(dataOut!);
       }
-      let csw;
+      let status;
       try {
-        csw = parseCsw(await this.transport.bulkIn(CSW_LENGTH, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : undefined));
+        status = await this.transport.bulkIn(CSW_LENGTH, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : undefined);
       } catch (e) {
         if (tolerateNoStatus) return data;
         throw e;
       }
+      const csw = parseCsw(status);
       if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
       if (csw.status !== 0) {
         throw new RockUsbError(`RockUSB command 0x${cdb[0]!.toString(16).padStart(2, '0')} failed (CSW status ${csw.status})`);

@@ -278,10 +278,7 @@ export function buildGpt(parts: GptSpec[], sectorSize = SECTOR_SIZE): Uint8Array
     buf.set(typeGuid, off + 16); // unique GUID (reuse; value is irrelevant here)
     setU64(v, off + 32, p.startLba);
     setU64(v, off + 40, p.startLba + p.sectors - 1);
-    const name = new Uint8Array(72);
-    const enc = new TextEncoder().encode(p.name);
-    for (let c = 0; c < enc.length; c++) name[c * 2] = enc[c]!; // ASCII as UTF-16LE
-    buf.set(name, off + 56);
+    for (let c = 0; c < Math.min(p.name.length, 36); c++) v.setUint16(off + 56 + c * 2, p.name.charCodeAt(c), true);
   });
 
   // Populate UEFI GPT CRCs: partition entry array CRC32 at offset 88, then header CRC32 at offset 16 (computed with [16..20) zeroed).
