@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.TimelineState
 import dev.glassworks.engine.vitro.cards.TimelineWords
+import dev.glassworks.engine.vitro.cards.linesShown
 import dev.glassworks.engine.vitro.cards.nearestTime
 import dev.glassworks.engine.vitro.cards.onTapAt
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
@@ -230,7 +231,7 @@ class ChartTapsTest {
         val scene = HaLineChart.scene(spec, 600f, ctx)
         val words = HistoryLineWords(ctx, u, spec)
         val (inside, outside) = spec.linesShown().map { it.color }
-        val x = scene.xOf(now - 2 * hour)
+        val x = scene.xOf(now - 2.0 * hour)
         assertEquals(setOf(inside, outside), words.at(scene, x, scene.yOf!!(3.0).toFloat())!!.marks.lit)
         assertEquals(setOf(inside), words.at(scene, x, scene.yOf!!(21.0).toFloat())!!.marks.lit)
     }
