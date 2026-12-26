@@ -2190,10 +2190,10 @@ export function moreInfoDialog(opts) {
     const view = areasView(mi);
     if (!view) {
       const asked = window.__gwCleanAreas;
-      if (!asked || Date.now() - asked > 5000) {
+      if (!asked || nowMs() - asked > 5000) {
         const vacuum = find(mi.shadowRoot, 'more-info-vacuum');
         const button = vacuum && vacuum.shadowRoot && vacuum.shadowRoot.querySelector('.clean-areas-button');
-        if (button) { button.click(); window.__gwCleanAreas = Date.now(); }
+        if (button) { button.click(); window.__gwCleanAreas = nowMs(); }
       }
       return null;
     }
@@ -3112,8 +3112,9 @@ export async function masonrySettle(opts) {
       ev.detail = {};
       cards[0].dispatchEvent(ev);
       // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
-      const t0 = Date.now();
-      while (Date.now() - t0 < WAIT_PLACED_MS) {
+      // By performance.now(): the page's Date stands still (holdClock), so a limit counted by it never comes.
+      const t0 = performance.now();
+      while (performance.now() - t0 < WAIT_PLACED_MS) {
         await new Promise((ok) => setTimeout(ok, 100));
         const now = placed(view);
         if (now && !differing(now, want)) break;
@@ -3611,8 +3612,9 @@ export async function chartsInView(r) {
   for (const [at, e] of elements.entries()) {
     if (!r.charts[at].waiting) continue;
     e.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const until = Date.now() + LIMIT;
-    while ((e._pendingUpdate || e._pendingSetup) && Date.now() < until) await pause(50);
+    // By performance.now(): the page's Date stands still (holdClock), so a limit counted by it never comes.
+    const until = performance.now() + LIMIT;
+    while ((e._pendingUpdate || e._pendingSetup) && performance.now() < until) await pause(50);
     if (e._pendingUpdate || e._pendingSetup) continue;
     // ECharts draws what it was given on its next frame.
     await pause(50);
