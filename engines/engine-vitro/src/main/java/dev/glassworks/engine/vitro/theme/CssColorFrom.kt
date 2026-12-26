@@ -4,28 +4,73 @@
 
 package dev.glassworks.engine.vitro.theme
 
+import java.util.Locale
+
 /**
  * A color made from another, `hsl(from <color> h s calc(l - 20))` or `rgb(from <color> r g b / 0.2)` (CSS Color 5), as Gecko works it out,
  * checked against its own values (css-color-from-cases.json). Each number is one of the other color's by its letter (also in another's
  * place), a number, a percentage, or a `calc()` with those letters and numbers. Null for anything else: `hwb()` and the newer spaces,
  * `currentcolor`, a unit in a `calc()`, `min()` and the like.
+ *
+ * Only a theme's own values are read for these ([fillIn], as the theme is resolved). A card's own CSS isn't: [CssColors] doesn't know them,
+ * nor do the site and the audit script, which go by the same rules.
  */
 internal object CssColorFrom {
-    const val START = "from"
+    private const val START = "from"
 
     /** One color from another from another: no theme goes further. */
     private const val DEEPEST = 4
     private const val LONGEST = 1000
     private val CALL = Regex("""(rgba?|hsla?)\(\s*(from\s.*)\)""", RegexOption.DOT_MATCHES_ALL)
-    private val FROM = Regex("""\(\s*from\s""")
+    private val FROM = Regex("""\(\s*from\s""", RegexOption.IGNORE_CASE)
+    private val COLOR = Regex("""(?<![\w-])(?:rgba?|hsla?|color-mix)\(""", RegexOption.IGNORE_CASE)
+    private val TURNED = Regex("""(hsla?|hwb)\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
+    private val BETWEEN = Regex("""[,/\s]+""")
 
-    /** [inner]: what stands in the brackets of [fn], trimmed and in lower case, from the word `from` on. */
-    fun parse(fn: String, inner: String): Int? = read(fn, inner)?.argb()
+    /** [value] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read stays as it stands. */
+    fun fillIn(value: String): String {
+        if (!FROM.containsMatchIn(value)) return value
+        val out = StringBuilder()
+        var at = 0
+        while (true) {
+            val call = COLOR.find(value, at) ?: break
+            val end = closing(value, call.range.last)
+            if (end < 0) break
+            val css = value.substring(call.range.first, end + 1)
+            val argb = if (FROM.containsMatchIn(css)) CssColorMix.color(css.lowercase(Locale.ROOT))?.argb() else null
+            // An unread one is passed over whole: what it's made of is no color of its own.
+            out.append(value, at, call.range.first)
+            if (argb == null) out.append(css) else out.append("#%06x%02x".format(Locale.ROOT, argb and 0xFFFFFF, argb ushr 24))
+            at = end + 1
+        }
+        return out.append(value, at, value.length).toString()
+    }
 
-    /** [css] before it's clipped to what a screen shows, when it's such a color. The next one made from it starts there. */
+    /** Where the bracket [open] in [s] is closed, or -1. */
+    private fun closing(s: String, open: Int): Int {
+        var depth = 0
+        for (i in open until s.length) when (s[i]) {
+            '(' -> depth++
+            ')' -> if (--depth == 0) return i
+        }
+        return -1
+    }
+
+    /**
+     * [css] as another color starts from it: unclipped when it's made from one itself, and in fractions when it's `hsl()` or `hwb()`. The
+     * browser rounds an `rgb()` to whole numbers first. Null for any other.
+     */
     fun unclipped(css: String): CssColorMix.Mixed? {
-        val m = CALL.matchEntire(css) ?: return null
-        return read(m.groupValues[1], CssColor4.trimCss(m.groupValues[2]))
+        CALL.matchEntire(css)?.let { m -> return read(m.groupValues[1], CssColor4.trimCss(m.groupValues[2])) }
+        val m = TURNED.matchEntire(css)?.takeIf { CssColors.parse(css) != null } ?: return null
+        val parts = m.groupValues[2].split(BETWEEN).filter { it.isNotEmpty() }
+        fun share(word: String?, whole: Double) = when {
+            word == null || word == "none" -> 0.0
+            word.endsWith('%') -> (CssColor4.number(word.dropLast(1)) ?: 0.0) / 100
+            else -> (CssColor4.number(word) ?: 0.0) / whole
+        }.coerceIn(0.0, 1.0)
+        val space = if (m.groupValues[1] == "hwb") CssColorMix.Space.HWB else CssColorMix.Space.HSL
+        return space.back(doubleArrayOf(CssColor4.parseHue(parts[0], allowNone = true) ?: 0.0, share(parts.getOrNull(1), 100.0), share(parts.getOrNull(2), 100.0)), if (parts.size > 3) share(parts[3], 1.0) else 1.0)
     }
 
     private fun read(fn: String, inner: String): CssColorMix.Mixed? {
@@ -51,7 +96,9 @@ internal object CssColorFrom {
         val v = DoubleArray(3) { i -> value(words[i + 1], letters, whole.takeUnless { hsl && i == 0 }) ?: return null }
         val a = (if (words.size == 6) value(words[5], letters, 1.0) ?: return null else from.a).coerceIn(0.0, 1.0)
         // What lies outside is only clipped once it's drawn: a lightness of 110 is white, whatever its hue.
-        return if (hsl) CssColorMix.Space.HSL.back(doubleArrayOf(v[0], v[1] / 100, v[2] / 100), a) else CssColorMix.Mixed(v[0] / 255, v[1] / 255, v[2] / 255, a)
+        val made = if (hsl) CssColorMix.Space.HSL.back(doubleArrayOf(v[0], v[1] / 100, v[2] / 100), a) else CssColorMix.Mixed(v[0] / 255, v[1] / 255, v[2] / 255, a)
+        // Numbers of 300 digits can leave none behind.
+        return made.takeIf { it.r.isFinite() && it.g.isFinite() && it.b.isFinite() }
     }
 
     /** One number: [whole] is what 100% is, null where there's no percentage (a hue). */

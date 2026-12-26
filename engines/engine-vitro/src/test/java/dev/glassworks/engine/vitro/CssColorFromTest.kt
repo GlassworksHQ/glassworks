@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.theme.CssColorFrom
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -32,12 +34,15 @@ class CssColorFromTest {
     }
     private fun JSONArray.ints() = List(length()) { getInt(it) }
 
+    /** As a theme's own value. */
+    private fun read(css: String): Int? = ThemeResolver.parseColor(CssColorFrom.fillIn(css))
+
     @Test fun eachColorIsGeckosWithinOneStep() {
         val off = ArrayList<String>()
         var read = 0
         for (c in cases) {
             val css = c.getString("css")
-            val argb = ThemeResolver.parseColor(css)
+            val argb = read(css)
             if (!c.optBoolean("vitro", true)) { if (argb != null) off += "$css is read"; continue }
             read++
             if (argb == null) { off += "$css isn't read"; continue }
@@ -49,22 +54,44 @@ class CssColorFromTest {
             }
         }
         assertEquals(emptyList<String>(), off)
-        assertTrue("$read", read > 480)
+        assertTrue("$read", read > 700)
     }
 
     @Test fun aThemesOwnColorsMakeOthers() {
-        fun card(vararg vars: Pair<String, String>) = ThemeResolver.resolve(
-            ThemeCatalog.parse(JSONObject().put("default_theme", "T").put("themes", JSONObject().put("T", JSONObject(mapOf(*vars))))), true, "T",
-        ).cardBackgroundColor.let(Integer::toHexString)
+        fun card(vararg vars: Pair<String, String>) = theme(*vars).cardBackgroundColor.let(Integer::toHexString)
         assertEquals("ff3c2f5f", card("base" to "#6750a4", "ha-card-background" to "hsl(from var(--base) h s calc(l - 20))"))
         assertEquals("a step kept in a variable", "ff3c2f5f", card("base" to "#6750a4", "step" to "20", "ha-card-background" to "hsl(from var(--base) h s calc(l - var(--step)))"))
+        assertEquals("made from a made one, past white and back", "ff6750a4", card("base" to "#6750a4", "light" to "hsl(from var(--base) h s calc(l + 90))", "ha-card-background" to "hsl(from var(--light) h s calc(l - 90))"))
         assertEquals("over lines", "ff3c2f5f", card("base" to "#6750a4", "ha-card-background" to "hsl(\n  from var(--base)\n  h s\n  calc(l - 20)\n)"))
     }
 
-    /** A card's own CSS is read by the site and the audit script as well, which don't know these. */
-    @Test fun aCardsOwnStaysUnread() {
-        for (css in listOf("hsl(from red h s l)", "RGB(FROM red r g b / 0.2)", "hsl(from red h s calc(l - 20))")) assertNull(css, CssPaint.parse(css))
+    /** In a shadow, a gradient or a mix, and what isn't read stays as it stands. */
+    @Test fun oneInsideAnotherValueIsFilledIn() {
+        assertEquals("0px 2px 1px -1px #00000033, 0px 1px 1px 0px #00000024", CssColorFrom.fillIn("0px 2px 1px -1px rgba(from #000000 r g b / 0.2), 0px 1px 1px 0px rgba(from #000 r g b / 0.14)"))
+        assertEquals("linear-gradient(90deg, #ffffffff, blue 40%)", CssColorFrom.fillIn("linear-gradient(90deg, HSL(FROM red h s calc(l + 60)), blue 40%)"))
+        for (same in listOf("color-mix(in srgb, red 20%, black)", "rgba(var(--rgb-x), 0.4)", "url(from here)", "oklch(from red l c h)", "hsl(from red h s min(l, 20)), red", "hsl(from red h s l", "my-rgb(from red r g b)")) assertEquals(same, CssColorFrom.fillIn(same))
     }
+
+    /** A card's own CSS is read by the site and the audit script as well, which don't know these: on no way in. */
+    @Test fun aCardsOwnStaysUnread() {
+        for (css in listOf("hsl(from red h s l)", "RGB(FROM red r g b / 0.2)", "hsl(from red h s calc(l - 20))", "color-mix(in srgb, hsl(from red h s l), black)")) {
+            assertNull(css, CssColors.parse(css))
+            assertNull(css, ThemeResolver.parseColor(css))
+            assertNull(css, CssPaint.parse(css))
+            assertNull("fill $css", ThemeResolver.parseCardMod("ha-card { background-color: $css; }").backgroundColor)
+            assertNull("fill $css", ThemeResolver.parseCardMod("ha-card { background: $css; }").backgroundColor)
+            assertNull("border $css", ThemeResolver.parseCardMod("ha-card { border-color: $css; }").borderColor)
+            assertNull("border $css", ThemeResolver.parseCardMod("ha-card { border: 1px solid $css; }").borderColor)
+            assertNull("gradient $css", ThemeResolver.parseCardMod("ha-card { background: linear-gradient($css, blue); }").backgroundGradient)
+        }
+        // The theme's color in a card is one like any other.
+        val theme = theme("base" to "#6750a4", "mine" to "hsl(from var(--base) h s calc(l - 20))")
+        assertEquals(0xFF3C2F5F.toInt(), ThemeResolver.parseCardMod("ha-card { background: var(--mine); }", theme.vars, theme).backgroundColor)
+    }
+
+    private fun theme(vararg vars: Pair<String, String>) = ThemeResolver.resolve(
+        ThemeCatalog.parse(JSONObject().put("default_theme", "T").put("themes", JSONObject().put("T", JSONObject(mapOf(*vars))))), true, "T",
+    )
 
     /** Themes come from outside: nothing in one may throw, or go round for ever. */
     @Test fun whatCantBeReadIsNoColor() {
@@ -72,6 +99,9 @@ class CssColorFromTest {
             "hsl(from", "hsl(from )", "hsl(from red", "hsl(from red h s l", "hsl(from red h s calc(", "hsl(from red h s calc()", "hsl(from red h s calc(l -", "hsl(from red h s calc(l)))", "hsl(from red h s (l))", "hsl(from red h s l /)",
             "hsl(from red h s calc(l ** 2))", "hsl(from red h s calc(- 5))", "hsl(from red h s calc(1e999))", "hsl(fromred h s l)", "hsl(from red h s calc(l l))", "hsl(from red h s calc(l + 1%))",
             "hsl(from red h s calc(" + "(".repeat(5000) + "l" + ")".repeat(5000) + "))", "hsl(from ".repeat(3000) + "red" + " h s l)".repeat(3000), "hsl(from red h s calc(" + "l + ".repeat(5000) + "l))",
-        )) assertNull(css.take(60), ThemeResolver.parseColor(css))
+        )) assertNull(css.take(60), read(css))
+        for (css in listOf("hsl(from red 30 1e308 1e308)", "hsl(from red 30 calc(s * 1e307) calc(l * 1e307))", "hsl(from rgb(from red 1e308 g b) h s l)", "rgb(from red calc(1e308 * 10) g b)", "color-mix(in srgb, hsl(from red 30 1e308 1e308), black)")) {
+            assertNull("no number left: $css", read(css))
+        }
     }
 }

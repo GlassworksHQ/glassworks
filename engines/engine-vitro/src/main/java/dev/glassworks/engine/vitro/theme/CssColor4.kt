@@ -14,7 +14,6 @@ import kotlin.math.roundToInt
  * - Modern space `rgb()` / `rgba()` (numbers, percentages, or `none`, optional `/ alpha`).
  * - Legacy comma `hsl()` / `hsla()` (angle in `deg`/`rad`/`grad`/`turn` or unitless deg, `%`, `%`, optional `, alpha`).
  * - Modern space `hsl()` / `hsla()` (angle or `none`, `%`/number/`none`, `%`/number/`none`, optional `/ alpha`).
- * - `rgb(from …)` and `hsl(from …)`: [CssColorFrom].
  * - `hwb()` (space-separated only: angle or `none`, `%`/number/`none`, `%`/number/`none`, optional `/ alpha`).
  *
  * Uses strict CSS ASCII whitespace (`[ \t\n\r\f]`) so non-breaking spaces (`\u00a0`) are rejected, and rejects
@@ -28,9 +27,6 @@ internal object CssColor4 {
         val fn = s.substring(0, open)
         val inner = trimCss(s.substring(open + 1, s.length - 1))
         if (inner.isEmpty()) return null
-        if (inner.startsWith(CssColorFrom.START) && inner.length > CssColorFrom.START.length && isCssSpace(inner[CssColorFrom.START.length])) {
-            return if (fn in FROM_FUNCTIONS) CssColorFrom.parse(fn, inner) else null
-        }
         return when (fn) {
             "rgb", "rgba" -> parseRgb(inner)
             "hsl", "hsla" -> parseHsl(inner)
@@ -39,8 +35,6 @@ internal object CssColor4 {
             else -> null
         }
     }
-
-    private val FROM_FUNCTIONS = setOf("rgb", "rgba", "hsl", "hsla")
 
     /** A CSS number, or null. */
     fun number(s: String): Double? = parseCssNumber(s)
@@ -120,7 +114,7 @@ internal object CssColor4 {
         return scaled.roundToInt().coerceIn(0, 255)
     }
 
-    private fun parseHue(tok: String, allowNone: Boolean): Double? {
+    fun parseHue(tok: String, allowNone: Boolean): Double? {
         if (allowNone && tok == "none") return 0.0
         val (numStr, mult) = when {
             tok.endsWith("grad") -> tok.dropLast(4) to 0.9

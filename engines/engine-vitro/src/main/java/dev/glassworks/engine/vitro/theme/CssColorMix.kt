@@ -72,24 +72,24 @@ internal object CssColorMix {
     /** [s], trimmed and in lower case, as ARGB, or null. */
     fun parse(s: String): Int? {
         known[s]?.let { return it }
-        val argb = read(s, 0)?.argb() ?: return null
+        val argb = read(s, 0, made = false)?.argb() ?: return null
         if (known.size >= KEPT) known.clear()
         known[s] = argb
         return argb
     }
 
-    /** [s], trimmed and in lower case, on its way: not clipped yet, nor in 8 bits, where it's a mix or made from another color. */
-    fun color(s: String): Mixed? = read(s, 0)
+    /** A theme's color [s], trimmed and in lower case, on its way: not clipped yet. It can be, or have in it, one made from another ([CssColorFrom]). */
+    fun color(s: String): Mixed? = read(s, 0, made = true)
 
-    private fun read(s: String, depth: Int): Mixed? {
-        if (!s.startsWith(START)) return CssColorFrom.unclipped(s) ?: CssColors.parse(s)?.let(::of)
+    private fun read(s: String, depth: Int, made: Boolean): Mixed? {
+        if (!s.startsWith(START)) return (if (made) CssColorFrom.unclipped(s) else null) ?: CssColors.parse(s)?.let(::of)
         if (depth > DEEPEST || !s.endsWith(')')) return null
         val parts = commas(s.substring(START.length, s.length - 1)) ?: return null
         if (parts.size != 3) return null
         val how = how(parts[0]) ?: return null
         val (one, first) = share(parts[1]) ?: return null
         val (two, second) = share(parts[2]) ?: return null
-        return mix(how, read(one, depth + 1) ?: return null, first, read(two, depth + 1) ?: return null, second)
+        return mix(how, read(one, depth + 1, made) ?: return null, first, read(two, depth + 1, made) ?: return null, second)
     }
 
     fun of(argb: Int) = Mixed((argb shr 16 and 255) / 255.0, (argb shr 8 and 255) / 255.0, (argb and 255) / 255.0, (argb ushr 24) / 255.0)

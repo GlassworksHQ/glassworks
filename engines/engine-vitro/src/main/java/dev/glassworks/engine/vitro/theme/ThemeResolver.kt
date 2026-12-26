@@ -660,7 +660,7 @@ object ThemeResolver {
         val scope: Map<String, String> = if (ha.isEmpty()) own else (if (invalid.isEmpty()) ha else ha - invalid) + own
         val resolved = LinkedHashMap<String, String>(raw.size)
         for (k in raw.keys) {
-            if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0)
+            if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0).let { if (k.startsWith("card-mod-")) it else CssColorFrom.fillIn(it) }
         }
 
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
@@ -682,7 +682,7 @@ object ThemeResolver {
         val bg = colorOf("primary-background-color")
         // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
         val sheet = raw["card-mod-card"]?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
-        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to resolveValue(sheet, scope, 0)), resolved)
+        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
