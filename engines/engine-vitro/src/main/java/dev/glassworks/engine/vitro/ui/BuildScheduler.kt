@@ -321,10 +321,55 @@ internal class BuildScheduler(private val view: VitroView) {
 
     /** The view build still adding cards ([SlicedBuild]), or null. */
     var building: SlicedBuild? = null
-        private set
+        private set(value) {
+            field = value
+            askForTurn()
+        }
 
-    /** The view on screen is still adding its cards ([SlicedBuild]). Tests. */
+    /** The view on screen is still adding its cards ([SlicedBuild]). */
     val buildInProgress: Boolean get() = building != null
+
+    // ---- Work that takes turns with a build ----
+
+    /** What waits for a frame of its own ([afterFrame]), and whether that frame is asked for, or [takeTurn] on its way behind it. */
+    private var turn: Runnable? = null
+    private var turnAsked = false
+    private val takeTurn = Runnable {
+        turnAsked = false
+        val task = turn
+        turn = null
+        task?.run()
+    }
+    // Behind this frame's layout and draw, as a chunk ([postSlice]).
+    private val turnFrame = android.view.Choreographer.FrameCallback { view.mainHandler.sendMessage(chunkMessage(takeTurn)) }
+
+    /**
+     * Runs [task] once the next frame has been drawn, or, while a view is being built, once a frame has been drawn after its
+     * last chunk: a build comes first, and the two never ask for the same frame. One task at a time ([GraphTurns] has the
+     * queue); a newer one takes its place. Returns what cancels it.
+     */
+    fun afterFrame(task: Runnable): () -> Unit {
+        VitroThreads.assertMain("BuildScheduler.afterFrame")
+        turn = task
+        askForTurn()
+        return {
+            if (turn === task) turn = null
+            askForTurn()
+        }
+    }
+
+    /** The frame for [turn] is asked for exactly while there's one and no build. One that starts behind that frame takes [takeTurn] back too. */
+    private fun askForTurn() {
+        val wanted = turn != null && building == null
+        if (wanted == turnAsked) return
+        turnAsked = wanted
+        if (wanted) return postFrame(turnFrame)
+        android.view.Choreographer.getInstance().removeFrameCallback(turnFrame)
+        view.mainHandler.removeCallbacks(takeTurn)
+    }
+
+    /** Asks for the next frame, for a chunk or a turn. Tests count them. */
+    var postFrame: (android.view.Choreographer.FrameCallback) -> Unit = { android.view.Choreographer.getInstance().postFrameCallback(it) }
 
     /**
      * Runs [task] once the next frame has been drawn, or, [afterFrames], once the first screen has been drawn and drawn
@@ -343,8 +388,8 @@ internal class BuildScheduler(private val view: VitroView) {
             frameWorkStartedAt = sliceClock()
             send()
         }
-        val first = android.view.Choreographer.FrameCallback { choreographer.postFrameCallback(second) }
-        choreographer.postFrameCallback(if (afterFrames) first else second)
+        val first = android.view.Choreographer.FrameCallback { postFrame(second) }
+        postFrame(if (afterFrames) first else second)
         val cancel = {
             choreographer.removeFrameCallback(first)
             choreographer.removeFrameCallback(second)
