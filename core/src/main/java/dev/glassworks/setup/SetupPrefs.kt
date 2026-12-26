@@ -5,6 +5,7 @@
 package dev.glassworks.setup
 
 import android.content.Context
+import dev.glassworks.ui.SetupLight
 
 /** Setup's answers to the device's own steps from #403 on, in a file of their own (`setup`). Nothing secret. */
 class SetupPrefs(context: Context) {
@@ -30,6 +31,19 @@ class SetupPrefs(context: Context) {
     var firstRun: String?
         get() = sp.getString("first_run", null)
         set(v) { sp.edit().putString("first_run", v).commit() }
+
+    /**
+     * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
+     * the dashboard opening, in this light, and not with a step. Taken once.
+     */
+    fun markOpening(light: SetupLight) { sp.edit().putString("opening", "${light.a} ${light.middle} ${light.b}").commit() }
+
+    fun takeOpening(): SetupLight? {
+        val v = sp.getString("opening", null) ?: return null
+        sp.edit().remove("opening").commit()
+        val c = v.split(' ').mapNotNull { it.toIntOrNull() }
+        return if (c.size == 3) SetupLight(c[0], c[1], c[2]) else SetupLight.BRAND
+    }
 
     /** A factory reset (#33): forgets every answer, and keeps only what was settled once per install. False when not written. */
     fun reset(): Boolean = sp.edit().clear()

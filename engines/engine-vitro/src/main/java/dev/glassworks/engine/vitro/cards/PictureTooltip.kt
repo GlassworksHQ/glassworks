@@ -11,16 +11,21 @@ import org.json.JSONObject
 
 /**
  * HA's `computeTooltip` (`panels/lovelace/common/compute-tooltip.ts`, frontend 20261125.5) for a picture element with
- * no `title` and no entity, such as an `icon` element. This is the `title` HA's element carries, and what TalkBack reads.
+ * no `title`: an `icon` element, and an `image` without an entity. This is the `title` HA's element carries, and what TalkBack reads.
  *
  * HA builds it from the tap and hold actions: "Tap:" or "Hold:", then a phrase for the action, joined by a newline.
  * The element's `setConfig` makes both default to `more-info`, so an element without actions still gets one.
  */
 internal object PictureTooltip {
-    /** [raw]'s tooltip, its actions defaulting to `more-info`, and [name] the entity's name ("" without one). */
+    /**
+     * [raw]'s tooltip, its actions defaulting to `more-info`, and [name] the entity's name ("" without one). An action that's null is none:
+     * `{ tap_action: more-info, ...config }` keeps the null. With both null it's the name alone.
+     */
     fun of(raw: JSONObject, name: String = ""): String {
-        val tap = action(raw.actionOf("tap_action") ?: MORE_INFO, name, hold = false)
-        val hold = action(raw.actionOf("hold_action") ?: MORE_INFO, name, hold = true)
+        fun off(key: String) = raw.has(key) && raw.isNull(key)
+        if (off("tap_action") && off("hold_action")) return name
+        val tap = if (off("tap_action")) "" else action(raw.actionOf("tap_action") ?: MORE_INFO, name, hold = false)
+        val hold = if (off("hold_action")) "" else action(raw.actionOf("hold_action") ?: MORE_INFO, name, hold = true)
         return tap + (if (tap.isNotEmpty() && hold.isNotEmpty()) "\n" else "") + hold
     }
 

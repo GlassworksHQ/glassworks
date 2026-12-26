@@ -92,7 +92,6 @@
   "settings.manage.scan": "Escanea el código con un teléfono de la misma red o abre {address} en un navegador.",
   "settings.manage.title": "Solo en la página «Gestionar»",
   "settings.menu.dimmed": "Las entidades atenuadas están desactivadas de forma predeterminada en Home Assistant. Actívalas allí para conservar su historial.",
-  "settings.menu.master": "Activar {title}",
   "settings.menu.restart": "Reiniciar ahora",
   "settings.menu.restartHint": "El cambio se aplicará al reiniciar la aplicación. El reinicio tarda unos 5 segundos.",
   "settings.menu.unavailable": "Este módulo no puede ejecutarse en este panel: {it}.",

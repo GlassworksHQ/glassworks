@@ -212,6 +212,17 @@ object HaAuth {
         }
     }
 
+    /** Asks the sign-in's Home Assistant who it is and how its theme looks ([HaGatewayClient.greeting]), on a thread of its own. */
+    internal fun askGreeting(done: (HaGatewayClient.Greeting?) -> Unit) {
+        val base = stored?.haBase ?: return done(null)
+        accessToken(force = false) { a ->
+            val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(null)
+            Thread({
+                done(runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.greeting(base, token) }.getOrNull())
+            }, "ha-greeting").apply { isDaemon = true }.start()
+        }
+    }
+
     /**
      * Asks the dashboard's Home Assistant for the signed-in user's profile language
      * ([HaGatewayClient.profileLanguage]) and answers on a thread of its own: null when it couldn't ask or HA didn't

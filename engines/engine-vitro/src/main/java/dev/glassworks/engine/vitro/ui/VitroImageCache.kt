@@ -21,9 +21,6 @@ internal object VitroImageCache {
     private const val IMAGE_CACHE_KB = 12 * 1024
     private const val MAX_SVGS = 32
     private const val MAX_SIZES = 64
-    /** In [shapes], for an SVG: no box has it at another size. */
-    private const val DRAWN = 0L
-
     /** Marks a key as a picture's read for a box. No address has it: the control character would be encoded there ([ImageBody.browserUrl]). */
     private const val BOX = "\u0000box"
     /**
@@ -62,16 +59,17 @@ internal object VitroImageCache {
         (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
     }
 
-    /** The bitmaps drawn from an SVG. */
-    private val drawn = java.util.WeakHashMap<Bitmap, Unit>()
+    /** The bitmaps drawn from an SVG, and how many times as wide as high each SVG is. */
+    private val drawn = java.util.WeakHashMap<Bitmap, Float>()
 
-    /**
-     * [bitmap] is an SVG's: drawn at [VitroCardContext.MAX_IMAGE_DIM] for a card of any size, as before #4153. At the card's own size
-     * some come out further from Home Assistant's than stretched (#2207).
-     */
-    fun recordDrawn(bitmap: Bitmap) = synchronized(drawn) { drawn[bitmap] = Unit }
+    /** [bitmap] is an SVG's, [ratio] times as wide as high: it can be drawn at any size ([PictureBox.drawn]). */
+    fun recordDrawn(bitmap: Bitmap, ratio: Float) = synchronized(drawn) { drawn[bitmap] = ratio }
 
-    fun isDrawn(bitmap: Bitmap): Boolean = synchronized(drawn) { bitmap in drawn }
+    /** [recordDrawn]'s ratio; null for a photo. */
+    fun drawnRatio(bitmap: Bitmap): Float? = synchronized(drawn) { drawn[bitmap] }
+
+    /** How many times as wide as high the picture in [bitmap] is, by its own size where that's known, and not the px it was read at. */
+    fun ratioOf(bitmap: Bitmap): Float = drawnRatio(bitmap) ?: (naturalSize(bitmap) ?: (bitmap.width to bitmap.height)).let { (w, h) -> w.toFloat() / h }
 
     /** The pictures' own longest sides, px, by address, of the last [MAX_SIZES] loaded for a size of their own. */
     private val longest = object : LinkedHashMap<String, Int>(16, 0.75f, true) {
@@ -99,18 +97,42 @@ internal object VitroImageCache {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > MAX_SIZES
     }
 
+    /** The SVGs' among them, by [drawnRatio]. */
+    private val ratios = object : LinkedHashMap<String, Float>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Float>?) = size > MAX_SIZES
+    }
+
     /**
      * What a cache key says of the [box] [url]'s picture is read for, nothing for none or where the usual size does. Once the
-     * picture's own size is known (from [loaded] or a load before) it's the long side it's read at, which many boxes share.
+     * picture's own size is known (from [loaded] or a load before) it's the long side it's read at, which many boxes share. An SVG's
+     * is the size it's drawn at; one no larger than usual is kept with the small pictures.
      */
     fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
+        if (box == null && loaded == null) return ""
+        val ratio: Float?
+        val shape: Long?
+        synchronized(shapes) {
+            // One address can change from an SVG to a photo or back, even on a load without a box.
+            if (loaded != null) {
+                val svg = drawnRatio(loaded)
+                if (svg != null) {
+                    shapes.remove(url)
+                    if (box != null) ratios[url] = svg
+                } else {
+                    ratios.remove(url)
+                    if (box != null) naturalSize(loaded)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
+                }
+            }
+            ratio = ratios[url]
+            shape = shapes[url]
+        }
         if (box == null) return ""
-        val shape = synchronized(shapes) {
-            if (loaded != null && isDrawn(loaded)) shapes[url] = DRAWN
-            else loaded?.let(::naturalSize)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
-            shapes[url]
-        } ?: return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
-        if (shape == DRAWN) return ""
+        // Even a small SVG is drawn at its exact size. Only photos share a sampled copy.
+        if (ratio != null) {
+            val (w, h) = loaded?.let { it.width to it.height } ?: box.drawn(ratio) ?: return ""
+            return if (max(w, h) <= VitroCardContext.MAX_IMAGE_DIM) "#${w}x$h" else "$BOX${w}x$h"
+        }
+        if (shape == null) return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
         val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
         // As [sizeKey] names it: a part of its size, which the shared cache keeps.
         if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
@@ -122,7 +144,7 @@ internal object VitroImageCache {
     }
 
     /** Whether [url]'s own size is known, and with it the size any box needs. */
-    fun knowsShape(url: String): Boolean = synchronized(shapes) { url in shapes }
+    fun knowsShape(url: String): Boolean = synchronized(shapes) { url in shapes || url in ratios }
 
     /**
      * The pictures read for a box, as long as a card shows one: they're too large to be kept beside the small ones, whose place three
@@ -211,7 +233,7 @@ internal object VitroImageCache {
 
     fun clear() {
         synchronized(longest) { longest.clear() }
-        synchronized(shapes) { shapes.clear() }
+        synchronized(shapes) { shapes.clear(); ratios.clear() }
         synchronized(bitmaps) {
             large.clear()
             generation++

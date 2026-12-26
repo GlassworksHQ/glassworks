@@ -41,6 +41,31 @@ class DataImagesTest {
     private fun picture(uri: String) = NativeOptions.cardReasons("picture", JSONObject().put("type", "picture").put("image", uri))
 
     @Test
+    fun theScannerCannotSkipPastAMalformedTagToTheNextGoodOne() {
+        val svgSpec = spec.getJSONObject("svg")
+        val root = "<svg xmlns='http://www.w3.org/2000/svg'>"
+        val next = "<rect width='1' height='1'/></svg>"
+        for (bad in listOf("<", "<g", "<g x=>", "<!-- -->", "<![CDATA[<g/>]]>", "<g id='")) {
+            assertEquals(bad, "malformed SVG", DataImages.svgProblem(root + bad + next, svgSpec))
+        }
+        assertEquals("malformed SVG", DataImages.svgProblem(root + next.dropLast(1), svgSpec))
+        assertEquals("SVG value of `id`", DataImages.svgProblem(root + "<g id='a>b'/>" + next, svgSpec))
+        val text = "<text font-family='Roboto'>A &amp; B &#62; C</text>"
+        assertNull(DataImages.svgProblem("<?xml version='1.0'?>\n" + root + text + next, svgSpec))
+        assertEquals("malformed SVG", DataImages.svgProblem("<g/><?xml version='1.0'?>" + root + next, svgSpec))
+        assertEquals("malformed SVG", DataImages.svgProblem(root + text.replace("&amp;", "&") + next, svgSpec))
+    }
+
+    @Test
+    fun longAttributeListsStillReportTheFirstProblem() {
+        val attributes = " x='1'".repeat(10_000)
+        val tag = "<rect unknown='1'$attributes/>"
+        assertEquals("SVG attribute `unknown`", problem(svg("<g/>$tag")))
+        assertEquals("malformed SVG", problem(svg("<g x=>$tag")))
+        assertEquals("malformed SVG", problem("data:image/svg+xml,<?xml$attributes?><svg x=>"))
+    }
+
+    @Test
     fun haInitialsAreDrawnNatively() {
         assertNull(problem(initials()))
         assertNull("one initial", problem(initials("S")))

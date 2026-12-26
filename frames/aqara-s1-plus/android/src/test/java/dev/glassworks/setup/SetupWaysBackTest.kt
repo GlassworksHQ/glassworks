@@ -1,0 +1,182 @@
+package dev.glassworks.setup
+
+import android.app.Application
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.camera.CameraDefinition
+import dev.glassworks.pane.PaneChoice
+import dev.glassworks.radio.FixedReadout
+import dev.glassworks.radio.RadioMode
+import dev.glassworks.radio.radioDefinition
+import dev.glassworks.s1.PanePrefs
+import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.Mockup
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.SilentUpdatesStep
+import java.time.Duration
+import java.util.Collections
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/**
+ * Setup has no list of its steps to tap: Back and Continue are the only ways through it, so from every step the arrow
+ * leads to, Continue has to lead on again (#1878). With every pane's real step, and the panel's own.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class SetupWaysBackTest {
+    private val applied: MutableList<String> = Collections.synchronizedList(ArrayList())
+    private val on = mutableMapOf("Voice" to true, "Music" to false, "Bluetooth proxy" to true)
+
+    /** Every step setup can have, over a screen that draws them as the app does. */
+    private inner class Setup {
+        private val a = Mockup.activity()
+        private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { true }).apply { switch.on = true }
+        val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.ZIGBEE_TCP, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"))
+        private val panes = on.keys.map { name ->
+            SetupPane(PaneChoice(name, "", on = { on.getValue(name) }, apply = { v -> applied += "$name $v"; on[name] = v; null }), emptyList())
+        } + SetupPane(camera.setupChoice!!, camera.setupSteps, "camera") +
+            SetupPane(PaneChoice("Radio", "", on = { true }, apply = { v -> applied += "Radio $v"; null }, asksItself = true), radio.setupSteps, "radio")
+        private val own = listOf(
+            ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }),
+            SilentUpdatesStep({ SilentUpdates.OldAndroid("10") }, { false }, {}),
+            DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null },
+        )
+        val s = SetupOverlay(a, TestFrames.s1(), panes, own).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
+        val flow = SetupFlow.ids(true, listOf("camera", "radio"), own.map { it.id }).filter { it != SetupFlow.DONE }
+
+        /** The step the rules are at. Every answer draws it again, as MainActivity.refreshSetup does. */
+        lateinit var current: SetupOverlay.Model
+
+        init {
+            s.onPanesDone = { s.render(current) }
+            s.onStepDone = { s.render(current) }
+        }
+
+        fun at(step: String, signedIn: Boolean = true) = SetupOverlay.Model(
+            step = step, done = flow.takeWhile { it != step }.toSet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = signedIn,
+        )
+
+        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle() }
+
+        fun title() = SetupEyes.views(s).filterIsInstance<TextView>().first { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE && it.isShown }.text.toString()
+
+        /** The button that goes on: the one white one. */
+        fun go() = SetupEyes.shown(s).filter { it.isClickable && it.isEnabled }.toList().let { b -> b.firstOrNull { it.text.toString() == "Continue" } ?: b.first { it.text.startsWith("Open") } }
+
+        fun back() { SetupEyes.button(s, "Back").performClick(); settle() }
+
+        /** What Continue started on another thread has come back too. */
+        fun settle() = repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(3) }
+    }
+
+    @Test
+    fun fromEveryStepBackToEveryEarlierOneContinueLeadsOnAgain() {
+        val x = Setup()
+        val stuck = ArrayList<String>()
+        for (later in x.flow.drop(1)) for (steps in 1..x.flow.indexOf(later)) {
+            x.radio.followUpOpen = false
+            x.go(x.at(later))
+            val here = x.title()
+            val earlier = x.flow[x.flow.indexOf(later) - steps]
+            // The radio's Continue asks its helper, which a test hasn't: its card for what comes next does without.
+            x.radio.followUpOpen = earlier == "radio"
+            repeat(steps) { x.back() }
+            assertTrue("$later: Back opens $earlier: ${x.title()}", x.title() != here)
+            var taps = 0
+            while (x.title() != here && taps < 12) {
+                x.go().performClick()
+                x.settle()
+                taps++
+            }
+            if (x.title() != here) stuck += "from $later back to $earlier: still at \"${x.title()}\""
+        }
+        assertEquals(emptyList<String>(), stuck)
+    }
+
+    private val covers = listOf("There it is", "Hi", "Checking")
+
+    /**
+     * Panes becomes the current step under each scene that covers it: when it shows, its tiles say what is on, and
+     * Continue changes nothing that wasn't touched. The radio, which has no tile there, stays on.
+     */
+    @Test
+    fun panesThatCameUnderAnotherSceneShowWhatIsOn() {
+        for (cover in covers) {
+            applied.clear()
+            on["Voice"] = true; on["Music"] = false; on["Bluetooth proxy"] = true
+            val x = Setup()
+            when (cover) {
+                "There it is" -> {
+                    x.s.page = { SetupOverlay.PageState.LOADING }
+                    x.go(x.at(SetupFlow.PANES, signedIn = false))
+                    assertEquals("There it is", x.title())
+                    x.s.page = { SetupOverlay.PageState.READY }
+                    x.go(x.current)
+                }
+                "Checking" -> {
+                    x.s.page = { SetupOverlay.PageState.LOADING }
+                    x.go(x.at(SetupFlow.PANES, signedIn = false))
+                    SetupEyes.tap(x.s, "That's my home")
+                    assertEquals(SetupOverlay.SIGNIN_CHECKING, x.title())
+                    x.s.page = { SetupOverlay.PageState.READY }
+                    x.go(x.current)
+                }
+                else -> {
+                    x.go(x.at(SetupFlow.SIGNIN, signedIn = false))
+                    x.current = x.at(SetupFlow.PANES)
+                    x.s.render(x.current)
+                    x.s.greet("Alex Rivera", null)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+                    assertEquals("Hi, Alex", x.title())
+                    x.s.render(x.current) // the app's own refresh, while it's up
+                    x.settle(); x.settle()
+                }
+            }
+            assertEquals(cover, "What should it do?", x.title())
+            assertEquals("after \"$cover\"", listOf(true, false, true, true), SetupEyes.tiles(x.s).map(ChoiceTile::on))
+            x.go().performClick()
+            x.settle()
+            assertEquals("after \"$cover\": Continue changes nothing", listOf("Bluetooth proxy true", "Music false", "Radio true", "Voice true"), applied.sorted())
+        }
+    }
+
+    /** What nobody touched and the screen doesn't show can't be turned off by it. */
+    @Test
+    fun thePaneThatAsksForItselfIsNeverTurnedOffHere() {
+        val x = Setup()
+        x.go(x.at(SetupFlow.PANES))
+        SetupEyes.tap(x.s, "Voice")
+        x.go().performClick()
+        x.settle()
+        assertTrue(applied.toString(), "Voice false" in applied && "Radio true" in applied)
+    }
+
+    /** While Continue does its work there's no way back: setup goes on by itself after it. */
+    @Test
+    fun noBackWhileItWorks() {
+        val x = Setup()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val a = Mockup.activity()
+        val slow = SetupPane(PaneChoice("Music", "", on = { true }, apply = { release.await(5, java.util.concurrent.TimeUnit.SECONDS); null }), emptyList())
+        val s = SetupOverlay(a, TestFrames.s1(), listOf(slow))
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        fun back() = SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }
+        s.render(x.at(SetupFlow.PANES))
+        Mockup.idle()
+        assertTrue(back())
+        SetupEyes.button(s, "Continue").performClick()
+        Mockup.idle()
+        assertTrue("it applies", s.holdsPanes && !back())
+        release.countDown()
+    }
+}

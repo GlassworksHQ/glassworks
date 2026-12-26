@@ -31,8 +31,6 @@ const fuseUrl = import.meta.resolve("fuse.js");
 
 const STUBS = {
   // src/data/integration.ts
-  "data/integration": `export const domainToName = (localize, domain, manifest) =>
-    localize(\`component.\${domain}.title\`) || manifest?.name || domain;`,
   "/integration": `export const domainToName = (localize, domain, manifest) =>
     localize(\`component.\${domain}.title\`) || manifest?.name || domain;`,
   // src/common/util/compute_rtl.ts: left to right, as the fixture's language is.

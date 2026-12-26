@@ -55,7 +55,7 @@ export function parseGpt(data: Uint8Array, sectorSize = DEFAULT_SECTOR_SIZE): Gp
     throw new Error(`GPT header size ${headerSize} is invalid`);
   }
   const expectedHeaderCrc = v.getUint32(headerOff + 16, true);
-  const headerCopy = data.slice(headerOff, headerOff + headerSize);
+  const headerCopy = new Uint8Array(data.subarray(headerOff, headerOff + headerSize));
   headerCopy.fill(0, 16, 20);
   const actualHeaderCrc = crc32(headerCopy);
   if (actualHeaderCrc !== expectedHeaderCrc) {

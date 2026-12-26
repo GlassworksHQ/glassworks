@@ -3,7 +3,7 @@
 <a href="https://www.glassworks.dev/brand#parts"><picture><source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-core-on-dark.svg"><img alt="Glassworks Core" src="https://www.glassworks.dev/brand/badge-core-on-light.svg" height="30"></picture></a>
 
 The contract between the Glassworks core and a frame's root side, so any frame can implement it.
-Spec version 1 (#641, 2026-11-19). The S1's agent is the reference implementation.
+Spec version 1 (#641, 2026-11-19). See the [Aqara S1 Plus](#aqara-s1-plus) for an example.
 
 ## What it is
 
@@ -130,7 +130,9 @@ How the app and the agent talk is the frame's business: properties, files, a soc
 core sees only the `FrameAgent` interface ([In the code](#in-the-code)). A frame picks what its
 Android allows and documents it next to its agent.
 
-### The S1, the reference
+<a id="the-s1-the-reference"></a>
+
+### Aqara S1 Plus
 
 Properties for small state, files in the app's private dir for anything larger or secret, and
 `ctl.start` / `ctl.restart` for init services. The full contract is in

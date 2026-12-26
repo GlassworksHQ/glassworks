@@ -6,7 +6,6 @@ package dev.glassworks.radio.ui
 
 import dev.glassworks.ui.Inter
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -18,21 +17,6 @@ fun healthColor(h: RadioFollowUp.Health): Int = when (h) {
     RadioFollowUp.Health.WAITING, RadioFollowUp.Health.STARTING -> SetupStyle.AMBER
     RadioFollowUp.Health.ERROR -> SetupStyle.ROSE
     RadioFollowUp.Health.OFF -> SetupStyle.MU
-}
-
-/** The radio's follow-up card reserves room for Continue on short landscape screens. */
-class BoundedScroll(context: Context, var maxPx: Int) : android.widget.ScrollView(context) {
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        // In portrait the code sits above the instructions. Let setup's own scroll fit the whole card.
-        if (resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            return
-        }
-        val mode = MeasureSpec.getMode(heightMeasureSpec)
-        val size = MeasureSpec.getSize(heightMeasureSpec)
-        val cap = if (mode == MeasureSpec.UNSPECIFIED) maxPx else minOf(size, maxPx)
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST))
-    }
 }
 
 /** The radio views' look (tablet-home-card.compact.js tokens). */

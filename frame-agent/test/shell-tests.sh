@@ -652,16 +652,16 @@ rm -rf "$T"
 # 4e. adb_sleep: wakes immediately when an app ADB request is waiting, and handles 0
 fresh
 mkdir -p "$T/data/files/adb"
-: > "$T/data/files/adb/request"
-t0=$(date +%s)
-"$SH" -c '
+waited=$("$SH" -c '
   DIR="$T/agent"; APP_DATA="$T/data"
   . "'"$FA_DIR"'/glassworks_agent_lib.sh"
-  adb_sleep 0
-  adb_sleep 10
-'
-t1=$(date +%s)
-ok "adb_sleep: wakes immediately when request exists" test $((t1 - t0)) -le 1
+  seconds=0
+  sleep() { seconds=$((seconds + $1)); }
+  adb_sleep 0 || exit 1
+  : > "$T/data/files/adb/request"
+  adb_sleep 10 && echo "$seconds"
+')
+eq "adb_sleep: wakes immediately when request exists" "$waited" 0
 rm -rf "$T"
 
 # 4e2. adb_build repairs the key folder's owner and mode (panels set up before 1.1.5 never ran firstboot's folder setup)
