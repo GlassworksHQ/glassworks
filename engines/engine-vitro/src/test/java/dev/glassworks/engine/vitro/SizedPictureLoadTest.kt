@@ -8,11 +8,15 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdImageSpan
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -98,6 +102,31 @@ class SizedPictureLoadTest {
         val end = System.currentTimeMillis() + 20_000
         while (seen.any { it == 0 } && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         seen.toList()
+    }
+
+    @Test fun markdownPicturesLoadAndTakeTapsWithSpacesAndUmlauts() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val path = "/local/Küche plan.png"
+        files[path] = image(32, 24, Bitmap.CompressFormat.PNG)
+        val svg = "data:image/svg+xml,%3Csvg width='32' height='24'%3E%3Ctitle%3EKüche plan%3C/title%3E%3Crect width='32' height='24'/%3E%3C/svg%3E"
+        val taps = mutableListOf<String>()
+        val store = EntityStore()
+        val session = testSession(store, haBase = "http://127.0.0.1:${server.address.port}", navigate = { taps += it })
+        val ctx = testContext(a.get(), store, session = session)
+        val raw = JSONObject().put("type", "markdown").put("content", "Plan [![](<$path>)](/png) and [![](<$svg>)](/svg)")
+        val card = MarkdownCardView(ctx, LovelaceParser.parseCard(raw))
+        a.get().setContentView(card)
+        ShadowLooper.idleMainLooper()
+        val v = ParityViews.all(card).filterIsInstance<TextView>().single { it.text.startsWith("Plan") }
+        val text = v.text as Spanned
+        val images = text.getSpans(0, text.length, MdImageSpan::class.java)
+        assertEquals(2, images.size)
+        assertEquals("/local/K%C3%BCche%20plan.png", images.first().src)
+        assertTrue(images.last().src.contains("K%C3%BCche%20plan"))
+        assertEquals(32f, images.last().picture.svg?.intrinsicWidth)
+        awaitCondition("PNG loaded", tick = { ShadowLooper.idleMainLooper() }) { images.first().picture.bitmap != null }
+        assertEquals(listOf(path), asked)
+        for (image in images) v.tapMarkdownAt(text.getSpanStart(image))
+        assertEquals(listOf("/png", "/svg"), taps)
     }
 
     @Test fun aPictureTooLargeForMemoryReachesEveryCard() {

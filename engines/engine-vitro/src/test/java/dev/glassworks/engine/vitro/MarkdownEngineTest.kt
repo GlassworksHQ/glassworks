@@ -75,6 +75,8 @@ class MarkdownEngineTest {
             "?v=3" to null, "HTTPS://homeassistant.local/door" to null, "data:text/plain,x" to null,
             "/local/a.png" to "/local/a.png", "./a.png" to "./a.png", "../a.png" to "../a.png",
             "&#47;local/a.png" to "/local/a.png", "https&colon;//homeassistant.local/door" to "https://homeassistant.local/door",
+            "https://example.com/Upper%20floor" to "https://example.com/Upper%20floor",
+            "https://example.com/?a=1&b=2" to "https://example.com/?a=1&b=2",
             "/x?a=1&amp;b=2" to "/x?a=1&b=2", "&amp;#47;hidden" to null,
         )
         for ((url, expected) in cases) {

@@ -339,6 +339,14 @@ class MarkdownActionsTest {
     }
 
     @Test
+    fun outsideLinksStayOnTheDashboardAndLeaveTapsToTheCard() {
+        val card = alertCard("[Space](https://example.com/Upper%20floor) [Query](https://example.com/?a=1&b=2) [Anchor](#other)")
+        val text = allViews(card).filterIsInstance<TextView>().single { it.text.startsWith("Space") }
+        for (word in listOf("Space", "Query", "Anchor")) text.tapMarkdownAt(text.text.toString().indexOf(word))
+        assertEquals(listOf("/card", "/card", "/card"), navigated)
+    }
+
+    @Test
     fun emailAutolinksRenderWithoutLeavingTheDashboardOnTap() {
         val card = MarkdownCardView(
             makeCtx(),
@@ -388,4 +396,19 @@ class MarkdownActionsTest {
             open.contentDescription.toString().replace("Filters", "") != done.contentDescription.toString().replace("Bulbs", ""),
         )
     }
+}
+
+/** Tap the glyph or inline picture at [offset] through the whole window. */
+internal fun TextView.tapMarkdownAt(offset: Int) {
+    val at = IntArray(2).also { getLocationInWindow(it) }
+    val x = at[0] + totalPaddingLeft + (layout.getPrimaryHorizontal(offset) + layout.getPrimaryHorizontal(offset + 1)) / 2f
+    val line = layout.getLineForOffset(offset)
+    val y = at[1] + totalPaddingTop + (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f
+    val t = SystemClock.uptimeMillis()
+    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+        val event = MotionEvent.obtain(t, t + 40, action, x, y, 0)
+        rootView.dispatchTouchEvent(event)
+        event.recycle()
+    }
+    shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
 }
