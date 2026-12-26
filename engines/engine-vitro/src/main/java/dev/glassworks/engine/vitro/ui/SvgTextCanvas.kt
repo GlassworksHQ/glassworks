@@ -13,7 +13,7 @@ import kotlin.math.ceil
 /**
  * Where AndroidSVG draws an SVG's texts, those with `text-anchor: middle` or `end` put where a browser has them. AndroidSVG places
  * one by [Paint.measureText], which rounds its width up to a whole number, and measures in the drawing's own units: in a floor plan
- * in mm a label 12.1 wide counted as 13, and sat 2.6 px too far left on an S1 (#2207).
+ * in mm a label 12.1 wide counted as 13, and sat 2.6 px too far left in a card 746 px wide (#2207).
  *
  * It isn't told how a text is anchored, so that's read from where it comes: at one of [starts] (the file's `x`s), or half its rounded
  * width, or all of it, before one. A text that fits none of these stays where it is.
