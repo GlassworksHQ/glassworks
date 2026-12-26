@@ -15,6 +15,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.ImageView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.cards.PictureImageElement
@@ -169,6 +170,32 @@ class PictureElementsStateIconAndImageSizeTest {
     }
 
     @Test
+    fun badgePicturesFollowTheReleaseAndTheDomainThemeVariables() {
+        val store = EntityStore()
+        Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+            fun corners(version: String, vars: Map<String, String> = emptyMap()): List<Float> {
+                val theme = testTheme(dark = true).let { it.copy(vars = it.vars + vars) }
+                val ctx = testContext(a.get(), store, theme = theme, session = session(store, version))
+                return listOf("camera.porch", "person.alex", "media_player.tv", "update.core").map {
+                    EntityRowSupport.badgeCorners(ctx, it)
+                }
+            }
+            assertEquals(listOf(3.2f, 20f, 3.2f, 0f), corners("2026.10.3"))
+            assertEquals(listOf(12f, 12f, 3.2f, 0f), corners("2026.11.0"))
+            val vars = mapOf(
+                "state-badge-with-media-image-border-radius" to "15%",
+                "ha-picture-border-radius" to "9px",
+                "ha-border-radius-square" to "1px",
+            )
+            assertEquals(listOf(6f, 20f, 6f, 1f), corners("2026.10.3", vars))
+            assertEquals(listOf(9f, 9f, 6f, 1f), corners("2026.11.0", vars))
+            val override = vars + ("state-badge-with-image-border-radius" to "25%")
+            assertEquals(listOf(6f, 10f, 6f, 1f), corners("2026.10.3", override))
+            assertEquals(listOf(10f, 10f, 6f, 1f), corners("2026.12.2", override))
+        }
+    }
+
+    @Test
     fun stateIconDrawsEntityPictureWithDomainCornersOverrideCameraAndUnavailable() {
         files["/bg.png"] = solidPng(40, 20, Color.DKGRAY)
         files["/person.png"] = solidPng(80, 80, Color.GREEN)
@@ -250,6 +277,8 @@ class PictureElementsStateIconAndImageSizeTest {
             assertEquals("update badge draws magenta center", Color.MAGENTA, updateBmp.getPixel(20, 20))
             assertEquals("update badge is square (0,0 filled)", Color.MAGENTA, updateBmp.getPixel(0, 0))
 
+            assertEquals("camera uses picture corners from 2026.11", Color.BLACK, drawBadge(badges[4]).getPixel(2, 2))
+
             // unavailable with entity_picture_local still shows yellow picture.
             assertEquals("unavailable entity with entity_picture_local still shows picture", Color.YELLOW, drawBadge(badges[5]).getPixel(20, 20))
 
@@ -266,11 +295,13 @@ class PictureElementsStateIconAndImageSizeTest {
         // Pre-2026.11 (HA 2026.10): person picture badge uses 50% circle (20 px radius -> (5,5) is outside circle: dist to (20,20) = 21.2 > 20).
         Robolectric.buildActivity(Activity::class.java).setup().use { a ->
             store.putLocal(EntityState("person.alex", "home", mapOf("entity_picture" to "/person.png", "friendly_name" to "Alex")))
-            val card = mount(a.get(), store, """{"type":"picture-elements","image":"/bg.png","aspect_ratio":"2:1","elements":[{"type":"state-icon","entity":"person.alex","style":{"left":"50%","top":"50%"}}]}""", widthPx = 400, haVersion = "2026.10.3")
+            val card = mount(a.get(), store, cardJson, widthPx = 800, haVersion = "2026.10.3")
             val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
             val badge = floor.getChildAt(1) as ViewGroup
-            val icon = all(badge).filterIsInstance<MdiIconView>().single()
-            waitUntil { icon.visibility == View.INVISIBLE }
+            val camera = floor.getChildAt(5) as ViewGroup
+            val icons = listOf(badge, camera).map { all(it).filterIsInstance<MdiIconView>().single() }
+            waitUntil { icons.all { it.visibility == View.INVISIBLE } }
+            assertEquals("camera has 8% media corners in 2026.10", Color.CYAN, drawBadge(camera).getPixel(2, 2))
             val circleBmp = drawBadge(badge)
             assertEquals("HA 2026.10 person badge is circular (center green)", Color.GREEN, circleBmp.getPixel(20, 20))
             assertEquals("HA 2026.10 person badge clips (4,4) outside 20px circle", Color.BLACK, circleBmp.getPixel(4, 4))
@@ -419,12 +450,17 @@ class PictureElementsStateIconAndImageSizeTest {
         )
         val outlineTheme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(catalog, dark = true, "Outline")
         val store = EntityStore()
-        fun checkCard(tag: String, titleJson: String, fixedHeightPx: Int? = null, expectFloorBottomSquare: Boolean = false) {
+        fun checkCard(tag: String, titleJson: String, fixedHeightPx: Int? = null, expectFloorBottomSquare: Boolean = false, style: String? = null) {
             Robolectric.buildActivity(Activity::class.java).setup().use { a ->
                 val card = PictureElementsCardView(
                     testContext(a.get(), store, theme = outlineTheme, session = session(store)),
                     LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements",$titleJson"image":"/dark.png","aspect_ratio":"2:1","elements":[]}""")),
                 )
+                if (style != null) {
+                    card.applyStyleCss("ha-card { $style }")
+                    assertEquals("padding starts inside the border", 3, card.paddingTop)
+                    assertEquals(if ("border-left" in style) 5 else 3, card.paddingLeft)
+                }
                 a.get().setContentView(card, ViewGroup.LayoutParams(200, fixedHeightPx ?: ViewGroup.LayoutParams.WRAP_CONTENT))
                 val hSpec = if (fixedHeightPx != null) {
                     MeasureSpec.makeMeasureSpec(fixedHeightPx, MeasureSpec.EXACTLY)
@@ -468,6 +504,8 @@ class PictureElementsStateIconAndImageSizeTest {
             }
         }
         checkCard("untitled", "")
+        checkCard("padding", "", style = "padding: 2px;")
+        checkCard("uneven", "", style = "padding: 2px; border-left: 3px solid #fff;")
         checkCard("titled", """"title": "Outline", """)
         checkCard("short-fixed", "", fixedHeightPx = 70)
         checkCard("tall-fixed", "", fixedHeightPx = 160, expectFloorBottomSquare = true)

@@ -15,8 +15,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ConditionsError
@@ -25,7 +23,6 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.SizedPicture
@@ -100,29 +97,26 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         private val roundClip = RoundClip(this)
 
         override fun dispatchDraw(canvas: Canvas) {
-            val r = innerCornerRadiusPx()
-            if (r > 0f) {
-                val saved = canvas.save()
-                roundClip.clip(canvas, r)
-                try { super.dispatchDraw(canvas) } finally { canvas.restoreToCount(saved) }
-            } else {
+            val card = this@PictureElementsCardView
+            val surface = card.background as? HaCardDrawable
+            val sides = drawnBorderSides
+            val radius = surface?.evenRadius
+            if (surface == null || sides.none { it > 0 } || radius == 0f) {
                 roundClip.off()
-                super.dispatchDraw(canvas)
+                return super.dispatchDraw(canvas)
             }
+            val b = drawnBorderPx
+            val saved = canvas.save()
+            val flush = left == b && top == b && card.width - right == b && card.height - bottom == b
+            if (radius != null && flush && sides.all { it == b }) {
+                roundClip.clip(canvas, (radius - b).coerceAtLeast(0f))
+            } else {
+                roundClip.clipInside(canvas, surface)
+            }
+            try { super.dispatchDraw(canvas) } finally { canvas.restoreToCount(saved) }
         }
     }
 
-    private fun innerCornerRadiusPx(): Float {
-        val b = drawnBorderPx
-        if (b <= 0) return 0f
-        val sides = drawnBorderSides
-        if (sides[0] != b || sides[1] != b || sides[2] != b || sides[3] != b) return 0f
-        // When `card_mod` adds CSS padding on top of the border inset, the content frame sits inside the padding box
-        // rather than flush against the border ring; leave the card's own outline clip to handle it.
-        if (paddingLeft != b || paddingTop != b || paddingRight != b || paddingBottom != b) return 0f
-        val outerR = (background as? HaCardDrawable)?.evenRadius ?: return 0f
-        return (outerR - b).coerceAtLeast(0f)
-    }
     private val imageView: ImageView = PhotoView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         // FloorplanLayout and ExactStackColumn set clipChildren=false so elements can spill past their boxes;
@@ -495,7 +489,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val eid = el.entity
         if (eid != null) {
             val picCfg = EntityRowConfig(entity = eid, icon = el.icon)
-            val corners = stateIconPictureCorners(eid)
+            val corners = EntityRowSupport.badgeCorners(ctx, eid)
             observe(eid) { s ->
                 // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: an
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
@@ -525,23 +519,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
         }
         return halo
-    }
-
-    /** `state-badge.ts` `getClass` + styles: 0 px for `update`, 8% (3.2 px) for `media_player`, `--ha-picture-border-radius` (12 px since 2026.11, circle before) for the rest. */
-    private fun stateIconPictureCorners(entityId: String): Float {
-        fun radius(varName: String): Float? {
-            val raw = ctx.cssVar(varName)?.trim() ?: return null
-            if (raw.endsWith("%")) return raw.dropLast(1).trim().toFloatOrNull()?.let { (40f * it / 100f).coerceIn(0f, 20f) }
-            return ThemeResolver.parseDimensionDp(raw, Float.NaN).takeIf { !it.isNaN() }?.coerceIn(0f, 20f)
-        }
-        return when (entityId.substringBefore('.')) {
-            "update" -> 0f
-            "media_player" -> radius("state-badge-with-media-image-border-radius") ?: EntityRowSupport.badgeCorners(entityId)
-            else -> radius("state-badge-with-image-border-radius")
-                ?: if (HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())) {
-                    radius("ha-picture-border-radius") ?: EntityRowSupport.badgeCorners(entityId)
-                } else 20f
-        }
     }
 
     private fun stateLabel(el: PictureElement, textStyle: ElementTextStyle, bindOwnActions: Boolean = true): View {
