@@ -25,7 +25,8 @@ internal object VitroImageCache {
     private const val DRAWN = 0L
 
     /** What marks a key's part for a picture read for a box; no address has it, as one ends at its first "#". */
-    private const val BOX = "#box"
+    /** Marks a key as a picture's read for a box. No address has it: the control character would be encoded there ([ImageBody.browserUrl]). */
+    private const val BOX = "\u0000box"
     /**
      * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
      * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,

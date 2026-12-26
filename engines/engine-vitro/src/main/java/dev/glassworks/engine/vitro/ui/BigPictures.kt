@@ -62,6 +62,13 @@ internal class BigPictures(private val limit: Long) {
         return true
     }
 
+    /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy: it counts, and is asked again in its turn. */
+    fun keep(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit) {
+        waiting -= owner
+        holds[owner] = Hold(bitmap, letGo)
+        listen()
+    }
+
     /**
      * Those whose cards the page has left behind go back to a small copy, room or not: held up to the limit, they took 18 MB more after a
      * trip down a page of twenty photos than as it opened (S1, 2026-12-25). Not a hidden view's, which comes back as it was.
@@ -128,6 +135,9 @@ internal class BigPictures(private val limit: Long) {
             return limitOf(total, if (Platform.hasNativeBitmaps) null else am.memoryClass)
         }
 
+        /** The most one picture may take while it's read twice as large as it's shown ([ImageBody.largestRead]), on a panel with this [limit]. */
+        fun largestRead(limit: Long): Long = limit * 3 / 2
+
         /** [limitFor] a device with [total] bytes, whose heap of [heapMb] holds the bitmaps too (tests). MemTotal reads below the nominal size. */
         fun limitOf(total: Long, heapMb: Int?): Long {
             val byMemory = when {
@@ -147,6 +157,7 @@ internal class BigPictures(private val limit: Long) {
  */
 internal class SizedPicture(private val ctx: VitroCardContext, val view: View, private val box: () -> PictureBox?) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
     private val pictures get() = ctx.session.bigPictures(ctx.context)
+    internal val picturesForTests: BigPictures get() = pictures
     private var url: String? = null
     private var show: ((Bitmap?) -> Unit)? = null
     private var refused: () -> Unit = {}
@@ -278,7 +289,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         // Ahead of what's being loaded: until it's there the large one is still held.
         ImagePool.runFirst {
             val copy = try {
-                Bitmap.createScaledBitmap(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()), true)
+                shrink(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()))
             } catch (_: OutOfMemoryError) {
                 null
             }
@@ -288,6 +299,10 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                 if (ask == asked && turn == step) {
                     natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
                     put(copy ?: bitmap)
+                    if (copy == null) {
+                        held = bitmap
+                        pictures.keep(this, bitmap) { small(bitmap) }
+                    }
                 }
                 SharpPictures.copiedFrom(bitmap, view)
             }
@@ -340,5 +355,10 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
         first?.let { first = null; it(); return }
         if ((r - l != or - ol || b - t != ob - ot) && wants()) whenDue()
+    }
+
+    companion object {
+        /** Makes a small copy, or a test's stand-in. */
+        internal var shrink: (Bitmap, Int, Int) -> Bitmap = { from, w, h -> Bitmap.createScaledBitmap(from, w, h, true) }
     }
 }

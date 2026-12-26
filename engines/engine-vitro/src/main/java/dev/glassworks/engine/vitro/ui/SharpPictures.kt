@@ -20,7 +20,7 @@ import java.util.WeakHashMap
  * let go of stays for a long time, with the copy the graphics chip has of it: a page of twenty photos took twice its limit on an S1.
  *
  * It's freed once a frame has been drawn since, and only where it's certain that nothing draws it any more: not while another card uses
- * it, a small copy is being made of it, or the view it was in still has it, is on a hardware layer or is fading. Those stay the
+ * it, a small copy is being made of it, or the view it was in still has it, is on a hardware layer or in the middle of a fade. Those stay the
  * collector's. A view that has a freed one all the same draws nothing ([PhotoView]). Main thread.
  */
 internal object SharpPictures {
@@ -65,12 +65,13 @@ internal object SharpPictures {
 
     private fun letGo(bitmap: Bitmap, view: View) {
         if (used(bitmap)) return
-        afterAFrame { free(bitmap, view) }
+        val faded = faded(view)
+        afterAFrame { free(bitmap, view, faded) }
     }
 
-    private fun free(bitmap: Bitmap, view: View) {
+    private fun free(bitmap: Bitmap, view: View, faded: Float) {
         if (bitmap.isRecycled || used(bitmap)) return
-        if (has(view, bitmap) || mayStillDraw(view)) {
+        if (has(view, bitmap) || faded(view) != faded || mayStillDraw(view)) {
             left++
             return
         }
@@ -84,9 +85,12 @@ internal object SharpPictures {
         (view as? ImageView)?.drawable.let { (it as? BitmapDrawable)?.bitmap === bitmap } ||
             view is ViewGroup && (0 until view.childCount).any { has(view.getChildAt(it), bitmap) }
 
-    /** On a hardware layer, or in the middle of a fade: what it drew before may be drawn again. */
+    /** How see-through [view] is where it's shown. It changes from frame to frame in a fade; a card that's always see-through isn't in one. */
+    private fun faded(view: View): Float = generateSequence(view) { it.parent as? View }.fold(1f) { a, v -> a * v.alpha }
+
+    /** On a hardware layer, or animated (a view's own animations say so): what it drew before may be drawn again. */
     private fun mayStillDraw(view: View): Boolean =
-        generateSequence(view) { it.parent as? View }.any { it.layerType != View.LAYER_TYPE_NONE || it.alpha < 1f || it.hasTransientState() }
+        generateSequence(view) { it.parent as? View }.any { it.layerType != View.LAYER_TYPE_NONE || it.hasTransientState() }
 }
 
 /** An [ImageView] whose picture may be freed under it ([SharpPictures]): it draws nothing then. */

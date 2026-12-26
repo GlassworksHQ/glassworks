@@ -277,7 +277,10 @@ class VitroSession(
     /** Tests set their own limit. */
     internal var big: BigPictures? = null
     /** The pictures shown at the size they're drawn at, and their limit. */
-    internal fun bigPictures(context: android.content.Context): BigPictures = big ?: BigPictures(BigPictures.limitFor(context)).also { big = it }
+    internal fun bigPictures(context: android.content.Context): BigPictures = big ?: BigPictures.limitFor(context).let { limit ->
+        ImageBody.largestRead = BigPictures.largestRead(limit)
+        BigPictures(limit).also { big = it }
+    }
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())

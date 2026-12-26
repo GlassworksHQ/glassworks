@@ -81,6 +81,37 @@ class PictureBoxTest {
         }
     }
 
+    /** A PNG's last half is averaged, but not where reading it twice as large would take more than a small panel can spare. */
+    @Test fun aLargePngIsReadTwiceAsLargeOnlyWithRoomForIt() {
+        val stripes = Bitmap.createBitmap(2880, 1440, Bitmap.Config.ARGB_8888).apply {
+            val row = IntArray(2880) { if (it % 2 == 0) Color.BLACK else Color.WHITE }
+            for (y in 0 until 1440) setPixels(row, 0, 2880, 0, y, 2880, 1)
+        }.let { b -> ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray() }
+        fun red() = ImageBody.decodeBytes(stripes, box = whole(1440, 0))!!.also { assertEquals(1440 to 720, size(it)) }.getPixel(700, 300).let(Color::red)
+        val most = ImageBody.largestRead
+        try {
+            assertTrue("averaged: gray", red() in 100..156)
+            ImageBody.largestRead = 2880L * 1440 * 2 - 1
+            assertTrue("read at its size, by skipping: black or white", red().let { it < 20 || it > 235 })
+        } finally { ImageBody.largestRead = most }
+        assertEquals("1.5 times what a page may hold", listOf(12L, 18L, 48L), listOf(8L, 12L, 32L).map { dev.glassworks.engine.vitro.ui.BigPictures.largestRead(it) })
+    }
+
+    /** An address with a fragment that looks like the mark of a picture read for a box is kept as any small one. */
+    @Test fun anAddressWithABoxInItIsNoSharpOne() {
+        VitroImageCache.clear()
+        val b = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
+        val url = "http://192.0.2.1:8123/local/plan.png#box12"
+        VitroImageCache.putBitmap(url, b, VitroImageCache.generation)
+        VitroImageCache.forgetSharp(b)
+        assertTrue("still there", VitroImageCache.getBitmap(url) === b)
+        val sharp = url + VitroImageCache.boxKey(url, whole(1440, 0))
+        assertTrue(sharp != url)
+        VitroImageCache.putBitmap(sharp, b, VitroImageCache.generation)
+        VitroImageCache.forgetSharp(b)
+        assertNull("a sharp one goes", VitroImageCache.getBitmap(sharp))
+    }
+
     /** What the usual way reads anyway is read that way: a small card's picture costs what it did. */
     @Test fun aSmallCardsPictureIsReadAsBefore() {
         val photo = photo(1920, 1080)

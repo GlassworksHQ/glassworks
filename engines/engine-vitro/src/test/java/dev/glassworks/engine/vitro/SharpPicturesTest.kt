@@ -28,6 +28,8 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import dev.glassworks.engine.vitro.cards.CssFilter
+import dev.glassworks.engine.vitro.cards.CssFilteredImage
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -239,6 +241,88 @@ class SharpPicturesTest {
         rows[1].view.setImageBitmap(bitmap)
         bitmap.recycle()
         rows[1].view.draw(Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)))
+    }
+
+    /** A card that's always a little see-through, by a theme or card_mod, isn't in a fade: its photo is freed as any other's. */
+    @Test fun aCardWithAFixedOpacityFreesItsPhoto() = page(4, room = 1) { scroll, rows ->
+        rows[0].view.alpha = 0.6f
+        rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
+        until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
+        val first = rows[0].now!!
+        scroll.to(3)
+        until("it gave way") { !rows[0].sharp }
+        until("freed") { first.isRecycled }
+        draws(scroll, rows)
+    }
+
+    /** One in the middle of a fade, more or less see-through in each frame, is left to the collector. */
+    @Test fun aFadingCardsPhotoIsLeftAlone() = page(4, room = 1) { scroll, rows ->
+        rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
+        until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
+        val first = rows[0].now!!
+        val frames = android.view.Choreographer.getInstance()
+        var fading = true
+        fun fade() { if (fading) { rows[0].view.alpha *= 0.999f; frames.postFrameCallback { fade() } } }
+        fade()
+        scroll.to(3)
+        until("it gave way") { !rows[0].sharp }
+        turn(10)
+        fading = false
+        assertFalse("the collector's", first.isRecycled)
+    }
+
+    /**
+     * A photo through two filter steps is shown as a picture of its own, so its view doesn't have the sharp one. The address changes while
+     * a small copy is on its way: the sharp one stays until the next is shown, and the filter still has something to work on.
+     */
+    @Test fun aFilteredPhotoIsKeptWhileAnotherLoads() = page(4, room = 1) { scroll, rows ->
+        val filtered = CssFilteredImage(rows[0].view).apply { steps = CssFilter.steps("grayscale(100%) brightness(80%)") }
+        assertEquals(2, filtered.steps.size)
+        var source: Bitmap? = null
+        val first = rows[0].sized
+        first.load(photo(0xFF402010.toInt())) { b -> if (b != null) { source = b; filtered.show(b) } }
+        rows.drop(1).forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
+        until("sharp, and filtered") { source?.width == 1440 && rows[0].now != null && rows.drop(1).all { it.now != null } }
+        val sharp = source!!
+        assertTrue("the view has the filtered one", rows[0].now !== sharp)
+        // The small copy waits; meanwhile another address, which never answers.
+        val make = SizedPicture.shrink
+        val go = java.util.concurrent.CountDownLatch(1)
+        VitroImageCache.clear()
+        try {
+            SizedPicture.shrink = { from, w, h -> go.await(5, TimeUnit.SECONDS); make(from, w, h) }
+            scroll.to(3)
+            turn(10)
+            first.load("http://192.0.2.1:9/never.jpg") { }
+            go.countDown()
+            turn(20)
+        } finally { SizedPicture.shrink = make }
+        assertFalse("still in use", sharp.isRecycled)
+        filtered.steps = CssFilter.steps("grayscale(100%) brightness(50%)")
+        assertTrue("the picture is still there", rows[0].now != null)
+        draws(scroll, rows)
+    }
+
+    /** With no memory for a small copy the sharp one stays, and still counts against what the page may hold. */
+    @Test fun oneThatCantBeMadeSmallStillCounts() = page(4, room = 1) { scroll, rows ->
+        rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
+        until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
+        val pictures = rows[0].sized.picturesForTests
+        val one = pictures.used
+        val make = SizedPicture.shrink
+        VitroImageCache.clear()
+        try {
+            SizedPicture.shrink = { _, _, _ -> throw OutOfMemoryError("test") }
+            scroll.to(3)
+            until("the last is sharp") { rows[3].sharp }
+            turn(20)
+            assertTrue("the first had no small copy", rows[0].sharp && !rows[0].now!!.isRecycled)
+            assertEquals("both count", 2 * one, pictures.used)
+        } finally { SizedPicture.shrink = make }
+        scroll.to(2)
+        scroll.to(3)
+        until("small, once there's memory") { !rows[0].sharp }
+        draws(scroll, rows)
     }
 
     /** A theme change builds the cards again: the old ones go, the new ones show the same photos. */

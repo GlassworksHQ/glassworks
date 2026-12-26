@@ -220,6 +220,19 @@ internal object ImageBody {
 
     private val largeLock = Any()
 
+    /** The most bytes a PNG or a WebP is read at to have its last half averaged ([decodeFitting]): 12 MB on a panel with 1 GB ([BigPictures.largestRead]). */
+    @Volatile internal var largestRead = 12L * 1024 * 1024
+
+    /** [read] at half its size, by averaging; [read] is freed, also when there's no memory for it. */
+    private fun half(read: Bitmap): Bitmap {
+        var out: Bitmap? = null
+        try {
+            return Bitmap.createScaledBitmap(read, max(1, read.width / 2), max(1, read.height / 2), true).also { out = it }
+        } finally {
+            if (out !== read) read.recycle()
+        }
+    }
+
     /**
      * [decode] with [options]. Android shrinks a JPEG by averaging, but a PNG or a WebP by skipping pixels, which leaves edges
      * ragged. One asked for at a small size ([maxDim]) takes its last half by averaging instead: decoded twice as large first,
@@ -231,7 +244,7 @@ internal object ImageBody {
         options.inSampleSize = sample / 2
         return synchronized(largeLock) {
             val large = decode(options) ?: return null
-            Bitmap.createScaledBitmap(large, max(1, large.width / 2), max(1, large.height / 2), true).also { if (it !== large) large.recycle() }
+            half(large)
         }
     }
 
@@ -268,11 +281,14 @@ internal object ImageBody {
         while (longest / (opts.inSampleSize * 2) >= target) opts.inSampleSize *= 2
         return synchronized(largeLock) {
             try {
-                // Android shrinks a PNG or a WebP by skipping pixels ([smoothly]): its last half is averaged.
-                val halved = opts.inSampleSize > 1 && bounds.outMimeType != "image/jpeg"
+                // Android shrinks a PNG or a WebP by skipping pixels ([smoothly]): its last half is averaged. Not where that would read more
+                // than [largestRead], such as a 4K one on a small panel: a ragged edge is better than no memory left.
+                val twice = opts.inSampleSize / 2L
+                val halved = twice > 0 && bounds.outMimeType != "image/jpeg" &&
+                    (bounds.outWidth / twice) * (bounds.outHeight / twice) * (if (fullColor) 4 else 2) <= largestRead
                 if (halved) opts.inSampleSize /= 2
                 val read = decode(opts) ?: return null
-                val stored = if (halved) Bitmap.createScaledBitmap(read, max(1, read.width / 2), max(1, read.height / 2), true).also { if (it !== read) read.recycle() } else read
+                val stored = if (halved) half(read) else read
                 val scale = min(1f, target.toFloat() / max(stored.width, stored.height))
                 // Its own copy back means there was no memory for the one asked for.
                 turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) } ?: run { stored.recycle(); null }
