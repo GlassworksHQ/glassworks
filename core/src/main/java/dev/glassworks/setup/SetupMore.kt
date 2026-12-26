@@ -64,8 +64,8 @@ internal class SetupMore(context: Context) : FrameLayout(context) {
         close.text = T("onboarding.close")
         items.removeAllViews()
         for (i in what) {
-            i.lead?.let { items.addView(pieces.g.text(16f, Glass.TX, 600).apply { text = it }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(14f) }) }
-            items.addView(pieces.g.text(15f, Glass.MU).apply { text = i.text; setLineSpacing(0f, 1.18f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(if (i.lead == null) 14f else 4f) })
+            i.lead?.takeIf { it.isNotEmpty() }?.let { items.addView(pieces.g.text(16f, Glass.TX, 600).apply { text = it }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(14f) }) }
+            items.addView(pieces.g.text(15f, Glass.MU).apply { text = i.text; setLineSpacing(0f, 1.18f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(if (i.lead.isNullOrEmpty()) 14f else 4f) })
         }
         visibility = VISIBLE
         onUp(true)

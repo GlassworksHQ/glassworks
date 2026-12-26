@@ -44,6 +44,11 @@ class DashboardStep(
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
+    companion object {
+        /** The one setup recommends, while Vitro is a beta. */
+        val RECOMMENDED = DisplayEngine.BROWSER
+    }
+
     private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
         /** What draws the dashboard is asked first, then which one opens. */
         private var picking = false
@@ -81,8 +86,8 @@ class DashboardStep(
             }
             last = options
             if (options == null) {
-                card.title(title)
-                card.body(T("onboarding.dashboard.unavailable"))
+                card.title(T("onboarding.dashboard.none.title"))
+                card.body(T("onboarding.dashboard.none.body"))
                 card.primary(T("onboarding.continue")) {
                     // Nothing to pick: Home Assistant's page signed itself in and the app has no sign-in to list with.
                     // Going on is the answer then, or setup asks for this step forever.
@@ -98,8 +103,11 @@ class DashboardStep(
             if (!picking) {
                 card.title(T("onboarding.dashboard.mode"))
                 card.body(null)
-                browser.say(T("onboarding.dashboard.browser"), T("onboarding.dashboard.browser_detail"))
-                vitro.say(T("onboarding.dashboard.vitro"), T("onboarding.dashboard.vitro_detail"), T("onboarding.dashboard.beta"))
+                browser.say(T("onboarding.dashboard.familiar"), T("onboarding.dashboard.familiar.detail"), T("onboarding.dashboard.recommended").takeIf { RECOMMENDED == DisplayEngine.BROWSER })
+                vitro.say(T("onboarding.dashboard.faster"), T("onboarding.dashboard.faster.detail"), if (RECOMMENDED == DisplayEngine.VITRO) T("onboarding.dashboard.recommended") else T("onboarding.dashboard.beta"))
+                card.more(T("onboarding.dashboard.more"), listOf(
+                    T("onboarding.dashboard.familiar") to T("onboarding.dashboard.more.browser"), T("onboarding.dashboard.faster") to T("onboarding.dashboard.more.vitro"),
+                ))
                 browser.on = mode == DisplayEngine.BROWSER.wire
                 vitro.on = mode == DisplayEngine.VITRO.wire
                 card.content(modes)
@@ -119,7 +127,7 @@ class DashboardStep(
             card.content(row)
             val note = compatibility(options.copy(engine = mode, dashboard = selected), selected)
             if (problem != null) card.status(problem, SetupCard.Tone.ROSE) else card.status(note, SetupCard.Tone.MUTED)
-            card.secondary(if (mode == DisplayEngine.VITRO.wire) T("onboarding.dashboard.back_vitro") else T("onboarding.dashboard.back_browser")) {
+            card.secondary(T("onboarding.dashboard.back")) {
                 picking = false
                 problem = null
                 host.redraw()
@@ -147,13 +155,13 @@ class DashboardStep(
 }
 
 /** The line under the dashboards: how [label] is drawn on this panel. */
-private fun compatibility(choices: DashboardChoices, label: String): String {
+private fun compatibility(choices: DashboardChoices, label: String): String? {
     val count = choices.compatibility[label]
     return when {
-        choices.engine == DisplayEngine.BROWSER.wire -> T("onboarding.dashboard.browser_view")
+        choices.engine == DisplayEngine.BROWSER.wire -> null
         count == null -> if (label == DashboardOptions.DEFAULT) T("onboarding.dashboard.default_view") else T("onboarding.dashboard.unknown_view")
         count < 0 -> T("onboarding.dashboard.frontend_view")
-        count == 0 -> T("onboarding.dashboard.native_view")
+        count == 0 -> null
         else -> T("onboarding.dashboard.mixed_view", "count" to count)
     }
 }

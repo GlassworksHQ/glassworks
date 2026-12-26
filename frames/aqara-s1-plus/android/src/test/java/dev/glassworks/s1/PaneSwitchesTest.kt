@@ -57,8 +57,8 @@ class PaneSwitchesTest {
         org.robolectric.Shadows.shadowOf(app.packageManager).setSystemFeature(android.content.pm.PackageManager.FEATURE_BLUETOOTH_LE, true)
         assertEquals(
             listOf(
-                "Voice" to "Assist and timers", "Music" to "A Sendspin speaker", "Notifications" to "On-screen alerts",
-                "Zigbee / Thread radio" to "For your devices", "Bluetooth proxy" to "For BLE sensors", "Wall base" to "The S1's wired base",
+                "Voice" to "Ask for things out loud", "Music" to "Play music here", "Notifications" to "Alerts from your home",
+                "Zigbee / Thread radio" to "For your devices", "Bluetooth proxy" to "Pick up nearby sensors", "Wall base" to "What's wired behind it",
             ),
             definitions.mapNotNull { it.setupChoice }.map { it.title to it.detail },
         )

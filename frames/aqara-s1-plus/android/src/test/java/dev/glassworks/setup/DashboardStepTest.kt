@@ -86,7 +86,7 @@ class DashboardStepTest {
     @Test fun withNothingToPickContinueGoesOn() = with(DashboardFixture()) {
         options = null
         show()
-        assertTrue(label("No dashboards are available yet.").isShown)
+        assertTrue(label("Your dashboard is ready").isShown)
         assertFalse(step.done())
         tap("Continue")
         assertTrue(step.done())
@@ -104,11 +104,11 @@ class DashboardStepTest {
     @Test fun oneDashboardStillOffersBothModesAndASaveFailureCanBeRetried() = with(DashboardFixture()) {
         options = initial.copy(dashboards = listOf("Default"), engine = "browser")
         show()
-        assertTrue(button("Browser").isSelected)
-        tap("Vitro")
+        assertTrue(button("Familiar").isSelected)
+        tap("Faster")
         tap("Continue")
         assertTrue(card("Default").isSelected)
-        assertTrue(label("Home Assistant chooses which dashboard opens for this account.").isShown)
+        assertTrue(label("Home Assistant picks which one opens. You can choose another in Settings.").isShown)
         error = "Try saving again."
         tap("Open")
         assertTrue(label("Try saving again.").isShown)
@@ -122,7 +122,7 @@ class DashboardStepTest {
 
     @Test fun previewDoesNotSaveOrAnswer() = with(DashboardFixture()) {
         show(preview = true)
-        tap("Browser")
+        tap("Familiar")
         tap("Continue")
         choose("Energy")
         tap("Open Energy")
@@ -135,19 +135,18 @@ class DashboardStepTest {
         show()
         tap("Continue")
         assertTrue(card("Tablet").isSelected)
-        assertTrue(label("Compatibility is unknown. You can still choose this dashboard.").isShown)
+        assertTrue(label("Some cards may open the familiar way.").isShown)
         choose("Default")
         options = initial.copy(dashboard = "Tablet", compatibility = initial.compatibility + ("Default" to 2))
         screen.tick()
         assertTrue(card("Default").isSelected)
-        assertTrue(label("Vitro opens 2 cards in the browser and draws the rest.").isShown)
+        assertTrue(label("2 cards here open the familiar way.").isShown)
         choose("Energy")
-        assertTrue(label("This view opens in Home Assistant. Other views can still use Vitro.").isShown)
-        tap("‹  Vitro Beta")
-        tap("Browser")
+        assertTrue(label("This one opens the familiar way.").isShown)
+        tap("Familiar or faster?")
+        tap("Familiar")
         tap("Continue")
         assertTrue(card("Energy").isSelected)
-        assertTrue(label("Browser opens this dashboard in Home Assistant.").isShown)
         tap("Open Energy")
         assertEquals(listOf("Energy" to "browser"), saves)
     }
@@ -212,7 +211,7 @@ class DashboardStepTest {
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun aTabletAsksTheSameTwoThings() = with(DashboardFixture()) {
         show(tablet = true)
-        tap("Browser")
+        tap("Familiar")
         tap("Continue")
         choose("Music")
         tap("Open Music")

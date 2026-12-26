@@ -28,10 +28,15 @@ class PaneChoice(
      * shows no card for it and its step always follows. Everywhere else (the setup channel, Kiln) it has its card.
      */
     val asksItself: Boolean = false,
+    /** A shorter name for the panel's own setup, where Settings has the exact one ("Bluetooth" for the Bluetooth proxy). Read when shown. */
+    private val setupTitleProvider: (() -> String)? = null,
 ) {
     constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?, icon: String = "", asksItself: Boolean = false) :
         this({ title }, detail, on, apply, icon, asksItself)
 
     /** Read on each panel bind and setup channel poll, even when the card is cached. */
     val title: String get() = titleProvider()
+
+    /** What the panel's own setup calls it. */
+    val setupTitle: String get() = setupTitleProvider?.invoke() ?: title
 }
