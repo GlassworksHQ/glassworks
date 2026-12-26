@@ -221,7 +221,9 @@ internal class FloorplanLayout(
         if (action == MotionEvent.ACTION_DOWN) {
             spillBox = null
             under = null
-            var through = false
+            // An element hanging above the floorplan (over the card's title) lies outside ViewGroup's normal child
+            // bounds check, so dispatch to it directly via [sendTo].
+            var through = ev.y < 0f
             fun own(c: View) = if (through) sendTo(c, ev).also { if (it) under = c } else super.dispatchTouchEvent(ev)
             for (i in childCount - 1 downTo 1) {
                 val c = getChildAt(i)
@@ -255,10 +257,16 @@ internal class FloorplanLayout(
                     return takesTouches(c) && own(c)
                 }
             }
-            return touch.press(ev)
+            // A press above the floorplan (on the card's title) that missed every hanging element isn't inside `#root`,
+            // so it must not trigger nearest-hit or take the header's room.
+            return if (ev.y < 0f) false else touch.press(ev)
         }
         if (touch.follow(ev)) return true
-        under?.let { return sendTo(it, ev) }
+        under?.let {
+            val handled = sendTo(it, ev)
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) under = null
+            return handled
+        }
         val active = spillBox ?: return super.dispatchTouchEvent(ev)
         val handled = sendToSpill(active, ev)
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) spillBox = null

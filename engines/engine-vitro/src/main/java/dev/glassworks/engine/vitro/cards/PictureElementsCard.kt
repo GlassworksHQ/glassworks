@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -58,7 +59,35 @@ import dev.glassworks.engine.vitro.ui.displayLongerPx
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
     private val floorplan = FloorplanLayout(ctx.context) { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } }
     private val headerView: View? = config.title?.takeIf { it.isNotEmpty() }?.let { haCardHeader(ctx, it) }
-    private val headerColumn: ExactStackColumn? = if (headerView != null) ExactStackColumn(ctx.context) else null
+    private val headerColumn: ExactStackColumn? = if (headerView != null) object : ExactStackColumn(ctx.context) {
+        private var toFloorplan = false
+
+        private fun forwardToFloorplan(ev: MotionEvent): Boolean {
+            val copy = MotionEvent.obtain(ev)
+            copy.offsetLocation(-floorplan.left.toFloat(), -floorplan.top.toFloat())
+            return try { floorplan.dispatchTouchEvent(copy) } finally { copy.recycle() }
+        }
+
+        // An element at `top: 0%` (shifted up by `translate(-50%, -50%)`) hangs over the card's title. In HA it paints
+        // above `h1.card-header` and receives clicks there; forward presses over the header to [floorplan], which only
+        // accepts them when they land directly on a hanging element (leaving the rest of the header untouched).
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            val action = ev.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) {
+                toFloorplan = false
+                if (ev.y < floorplan.top && forwardToFloorplan(ev)) {
+                    toFloorplan = true
+                    return true
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+            if (toFloorplan) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) toFloorplan = false
+                return forwardToFloorplan(ev)
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+    } else null
     private val imageView: ImageView = PhotoView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         // FloorplanLayout and ExactStackColumn set clipChildren=false so elements can spill past their boxes;

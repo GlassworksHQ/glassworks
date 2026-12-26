@@ -2274,6 +2274,14 @@
     { "what": "#3994: picture-elements var() font-family falls back", "route": "frontend",
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
         { "type": "state-label", "entity": "sensor.t", "style": { "left": "50%", "top": "50%", "font-family": "var(--my-font)" } }
+      ] } },
+    { "what": "picture-elements icon element with entity stays native", "route": "native",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "icon", "icon": "mdi:fan", "entity": "switch.fan", "style": { "left": "50%", "top": "50%" } }
+      ] } },
+    { "what": "picture-elements icon element without icon falls back (HA throws Icon required)", "route": "frontend",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "icon", "entity": "switch.fan", "style": { "left": "50%", "top": "50%" } }
       ] } }
   ],
   "views": [

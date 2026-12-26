@@ -4732,13 +4732,21 @@
           "icon": {
             "keys": {
               "type": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
               "icon": "any",
               "title": "text",
               "style": "@iconElementStyle",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction"
-            }
+            },
+            "required": [
+              "icon"
+            ]
           },
           "state-badge": {
             "keys": {
