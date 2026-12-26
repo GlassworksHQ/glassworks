@@ -44,7 +44,7 @@ internal fun View.saysButton() {
  * adds ([dev.glassworks.pocket.setup.PocketSetupActivity]).
  */
 @SuppressLint("ViewConstructor")
-internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, private val open: Home?, private val homes: List<Home>, private val actions: Actions) : LinearLayout(context) {
+internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, private val open: Home?, private val homes: List<Home>, private val addresses: Boolean = false, private val actions: Actions) : LinearLayout(context) {
     enum class Why {
         /** The open home can't be reached. */
         OTHERS,
@@ -60,6 +60,8 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
     interface Actions {
         /** To a new home. */
         fun add()
+        /** To the open home's addresses: it can't be reached as things are ([addresses]). */
+        fun addresses()
         fun open(id: String)
         /** This is the house whose sign-in was refused: that sign-in is over. */
         fun signInAgain()
@@ -146,6 +148,7 @@ internal class HomeFinder(context: Context, look: OverlayLook, val why: Why, pri
         title(T("pocket.homes.others"))
         if (why == Why.LOGIN && open != null) body.addView(row(names.getValue(open.id), T("pocket.homes.signIn")) { actions.close() })
         others.forEach(::home)
+        if (addresses && open != null) body.addView(row(T("pocket.addresses.title"), names.getValue(open.id)) { actions.addresses() })
         more()
     }
 

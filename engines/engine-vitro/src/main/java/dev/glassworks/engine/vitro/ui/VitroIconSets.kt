@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.web.HaPageData
 import java.io.File
@@ -17,7 +18,11 @@ private class IconSetPage(view: VitroView, private val session: VitroSession) : 
 
     override fun resources(): List<String> = view.get()?.resourcesList.orEmpty().map { it.url }
 
-    override fun quiet(): Boolean = session.haConnected() && session.stateDraws.leftAloneFor(IconSets.QUIET_MS) &&
+    override val app: String = view.context.run { packageManager.getPackageInfo(packageName, 0).lastUpdateTime.toString() }
+
+    override fun named(): Set<String> = view.get()?.run { dashboard?.views?.getOrNull(currentViewIndex)?.namedIcons(IslandScripts.of(resourcesList)) }.orEmpty()
+
+    override fun quiet(ms: Long): Boolean = session.haConnected() && session.stateDraws.leftAloneFor(ms) &&
         view.get()?.let { it.nativeShown && !it.scheduler.buildInProgress } == true
 
     /** Home Assistant's next connection, or [atMost] later, when it was there all the while and only its files weren't. */

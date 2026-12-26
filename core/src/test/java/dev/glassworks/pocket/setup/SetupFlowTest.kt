@@ -44,6 +44,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.pocket.FirstRun
+import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.PocketParts
@@ -161,6 +162,7 @@ class SetupFlowTest {
         override fun get(url: String, maxBytes: Int) = 200 to """{"name":"Home Assistant"}"""
         override fun postForm(url: String, body: String): Pair<Int, String> {
             val base = url.removeSuffix("/auth/token")
+            if ("grant_type=authorization_code" !in body) refreshed += base
             if ("grant_type=authorization_code" !in body) return 200 to """{"access_token":"made-up","expires_in":1800,"token_type":"Bearer"}"""
             exchanged.merge(base, 1, Int::plus)
             exchange.await(20, TimeUnit.SECONDS)
@@ -197,11 +199,21 @@ class SetupFlowTest {
         PocketSetupActivity.connect = { url -> if ("192.168.1.21" in url || "cabin.example" in url) answers("cabin") else answers("main", "upstairs", "energy") }
         SetupHome.revoke = { ended += it }
         animated = false
+        HomeNetwork.read = { net }
     }
+
+    /** The phone's network. */
+    @Volatile private var net = HomeNetwork(any = true, local = true, look = "home", which = 1)
+    private val cafe = HomeNetwork(any = true, local = true, look = "cafe", which = 2)
+    private val realNetwork = HomeNetwork.read
+
+    /** Where a refresh token went. */
+    private val refreshed = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     @After fun tearDown() {
         exchange.countDown()
         animated = false
+        HomeNetwork.read = realNetwork
         runCatching { controller.pause().stop().destroy() }
         closeDashboard()
         ShadowChoreographer.setPaused(false)
@@ -300,6 +312,19 @@ class SetupFlowTest {
         assertEquals("made-up-refresh", ended.poll()!!.refreshToken)
         assertNull(KioskPrefs(app).auth)
         assertTrue("Where's your home?" in texts())
+    }
+
+    /** By then the phone is on another Wi-Fi, where somebody else may have that address. */
+    @Test fun butNotOnAnotherNetwork() {
+        exchange = CountDownLatch(1)
+        open(); type(three); logIn(three)
+        until("the exchange") { exchanged[three] == 1 }
+        back()
+        net = cafe
+        exchange.countDown()
+        repeat(200) { Thread.sleep(5); idle(20) }
+        assertTrue("whoever has it there gets no token", ended.isEmpty())
+        assertNull(KioskPrefs(app).auth)
     }
 
     @Test fun aSlowSignInNeverShowsTheEmptyPageUnderIt() {
@@ -534,6 +559,58 @@ class SetupFlowTest {
         add(); type(plain); logIn(plain)
         until("the dashboard") { homes.current!!.base == plain }
         assertTrue(homes.current!!.address!!.plain)
+    }
+
+    /** Signed in at home, called away, and opened again in a café, where somebody else may have that address. */
+    @Test fun aHomeThatWasNeverOpenedGetsNoTokenElsewhere() {
+        pocket()
+        add(); type(one); logIn(one)
+        see("Hi, Alex")
+        killed()
+        refreshed.clear()
+        net = cafe
+        add()
+        until("that there's no answer") { texts().any { "192.168.1.21" in it } }
+        assertEquals(emptyList<String>(), refreshed.toList())
+        net = net.copy(look = "home", which = 3)
+        tap("Try again")
+        until("home again") { refreshed.isNotEmpty() }
+        assertEquals(listOf(one), refreshed.toList())
+    }
+
+    /** It waited its turn behind something else, and the phone left meanwhile. */
+    @Test fun norOnceThePhoneLeftWhileItWaited() {
+        pocket()
+        add(); type(one); logIn(one)
+        see("Hi, Alex")
+        killed()
+        refreshed.clear()
+        HomeNetwork.read = { if (Looper.myLooper() == Looper.getMainLooper()) net else cafe }
+        add()
+        until("that there's no answer") { texts().any { "192.168.1.21" in it } }
+        assertEquals(emptyList<String>(), refreshed.toList())
+    }
+
+    @Test fun norDoesAFirstRunThatGoesOnElsewhere() {
+        open(); type(three); logIn(three)
+        see("Hi, Alex")
+        controller.pause().stop().destroy()
+        refreshed.clear()
+        net = cafe
+        open()
+        until("that there's no answer") { texts().any { "192.168.1.20" in it } }
+        assertEquals(emptyList<String>(), refreshed.toList())
+    }
+
+    /** A password typed there would go to whoever has that address on the other network. */
+    @Test fun theLoginPageClosesAsThePhoneLeaves() {
+        open(); type(three)
+        assertEquals(1, engine.pages.size)
+        net = cafe
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(cm.activeNetwork!!) }
+        idle()
+        assertTrue(engine.pages.isEmpty())
     }
 
     @Test fun anAddressTwoHousesShareIsAskedAbout() {

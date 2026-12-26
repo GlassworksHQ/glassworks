@@ -107,6 +107,7 @@ data class ParityMeasure(
         // A card Vitro adds (or drops) can sit outside the reference crop, where neither the pixels nor the
         // common slots' bounds see it: a different number of cards is itself a failure.
         if (slotsHa != slotsVitro) add("HA shows $slotsHa card slot(s), Vitro $slotsVitro")
+        CssRect.cornersOnOneSide(haSlots.map { it.corners }, vitroSlots.map { it.corners })?.let { add(it) }
         if (wrapBreaks.isNotEmpty()) add(wrapReason(wrapBreaks))
     }
 }
@@ -214,6 +215,8 @@ object ParityCompare {
             val a = haSlots[i]
             val b = render.slots[i]
             bounds = max(bounds, listOf(a.x - b.x, a.y - b.y, a.right - b.right, a.bottom - b.bottom).maxOf { abs(it) })
+            // A badge's corners (#2225).
+            bounds = max(bounds, a.cornersOff(b))
         }
 
         val texts = ArrayList<TextCheck>()

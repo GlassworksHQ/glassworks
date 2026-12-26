@@ -43,18 +43,7 @@ internal object PictureElementParse {
     }
 
     /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
-    fun parseAspectRatio(v: String?): Float? {
-        val t = v?.trim().orEmpty()
-        if (t.isEmpty()) return null
-        if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.takeIf { it > 0f }?.div(100f)
-        val parts = t.split(':', 'x', 'X')
-        if (parts.size == 2) {
-            val w = parts[0].trim().toFloatOrNull() ?: return null
-            val h = parts[1].trim().toFloatOrNull() ?: return null
-            return if (w > 0f && h > 0f) h / w else null
-        }
-        return t.toFloatOrNull()?.takeIf { it > 0f }?.let { 1f / it }
-    }
+    fun parseAspectRatio(v: String?): Float? = PictureAspect.heightOverWidth(v)
 
     /** The drawable `elements[]` of a card, in order, each with its fractional position. */
     fun parseElements(arr: JSONArray?): List<PictureElement> {

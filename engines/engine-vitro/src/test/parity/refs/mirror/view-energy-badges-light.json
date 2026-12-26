@@ -2,7 +2,7 @@
  "case": "view-energy-badges-light",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "76d6c8c958b3088596f99d58bfd8be3605c3636629d2a7e16dfb5023e1529e79",
+ "pngSha256": "0c8f7f8d8ee1615c0d68e00f4095870cd2ab1dbdb872381cbbf3adfe13ab4127",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -30,6 +30,58 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 152.69,
+   "y": 24,
+   "w": 81.83,
+   "h": 36,
+   "type": "hui-power-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 242.52,
+   "y": 24,
+   "w": 84.36,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 334.88,
+   "y": 24,
+   "w": 107.67,
+   "h": 36,
+   "type": "hui-gas-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 450.55,
+   "y": 24,
+   "w": 116.75,
+   "h": 36,
+   "type": "hui-water-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -56,6 +108,110 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "House",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 29.39,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "813 W",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 34.52,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Outdoor",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 37.05,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Gas flow rate",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 60.36,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "0",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 6.92,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Water flow rate",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 69.44,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "0",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 6.92,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(20, 20, 20)",
    "transform": "none"
   }

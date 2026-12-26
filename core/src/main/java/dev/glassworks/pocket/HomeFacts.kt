@@ -63,9 +63,11 @@ data class HomeFacts(
          * reaches from anywhere with it on, and which Home Assistant doesn't take for local either (`is_local`).
          */
         fun onlyThere(host: String): Boolean {
-            val part = host.split('.').map { it.toIntOrNull() ?: -1 }
-            return TypedAddress.atHome(host) && !(part.size == 4 && part[0] == 100 && part[1] in 64..127)
+            return TypedAddress.atHome(host) && !tailnet(host)
         }
+
+        /** In the range Tailscale gives out, 100.64/10. Its VPN encrypts what goes there. Without it a phone's carrier may use the same addresses. */
+        fun tailnet(host: String): Boolean = host.split('.').map { it.toIntOrNull() ?: -1 }.let { it.size == 4 && it[0] == 100 && it[1] in 64..127 && it.all { n -> n in 0..255 } }
 
         /**
          * Where alone Home Assistant takes a sign-in made as [clientId], or null when it takes it at each of its addresses:
@@ -96,7 +98,9 @@ data class HomeFacts(
 /**
  * How one Home Assistant is told from another without a sign-in going anywhere: what it says of itself over a connection
  * that works ([mark]), and a link to the same words that anyone may open for half a minute ([path], `auth/sign_path`). Only
- * the Home Assistant that made the link takes it. One that takes everything still doesn't know the words.
+ * the Home Assistant that made the link takes it, and one that takes everything still doesn't know the words. But whoever
+ * gets the link and knows the real one's address can open it there and pass the words on. So it tells one's own address
+ * from a stranger's by mistake, and not from someone in between.
  */
 data class HomeProof(val mark: Mark, val path: String, val localOnly: Boolean) {
     data class Mark(val latitude: Double, val longitude: Double, val name: String, val zone: String, val version: String)

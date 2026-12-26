@@ -112,10 +112,12 @@ class StackGridLayoutTest {
             val shown = tiles(vv)
             assertEquals(4, shown.size)
             for (t in shown) assertTrue("square '$square': ${t.width}x${t.height}", abs(t.width - t.height) <= 1)
-            // Two rows of the same height, the grid's 8 px gap between them.
+            // Two rows as tall as a column is wide to a fraction of a px (158.67 of a masonry column's 492), the grid's 8 px gap
+            // between them, and each edge rounded where it falls.
             val grid = all(vv).filterIsInstance<GridCardLayout>().single()
-            assertEquals(shown[0].height, shown[3].height)
-            assertEquals(shown[0].height + Math.round(8 * density), offsetIn(shown[3], grid).second - offsetIn(shown[0], grid).second)
+            val cell = (grid.width - 2 * 8f * density) / 3
+            val rows = listOf(0f to cell, cell + 8 * density to 2 * cell + 8 * density).map { (from, to) -> Math.round(from) to Math.round(to) }
+            assertEquals(rows, listOf(shown[0], shown[3]).map { offsetIn(it, grid).second.let { top -> top to top + it.height } })
         }
 
         // `square: false`: each row as tall as its tallest card (a tile is 56 px).

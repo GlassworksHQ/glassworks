@@ -271,7 +271,8 @@ internal class EntityRowLayout(
 
     override fun fractionalHeight(): Float {
         val endH = EntityRowSupport.endExactHeight(wrapEnd, resources.displayMetrics.density, fontScale)
-        val exact = maxOf(labels?.exactHeight ?: 0f, endH)
+        val snaps = (0 until childCount).firstNotNullOfOrNull { (getChildAt(it) as? SnapsInRow)?.exactRowHeight } ?: 0f
+        val exact = maxOf(labels?.exactHeight ?: 0f, endH, snaps)
         return if (exact > 0f && kotlin.math.abs(exact - measuredHeight) < 2f) exact else measuredHeight.toFloat()
     }
 

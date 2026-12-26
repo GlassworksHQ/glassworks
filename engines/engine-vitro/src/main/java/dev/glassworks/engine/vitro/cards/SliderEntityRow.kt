@@ -32,6 +32,9 @@ import kotlin.math.roundToInt
 internal interface SnapsInRow {
     /** The row's top lies [topAu] app units under its whole px, and it is [boxAu] tall. */
     fun snapIn(row: View, topAu: Int, boxAu: Int)
+
+    /** The unrounded height it gives its row, px; 0 for one that leaves it to the row. */
+    val exactRowHeight: Float get() = 0f
 }
 
 /**

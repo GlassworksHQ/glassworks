@@ -145,8 +145,8 @@ class HeavyViewGuardrailsTest {
         return chunks
     }
 
-    // The heavy view's cards are measured no more often than they are now, a ratchet: each card once, but for one
-    // picture-entity. Lower [MEASURES] when that one stops measuring twice; never raise it to let a parity fix through.
+    // The heavy view's cards are measured no more often than they are now, a ratchet: each card once. Never raise it to let
+    // a parity fix through.
     @Test
     fun theCardsAreMeasuredNoMoreThanBefore() {
         val vv = heavy(chunked = false)
@@ -217,11 +217,11 @@ class HeavyViewGuardrailsTest {
         const val NOW = 1_794_500_000_000L
 
         /**
-         * Every card's measures on a one-pass build of heavy in a window past its first traversal, 2026-12-04: 123 for
-         * 122 cards. Every card once except one picture-entity, twice. (154 before the window traversed first: its first
-         * traversal measured the 30 cards it held twice.)
+         * Every card's measures on a one-pass build of heavy in a window past its first traversal: every card once. (123 until
+         * #4446, as a grid card measured one of its pictures again for a px of rounding; 154 before the window traversed
+         * first: its first traversal measured the 30 cards it held twice.)
          */
-        const val MEASURES = 123
+        const val MEASURES = 122
 
         /** The heavy view's cards, every one built ([MEASURES]'s count). */
         const val CARDS = 122

@@ -40,7 +40,7 @@ internal class PicturesAgain(private val session: VitroSession) {
     fun add(ask: PictureAsk, since: Long) {
         // A card that asks again by itself has one waiting already; one whose picture keeps changing leaves old ones.
         val own = waiting.filter { it.view === ask.view }
-        (own.filter { it.url == ask.url } + own.dropLast(MOST_IN_A_VIEW - 1)).forEach { waiting -= it; it.forget() }
+        (own.filter { it.url == ask.url && it.box == ask.box } + own.dropLast(MOST_IN_A_VIEW - 1)).forEach { waiting -= it; it.forget() }
         waiting += ask
         schedule()
         if (unwatch == null) unwatch = session.watchConnection { up -> session.main.post { heard(up) } }
@@ -120,6 +120,8 @@ internal class PictureAsk(
     private val main: Handler,
     private val fetch: (done: (LoadedPicture) -> Unit) -> Unit,
     private val done: (Bitmap?) -> Unit,
+    /** The size it's asked at: one address at two sizes is two pictures. */
+    val box: PictureBox? = null,
     private val refused: () -> Unit = {},
 ) : View.OnAttachStateChangeListener, ViewTreeObserver.OnPreDrawListener {
     /** Waits for the first frame that shows [view] ([observer]), for the connection after [since], or for nothing. */

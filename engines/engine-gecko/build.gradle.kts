@@ -10,6 +10,16 @@ android {
     defaultConfig.consumerProguardFiles("consumer-rules.pro")
 }
 
+// The extension's manifest, with a version that changes with its files: without another one, an app update keeps the old extension.
+val helperManifest = tasks.register<HelperManifest>("helperManifest") {
+    manifest.set(layout.projectDirectory.file("src/main/extension/manifest.json"))
+    files.set(layout.projectDirectory.dir("src/main/assets/extension"))
+    outputDir.set(layout.buildDirectory.dir("generated/helper-manifest"))
+}
+androidComponents {
+    onVariants { v -> v.sources.assets?.addGeneratedSourceDirectory(helperManifest, HelperManifest::outputDir) }
+}
+
 // The same ABI as the APK (root build.gradle.kts): each per-ABI GeckoView AAR has its own classes.jar.
 val s1Abi: String by rootProject.extra
 
