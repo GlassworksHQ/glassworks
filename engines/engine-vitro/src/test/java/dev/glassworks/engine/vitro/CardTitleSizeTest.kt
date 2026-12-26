@@ -58,6 +58,15 @@ class CardTitleSizeTest {
         for (not in listOf("", "banana", "17", "inherit")) assertEquals("\"$not\"", 24f, size("ha-card-header-font-size" to not), 0f)
     }
 
+    @Test fun theSizeFollowsTheCardsVariables() {
+        val ctx = context(mapOf("ha-card-header-font-size" to "15px"))
+        assertEquals(15f, ctx.titleSize(), 0.001f)
+        ctx.scope.cardVars = mapOf("ha-card-header-font-size" to "30px")
+        assertEquals("others now", 30f, ctx.titleSize(), 0.001f)
+        ctx.scope.cardVars = emptyMap()
+        assertEquals("the theme's again", 15f, ctx.titleSize(), 0.001f)
+    }
+
     /** Every card with a title, laid out and drawn at a size no theme should have. */
     @Test fun anOddSizeBreaksNoCard() {
         val case = JSONObject(java.io.File("src/test/parity/corpus/theme-card-title-size.json").readText())

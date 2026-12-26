@@ -82,8 +82,9 @@ data class CardScope(
     /** Set for a card in a view beside the page ([IdleBlock]). */
     val beside: Beside? = null,
 ) {
-    /** The size of a card's title with these variables, once it was asked for ([dev.glassworks.engine.vitro.cards.titleSize]): layouts ask each time. */
-    internal var titleSizeCss = Float.NaN
+    /** The size of a card's title with [titleSizeOf] for [cardVars], once it was asked for ([dev.glassworks.engine.vitro.cards.titleSize]): layouts ask each time. */
+    internal var titleSizeCss = 0f
+    internal var titleSizeOf: Map<String, String>? = null
 
     /**
      * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
