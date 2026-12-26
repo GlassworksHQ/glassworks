@@ -24,5 +24,6 @@ internal fun TextView.geckosWidthPast(px: Int, cut: Boolean, paint: Paint): Floa
     val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
     val shown = transformationMethod?.getTransformation(text, this) ?: text
     val width = GeckoTextCut.cachedAdvances(shown, paint, au).sum() / au.toFloat()
-    return if (cut) max(width, px + 1f / au) else width.takeIf { it > px && it < px + 1 }
+    // With whole-pixel font metrics Android can ask for 78 px for “Custom” where Gecko measures 79.3 (#4650).
+    return if (cut) max(width, px + 1f / au) else width.takeIf { it > px }
 }
