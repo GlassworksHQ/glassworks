@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import dev.glassworks.engine.vitro.cards.ChartScene
+import dev.glassworks.engine.vitro.cards.ChartLabels
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ECharts
 import dev.glassworks.engine.vitro.cards.GraphWork
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -45,6 +47,9 @@ import kotlin.math.floor
 class ChartLabelReuseTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val density = 1.5f
+
+    @Before
+    fun clearSharedLabels() = ChartLabels.drop()
 
     private fun labels(shift: Float = 0f, extra: List<ChartScene.Text> = emptyList()): List<ChartScene.Text> = listOf(
         ChartScene.Text("8:00 PM", 319.5f + shift, 40f, Paint.Align.CENTER, Color.WHITE, false),
@@ -248,6 +253,73 @@ class ChartLabelReuseTest {
         }
         assertSame("settled", expected(v, labels()), drawn(v))
         assertEquals(8, v.labelsRasterized)
+    }
+
+    @Test
+    fun droppingTheCacheWhileAJobIsQueuedKeepsItEmptyForTheNextChart() {
+        val first = chart(958, 61f, labels())
+        ChartLabels.drop()
+        val second = chart(958, 61f, labels())
+        settleChartLabels()
+        assertEquals(8, first.labelsRasterized)
+        assertEquals(8, second.labelsRasterized)
+        assertSame("a displayed label survives a trim", frame(first), frame(second))
+    }
+
+    @Test
+    fun anotherDensityDropsThePreviousLabels() {
+        val first = chart(958, 61f, labels())
+        drawn(first)
+        val other = ChartView(activity, 1.25f)
+        other.heightCss = 62f
+        other.setScene { scene(labels()) }
+        other.layout(0, 0, 958, 78)
+        drawn(other)
+        assertEquals(8, other.labelsRasterized)
+        val back = chart(958, 61f, labels())
+        assertSame("original density", frame(first), drawn(back))
+        assertEquals(8, back.labelsRasterized)
+    }
+
+    @Test
+    fun changingDataKeepsEveryUnchangedLabelWhileWaiting() {
+        val v = chart(958, 61f, labels())
+        val before = drawn(v)
+        repeat(3) { n ->
+            val texts = labels(extra = listOf(ChartScene.Text("$n", 200f, 15f, Paint.Align.LEFT, Color.WHITE, false)))
+            v.setSizedScene { _, _ -> scene(texts) }
+            val waiting = frame(v)
+            val unchanged = 32 * (v.width + 2) until before.size
+            assertEquals(0, unchanged.count { before[it] != waiting[it] })
+            assertSame("refresh $n", expected(v, texts), drawn(v))
+            assertEquals(9 + n, v.labelsRasterized)
+        }
+    }
+
+    @Test
+    fun eachLetterStaysWithinOnePixelWhenItsBitmapArrives() {
+        // Isolate each letter so that the ink of its neighbors cannot hide a shift.
+        for ((i, ch) in "8:00PM°C".withIndex()) {
+            val x = 12f + i * 86f
+            val letter = ChartScene.Text(ch.toString(), x, 45f, Paint.Align.CENTER, Color.WHITE, false)
+            val v = chart(958, 61f, listOf(letter))
+            fun center(pixels: IntArray, horizontal: Boolean): Double {
+                var mass = 0.0
+                var moment = 0.0
+                for (index in pixels.indices) {
+                    val row = index / (v.width + 2)
+                    if (row < 50) continue // above the letters is the chart's stroke
+                    val ink = (pixels[index] ushr 24).toDouble()
+                    moment += ink * if (horizontal) index % (v.width + 2) else row
+                    mass += ink
+                }
+                assertTrue("visible $ch", mass > 0)
+                return moment / mass
+            }
+            val first = frame(v)
+            val settled = drawn(v)
+            for (axis in listOf(true, false)) assertEquals("$ch at $x", center(settled, axis), center(first, axis), 1.0)
+        }
     }
 
     @Test
