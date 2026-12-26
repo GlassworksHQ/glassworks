@@ -1021,6 +1021,41 @@ class LayoutCardExactHeightTest {
         assertEquals("and is drawn there", 114, at)
     }
 
+    /**
+     * Named areas with a card margin of 5 px (7.5 at 1.5x) in a grid 105.6 px down: the card from 113.1 to 151.5 px is drawn from 113 to 152,
+     * where a margin rounded by itself put it at 114. When only what's above changes, the grid rounds again.
+     */
+    @Test
+    fun aNamedAreaGridRoundsBothEdgesAgainForANewFraction() {
+        val theme5 = ThemeResolver.resolve(
+            ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))), dark = true, overrideTheme = "m5",
+        )
+        val ctx5 = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme5))
+        // 6 px of the 105.6 are layout-card's own padding.
+        val above = StubExactCard(ctx5.context, 100, 99.6f)
+        val card = StubOriginLayoutCard(ctx5.context, 38, 38.4f)
+        val lc = LayoutCardView(ctx5, LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-areas":"\"a\""},
+                "cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}}]}""")), { card }, widthDp = 400)
+        val root = HaGridLayout(ctx5.context, 1, 0, 0, stretch = true).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(lc, HaGridLayout.LayoutParams(1))
+        }
+        fun edges(): Pair<Int, Int> {
+            root.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            val top = generateSequence(card as View) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top }
+            return top to top + card.height
+        }
+        assertEquals(113 to 152, edges())
+        assertEquals(ExactOrigin.fraction(113.1), card.lastFractionY, 1e-3f)
+        // 100.2 px: the card from 113.7 to 152.1, a px lower at the top alone.
+        above.exactHeightPx = 100.2f
+        above.requestLayout()
+        assertEquals(114 to 152, edges())
+        assertEquals(ExactOrigin.fraction(113.7), card.lastFractionY, 1e-3f)
+    }
+
     /** A grid of named areas under a card that ends at 100.4 px: each card rounds from its own exact top, and is measured once. */
     @Test
     fun aNamedAreaGridBetweenPixelsRoundsEachCardOnce() {
