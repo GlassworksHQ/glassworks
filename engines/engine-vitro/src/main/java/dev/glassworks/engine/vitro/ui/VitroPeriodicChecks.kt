@@ -19,7 +19,7 @@ internal typealias PeriodicCheck = (catchUp: Boolean) -> Unit
 internal fun VitroView.addPeriodicCheck(check: PeriodicCheck, boundaries: List<Int> = emptyList()) {
     periodicChecks += check
     if (boundaries.isNotEmpty()) checkBoundaries[check] = boundaries
-    if (isAttachedToWindow) scheduleTick()
+    if (isAttachedToWindow) scheduleTick(keepPending = periodicChecks.size > 1)
 }
 
 internal fun VitroView.removePeriodicCheck(check: PeriodicCheck) {
@@ -72,13 +72,16 @@ internal fun VitroView.secondBoundaries(conds: List<VisibilityCondition>): List<
  * Next tick just after the coming minute boundary, so `after: "07:00"` flips at 07:00, not up to 60 s late; or
  * sooner, just after a bound with seconds (`08:00:30`) when one comes first.
  */
-internal fun VitroView.scheduleTick() {
+internal fun VitroView.scheduleTick(keepPending: Boolean = false) {
     removeCallbacks(periodicTick)
     // Nobody sees the dashboard (HA's frontend in front, the activity behind, the screen off): no checks until it
     // shows again, when [followPeriodicChecks] runs them at once.
     if (periodicChecks.isEmpty() || !nativeShown) return
     val now = VitroClock.now()
-    var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + 250L
+    // A check registered just after the boundary must still wake the others at :00.250.
+    val grace = 250L
+    val untilTick = grace - now % PERIODIC_CHECK_MS
+    var delay = if (keepPending && untilTick >= 0) untilTick else PERIODIC_CHECK_MS + untilTick
     if (checkBoundaries.isNotEmpty()) {
         // In the zone the conditions are read in: the profile's, which can be another one than the panel's.
         val cal = java.util.Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = now }
@@ -88,8 +91,9 @@ internal fun VitroView.scheduleTick() {
         val msInSecond = cal.get(java.util.Calendar.MILLISECOND)
         for (b in checkBoundaries.values.flatten()) {
             val ahead = ((b - nowSec) % 86_400 + 86_400) % 86_400
-            val ms = (if (ahead == 0) 86_400 else ahead) * 1_000L - msInSecond + 250L
-            if (ms in 1 until delay) delay = ms
+            if (ahead == 0 && !keepPending) continue
+            val ms = ahead * 1_000L - msInSecond + grace
+            if (ms in 0 until delay) delay = ms
         }
     }
     postDelayed(periodicTick, delay)
