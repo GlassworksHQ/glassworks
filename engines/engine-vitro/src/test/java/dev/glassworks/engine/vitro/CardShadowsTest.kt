@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.CardGlass
 import dev.glassworks.engine.vitro.ui.CardShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
+import dev.glassworks.engine.vitro.ui.Holders
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -344,14 +345,14 @@ class CardShadowsTest {
         val counts = listOf(10, 40).map { n ->
             show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[${List(n) { tile }.joinToString()}]}]}""", shadow = "0 8px 32px rgba(255,0,0,0.4)")
             assertEquals(n, cards.size)
-            val climbed = CardShadows.climbed
+            val climbed = Holders.climbed
             view.viewTreeObserver.dispatchOnPreDraw()
             val weighed = CardShadows.weighed
             val ordered = CardShadows.ordered
             cards.last().let { it.offsetTopAndBottom(1) }
             view.viewTreeObserver.dispatchOnPreDraw()
             assertEquals("one card laid out elsewhere", 1, CardShadows.ordered - ordered)
-            (CardShadows.climbed - climbed) / 2 to CardShadows.weighed - weighed
+            (Holders.climbed - climbed) / 2 to CardShadows.weighed - weighed
         }
         assertTrue("a frame looks at something: $counts", counts[0].first > 0)
         assertEquals("views looked at for 10 cards and for 40", counts[0].first, counts[1].first)
@@ -605,6 +606,10 @@ class CardShadowsTest {
             val before = CardShadows.looked
             for (y in 1..40) { scroll.scrollTo(0, y * 20); next() }
             assertEquals("$shadow: a scroll", before, CardShadows.looked)
+            // Between two cards coming into sight or leaving it, there's nothing to look for either (#4604).
+            val noted = CardShadows.noted
+            for (y in 1..20) { scroll.scrollTo(0, 800 + y % 2); next() }
+            assertEquals("$shadow: nothing noted", noted, CardShadows.noted)
             cards[20].alpha = 0.5f
             next()
             assertEquals("$shadow: one card", 1, CardShadows.looked - before)
