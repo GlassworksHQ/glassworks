@@ -138,6 +138,9 @@ class PinSquareTest {
 
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun aSquareScreen() = states(480)
     @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun theSmallestSquare() = states(480)
+    /** Texts a third longer, as translated ones get (there are none yet, #4470), and as large text in Android's settings makes them. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun aSquareScreenWithLongerWords() { RuntimeEnvironment.setFontScale(1.3f); states(480) }
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun theSmallestSquareWithLongerWords() { RuntimeEnvironment.setFontScale(1.3f); states(480) }
     @Test @Config(qualifiers = "w560dp-h560dp-hdpi") fun aLargerSquare() = states(840)
 
     /** The wait is said once as it starts, not every second; the way back says where it goes. */

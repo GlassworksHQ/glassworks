@@ -321,6 +321,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             square = even
             out.visibility = if (even) GONE else VISIBLE
             back.visibility = if (even) VISIBLE else GONE
+            // Two lines in the middle are about as long as each other.
+            line.breakStrategy = if (even && !small) android.text.Layout.BREAK_STRATEGY_BALANCED else android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
             words(if (busy) 0 else lock?.waitMs() ?: 0)
         }
         if (even) return measureSquare(w, h)
@@ -446,7 +448,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
     /** How high [text] is as the line under the name, [width] px wide. */
     private fun high(text: CharSequence, width: Int) = android.text.StaticLayout.Builder.obtain(text, 0, text.length, line.paint, width)
-        .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).build().height
+        .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).setBreakStrategy(line.breakStrategy).build().height
 
     private fun measureLine(width: Int, px: Int) {
         line.measure(width, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))

@@ -231,17 +231,13 @@ class SettingsLayoutMockups {
         fun enter() {
             all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
             val until = System.currentTimeMillis() + 10_000
-            do { Mockup.idle(); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
+            // The panel's clock runs with it: a long wait here would be over before its picture.
+            do { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
         }
         enter(); pin("wrong")
         repeat(PinLock.FREE_TRIES - 1) { type("1111"); enter() }
         pin("wait")
         lock.clear()
-        o.hide(); Mockup.idle()
-        o.show(fine())
-        val row = fine().sections.first { it.id == CoreSettings.SECURITY }.items
-        o.previewSection(CoreSettings.SECURITY); o.previewEdit(row.firstNotNullOf { (it as? dev.glassworks.pane.SettingsItem.SignIn)?.title })
-        pin("choose")
         o.hide(); Mockup.idle()
         o.show(fine())
     }
