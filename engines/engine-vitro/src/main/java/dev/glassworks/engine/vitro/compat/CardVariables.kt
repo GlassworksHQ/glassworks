@@ -32,11 +32,10 @@ internal object CardVariables {
         }.toList()
     }
 
-    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (a viewport length or an inset shadow): the theme's stays. */
+    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (a viewport length): the theme's stays. */
     fun undrawnShape(name: String, value: String): Boolean = when (name) {
         "--ha-card-border-radius" -> CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).let { it.read() != null && it.unread }
         "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
-        "--ha-card-box-shadow" -> "inset" in value
         else -> false
     }
 

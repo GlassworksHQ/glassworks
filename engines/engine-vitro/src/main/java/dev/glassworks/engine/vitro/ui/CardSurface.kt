@@ -733,7 +733,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         // An island's page draws its own ([cardModSurfaceOnly]).
         if (cardModSurfaceOnly) null else mod.boxShadow ?: theme.cardShadowCss ?: ctx.styleVars()["ha-card-box-shadow"],
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
-        mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null,
+        mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
         corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
     )
 

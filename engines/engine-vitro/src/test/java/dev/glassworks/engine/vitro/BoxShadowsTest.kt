@@ -565,6 +565,71 @@ class BoxShadowsTest {
         assertEquals(0f, tile("ha-card { background: #202020; box-shadow: 0 0 12px #03a9f4; }").elevation, 0f)
     }
 
+    /** An inset shadow is inside the border, over the fill and any gradients, under the content, and takes nothing off the card's layer. */
+    @Test fun anInsetShadowIsDrawnInsideTheCard() {
+        val box = "border: 2px solid rgb(0,0,255); border-radius: 0;"
+        val lines = "box-shadow: inset 3px 3px 0 rgb(255,0,0), inset -4px -4px 0 rgb(0,255,0);"
+        for (fill in listOf("#ffffff", "transparent", "linear-gradient(#ffffff, #ffffff)")) {
+            val card = tile("ha-card { background: $fill; $box $lines }")
+            val bmp = drawn(card)
+            fun at(x: Int, y: Int) = bmp.getPixel(60 + x, 60 + y)
+            for (x in 0..1) assertEquals("$fill: the border", Color.BLUE, at(x, 50))
+            for (x in 2..4) assertEquals("$fill: left, $x", Color.RED, at(x, 50))
+            assertEquals("$fill: past it", Color.WHITE, at(5, 50))
+            for (x in 194..197) assertEquals("$fill: right, $x", Color.GREEN, at(x, 50))
+            for (y in 2..4) assertEquals("$fill: top, $y", Color.RED, at(150, y))
+            for (y in 94..97) assertEquals("$fill: bottom, $y", Color.GREEN, at(150, y))
+            assertEquals("$fill: nothing outside", Color.WHITE, bmp.getPixel(58, 110))
+            assertTrue("$fill: it keeps its layer", !LayerPool.spillsPastCard(card))
+            assertEquals(fill, 0f, card.elevation, 0f)
+        }
+        // A picture covers it, as in Home Assistant.
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"picture","image":"/local/none.png","card_mod":{"style":"ha-card { border: none; box-shadow: inset 0 0 0 9px red; }"}}"""))
+        val card: CardSurface = PictureCardView(ctx, config).apply { applyCardMod(config) }
+        card.removeAllViews()
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        assertEquals(Color.GREEN, drawn(card, h = 113).getPixel(64, 116))
+        // vertical-stack-in-card takes it off with the rest.
+        val held = tile("ha-card { background: #ffffff; border: none; border-radius: 0; box-shadow: inset 0 0 0 9px red; }").apply { makeBorderless() }
+        assertEquals(Color.WHITE, drawn(held).getPixel(63, 110))
+    }
+
+    /** In corners of their own sizes (#4569), it goes round each as the border does. */
+    @Test fun anInsetShadowFollowsUnevenCorners() {
+        for (fill in listOf("#ffffff", "transparent", "linear-gradient(#ffffff, #ffffff)")) {
+            val bmp = drawn(tile("ha-card { background: $fill; border: none; border-radius: 40px 0 10px 0; box-shadow: inset 0 0 0 4px rgb(255,0,0); }"))
+            fun at(x: Int, y: Int) = bmp.getPixel(60 + x, 60 + y)
+            // 40 px round: the curve crosses the diagonal at 40 - 40 / √2 = 11.7 px, and the line ends 4 / √2 = 2.8 px further in.
+            assertEquals("$fill: outside the round corner", Color.WHITE, at(9, 9))
+            assertEquals("$fill: on its curve", Color.RED, at(13, 13))
+            assertEquals("$fill: inside it", Color.WHITE, at(17, 17))
+            assertEquals("$fill: the square one", listOf(Color.RED, Color.RED, Color.WHITE), listOf(at(199, 0), at(196, 3), at(194, 5)))
+        }
+    }
+
+    /** Its blur, spread and offset are the browser's, kept whole or in parts, in a big card and one too small for its reach. */
+    @Test fun anInsetBlurIsAsWideAsTheBrowsers() {
+        for (sigma in listOf(2.5, 6.0, 11.0, 24.0)) {
+            val bmp = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE) }
+            val shadow = BoxShadows(listOf(BoxShadow(0f, 0f, (2 * sigma).toFloat(), 0f, Color.BLACK)), 1f, 12f, inside = true)
+            shadow.draw(Canvas(bmp), RectF(50f, 50f, 450f, 450f), FloatArray(8) { 12f })
+            for (d in 0..(2.5 * sigma).toInt()) assertEquals("sigma $sigma, $d px in", past(d + 0.5, sigma), dark(bmp, 250, 50 + d), 0.03)
+            for (d in 1..9) assertEquals("nothing outside", Color.WHITE, bmp.getPixel(250, 50 - d))
+        }
+        // `inset 0 48px 40px -32px`, a light from above: 16 px of offset left at the top, none at the sides.
+        val layers = BoxShadows.parse("inset 0 48px 40px -32px #000, 0 0 9px red", Color.BLACK, inset = true)!!
+        assertEquals(1, layers.size)
+        val bmp = Bitmap.createBitmap(500, 500, Bitmap.Config.ARGB_8888).also { it.eraseColor(Color.WHITE); BoxShadows(layers, 1f, 0f, inside = true).draw(Canvas(it), RectF(50f, 50f, 450f, 450f), FloatArray(8)) }
+        assertEquals("16 px down is its edge", 0.5, dark(bmp, 250, 66), 0.03)
+        assertTrue("little at the side", dark(bmp, 52, 300) < 0.1 && dark(bmp, 250, 440) < 0.02)
+        for (h in listOf(30, 60, 120)) {
+            fun one(how: BoxShadows.(Canvas, RectF) -> Unit) = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888)
+                .also { it.eraseColor(Color.WHITE); BoxShadows(layers, 1f, 8f, inside = true).how(Canvas(it), RectF(20f, 20f, 280f, 20f + h)) }
+            val (kept, place) = one { c, b -> draw(c, b, FloatArray(8) { 8f }) } to one { c, b -> paint(c, b, FloatArray(8) { 8f }) }
+            for (y in 20 until 20 + h step 3) for (x in listOf(24, 60, 150, 270)) assertEquals("$h high at $x, $y", dark(place, x, y), dark(kept, x, y), 0.03)
+        }
+    }
+
     /** Below Android 10 a kept shadow is drawn in one step: to the px as in its copies, for cards of any size, cut by others, and pale. */
     @Test @Config(sdk = [27, 34]) fun onePatchLooksLikeItsCopies() {
         val patches = BoxShadows.patches

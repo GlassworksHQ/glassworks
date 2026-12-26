@@ -230,6 +230,13 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
+    /** The `inset` layers of the card's `box-shadow`, drawn over its fill, inside its border, under its content. */
+    internal var insetShadows: BoxShadows? = null
+        set(v) {
+            field = v
+            invalidateSelf()
+        }
+
     /** When true, draw [boxShadows] even over an opaque fill (e.g. a sections view footer's `--ha-box-shadow-l`), where they show at all. */
     internal var drawOpaqueBoxShadows: Boolean = false
 
@@ -307,6 +314,14 @@ class HaCardDrawable : GradientDrawable {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
             boxShadows?.draw(canvas, ringOuter, ringOuterRadii, settle = ::shadowAgain)
         }
+        drawBox(canvas)
+        val inset = insetShadows?.takeIf { rectangle && !bounds.isEmpty } ?: return
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        val (box, corners) = if (borderHidden) ringOuter to ringOuterRadii else ringInner to ringInnerRadii
+        if (!box.isEmpty) inset.draw(canvas, box, corners, alpha = alpha / 255f, settle = ::shadowAgain)
+    }
+
+    private fun drawBox(canvas: Canvas) {
         if (sided && !borderHidden) {
             drawSided(canvas)
             return

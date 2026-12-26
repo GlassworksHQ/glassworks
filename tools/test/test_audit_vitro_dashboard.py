@@ -409,7 +409,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ('ha-card { background: red, blue }', True),
             ('ha-card { background-image: url(/local/test.png) }', True),
             ('ha-card { border-left-style: dotted }', True),
-            ('ha-card { box-shadow: inset 0 0 1px red }', True),
+            ('ha-card { box-shadow: inset 0 0 1px red }', False),
             ('ha-card { height: 10px }', True),
             ('ha-card { width: 50% }', True),
             ('ha-card { width: var(--card-width) }', True),
