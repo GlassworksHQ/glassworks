@@ -618,6 +618,61 @@ class ChartTapsTest {
         assertNull("it would float over the next view", showing())
     }
 
+    /** A statistics graph of six hours, as lines or bars, once it's drawn. */
+    private fun statisticsGraph(type: String): StatisticsGraphCardView {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{\"type\": \"statistics-graph\", \"chart_type\": \"$type\", \"days_to_show\": 1, \"stat_types\": \"change\", \"entities\": [\"sensor.in\"]}")))
+        show(card)
+        waitFor { charts(card).single().builtScene?.plot != null }
+        return card
+    }
+
+    /** Home Assistant sends the statistics again, with the last one [last]: the card asks every hour. */
+    private fun again(card: StatisticsGraphCardView, last: Double, idle: Boolean = true) {
+        val before = charts(card).single().builtScene
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to if (it == 5) last else it + 1.0) }))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(61))
+        if (idle) waitFor { charts(card).single().builtScene !== before }
+    }
+
+    /** New statistics, another width and both in a row: the tapped bar's box stays, with its line on the new chart (#4414's run). */
+    @Test fun newStatisticsAndAnotherWidthKeepTheBox() {
+        for (type in listOf("bar", "line")) {
+            val card = statisticsGraph(type)
+            val chart = charts(card).single()
+            tap(chart, chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000), 100f)
+            val said = showing()
+            assertTrue("$type: tapped", said != null)
+            again(card, 40.0)
+            assertEquals("$type: after new statistics", said, showing())
+            assertTrue("$type: with its line", chart.over!!.strokes.isNotEmpty())
+            val before = chart.builtScene
+            card.layoutParams = FrameLayout.LayoutParams(640, ViewGroup.LayoutParams.WRAP_CONTENT)
+            waitFor { chart.builtScene !== before }
+            assertEquals("$type: after another width", said, showing())
+            again(card, 50.0, idle = false)
+            again(card, 60.0)
+            assertEquals("$type: after two answers in a row", said, showing())
+            assertTrue("$type: with its line", chart.over!!.strokes.isNotEmpty())
+            ChartTips.close()
+        }
+    }
+
+    /** New statistics between the finger's touch and its lift don't lose the tap. */
+    @Test fun newStatisticsUnderTheFingerKeepTheTap() {
+        val card = statisticsGraph("bar")
+        val chart = charts(card).single()
+        val x = chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        val at = android.os.SystemClock.uptimeMillis()
+        MotionEvent.obtain(at, at, MotionEvent.ACTION_DOWN, x, 100f, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
+        again(card, 40.0)
+        MotionEvent.obtain(at, at + 60, MotionEvent.ACTION_UP, x, 100f, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
+        idle()
+        assertTrue("the box", showing() != null)
+    }
+
     /** A finger on [v] that goes through [xs] at [y], px, and lifts unless it's [taken]. What [said] after each step. */
     private fun drag(v: View, xs: List<Float>, y: Float, taken: Boolean = false, said: () -> String?): List<String?> {
         val at = android.os.SystemClock.uptimeMillis()
