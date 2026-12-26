@@ -79,6 +79,19 @@ class CardLayerInAShadowThemeTest {
         assertTrue("the picture stays in the card's corners, by its outline", cards.last().clipToOutline)
     }
 
+    /** A card_mod template fills a card while it's shown, and takes the fill away again. */
+    @Test fun aCardThatIsFilledLaterGivesItsLayerUp() {
+        val card = cards("transparent").first()
+        repeat(2) {
+            card.applyStyleCss("ha-card { background: rgb(30, 44, 66); }")
+            assertTrue("Android's shadow, past its edges", card.elevation > 0f)
+            assertEquals("so no layer that cuts it", View.LAYER_TYPE_NONE, card.layerType)
+            card.applyStyleCss("ha-card { background: transparent; }")
+            assertEquals(0f, card.elevation, 0f)
+            assertEquals("and its layer again", View.LAYER_TYPE_HARDWARE, card.layerType)
+        }
+    }
+
     /** From Android 9 the shadow shows: a layer or the outline would cut it, so the card has neither, and only the content that reaches the corners is clipped. */
     @Config(sdk = [28])
     @Test fun whereTheShadowShowsItStaysWhole() {
