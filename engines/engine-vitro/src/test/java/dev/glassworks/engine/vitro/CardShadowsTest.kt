@@ -12,6 +12,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -82,6 +83,8 @@ class CardShadowsTest {
     private val cards get() = ParityViews.all(view).filterIsInstance<CardSurface>().filter { it.cardType == "tile" }.toList()
     private fun at(c: View) = Rect(0, 0, c.width, c.height).also { view.offsetDescendantRectToMyCoords(c, it) }
     private fun apart(p: Int, q: Int) = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+    /** [bmp] with the card itself blanked. */
+    private fun outside(c: View, bmp: Bitmap) = bmp.copy(Bitmap.Config.ARGB_8888, true).also { Canvas(it).drawRect(at(c), android.graphics.Paint()) }
     private fun layers(c: View) = generateSequence(c) { it.parent as? View }.takeWhile { it !== view }.count { it.layerType == View.LAYER_TYPE_HARDWARE }
 
     /** Red [by] px past the middle of each of its sides. */
@@ -232,15 +235,16 @@ class CardShadowsTest {
     }
 
     /** A page half black, half white, whose cards are glass. */
-    private fun glass(shadow: String, scrolls: Boolean) {
+    private fun glass(shadow: String, scrolls: Boolean, count: Int = 2) {
         val b = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { for (y in 0 until 40) for (x in 0 until 60) setPixel(x, y, if (x < 30) Color.BLACK else Color.WHITE) }
         val png = android.util.Base64.encodeToString(java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), android.util.Base64.NO_WRAP)
         show(
-            """{"type":"masonry","background":{"image":"data:image/png;base64,$png","size":"cover","attachment":"${if (scrolls) "scroll" else "fixed"}"},"cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""",
+            """{"type":"masonry","background":{"image":"data:image/png;base64,$png","size":"cover","attachment":"${if (scrolls) "scroll" else "fixed"}"},"cards":[{"type":"vertical-stack","cards":[${List(count) { tile }.joinToString()}]}]}""",
             fill = "rgba(0, 0, 200, 0.4)", shadow = shadow, "ha-card-backdrop-filter" to "blur(12px)", "ha-card-border-radius" to "16px",
         )
         repeat(3) { frame() }
-        assertTrue("glass", cards.all { it.background is HaCardDrawable } && view.backdropController.glass.shownPieces.size == cards.size)
+        // Glass is only made for what's near the screen.
+        assertTrue("glass", cards.all { it.background is HaCardDrawable } && view.backdropController.glass.shownPieces.let { if (count == 2) it.size == cards.size else it.isNotEmpty() })
     }
 
     /** The shadow of the card before it shows on a card with glass, under the card's own color, with either kind of background. */
@@ -423,19 +427,72 @@ class CardShadowsTest {
         assertEquals("on the moved one", Color.RED, picture().getPixel(first.centerX(), first.bottom - 3))
     }
 
-    /** A fading card's shadow stays off a later one where that's seen, not where it would be without being shifted. */
-    @Test fun aFadingCardsShadowStaysOffAShiftedOne() {
+    /** A fading card's shadow is left out where a later card is seen, not where that would be without being shifted. */
+    @Test fun aFadingCardsShadowIsCutWhereALaterOneIsSeen() {
         show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")
-        cards[1].translationX = 30f
+        cards[1].translationY = 30f
         frame()
         ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
         frame()
-        val (first, second) = cards.map(::at)
-        val (x, y) = first.right + 10 to second.top + 3
-        assertEquals("before", Color.WHITE, picture().getPixel(x, y))
+        val second = at(cards[1])
         cards[0].alpha = 0.5f
         frame()
-        assertEquals("while it fades", Color.WHITE, picture().getPixel(x, y))
+        val bmp = picture()
+        assertTrue("where it would be", apart(bmp.getPixel(940, 1100), bmp.getPixel(second.centerX(), second.top + 3)) > 60)
+    }
+
+    private val many = 60
+    private val long = """{"type":"masonry","cards":[{"type":"vertical-stack","cards":[${List(many) { tile }.joinToString()}]}]}"""
+
+    /** Takes all but the first [left] cards off their stack, and returns what puts the next ones back, a batch at a time. */
+    private fun batches(left: Int, size: Int): List<() -> Unit> {
+        val all = cards
+        val items = all.map { c -> generateSequence<View>(c) { it.parent as? View }.first { v -> (v.parent as ViewGroup).let { p -> all.count { ParityViews.all(p).contains(it) } > 1 } } }
+        val stack = items[0].parent as ViewGroup
+        items.drop(left).forEach(stack::removeView)
+        frame()
+        ShadowLooper.idleMainLooper(1, java.util.concurrent.TimeUnit.SECONDS)
+        frame()
+        return items.drop(left).chunked(size).map { b -> { b.forEach { stack.addView(it) }; frame() } }
+    }
+
+    /** While a page is built in batches below the screen, none of its shadows is recorded for that, however many cards it has by then; at the end all are, once. */
+    @Test fun aBatchOutOfSightRecordsNothing() {
+        for (glassy in listOf(false, true)) {
+            if (glassy) glass("0 0 0 6px rgb(255,0,0)", scrolls = true, count = many) else show(long)
+            val batches = batches(30, 5)
+            val recorded = CardShadows.recorded
+            val casts = batches.map { batch ->
+                val before = CardShadows.cast
+                batch()
+                picture()
+                CardShadows.cast - before
+            }
+            if (!glassy) assertEquals("asked for again", recorded, CardShadows.recorded)
+            assertEquals("glass $glassy: shadows drawn after each batch, $casts", 1, casts.distinct().size)
+            ShadowLooper.idleMainLooper(CardShadows.WAIT_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            val before = CardShadows.cast
+            picture()
+            assertTrue("glass $glassy: and all at the end", CardShadows.cast - before >= many)
+        }
+    }
+
+    /** Who scrolls down before the page is complete finds the shadows there in the same frame. */
+    @Test fun aScrollWhileThePageIsBuiltFindsThem() {
+        show(long)
+        val batches = batches(30, 5)
+        val scroll = generateSequence<View>(cards[0]) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
+        batches.take(3).forEach { it() }
+        val last = cards[44]
+        scroll.scrollTo(0, 100_000)
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertTrue("it's on the screen", at(last).let { it.top > 0 && it.bottom < 1200 })
+        assertRing(last, picture())
+        // The next batch comes right there.
+        batches[3]()
+        scroll.scrollTo(0, 100_000)
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertRing(cards[49], picture())
     }
 
     /** A soft shadow that was pale in a fade is as strong as before once it's over: its copies share a paint. */
@@ -449,7 +506,8 @@ class CardShadowsTest {
             assertTrue("$shadow: paler", !picture().sameAs(before))
             card.alpha = 1f
             view.viewTreeObserver.dispatchOnPreDraw()
-            assertTrue("$shadow: at once", picture().sameAs(before))
+            // Its round corners aside: there the smooth edge lies under the shadow till then, not over it.
+            assertTrue("$shadow: at once", outside(card, picture()).sameAs(outside(card, before)))
             ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
             repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
             assertTrue("$shadow: and still", picture().sameAs(before))

@@ -164,7 +164,7 @@ class BoxShadowsTest {
         for (css in listOf("0 0 $huge black", "0 0 0 $huge black", "$huge -$huge 4px black", "0 0 10px -$huge black")) {
             val layers = BoxShadows.parse(css, Color.BLACK)!!
             val held = BoxShadows(layers, 2f, 12f)
-            assertTrue("$css: ${held.reach}", held.reach in 1..100_000)
+            assertTrue("$css: ${held.reach}", held.reach in 0..100_000)
             held.draw(Canvas(page), RectF(150f, 150f, 650f, 450f), FloatArray(8) { 12f })
         }
         page.eraseColor(Color.WHITE)

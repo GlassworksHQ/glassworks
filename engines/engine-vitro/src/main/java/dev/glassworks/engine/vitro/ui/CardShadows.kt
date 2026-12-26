@@ -37,6 +37,10 @@ import java.util.WeakHashMap
  * would have the whole page's recorded again in every frame. For the same reason a see-through card after it doesn't show that shadow till
  * then, though CSS does: under the cards it would be part of the page's.
  *
+ * While a page is being built, cards come in batches below what's on the screen. Their shadows aren't recorded till they come near it, or no
+ * more have come for [WAIT_MS] ([Ground.waiting]): with all of the page's recorded again after each batch, a heavy page on that XL was
+ * complete 0.6 s later.
+ *
  * A card keeps its own shadow where it's on another card, in something that scrolls or swipes inside the view, or overlaps a card before
  * it, and where Android has no such shadow ([BoxShadows.shows]).
  *
@@ -178,6 +182,19 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             private set
         private var movedAt = 0L
 
+        /** The sheets are still without what [follow] found: it was out of sight. */
+        var waits = false
+
+        /** Whether what [follow] just found is only that the card came, went or is laid out elsewhere, and doesn't move by itself. */
+        fun onlyPlaced(moved: Boolean): Boolean = !moves && !moved && matrix == null
+
+        /** Adds to [all] where the card was before [follow] and where it is now, shadow and all. */
+        fun touched(all: RectF) {
+            val reach = (shadows?.reach ?: 0).toFloat()
+            if (!before.isEmpty) all.union(before.left - reach, before.top - reach, before.right + reach, before.bottom + reach)
+            if (!box.isEmpty) all.union(box.left - reach, box.top - reach, box.right + reach, box.bottom + reach)
+        }
+
         /** Where the card is seen: [box], moved as [matrix] says. For one that's turned, the straight box round it. */
         val seenAt: RectF get() = matrix?.let { m -> RectF(0f, 0f, box.width(), box.height()).also(m::mapRect) } ?: box
 
@@ -287,25 +304,60 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** For each piece, those before it that its shadow reaches: their places in [pieces]. */
         private var earlier: Array<IntArray> = emptyArray()
 
+        /** Where cards came or went that the sheets are still without, out of sight; empty when they have all. */
+        private val waiting = RectF()
+        private val came = RectF()
+        private val sight = Rect()
+
+        /** The next [follow] works out [earlier] for new [pieces], whatever else it finds. */
+        private var fresh = false
+
         fun hold(cards: List<CardSurface>) {
             if (cards.size == pieces.size && cards.indices.all { cards[it] === pieces[it].card }) return
             val had = pieces.associateBy { it.card }
             pieces = cards.map { had[it] ?: Piece(it) }
+            fresh = true
             val kept = cards.toHashSet()
-            for ((card, p) in had) if (card !in kept) p.giveBack()
+            val gone = had.values.filter { it.card !in kept }
+            // New ones alone are for [follow], which finds out whether they can be seen.
+            if (gone.isEmpty() && had.values.toList() == pieces.filter { it.card in had }) return
+            gone.forEach { it.giveBack() }
             order()
+            draw()
         }
 
         fun follow() {
             var most = Change.NONE
             holders.next()
-            for (p in pieces) most = maxOf(most, p.follow(view, holders))
-            if (most == Change.PLACE) order() else if (most == Change.LOOK) draw() else if (most == Change.MOVE) moving.invalidateSelf()
+            came.setEmpty()
+            var placed = fresh
+            var now = false
+            for (p in pieces) {
+                val moved = p.moves
+                val change = p.follow(view, holders)
+                most = maxOf(most, change)
+                if (change != Change.PLACE) { if (change == Change.LOOK) now = true; continue }
+                placed = true
+                if (p.onlyPlaced(moved)) { p.touched(came); p.waits = true } else now = true
+            }
+            if (placed) order()
+            if (now) draw() else if (placed || !waiting.isEmpty) defer() else if (most == Change.MOVE) moving.invalidateSelf()
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
-            if (pieces.any { it.moves }) { view.removeCallbacks(still); view.postDelayed(still, STILL_MS + 1) }
+            if (pieces.any { it.moves }) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
+        }
+
+        /** Has the sheets drawn again if any of what they're without can be seen, else once no more has come for a while. */
+        private fun defer() {
+            waiting.union(came)
+            if (waiting.isEmpty) return
+            if (view.getLocalVisibleRect(sight) && waiting.intersects(sight.left.toFloat(), sight.top.toFloat(), sight.right.toFloat(), sight.bottom.toFloat())) return draw()
+            if (came.isEmpty) return
+            view.removeCallbacks(rested)
+            view.postDelayed(rested, WAIT_MS)
         }
 
         private fun order() {
+            fresh = false
             ordered++
             earlier = Array(pieces.size) { NONE }
             val colored = HashSet<Piece>()
@@ -332,14 +384,16 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (any) (view.parent as? ViewGroup)?.let { if (it.clipChildren) it.clipChildren = false }
             if (!any && now === under) view.background = under.inner.also { under.inner = null }
             if (earlier.any { it.isNotEmpty() }) { if (view.foreground == null) view.foreground = over } else if (view.foreground === over) view.foreground = null
-            draw()
         }
 
         private val again = Runnable(::draw)
-        private val still = Runnable { view.postInvalidateOnAnimation() }
+        private val rested = Runnable { if (!waiting.isEmpty) draw() }
+        private val stopped = Runnable { view.postInvalidateOnAnimation() }
 
         private fun draw() {
             recorded++
+            waiting.setEmpty()
+            for (p in pieces) p.waits = false
             under.invalidateSelf()
             over.invalidateSelf()
             view.overlay.remove(moving)
@@ -375,10 +429,18 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             }
         }
 
-        fun drawUnder(canvas: Canvas) {
+        /** The glass between them can have the sheets drawn at any time: those that wait are left out then, too. */
+        private inline fun still(each: (Int, Piece, HaCardDrawable) -> Unit) {
             for ((i, p) in pieces.withIndex()) {
                 val s = p.surface ?: continue
-                if (!p.shown || p.moves) continue
+                if (!p.shown || p.moves || p.waits) continue
+                cast++
+                each(i, p, s)
+            }
+        }
+
+        fun drawUnder(canvas: Canvas) {
+            still { i, p, s ->
                 val moved = p.matrix
                 if (moved != null) castMoved(canvas, p, s, moved, except = on(earlier[i]))
                 else s.castAt(canvas, p.box, except = on(earlier[i]), alpha = p.alpha, settle = ::later)
@@ -386,9 +448,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         }
 
         private fun drawOver(canvas: Canvas) {
-            for ((i, p) in pieces.withIndex()) {
-                val s = p.surface ?: continue
-                if (!p.shown || p.moves) continue
+            still { i, p, s ->
                 val moved = p.matrix
                 for (box in on(earlier[i])) if (moved != null) castMoved(canvas, p, s, moved, only = box) else s.castAt(canvas, p.box, only = box, alpha = p.alpha, settle = ::later)
             }
@@ -455,12 +515,19 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         var recorded = 0
             private set
 
+        /** Cards whose shadow a sheet drew so far (tests). */
+        var cast = 0
+            private set
+
         /** A shadow fainter than this on the card before it isn't worth drawing there: 2 of 255. */
         private const val FAINTEST = 0.01f
         private val NONE = IntArray(0)
 
         /** How long a card has to be still before its ground draws its shadow again. */
         const val STILL_MS = 500L
+
+        /** How long no card has to have come or gone out of sight before the shadows there are drawn. Batches are a few frames apart. */
+        const val WAIT_MS = 300L
     }
 }
 

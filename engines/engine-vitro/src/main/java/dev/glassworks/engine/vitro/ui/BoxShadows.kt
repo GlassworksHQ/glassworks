@@ -56,7 +56,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
     private val rect = RectF()
 
     /** How far past the box the shadows show, and how far past a corner's curve that corner is felt, px. */
-    internal val reach = layers.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp }?.let { ceil(it).toInt() + 1 } ?: 0
+    internal val reach = layers.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp }?.let { (ceil(it).toInt() + 1).coerceAtLeast(0) } ?: 0
 
     private val blurred = layers.any { it.blur > 0f }
     private val kept = blurred && radiusPx < Float.POSITIVE_INFINITY
@@ -134,6 +134,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
      * [only] in there, when given, and nothing in [except]. With an [alpha] the copies are paler; a layer is only for what's painted.
      */
     fun draw(canvas: Canvas, box: RectF, radii: FloatArray, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, settle: (() -> Unit)? = null) {
+        if (reach == 0) return // smaller than the box, all of it is under it
         fade = alpha
         if (only == null && except.isEmpty()) return drawIn(canvas, box, radii, settle, null)
         val all = RectF(box).apply { inset(-reach.toFloat(), -reach.toFloat()) }
