@@ -333,6 +333,12 @@ If it happens again, read the end of the collection log. `GCLocker Initiated GC`
 filled up again while packaging. A `Pause Full` that leaves the heap nearly full means it's too small, as in #3257, whose
 build had only 512 MB.
 
+**"GC overhead limit exceeded" from the Kotlin compiler** means its own process (the Kotlin daemon) ran out of room for
+long-lived data. Its heap is `kotlin.daemon.jvmargs` in `gradle.properties`. Without that line it takes Gradle's 3 GB with
+the parallel collector, which holds 2,048 MB for such data. Compiling from scratch on 4 cores (2026-12-26), `engine-vitro`
+alone reached 1,913 MB, all modules together 1,994 MB. With 4 GB and G1 the same compile of `engine-vitro` used 2.6 GB at most,
+and took 3:38 min instead of 5:01 (one run each, on a shared machine). The two API 23 jobs set their own 5 GB.
+
 ### A test process that ends early
 
 A test can end the process it runs in: `exitProcess(0)`, `Runtime.halt(0)`, an app that restarts itself. The classes
