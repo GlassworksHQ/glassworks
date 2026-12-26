@@ -3004,6 +3004,9 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
     if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
+    # The engine expands a button-card's templates before it looks.
+    if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
+        warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
     if names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     children = produced_cards(card, ctype, False)
@@ -3048,6 +3051,28 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     holds = len(as_list(card.get("entities"))) if param == "cards" else -1
     for label, _, child in children:
         walk_card(child, f"{loc}.{label}", counts, triggers, warnings, holds)
+
+
+# The engine's NamedIcons.NOTE (and the site checker's): what a native card with an icon of another set than MDI is native on.
+NAMED_ICON_NOTE = ("its icon comes from another icon set, which Vitro reads on the panel: a set it can't find or read opens "
+                   "the view in Home Assistant's frontend")
+NAMED_ICON = re.compile(r"\s*(?!(?:mdi|hass|hassio|hademo):)[a-z][a-z0-9_-]*:[a-z0-9_-]+\s*", re.IGNORECASE | re.ASCII)
+
+
+def names_icon(o: dict) -> bool:
+    """NamedIcons.own: an `icon` in a card's own config, not in a card it holds or in what an action sends."""
+    for key, value in o.items():
+        if key in ("data", "service_data") or str(key).endswith("_action"):
+            continue
+        if isinstance(value, str):
+            if (key == "icon" or key.endswith("_icon")) and NAMED_ICON.fullmatch(value):
+                return True
+        elif isinstance(value, list):
+            if key != "cards" and any(isinstance(v, dict) and names_icon(v) for v in value):
+                return True
+        elif isinstance(value, dict) and key != "card" and names_icon(value):
+            return True
+    return False
 
 
 # The engine's WebFallback.MATCHED_ROWS_NOTE (and the site checker's): what a native auto-entities card is native on.
@@ -3144,6 +3169,10 @@ def audit(data: dict) -> int:
         roots = view_roots(view, vname)
         for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)
+        # NamedIcons.of: a panel view draws no badges, nor does a layout of layout-card's.
+        if view_type(view) != "panel" and not str(view_type(view)).startswith("custom:"):
+            vwarnings += [f"  WARN  {vname}/badge[{bi}]: {NAMED_ICON_NOTE}" for bi, b in enumerate(as_list(view.get("badges")))
+                          if isinstance(b, dict) and names_icon(b)]
         # A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
         hashes = set().union(*(pop_up_hashes(c) for _, c in roots if isinstance(c, dict)))
         stray = next((loc for loc, c in roots if has_stray_link(c, hashes)), None)
