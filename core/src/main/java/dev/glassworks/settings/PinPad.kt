@@ -257,7 +257,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         say(if (square && wait > 0) settingsText("settings.pin.waitTitle", "time" to time) else name, news = square && wait > 0 && !waited, on = heading)
         when {
             busy -> say(settingsText("settings.pin.checking"), news = true)
-            wait > 0 -> if (square) say(hint, news = false) else say(settingsText("settings.pin.wait", "time" to time), news = !waited)
+            wait > 0 -> if (square) say(if (small) hint.replace(IN_ADDRESS, "\u200B") else hint, news = false) else say(settingsText("settings.pin.wait", "time" to time), news = !waited)
             else -> problem.let { say(it ?: if (square) brief else hint, news = it != null) }
         }
         line.setTextColor(if (!busy && (wait > 0 && !square || wait == 0L && problem != null)) Glass.TX else Glass.MU)
@@ -632,6 +632,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         /** Its light goes on under it, past the glass's own edge. */
         const val UNDER_DP = 56f
         const val LEAST = 11f
+        /** Where an address goes on in the next line, if it's wider than the words are: after a dot or a colon. */
+        val IN_ADDRESS = Regex("(?<=\\S[.:])(?=\\S)")
         /** On a square screen: the round way back, the least air between two things, and the line's size. */
         const val BACK_DP = 48f
         const val AIR_DP = 12f

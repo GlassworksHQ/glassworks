@@ -87,7 +87,7 @@ class PinSquareTest {
                 // Without the space a line ends with.
                 val wide = (0 until lines.lineCount).maxOf { lines.getLineMax(it) }
                 assertTrue("$state: “${v.text}” is $wide wide in ${v.width}", wide <= v.width && (0 until lines.lineCount).all { lines.getEllipsisCount(it) == 0 })
-                for (word in v.text.split(' ')) assertTrue("$state: “$word” isn't broken", v.paint.measureText(word) <= v.width)
+                for (word in v.text.split(' ', '\u200B')) assertTrue("$state: “$word” isn't broken", v.paint.measureText(word) <= v.width)
             }
         }
         for ((i, a) in kids.withIndex()) for (b in kids.drop(i + 1)) assertFalse("$state: ${words(a)} ${box(a)} over ${words(b)} ${box(b)}", Rect.intersects(box(a), box(b)))
