@@ -90,7 +90,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     }
     /** `--ha-font-size-l`: a footer's name and state, and picture-glance's title on a line twice as high. */
     private val largeCss = ctx.pageSize(PageSize.L)
-
     /** The footer's state, at the end when the name shows too. */
     private val stateCaption = textView(ctx, largeCss, barText, Inter.REGULAR).apply {
         maxLines = 1
