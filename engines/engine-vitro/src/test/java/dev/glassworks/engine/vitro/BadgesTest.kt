@@ -248,6 +248,19 @@ class BadgesTest {
         show(HeadingCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Kitchen",
             "badges": [{"type": "entity", "entity": "sensor.outdoor", "visibility": [$condition]}]}"""))!!))
 
+    @Test fun aHeadingChecksBadgeVisibilityAgainWhenReattached() {
+        put("sensor.outdoor", "7.4")
+        put("binary_sensor.away", "off")
+        val card = heading("""{"condition": "state", "entity": "binary_sensor.away", "state": "off"}""")
+        assertEquals(listOf("Kitchen", "7.4"), texts(card))
+        (card.parent as ViewGroup).removeView(card)
+        put("binary_sensor.away", "on")
+        put("sensor.outdoor", "8.2")
+        assertEquals(listOf("Kitchen"), texts(show(card)))
+        put("binary_sensor.away", "off")
+        assertEquals(listOf("Kitchen", "8.2"), texts(card))
+    }
+
     @Test fun aHeadingBadgeComesAndGoesWithTheClock() {
         put("sensor.outdoor", "7.4")
         // 10:08 now: the badge is for 10:09 to 10:10.
