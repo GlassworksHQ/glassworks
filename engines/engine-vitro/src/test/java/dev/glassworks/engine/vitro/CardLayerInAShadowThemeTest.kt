@@ -8,7 +8,9 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Path
+import android.graphics.Rect
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -18,6 +20,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -74,6 +77,17 @@ class CardLayerInAShadowThemeTest {
         assertEquals("each card's layer", List(3) { View.LAYER_TYPE_HARDWARE }, cards.map { it.layerType })
         assertEquals("paths clipped to as the page is drawn", 0, Clips().also(view::draw).paths)
         assertTrue("the picture stays in the card's corners, by its outline", cards.last().clipToOutline)
+    }
+
+    /** From Android 9 the shadow shows: a layer or the outline would cut it, so the card has neither, and only the content that reaches the corners is clipped. */
+    @Config(sdk = [28])
+    @Test fun whereTheShadowShowsItStaysWhole() {
+        val cards = cards("transparent")
+        assertTrue(cards.all { it.drawsShadow && !it.clipToOutline })
+        assertEquals(List(3) { View.LAYER_TYPE_NONE }, cards.map { it.layerType })
+        val seen = Bitmap.createBitmap(960, 1200, Bitmap.Config.ARGB_8888).also { view.setBackgroundColor(0xFFFFFFFF.toInt()); view.draw(Canvas(it)) }
+        val at = Rect(0, 0, cards[0].width, cards[0].height).also { view.offsetDescendantRectToMyCoords(cards[0], it) }
+        assertTrue("dark below the card's edge", Color.red(seen.getPixel(at.centerX(), at.bottom + 3)) < 235)
     }
 
     /** An elevation is drawn past the card's edges: a layer would cut it. */
