@@ -51,7 +51,7 @@ class GraphBuffersTest {
                 val values = points.filter { !it[1].isNaN() }
                 val gap = points.lastOrNull { it[1].isNaN() }
                 if (values.isEmpty()) {
-                    add(gap!!)
+                    if (!hold || gap!![0] >= points.first()[0]) add(points.last())
                     continue
                 }
                 val low = values.reduce { a, b -> if (b[1] < a[1]) b else a }
