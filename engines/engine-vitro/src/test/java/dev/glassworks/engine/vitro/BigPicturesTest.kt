@@ -234,6 +234,110 @@ class BigPicturesTest {
     /** What a picture of 1440 x 810 counts for, in 16 bits. */
     private val pale = 2 * 2 * 1440L * 810
 
+    @Test fun aPageAtRestTriesAnUnknownBoxOnceMore() {
+        for (back in listOf(true, false)) page(limit = 10 * mb) { scroll, rows ->
+            val ctx = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(rows[0], "ctx")
+            var known = true
+            var missed = 0
+            val owner = SizedPicture(ctx, rows[0].view) {
+                if (known) PictureBox(1440, 720, fills = true, most = 1440) else { missed++; null }
+            }
+            var plan: Bitmap? = null
+            var photo: Bitmap? = null
+            owner.load(planPng) { plan = it }
+            rows[4].load(large) { photo = it }
+            until { plan != null && photo != null }
+            scroll.goTo(2)
+            until { photo!!.width == 1440 && plan!!.config == Bitmap.Config.RGB_565 }
+            known = false
+            scroll.goTo(0)
+            pass(3_000)
+            assertEquals(1, missed)
+            known = back
+            repeat(3) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS)
+                pass(2_000)
+            }
+            assertEquals(if (back) 1 else 2, missed)
+            assertEquals(if (back) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565, plan!!.config)
+        }
+    }
+
+    @Test fun anUnusedFullColorReadIsFreedButASharedOneStays() = page { _, rows ->
+        var shown: Bitmap? = null
+        rows[0].load(planPng) { shown = it }
+        until { shown != null }
+        var unused: Bitmap? = null
+        assertTrue(rows[0].readAgain { unused = it })
+        until { unused != null }
+        pass(500)
+        assertTrue(unused!!.isRecycled)
+        assertFalse(shown!!.isRecycled)
+    }
+
+    @Test fun aPlanCountsInFullEvenBeforeTheWorkerStarts() = page(limit = 8 * mb) { _, rows ->
+        var atDelivery = 0L
+        rows[0].load(planPng) { if (atDelivery == 0L) atDelivery = rows[0].picturesForTests.used }
+        until { atDelivery > 0 }
+        pass(500)
+        assertEquals(2 * pale, atDelivery)
+    }
+
+    @Test fun aPhotoWaitsForThePlanToReleaseItsOriginal() = page(limit = 10 * mb) { scroll, rows ->
+        val original = SizedPicture.dimmer
+        val release = CountDownLatch(1)
+        var plan: Bitmap? = null
+        var photo: Bitmap? = null
+        val pictures = rows[0].picturesForTests
+        try {
+            SizedPicture.dimmer = { if (release.await(15, TimeUnit.SECONDS)) original(it) else null }
+            rows[0].load(planPng) { plan = it }
+            rows[4].load(large) { photo = it }
+            until { plan != null && photo != null }
+            scroll.goTo(2)
+            until { pictures.releasing }
+            assertTrue(pictures.releasing)
+            assertEquals(480, photo!!.width)
+            assertEquals(2 * pale, pictures.used)
+        } finally {
+            release.countDown()
+            SizedPicture.dimmer = original
+        }
+        until { photo!!.width == 1440 }
+        assertEquals(1440, photo!!.width)
+        assertFalse(pictures.releasing)
+    }
+
+    @Test fun anInterruptedSharedSwapStillCountsTheOtherCopy() = served(10 * mb) { scroll, rows ->
+        val pictures = rows[0].picturesForTests
+        val seen = List(2) { ArrayList<Bitmap>() }
+        for (i in 0..1) rows[i].load("/plan.png") {
+            seen[i] += it!!
+            if (seen[i].size == 3) pictures.keep(rows[5], photo()) {}
+        }
+        until { seen.all { it.isNotEmpty() } }
+        var other: Bitmap? = null
+        rows[4].load(large) { other = it }
+        until { other != null }
+        scroll.goTo(2)
+        until { seen.all { it.size == 2 } && other!!.width == 1440 }
+        scroll.goTo(0)
+        until { seen.any { it.size == 3 } }
+        assertEquals(listOf(2, 3), seen.map { it.size }.sorted())
+        assertEquals(3 * pale + 2 * mb, pictures.used)
+    }
+
+    @Test fun aPngWithAnUnusedAlphaChannelStaysSharp() = page(limit = 8 * mb) { _, rows ->
+        val png = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(ROOM) }
+        val bytes = java.io.ByteArrayOutputStream().also { png.compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        assertEquals("RGBA file", 6, bytes[25].toInt())
+        var plan: Bitmap? = null
+        rows[0].load("data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)) { plan = it }
+        until { plan != null }
+        pass(1_000)
+        assertEquals(1440 to Bitmap.Config.RGB_565, plan!!.run { width to config })
+    }
+
     @Test fun theFullPlanCountsUntilItsCopyArrives() = page(limit = 8 * mb) { _, rows ->
         val dimmer = SizedPicture.dimmer
         val release = CountDownLatch(1)
