@@ -25,6 +25,9 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RailChipsTest {
+    /** The settings' faint ink (SETTINGS_COLORS): 4.5 to 1 on night. */
+    private val SETTINGS_FAINT = 0xff7a7a84.toInt()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private fun open(model: (android.content.Context) -> KioskSettingsOverlay.Model): KioskSettingsOverlay {
@@ -59,7 +62,7 @@ class RailChipsTest {
         o.previewSection("radio")
         Mockup.idle()
         assertTrue("folded under Off", runCatching { Mockup.label(o, "Off · 1") }.isSuccess)
-        assertEquals("on but can't run: greyed", Glass.FA, railName("Wall base").currentTextColor)
+        assertEquals("on but can't run: greyed", SETTINGS_FAINT, railName("Wall base").currentTextColor)
         assertEquals(listOf("status On", "status Can't run"), chips())
         // Picked, the off pane opens its fold: drawn as picked, not greyed, with the Off chip.
         o.previewSection("bluetooth-proxy")
@@ -69,11 +72,11 @@ class RailChipsTest {
     }
 
     /** The menu on its Overview, with [panes] as the Manage page's status has them. */
-    private fun overview(vararg panes: dev.glassworks.manage.PaneRow): KioskSettingsOverlay {
+    private fun overview(panes: List<dev.glassworks.manage.PaneRow>): KioskSettingsOverlay {
         val f = dev.glassworks.manage.ManageFixture()
         val a = Mockup.activity()
         val o = KioskSettingsOverlay(a)
-        o.overview = KioskSettingsOverlay.Overview({ f.status.copy(panes = panes.toList()) }, f.actions)
+        o.overview = KioskSettingsOverlay.Overview({ f.status.copy(panes = panes) }, f.actions)
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(KioskSettingsOverlay.Model(emptyList(), "0.4.3"))
         Mockup.layout(o)
@@ -82,45 +85,33 @@ class RailChipsTest {
 
     private fun views(o: View) = generateSequence(listOf(o)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null } }.flatten()
 
+    /**
+     * #235, #249: long names and lines on the Overview's cards stay inside them, whole where they fit in two lines, with the
+     * card's switch still there.
+     */
     @Test
-    fun everyChipWordIsDrawnWhole() {
-        // #235 verifier: "Bluetooth proxy" + "Can't run" drew "Can", "Problem" "Pro". On the Overview's Panes card now.
-        fun row(id: String, title: String, kind: dev.glassworks.pane.PaneState.Kind) =
-            dev.glassworks.manage.PaneRow(id, title, dev.glassworks.pane.PaneState(kind, "A line under the pane's name that runs on for a while"), id)
-        val o = overview(
-            row("bluetooth-proxy", "Bluetooth proxy", dev.glassworks.pane.PaneState.Kind.CANT_RUN),
-            row("diagnostics", "Bluetooth proxy two", dev.glassworks.pane.PaneState.Kind.PROBLEM),
-            row("radio", "Radio", dev.glassworks.pane.PaneState.Kind.RUNNING),
+    fun longNamesAndLinesStayInsideTheirCard() {
+        val line = "A line under the pane's name that runs on for a good while longer than any card is wide, whatever its panel"
+        fun row(id: String, title: String, kind: dev.glassworks.pane.PaneState.Kind, word: String? = null) =
+            dev.glassworks.manage.PaneRow(id, title, dev.glassworks.pane.PaneState(kind, line, word), id)
+        val rows = arrayOf(
+            row("bluetooth-proxy", "Bluetooth proxy for everything upstairs", dev.glassworks.pane.PaneState.Kind.CANT_RUN),
+            row("diagnostics", "Diagnostics", dev.glassworks.pane.PaneState.Kind.PROBLEM),
+            row("radio", "Radio", dev.glassworks.pane.PaneState.Kind.RUNNING, "Waiting for Bluetooth to turn on"),
         )
-        val chips = views(o).filter { it.contentDescription?.startsWith("status ") == true }.toList()
-        assertEquals(listOf("status Can't run", "status Problem", "status Running"), chips.map { it.contentDescription.toString() })
-        for (chip in chips) {
-            val word = (chip as ViewGroup).getChildAt(1) as android.widget.TextView
-            val needs = word.paint.measureText(word.text.toString())
-            assertTrue("${word.text}: ${word.width} px for $needs", word.width - word.paddingLeft - word.paddingRight >= kotlin.math.ceil(needs).toInt())
-            val row = chip.parent as View
-            assertTrue("the chip stays inside its row", chip.right <= row.width)
+        val o = overview(rows.toList() + dev.glassworks.manage.PaneRow("video", "Video", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.RUNNING, "Ready"), "video"))
+        fun card(name: String) = views(o).filterIsInstance<ViewGroup>().first { it.contentDescription?.startsWith(name) == true && it.isClickable && views(it).any { v -> v is dev.glassworks.ui.PaneIcon.IconView } }
+        // The names in a row start at one height, whatever their lines need.
+        fun top(name: String) = android.graphics.Rect().also { r -> (o as ViewGroup).offsetDescendantRectToMyCoords(Mockup.label(card(name), name), r) }.top
+        assertEquals(top("Diagnostics"), top("Radio"))
+        for (r in rows) {
+            val card = card(r.title)
+            for (t in views(card).filterIsInstance<android.widget.TextView>()) {
+                val at = android.graphics.Rect(0, 0, t.width, t.height).also { card.offsetDescendantRectToMyCoords(t, it) }
+                assertTrue("${t.text} at $at in ${card.width} by ${card.height}", at.left >= 0 && at.right <= card.width && at.bottom <= card.height)
+                assertTrue("${t.text} in ${t.lineCount} lines", t.lineCount in 1..2)
+            }
+            assertEquals("the name is whole", 0, Mockup.label(card, r.title).let { t -> (0 until t.lineCount).sumOf { t.layout.getEllipsisCount(it) } })
         }
-    }
-
-    @Test
-    fun aWordLongerThanTheBackstopShortensAndTheRowStaysInside() {
-        // #249 verifier: nothing pinned the backstop. A word wider than it ellipsizes; the name keeps room; the row stays in the card.
-        val long = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.RUNNING, "", chip = LONG_WORD)
-        val o = overview(dev.glassworks.manage.PaneRow("radio", "Radio", long, "radio"))
-        val chip = views(o).single { it.contentDescription == "status $LONG_WORD" } as ViewGroup
-        val word = chip.getChildAt(1) as android.widget.TextView
-        val density = o.resources.displayMetrics.density
-        assertTrue("wider than the backstop", word.paint.measureText(LONG_WORD) > Glass.CHIP_WORD_MAX_DP * density)
-        val name = (chip.parent as ViewGroup).getChildAt(0)
-        assertTrue("the name keeps room: ${name.width / density} dp", name.width >= 60 * density)
-        assertTrue("shortened with an ellipsis", (word.layout?.getEllipsisCount(0) ?: 0) > 0)
-        val row = chip.parent as View
-        assertTrue("the chip stays inside its row", chip.right <= row.width)
-    }
-
-    private companion object {
-        /** No chip says this today: a word longer than the backstop (CHIP_WORD_MAX_DP). */
-        const val LONG_WORD = "Waiting for Bluetooth to turn on"
     }
 }

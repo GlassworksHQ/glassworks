@@ -72,7 +72,10 @@ object HaDisplay {
     }
 
     @Volatile internal var deviceRegistry: Devices = Devices.NONE
-        private set
+        private set(value) {
+            field = value
+            areaIndex = newAreaIndex()
+        }
 
     /** Device id to its name (`name_by_user`, else `name`), from `config/device_registry/list`. */
     val devices: Map<String, String> get() = deviceRegistry.names
@@ -117,7 +120,10 @@ object HaDisplay {
 
     /** The registry in HA's order (an area card's sensors and camera follow it). */
     @Volatile var registry: Map<String, Entry> = emptyMap()
-        private set
+        private set(value) {
+            field = value
+            areaIndex = newAreaIndex()
+        }
     private val componentIcons = ConcurrentHashMap<String, JSONObject>()
     private val platformIcons = ConcurrentHashMap<String, JSONObject>()
     private val stateLabels = ConcurrentHashMap<String, String>()
@@ -290,9 +296,11 @@ object HaDisplay {
     fun areaOf(entityId: String): String? = areaOf(registry[entityId])
 
     /** HA's `getEntityAreaId` and `getDeviceAreaId` stop at the immediate parent, regardless of the name chain. */
-    internal fun areaOf(entry: Entry?): String? =
+    internal fun areaOf(entry: Entry?): String? = areaOf(entry, deviceRegistry)
+
+    private fun areaOf(entry: Entry?, devices: Devices): String? =
         entry?.areaId ?: entry?.deviceId?.let { device ->
-            deviceAreas[device] ?: deviceParents[device]?.let { deviceAreas[it] }
+            devices.areas[device] ?: devices.parents[device]?.let { devices.areas[it] }
         }
 
     /**
@@ -300,7 +308,22 @@ object HaDisplay {
      * (`generateEntityFilter` with `entity_category: "none"`).
      */
     fun areaEntityIds(areaId: String): List<String> =
-        registry.entries.filter { (_, e) -> !e.hidden && !e.categorized && areaOf(e) == areaId }.map { it.key }
+        areaIndex.value[areaId].orEmpty()
+
+    // Replace the lazy itself on either registry write. A concurrent build can only fill the old lazy.
+    @Volatile private var areaIndex = newAreaIndex()
+
+    private fun newAreaIndex() = lazy {
+        val entities = registry
+        val devices = deviceRegistry
+        val byArea = HashMap<String, MutableList<String>>()
+        for ((id, entry) in entities) {
+            if (entry.hidden || entry.categorized) continue
+            val area = areaOf(entry, devices) ?: continue
+            byArea.getOrPut(area) { ArrayList() }.add(id)
+        }
+        byArea.mapValues { Collections.unmodifiableList(it.value) }
+    }
 
     /** HA keeps context names in order and flips the separator for the current frontend language. */
     internal val contextSeparator: String

@@ -109,9 +109,11 @@ internal object VitroImageCache {
             if (loaded != null && isDrawn(loaded)) shapes[url] = DRAWN
             else loaded?.let(::naturalSize)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
             shapes[url]
-        } ?: return "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
+        } ?: return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
         if (shape == DRAWN) return ""
         val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
+        // As [sizeKey] names it: a part of its size, which the shared cache keeps.
+        if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
         val long = max(w, h)
         val usual = long / ImageBody.sampleOf(long, VitroCardContext.MAX_IMAGE_DIM)
         // One there was no memory for at its size came in at the usual one.

@@ -18,8 +18,6 @@ internal class Fragments(private val resource: String) {
         text.lineSequence().mapNotNull { l -> MARK.find(l)?.takeIf { it.range.first == 0 }?.let { it.groupValues[1] to l.substring(it.range.last + 1) } }.toMap()
     }
 
-    fun has(name: String) = name in parts
-
     /** Fragment [name] with each `{{key}}` set to its value: escaped, or as it is for a key that ends in `_html`. */
     fun fill(name: String, vararg values: Pair<String, String>): String {
         val template = parts[name] ?: error("no fragment $name in $resource")
