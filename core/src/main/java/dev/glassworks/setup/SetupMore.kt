@@ -31,14 +31,14 @@ internal class SetupMore(context: Context) : FrameLayout(context) {
     val up get() = visibility == VISIBLE
 
     private val pieces = SetupPieces(context)
-    private val title = pieces.g.text(22f, Glass.TX, 650).apply { letterSpacing = -0.02f }
+    private val title = pieces.g.text(20f, Glass.TX, 650).apply { letterSpacing = -0.02f }
     private val items = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val close = pieces.go().apply { setOnClickListener { close() } }
+    private val close = pieces.quiet().apply { setOnClickListener { close() } }
     private var opener: View? = null
 
     init {
         visibility = GONE
-        setBackgroundColor(0xB8060810.toInt())
+        setBackgroundColor(0x9E0A0B0F.toInt())
         // Beside the card is a way out too, as beside any of Android's own. TalkBack has the button.
         setOnClickListener { close() }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -46,11 +46,11 @@ internal class SetupMore(context: Context) : FrameLayout(context) {
         val p = pieces.px(24f)
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = pieces.g.surface(24f, 0xFF161922.toInt(), 0x20FFFFFF)
+            background = pieces.g.surface(24f, 0xFF171922.toInt(), 0x1FFFFFFF)
             isClickable = true
             isFocusable = false
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-            setPadding(p, p, p, p)
+            setPadding(p, p, p, pieces.px(10f))
             addView(title)
             addView(ScrollView(context).apply { isVerticalFadingEdgeEnabled = true; addView(items) }, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = pieces.px(4f); bottomMargin = pieces.px(18f) })
             addView(close, LinearLayout.LayoutParams(-2, -2))

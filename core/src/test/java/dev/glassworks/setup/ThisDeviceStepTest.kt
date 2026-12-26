@@ -35,6 +35,8 @@ class ThisDeviceStepTest {
         override fun content(view: View?) { content = view }
         override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) { primaryText = text; primary = onClick }
         override fun secondary(text: String?, onClick: () -> Unit) { secondaryText = text; secondary = onClick }
+        var more = emptyList<Pair<String, String>>()
+        override fun more(title: String, items: List<Pair<String, String>>) { more = items }
         override fun tightButtons() {}
     }
 
@@ -59,8 +61,8 @@ class ThisDeviceStepTest {
 
     private fun details(card: Card): List<String> = (card.content as android.view.ViewGroup).let { rows ->
         (0 until rows.childCount).map { i ->
-            fun texts(v: View): List<String> = if (v is android.widget.TextView) listOf(v.text.toString())
-                else if (v is android.view.ViewGroup && v.visibility == View.VISIBLE) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+            fun texts(v: View): List<String> = if (v.visibility != View.VISIBLE) emptyList() else if (v is android.widget.TextView) listOf(v.text.toString())
+                else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
             texts(rows.getChildAt(i)).joinToString(" | ")
         }
     }
@@ -118,8 +120,10 @@ class ThisDeviceStepTest {
 
     @Test fun theScreenRowSaysWhatTheDialogIsForAndHowToUndoIt() {
         val card = bound(Rig(ThisDeviceStep.Grants(home = true, admin = false)))
-        val row = details(card)[1]
-        assertTrue(row, "device admin" in row && "turn the screen off when idle" in row && "uninstall" in row)
+        assertTrue(details(card)[1], "Turns the screen off when nobody's using it." in details(card)[1])
+        // Android's own name for it, and the way back, are under More.
+        val more = card.more.single { it.first == ThisDeviceStep.SCREEN }.second
+        assertTrue(more, "device admin" in more && "uninstall" in more)
         assertTrue(ThisDeviceStep.ADMIN_EXPLANATION.contains("turns the screen off") && ThisDeviceStep.ADMIN_EXPLANATION.contains("uninstall"))
     }
 

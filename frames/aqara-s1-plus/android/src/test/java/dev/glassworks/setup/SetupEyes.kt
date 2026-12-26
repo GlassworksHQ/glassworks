@@ -42,13 +42,37 @@ internal object SetupEyes {
 
     /** Where [v] is on the setup screen [s], as far as its scroll shows it. The test's window is smaller than the screen. */
     fun seen(s: View, v: View): Rect {
-        fun box(x: View) = IntArray(2).also(x::getLocationInWindow).let { at -> IntArray(2).also(s::getLocationInWindow).let { o -> Rect(at[0] - o[0], at[1] - o[1], at[0] - o[0] + x.width, at[1] - o[1] + x.height) } }
+        fun box(x: View) = box(s, x)
         val r = box(v)
         for (p in up(v).drop(1).takeWhile { it !== s }.filterIsInstance<ScrollView>()) if (!r.intersect(box(p))) return Rect()
         return if (r.intersect(0, 0, s.width, s.height)) r else Rect()
     }
 
-    fun whole(s: View, v: View) = seen(s, v).let { it.height() == v.height && it.width() == v.width }
+    fun whole(s: View, v: View) = seen(s, v) == box(s, v)
+
+    /** Where [v] is on [s]: the words are a little larger or smaller on some screens ([SetupWords.size]). */
+    fun box(s: View, v: View): Rect {
+        val at = IntArray(2).also(v::getLocationInWindow)
+        val o = IntArray(2).also(s::getLocationInWindow)
+        val k = size(v)
+        return Rect(at[0] - o[0], at[1] - o[1], at[0] - o[0] + Math.round(v.width * k), at[1] - o[1] + Math.round(v.height * k))
+    }
+
+    /** Setup's own views aren't this module's to see. */
+    private fun named(v: View, name: String) = v.javaClass.simpleName == name
+
+    /** The one white button. */
+    fun go(s: View): TextView? = shown(s).firstOrNull { named(it, "SetupGo") }
+
+    fun size(v: View) = up(v).fold(1f) { k, x -> k * x.scaleX }
+
+    fun stage(s: View): SetupStage = views(s).filterIsInstance<SetupStage>().single()
+
+    /** The code the stack holds up to be scanned; none while a phone has it. */
+    fun code(s: View): SetupStage.Held.Code? = stage(s).takeIf { it.isShown }?.let { it.holding as? SetupStage.Held.Code }?.takeIf { !it.opened }
+
+    /** Where that is, or the phone, or the dashboard. */
+    fun held(s: View): Rect? = stage(s).heldAt?.let { r -> Rect().also(r::roundOut) }
 
     /** Every step scrolls in the one scroll there is, over its buttons. */
     fun scroll(s: View): ScrollView = views(s).filterIsInstance<ScrollView>().first { it.isShown }
@@ -58,8 +82,11 @@ internal object SetupEyes {
      * screen, or in reach of its scroll; and no two things to tap lie over each other.
      */
     fun assertWhole(at: String, s: View, w: Int, h: Int) {
-        val origin = IntArray(2).also(s::getLocationInWindow)
-        fun box(v: View) = IntArray(2).also(v::getLocationInWindow).let { Rect(it[0] - origin[0], it[1] - origin[1], it[0] - origin[0] + v.width, it[1] - origin[1] + v.height) }
+        fun box(v: View) = box(s, v)
+        held(s)?.takeIf { views(s).none { v -> v.isShown && named(v, "SetupMore") } }?.let { r ->
+            assertTrue("$at: what the stack holds is off the screen ($r)", r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h)
+            for (t in shown(s)) seen(s, t).let { b -> assertTrue("$at: what the stack holds ($r) is over '${t.text}' ($b)", b.isEmpty || !Rect.intersects(b, r)) }
+        }
         for (t in shown(s)) {
             val r = box(t)
             val need = (t.layout?.height ?: 0) + t.totalPaddingTop + t.totalPaddingBottom
@@ -78,8 +105,6 @@ internal object SetupEyes {
         val taps = views(s).filter { it !== s && it.isShown && it.isClickable }.toList()
         for ((i, a) in taps.withIndex()) for (b in taps.drop(i + 1)) {
             if (up(a).any { it === b } || up(b).any { it === a }) continue
-            // The next dashboard shows from behind the one in front, which takes the taps where they meet.
-            if (a.parent === b.parent && a.parent is DashboardCarousel) { assertTrue("$at: one is in front", a.translationZ != b.translationZ); continue }
             val ra = seen(s, a); val rb = seen(s, b)
             assertTrue("$at: two things to tap overlap, $ra and $rb", ra.isEmpty || rb.isEmpty || !Rect.intersects(ra, rb))
         }

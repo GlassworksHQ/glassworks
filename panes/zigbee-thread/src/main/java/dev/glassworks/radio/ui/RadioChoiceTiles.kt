@@ -60,7 +60,7 @@ class RadioChoiceTiles(context: Context, private val onPick: (Answer) -> Unit) :
     /** In the panel's language now. */
     fun rebind() = tiles.forEach { (a, t) ->
         val (name, line) = words(a)
-        t.say(name, line, radioText("radio.setup.recommended").takeIf { a == recommended })
+        t.say(name, line, badge = radioText("radio.setup.recommended").takeIf { a == recommended })
         t.on = a == chosen
     }
 }

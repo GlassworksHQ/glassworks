@@ -67,11 +67,10 @@ class ShardsStep(
             }
             card.content(rows)
             when {
-                adding -> card.status(T("onboarding.extras.adding"), SetupCard.Tone.MUTED)
                 problem != null -> card.status(problem, SetupCard.Tone.ROSE)
                 else -> card.status(null)
             }
-            card.primary(T("onboarding.continue"), enabled = !adding) { apply() }
+            card.primary(if (adding) T("onboarding.extras.adding") else T("onboarding.continue"), enabled = !adding) { apply() }
         }
 
         private fun fill() {

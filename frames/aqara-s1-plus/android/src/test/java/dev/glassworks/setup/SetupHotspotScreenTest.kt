@@ -4,10 +4,8 @@ import org.robolectric.RuntimeEnvironment
 import dev.glassworks.frame.Frame
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.platform.HotspotNetwork
 import dev.glassworks.setup.HotspotPermission
@@ -35,12 +33,12 @@ class SetupHotspotScreenTest {
 
     private fun mirror() = TestFrames.mirror(RuntimeEnvironment.getApplication())
 
-    private fun screen(card: HotspotStep.Card?, frame: Frame = TestFrames.s1(), installer: InstallerWifi? = null): SetupOverlay {
+    private fun screen(card: HotspotStep.Card?, frame: Frame = TestFrames.s1(), installer: InstallerWifi? = null, networks: Networks = Networks(listOf(WifiNetwork("Harbour", -40, true, "WPA2")))): SetupOverlay {
         val a = Mockup.activity()
         val s = SetupOverlay(a, frame)
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = offline, haUrl = null, haSource = "",
-            panelIp = null, signedIn = false, hotspot = card, installer = installer, networks = Networks(listOf(WifiNetwork("Harbour", -40, true, "WPA2")))))
+            panelIp = null, signedIn = false, hotspot = card, installer = installer, networks = networks))
         Mockup.idle()
         Mockup.layout(s)
         return s
@@ -51,7 +49,7 @@ class SetupHotspotScreenTest {
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
 
-    private fun qrShown(s: View) = views(s).any { it is ImageView && it.isShown && it.drawable is BitmapDrawable }
+    private fun qrShown(s: View) = SetupEyes.code(s) != null
     private fun texts(s: View) = views(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
     private fun button(s: View, label: String) = SetupEyes.button(s, label)
 
@@ -106,19 +104,19 @@ class SetupHotspotScreenTest {
     @Test fun onceAPhoneIsOnItTheQrCodeIsTheSetupPage() {
         val url = "http://192.0.2.1:8099/setup"
         val s = screen(on)
-        val join = (views(s).first { it is ImageView && it.isShown && it.drawable is BitmapDrawable } as ImageView).drawable as BitmapDrawable
+        val join = SetupEyes.code(s)!!.picture
         s.render(s.model!!.copy(hotspot = HotspotStep.card(SetupHotspot.View.On(net, 14 * 60_000L, asked = true, phone = true), HotspotPermission.Step.Ready, url)))
         Mockup.idle()
         Mockup.layout(s)
-        val page = (views(s).first { it is ImageView && it.isShown && it.drawable is BitmapDrawable } as ImageView).drawable as BitmapDrawable
-        assertTrue("a new QR code", !join.bitmap.sameAs(page.bitmap))
+        val page = SetupEyes.code(s)!!.picture
+        assertTrue("a new QR code", !join.sameAs(page))
         assertTrue(texts(s).toString(), "Your phone is connected" in texts(s) && texts(s).any { url in it })
     }
 
     private val wifiOff = HotspotStep.card(SetupHotspot.View.Off(null, dev.glassworks.platform.HotspotFailure.WIFI_OFF), HotspotPermission.Step.Ready, null)
 
     @Test fun wifiOffSaysWhyAndTurnOnWifiOpensTheSettings() {
-        val s = screen(wifiOff)
+        val s = screen(wifiOff, networks = Networks(off = true))
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
         assertTrue(texts(s).toString(), "Wi-Fi is off" in texts(s))

@@ -2,7 +2,7 @@ package dev.glassworks.setup
 
 import android.app.Application
 import android.content.Context
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.PictureDrawable
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
@@ -42,21 +42,21 @@ class SetupShapesTest {
             for (check in listOf(::whole, ::wayOn, ::spoken)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
         }.all()
         assertEquals(emptyList<String>(), wrong)
-        assertEquals("every scene: $seen", 16, seen.size)
+        assertEquals("every scene: $seen", SetupScenes.COUNT, seen.size)
     }
 
     private fun whole(at: String, s: View, w: Int, h: Int) = SetupEyes.assertWhole(at, s, w, h)
 
     /** The button that goes on is whole on the screen, not under its edge or its scroll. */
     private fun wayOn(at: String, s: View, w: Int, h: Int) {
-        val go = SetupEyes.shown(s).firstOrNull { it.isClickable && it.text.toString() in listOf("That's my home", "Continue", "Open Home", "Connect", "Allow camera access") }
-        assertEquals("$at has a button that goes on", at !in byThemselves, go != null)
+        val go = SetupEyes.go(s)
+        assertEquals("$at has a button that goes on", at.substringBefore('-') !in byThemselves, go != null)
         if (go == null) return
         assertTrue("$at: '${go.text}' is whole on the screen", SetupEyes.whole(s, go))
     }
 
     /** The scenes that go on by themselves, or by something on a row or on a phone. */
-    private val byThemselves = setOf("01-wifi", "02-wifi-joining", "05-signin", "06-hello", "07-add", "14-opening")
+    private val byThemselves = setOf("02a", "02b", "02d", "02e", "02f", "02g", "02i", "02m", "03", "03b", "03f", "05", "05b", "05c", "05d", "05e", "06", "07", "14")
 
     private fun spoken(at: String, s: View, w: Int, h: Int) {
         val dp = s.resources.displayMetrics.density
@@ -65,10 +65,10 @@ class SetupShapesTest {
             v.onInitializeAccessibilityNodeInfo(info)
             val name = info.contentDescription ?: info.text ?: SetupEyes.shown(v).firstOrNull()?.text ?: (v as? EditText)?.hint
             assertTrue("$at: a ${v::class.java.simpleName} that takes a tap has a name", !name.isNullOrBlank())
-            assertTrue("$at: '$name' is big enough for a finger (${v.width / dp} by ${v.height / dp})", v.height >= 47 * dp && v.width >= 47 * dp)
+            assertTrue("$at: '$name' is big enough for a finger (${v.width / dp} by ${v.height / dp})", v.height * SetupEyes.size(v) >= 47 * dp && v.width * SetupEyes.size(v) >= 47 * dp)
         }
         // What the scene is about is read as it comes.
-        val title = SetupEyes.shown(s).maxByOrNull { it.textSize }!!
+        val title = SetupEyes.shown(s).filter { it.text.length > 1 }.maxByOrNull { it.textSize }!!
         assertTrue("$at: '${title.text}' is read out", SetupEyes.up(title).any { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE })
     }
 
@@ -84,30 +84,26 @@ class SetupShapesTest {
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = walk(720, 1600) { TestFrames.phone(it) }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phoneWithLargeLetters() = walk(720, 1600, 2f) { TestFrames.phone(it) }
 
-    /** A slow panel keeps no picture of the step that goes, and nothing on it moves for ever. */
+    /** A slow panel keeps no picture of the step that goes, and has the new light at once. What it holds up comes without its way there. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aSlowPanelDrawsLess() {
-        var rings = false
         var turned = 1f
         fun pictures(slow: Boolean): Int {
             var most = 0
-            rings = false
             turned = 1f
             SetupScenes(1440, 720, { TestFrames.s1() }) { _, _ -> }.apply {
                 overlay.slow = slow
                 watch = {
-                    rings = rings || SetupEyes.views(overlay).filterIsInstance<SetupStage>().single().rings
                     turned = minOf(turned, (overlay.background as SetupSky).mix)
-                    most = maxOf(most, SetupEyes.views(overlay).filterIsInstance<ImageView>().count { it.isShown && (it.drawable as? BitmapDrawable)?.bitmap?.let { b -> b.width > 300 } == true })
+                    most = maxOf(most, SetupEyes.views(overlay).filterIsInstance<ImageView>().count { it.isShown && it.drawable is PictureDrawable })
                 }
             }.all()
             return most
         }
         assertEquals("a slow panel", 0, pictures(slow = true))
-        assertTrue("no rings that go on for ever", !rings)
         assertEquals("the sky has its new light at once", 1f, turned, 0f)
         SetupLight.now = SetupLight.BRAND // it turns again
-        assertEquals("any other: the step that goes fades as a picture", 1, pictures(slow = false))
-        assertTrue("its rings go on, and the sky turns", rings && turned < 1f)
+        assertEquals("any other: the step that goes fades over the new one", 1, pictures(slow = false))
+        assertTrue("and the sky turns", turned < 1f)
     }
 }

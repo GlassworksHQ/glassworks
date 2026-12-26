@@ -153,7 +153,6 @@
   "onboarding.lan.code_label": "Set up this panel from a computer",
   "onboarding.ha.save_failed": "The panel didn't save the address; try again.",
   "onboarding.back": "Back",
-  "onboarding.qr": "QR code to scan with your phone",
   "onboarding.wifi.title": "Let's get you online",
   "onboarding.found.title": "There it is",
   "onboarding.found.body": "Home Assistant is on your network.",
@@ -277,5 +276,16 @@
   "onboarding.dashboard.none.title": "Your dashboard is ready",
   "onboarding.dashboard.none.body": "Home Assistant picks which one opens. You can choose another in Settings.",
   "onboarding.dashboard.back": "Familiar or faster?",
-  "onboarding.panes.more": "What these are"
+  "onboarding.panes.more": "What these are",
+  "onboarding.phone.overview": "Overview",
+  "onboarding.phone.map": "Map",
+  "onboarding.phone.energy": "Energy",
+  "onboarding.phone.media": "Media",
+  "onboarding.phone.automations": "Automations & scenes",
+  "onboarding.phone.areas": "Areas, labels & zones",
+  "onboarding.phone.dashboards": "Dashboards",
+  "onboarding.phone.assistants": "Voice assistants",
+  "onboarding.phone.discovered": "Discovered",
+  "onboarding.phone.add": "Add",
+  "onboarding.phone.integration": "ESPHome"
 }

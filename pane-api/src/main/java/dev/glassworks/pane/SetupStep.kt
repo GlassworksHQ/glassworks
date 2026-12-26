@@ -94,7 +94,7 @@ interface SetupCard {
     /** The step's own view, under the title. */
     fun content(view: View?)
 
-    /** The main button. A disabled one is dimmed. */
+    /** The main button. Not [enabled] it's at what it was asked for: [text] says that, and a ring turns beside it. */
     fun primary(text: String, enabled: Boolean = true, onClick: () -> Unit)
 
     /** The second button; null hides it. */

@@ -153,7 +153,6 @@
   "onboarding.shards.pending": "Instalacja trwa dłużej niż zwykle. Sprawdź Shards w ustawieniach.",
   "onboarding.ha.save_failed": "Panel nie zapisał adresu. Spróbuj ponownie.",
   "onboarding.back": "Wstecz",
-  "onboarding.qr": "Kod QR do zeskanowania telefonem",
   "onboarding.wifi.title": "Połączmy się z siecią",
   "onboarding.found.title": "Jest!",
   "onboarding.found.body": "Home Assistant jest w twojej sieci.",
@@ -273,5 +272,16 @@
   "onboarding.dashboard.none.title": "Twój pulpit jest gotowy",
   "onboarding.dashboard.none.body": "Home Assistant wybiera, który się otworzy. Inny możesz wybrać w Ustawieniach.",
   "onboarding.dashboard.back": "Po staremu czy szybciej?",
-  "onboarding.panes.more": "Co to wszystko jest"
+  "onboarding.panes.more": "Co to wszystko jest",
+  "onboarding.phone.overview": "Przegląd",
+  "onboarding.phone.map": "Mapa",
+  "onboarding.phone.energy": "Energia",
+  "onboarding.phone.media": "Media",
+  "onboarding.phone.automations": "Automatyzacje i sceny",
+  "onboarding.phone.areas": "Obszary, etykiety i strefy",
+  "onboarding.phone.dashboards": "Dashboardy",
+  "onboarding.phone.assistants": "Asystenci głosowi",
+  "onboarding.phone.discovered": "Odkryte",
+  "onboarding.phone.add": "Dodaj",
+  "onboarding.phone.integration": "ESPHome"
 }

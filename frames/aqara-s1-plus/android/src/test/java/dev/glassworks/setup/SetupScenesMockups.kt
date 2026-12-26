@@ -52,30 +52,46 @@ class SetupScenesMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1Large() { RuntimeEnvironment.setFontScale(2f); shape(1440, 720, "s1-200") { TestFrames.s1() }.all() }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phoneLarge() { RuntimeEnvironment.setFontScale(2f); shape(720, 1600, "phone-200") { TestFrames.phone(it) }.all() }
 
-    /** The last plate on its way to being the dashboard: the stage alone, stopped at each moment. */
+    /** What moves, stopped at each moment: the code comes up, you're in, and the last plate opens into the dashboard. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
-    fun unfolding() {
+    fun moving() {
         val shot = Mockup.dir!!.let { File(it, "page.png") }.takeIf { it.exists() }?.let { android.graphics.BitmapFactory.decodeFile(it.path) }
         val a = Mockup.activity()
         val stage = SetupStage(a)
         val sky = SetupSky(a.resources.displayMetrics.density)
         a.setContentView(android.widget.FrameLayout(a).apply { background = sky; addView(stage, ViewGroup.LayoutParams(-1, -1)) })
         Mockup.idle()
-        light?.let { stage.turnTo(it); sky.turnTo(it); sky.mix = 1f }
-        stage.place(1440 * 0.2514f - 60 * 3.066f, 720 * 0.478f - 60 * 3.066f, 3.066f)
-        stage.tiles(5)
-        stage.show(3, land = false)
-        stage.turnOn(booleanArrayOf(true, true, false, true, true), land = false)
-        Mockup.layout(stage)
-        for (ms in listOf(0f, 200f, 400f, 550f, 700f, 850f, 1_060f)) {
-            stage.previewUnfold(shot, ms)
+        fun save(name: String, ms: Int) {
             Mockup.layout(stage)
             val b = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
             val c = Canvas(b)
             sky.setBounds(0, 0, 1440, 720)
             sky.draw(c)
             stage.draw(c)
-            File(Mockup.dir!!, "unfold-${ms.toInt().toString().padStart(4, '0')}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            File(Mockup.dir!!, "$name-${ms.toString().padStart(4, '0')}.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }
+        fun play(name: String, scene: SetupStage.Scene, vararg at: Int) {
+            stage.preview(scene)
+            var was = 0
+            for (ms in at) { stage.previewAfter((ms - was).toFloat()); was = ms; save(name, ms) }
+        }
+        val names = listOf("Harbour House", "Alex")
+        stage.preview(SetupStage.Scene())
+        play("move-1-looking", SetupStage.Scene(seeks = true), 400, 900, 1_600, 2_400)
+        play("move-2-found", SetupStage.Scene(plates = 1, names = names, camera = SetupStage.Camera.BIG), 200, 450, 620, 900, 2_000)
+        val code = SetupStage.Held.Code(dev.glassworks.ui.QrCode.plate("http://192.0.2.10:8099/signin", 342))
+        play("move-3-code", SetupStage.Scene(plates = 1, names = names, held = code), 200, 400, 600, 800, 1_100, 1_800)
+        light?.let { stage.previewTurn(it); sky.turnTo(it); sky.mix = 1f }
+        play("move-4-you", SetupStage.Scene(plates = 2, names = names, camera = SetupStage.Camera.BIG), 200, 400, 600, 800, 1_000, 2_400)
+        stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.PLAY, dev.glassworks.ui.LineIcon.BLUETOOTH))
+        stage.turnOn(booleanArrayOf(true, true, false))
+        play("move-5-tiles", SetupStage.Scene(plates = 2, names = names), 900)
+        val home = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", 0), "Home")
+        play("move-6-dashboard", SetupStage.Scene(plates = 2, names = names, held = home), 600, 1_800)
+        play("move-7-another", SetupStage.Scene(plates = 2, names = names, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Kitchen", 1), "Kitchen")), 150, 300, 450, 700)
+        play("move-8-all", SetupStage.Scene(plates = 3, names = names, camera = SetupStage.Camera.END), 300, 600, 900, 1_200, 2_600)
+        stage.previewUnfold(shot)
+        var was = 0
+        for (ms in listOf(200, 400, 550, 700, 850, 1_060)) { stage.previewAfter((ms - was).toFloat()); was = ms; save("move-9-opens", ms) }
     }
 }

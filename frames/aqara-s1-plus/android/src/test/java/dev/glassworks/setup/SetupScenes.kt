@@ -157,4 +157,9 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         s.finish(holdMs = 60_000) {}
         save("14-opening")
     }
+
+    companion object {
+        /** How many scenes [all] has. */
+        const val COUNT = 39
+    }
 }

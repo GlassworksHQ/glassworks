@@ -73,7 +73,7 @@ class SetupWaysBackTest {
         fun title() = SetupEyes.views(s).filterIsInstance<TextView>().first { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE && it.isShown }.text.toString()
 
         /** The button that goes on: the one white one. */
-        fun go() = SetupEyes.shown(s).filter { it.isClickable && it.isEnabled }.toList().let { b -> b.firstOrNull { it.text.toString() == "Continue" } ?: b.first { it.text.startsWith("Open") } }
+        fun go() = SetupEyes.go(s)!!.also { assertTrue("${title()}: \"${it.text}\" can be tapped", it.isEnabled) }
 
         fun back() { SetupEyes.button(s, "Back").performClick(); settle() }
 
@@ -145,7 +145,7 @@ class SetupWaysBackTest {
                 }
             }
             assertEquals(cover, "What should it do?", x.title())
-            assertEquals("after \"$cover\"", listOf(true, false, true, true), SetupEyes.tiles(x.s).map(ChoiceTile::on))
+            assertEquals("after \"$cover\"", listOf(true, false, true, true, false, false), SetupEyes.tiles(x.s).map(ChoiceTile::on))
             x.go().performClick()
             x.settle()
             assertEquals("after \"$cover\": Continue changes nothing", listOf("Bluetooth proxy true", "Music false", "Radio true", "Voice true"), applied.sorted())

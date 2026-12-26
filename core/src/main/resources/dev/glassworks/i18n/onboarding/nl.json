@@ -153,7 +153,6 @@
   "onboarding.shards.pending": "De installatie duurt langer dan verwacht. Kijk bij Shards in de instellingen.",
   "onboarding.ha.save_failed": "Het paneel heeft het adres niet opgeslagen. Probeer het opnieuw.",
   "onboarding.back": "Terug",
-  "onboarding.qr": "QR-code om met je telefoon te scannen",
   "onboarding.wifi.title": "Eerst even online",
   "onboarding.found.title": "Daar is het",
   "onboarding.found.body": "Home Assistant zit op je netwerk.",
@@ -273,5 +272,16 @@
   "onboarding.dashboard.none.title": "Je dashboard is klaar",
   "onboarding.dashboard.none.body": "Home Assistant kiest welk dashboard opent. In Instellingen kun je een ander kiezen.",
   "onboarding.dashboard.back": "Vertrouwd of sneller?",
-  "onboarding.panes.more": "Wat dit allemaal is"
+  "onboarding.panes.more": "Wat dit allemaal is",
+  "onboarding.phone.overview": "Overzicht",
+  "onboarding.phone.map": "Kaart",
+  "onboarding.phone.energy": "Energie",
+  "onboarding.phone.media": "Media",
+  "onboarding.phone.automations": "Automatiseringen & scènes",
+  "onboarding.phone.areas": "Ruimtes, labels & zones",
+  "onboarding.phone.dashboards": "Dashboards",
+  "onboarding.phone.assistants": "Spraakassistenten",
+  "onboarding.phone.discovered": "Ontdekt",
+  "onboarding.phone.add": "Toevoegen",
+  "onboarding.phone.integration": "ESPHome"
 }

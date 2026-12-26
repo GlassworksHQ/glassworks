@@ -63,10 +63,10 @@ internal class SetupPassword(context: Context, private val onGo: () -> Unit) : L
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        background = pieces.g.surface(18f, 0x0EFFFFFF, 0x17FFFFFF)
+        background = pieces.g.surface(18f, 0x0EFFFFFF, 0x26FFFFFF)
         minimumHeight = pieces.px(56f)
         addView(letters, LayoutParams(0, -2, 1f))
-        addView(eye, LayoutParams(pieces.px(48f), pieces.px(48f)).apply { marginEnd = pieces.px(4f) })
+        addView(eye, LayoutParams(pieces.px(52f), pieces.px(52f)).apply { marginEnd = pieces.px(2f) })
         hide(true)
     }
 

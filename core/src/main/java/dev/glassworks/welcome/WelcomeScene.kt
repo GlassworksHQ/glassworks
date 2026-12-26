@@ -195,7 +195,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
      * one takes its place: [arriving] gets how much of the next one is there, 0 to 1. Without [to] it fades where it is.
      * [next] is the time for the next scene's words, while the mark is on its way; [done] when nothing of this is left.
      */
-    fun leave(to: PlateStack.Place?, arriving: (Float) -> Unit = {}, next: () -> Unit = {}, done: () -> Unit) {
+    fun leave(to: PlateStack.Place?, going: (Float) -> Unit = {}, arriving: (Float) -> Unit = {}, next: () -> Unit = {}, done: () -> Unit) {
         if (stage == Stage.LEAVING) return
         start.isEnabled = false
         val was = stage
@@ -204,6 +204,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (!moving() || was == Stage.WAITING || was == Stage.PREPARING) { gone(); next(); arriving(1f); done(); return }
         stage = Stage.LEAVING
         onArriving = arriving
+        onGoing = going
         after = done
         onNext = next
         if (glass != null && was == Stage.GLASS) {
@@ -227,6 +228,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     private var target: PlateStack.Place? = null
     private var onArriving: (Float) -> Unit = {}
+    private var onGoing: (Float) -> Unit = {}
     private var after: (() -> Unit)? = null
 
     /** On a window: Android still says so while it's being taken off one. */
@@ -564,6 +566,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             }
             if (c >= 0.3f) readyOnce()
             if (x < 0f) return
+            onGoing(x)
             if (x >= NEXT_AT) onNext?.also { onNext = null }?.invoke()
             onArriving(WelcomeMotion.part(x, GONE_AT - 0.15f, GONE_AT + 0.1f))
             if (x >= GONE_AT + FADES) finish()

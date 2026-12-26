@@ -43,6 +43,9 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     /** Somebody types an address, or it's being asked: a home that is found meanwhile waits its turn. */
     val typing: Boolean get() = asksAddress && (checking != null || address.text.isNotBlank())
 
+    /** The address field is up, or what was typed there is being asked. */
+    val asks: Boolean get() = asksAddress
+
     /** The address was asked for, not only offered: the arrow leads back from it. */
     val canGoBack: Boolean get() = asksAddress && checking == null
 
@@ -83,7 +86,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     fun bind(network: String?) {
         val at = checking
         when {
-            at != null -> scene.title(T("onboarding.connecting", "home" to TypedAddress.shown(TypedAddress.candidates(at).firstOrNull() ?: at)))
+            at != null -> { scene.seeks(); scene.title(T("onboarding.connecting", "home" to TypedAddress.shown(TypedAddress.candidates(at).firstOrNull() ?: at))) }
             asksAddress -> bindAddress()
             else -> bindLooking(network)
         }
@@ -93,6 +96,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         if (since == null) { since = now(); onLookAgain?.invoke() }
         val looked = now() - since!!
         if (looked >= SetupTimes.FIND_NOTHING_MS) {
+            scene.trouble()
             scene.title(T("onboarding.find.nothing.title"))
             scene.body(if (network != null) T("onboarding.find.nothing.body", "network" to network) else T("onboarding.find.nothing.body_no_name"))
             scene.go(T("onboarding.find.again")) { since = null; scene.again() }
@@ -100,6 +104,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
             scene.quieter(T("onboarding.find.wifi")) { onChangeWifi?.invoke() }
             return
         }
+        scene.seeks()
         val slow = looked >= SetupTimes.FIND_STILL_MS
         scene.title(if (slow) T("onboarding.find.still.title") else T("onboarding.find.title"))
         scene.body(if (slow) T("onboarding.find.still.body") else T("onboarding.find.body"))
@@ -116,8 +121,9 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         scene.go(T("onboarding.find.connect")) { submit() }
     }
 
-    /** One or more answered. [url]: the one the panel would use. */
-    fun bindFound(url: String, homes: List<HaDiscovery.Found>) {
+    /** One or more answered. [url]: the one the panel would use. [news]: just now, so an address field nobody has typed in gives way. */
+    fun bindFound(url: String, homes: List<HaDiscovery.Found>, news: Boolean = false) {
+        if (news && !typing) asksAddress = false
         if (asksAddress) return bind(null)
         if (homes.size > 1) {
             scene.title(T("onboarding.find.which.title"))
@@ -137,7 +143,10 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     }
 
     companion object {
-        fun name(h: HaDiscovery.Found) = h.name.ifEmpty { "Home Assistant" }
+        /** What a home that says no name is called. */
+        const val UNNAMED = "Home Assistant"
+
+        fun name(h: HaDiscovery.Found) = h.name.ifEmpty { UNNAMED }
         private fun host(url: String) = url.substringAfter("://").substringBefore('/')
     }
 }

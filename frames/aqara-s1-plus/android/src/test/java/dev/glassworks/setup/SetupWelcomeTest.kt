@@ -69,7 +69,7 @@ class SetupWelcomeTest {
         SetupEyes.button(s, "Get started").performClick()
         after(1_500)
         assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "There it is"))
-        assertEquals("its plate landed", 1, SetupEyes.views(s).filterIsInstance<SetupStage>().single().plates)
+        assertEquals("its plate landed", 1, SetupEyes.stage(s).plateCount)
     }
 
     @Test fun withoutTouchItGoesOnByItself() {
@@ -147,7 +147,7 @@ class SetupWelcomeTest {
         s.render(offline)
         after(500)
         assertTrue(SetupEyes.sees(s, "Let's get you online"))
-        assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
+        assertEquals(1f, SetupEyes.stage(s).alpha, 0f)
     }
 
     /** The activity is made again, with the restart still waiting: the old one's timers restart nothing. */
@@ -164,7 +164,7 @@ class SetupWelcomeTest {
         after(500)
         assertTrue("on a window again, it's at its step: ${SetupEyes.texts(s)}", SetupEyes.sees(s, "Let's get you online"))
         assertFalse(SetupEyes.sees(s, title))
-        assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
+        assertEquals(1f, SetupEyes.stage(s).alpha, 0f)
     }
 
     /** A graphics driver took the app down in its first try: the next start has the plain one, once. */

@@ -57,19 +57,31 @@ class DashboardStep(
         private var engine: String? = null
         private var dashboard: String? = null
         private var problem: String? = null
-        private var carousel: Pair<List<String>, DashboardCarousel>? = null
+        private val sketch = DashboardSketch(context)
+        private val list = SetupList(context)
 
         private val browser = tile(LineIcon.BROWSER, DisplayEngine.BROWSER)
         private val vitro = tile(LineIcon.VITRO, DisplayEngine.VITRO)
         private val modes = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(browser, LinearLayout.LayoutParams(-1, -2))
-            addView(vitro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * resources.displayMetrics.density).toInt() })
+            addView(vitro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (9 * resources.displayMetrics.density).toInt() })
         }
 
         private fun tile(icon: LineIcon, mode: DisplayEngine) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
-            onTap = { engine = mode.wire; problem = null; host.redraw() }
+            onTap = {
+                if (!on) (host as? StageHost)?.sweep()
+                engine = mode.wire
+                problem = null
+                host.redraw()
+            }
         }
+
+        /** The stack holds up a picture of [label], the [seed]th of them. */
+        private fun hold(label: String, seed: Int) { (host as? StageHost)?.hold(sketch.of(if (named(label)) label else HomeSearch.UNNAMED, seed), label) }
+
+        /** Home Assistant's own default and a custom address have no name to open by. */
+        private fun named(label: String) = label != DashboardOptions.DEFAULT && label != DashboardOptions.CUSTOM
 
         override fun tick(current: Boolean) {
             if (current && choices() != last) host.redraw()
@@ -88,6 +100,7 @@ class DashboardStep(
             if (options == null) {
                 card.title(T("onboarding.dashboard.none.title"))
                 card.body(T("onboarding.dashboard.none.body"))
+                hold(DashboardOptions.DEFAULT, 0)
                 card.primary(T("onboarding.continue")) {
                     // Nothing to pick: Home Assistant's page signed itself in and the app has no sign-in to list with.
                     // Going on is the answer then, or setup asks for this step forever.
@@ -100,11 +113,14 @@ class DashboardStep(
             dashboard = dashboard?.takeIf { it in options.dashboards }
             val selected = dashboard ?: options.dashboard
             val mode = engine ?: options.engine
+            val names = options.dashboards.ifEmpty { listOf(options.dashboard) }
+            hold(selected, names.indexOf(selected).coerceAtLeast(0))
             if (!picking) {
                 card.title(T("onboarding.dashboard.mode"))
                 card.body(null)
-                browser.say(T("onboarding.dashboard.familiar"), T("onboarding.dashboard.familiar.detail"), T("onboarding.dashboard.recommended").takeIf { RECOMMENDED == DisplayEngine.BROWSER })
-                vitro.say(T("onboarding.dashboard.faster"), T("onboarding.dashboard.faster.detail"), if (RECOMMENDED == DisplayEngine.VITRO) T("onboarding.dashboard.recommended") else T("onboarding.dashboard.beta"))
+                browser.say(T("onboarding.dashboard.familiar"), T("onboarding.dashboard.familiar.detail"), badge = T("onboarding.dashboard.recommended").takeIf { RECOMMENDED == DisplayEngine.BROWSER })
+                vitro.say(T("onboarding.dashboard.faster"), T("onboarding.dashboard.faster.detail"),
+                    badge = if (RECOMMENDED == DisplayEngine.VITRO) T("onboarding.dashboard.recommended") else T("onboarding.dashboard.beta"), quiet = RECOMMENDED != DisplayEngine.VITRO)
                 card.more(T("onboarding.dashboard.more"), listOf(
                     T("onboarding.dashboard.familiar") to T("onboarding.dashboard.more.browser"), T("onboarding.dashboard.faster") to T("onboarding.dashboard.more.vitro"),
                 ))
@@ -118,13 +134,12 @@ class DashboardStep(
                 return
             }
 
-            val names = options.dashboards.ifEmpty { listOf(options.dashboard) }
-            val row = carousel?.takeIf { it.first == names }?.second
-                ?: DashboardCarousel(context, names) { dashboard = it; problem = null; host.redraw() }.also { carousel = names to it }
-            row.show(selected)
+            list.rows(names.map { name ->
+                SetupList.Row(if (named(name)) LineIcon.BROWSER else LineIcon.HOME, name, picked = name == selected) { dashboard = name; problem = null; host.redraw() }
+            })
             card.title(T("onboarding.dashboard.title"))
             card.body(null)
-            card.content(row)
+            card.content(list)
             val note = compatibility(options.copy(engine = mode, dashboard = selected), selected)
             if (problem != null) card.status(problem, SetupCard.Tone.ROSE) else card.status(note, SetupCard.Tone.MUTED)
             card.secondary(T("onboarding.dashboard.back")) {
@@ -132,9 +147,7 @@ class DashboardStep(
                 problem = null
                 host.redraw()
             }
-            // Home Assistant's own default and a custom address have no name to open by.
-            val named = selected != DashboardOptions.DEFAULT && selected != DashboardOptions.CUSTOM
-            card.primary(if (named) T("onboarding.dashboard.open", "name" to selected) else T("onboarding.dashboard.open_default")) {
+            card.primary(if (named(selected)) T("onboarding.dashboard.open", "name" to selected) else T("onboarding.dashboard.open_default")) {
                 if (host.preview) {
                     host.next()
                     return@primary

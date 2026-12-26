@@ -42,7 +42,7 @@ class SetupFootTest {
 
     private fun box(s: View, v: View) = SetupEyes.seen(s, v)
 
-    @Test fun continueIsUnderTheCode() {
+    @Test fun continueIsBesideTheCode() {
         val a = Mockup.activity()
         val steps = listOf(SilentUpdatesStep({ SilentUpdates.OldAndroid("9") }, { false }, {}))
         val s = SetupOverlay(a, TestFrames.s1(), listOf(SetupPane(PaneChoice("Updates", "Silent updates", on = { true }, apply = { null }), steps)))
@@ -50,9 +50,9 @@ class SetupFootTest {
         s.render(model(SilentUpdatesStep.ID, SetupFlow.ids(true).toSet()))
         Mockup.idle()
         Mockup.layout(s)
-        val qr = box(s, views(s).filterIsInstance<ImageView>().single { it.isShown && it.drawable is BitmapDrawable }.parent as View)
+        val code = SetupEyes.held(s)!!
         val go = box(s, button(s, "Continue"))
-        assertTrue("Continue $go under the code $qr", go.top >= qr.bottom)
+        assertTrue("the code $code is beside Continue $go", code.right <= go.left)
         SetupEyes.assertWhole("S1", s, Mockup.W, Mockup.H)
     }
 
@@ -72,7 +72,7 @@ class SetupFootTest {
         RuntimeEnvironment.setFontScale(1.6f)
         val s = thisDevice()
         val go = button(s, "Continue")
-        assertEquals("Continue is whole", go.height, box(s, go).height())
+        assertTrue("Continue is whole", SetupEyes.whole(s, go))
         val rows = scroll(s)
         assertTrue("the rows scroll", rows.canScrollVertically(1))
         // Scrolled to the end, the screen row's last line (how to undo it) is in view.

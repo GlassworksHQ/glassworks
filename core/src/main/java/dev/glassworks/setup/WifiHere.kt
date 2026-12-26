@@ -143,6 +143,7 @@ internal class WifiHere(context: Context, private val card: SetupScene, private 
     }
 
     private fun bindJoining(i: InstallerWifi) {
+        card.seeks()
         card.title(T("onboarding.wifi.joining", "network" to i.ssid))
         card.body(when {
             i.detail != null -> WifiWords.progress(i.detail)
@@ -166,6 +167,7 @@ internal class WifiHere(context: Context, private val card: SetupScene, private 
 
     private fun bindFailure(f: InstallerWifi) {
         val why = f.detail.orEmpty()
+        card.trouble()
         if (why == WifiProvisioner.TIMED_OUT) {
             card.title(T("onboarding.wifi.far.title", "network" to f.ssid))
             card.body(WifiWords.back(T("onboarding.wifi.far.body"), f.restored))
@@ -180,12 +182,14 @@ internal class WifiHere(context: Context, private val card: SetupScene, private 
 
     /** A phone nearby wants to send its Wi-Fi: may it, then it's its turn. A join it sent that failed is said here as well. */
     private fun bindBluetooth(i: WifiStep.ImprovLine) {
+        if (i.phase == WifiStep.Phase.AUTHORIZED) card.seeks()
         card.title(i.title)
         card.body(i.detail)
         for (a in i.actions) if (a == WifiStep.Action.ALLOW) card.go(a.label) { onImprov?.invoke(a) } else card.quiet(a.label) { onImprov?.invoke(a) }
     }
 
     private fun bindOff(spot: HotspotStep.Card?) {
+        card.trouble()
         card.title(T("onboarding.wifi.off.title"))
         card.body(T("onboarding.wifi.off.body"))
         card.go(HotspotStep.Action.WIFI_SETTINGS.label) {
@@ -206,6 +210,7 @@ internal class WifiHere(context: Context, private val card: SetupScene, private 
     private fun bindList(networks: Networks, spot: HotspotStep.Card?, failed: InstallerWifi?) {
         val all = networks.list
         val rest = moreNetworks && all.size > FIRST
+        if (networks.looking) card.seeks()
         card.title(if (rest) T("onboarding.wifi.more_networks") else T("onboarding.wifi.title"))
         if (!rest) card.body(when {
             networks.looking -> T("onboarding.wifi.looking")

@@ -4,7 +4,9 @@
 
 package dev.glassworks.setup
 
+import android.graphics.Bitmap
 import android.view.View
+import dev.glassworks.pane.SetupHost
 
 /**
  * The setup screen's words and buttons, for a part of setup that draws one scene of its own at a time ([WifiHere],
@@ -18,6 +20,12 @@ internal interface SetupScene {
     fun line(text: String, bad: Boolean)
     fun content(view: View)
 
+    /** The panel looks for something, or waits for it: rings go out from the stack meanwhile. */
+    fun seeks()
+
+    /** This didn't work, and the words are about that: a rose dot before them, and the light goes low. */
+    fun trouble()
+
     /** The one white button. */
     fun go(text: String, tap: () -> Unit)
 
@@ -28,4 +36,13 @@ internal interface SetupScene {
 
     /** Draws the step again: something changed here, and nothing new came from outside. */
     fun again()
+}
+
+/** What this app's own steps may do on the stage beside their words. A pane's [dev.glassworks.pane.SetupHost] is one of these. */
+internal interface StageHost : SetupHost {
+    /** During a draw: the stack holds up [picture], the dashboard called [name]. */
+    fun hold(picture: Bitmap, name: String)
+
+    /** A band of light crosses what it holds: something about it changed. */
+    fun sweep()
 }

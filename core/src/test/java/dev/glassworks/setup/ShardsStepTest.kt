@@ -248,7 +248,7 @@ class ShardsStepTest {
         pass(ShardsStep.WAIT_MS + 100)
         r.installs[0].second("no network")
         val back = Rig(over = r.shards)
-        assertEquals("Photos: no network", back.card.status)
+        assertEquals("Photos didn't download: no network Try again, or add it later in Settings.", back.card.status)
         assertNull(ShardsNote.of(r.shards))
     }
 

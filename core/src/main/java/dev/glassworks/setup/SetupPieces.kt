@@ -9,21 +9,21 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.animation.LinearInterpolator
-import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.LineIcon
+import dev.glassworks.ui.LitGlass
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.SetupLight
 
@@ -33,27 +33,172 @@ internal class SetupPieces(val context: Context) {
     val dp get() = g.dp
     fun px(v: Float) = g.px(v)
 
-    fun heading() = g.text(30f, Glass.TX, 650).apply { letterSpacing = -0.028f; setLineSpacing(0f, 1.04f); evenLines() }
-    fun body() = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.18f); evenLines() }
+    fun heading() = g.text(HEADING, Glass.TX, 650).apply { letterSpacing = -0.028f; setLineSpacing(0f, 0.95f); evenLines() }
+    fun body() = g.text(BODY, SOFT).apply { setLineSpacing(0f, 1.18f); evenLines() }
 
     /** Lines about as long as each other: no single word is left for the last one. */
     private fun TextView.evenLines() { breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED }
 
     /** The step's one white button. */
-    fun go() = g.primary("").apply {
-        typeface = Inter.typeface(context, 600, 16f)
-        minHeight = px(54f)
-        minWidth = px(96f)
-        setPadding(px(28f), px(14f), px(28f), px(14f))
-    }
+    fun go() = SetupGo(context)
 
     /** A button that is only its words. */
     fun quiet() = g.plain("").apply {
         gravity = Gravity.CENTER_VERTICAL
-        typeface = Inter.typeface(context, Inter.REGULAR, 16f)
-        minHeight = px(48f)
-        minWidth = px(48f)
+        textSize = BODY
+        setTextColor(SOFT)
+        typeface = Inter.typeface(context, Inter.REGULAR, BODY)
+        // 48 where the words are a little smaller ([StageShape.scale]).
+        minHeight = px(52f)
+        minWidth = px(52f)
         setPadding(0, px(12f), 0, px(12f))
+    }
+
+    companion object {
+        /** In sp, for the panel on the wall. */
+        const val HEADING = 32f
+        const val BODY = 17f
+
+        /** The words under a heading: soft, and still easy to read over the light. */
+        val SOFT = 0xFFC4C5CF.toInt()
+    }
+}
+
+/** A rose dot before the first word: something went wrong, and the words say what. It's not in the text, so nothing reads it out. */
+internal class RoseDot(private val dp: Float) : android.text.style.LeadingMarginSpan {
+    private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.ROSE }
+    override fun getLeadingMargin(first: Boolean) = if (first) (20 * dp).toInt() else 0
+    override fun drawLeadingMargin(c: Canvas, p: Paint, x: Int, dir: Int, top: Int, baseline: Int, bottom: Int, text: CharSequence, start: Int, end: Int, first: Boolean, layout: android.text.Layout?) {
+        if (first) c.drawCircle(x + dir * 5 * dp, baseline - p.textSize * .34f, 4 * dp, ink)
+    }
+
+    companion object {
+        /** [text] with the dot before it. */
+        fun before(text: CharSequence, dp: Float): CharSequence =
+            android.text.SpannableString(text).apply { setSpan(RoseDot(dp), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
+    }
+}
+
+/**
+ * The step's one white button. While it does what it was asked for it is a quiet one with a ring that turns ([waits]), in
+ * the same place: its width, its color and its words change together, over a fifth of a second.
+ */
+internal class SetupGo(context: Context) : TextView(context) {
+    private val dp = resources.displayMetrics.density
+    private val white = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFFF4F6FA.toInt(), 0xFFE8EBF1.toInt())).apply { cornerRadius = 27 * dp }
+    private val dim = GradientDrawable().apply { cornerRadius = 27 * dp; setColor(0x1CFFFFFF) }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * dp; strokeCap = Paint.Cap.ROUND }
+    private var was: android.text.StaticLayout? = null
+    private var wasWide = 0
+
+    /** 0 white, 1 waiting. */
+    private var part = 0f
+    private var change: ValueAnimator? = null
+    private val turn = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 800
+        repeatCount = ValueAnimator.INFINITE
+        interpolator = LinearInterpolator()
+        addUpdateListener { invalidate() }
+    }
+
+    init {
+        textSize = SetupPieces.BODY
+        typeface = Inter.typeface(context, 600, SetupPieces.BODY)
+        letterSpacing = -0.01f
+        includeFontPadding = false
+        gravity = Gravity.CENTER
+        minHeight = (54 * dp).toInt()
+        minWidth = (96 * dp).toInt()
+        isClickable = true
+        isFocusable = true
+        pad()
+    }
+
+    private fun pad() = (30 * dp).toInt().let { p -> setPadding(p + if (waits) (31 * dp).toInt() else 0, (14 * dp).toInt(), p, (14 * dp).toInt()) }
+
+    /** It was tapped and is at it: no tap counts meanwhile. Set it together with the words. */
+    var waits = false
+        private set
+
+    fun says(text: CharSequence, waits: Boolean) {
+        if (this.text.toString() == text.toString() && this.waits == waits) return
+        val changes = waits != this.waits
+        if (changes && width > 0) {
+            // A copy: the view goes on using its own layout for the new words.
+            was = android.text.StaticLayout.Builder.obtain(this.text, 0, this.text.length, android.text.TextPaint(paint), (width - compoundPaddingLeft - compoundPaddingRight).coerceAtLeast(1))
+                .setAlignment(android.text.Layout.Alignment.ALIGN_CENTER).setIncludePad(false).build()
+            wasWide = width
+        }
+        this.waits = waits
+        if (changes) pad()
+        this.text = text
+        if (changes) turnTo(waits)
+    }
+
+    private fun turnTo(yes: Boolean) {
+        change?.cancel()
+        val to = if (yes) 1f else 0f
+        if (!isShown || width == 0 || !Motion.animatorsOn(context)) { part = to; was = null; follow(); invalidate(); return }
+        change = ValueAnimator.ofFloat(part, to).apply {
+            duration = CHANGE_MS
+            interpolator = LinearInterpolator()
+            addUpdateListener { part = it.animatedValue as Float; invalidate() }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) { if (change === animation) { change = null; part = to; was = null; invalidate() } }
+            })
+            start()
+        }
+        follow()
+    }
+
+    /** Whether its ring turns now (tests). */
+    val turning: Boolean get() = turn.isStarted
+
+    private fun follow() { if (waits && isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel() }
+
+    override fun onDetachedFromWindow() { turn.cancel(); change?.cancel(); super.onDetachedFromWindow() }
+    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(info); info.className = "android.widget.Button" }
+
+    override fun onDraw(c: Canvas) {
+        val moves = change != null
+        // How far it's on from what it was to what it is, whichever way it goes.
+        val k = if (!moves) 1f else if (waits) part else 1 - part
+        val wide = if (moves) StagePaint.mix(wasWide.toFloat(), width.toFloat(), StagePaint.smooth(k)).toInt() else width
+        for ((d, a) in listOf(white to 1 - part, dim to part)) if (a > 0f) { d.alpha = (a * 255 + .5f).toInt(); d.setBounds(0, 0, wide, height); d.draw(c) }
+        was?.takeIf { moves }?.let { old ->
+            old.paint.color = SetupLight.fade(if (waits) INK else Glass.TX, 1 - StagePaint.smooth(k / .6f))
+            c.save(); c.translate((wide - old.width) / 2f, (height - old.height) / 2f); old.draw(c); c.restore()
+        }
+        val a = if (moves) StagePaint.smooth((k - .4f) / .6f) else 1f
+        setInk(SetupLight.fade(if (waits) Glass.TX else INK, a))
+        c.save()
+        c.translate((wide - width) / 2f, 0f)
+        super.onDraw(c)
+        if (waits) spin(c, a)
+        c.restore()
+    }
+
+    private fun setInk(color: Int) { if (currentTextColor != color) { quiet = true; setTextColor(color); quiet = false } }
+
+    /** [setTextColor] asks for another frame, which this one is. */
+    private var quiet = false
+    override fun invalidate() { if (!quiet) super.invalidate() }
+
+    private fun spin(c: Canvas, a: Float) {
+        val r = 8.5f * dp
+        val x = compoundPaddingLeft + (width - compoundPaddingLeft - compoundPaddingRight - (layout?.let { l -> (0 until l.lineCount).maxOfOrNull { l.getLineWidth(it) } } ?: 0f)) / 2f - 21 * dp
+        val y = height / 2f
+        ring.color = SetupLight.fade(Color.WHITE, .2f * a)
+        c.drawCircle(x, y, r, ring)
+        ring.color = SetupLight.fade(Color.WHITE, a)
+        c.drawArc(x - r, y - r, x + r, y + r, -90f + 360f * turn.animatedFraction, 90f, false, ring)
+    }
+
+    companion object {
+        const val CHANGE_MS = 200L
+        private const val INK = 0xFF0D0F15.toInt()
     }
 }
 
@@ -108,63 +253,20 @@ internal class SetupSpinner(context: Context) : View(context) {
     }
 }
 
-/** A white code on the light there is, square, as large as there's room for up to [LARGEST]. */
-internal class SetupCode(context: Context) : FrameLayout(context) {
-    private val dp = resources.displayMetrics.density
-    private val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val tile = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    val image = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-
-    /** How large it is asked to be, in dp: smaller on a small screen. */
-    var side = LARGEST
-        set(v) { if (field != v) { field = v; requestLayout() } }
-
-    init {
-        setWillNotDraw(false)
-        val p = (13 * dp).toInt()
-        setPadding(p, p, p, p)
-        addView(image, LayoutParams(-1, -1))
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        fun room(spec: Int) = if (MeasureSpec.getMode(spec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(spec)
-        val s = MeasureSpec.makeMeasureSpec(minOf((side * dp).toInt(), room(widthMeasureSpec), room(heightMeasureSpec)), MeasureSpec.EXACTLY)
-        super.onMeasure(s, s)
-    }
-
-    fun relight() = shade(width, height).also { invalidate() }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = shade(w, h)
-
-    private fun shade(w: Int, h: Int) {
-        if (w <= 0 || h <= 0) return
-        val c = SetupLight.now.middle
-        glow.shader = RadialGradient(w / 2f, h / 2f, w * REACH, intArrayOf(SetupLight.fade(c, 0.5f), SetupLight.fade(c, 0.42f), SetupLight.fade(c, 0f)), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        // The glow goes past its edges: the column doesn't cut it.
-        canvas.drawCircle(width / 2f, height / 2f, width * REACH, glow)
-        canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), 18 * dp, 18 * dp, tile)
-    }
-
-    companion object {
-        const val LARGEST = 190f
-        const val SMALLEST = 150f
-        private const val REACH = 0.86f
-    }
-}
-
-/** A list on glass, a line between its rows: the networks there are, or the ways to one (#1878). */
+/** A list on glass, a line between its rows: networks, homes, or dashboards (#1878). */
 internal class SetupList(context: Context) : LinearLayout(context) {
     private val pieces = SetupPieces(context)
+    private val glass = LitGlass(pieces.dp, 20f, LitGlass.Look.LIST)
 
     init {
         orientation = VERTICAL
-        background = pieces.g.surface(20f, 0x0EFFFFFF, 0x17FFFFFF)
+        background = glass
         showDividers = SHOW_DIVIDER_MIDDLE
-        dividerDrawable = GradientDrawable().apply { setColor(0x12FFFFFF); setSize(1, pieces.px(1f).coerceAtLeast(1)) }
+        // From where the names begin.
+        dividerDrawable = InsetDrawable(GradientDrawable().apply { setColor(0x12FFFFFF); setSize(1, pieces.px(1f).coerceAtLeast(1)) }, pieces.px(53f), 0, 0, 0)
     }
+
+    fun relight() = glass.relight()
 
     /** One row: [icon], [name] and a [line] under it, a [word] or a sign at its end. [tap] null: nothing to press. */
     data class Row(
@@ -179,6 +281,8 @@ internal class SetupList(context: Context) : LinearLayout(context) {
         val signSays: String? = null,
         /** Not there yet: a bar this wide, in dp, where its name will be. */
         val bar: Float? = null,
+        /** One of several: whether it's this one, with a check at its end. */
+        val picked: Boolean? = null,
         val tap: (() -> Unit)? = null,
     )
 
@@ -191,23 +295,25 @@ internal class SetupList(context: Context) : LinearLayout(context) {
 
     private inner class RowView(context: Context) : LinearLayout(context) {
         private val image = ImageView(context)
-        private val name = pieces.g.text(16f, Glass.TX)
-        private val line = pieces.g.text(13.5f, Glass.MU).apply { setLineSpacing(0f, 1.12f) }
+        private val name = pieces.g.text(SetupPieces.BODY, Glass.TX, Inter.MEDIUM)
+        private val line = pieces.g.text(14f, LINE).apply { setLineSpacing(0f, 1.1f) }
         private val word = pieces.g.text(14f, Glass.TX, 600)
         private val dot = SetupSpinner(context)
         private val tone = View(context)
         private val sign = ImageView(context)
         private val bar = View(context).apply { background = GradientDrawable().apply { cornerRadius = pieces.px(5f).toFloat(); setColor(0x14FFFFFF) } }
         private var shownSign: LineIcon? = null
+        private val check = ImageView(context).apply { setImageDrawable(LineIcon.CHECK.drawable(Glass.GREEN)); importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
         private var clickable = false
+        private var picked: Boolean? = null
         private var shownIcon: LineIcon? = null
 
         init {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = pieces.px(56f)
-            setPadding(pieces.px(18f), pieces.px(10f), pieces.px(18f), pieces.px(10f))
-            addView(image, LayoutParams(pieces.px(22f), pieces.px(22f)).apply { marginEnd = pieces.px(12f) })
+            minimumHeight = pieces.px(52f)
+            setPadding(pieces.px(18f), pieces.px(6f), pieces.px(18f), pieces.px(6f))
+            addView(image, LayoutParams(pieces.px(22f), pieces.px(22f)).apply { marginEnd = pieces.px(13f) })
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
                 addView(bar, LayoutParams(0, pieces.px(10f)))
@@ -217,7 +323,8 @@ internal class SetupList(context: Context) : LinearLayout(context) {
             addView(word, LayoutParams(-2, -2).apply { marginStart = pieces.px(12f) })
             addView(tone, LayoutParams(pieces.px(10f), pieces.px(10f)).apply { marginStart = pieces.px(12f) })
             addView(dot, LayoutParams(pieces.px(18f), pieces.px(18f)).apply { marginStart = pieces.px(12f) })
-            addView(sign, LayoutParams(pieces.px(18f), pieces.px(18f)).apply { marginStart = pieces.px(12f) })
+            addView(sign, LayoutParams(pieces.px(16f), pieces.px(16f)).apply { marginStart = pieces.px(12f) })
+            addView(check, LayoutParams(pieces.px(22f), pieces.px(22f)).apply { marginStart = pieces.px(12f) })
         }
 
         private fun TextView.say(s: String?) {
@@ -236,6 +343,16 @@ internal class SetupList(context: Context) : LinearLayout(context) {
             if (sign.contentDescription?.toString() != r.signSays) sign.contentDescription = r.signSays
             bar.visibility = if (r.bar == null) GONE else VISIBLE
             r.bar?.let { w -> if (bar.layoutParams.width != pieces.px(w)) { bar.layoutParams.width = pieces.px(w); bar.requestLayout() } }
+            check.visibility = if (r.picked == null) GONE else VISIBLE
+            if (picked != r.picked) {
+                val first = picked == null
+                picked = r.picked
+                val to = if (r.picked == true) 1f else 0f
+                check.animate().cancel()
+                if (first || !isShown || !Motion.animatorsOn(context)) check.alpha = to else check.animate().alpha(to).setDuration(180).start()
+                isSelected = r.picked == true
+            }
+            minimumHeight = pieces.px(if (r.picked != null) 60f else if (r.line != null) 62f else 52f)
             clickable = r.tap != null
             setOnClickListener(r.tap?.let { t -> View.OnClickListener { t() } })
             isClickable = clickable
@@ -244,14 +361,22 @@ internal class SetupList(context: Context) : LinearLayout(context) {
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
-            if (clickable) info.className = "android.widget.Button"
+            if (picked != null) {
+                info.className = "android.widget.RadioButton"
+                info.isCheckable = true
+                @Suppress("DEPRECATION") // its replacement is Android 16's
+                info.isChecked = picked == true
+            } else if (clickable) info.className = "android.widget.Button"
         }
     }
+
+    private companion object { val LINE = 0xFFC6C7D0.toInt() }
 }
 
-/** Views one under the other or two to a row, each row as tall as its tallest: setup's panes. */
+/** Tiles one under the other or two to a row, each row as tall as its tallest: setup's panes. More than eight are closer together. */
 internal class SetupGrid(context: Context) : ViewGroup(context) {
-    private val gap = (10 * resources.displayMetrics.density).toInt()
+    private val tight get() = childCount > ROOMY
+    private val gap get() = ((if (tight) 7 else 9) * resources.displayMetrics.density).toInt()
     private val least = (164 * resources.displayMetrics.density).toInt()
     private var columns = 2
     private val heights = ArrayList<Int>()
@@ -262,6 +387,7 @@ internal class SetupGrid(context: Context) : ViewGroup(context) {
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         columns = if ((w - gap) / 2 >= (least * resources.configuration.fontScale.coerceAtLeast(1f)).toInt()) 2 else 1
         val own = (w - gap * (columns - 1)) / columns
+        for (i in 0 until childCount) (getChildAt(i) as? ChoiceTile)?.room(tight)
         heights.clear()
         for (row in (0 until childCount).chunked(columns)) {
             val tall = row.maxOf { getChildAt(it).run { measure(exactly(own), free); measuredHeight } }
@@ -278,4 +404,6 @@ internal class SetupGrid(context: Context) : ViewGroup(context) {
             y += heights[n] + gap
         }
     }
+
+    private companion object { const val ROOMY = 8 }
 }

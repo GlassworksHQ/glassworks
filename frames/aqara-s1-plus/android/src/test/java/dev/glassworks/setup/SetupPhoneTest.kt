@@ -103,6 +103,8 @@ class SetupPhoneTest {
     @Test @Config(qualifiers = Mockup.PORTRAIT)
     fun keyboardResizeKeepsTheAddressFieldInPortrait() {
         val s = screen(model(SetupFlow.HA).copy(haUrl = null), 750, 1334)
+        SetupEyes.tap(s, "Type the address instead")
+        Mockup.layout(s, 750, 1334)
         val address = views(s).filterIsInstance<android.widget.EditText>().single { it.isShown }
         address.requestFocus()
         val width = address.width
@@ -141,8 +143,8 @@ class SetupPhoneTest {
         SetupEyes.tap(s, "That's my home")
         Mockup.idle()
         assertFalse("title cut short", cut(heading(s, "Scan to sign in")))
-        val qr = views(s).filterIsInstance<android.widget.ImageView>().single { it.isShown && it.drawable is android.graphics.drawable.BitmapDrawable }
-        assertTrue("the code is all there without scrolling: ${rect(qr)}", whole(qr) && rect(s).contains(rect(qr)))
+        assertTrue(SetupEyes.code(s) != null)
+        SetupEyes.assertWhole("720x720", s, 720, 720)
     }
 
     /** The S1's own size: the words beside the stack, and nothing to scroll. */

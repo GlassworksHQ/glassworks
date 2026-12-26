@@ -1,10 +1,8 @@
 package dev.glassworks.setup
 
 import android.app.Application
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
@@ -99,7 +97,7 @@ class SetupNoTouchTest {
         assertTrue(texts.toString(), texts.any { "Devices & services" in it } && texts.any { "Add, next to lululemon Studio Mirror" in it })
         assertTrue(texts.toString(), "Choose the rest on your phone" !in texts)
         assertTrue("the address stays, for a second computer: $texts", texts.any { "http://$ip:8099/setup" in it })
-        assertTrue("no QR code", views(s).none { it is ImageView && it.isShown && it.drawable is BitmapDrawable })
+        assertTrue("no QR code", SetupEyes.code(s) == null)
         assertEquals(emptyList<String>(), taps(s))
     }
 

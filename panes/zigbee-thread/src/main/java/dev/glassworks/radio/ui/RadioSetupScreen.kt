@@ -79,13 +79,17 @@ class RadioSetupScreen(
                 card.tightButtons()
                 picker.isEnabled = phase == Phase.CHOOSE
                 when {
-                    phase == Phase.APPLYING -> card.status(if (picker.chosen == RadioAnswers.Answer.JOIN) radioText("radio.setup.joining") else radioText("radio.setup.starting"), SetupCard.Tone.MUTED)
-                    problem != null -> card.status(problem, SetupCard.Tone.ROSE)
+                    problem != null && phase == Phase.CHOOSE -> card.status(problem, SetupCard.Tone.ROSE)
                     else -> card.status(null)
                 }
-                card.primary(if (problem != null) radioText("radio.setup.again") else radioText("radio.continue"), enabled = phase == Phase.CHOOSE) { apply() }
+                val go = when {
+                    phase == Phase.APPLYING -> if (picker.chosen == RadioAnswers.Answer.JOIN) radioText("radio.setup.joining") else radioText("radio.setup.starting")
+                    problem != null -> radioText("radio.setup.again")
+                    else -> radioText("radio.continue")
+                }
+                card.primary(go, enabled = phase == Phase.CHOOSE) { apply() }
                 if (problem != null && phase == Phase.CHOOSE) card.secondary(radioText("radio.setup.off")) { touched = true; picker.chosen = RadioAnswers.Answer.OFF; apply() }
-                card.more(radioText("radio.setup.more"), names())
+                if (phase == Phase.CHOOSE) card.more(radioText("radio.setup.more"), names())
             }
             Phase.FOLLOW_UP -> {
                 val mode = def.readout.mode()

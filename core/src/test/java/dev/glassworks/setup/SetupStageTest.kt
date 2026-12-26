@@ -1,0 +1,174 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.setup
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.ui.PlateStack
+import dev.glassworks.ui.SetupLight
+import java.time.Duration
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
+
+/** What setup's stack does with what the panel has: it holds things up, lays them down lit, and nothing on it jumps. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SetupStageTest {
+    private val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val stage = SetupStage(a).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)); it.measure(exactly(960), exactly(480)); it.layout(0, 0, 960, 480) }
+    private val code = SetupStage.Held.Code(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+
+    /** A frame every 16 ms of the test's clock; else Robolectric plays a whole animation as soon as the looper runs. */
+    @Before fun frames() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    @After fun reset() {
+        Settings.Global.putFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        ShadowChoreographer.setPaused(false)
+        SetupLight.now = SetupLight.BRAND
+    }
+
+    /** [ms] go by, a frame at a time. */
+    private fun pass(ms: Long) = repeat((ms / 16).toInt() + 1) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+
+    private fun exactly(v: Int) = View.MeasureSpec.makeMeasureSpec(v, View.MeasureSpec.EXACTLY)
+
+    private fun picture() = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).let { it.drawColor(0xFF0A0B0F.toInt()); stage.draw(it) } }
+
+    private fun light(b: Bitmap, x: Int, y: Int, w: Int, h: Int): Float {
+        val px = IntArray(w * h)
+        b.getPixels(px, 0, w, x, y, w, h)
+        return px.sumOf { (Color.red(it) + Color.green(it) + Color.blue(it)).toLong() } / (3f * w * h)
+    }
+
+    /** The most any of [frames] pictures, 16 ms apart, is brighter or darker than the one before, over the stack. */
+    private fun step(frames: Int): Float {
+        var was = light(picture(), 96, 120, 280, 260)
+        var most = 0f
+        repeat(frames) { stage.previewAfter(16f); val now = light(picture(), 96, 120, 280, 260); most = maxOf(most, kotlin.math.abs(now - was)); was = now }
+        return most
+    }
+
+    @Test fun theCodeLiesDownAsYourPlate() {
+        stage.preview(SetupStage.Scene(plates = 1, held = code))
+        stage.previewAfter(3_000f)
+        assertEquals(code, stage.holding)
+        val r = stage.heldAt!!
+        assertTrue("$r is on the screen", r.left >= 0 && r.top >= 0 && r.right <= 960 && r.bottom <= 480)
+        stage.preview(SetupStage.Scene(plates = 2))
+        stage.previewAfter(400f)
+        val halfway = picture()
+        stage.previewAfter(3_000f)
+        assertNull(stage.holding)
+        assertEquals(2, stage.plateCount)
+        assertFalse("it's still on its way", halfway.sameAs(picture()))
+        val still = picture()
+        stage.previewAfter(1_000f)
+        assertTrue("then nothing moves any more", still.sameAs(picture()))
+    }
+
+    /** The screen draws setup every other second, and at any news: the same scene is no news. */
+    @Test fun theSameSceneAgainMovesNothing() {
+        stage.show(SetupStage.Scene(plates = 1))
+        stage.show(SetupStage.Scene(plates = 1, held = code))
+        pass(200)
+        val s = picture()
+        stage.show(SetupStage.Scene(plates = 1, held = code.copy()))
+        assertTrue(s.sameAs(picture()))
+    }
+
+    @Test fun onlyALookThatGoesOnKeepsDrawing() {
+        stage.show(SetupStage.Scene(seeks = true))
+        pass(6_000)
+        assertTrue("it looks for something", stage.running)
+        stage.show(SetupStage.Scene(plates = 1))
+        pass(6_000)
+        assertFalse("and then it's found, and rests", stage.running)
+        stage.visibility = View.GONE
+        stage.show(SetupStage.Scene(seeks = true))
+        assertFalse("nobody sees it", stage.running)
+    }
+
+    /** The light goes low when something is wrong, and comes back where it was. */
+    @Test fun theLightIsHowFarItIs() {
+        fun at(s: SetupStage.Scene): Float { stage.preview(s); stage.previewAfter(3_000f); return stage.lampLevel }
+        assertEquals(.2f, at(SetupStage.Scene()), .001f)
+        assertEquals(.09f, at(SetupStage.Scene(trouble = true)), .001f)
+        assertEquals(.5f, at(SetupStage.Scene(plates = 1)), .001f)
+        assertEquals(.8f, at(SetupStage.Scene(plates = 2)), .001f)
+        assertEquals(1f, at(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END)), .001f)
+    }
+
+    /** After "Get started" the empty plates' glass comes up all the way over, not in the last moment. */
+    @Test fun theGlassComesUpWhileThePlatesTravel() {
+        stage.preview(SetupStage.Scene())
+        val mark = PlateStack.Place(480 - 60 * 1.86f, 158 - 60 * 1.86f, 1.86f)
+        fun up(at: Float): Float { stage.alongWelcome(at, mark); return stage.glassUp }
+        assertEquals(0f, up(0f), 0f)
+        assertEquals(.5f, up(.48f), .01f)
+        assertEquals(1f, up(.88f), .001f)
+        var was = 0f
+        for (i in 0..60) { val now = up(i / 60f); assertTrue("at ${i / 60f}: $was, then $now", now >= was && now - was < .04f); was = now }
+        stage.alongWelcome(0f, mark)
+        val there = stage.box
+        stage.alongWelcome(1f, mark)
+        val arrived = picture()
+        stage.alongWelcome(null)
+        assertTrue("it's where the stack stands, $there", arrived.sameAs(picture()))
+    }
+
+    /** The light that goes up through the plates while the panel looks swells and fades: no plate is ever switched on or off. */
+    @Test fun theLightInThePlatesNeverJumps() {
+        stage.preview(SetupStage.Scene())
+        stage.previewAfter(1_000f)
+        stage.preview(SetupStage.Scene(seeks = true))
+        stage.previewAfter(1_000f)
+        val most = step(200)
+        assertTrue("one frame changes the stack by $most of 255", most < 1.2f)
+        assertTrue("and it does move", most > .01f)
+    }
+
+    /** A theme's light comes in over the plates one after the other, also without a jump. */
+    @Test fun aNewLightComesInGently() {
+        stage.preview(SetupStage.Scene(plates = 2))
+        stage.previewAfter(3_000f)
+        SetupLight.of("#fbbf6b", "#2dd4bf")!!.let { stage.previewTurn(it) }
+        val most = step(150)
+        assertTrue("one frame changes the stack by $most of 255", most in .01f..6f)
+    }
+
+    /** With animations off it is each scene's last picture at once. */
+    @Test fun withoutAnimationsItsThereAtOnce() {
+        Settings.Global.putFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        stage.show(SetupStage.Scene())
+        stage.show(SetupStage.Scene(plates = 1, seeks = true, held = code))
+        val s = picture()
+        assertFalse(stage.running)
+        stage.previewAfter(5_000f)
+        assertTrue("nor does the light in its plates", s.sameAs(picture()))
+    }
+}

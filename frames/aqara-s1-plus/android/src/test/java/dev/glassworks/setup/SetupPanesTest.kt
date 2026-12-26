@@ -256,7 +256,7 @@ class SetupPanesTest {
         assertFalse(done)
         assertFalse(voice) // applied live: no restart owed
         refuse = false
-        shown(s, "Continue")!!.performClick()
+        shown(s, "Try again")!!.performClick()
         waitFor("done") { done }
         assertFalse(s.holdsPanes)
     }

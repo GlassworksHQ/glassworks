@@ -5,8 +5,6 @@
 package dev.glassworks.setup
 
 import android.app.Application
-import android.os.SystemClock
-import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
@@ -57,9 +55,11 @@ internal class DashboardFixture {
     fun button(text: String) = SetupEyes.button(screen, text)
     fun tap(text: String) = SetupEyes.tap(screen, text)
 
-    /** The small screens of the dashboards, by name: they're drawn, so a name is what TalkBack reads. */
-    fun card(name: String): View = SetupEyes.views(row).first { it !== row && it.contentDescription == name }
-    val row get() = SetupEyes.views(screen).filterIsInstance<DashboardCarousel>().single()
+    /** A dashboard's row. */
+    fun card(name: String): View = SetupEyes.button(screen, name)
+
+    /** The one the stack holds a picture of. */
+    val held get() = (SetupEyes.stage(screen).holding as? SetupStage.Held.Dashboard)?.name
     fun choose(name: String) {
         assertTrue(card(name).performClick())
         Mockup.idle()
@@ -176,34 +176,21 @@ class DashboardStepTest {
         assertEquals(listOf("Music" to "vitro"), saves)
     }
 
-    private fun DashboardFixture.swipe(by: Float) {
-        val start = SystemClock.uptimeMillis()
-        val x = row.width * 0.6f
-        fun touch(k: Int, action: Int) {
-            val event = MotionEvent.obtain(start, start + k * 20L, action, x + by * k / 10f, row.height / 2f, 0)
-            row.dispatchTouchEvent(event)
-            event.recycle()
-        }
-        touch(0, MotionEvent.ACTION_DOWN)
-        for (i in 1..10) touch(i, MotionEvent.ACTION_MOVE)
-        touch(10, MotionEvent.ACTION_UP)
-        Mockup.idle()
-    }
-
-    @Test fun aSwipeGoesRoundTheDashboardsWhileChecksArrive() = with(DashboardFixture()) {
+    /** The picture beside them is of the one that's picked, also while the checks still come in. */
+    @Test fun theStackHoldsUpTheOneThatIsPicked() = with(DashboardFixture()) {
         show()
+        assertEquals("already beside the question before it", "Default", held)
         tap("Continue")
-        Mockup.layout(screen)
-        swipe(-row.width * 0.5f)
-        assertTrue("the next one", card("Tablet").isSelected)
-        swipe(row.width * 0.5f)
-        swipe(row.width * 0.5f)
-        assertTrue("round to the last", card("Cameras").isSelected)
+        assertEquals("Default", held)
+        choose("Tablet")
+        assertEquals("Tablet", held)
+        choose("Cameras")
         options = initial.copy(compatibility = initial.compatibility + ("Cameras" to 0))
         screen.tick()
         Mockup.idle()
         assertTrue(card("Cameras").isSelected)
-        assertTrue(label("Vitro can draw the opening view without a browser.").isShown)
+        assertEquals("Cameras", held)
+        assertEquals("one is checked", 1, listOf("Default", "Tablet", "Cameras").count { card(it).isSelected })
         tap("Open Cameras")
         assertEquals(listOf("Cameras" to "vitro"), saves)
     }

@@ -153,7 +153,6 @@
   "onboarding.shards.pending": "L’installation prend plus de temps que prévu. Regarde Shards dans les paramètres.",
   "onboarding.ha.save_failed": "Le panneau n’a pas enregistré l’adresse. Réessaie.",
   "onboarding.back": "Retour",
-  "onboarding.qr": "QR code à scanner avec ton téléphone",
   "onboarding.wifi.title": "On te met en ligne",
   "onboarding.found.title": "Le voilà",
   "onboarding.found.body": "Home Assistant est sur ton réseau.",
@@ -273,5 +272,16 @@
   "onboarding.dashboard.none.title": "Ton tableau de bord est prêt",
   "onboarding.dashboard.none.body": "Home Assistant choisit celui qui s'ouvre. Tu peux en choisir un autre dans les réglages.",
   "onboarding.dashboard.back": "Familier ou plus rapide ?",
-  "onboarding.panes.more": "Qu'est-ce que c'est ?"
+  "onboarding.panes.more": "Qu'est-ce que c'est ?",
+  "onboarding.phone.overview": "Aperçu",
+  "onboarding.phone.map": "Carte",
+  "onboarding.phone.energy": "Énergie",
+  "onboarding.phone.media": "Médias",
+  "onboarding.phone.automations": "Automatisations et scènes",
+  "onboarding.phone.areas": "Pièces, étiquettes et zones",
+  "onboarding.phone.dashboards": "Tableaux de bord",
+  "onboarding.phone.assistants": "Assistants vocaux",
+  "onboarding.phone.discovered": "Découvert",
+  "onboarding.phone.add": "Ajouter",
+  "onboarding.phone.integration": "ESPHome"
 }

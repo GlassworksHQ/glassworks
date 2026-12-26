@@ -3,7 +3,6 @@ package dev.glassworks.setup
 import android.app.Application
 import android.os.SystemClock
 import android.view.ViewGroup
-import android.widget.ImageView
 import dev.glassworks.auth.SignInServer.Phone
 import dev.glassworks.frame.Input
 import dev.glassworks.s1.frame.TestFrames
@@ -35,7 +34,7 @@ class SigninPhoneScreenTest {
     }
 
     private fun SetupOverlay.hears(did: Phone?) = render(model!!.copy(phone = did?.let { SetupSignals.PhoneSignIn(it, SystemClock.elapsedRealtime()) }))
-    private fun code(s: SetupOverlay) = SetupEyes.views(s).filterIsInstance<ImageView>().any { it.isShown && it.contentDescription == "QR code to scan with your phone" }
+    private fun code(s: SetupOverlay) = SetupEyes.code(s) != null
 
     @Test fun itTurnsToThePhoneThatOpenedTheCode() {
         val s = screen()
