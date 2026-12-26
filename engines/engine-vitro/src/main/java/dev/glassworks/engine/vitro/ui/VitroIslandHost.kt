@@ -43,7 +43,8 @@ internal fun VitroView.learnedViewReason(view: ViewConfig, resources: List<Lovel
 
 private fun VitroView.learnedDecision(view: ViewConfig, resources: List<LovelaceResource>) =
     if (IslandFrontend.isEmpty && SvgFallback.isEmpty && islands.gaveUpIslands.isEmpty()) null
-    else WebFallback.viewDecision(view) { islands.learnedReason(it, resources) }
+    else SvgFallback.backgroundReason(view.raw)?.let { WebFallback.Decision(it) }
+        ?: WebFallback.viewDecision(view) { islands.learnedReason(it, resources) }
 
 /**
  * Why [view] goes to HA's frontend now: its own reason ([ViewConfig.webFallbackReason]), every entity it needs when

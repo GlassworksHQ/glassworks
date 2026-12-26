@@ -483,7 +483,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(
             this, trimmed, maxDim, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, done = done,
         )
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done)
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done = done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null, refused = true)) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
