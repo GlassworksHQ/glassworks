@@ -28,6 +28,8 @@ internal object CssColorMix {
     class Mixed(val r: Double, val g: Double, val b: Double, val a: Double) {
         /** Gecko clips what lies outside sRGB. */
         fun argb(): Int = (byte(a) shl 24) or (byte(r) shl 16) or (byte(g) shl 8) or byte(b)
+        /** Numbers of 300 digits can leave none behind, and then there's nothing to draw. */
+        val isColor: Boolean get() = r.isFinite() && g.isFinite() && b.isFinite() && a.isFinite()
         private fun byte(v: Double) = (v.coerceIn(0.0, 1.0) * 255.0).roundToInt()
     }
 
@@ -79,7 +81,7 @@ internal object CssColorMix {
     }
 
     /** A theme's color [s], trimmed and in lower case, on its way: not clipped yet. It can be, or have in it, one made from another ([CssColorFrom]). */
-    fun unclipped(s: String): Mixed? = read(s, 0, made = true)
+    fun unclipped(s: String): Mixed? = read(s, 0, made = true)?.takeIf { it.isColor }
 
     private fun read(s: String, depth: Int, made: Boolean): Mixed? {
         if (!s.startsWith(START)) return (if (made) CssColorFrom.unclipped(s) else null) ?: CssColors.parse(s)?.let(::of)

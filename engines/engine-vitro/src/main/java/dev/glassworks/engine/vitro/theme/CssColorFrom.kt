@@ -96,9 +96,7 @@ internal object CssColorFrom {
         val v = DoubleArray(3) { i -> value(words[i + 1], letters, whole.takeUnless { hsl && i == 0 }) ?: return null }
         val a = (if (words.size == 6) value(words[5], letters, 1.0) ?: return null else from.a).coerceIn(0.0, 1.0)
         // What lies outside is only clipped once it's drawn: a lightness of 110 is white, whatever its hue.
-        val made = if (hsl) CssColorMix.Space.HSL.back(doubleArrayOf(v[0], v[1] / 100, v[2] / 100), a) else CssColorMix.Mixed(v[0] / 255, v[1] / 255, v[2] / 255, a)
-        // Numbers of 300 digits can leave none behind.
-        return made.takeIf { it.r.isFinite() && it.g.isFinite() && it.b.isFinite() }
+        return if (hsl) CssColorMix.Space.HSL.back(doubleArrayOf(v[0], v[1] / 100, v[2] / 100), a) else CssColorMix.Mixed(v[0] / 255, v[1] / 255, v[2] / 255, a)
     }
 
     /** One number: [whole] is what 100% is, null where there's no percentage (a hue). */
