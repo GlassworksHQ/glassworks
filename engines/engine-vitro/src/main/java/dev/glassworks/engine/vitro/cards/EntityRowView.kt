@@ -252,6 +252,7 @@ internal class EntityRowView(
      * for the name and the state, never for the row), else asks its parent.
      */
     fun commit() {
+        (parent as? FractionalColumn)?.contentChanged(this)
         val labels = describe()
         if (!TextUtils.equals(contentDescription, labels)) contentDescription = labels
         if (!isLaidOut || isLayoutRequested || width == 0) {
@@ -260,7 +261,8 @@ internal class EntityRowView(
             return
         }
         // Against the size the parent gave it: a row held shorter than its text stays that height, and lays out alone.
-        if (resolveSize(rowHeight(width), lastHeightSpec) != height) {
+        val own = rowHeight(width)
+        if (resolveSize(own, lastHeightSpec) != height || (parent is FractionalColumn && abs(own - height) > 1)) {
             requestLayout()
         } else {
             placedFor = -1
@@ -317,8 +319,8 @@ internal class EntityRowView(
      */
     override fun fractionalHeight(): Float {
         val st = if (showingSwitch) null else state
-        if (st == null || !stateWraps) return measuredHeight.toFloat()
-        val exact = st.lineCount * stateLinePx()
+        val lines = if (st != null && stateWraps) st.lineCount * stateLinePx() else 0f
+        val exact = max(40f * ctx.dp, lines)
         return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
     }
 

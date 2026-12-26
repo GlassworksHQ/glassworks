@@ -52,7 +52,7 @@ internal object InputRows {
         field.onChange = { value ->
             ctx.callService(row.entity.substringBefore('.'), "set_value", JSONObject().put("entity_id", row.entity).put("value", value), null)
         }
-        return EntityRowControls.Control(field, hideName = true, rowHeightDp = 64f, update = { s ->
+        return EntityRowControls.Control(field, hideName = true, rowHeightDp = { 64f }, update = { s ->
             fun number(key: String) = (s?.attributes?.get(key) as? Number)?.toInt()
             field.bind(
                 value = s?.state.orEmpty(),
@@ -103,7 +103,7 @@ internal object InputRows {
             }
         }
         return EntityRowControls.Control(
-            fields, hideName = domain == "datetime", hidesName = { domain == "datetime" || (it != null && both(it)) },
+            fields, rowHeightDp = { fields.heightDp }, hideName = domain == "datetime", hidesName = { domain == "datetime" || (it != null && both(it)) },
             update = { s -> fields.bind(s, if (row.nameFor(s) == "") "" else name(), name()) },
         )
     }
@@ -197,6 +197,9 @@ internal object InputRows {
 internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
     private var dateWidth = 0
 
+    /** Only ha-date-input leaves the 8 px under its field. */
+    val heightDp: Float get() = HaInputLook.HEIGHT + if (date.visibility == GONE) 0f else 8f
+
     /** The 40 px badge before the fields, as the row lays it out. */
     private val badgePx = ctx.span(16f, 56f)
 
@@ -268,7 +271,7 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
             date.measure(free, free)
         }
         if (timeWidth > 0) time.measure(free, free)
-        setMeasuredDimension(s.width, ctx.px(if (hasDate) HaInputLook.HEIGHT + 8f else HaInputLook.HEIGHT))
+        setMeasuredDimension(s.width, ctx.px(heightDp))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
