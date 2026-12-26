@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Handler
@@ -29,15 +30,19 @@ internal class StretchedLabel(val bitmap: android.graphics.Bitmap, val x: Int, v
 
 /**
  * A stretched scene starts with the preceding scene's unchanged labels, even if other charts have since filled
- * the shared cache. The graph thread alone uses the cache and publishes a complete, immutable index in one swap.
+ * the shared cache. The label thread alone uses the cache and publishes a complete, immutable index in one swap.
  */
 internal class ChartLabels(private val density: Float, private val sx: Float, private val sy: Float) {
-    /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
-    private data class Key(
-        val text: String, val x: Float, val cy: Float, val align: Paint.Align, val color: Int, val bold: Boolean,
-        val size: Float, val border: Float, val sx: Float, val sy: Float,
-    ) {
-        constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.border, sx, sy)
+    /** While a time window moves, the same lettering can stand in at a different position. */
+    private data class Lettering(
+        val text: String, val align: Paint.Align, val color: Int, val bold: Boolean, val size: Float, val border: Float,
+    )
+
+    private data class Key(val lettering: Lettering, val x: Float, val cy: Float, val sx: Float, val sy: Float) {
+        constructor(t: ChartScene.Text, sx: Float, sy: Float) :
+            this(Lettering(t.drawn, t.align, t.color, t.bold, t.size, t.border), t.x, t.cy, sx, sy)
+
+        fun baseline(density: Float) = ChartView.baselineY(cy, lettering.size, density) * sy
     }
 
     private class Index {
@@ -52,6 +57,8 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
 
     @Volatile private var visible = Index()
     val forFrame: Map<ChartScene.Text, StretchedLabel> get() = visible.byText
+    @Volatile var failed = false
+        private set
 
     // Cancelling also releases the view while this job is queued behind others.
     @Volatile private var ready: ((Int) -> Unit)? = null
@@ -60,26 +67,40 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
         ready = null
     }
 
-    fun prepare(scene: ChartScene, previous: ChartLabels?, done: (Int) -> Unit) {
+    fun prepare(scene: ChartScene, previous: ChartLabels?, onScreen: Boolean, done: (Int) -> Unit) {
         val old = previous?.visible
         val kept = visible
-        val missing = LinkedHashMap<ChartScene.Text, Key>()
+        val keys = LinkedHashMap<ChartScene.Text, Key>()
+        var moving: Map<Lettering, Map.Entry<Key, StretchedLabel>>? = null
+        var missing = false
         for (item in scene.order) {
             // Includes the borders drawn behind the words, which aren't in scene.texts.
             if (item !is ChartScene.Text || item.text.isEmpty()) continue
             val key = Key(item, sx, sy)
+            keys[item] = key
             val label = old?.byValue?.get(key)
-            if (label == null) missing[item] = key else kept.keep(item, key, label)
+            if (label != null) {
+                kept.keep(item, key, label)
+                continue
+            }
+            missing = true
+            if (old == null) continue
+            if (moving == null) moving = old.byValue.entries.associateBy { it.key.lettering }
+            val (from, source) = moving[key.lettering] ?: continue
+            // Always move from the last finished raster. Two refreshes before the worker finishes must not
+            // accumulate rounding error or turn a temporary translation into a hit for the exact position.
+            val dx = Math.round((key.x * sx - from.x * from.sx) * density)
+            val dy = Math.round((key.baseline(density) - from.baseline(density)) * density)
+            kept.byText[item] = StretchedLabel(source.bitmap, source.x + dx, source.y + dy)
+            kept.byValue[from] = source
         }
-        if (missing.isEmpty()) return
+        if (!missing) return
         ready = done
         val cache = shared?.takeIf { it.density == density } ?: Cache(density).also { shared = it }
-        GraphWork.render {
+        GraphWork.render(onScreen, failed = { ready = null; failed = true }) {
             if (ready == null) return@render
             val complete = Index()
-            complete.byText.putAll(kept.byText)
-            complete.byValue.putAll(kept.byValue)
-            val made = make(missing, cache, complete)
+            val made = make(keys, cache, complete)
             if (ready == null) return@render
             visible = complete
             main.post {
@@ -89,13 +110,14 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
         }
     }
 
-    private fun make(missing: Map<ChartScene.Text, Key>, cache: Cache, complete: Index): Int {
+    private fun make(keys: Map<ChartScene.Text, Key>, cache: Cache, complete: Index): Int {
         var made = 0
+        val kept = visible.byValue
         var scratch: LabelScratch? = null
         try {
-            for ((text, key) in missing) {
+            for ((text, key) in keys) {
                 if (ready == null) break
-                val label = complete.byValue[key] ?: cache.get(key) ?: run {
+                val label = kept[key] ?: complete.byValue[key] ?: cache.get(key) ?: run {
                     val work = scratch ?: LabelScratch().also { scratch = it }
                     rasterize(text, sx, sy, work)?.also {
                         cache.put(key, it)
@@ -117,6 +139,7 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
     companion object {
         private val main = Handler(Looper.getMainLooper())
         private var shared: Cache? = null
+        internal var bitmapOf: (Int, Int, Bitmap.Config) -> Bitmap = { w, h, config -> Bitmap.createBitmap(w, h, config) }
 
         /** On the main thread. An in-flight job can only fill the retired cache. Never recycle a displayed bitmap. */
         fun drop() {
@@ -142,7 +165,7 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
             val width = maxOf(w, b?.width ?: 0)
             val height = maxOf(h, b?.height ?: 0)
             b?.recycle()
-            return android.graphics.Bitmap.createBitmap(width, height, android.graphics.Bitmap.Config.ARGB_8888)
+            return bitmapOf(width, height, Bitmap.Config.ARGB_8888)
                 .also { source = it }
         }
     }

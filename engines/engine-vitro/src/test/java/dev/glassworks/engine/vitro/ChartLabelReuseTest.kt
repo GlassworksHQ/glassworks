@@ -239,8 +239,13 @@ class ChartLabelReuseTest {
 
     private fun <T> whileBusy(block: () -> T): T {
         val release = CountDownLatch(1)
-        GraphWork.run(Handler(Looper.getMainLooper()), { release.await(10, TimeUnit.SECONDS) }) {}
+        val started = CountDownLatch(1)
+        GraphWork.labels.execute {
+            started.countDown()
+            release.await(10, TimeUnit.SECONDS)
+        }
         return try {
+            assertTrue(started.await(10, TimeUnit.SECONDS))
             block()
         } finally {
             release.countDown()
@@ -323,7 +328,7 @@ class ChartLabelReuseTest {
             // Below the stroke every pixel must be the finished bitmap moved by whole pixels.
             for (i in 50 * stride until waiting.size) {
                 val source = if (i % stride - dx in 0 until stride) settled[i - dx] else 0
-                assertEquals("moving by $dx at pixel $i", source, waiting[i])
+                if (source != waiting[i]) assertEquals("moving by $dx at pixel $i", source, waiting[i])
             }
             settled = drawn(v)
             assertSame("settled $shift", expected(v, next), settled)
@@ -347,13 +352,46 @@ class ChartLabelReuseTest {
     }
 
     @Test
-    fun aBlockedLabelWorkerDoesNotDelaySampling() {
+    fun aBlockedLabelWorkerDoesNotDelaySampling() = withGraphWork {
         val sampled = CountDownLatch(1)
         whileBusy {
             GraphWork.run(Handler(Looper.getMainLooper()), { sampled.countDown() }) {}
             assertTrue("sampling has its own thread", sampled.await(3, TimeUnit.SECONDS))
         }
+    }
+
+    @Test
+    fun visibleLabelsPassQueuedOffscreenWorkInOrder() {
+        val order = ArrayList<Int>()
+        whileBusy {
+            GraphWork.render(false) { order.add(1) }
+            GraphWork.render(true) { order.add(2) }
+            GraphWork.render(true) { order.add(3) }
+            GraphWork.render(false) { order.add(4) }
+        }
         settleChartLabels()
+        assertEquals(listOf(2, 3, 1, 4), order)
+    }
+
+    @Test
+    fun failedLabelWorkRetriesOnlyOnTheNextLayout() {
+        val create = ChartLabels.bitmapOf
+        var attempts = 0
+        val v = try {
+            ChartLabels.bitmapOf = { _, _, _ -> attempts++; throw OutOfMemoryError("test") }
+            val failed = chart(958, 61f, labels())
+            val direct = chart(958, 61f, emptyList())
+            direct.setSizedScene { _, _ -> scene(labels()).apply { straight = true } }
+            repeat(3) { assertSame("direct until a layout", frame(direct), drawn(failed)) }
+            assertEquals(1, attempts)
+            failed
+        } finally {
+            ChartLabels.bitmapOf = create
+        }
+        v.forceLayout()
+        layOut(v, 958)
+        assertSame("the next layout retries", expected(v, labels()), drawn(v))
+        assertEquals(8, v.labelsRasterized)
     }
 
     @Test
@@ -389,7 +427,7 @@ class ChartLabelReuseTest {
         val before = GraphWork.pending.get()
         val v = chart(958, 61f, labels())
         chartWorkerBarrier()
-        assertEquals("only the barrier still awaits main", before + 1, GraphWork.pending.get())
+        assertEquals("publishing needs no main callback", before, GraphWork.pending.get())
         assertSame("ready before the redraw post", expected(v, labels()), frame(v))
         val next = labels(shift = 55f)
         v.setSizedScene { _, _ -> scene(next) }
@@ -417,8 +455,8 @@ class ChartLabelReuseTest {
 /** Wait behind the chart work already submitted, leaving the main queue untouched until requested. */
 private fun chartWorkerBarrier() {
     val atEnd = CountDownLatch(1)
-    GraphWork.run(Handler(Looper.getMainLooper()), { atEnd.countDown() }) {}
-    assertTrue("graph thread reached the barrier", atEnd.await(10, TimeUnit.SECONDS))
+    GraphWork.labels.execute { atEnd.countDown() }
+    assertTrue("label thread reached the barrier", atEnd.await(10, TimeUnit.SECONDS))
 }
 
 internal fun settleChartLabels() {

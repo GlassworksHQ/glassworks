@@ -17,7 +17,11 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import org.json.JSONObject
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+import java.util.concurrent.PriorityBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -25,8 +29,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Graph work off the main thread: building and down-sampling a chart's series. One thread for every card (and one for
- * history [lines]), so a dashboard of graphs never competes with itself.
+ * Every card shares one thread for sampling series, one for history [lines] and one for [labels]. Preparing
+ * captions for the far end of a long page must never hold up the next data for a visible chart.
  */
 object GraphWork {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-graph").apply { isDaemon = true } }
@@ -37,19 +41,36 @@ object GraphWork {
     /** The history lines' own thread ([HistoryWork]): a history's lines don't wait for another card's answer to be read. */
     internal val lines: Executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-lines").apply { isDaemon = true } }
 
+    private val sequence = AtomicLong()
+    private class LabelTask(val visible: Boolean, val work: Runnable) : Runnable by work, Comparable<LabelTask> {
+        private val order = sequence.getAndIncrement()
+        override fun compareTo(other: LabelTask): Int =
+            if (visible == other.visible) order.compareTo(other.order) else other.visible.compareTo(visible)
+    }
+
+    private val labelWorker = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, PriorityBlockingQueue<Runnable>()) { r ->
+        Thread(r, "vitro-labels").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 }
+    }
+
+    /** A barrier submitted here waits behind both visible and offscreen charts, in submission order within each group. */
+    internal val labels = Executor { labelWorker.execute(LabelTask(false, it)) }
+
     /** Runs [work] on the graph thread and [done] with its result on [main]; a failed job is logged and dropped. */
     fun <T> run(main: Handler, work: () -> T, done: (T) -> Unit) = run(main, work, executor, done)
 
     /** The worker publishes the finished pixels itself. A subsequent invalidation needn't run for them to be ready. */
-    internal fun render(work: () -> Unit) {
+    internal fun render(visible: Boolean, failed: () -> Unit = {}, work: () -> Unit) {
         pending.incrementAndGet()
-        executor.execute {
+        labelWorker.execute(LabelTask(visible) {
             try {
-                runCatching(work).onFailure { Log.w("VitroGraph", "graph drawing failed", it) }
+                runCatching(work).onFailure {
+                    failed()
+                    Log.w("VitroGraph", "graph drawing failed", it)
+                }
             } finally {
                 pending.decrementAndGet()
             }
-        }
+        })
     }
 
     internal fun <T> run(main: Handler, work: () -> T, on: Executor, done: (T) -> Unit) {

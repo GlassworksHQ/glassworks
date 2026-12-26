@@ -508,7 +508,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val sameScale = sx == scaleX && sy == scaleY
         sx = scaleX
         sy = scaleY
-        if (!changed && sameScale && labels != null) return
+        // A failed allocation leaves the current text visible. Retry at a real layout, never from onDraw.
+        if (!changed && sameScale && labels?.failed == false) return
         val previous = labels
         previous?.cancel()
         labels = null
@@ -516,7 +517,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // Even a card outside the draw band is laid out. Its labels can be ready before its first draw.
         val next = ChartLabels(density, sx, sy)
         labels = next
-        next.prepare(current, previous) { made ->
+        val onScreen = isShown && getLocalVisibleRect(android.graphics.Rect())
+        next.prepare(current, previous, onScreen) { made ->
             labelsRasterized += made
             invalidate()
         }
