@@ -99,7 +99,7 @@ internal fun VitroCardContext.cssVarSize(name: String): Float? {
     return size
 }
 
-/** No switch or slider is larger, CSS px. */
+/** No switch, slider or title is larger, CSS px. */
 private const val LARGEST = 200f
 
 /** [cssVar] as a `line-height` in CSS px before the font scale: a number or a length, for text of [size]. */
@@ -126,12 +126,15 @@ internal fun VitroCardContext.headerText(): VitroCardContext {
 
 /**
  * The size of a card's title in CSS px, before the dashboard's font scale: `ha-card`'s `--ha-card-header-font-size`, then
- * `--ha-font-size-2xl`, which is 24 px unless a theme sets it.
+ * `--ha-font-size-2xl`, which is 24 px unless a theme sets it. No larger than [LARGEST], whatever a theme says.
  */
 internal fun VitroCardContext.titleSize(): Float {
-    val size = cssVarFontSize("ha-card-header-font-size") ?: cssVarFontSize("ha-font-size-2xl") ?: TITLE_SIZE
-    // The scale is taken out of HA's own size again, which leaves it a hair off.
-    return if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+    if (titleSizeCss.isNaN()) {
+        val size = (cssVarFontSize("ha-card-header-font-size") ?: cssVarFontSize("ha-font-size-2xl") ?: TITLE_SIZE).coerceAtMost(LARGEST)
+        // The scale is taken out of HA's own size again, which leaves it a hair off.
+        titleSizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+    }
+    return titleSizeCss
 }
 
 /** A card's title's color, `--ha-card-header-color`, or [own]. */

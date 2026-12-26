@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -49,7 +51,39 @@ class CardTitleSizeTest {
         assertEquals(25f, size("ha-font-size-2xl" to "25px"), 0.001f)
         assertEquals("the header's own first", 15f, size("ha-card-header-font-size" to "15px", "ha-font-size-2xl" to "25px"), 0.001f)
         assertEquals(20f, size("ha-card-header-font-size" to "var(--big)", "big" to "20px"), 0.001f)
+        assertEquals("none", 0f, size("ha-card-header-font-size" to "0"), 0f)
+        assertEquals("none", 0f, size("ha-card-header-font-size" to "0px"), 0f)
+        assertEquals("as large as it gets", 200f, size("ha-card-header-font-size" to "100000px"), 0f)
+        assertEquals("less than none is no size", 24f, size("ha-card-header-font-size" to "-5px"), 0f)
         for (not in listOf("", "banana", "17", "inherit")) assertEquals("\"$not\"", 24f, size("ha-card-header-font-size" to not), 0f)
+    }
+
+    /** Every card with a title, laid out and drawn at a size no theme should have. */
+    @Test fun anOddSizeBreaksNoCard() {
+        val case = JSONObject(java.io.File("src/test/parity/corpus/theme-card-title-size.json").readText())
+        val states = case.getJSONObject("fixture").getJSONObject("states")
+        for (id in states.keys()) {
+            val s = states.getJSONObject(id)
+            val a = s.getJSONObject("attributes")
+            store.putLocal(EntityState(id, s.getString("state"), a.keys().asSequence().filter { !a.isNull(it) }.associateWith { a.get(it) }))
+        }
+        val view = case.getJSONObject("view_config")
+        view.getJSONArray("sections").getJSONObject(0).getJSONArray("cards").put(JSONObject("""{"type":"calendar","title":"Family","entities":["calendar.family"]}"""))
+        for (size in listOf("0", "0px", "-5px", "0.01px", "100000px", "1e30px", "calc(1px * 0)")) {
+            val vv = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession(haBase = "http://homeassistant.local:8123"); holdFirstBuildForStatesMs = 0 }
+            vv.setThemes(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(mapOf("ha-card-header-font-size" to size)))).put("default_theme", "T").put("default_dark_theme", "T")))
+            activity.setContentView(vv)
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(view))), null)
+            repeat(3) {
+                vv.measure(MeasureSpec.makeMeasureSpec(1000, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1500, MeasureSpec.EXACTLY))
+                vv.layout(0, 0, 1000, 1500)
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+            vv.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(1000, 1500, android.graphics.Bitmap.Config.ARGB_8888)))
+            val cards = views(vv).filterIsInstance<CardSurface>()
+            assertEquals("$size: ${cards.map { it.cardType }}", true, cards.size >= 8)
+            for (c in cards) assertEquals("$size: ${c.cardType} is ${c.height} px high", true, c.height in 1..3000)
+        }
     }
 
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()

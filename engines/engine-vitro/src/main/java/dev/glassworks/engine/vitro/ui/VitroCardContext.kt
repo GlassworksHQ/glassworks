@@ -168,6 +168,9 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val context: Context get() = scope.context
     val theme: ResolvedTheme get() = scope.theme
     val dp: Float get() = scope.dp
+
+    /** The card's title's size once it was asked for ([dev.glassworks.engine.vitro.cards.titleSize]): layouts ask each time. */
+    internal var titleSizeCss = Float.NaN
     /** The dashboard's resources when the card's view was built ([ViewBuildTag.resources]). */
     val resources: List<LovelaceResource> get() = scope.build.resources
     /** [CardScope.cardVars]: the custom properties in force for this card. Settable for tests only. */
