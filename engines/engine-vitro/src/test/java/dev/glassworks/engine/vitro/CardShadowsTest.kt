@@ -111,6 +111,12 @@ class CardShadowsTest {
     /** Over the section's own color, not under it. */
     @Test fun aColoredSection() = show("""{"type":"sections","sections":[{"background":{"color":"#0000ff","opacity":100},"cards":[$tile,$tile]}]}""").run { assertOnGround(2) }
 
+    /** Nor does the section's edge cut a wide one. */
+    @Test fun aWideShadowPastAColoredSection() {
+        show("""{"type":"sections","sections":[{"background":{"color":"#0000ff","opacity":100},"cards":[$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")
+        assertRing(cards.single(), picture(), by = 18)
+    }
+
     /** A card's shadow lies on the card before it, over what's in it, and under the one after it. */
     @Test fun aLaterCardsShadowIsOverTheOneBefore() {
         show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")

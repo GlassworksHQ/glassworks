@@ -221,6 +221,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val any = pieces.any { it.surface != null }
             val now = view.background
             if (any && now !== under) { under.inner = now; view.background = under }
+            // A shadow of the last card, or one wider than a section's edge, goes on past what the cards stand on.
+            if (any) (view.parent as? ViewGroup)?.let { if (it.clipChildren) it.clipChildren = false }
             if (!any && now === under) view.background = under.inner.also { under.inner = null }
             if (earlier.any { it.isNotEmpty() }) { if (view.foreground == null) view.foreground = over } else if (view.foreground === over) view.foreground = null
             under.invalidateSelf()
