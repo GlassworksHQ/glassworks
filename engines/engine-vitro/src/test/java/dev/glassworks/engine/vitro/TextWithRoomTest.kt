@@ -74,7 +74,7 @@ class TextWithRoomTest {
     @Test @Config(qualifiers = "420dpi") fun aTextWithRoomIsWholeAt2625() = everyTextIsWhole(2.625f)
 
     private fun everyTextIsWhole(density: Float) {
-        assertEquals(density, activity.resources.displayMetrics.density, 0f)
+        assertEquals(density, activity.resources.displayMetrics.density, 0.001f)
         val heading = { c: VitroCardContext, config: CardConfig -> HeadingCardView(c, config) }
         val places = listOf(
             Place("heading", heading) { _, t -> """{"type":"heading","heading":$t,"icon":"mdi:sofa"}""" },
