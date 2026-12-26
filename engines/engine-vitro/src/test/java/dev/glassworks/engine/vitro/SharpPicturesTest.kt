@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SharpPictures
@@ -232,6 +233,7 @@ class SharpPicturesTest {
             r.load(photo(0xff112233.toInt() + 8 * i))
             until("loaded $i") { r.now != null }
         }
+        turn(10) // Let the first layout's look and the last copy's frame pass.
     }
 
     @Test fun theOutgoingOneCountsThroughItsLastFrame() = page(3, room = 1) { scroll, rows ->
@@ -293,8 +295,21 @@ class SharpPicturesTest {
     @Test fun detachingTheOwnerWakesTheNextWithoutAScroll() = page(2, room = 1) { scroll, rows ->
         start(rows)
         assertFalse(rows[1].sharp)
-        (scroll.getChildAt(0) as LinearLayout).removeView(rows[0].view)
+        val column = scroll.getChildAt(0) as LinearLayout
+        column.suppressLayout(true)
+        column.removeView(rows[0].view)
         until("room after detach") { rows[1].sharp }
+    }
+
+    @Test fun onlyThePhotoOffScreenWaitsForTheCopy() = page(5, room = 2) { scroll, rows ->
+        start(rows)
+        whileCopying(rows[0].now!!) {
+            scroll.to(4)
+            until("the last is sharp while the first is still held") { rows[4].sharp && !rows[1].sharp }
+            turn(10)
+            assertFalse(rows[3].sharp)
+        }
+        until("room for the next one without another scroll") { rows[3].sharp }
     }
 
     @Test fun afterAFailedCopyThePageRecoversWithoutAnotherScroll() = page(5, room = 1) { scroll, rows ->
@@ -318,6 +333,7 @@ class SharpPicturesTest {
     }
 
     @Test fun aFastScrollUpAndDownNeverShowsAFreedOne() = page(12, room = 2) { scroll, rows ->
+        val start = System.nanoTime()
         rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 20 * i)) }
         until("all are there") { rows.all { it.now != null } }
         val before = SharpPictures.freed
@@ -328,7 +344,7 @@ class SharpPicturesTest {
         }
         val pictures = rows[0].sized.picturesForTests
         until("sharp on screen, copies and their frames finished") {
-            rows[0].sharp && dev.glassworks.engine.vitro.ui.ImageLoads.size == 0 && !pictures.releasing
+            rows[0].sharp && ImageLoads.startedSince(start) == 0 && !pictures.releasing
         }
         assertTrue("they were freed on the way", SharpPictures.freed - before > 4)
         val alive = rows.flatMap { it.all }.distinctBy { System.identityHashCode(it) }.filter { it.width == 1440 && !it.isRecycled }
