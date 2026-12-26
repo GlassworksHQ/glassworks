@@ -4,6 +4,7 @@
 
 package dev.glassworks.platform
 
+import android.annotation.TargetApi
 import android.net.RouteInfo
 import android.os.Build
 
@@ -13,6 +14,7 @@ internal object VpnRoutes {
     fun leadsThrough(route: RouteInfo): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || Api33.leadsThrough(route)
 
     /** In a class of its own: Android 10 can't verify one that calls this. */
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
     private object Api33 {
         fun leadsThrough(route: RouteInfo): Boolean = route.type == RouteInfo.RTN_UNICAST
     }
