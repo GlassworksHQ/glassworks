@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -174,7 +175,7 @@ class CardShadowsTest {
             for (c in cards) {
                 val b = at(c)
                 val s = c.background as HaCardDrawable
-                s.castAt(canvas, android.graphics.RectF(b)) {}
+                s.castAt(canvas, RectF(b)) {}
                 canvas.save()
                 canvas.translate(b.left.toFloat(), b.top.toFloat())
                 s.draw(canvas)
@@ -384,10 +385,10 @@ class CardShadowsTest {
     @Test fun aPaleShadowTakesNoWholeLayer() {
         val layers = ArrayList<android.graphics.RectF>()
         val canvas = object : Canvas(Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888)) {
-            override fun saveLayerAlpha(l: Float, t: Float, r: Float, b: Float, alpha: Int): Int { layers += android.graphics.RectF(l, t, r, b); return super.saveLayerAlpha(l, t, r, b, alpha) }
+            override fun saveLayerAlpha(l: Float, t: Float, r: Float, b: Float, alpha: Int): Int { layers += RectF(l, t, r, b); return super.saveLayerAlpha(l, t, r, b, alpha) }
         }
         val parsed = { css: String -> dev.glassworks.engine.vitro.ui.BoxShadows.parse(css, Color.BLACK)!! }
-        val box = android.graphics.RectF(200f, 200f, 500f, 300f)
+        val box = RectF(200f, 200f, 500f, 300f)
         dev.glassworks.engine.vitro.ui.BoxShadows(parsed("0 2px 8px black"), 1f, 12f).draw(canvas, box, FloatArray(8) { 12f }, alpha = 0.5f)
         assertEquals("copied", 0, layers.size)
         dev.glassworks.engine.vitro.ui.BoxShadows(parsed("0 0 0 6px black"), 1f, 12f).draw(canvas, box, FloatArray(8) { 12f }, alpha = 0.5f)
@@ -746,6 +747,47 @@ class CardShadowsTest {
         }
     }
 
+    /** The view in [ground]'s overlay that draws the shadows on their way. */
+    private fun movingOn(ground: View): View {
+        val overlay = ViewGroup::class.java.getMethod("getOverlay").invoke(ground)!!
+        return (android.view.ViewOverlay::class.java.getDeclaredField("mOverlayViewGroup").apply { isAccessible = true }.get(overlay) as ViewGroup).getChildAt(0)
+    }
+
+    /** Whether [v] is to record itself again. */
+    private fun toRecord(v: View) = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }.getInt(v) and 0x80000000.toInt() != 0
+
+    /** A card that pulses and wanders off the page: its shadow has another size and place in each frame, is whole in each, and is gone from where it was. */
+    @Test fun aPulsesShadowIsWholeWhereverItIs() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""")
+        CardShadows.told = told
+        val card = cards[1]
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        card.scaleX = 1.01f
+        repeat(2) { next() }
+        val moving = movingOn(ground)
+        val base = at(card)
+        val page = picture().getPixel(940, 8)
+        val recorded = CardShadows.recorded
+        var was: RectF? = null
+        for (i in 1..10) {
+            card.scaleX = 1f + 0.03f * (i % 4)
+            card.scaleY = 1f + 0.02f * (i % 4)
+            card.translationX = -30f * i
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("$i: the page isn't to record itself again", !toRecord(ground))
+            drawn()
+            val now = RectF(0f, 0f, card.width.toFloat(), card.height.toFloat()).also(card.matrix::mapRect).apply { offset(base.left.toFloat(), base.top.toFloat()) }
+            val seen = RectF(moving.left.toFloat(), moving.top.toFloat(), moving.right.toFloat(), moving.bottom.toFloat()).apply { offset(at(ground).left.toFloat(), at(ground).top.toFloat()) }
+            assertTrue("$i: $seen holds the card at $now and its shadow", seen.contains(RectF(now).apply { inset(-6f, -6f) }))
+            val bmp = picture()
+            for ((what, x) in listOf("left" to now.left - 3, "right" to now.right + 3)) if (x >= 0) assertEquals("$i: $what", Color.RED, bmp.getPixel(x.toInt(), base.centerY()))
+            was?.let { assertEquals("$i: where it was", page, bmp.getPixel(it.right.toInt() + 3, base.centerY())) }
+            was = now
+        }
+        assertTrue("past the page's edge at the end: $was", was!!.left < 0)
+        assertEquals("the page's shadows weren't recorded for it", recorded, CardShadows.recorded)
+    }
+
     /** A blink has only its own shadow drawn again: the page's aren't recorded for it, nor worked out as the card is gone for a moment. */
     @Test fun aBlinkLeavesThePageAlone() {
         show(long, fill = "transparent")
@@ -753,12 +795,8 @@ class CardShadowsTest {
         cards[0].alpha = 0.9f
         repeat(2) { next() }
         val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
-        val flags = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }
-        fun toRecord() = flags.getInt(ground) and 0x80000000.toInt() != 0
         // What's painted anew is as large as the shadow, not as the page.
-        val overlay = ViewGroup::class.java.getMethod("getOverlay").invoke(ground)!!
-        val layer = android.view.ViewOverlay::class.java.getDeclaredField("mOverlayViewGroup").apply { isAccessible = true }.get(overlay) as ViewGroup
-        val moving = layer.getChildAt(0)
+        val moving = movingOn(ground)
         assertEquals("round the card", listOf(cards[0].width + 14, cards[0].height + 14), listOf(moving.width, moving.height))
         val (recorded, ordered) = CardShadows.recorded to CardShadows.ordered
         for (alpha in listOf(0.5f, 0.1f, 0f, 0f, 0.2f, 0.8f, 0f, 1f, 0.4f)) {
@@ -766,7 +804,7 @@ class CardShadowsTest {
             val renewed = CardShadows.renewed
             view.viewTreeObserver.dispatchOnPreDraw()
             assertTrue("$alpha: its shadow", alpha == 0f || CardShadows.renewed > renewed)
-            assertTrue("$alpha: the page isn't to record itself again", !toRecord())
+            assertTrue("$alpha: the page isn't to record itself again", !toRecord(ground))
             drawn()
         }
         assertEquals("nor its shadows", recorded to ordered, CardShadows.recorded to CardShadows.ordered)
