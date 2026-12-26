@@ -259,8 +259,12 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         redraw.setPaused(paused)
-        if (paused || work.waiting || !(renderPending || old())) return
-        // Scrolled back: a chart that looks as it should takes its turn. One that's well behind doesn't show like that.
+        // Lines on their way see to it themselves ([render]).
+        if (!paused && !work.waiting && (renderPending || old())) catchUp()
+    }
+
+    /** Back in sight: a chart that looks as it should takes its turn. One that's well behind doesn't show like that. */
+    private fun catchUp() {
         if (waitedOutOfSight && !old()) refresh() else guarded("update") { render() }
     }
 
@@ -488,7 +492,11 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 // Another width meanwhile: these are sampled for the old one, and as high as it asks.
                 chartWidthCss() != width -> render()
                 mayWait && ctx.session.graphTurns.moving -> refresh()
-                else -> place(Content(history, lines, names, start, end))
+                else -> {
+                    place(Content(history, lines, names, start, end))
+                    // A value came while it was out of sight, and it's back since: these lines are without it.
+                    if (renderPending && !paused && !work.waiting) catchUp()
+                }
             }
         }
     }
