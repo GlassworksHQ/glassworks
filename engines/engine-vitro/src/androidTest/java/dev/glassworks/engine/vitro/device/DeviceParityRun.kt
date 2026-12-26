@@ -11,6 +11,7 @@ import android.graphics.PointF
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
+import android.view.MotionEvent
 import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.glassworks.engine.Engine
@@ -950,7 +951,7 @@ class DeviceParityRun {
                 } else {
                     if (!CardTapStep.awaitGraph({ onMain { CardTapStep.graphDrawn(page.view) } })) Log.w(TAG, "$id vitro: tapped without a graph")
                     val at = CardTapStep.settledPlace({ dump(freeze = false)?.let { d -> d.optJSONArray("slots")?.optJSONObject(0)?.let { cardTap.onScreen(d, it) } } })
-                    CardTapStep.send(at ?: cardTap.onScreen(last!!, slot), instrumentation::sendPointerSync)
+                    CardTapStep.send(at ?: cardTap.onScreen(last!!, slot)) { sendQuick(it) }
                     SystemClock.sleep(CardTapStep.SETTLE_MS)
                 }
                 since = SystemClock.elapsedRealtime()
@@ -1508,6 +1509,16 @@ class DeviceParityRun {
     }
 
     /**
+     * Sends [event] of a tap as if the finger had lifted [TAP_MS] after it landed. Stamped when it's sent, the lift comes after the app is
+     * done with the landing: 409 ms on a busy emulator, a long press to Android, and the tapped graph said nothing (#4414's run).
+     */
+    private fun sendQuick(event: MotionEvent) {
+        val at = if (event.actionMasked == MotionEvent.ACTION_UP) event.downTime + TAP_MS else event.eventTime
+        val timed = MotionEvent.obtain(event.downTime, at, event.action, event.x, event.y, 0).apply { source = event.source }
+        try { instrumentation.sendPointerSync(timed) } finally { timed.recycle() }
+    }
+
+    /**
      * Has HA's page run the probe (it polls the control server, parity-extension's content.js); waits up to 10 s. With
      * [moreInfo], the reference opens the dialog. A passive hand-off only reads it and stops polling at [deadline].
      */
@@ -1542,6 +1553,9 @@ class DeviceParityRun {
 
     private companion object {
         const val TAG = "VitroDeviceParity"
+
+        /** How long a tap's finger is down ([sendQuick]). */
+        const val TAP_MS = 60L
 
         /** HA's page on GeckoView's software 2D canvas (see where the engine is made). */
         val GECKO_PREFS: Map<String, Any> = mapOf("gfx.canvas.accelerated" to false)

@@ -9,6 +9,7 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -197,13 +198,15 @@ class OfflineRelayScreen(
             if (bigTime.textSize != size) {
                 bigTime.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
                 bigTime.typeface = Inter.typeface(context, DISPLAY, 32f)
-                // The time stands high and the text close under it, so that reads above the light's bright part in every
-                // theme (OfflineClockContrastTest). Digits leave the top and the foot of their line empty.
-                val empty = (size * 0.13f).toInt()
-                val room = (h * CLOCK_ENDS).toInt() - px(HEADER_DP) - (size * 0.95f).toInt() - px(28f)
-                (bigTime.layoutParams as LinearLayout.LayoutParams).topMargin = room.coerceAtLeast(0) - empty
-                (returns.layoutParams as LinearLayout.LayoutParams).topMargin = -empty
+                // Digits leave the foot of their line empty: the text comes closer.
+                (returns.layoutParams as LinearLayout.LayoutParams).topMargin = -(size * 0.13f).toInt()
             }
+            // The digits themselves stand in the middle of the glass, not their line.
+            bigTime.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            bigTime.paint.getTextBounds("0", 0, 1, digit)
+            val top = (h / 2f - digit.exactCenterY()).toInt() - bigTime.baseline - px(HEADER_DP)
+            val place = bigTime.layoutParams as LinearLayout.LayoutParams
+            if (place.topMargin != top) { place.topMargin = top; bigTime.requestLayout() }
             return
         }
         if (cards.isEmpty()) return
@@ -212,6 +215,20 @@ class OfflineRelayScreen(
         val size = NAME_SP.firstOrNull { sp -> cards.all { it.fits(sp, room) } } ?: NAME_SP.last()
         val top = if (upright) px(18f) else ((h - px(HEADER_DP)) * 0.12f).toInt()
         cards.forEach { it.shape(size, side, top) }
+    }
+
+    private val digit = Rect()
+
+    /** The light stays low enough for the text under the time to read on it (OfflineClockContrastTest). */
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val text = returns.layout
+        light.over = if (relays.isNotEmpty() || text == null) null else {
+            val lines = 0 until text.lineCount
+            val x = (clockFace.left + returns.left + returns.totalPaddingLeft).toFloat()
+            val y = (clockFace.top + returns.top + returns.totalPaddingTop).toFloat()
+            Uplight.Over(x + lines.minOf { text.getLineLeft(it) }, x + lines.maxOf { text.getLineRight(it) }, y + text.height, SOFT)
+        }
     }
 
     /** The line under the time a little smaller where it has no [room] on one line: a second one would lie in the bright light. */
@@ -582,8 +599,6 @@ class OfflineRelayScreen(
         private const val DISPLAY = 200
         private val NAME_SP = floatArrayOf(53f, 46f, 40f, 34f, 29f, 25f)
         private const val TWO_LINES_SP = 40f
-        /** Where the time and the text under it end, down the screen, if they fit above that. */
-        private const val CLOCK_ENDS = 0.57f
         private const val RETURNS_SP = 20f
         /** The line under the time shrinks to this share of its size at most, then it wraps. */
         private const val RETURNS_LEAST = 0.7f
