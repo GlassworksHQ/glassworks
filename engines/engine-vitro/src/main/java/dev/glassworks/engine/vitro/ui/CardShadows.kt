@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.annotation.TargetApi
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -354,7 +355,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (on.moved || !card.matrix.isIdentity) return placeMoved(ground)
             matrix = null
             alpha = on.alpha * card.alpha
-            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && alpha != 0f
+            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && (alpha != 0f || moves)
             box.offset(on.x + card.left - parent.scrollX, on.y + card.top - parent.scrollY)
         }
 
@@ -381,7 +382,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 v = parent
             }
             box.offset(x, y)
-            if (alpha == 0f) shown = false
+            if (alpha == 0f && !moves) shown = false // a blink goes through 0: the page's shadows aren't worked out anew for that
         }
     }
 
@@ -402,7 +403,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         private val over = Sheet(::drawOver)
 
         /** The shadows of the cards that move or fade, over all cards: recorded in every frame, and only these. */
-        private val moving = Sheet(::drawMoving)
+        private val moving = Moving(view.context, ::drawMoving)
 
         /** For each piece, those before it that its shadow reaches: their places in [pieces]. */
         private var earlier: Array<IntArray> = emptyArray()
@@ -551,8 +552,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             for (p in pieces) p.waits = false
             under.renew()
             over.renew()
-            view.overlay.remove(moving)
-            if (pieces.any { it.moves }) { moving.setBounds(0, 0, view.width, view.height); moving.renew(); view.overlay.add(moving) }
+            val overlay = (view as? ViewGroup)?.overlay ?: return
+            if (pieces.none { it.moves }) { if (moving.parent != null) overlay.remove(moving); return }
+            if (moving.parent == null) overlay.add(moving)
+            moving.layout(0, 0, view.width, view.height)
+            moving.renew()
         }
 
         /** A card is growing: its shadow is drawn once more when that's over ([BoxShadows.draw]). */
@@ -619,6 +623,25 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (moved != null) castMoved(canvas, p, s, moved, except = after) else s.castAt(canvas, p.box, except = after, alpha = p.alpha, settle = ::later)
             }
         }
+    }
+
+    /**
+     * What [shadows] draws, over all cards. A view and not a drawable: one of those in a view's overlay has the view record itself again
+     * whenever it changes, and below Android 10 all of the page's shadows with it, in every frame of a blink.
+     */
+    private class Moving(context: Context, private val shadows: (Canvas) -> Unit) : View(context) {
+        init {
+            setWillNotDraw(false)
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+
+        fun renew() {
+            renewed++
+            invalidate()
+        }
+
+        override fun hasOverlappingRendering() = false
+        override fun onDraw(canvas: Canvas) = shadows(canvas)
     }
 
     /**

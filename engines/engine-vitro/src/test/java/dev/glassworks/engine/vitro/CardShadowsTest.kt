@@ -582,6 +582,7 @@ class CardShadowsTest {
 
     /** As the window draws after each frame's look: every view records itself, and what changes after that is told again. */
     private fun drawn() {
+        view.viewTreeObserver.dispatchOnDraw()
         val node = android.graphics.RenderNode("window").apply { setPosition(0, 0, view.width, view.height) }
         view.draw(node.beginRecording())
         node.endRecording()
@@ -589,7 +590,6 @@ class CardShadowsTest {
 
     private fun next() {
         view.viewTreeObserver.dispatchOnPreDraw()
-        view.viewTreeObserver.dispatchOnDraw()
         drawn()
     }
 
@@ -736,11 +736,35 @@ class CardShadowsTest {
             view.viewTreeObserver.dispatchOnPreDraw()
             assertEquals("$first, in a window that's seen $seen: nothing left to draw again", recorded, CardShadows.recorded)
             CardShadows.told = told
+            next()
+            // Those that faded with their stack are followed till they've been still.
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
             repeat(2) { next() }
             val looked = CardShadows.looked
             next()
-            assertEquals("and once it's drawn, none is looked at", looked, CardShadows.looked)
+            assertEquals("$first: and once it's drawn, none is looked at", looked, CardShadows.looked)
         }
+    }
+
+    /** A blink has only its own shadow drawn again: the page's aren't recorded for it, nor worked out as the card is gone for a moment. */
+    @Test fun aBlinkLeavesThePageAlone() {
+        show(long, fill = "transparent")
+        CardShadows.told = told
+        cards[0].alpha = 0.9f
+        repeat(2) { next() }
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        val flags = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }
+        fun toRecord() = flags.getInt(ground) and 0x80000000.toInt() != 0
+        val (recorded, ordered) = CardShadows.recorded to CardShadows.ordered
+        for (alpha in listOf(0.5f, 0.1f, 0f, 0f, 0.2f, 0.8f, 0f, 1f, 0.4f)) {
+            cards[0].alpha = alpha
+            val renewed = CardShadows.renewed
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("$alpha: its shadow", alpha == 0f || CardShadows.renewed > renewed)
+            assertTrue("$alpha: the page isn't to record itself again", !toRecord())
+            drawn()
+        }
+        assertEquals("nor its shadows", recorded to ordered, CardShadows.recorded to CardShadows.ordered)
     }
 
     /** A card too far off screen isn't drawn, so Android doesn't tell all it does. It's looked at as it comes back. */
