@@ -13,6 +13,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.view.View
@@ -58,8 +59,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter.from
 
 /** An entity's details, as Home Assistant's `ha-more-info-details` has them (#2473), and that nothing in them leaves the panel. */
 @RunWith(RobolectricTestRunner::class)
@@ -104,10 +108,10 @@ class MoreInfoDetailsTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
     private fun work() { while (waiting.isNotEmpty()) waiting.removeFirst().run(); idle() }
 
-    private fun open(attributes: Map<String, Any?>, id: String = "light.desk", dark: Boolean = true): MoreInfoSheet {
+    private fun open(attributes: Map<String, Any?>, id: String = "light.desk", dark: Boolean = true, font: Float = 1f): MoreInfoSheet {
         store.putLocal(EntityState(id, "on", attributes, TIME, TIME))
         val session = testSession(store = store, haUser = { JSONObject().put("is_admin", true) }, haConfig = { JSONObject().put("version", "2026.12.2") }, navigate = { went += it }, showToast = { toasts += it })
-        return MoreInfoSheet(testContext(activity, store, session = session, viewIndex = -1, theme = ThemeResolver.resolve(ThemeCatalog(), dark))) { went += "closed" }.also {
+        return MoreInfoSheet(testContext(activity, store, session = session, viewIndex = -1, theme = ThemeResolver.resolve(ThemeCatalog(), dark).copy(fontScale = font))) { went += "closed" }.also {
             activity.setContentView(it)
             showWindow(activity.window.decorView)
             it.show(id, details = true)
@@ -119,6 +123,15 @@ class MoreInfoDetailsTest {
     private fun details(sheet: View) = all(sheet).filterIsInstance<MoreInfoDetailsView>().single()
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().map { it.text.toString() }.filter { it.isNotEmpty() }
     private fun button(sheet: View, words: String) = all(sheet).single { it.isClickable && it.contentDescription == words }
+    private fun yaml(sheet: View) = all(sheet).filterIsInstance<YamlView>().single()
+    private fun pieces(column: ViewGroup) = (0 until column.childCount).map { column.getChildAt(it) as TextView }.sortedBy { it.top }
+    private fun scroll(sheet: View, y: Int) = all(sheet).filterIsInstance<ScrollView>().single().let {
+        it.scrollTo(0, y)
+        // Android tells it with the next frame, which nothing draws here.
+        ReflectionHelpers.callInstanceMethod<Unit>(it.viewTreeObserver, "dispatchOnScrollChanged")
+        idle()
+        it
+    }
     private fun braces(sheet: View) { button(sheet, HaText.ui("ui.dialogs.more_info_control.toggle_yaml_mode")).performClick(); idle() }
 
     @Test fun theListsAreHomeAssistants() {
@@ -147,12 +160,13 @@ class MoreInfoDetailsTest {
         for (dark in listOf(true, false)) {
             val sheet = open(desk, dark = dark)
             braces(sheet)
-            val columns = all(details(sheet)).filterIsInstance<TextView>().filter { '\n' in it.text }
-            val (numbers, lines) = columns.map { it.text }
+            val yaml = yaml(sheet)
+            val numbers = pieces(yaml.numbers).joinToString("\n") { it.text }
+            val lines = pieces(yaml.lines).foldIndexed(SpannableStringBuilder()) { i, all, piece -> if (i > 0) all.append('\n'); all.append(piece.text) }
             val want = colors.getJSONArray(if (dark) "dark" else "light")
             assertTrue("${want.length()}", want.length() > 30)
-            val plainColor = columns[1].currentTextColor
-            val text = lines as Spanned
+            val plainColor = pieces(yaml.lines).first().currentTextColor
+            val text: Spanned = lines
             var at = 0
             for (i in 0 until want.length()) {
                 val runs = want.getJSONArray(i)
@@ -167,7 +181,7 @@ class MoreInfoDetailsTest {
                 }
                 assertEquals("line ${i + 1} ends", '\n', text[at++])
             }
-            assertEquals("a number for each line, the empty last one too", (1..text.count { it == '\n' } + 1).joinToString("\n"), numbers.toString())
+            assertEquals("a number for each line, the empty last one too", (1..text.count { it == '\n' } + 1).joinToString("\n"), numbers)
             braces(sheet)
             assertEquals("and back", "Entity", texts(details(sheet)).first())
         }
@@ -313,23 +327,95 @@ class MoreInfoDetailsTest {
         fun laidOut() = all(details(sheet)).filterIsInstance<TextView>().sumOf { it.lineCount }
         val first = laidOut()
         assertTrue("$first", first in 100..500)
+        repeat(4) { scroll(sheet, Int.MAX_VALUE / 2) }
+        assertTrue("${laidOut()}", laidOut() > first + 300)
+        // The next state leaves the page where it was.
+        val at = all(sheet).filterIsInstance<ScrollView>().single().scrollY
+        store.putLocal(store["light.desk"]!!.copy(state = "off"))
+        idle(); work()
+        assertEquals(at, all(sheet).filterIsInstance<ScrollView>().single().scrollY)
+    }
+
+    /** 3,000 lines of YAML, scrolled through 100 at a time: the 15th step costs no more than the second did (#4425). */
+    @Test fun scrollingALongYamlCostsTheSameEverywhere() {
+        val sheet = open(mapOf("forecast" to List(1_000) { mapOf("hour" to it, "price" to it / 7.0, "note" to "n") }))
+        work()
         braces(sheet)
         work()
-        val yaml = laidOut()
-        assertTrue("$yaml", yaml in 200..900)
-        val scroll = all(sheet).filterIsInstance<ScrollView>().single()
-        repeat(4) {
-            scroll.scrollTo(0, scroll.getChildAt(0).height)
-            // Android tells it with the next frame, which nothing draws here.
-            ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
-            idle()
+        val step = Math.round(100 * 19.6f * activity.resources.displayMetrics.density)
+        val costs = (1..15).map { i ->
+            val before = YamlView.measured
+            scroll(sheet, i * step)
+            YamlView.measured - before
         }
-        assertTrue("${laidOut()}", laidOut() > yaml + 400)
-        // The next state leaves the page where it was.
-        val at = scroll.scrollY
+        assertTrue("$costs", costs[1] > 0)
+        for (cost in costs.drop(2)) assertTrue("$costs", cost <= 2 * costs[1])
+    }
+
+    /** What's on the page of it is what's near the screen, at its place, wherever one scrolls to and back. */
+    @Test fun aLongYamlHoldsOnlyWhatsNearTheScreen() {
+        val sheet = open(mapOf("forecast" to List(1_000) { mapOf("hour" to it, "price" to it / 7.0, "note" to "n") }))
+        work()
+        braces(sheet)
+        work()
+        val yaml = yaml(sheet)
+        val whole = MoreInfoDetails.yaml(store["light.desk"]!!).split('\n')
+        val row = 19.6f * activity.resources.displayMetrics.density
+        val height = yaml.height
+        for (y in listOf(0, 20_000, 60_000, Int.MAX_VALUE / 2, 40_000, 0)) {
+            val shown = scroll(sheet, y)
+            assertEquals("the page is as long as all of it from the start", height, yaml.height)
+            assertFalse("and isn't laid out again", details(sheet).isLayoutRequested)
+            val lines = pieces(yaml.lines)
+            assertTrue("${lines.size}", lines.sumOf { it.lineCount } in 20..200)
+            for ((piece, numbers) in lines.zip(pieces(yaml.numbers))) {
+                val first = Math.round((piece.top - 16 * activity.resources.displayMetrics.density) / row)
+                assertEquals(whole.subList(first, minOf(first + piece.lineCount, whole.size)).joinToString("\n"), piece.text.toString())
+                assertEquals("${first + 1}", numbers.text.toString().substringBefore('\n'))
+                assertEquals(piece.top to piece.height, numbers.top to numbers.height)
+            }
+            val at = android.graphics.Rect().also { shown.offsetDescendantRectToMyCoords(yaml.lines, it) }.top
+            val edge = Math.round(16 * activity.resources.displayMetrics.density)
+            assertTrue("no gap over the screen at $y", at + lines.first().top <= maxOf(shown.scrollY, at + edge))
+            assertTrue("nor under it at $y", at + lines.last().bottom >= minOf(shown.scrollY + shown.height, at + yaml.lines.height - edge) - 1)
+        }
+        // The next state leaves the page where it was, and the button copies all of it.
+        val shown = scroll(sheet, 30_000)
         store.putLocal(store["light.desk"]!!.let { it.copy(attributes = it.attributes + ("more" to 1)) })
         idle(); work()
-        assertEquals(at, scroll.scrollY)
+        assertEquals(30_000, shown.scrollY)
+        button(sheet, HaText.ui("ui.components.yaml-editor.copy_to_clipboard")).performClick()
+        val clip = activity.getSystemService(ClipboardManager::class.java).primaryClip!!
+        assertEquals(MoreInfoDetails.yaml(store["light.desk"]!!), clip.getItemAt(0).text.toString())
+    }
+
+    /** Each piece's own lines are as tall as the room it has, or the last ones are cut off: on a panel whose style spaces every text's lines out too. */
+    @Test @Config(shadows = [SpacedText::class]) fun noLineOfThePiecesIsCutOff() {
+        val lines = List(300) { mapOf("hour" to it, "price" to it / 7.0, "note" to listOf("n", "\u05e9\u05dc\u05d5\u05dd", "\u0e2a\u0e27\u0e31\u0e2a\u0e14\u0e35", "\u4f60\u597d")[it % 4]) }
+        for (qualifiers in listOf("w960dp-h480dp-land-hdpi", "w411dp-h800dp-port-420dpi")) for (font in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setQualifiers(qualifiers)
+            activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            assertEquals("the style is this panel's", 1.1f, TextView(activity).lineSpacingMultiplier, 0f)
+            val sheet = open(mapOf("forecast" to lines), font = font)
+            work()
+            braces(sheet)
+            work()
+            val yaml = yaml(sheet)
+            for (y in listOf(0, 3_000, 7_000, Int.MAX_VALUE / 2)) {
+                scroll(sheet, y)
+                for (column in listOf(yaml.numbers, yaml.lines)) {
+                    val pieces = pieces(column)
+                    for (p in pieces) {
+                        // Android gives the empty line after the last one no height of its own. There's nothing in it to cut.
+                        val empty = p.text.endsWith("\n")
+                        if (empty) assertTrue("only the last", p === pieces.last() && p.layout.height <= p.height)
+                        else assertEquals("$qualifiers $font at $y", p.height, p.layout.height)
+                    }
+                    for ((a, b) in pieces.zipWithNext()) assertEquals(a.bottom, b.top)
+                }
+            }
+            assertTrue("the end was seen", pieces(yaml.numbers).last().text.toString().endsWith("${MoreInfoDetails.yaml(store["light.desk"]!!).count { it == '\n' } + 1}"))
+        }
     }
 
     /** An entity that changes faster than the worker writes: only what's still wanted when its turn comes is written. */
@@ -360,7 +446,7 @@ class MoreInfoDetailsTest {
         assertEquals(line, pieces.joinToString(""))
         assertTrue(pieces.all { it.length <= 2 * TextPieces.CHARS })
         val yaml = YamlLines.pieces("a: $line\nb: 1\n", YamlLines.Colors(ThemeResolver.resolve(ThemeCatalog(), true)))
-        assertTrue(yaml.all { p -> p.text.split('\n').let { l -> l.size <= TextPieces.LINES && l.all { it.length <= YamlLines.WIDE } } })
+        assertTrue(yaml.all { p -> p.text.split('\n').let { l -> l.size <= YamlLines.LINES && l.all { it.length <= YamlLines.WIDE } } })
         assertEquals("one number for all of it", listOf("1", "2", "3"), yaml.flatMap { it.numbers.split('\n') }.filter { it.isNotEmpty() })
     }
 
@@ -373,6 +459,14 @@ class MoreInfoDetailsTest {
         assertEquals(listOf(100, 100, 50), TextPieces.cut(lines.joinToString("\n")).map { it.lines().size })
         assertEquals(listOf(""), TextPieces.cut(""))
         assertTrue("no half of a character", TextPieces.cut("\uD83D\uDE00".repeat(9_000) ).all { !it[0].isLowSurrogate() })
+    }
+
+    /** Each line takes every word that fits, as a browser's. Android's own way evens them out: seen on a device, the host's fonts don't show it. */
+    @Test fun aLongTextFillsEachLine() {
+        val words = "A sentence that goes on for quite some time, so that it needs more than one line in the dialog, and more than eighty characters in YAML."
+        val text = all(details(open(mapOf("about" to words)))).filterIsInstance<TextView>().single { it.text.startsWith("A sentence") }
+        assertEquals(android.text.Layout.BREAK_STRATEGY_SIMPLE, text.breakStrategy)
+        assertEquals(android.text.Layout.HYPHENATION_FREQUENCY_NONE, text.hyphenationFrequency)
     }
 
     @Test fun aLinkOpens() {
@@ -411,7 +505,8 @@ class MoreInfoDetailsTest {
         val value = all.single { it.text.toString() == "light.desk" }
         assertTrue("the label is at the right", x(label) > x(value))
         braces(sheet)
-        val (numbers, lines) = all(details(sheet)).filterIsInstance<TextView>().filter { '\n' in it.text }
+        val yaml = yaml(sheet)
+        val (numbers, lines) = pieces(yaml.numbers).first() to pieces(yaml.lines).first()
         assertTrue("the numbers are at the left", x(numbers) < x(lines))
         assertEquals("and so does a line start", 0f, lines.layout.getLineLeft(0), 1f)
     }

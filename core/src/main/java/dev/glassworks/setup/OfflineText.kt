@@ -83,9 +83,14 @@ object OfflineText {
 
     /**
      * [input]: the frame's. Without touch there is no [SETUP_ACTION]: nobody could press it. [hint]: under the title once
-     * there is nothing to wait for.
+     * there is nothing to wait for. [locked]: offline Wi-Fi setup stays behind the settings PIN, so the screen stays
+     * neutral (reconnecting, or Wi-Fi off) with no setup hint and no button.
      */
-    fun decide(f: Facts, graceMs: Long, input: Input, hint: String = SETUP_HINT): Text {
+    fun decide(f: Facts, graceMs: Long, input: Input, hint: String = SETUP_HINT, locked: Boolean = false): Text {
+        if (locked) {
+            return if (f.wifiEnabled == false) Text(WIFI_OFF_TITLE, "", connecting = false)
+            else Text(CONNECTING_TITLE, CONNECTING_DETAIL, connecting = true)
+        }
         val action = SETUP_ACTION.takeIf { input == Input.TOUCH }
         return when {
             expectsJoin(f) && f.offlineForMs < graceMs -> Text(CONNECTING_TITLE, CONNECTING_DETAIL, connecting = true)

@@ -47,7 +47,6 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
-import dev.glassworks.engine.vitro.ui.LayerPool.Companion.cardLayerWanted
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.isBigCard
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.spillsPastCard
 import dev.glassworks.engine.vitro.ui.LayerPool.LayerCheck
@@ -60,7 +59,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * composites the layers instead of replaying every card's text and shapes. With [CardLayers.ALL] every card gets
  * one (about 11 MB more PSS than no layers on a 2 GB panel, the S1); with [CardLayers.BIG] only a big card (at least
  * [LayerPool.BIG_CARD_SHARE] of the dashboard's area), which holds most of what a frame draws, decided once the card has a
- * size and again when it changes. Never for a card that casts a shadow ([cardLayerWanted]), which the layer's
+ * size and again when it changes. Never for a card that casts a shadow ([spillsPastCard]), which the layer's
  * bounds would clip, nor for one that plays a live camera ([playsLiveVideo]): each video frame would draw its whole
  * layer again, nor for one that never stands still ([VitroView.keepsMoving]). Sections, masonry and sidebar views alike;
  * a panel view's cards by [layerPanelCards].
@@ -76,8 +75,7 @@ import dev.glassworks.engine.vitro.VitroFailures
  * layers): the path-mask cache went and issuing a scrolling frame's draw commands took 18 ms instead of 6.7.
  */
 internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: VitroCardContext, rank: Int = 0, scrolls: () -> Boolean = { true }) {
-    if (!cardLayerWanted(ctx.theme.cardElevationDp, cardView.elevation) || playsLiveVideo(card) ||
-        VitroView.keepsMoving(card, context) || spillsPastCard(cardView)) return
+    if (playsLiveVideo(card) || VitroView.keepsMoving(card, context)) return
     val budget = layerPool.buildingLayers ?: CardLayerBudget(layerPool.budgetBytes())
     val want = { v: View, w: Int, h: Int ->
         when {
@@ -216,7 +214,7 @@ internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) 
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    if (cardModStyles(card)) effectiveTheme(card, ctx).let { ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(it.vars), it) } else CardModStyle()
+    if (cardModStyles(card)) effectiveTheme(card, ctx).let { ThemeResolver.cardStyleForLayout((card.asRefused() ?: card).raw, ctx.styleVars(it.vars), it) } else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
@@ -227,6 +225,7 @@ internal fun VitroView.makeCard(
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
     ignoreStackCardMod: Boolean = false,
 ): View {
+    card.asRefused()?.let { return makeCard(it, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod) }
     // A card with its own `theme:` is built in its parent's scope under that theme: the same session and view build,
     // whatever view is on screen when it's built (a child an auto-entities refresh builds while another view shows).
     val overrideTheme = effectiveTheme(card, parentCtx)
@@ -345,13 +344,20 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
  * CSS `gap` between a stack's shown cards: LinearLayout's middle dividers skip GONE children, so a hidden card
  * leaves no gap behind, as a `[hidden]` flex item leaves none in HA.
  */
-private fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
+internal fun LinearLayout.gapBetweenShown(gap: Int, vertical: Boolean) {
     if (gap <= 0) return
-    dividerDrawable = android.graphics.drawable.GradientDrawable().apply {
-        setColor(android.graphics.Color.TRANSPARENT)
-        if (vertical) setSize(0, gap) else setSize(gap, 0)
-    }
+    dividerDrawable = StackGap(if (vertical) 0 else gap, if (vertical) gap else 0)
     showDividers = LinearLayout.SHOW_DIVIDER_MIDDLE
+    // The gaps are room alone: nothing of the stack's own to draw, as [OutlineClip] asks too.
+    setWillNotDraw(true)
+}
+
+/** A stack's gap ([gapBetweenShown]): room, with nothing drawn in it. */
+internal class StackGap(width: Int, height: Int) : android.graphics.drawable.GradientDrawable() {
+    init {
+        setColor(android.graphics.Color.TRANSPARENT)
+        setSize(width, height)
+    }
 }
 
 /** HA's error card for [card], or an empty view if even that can't be made (a theme it can't read). */
@@ -364,12 +370,15 @@ internal fun VitroView.errorCard(card: CardConfig, ctx: VitroCardContext): View 
     }
 
 /** A gap from HA's stack and grid variables (`--grid-card-gap`, `--vertical-stack-card-gap`, ...), 8 px by default. */
-internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int {
+internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int = px(cardGapCss(ctx, names.asList()))
+
+/** [cardGap] in CSS px. */
+private fun cardGapCss(ctx: VitroCardContext, names: List<String>): Float {
     for (n in names) {
         val v = ctx.cardVars[n] ?: ctx.theme.vars[n] ?: continue
-        return px(ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f))
+        return ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f)
     }
-    return px(8f)
+    return 8f
 }
 
 internal fun VitroView.buildCardWithVars(
@@ -407,6 +416,7 @@ internal fun VitroView.buildCardWithVars(
             override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, ExactStackColumn(context).apply {
                 heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(verticalGap, vertical = true)
+                gapLostPx = cardGapCss(ctx, listOf("vertical-stack-card-gap", "stack-card-gap")) * ctx.dp - verticalGap
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }

@@ -551,7 +551,7 @@ class CompatCheckerTest {
     @Test
     fun cardOptionsVitroCannotDrawFallBack() {
         assertFrontend("""{"type": "tile", "entity": "light.a", "features": [{"type": "custom:clock-feature"}]}""", "`features[0].type: custom:clock-feature`")
-        assertFrontend("""{"type": "entities", "entities": [{"type": "custom:multiple-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:multiple-entity-row`")
+        assertFrontend("""{"type": "entities", "entities": [{"type": "custom:template-entity-row", "entity": "light.a"}]}""", "`entities[0].type: custom:template-entity-row`")
         assertFrontend("""{"type": "entities", "entities": ["light.a"], "footer": {"type": "custom:banner"}}""", "`footer.type: custom:banner`")
         assertFrontend("""{"type": "picture-elements", "image": "/local/p.png", "elements": [{"type": "image", "image": "/local/q.png", "filter": "blur(4px)"}]}""", "`elements[0].filter`")
         assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")

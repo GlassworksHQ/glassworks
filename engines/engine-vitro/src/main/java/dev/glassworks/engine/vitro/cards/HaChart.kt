@@ -652,7 +652,7 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val stretched = !s.straight && (sx != 1f || sy != 1f)
         // Once a scene and stretch, at the scene's first draw ([prepareLabels]); again after a detach dropped them.
         if (stretched) prepareLabels(s, sx, sy)
-        for (item in over?.let { s.order + it.order } ?: s.order) when (item) {
+        for (item in over?.over(s) ?: s.order) when (item) {
             is ChartScene.Text -> if (stretched) drawStretchedText(canvas, item, sx, sy) else drawText(canvas, item)
             else -> ChartScene.paint(canvas, item, paint, over)
         }

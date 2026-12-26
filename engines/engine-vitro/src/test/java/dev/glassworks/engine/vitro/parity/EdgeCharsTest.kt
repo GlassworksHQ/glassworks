@@ -93,10 +93,10 @@ class EdgeCharsTest {
         fun problems(vitro: ParityGates.Run?) = ParityGates.matchTexts(web, listOfNotNull(vitro, gate), described).flatMap { it.problems }
         assertEquals(emptyList<String>(), problems(run("et", "RF socket", 0, "t", "et")))
         // A character that shows for sure on one side only is still told: the "e" of "et", and the "k" before it.
-        assertEquals(listOf("extra in Vitro: “et”"), problems(run("et", "RF socket", 0)))
-        assertEquals(listOf("extra in Vitro: “ket”"), problems(run("ket", "RF socket", 0, "ket", "ket")))
-        // Text Vitro doesn't draw is still found in the description, as before.
-        assertEquals(emptyList<String>(), problems(null))
+        assertEquals(listOf("shows other characters: web “t”, Vitro “et”"), problems(run("et", "RF socket", 0)))
+        assertEquals(listOf("shows other characters: web “t”, Vitro “ket”"), problems(run("ket", "RF socket", 0, "ket", "ket")))
+        // Nor does the description stand for it where Vitro draws nothing: a "t" isn't one of its words (#4409).
+        assertEquals(listOf("not in Vitro: “t”"), problems(null))
     }
 
     @Test

@@ -43,6 +43,15 @@ class ParityHarnessSelfTest {
         return b
     }
 
+    @Test fun aHalfDevicePixelIsRoundedAsThePageDrawsIt() {
+        assertEquals("a centered dialog, as GeckoView says it", 682, WebPx.of(454.33331298828125, 1.5))
+        assertEquals(3772, WebPx.of(2514.333251953125, 1.5))
+        assertEquals("under a half stays", 681, WebPx.of(454.3, 1.5))
+        assertEquals("over it goes up", 682, WebPx.of(454.35, 1.5))
+        assertEquals("over the page's top", -10, WebPx.of(-7.0, 1.5))
+        for (css in listOf(24.0, 161.3333282470703, 526.933349609375)) assertEquals("$css", (css * 1.5 + 0.5).toInt(), WebPx.of(css, 1.5))
+    }
+
     /**
      * A text run that only touches its slot is the next card's: the tablet's dense Mushroom view kept an ellipsized
      * name under the card beside it, its box ending 0.11 px past that card's left edge (x -164, 163.11 wide).
@@ -231,6 +240,17 @@ class ParityHarnessSelfTest {
         assertTrue(measure(bounds = 3.0).over(Threshold()).isEmpty())
         assertEquals(listOf("bounds Δ3.1 px > 3.0"), measure(bounds = 3.1).over(Threshold()))
         assertEquals(3.0, Threshold.parse(JSONObject()).bounds, 0.0)
+    }
+
+    @Test
+    fun cornersOnlyOneSideSaysAreAStructuralFailure() {
+        val pill = slot.copy(corners = List(4) { 18.0 })
+        fun over(ha: List<CssRect>, vitro: List<CssRect>) = measure().copy(haSlots = ha, vitroSlots = vitro).over(Threshold())
+        assertEquals("cards, whose corners nobody says", emptyList<String>(), over(listOf(slot, slot), listOf(slot, slot)))
+        assertEquals(emptyList<String>(), over(listOf(slot, pill), listOf(slot, pill)))
+        // A reference captured from a release where the reader no longer finds the badge's element.
+        assertEquals(listOf("only Vitro says the corners of 1 slot(s): the page's reader didn't find HA's"), over(listOf(slot, slot), listOf(slot, pill)))
+        assertEquals(listOf("only HA says the corners of 1 slot(s)"), over(listOf(slot, pill), listOf(slot, slot)))
     }
 
     @Test

@@ -911,12 +911,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|phone|narrow|compact|wide)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|handset|phone|square|narrow|compact|wide)$")
 
 
 def run_of(prefix):
     """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
-    `phone`, `narrow`, `compact`, `wide`), else that frame."""
+    `handset`, `phone`, `square`, `narrow`, `compact`, `wide`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
