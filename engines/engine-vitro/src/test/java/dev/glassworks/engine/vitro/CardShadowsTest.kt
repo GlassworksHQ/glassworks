@@ -775,6 +775,7 @@ class CardShadowsTest {
             show("""{"type":"masonry","cards":[${List(120) { tile }.joinToString()}]}""", fill = "rgb(255,255,255)")
             CardShadows.told = told
             repeat(3) { frame(); drawn() }
+            repeat(2) { next() }
             val last = cards.maxBy { at(it).bottom }
             assertTrue("left out", last.culled)
             val looked = CardShadows.looked
