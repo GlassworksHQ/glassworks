@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.FractionalColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
+import dev.glassworks.engine.vitro.cards.MediaPlayerRow
 import dev.glassworks.engine.vitro.cards.SpecialRows
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -42,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * The entities card's rows stacked as GeckoView stacks them (vitro-device-parity.md, "The entities card's rows at their
@@ -55,6 +57,8 @@ class EntitiesColumnTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
+    private val config = JSONObject()
+
     @After fun forget() = HaDisplay.reset()
 
     private fun ctx(fontFamily: String? = null) = VitroCardContext(
@@ -62,7 +66,7 @@ class EntitiesColumnTest {
         theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        now = { NOW },
+        now = { NOW }, haConfig = { config },
     )
 
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
@@ -135,6 +139,101 @@ class EntitiesColumnTest {
         assertTrue("clipped descender pixels by width: $missing", missing.values.all { it == 0 })
     }
 
+    private fun liveRows(first: String): FractionalColumn {
+        put("sensor.below", "OK")
+        val c = card("""{"type":"entities","entities":[$first,"sensor.below"]}""")
+        val box = android.widget.FrameLayout(activity)
+        box.addView(c, (150 * activity.resources.displayMetrics.density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
+        activity.setContentView(box)
+        ShadowLooper.idleMainLooper()
+        return column(c)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun wrappedStateShrinksAndKeepsUpdatesOfTheSameHeightLocal() {
+        put("sensor.alarm", "Armed Armed Armed")
+        val col = liveRows("""{"entity":"sensor.alarm","secondary_info":"last-changed"}""")
+        val value = requireNotNull((col.getChildAt(0) as EntityRowLayout).value)
+        val below = col.getChildAt(1)
+        val top = below.top
+        assertEquals(3, value.lineCount)
+        put("sensor.alarm", "Disarmed")
+        ShadowLooper.idleMainLooper()
+        assertEquals(1, value.lineCount)
+        assertEquals(54, top - below.top)
+        var layouts = 0
+        col.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layouts++ }
+        put("sensor.alarm", "Armed")
+        ShadowLooper.idleMainLooper()
+        assertEquals("Armed", value.text.toString())
+        assertEquals(0, layouts)
+        put("sensor.alarm", "Armed Armed Armed")
+        ShadowLooper.idleMainLooper()
+        assertEquals(top, below.top)
+        assertTrue(layouts > 0)
+    }
+
+    /** A prepared card can receive states between its trial measure and its first layout. */
+    private fun changeBeforeFirstLayout(row: String, change: () -> Unit) {
+        put("sensor.below", "OK")
+        val json = """{"type":"entities","entities":[$row,$row,$row,"sensor.below"]}"""
+        val c = card(json)
+        val w = View.MeasureSpec.makeMeasureSpec((150 * activity.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY)
+        val h = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        c.measure(w, h)
+        val col = column(c)
+        assertTrue((0..2).any { col.getChildAt(it).layoutParams.height > 0 })
+        val before = c.measuredHeight
+        change()
+        ShadowLooper.idleMainLooper()
+        assertTrue(!col.isLaidOut)
+        c.measure(w, h)
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        val fresh = card(json)
+        layout(fresh, 150)
+        assertTrue(before != fresh.height)
+        assertEquals(stack(fresh), stack(c))
+        assertEquals(fresh.height, c.height)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun stateGrowsBeforeFirstLayout() {
+        put("sensor.alarm", "Disarmed")
+        changeBeforeFirstLayout("""{"entity":"sensor.alarm","secondary_info":"last-changed"}""") {
+            put("sensor.alarm", "Armed Armed Armed")
+        }
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun stateShrinksBeforeFirstLayout() {
+        put("sensor.alarm", "Armed Armed Armed")
+        changeBeforeFirstLayout("""{"entity":"sensor.alarm","secondary_info":"last-changed"}""") {
+            put("sensor.alarm", "Disarmed")
+        }
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun flatStateShrinksBeforeFirstLayout() {
+        put("sensor.alarm", "Armed Armed Armed")
+        changeBeforeFirstLayout(""""sensor.alarm"""") { put("sensor.alarm", "Disarmed") }
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun boxTurnsIntoSliderBeforeFirstLayout() {
+        put("number.speed", "5", "mode" to "box")
+        changeBeforeFirstLayout(""""number.speed"""") { put("number.speed", "5", "mode" to "slider") }
+    }
+
+    @Test fun climateEndShrinksWhenTheCurrentReadingGoesAway() {
+        put("climate.study", "heat", "temperature" to 22, "current_temperature" to 19)
+        val col = liveRows(""""climate.study"""")
+        val below = col.getChildAt(1)
+        val top = below.top
+        put("climate.study", "heat", "temperature" to 22)
+        ShadowLooper.idleMainLooper()
+        assertEquals(7, top - below.top)
+    }
+
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun layout(v: View, widthCss: Int) {
@@ -192,6 +291,119 @@ class EntitiesColumnTest {
         activity.setContentView(c)
         layout(c, 324)
         assertEquals(1, stack(c).size)
+    }
+
+    /** Untitled #states has 16 px above and below, with 8 px between adjacent rows. */
+    private fun checkRows(c: View, width: Int, vararg css: Float) {
+        val dp = activity.resources.displayMetrics.density
+        layout(c, width)
+        val col = column(c)
+        val exact = (32f + css.sum() + (css.size - 1) * 8f) * dp
+        assertEquals(exact, col.exactHeight, 0.001f)
+        var y = 16f
+        assertEquals(css.map { h ->
+            val top = Math.round(y * dp)
+            y += h
+            val bottom = Math.round(y * dp)
+            y += 8f
+            top to bottom - top
+        }, stack(c))
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun textAndSelectFieldsKeepTheirHeightThroughTheLastRow() {
+        put("input_text.note", "Milk")
+        put("text.name", "Hall")
+        put("input_select.mode", "Auto", "options" to listOf("Auto"))
+        checkRows(card("""{"type":"entities","entities":["input_text.note","text.name","input_select.mode"]}"""), 324, 64f, 64f, 56f)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun onlyTheDateAddsPaddingBelowTheField() {
+        put("date.day", "2026-05-14")
+        put("time.alarm", "09:30:00")
+        put("input_datetime.both", "2026-05-14 09:30:00", "has_date" to true, "has_time" to true)
+        checkRows(card("""{"type":"entities","entities":["date.day","time.alarm","input_datetime.both"]}"""), 324, 64f, 56f, 64f)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun onlyBoxedNumbersTakeTheFieldHeight() {
+        put("number.speed", "5", "mode" to "box")
+        put("input_number.level", "5", "mode" to "slider")
+        checkRows(card("""{"type":"entities","entities":["number.speed","input_number.level"]}"""), 324, 64f, 40f)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun changingFromABoxToASliderReleasesTheRoundedRowHeight() {
+        put("number.speed", "5", "mode" to "box")
+        val c = card("""{"type":"entities","entities":["number.speed"]}""")
+        activity.setContentView(c)
+        layout(c, 324)
+        put("number.speed", "5", "mode" to "slider")
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        checkRows(c, 324, 40f)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun coverButtonsTakeOneButtonHeight() {
+        put("cover.blind", "open", "supported_features" to 11)
+        checkRows(card("""{"type":"entities","entities":["cover.blind","cover.blind"]}"""), 324, 48f, 48f)
+    }
+
+    @Test @Config(qualifiers = "213dpi")
+    fun bothKindsOfRowKeepTheBadgeMinimum() {
+        put("sensor.a", "5")
+        put("script.b", "off")
+        val c = card("""{"type":"entities","entities":["sensor.a","script.b","sensor.a","script.b"]}""")
+        checkRows(c, 324, 40f, 40f, 40f, 40f)
+    }
+
+    @Test @Config(qualifiers = "213dpi")
+    fun powerVolumeAndWrappedPlaybackEachTakeOneButtonHeight() {
+        put("media_player.radio", "playing", "supported_features" to (256 or 8 or 4 or 1 or 32))
+        val c = card("""{"type":"entities","entities":["media_player.radio"]}""")
+        checkRows(c, 324, 96f)
+        checkRows(c, 150, 144f)
+        checkRows(c, 324, 96f)
+    }
+
+    @Test @Config(qualifiers = "213dpi")
+    fun hiddenVolumeLeavesOnlyThePowerButton() {
+        put("media_player.radio", "off", "supported_features" to (128 or 4))
+        checkRows(card("""{"type":"entities","entities":["media_player.radio"]}"""), 324, 48f)
+    }
+
+    @Test @Config(qualifiers = "213dpi")
+    fun aSliderWithoutButtonsAddsOnlyTheTrackAndItsMargins() {
+        put("media_player.radio", "playing", "supported_features" to 4, "volume_level" to 0.5)
+        checkRows(card("""{"type":"entities","entities":["media_player.radio"]}"""), 324, 44.8f + 6f)
+    }
+
+    /** GeckoView at 1x. A 1 px border and 16 px of .card-content padding on each side leave the row 34 px less. */
+    @Test @Config(qualifiers = "mdpi")
+    fun mediaRowUsesTheHostWidthAndWrapsBeforeRoundingTheSpaceBetweenButtons() {
+        put("media_player.radio", "playing", "supported_features" to (16384 or 256 or 128 or 32 or 16 or 8 or 4 or 1), "volume_level" to 0.4)
+        val c = card("""{"type":"entities","entities":["media_player.radio"]}""")
+        val line = all(c).filterIsInstance<MediaPlayerRow.VolumeLine>().single()
+        fun check(width: Int, previous: Boolean, slider: Boolean, wraps: Boolean) {
+            layout(c, width)
+            assertEquals(width - 34, line.width - line.paddingLeft - line.paddingRight)
+            assertEquals(previous, line.controls.shown.any { it.service == "media_previous_track" })
+            assertEquals(slider, line.slider.visibility == View.VISIBLE)
+            assertEquals("at $width CSS px", if (wraps) 48 else 0, line.controls.top)
+        }
+        check(334, previous = true, slider = true, wraps = false)
+        for (w in listOf(333, 320, 310, 278)) check(w, previous = false, slider = true, wraps = false)
+        for (w in listOf(277, 259)) check(w, previous = false, slider = true, wraps = true)
+        for (w in listOf(258, 230)) check(w, previous = false, slider = false, wraps = false)
+    }
+
+    @Test fun beforeDecemberPlaybackStaysOnTheVolumeLine() {
+        put("media_player.radio", "playing", "supported_features" to (256 or 8 or 4 or 1 or 32))
+        for (version in listOf("2026.10.5", "2026.11.3")) {
+            config.put("version", version)
+            checkRows(card("""{"type":"entities","entities":["media_player.radio"]}"""), 150, 96f)
+        }
     }
 
     @Test fun aDividersOneAndAHalfPxPutTheRowsUnderItHalfAPxLowerAsGeckoSnapsThem() {

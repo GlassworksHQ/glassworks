@@ -51,8 +51,8 @@ private fun TileCardView.templateContentPx(m: MushroomTemplateViews): Float {
     val ctx = cardContext
     val vertical = m.row.orientation == LinearLayout.VERTICAL
     if (vertical && ctx.cardLayout == "grid" && config.raw.optJSONObject("grid_options")?.opt("rows") != "auto") return Float.NaN
-    val lines = (if (m.primary.visibility == VISIBLE) 22.4f else 0f) +
-        (if (m.secondary.visibility == VISIBLE) 14.4f * m.secondary.lineCount.coerceAtLeast(1) else 0f)
+    val lines = (if (m.primary.visibility == VISIBLE) ctx.scaledSp(infoStyle.primary.line) else 0f) +
+        (if (m.secondary.visibility == VISIBLE) ctx.scaledSp(infoStyle.secondary.line) * m.secondary.lineCount.coerceAtLeast(1) else 0f)
     val icon = if ((m.avatar.parent as View).visibility == GONE) 0f else 36f
     val content = icon > 0f || lines > 0f
     // A feature beside nothing is as tall as itself, which the row here isn't.
@@ -62,7 +62,7 @@ private fun TileCardView.templateContentPx(m: MushroomTemplateViews): Float {
         vertical -> max(56f, 10f + icon + (if (icon > 0f && lines > 0f) 10f else 0f) + lines + 10f)
         // `.content:has(.multiline)`: 10 px over and under; one line's 36.8 px have room in the 56.
         config.raw.optBoolean("multiline_secondary", false) -> max(56f, 10f + max(icon, lines) + 10f)
-        else -> 56f
+        else -> max(56f, lines)
     }
     val column = m.row.parent as? FeatureColumn
     if (column != null && column.childCount > 1) {

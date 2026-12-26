@@ -106,7 +106,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Mushroom 5.3.0 `--mush-*` theme sizes for non-template Mushroom cards drawn here (#3802). */
     internal val mushroomSizes: MushroomSizes? =
         if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomSizes(ctx) else null
-    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile", mushroom = mushroomSizes)
+    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile" || config.type == MUSHROOM_TEMPLATE, mushroom = mushroomSizes)
     // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
     internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
     internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
