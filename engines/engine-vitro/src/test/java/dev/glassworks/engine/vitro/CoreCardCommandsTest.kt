@@ -79,11 +79,44 @@ class CoreCardCommandsTest {
         answer(null)
         val code = "12345678901234"
         for (c in code) key(card, c.toString())!!.performClick()
+        val input = all(card).filterIsInstance<EditText>().single()
+        assertEquals(code.length, input.length())
         disarm(card)
+        assertEquals(0, input.length())
         val (service, data) = calls.single().split(' ', limit = 2)
         assertEquals("alarm_control_panel.alarm_disarm", service)
         assertEquals(code, JSONObject(data).getString("code"))
         assertTrue("the code is gone once it's sent", all(card).filterIsInstance<TextView>().none { "•" in it.text })
+    }
+
+    @Test
+    fun bothInputModesEditAndSubmitTheSameAlarmCode() {
+        val card = alarm()
+        answer(null)
+        fun format(name: String) {
+            store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to name, "supported_features" to 3)))
+            idleMainLooper()
+        }
+        key(card, "1")!!.performClick()
+        format("text")
+        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
+        assertEquals("1", input.text.toString())
+        input.text.append("2")
+        format("number")
+        key(card, "3")!!.performClick()
+        val dots = all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "•••" }
+        assertEquals(dots.text.toString(), dots.createAccessibilityNodeInfo().text.toString())
+        format("text")
+        assertEquals("123", input.text.toString())
+        format("number")
+        disarm(card)
+        val (service, data) = calls.single().split(' ', limit = 2)
+        assertEquals("alarm_control_panel.alarm_disarm", service)
+        assertEquals("123", JSONObject(data).getString("code"))
+        format("text")
+        assertEquals("", input.text.toString())
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertEquals("undo cannot recover a submitted code", "", input.text.toString())
     }
 
     @Test
