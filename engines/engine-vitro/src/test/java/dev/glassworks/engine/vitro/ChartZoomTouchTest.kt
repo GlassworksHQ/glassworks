@@ -9,6 +9,7 @@ import android.app.Application
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -22,6 +23,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 
 /** A zoomed chart's touches in a real scroller: the page keeps what's its (#3783). Each release as it pans and taps. */
 @RunWith(RobolectricTestRunner::class)
@@ -33,11 +36,12 @@ class ChartZoomTouchTest {
         private val chart = View(activity)
         private val scroll = ScrollView(activity)
         var ends = 0
+        var taps = 0
         private var now = SystemClock.uptimeMillis()
         private var down = 0L
 
         init {
-            val touch = ChartZoomTouch(chart, { pans }, { 100f to 800f }, { zoom }, { zoom = it }, { ends++ })
+            val touch = ChartZoomTouch(chart, { pans }, { 100f to 800f }, { zoom }, { zoom = it }, { ends++ }, onTap = { _, _ -> taps++ })
             chart.setOnTouchListener { _, ev -> touch.onTouch(ev) }
             val page = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
             page.addView(chart, LinearLayout.LayoutParams(1000, 400))
@@ -80,6 +84,50 @@ class ChartZoomTouchTest {
 
     /** Before 2026.11 a finger pans; from then on it doesn't. */
     private val releases = listOf(true, false)
+
+    /** Android's long press as the emulator and newer versions have it; Robolectric's is 500 ms. */
+    @Implements(ViewConfiguration::class)
+    class ShortPress {
+        companion object {
+            var time = 400
+            @JvmStatic @Implementation fun getLongPressTimeout(): Int = time
+        }
+    }
+
+    /** GeckoView clicks for a finger down less than half a second. By Android's own long press a slow tap said nothing. */
+    @Config(shadows = [ShortPress::class])
+    @Test fun aSlowTapIsATapUntilHalfASecond() {
+        assertEquals(400, ViewConfiguration.getLongPressTimeout())
+        val p = Page(pans = false)
+        for ((held, taps) in listOf(40L to 1, 450L to 2, 499L to 3, 500L to 3, 550L to 3, 2000L to 3)) {
+            p.send(MotionEvent.ACTION_DOWN, 500f to 200f, after = 1000)
+            p.send(MotionEvent.ACTION_UP, 500f to 200f, after = held)
+            assertEquals("held for $held ms", taps, p.taps)
+        }
+        // Set to a second in Android's accessibility settings.
+        ShortPress.time = 1000
+        try {
+            for ((held, taps) in listOf(700L to 4, 1100L to 4)) {
+                p.send(MotionEvent.ACTION_DOWN, 500f to 200f, after = 1000)
+                p.send(MotionEvent.ACTION_UP, 500f to 200f, after = held)
+                assertEquals("held for $held ms of 1000", taps, p.taps)
+            }
+        } finally {
+            ShortPress.time = 400
+        }
+    }
+
+    /** A finger that has gone somewhere is no tap, however it lifts: along the chart, up the page, or slowly in less than half a second. */
+    @Test fun aDragOrAScrollIsNoTap() {
+        for (pans in releases) for (zoom in listOf(ChartZoom.WHOLE, part)) for ((x, y) in listOf(700f to 210f, 500f to 60f)) {
+            val p = Page(pans, zoom)
+            p.drag(500f to 200f, x to y)
+            p.send(MotionEvent.ACTION_DOWN, 500f to 200f, after = 1000)
+            p.send(MotionEvent.ACTION_MOVE, x to y, after = 400)
+            p.send(MotionEvent.ACTION_UP, x to y, after = 50)
+            assertEquals("pans $pans, $zoom, to $x, $y", 0, p.taps)
+        }
+    }
 
     @Test fun aFingerUpOrDownOnAChartScrollsThePageZoomedOrNot() {
         for (pans in releases) for (zoom in listOf(ChartZoom.WHOLE, part)) {
