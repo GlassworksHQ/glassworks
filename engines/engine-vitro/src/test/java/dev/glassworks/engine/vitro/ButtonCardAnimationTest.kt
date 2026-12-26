@@ -71,7 +71,12 @@ class ButtonCardAnimationTest {
             )))
             activity.setContentView(card)
             shadowOf(activity.mainLooper).idle()
-            repeat(2) {
+            repeat(3) { round ->
+                if (round == 2) { // away from the page and back, as when another view shows
+                    activity.setContentView(View(activity))
+                    activity.setContentView(card)
+                    shadowOf(activity.mainLooper).idle()
+                }
                 val blink = card.animator() as ObjectAnimator
                 val surface = blink.target as View
                 assertEquals("before it, $own", rest, surface.alpha, 0.01f)
