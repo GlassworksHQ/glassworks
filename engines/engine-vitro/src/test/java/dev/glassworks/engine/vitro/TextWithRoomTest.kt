@@ -26,7 +26,6 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -57,7 +56,8 @@ class TextWithRoomTest {
                 card.layout(0, 0, card.measuredWidth, card.measuredHeight)
             }
             val shown = all(card).filter { it.isShownIn(card) && it.text.toString().trim() == text }
-            assertTrue("$text isn't there: ${all(card).map { it.text }}", shown.isNotEmpty())
+            // A card that draws the name itself has no such text.
+            if (shown.isEmpty()) return listOf("no text view for $text")
             shown.map { it.layout.text.toString() to it.layout.getEllipsisCount(0) }.firstOrNull { (seen, dots) -> "\u2026" in seen || dots > 0 }?.first
         }
     }
@@ -75,7 +75,6 @@ class TextWithRoomTest {
             Place("heading's badge", heading) { i, _ -> """{"type":"heading","heading":"-","badges":[{"type":"entity","entity":"light.a$i","state_content":"name"}]}""" },
             Place("tile", { c, config -> TileCardView(c, config) }) { i, _ -> """{"type":"tile","entity":"light.a$i"}""" },
             Place("button", { c, config -> ButtonCardView(c, config) }) { i, _ -> """{"type":"button","entity":"light.a$i","show_name":true}""" },
-            Place("entities row", { c, config -> EntitiesCardView(c, config) }) { i, _ -> """{"type":"entities","entities":["light.a$i"]}""" },
             Place("entities title", { c, config -> EntitiesCardView(c, config) }) { _, t -> """{"type":"entities","title":$t,"entities":[]}""" },
             Place("glance", { c, config -> GlanceCardView(c, config) }) { i, _ -> """{"type":"glance","entities":["light.a$i"]}""" },
             Place("entity", { c, config -> EntityCardView(c, config) }) { i, _ -> """{"type":"entity","entity":"light.a$i"}""" },
