@@ -837,6 +837,8 @@ class DeviceParityReportTest {
                 .put("image", c.image ?: JSONObject.NULL)
                 .put("islands", c.islandFrames ?: JSONObject.NULL)
                 .apply {
+                    // Why it wasn't judged (`status` "unsettled"): reusecheck.mjs says it in the run's summary.
+                    c.unsettled?.let { put("unsettled", it) }
                     // device-known.json's checks this card passes by a clear margin now: summary.py lists them to remove.
                     c.shift?.let { put("shift", JSONObject().put("px", it.px).put("text", it.toString()).put("ink", it.gates.ink).put("ssim", it.gates.ssim)) }
                     if (v.stale.isNotEmpty()) put("stale", JSONArray(v.stale)).put("staleEntry", v.staleEntry).put("staleFails", c in staleFails)

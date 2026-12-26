@@ -254,9 +254,17 @@ const grid = (id, extra = {}) => ({
 /** The spilling sections of [order] with another section after them in their row, as HA and Vitro lay it out. */
 const blocked = (order, byId) => flowRows(order).flatMap((r) => r.items.slice(0, -1)).filter((s) => spillsRight(byId(s.case), s.width));
 
-test("a layout-card grid of two or more cards or a Bubble separator with sub-buttons spills past its 150 px section", () => {
+test("a layout-card grid, a media player's speech row and a Bubble separator with sub-buttons spill past a narrow section", () => {
   assert.ok(spillsRight(grid('g'), 150));
-  assert.ok(!spillsRight(grid('g'), 324), 'wider sections hold its columns');
+  assert.ok(spillsRight(grid('g'), 324), 'two tiles with long names run past 324 px');
+  assert.ok(!spillsRight(grid('g'), 498), 'wider sections hold its columns');
+  const query = grid('q'); query.card.layout.mediaquery = { '(min-width: 0px)': { 'grid-template-columns': '1fr 1fr 1fr' } };
+  assert.ok(spillsRight(query, 498), 'more columns by a media query');
+  assert.ok(!spillsRight(query, 672));
+  const speech = (tts) => ({ id: 'm', card: { type: 'vertical-stack', cards: [{ type: 'custom:mini-media-player', entity: 'media_player.t', ...(tts && { tts }) }] } });
+  assert.ok(spillsRight(speech({ platform: 'alexa' }), 150), 'the Send button ends past the card');
+  assert.ok(!spillsRight(speech({ platform: 'alexa' }), 324));
+  assert.ok(!spillsRight(speech(null), 150));
   assert.ok(!spillsRight(sensor('s'), 150));
   const one = grid('g'); one.card.cards = one.card.cards.slice(0, 1);
   assert.ok(!spillsRight(one, 150), 'one card: one column');
@@ -394,7 +402,7 @@ test("on the whole corpus, as the device run packs it, no spilling section has a
     spilling += order.filter((s) => spillsRight(byId.get(s.case), s.width)).length;
     assert.deepEqual(blocked(order, (id) => byId.get(id)).map((s) => `${b.id}: w${s.width}/${s.case}`), []);
   }
-  assert.ok(spilling >= 20, `${spilling} spilling sections`);
+  assert.ok(spilling >= 50, `${spilling} spilling sections`);
 });
 
 test('a card sized to a section: full width, or the same share of it when it sets its own columns', () => {
