@@ -17,7 +17,9 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.FrontendLinks
 import dev.glassworks.engine.vitro.cards.applyHaRipple
+import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
@@ -48,7 +50,16 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             requestLayout()
         }
     private var actions: HeaderButtons? = null
-    private var navigation: SidebarToggle? = null
+    private var navigation: View? = null
+    val hasBackArrow get() = owner.drawnDashboard() == EnergyPanel.PANEL
+
+    /** ha-panel-energy supplies hui-root with a backPath even on cold entry. */
+    fun back() {
+        if (!hasBackArrow) return
+        val session = owner.session ?: return
+        val path = session.pageUrl()?.let { url -> FrontendLinks.queryParams(url).firstOrNull { it.first == "backPath" }?.second }
+        session.navigateReplace(sameOriginPath(path, owner.haOrigin()) ?: "/")
+    }
     internal val navigationView: View? get() = navigation
     internal val actionsView: View? get() = actions
     private val rule = Paint()
@@ -98,7 +109,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     }
 
     fun show(dashboard: DashboardConfig, selected: Int, style: ResolvedTheme) {
-        if (owner.hideHeader || dashboard.views.getOrNull(selected)?.subview == true) {
+        if ((owner.hideHeader && !hasBackArrow) || dashboard.views.getOrNull(selected)?.subview == true) {
             visibility = GONE
             return
         }
@@ -113,7 +124,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             rule.color = color
             val barHeight = owner.px(ThemeResolver.parseDimensionDp(style.vars["header-height"], 56f))
             layoutParams = layoutParams.apply { height = barHeight }
-            navigation = SidebarToggle(owner, style).also {
+            navigation = (if (hasBackArrow) owner.headerButton(HeaderAction.BACK, style) { back() } else SidebarToggle(owner, style)).also {
                 addView(it, LayoutParams(px(48), px(48), Gravity.START or Gravity.CENTER_VERTICAL))
             }
             actions = HeaderButtons(owner, style).also {
@@ -162,9 +173,9 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
         val side = px(if (narrow) 4 else 12)
         val margin = if (title == null) 0 else px(if (narrow) 8 else 24)
         // ha-menu-button.ts: a wide dashboard with a docked sidebar needs no toggle.
-        val toggle = !dockedSidebarRendered || narrow || hideSidebar
+        val toggle = hasBackArrow || !dockedSidebarRendered || narrow || hideSidebar
         navigation?.visibility = if (toggle) VISIBLE else GONE
-        navigation?.follow()
+        (navigation as? SidebarToggle)?.follow()
         val trailing = actions?.bind(narrow) ?: 0
         ((title ?: strip)?.layoutParams as? LayoutParams)?.apply {
             marginStart = margin + if (toggle) px(48) else 0

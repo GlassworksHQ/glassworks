@@ -21,7 +21,7 @@ export function within(dir, name) {
 export const TEST_LANGUAGES = ['en', 'de', 'fr', 'ru', 'he'];
 
 // Match HaFrontend's merge order. A later fragment can override an earlier translation.
-export const FRAGMENTS = ['lovelace', 'config', 'history', 'logbook'];
+export const FRAGMENTS = ['lovelace', 'config', 'history', 'logbook', 'energy'];
 
 /** The frontend's translation files in [dir], by language: `<lang>-<32 hex>.json`. */
 export function translationFiles(dir) {

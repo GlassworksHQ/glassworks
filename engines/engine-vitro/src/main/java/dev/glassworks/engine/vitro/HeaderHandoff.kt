@@ -105,6 +105,10 @@ internal fun VitroView.bindFrontend(
         val config = dashboard ?: return@action
         // A dashboard with no views still has hui-root's dashboard-level actions.
         val view = config.views.getOrNull(currentViewIndex)
+        if (item == HeaderAction.EDIT && header.hasBackArrow) {
+            session?.navigate?.invoke("/config/energy/electricity?historyBack=1")
+            return@action
+        }
         when (item) {
             HeaderAction.SIDEBAR -> sidebar.toggle()
             HeaderAction.REFRESH -> refresh()

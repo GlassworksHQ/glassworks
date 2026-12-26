@@ -100,7 +100,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
     val footer = buildViewFooter(view, ctx)
-    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
+    // ha-panel-energy sets --ha-view-sections-column-max-width to 100%.
+    val maxWidth = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) widthDp.toFloat()
+        else dim("ha-view-sections-column-max-width", 500f)
+    val built = SectionsViewLayout(context, px(colGap), px(rowGap), maxWidth * dp, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)

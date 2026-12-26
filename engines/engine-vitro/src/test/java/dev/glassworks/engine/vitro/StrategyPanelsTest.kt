@@ -27,13 +27,12 @@ class StrategyPanelsTest {
         assertNull(StrategyPanels.of(StrategyPanels.config("climate").also { it.getJSONArray("views").put(JSONObject()) }, "climate"))
         assertEquals("security", StrategyPanels.of(StrategyPanels.config("security"), "security"))
         assertEquals("maintenance", StrategyPanels.of(StrategyPanels.config("maintenance"), "maintenance"))
-        // Not a summary's panel Vitro draws (yet): no panel.
-        assertNull(StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
+        assertEquals("energy", StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
     }
 
     @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
         // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
-        for (p in listOf("light", "climate", "security", "maintenance")) {
+        for (p in listOf("light", "climate", "security", "maintenance", "energy")) {
             assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
             assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBack=1"))
@@ -42,7 +41,7 @@ class StrategyPanelsTest {
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
         }
-        assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/energy"))
+        assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/energy"))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {
