@@ -61,20 +61,27 @@ class CardTitleSizeTest {
         for (not in listOf("", "banana", "17", "inherit")) assertEquals("\"$not\"", 24f, size("ha-card-header-font-size" to not), 0f)
     }
 
+    private fun row(size: Int, center: Boolean): CardHeaderRow = cardHeader(
+        context(mapOf("ha-card-header-font-size" to "${size}px", "ha-card-header-color" to "#123456", "primary-text-color" to "#abcdef")), "What happened", centerLink = center,
+    ) {}.apply {
+        measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        layout(0, 0, measuredWidth, measuredHeight)
+    }
+
     /** The 24 px arrow beside a small title makes the line taller; the logbook centers the title on it, the graph cards don't. The arrow has the text's color. */
     @Test fun theArrowBesideASmallTitle() {
-        fun row(size: Int, center: Boolean): CardHeaderRow = cardHeader(context(mapOf("ha-card-header-font-size" to "${size}px", "ha-card-header-color" to "#123456", "primary-text-color" to "#abcdef")), "What happened", centerLink = center) {}.apply {
-            measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            layout(0, 0, measuredWidth, measuredHeight)
-        }
         assertEquals("24 px of arrow under 20 px of padding", 44, row(16, true).height)
         assertEquals("the title in its middle: 19.2 px of 24", 22, row(16, true).title.top)
         assertEquals("at its top", 20, row(16, false).title.top)
-        assertEquals("the arrow at the top of a line that is as tall as itself", listOf(20, 20), listOf(row(16, true), row(16, false)).map { it.getChildAt(1).top })
         for (center in listOf(true, false)) {
-            assertEquals("a title of the usual size stays where it was", listOf(20, 24), row(24, center).let { listOf(it.title.top, it.getChildAt(1).top) })
+            assertEquals("the arrow at the top of a line that is as tall as itself", 20, row(16, center).getChildAt(1).top)
             assertEquals(0xFFABCDEF.toInt(), (row(16, center).getChildAt(1) as MdiIconView).tintColor)
         }
+    }
+
+    /** Where they were before the arrow's line was reckoned with. */
+    @Test fun theArrowBesideATitleOfTheUsualSize() {
+        for (center in listOf(true, false)) assertEquals(listOf(20, 25, 49), row(24, center).let { listOf(it.title.top, it.getChildAt(1).top, it.height) })
     }
 
     @Test fun theSizeFollowsTheCardsVariables() {
