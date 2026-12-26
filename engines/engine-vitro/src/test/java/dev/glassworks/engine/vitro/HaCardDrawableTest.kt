@@ -224,6 +224,9 @@ class HaCardDrawableTest {
             assertEquals(LEFT, b.getPixel(60, 5))
             assertEquals(FILL, b.getPixel(60, 6))
         }.first)
+        // Their border is a stroke, as it would show through ([CardRingWithoutPathTest] compares the picture).
+        assertEquals("a see-through card", 0, pathsFor { setColor(Color.argb(128, 40, 40, 40)) }.first)
+        assertEquals("a card that fades", 0, pathsFor { alpha = 128 }.first)
         assertEquals("a hidden border", 0, pathsFor { borderHidden = true }.also { (_, b) -> assertEquals(FILL, b.getPixel(60, 0)) }.first)
     }
 
@@ -232,8 +235,6 @@ class HaCardDrawableTest {
     fun belowAndroid10TheOtherCardsKeepTheirPaths() {
         val differing = floatArrayOf(18f, 18f, 4f, 4f, 0f, 0f, 9f, 9f)
         assertTrue("corners that differ", pathsFor { cornerRadii = differing }.first > 0)
-        assertTrue("a see-through card, whose border would show under it", pathsFor { setColor(Color.argb(128, 40, 40, 40)) }.first > 0)
-        assertTrue("a card that fades", pathsFor { alpha = 128 }.first > 0)
         assertTrue("a border that fills the card", pathsFor { setStroke(40, LEFT) }.first > 0)
     }
 
