@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -293,6 +294,44 @@ class MushroomShellHeightTest {
     private class Above(context: android.content.Context, override var exactHeightPx: Float) : View(context), ExactHeight {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
             setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), ExactOrigin.roundHalfUp(exactHeightPx.toDouble()))
+    }
+
+    @Test fun oneSectionsRowKeepsItsFractionWhenCenteringTheLines() {
+        val ctx = at(384, layout = "grid")
+        // A 56 CSS px slot is 134.4 px. Centering in just 134 puts the second line one pixel too high.
+        for (c in listOf(card(ctx, "person"), card(ctx, "light", """, "layout": "horizontal""""))) {
+            val grid = HaGridLayout(activity, 12, 0, 0, stretch = true)
+            grid.addView(c, HaGridLayout.LayoutParams.slot(12, 56f, ctx.dp))
+            activity.setContentView(grid)
+            ShadowLooper.idleMainLooper()
+            grid.lay(778)
+            assertEquals(134, c.height)
+            assertEquals(listOf(59, 101), baselines(c))
+        }
+    }
+
+    @Test fun aNewFractionAloneMovesBothBaselines() {
+        val ctx = at(384)
+        val above = Above(activity, 99.6f)
+        val cover = card(ctx, "cover")
+        val stack = ExactStackColumn(activity)
+        for (c in listOf(above, cover)) stack.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        activity.setContentView(stack)
+        fun lines(y: Float): List<Int> {
+            above.exactHeightPx = y
+            above.requestLayout()
+            stack.lay(778)
+            assertEquals(100, cover.top)
+            return baselines(cover)
+        }
+        // At 2.4x the line centers are 47.6 and 90.8 px down. The font adds whole or half pixels.
+        val first = lines(99.51f)
+        assertEquals(2, first.size)
+        // GeckoView at 2.4x, 0.4 px into the pixel: only the state moves. The name's half leading
+        // loses half an app unit, putting its baseline just above the tie.
+        assertEquals(listOf(first[0], first[1] + 1), lines(100.4f))
+        assertEquals(first.map { it + 1 }, lines(100.49f))
+        assertEquals(first, lines(99.51f))
     }
 
     /** Chips round their rows from the card's own exact top: 7.5 px of padding at 1.5x end at 8 from a whole px, at 7 from 0.4 under one. */
