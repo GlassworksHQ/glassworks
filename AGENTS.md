@@ -16,6 +16,7 @@ HA is the brain, ESPHome is the wire, the dashboard is the UI, and nothing gets 
 
 ## Process & voice
 
+- **Agent time:** Run related tests together (one Gradle task with repeated `--tests` filters). Check that every requested class ran. For long jobs, keep the command's handle and wait for completion while doing independent work. Use PR notifications when available. Avoid sleep-and-check loops and detached `tail -f | grep` pipelines, which can outlive the agent.
 - **PRs:** Attach before/after screenshots (`gh pr ... --attach`) for UI changes (panel screencap, `*Mockups*`, or Kiln `?demo=`). Don't edit `CHANGELOG.md` or `frames/generic-android/CHANGELOG.md`. For a user-visible change, put the entry on a `Changelog:` line in the PR body: the section (`Added`/`Changed`/`Fixed`), the target (`root`, `generic-android`, or both), a **bold one-line summary** and a sentence on what users see. For example: `Changelog: Fixed (root + generic-android): **Vitro keeps card defaults when YAML options are blank.** Cards no longer lose their default color.` Otherwise write `Changelog: none`. A daily bundle PR copies the merged entries under **[Unreleased]**.
 - **Hardware research:** Document probes—including dead ends, commands, redacted logs, and confidence (`verified`/`read`/`untested`)—in the same PR using [`docs/research/TEMPLATE.md`](docs/research/TEMPLATE.md).
 - **Copy:** Clear, conversational American English; honest about beta/experimental status.
