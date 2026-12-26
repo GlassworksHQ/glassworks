@@ -6,11 +6,16 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -22,8 +27,6 @@ import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
-import android.graphics.drawable.LayerDrawable
-import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,9 +54,9 @@ class AlarmPanelRowsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(theme: ThemeCatalog, dark: Boolean) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = ThemeResolver.resolve(theme, dark, theme.themes.keys.firstOrNull()), resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { _, _, _, _ -> },
         navigate = {}, openMoreInfo = {},
@@ -67,7 +70,7 @@ class AlarmPanelRowsTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The corpus case `alarm-panel` in a section [span] columns wide, laid out. */
-    private fun card(span: Int): AlarmPanelCardView {
+    private fun card(span: Int, theme: ThemeCatalog = ThemeCatalog(), dark: Boolean = true): AlarmPanelCardView {
         store.putLocal(EntityState("alarm_control_panel.house_alarm", "disarmed", mapOf(
             "friendly_name" to "House Alarm", "code_format" to "number", "code_arm_required" to false, "supported_features" to 6,
         )))
@@ -75,10 +78,45 @@ class AlarmPanelRowsTest {
         val root = FrameLayout(activity).apply { clipChildren = false }
         activity.setContentView(root)
         root.addView(section, FrameLayout.LayoutParams(((150 * span + 24 * (span - 1)) * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-        val card = AlarmPanelCardView(ctx(), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house_alarm", "name": "Alarm"}""")))
+        val card = AlarmPanelCardView(ctx(theme, dark), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house_alarm", "name": "Alarm"}""")))
         section.addView(card, HaGridLayout.LayoutParams(12 * span, full = true))
         repeat(3) { idle() }
         return card
+    }
+
+    @Test
+    fun theChipAndCodeFieldFollowTheTheme() {
+        val theme = ThemeCatalog(themes = mapOf("Mint" to ThemeCatalog.ThemeDefinition(base = mapOf(
+            "text-primary-color" to "#0a0b0f", "ha-color-form-background" to "var(--field)", "field" to "#384966",
+        ))))
+        for (dark in listOf(true, false)) {
+            val views = all(card(2, theme, dark))
+            val label = views.filterIsInstance<TextView>().single { it.text.toString() == "Disarmed" }
+            assertEquals(0xFF0A0B0F.toInt(), label.currentTextColor)
+            assertEquals(label.currentTextColor, views.filterIsInstance<MdiIconView>().first().tintColor)
+            val field = views.filterIsInstance<FrameLayout>().mapNotNull { it.background as? LayerDrawable }.single()
+            assertEquals(0xFF384966.toInt(), (field.getDrawable(0) as GradientDrawable).color?.defaultColor)
+        }
+    }
+
+    @Test
+    fun textCodesUseTheSameThemedFillAsTheKeypad() {
+        val theme = ThemeCatalog(themes = mapOf("Mint" to ThemeCatalog.ThemeDefinition(base = mapOf("ha-color-form-background" to "#384966"))))
+        val card = card(2, theme)
+        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "text")))
+        idle()
+        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
+        val fill = (input.background as? LayerDrawable)?.getDrawable(0) as? ColorDrawable
+        assertEquals(0xFF384966.toInt(), fill?.color)
+    }
+
+    @Test
+    fun defaultFieldFillStaysTheSameInBothModes() {
+        for (dark in listOf(true, false)) {
+            val field = all(card(2, dark = dark)).filterIsInstance<FrameLayout>().single { it.background is LayerDrawable }
+            val fill = (field.background as LayerDrawable).getDrawable(0) as GradientDrawable
+            assertEquals(if (dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt(), fill.color?.defaultColor)
+        }
     }
 
     private fun top(card: View, v: View): Int {
