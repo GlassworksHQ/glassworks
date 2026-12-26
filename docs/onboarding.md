@@ -597,6 +597,9 @@ minute with TalkBack). `WelcomeSeen` remembers it for the whole install: on the 
 comes before the question whether this is a panel or a phone, and whichever is picked doesn't show it again. A panel
 that was set up before the app had it never sees it, and one that was reset does.
 
+With a settings PIN on a panel that was set up before, there is no welcome: Wi-Fi setup stays behind the PIN (#4426), and
+the welcome is no way around it.
+
 It is drawn with OpenGL ES 3 on a thread of its own (`WelcomeGlass`), from numbers that depend on nothing but the time
 (`WelcomeShow`). Before its first picture it draws its most expensive moment out of sight and takes the most a frame has
 time for (`WelcomeLevel`); it goes down a level if the panel turns out slower. While the app still starts it already makes

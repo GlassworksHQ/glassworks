@@ -394,6 +394,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
     `e1d6480102fed30739fead0faee463101f892c8f` (SHA-256
     `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`)
   - Used by the app's own screens: voice overlay, timers, settings menu, setup and loading screens.
+- `assets/manage/inter.woff2`: a subset of the same **Inter** (Latin letters, figures and signs; both axes; no hinting), made
+  from `res/font/inter.ttf` by `tools/branding/subset-inter.py`. The panel's Manage page and QR-code pages load it. OFL-1.1,
+  the same copyright, which stays in the file.
 - `assets/setup/`: the setup page the panel serves at `/setup` (#34), a build of Kiln's setup steps
   (`kiln/apps/kiln/lan/`). This project's code is MIT. It bundles:
   - **React** and **React DOM** 19.3.0, **scheduler** 0.28.0: MIT, "Copyright (c) Meta Platforms, Inc.

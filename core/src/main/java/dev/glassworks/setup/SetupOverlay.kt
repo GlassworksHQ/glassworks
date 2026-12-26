@@ -126,6 +126,8 @@ class SetupOverlay(
         val signinChecking: Boolean = false,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
+        /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
+        val closable: Boolean = false,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
@@ -135,6 +137,8 @@ class SetupOverlay(
     /** Manual URL submitted; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
+    var onClose: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
@@ -272,7 +276,7 @@ class SetupOverlay(
     } }
     private val welcome by welcomeScene
     private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
-    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() }; visibility = View.GONE }
+    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
 
@@ -818,6 +822,14 @@ class SetupOverlay(
         relight(this)
     }
 
+    /** Hides at once without a fade (screen off while Wi-Fi setup was unlocked behind the settings PIN). */
+    fun hideNow() {
+        hide()
+        fading?.cancel()
+        see(0f)
+        gone()
+    }
+
     private fun cancelFinish() {
         removeCallbacks(opener)
         if (model?.step == SetupFlow.DONE) afterWelcome = null // the end that waited for it is called off
@@ -902,8 +914,8 @@ class SetupOverlay(
         if (changed || title != sceneTitle) { if (scene != null) comeIn(); column.toTop() }
         scene = now
         sceneTitle = title
-        previewChip.put(T("onboarding.preview.close"))
-        previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
+        previewChip.put(if (m.closable && !m.preview) T("onboarding.wifi.close") else T("onboarding.preview.close"))
+        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
