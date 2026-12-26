@@ -145,6 +145,15 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val placeholder = cameraImage?.let { cameraPlaceholder(ctx) }
     private var cameraUnavailable = false
 
+    /** In place of a picture-entity's or picture-glance's picture that can't be loaded; hui-picture-card has a plain `<img>`. */
+    private val broken = if (config.type == "picture") null else BrokenPicture(ctx, this) { placeholder ?: if (isLive) streamHost else img }
+
+    /** [url] isn't there: its box, and no earlier picture under it. */
+    private fun refuse(url: String) { filtered.show(null); broken?.show(url) }
+
+    /** Whether the gray box of a picture that couldn't be loaded shows. Tests. */
+    internal val brokenShownForTests: Boolean get() = broken?.shown == true
+
     private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {
         if (unavailable == cameraUnavailable) return
         cameraUnavailable = unavailable
@@ -221,6 +230,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun showBitmap(bmp: android.graphics.Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
+        broken?.hide()
         filtered.show(bmp)
         takeAspect(bmp.width, bmp.height)
     }
@@ -310,6 +320,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                             ++mediaGen
                             loadingMediaUrl = null
                             shownMediaUrl = null
+                            broken?.asked(null)
                             filtered.show(null)
                             return@observe
                         }
@@ -320,7 +331,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this) { bmp ->
+                    broken?.asked(target)
+                    ctx.loadImage(target, this, refused = { if (gen == mediaGen) { shownMediaUrl = null; refuse(target) } }) { bmp ->
                         if (gen != mediaGen) return@loadImage
                         loadingMediaUrl = null
                         if (bmp != null) {
@@ -330,7 +342,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     }
                 }
             } else {
-                ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
+                ctx.loadImage(staticImage, this, refused = { refuse(staticImage) }) { bmp -> if (bmp != null) showBitmap(bmp) }
             }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
@@ -345,16 +357,19 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun showPicture(pic: String?) {
             val generation = ++pictureGeneration
             latestPicture = pic
+            broken?.asked(pic)
             // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
             if (isLive || cameraUnavailable) return
             if (pic == null) {
                 filtered.show(null)
                 return
             }
-            ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
+            ctx.loadImage(pic, this, refused = { if (generation == pictureGeneration) refuse(pic) }) { bmp ->
+                if (bmp != null && generation == pictureGeneration) showBitmap(bmp)
+            }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
-        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
         if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
         if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
         if (config.entity == null) applyStateFilter(null)
@@ -598,15 +613,18 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
+        // Before any picture has loaded, hui-image's `.ratio` box, in a slot of any height too.
+        broken?.view?.layoutParams?.height = if (loaded || box != MATCH_PARENT) box else Math.round(inner / (slotAspect ?: PictureAspect.DEFAULT)).coerceAtLeast(1).takeIf { it < height - paddingTop - paddingBottom } ?: MATCH_PARENT
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         captionsOnTheirLine(ctx.dp, caption, stateCaption)
-        for (v in arrayOf(img, streamHost, placeholder)) {
+        for (v in arrayOf(img, streamHost, placeholder, broken?.view)) {
             if (v == null || v.parent !== this) continue
-            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight) else pictureEnd?.let(v::endAt)
+            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
+            else if (v !== broken?.view || slotAspect != null || configuredAspect == null) pictureEnd?.let(v::endAt)
         }
     }
 

@@ -61,7 +61,7 @@ class ManageServer(
     private val saveWaitMs: Long = SAVE_WAIT_MS,
     /** A monotonic clock in ms for the questions' expiry: a wall clock that jumps (NTP, a time zone) mustn't stretch or cut it. */
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
-    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]), or null when this build has none (#466). */
+    /** All panels' scripts by file name ([ManagePages.PANELS_SCRIPT]) and the pages' font, or null when this build has none (#466). */
     private val scripts: (String) -> ByteArray? = { null },
     /** How often kept Home Assistant sign-ins of ended sessions are revoked, off the request threads; 0 for never (tests call [sweep]). */
     sweepMs: Long = 60_000,
@@ -374,6 +374,7 @@ class ManageServer(
         if (req.path.startsWith(ManageApi.PREFIX)) return api.handle(req)
         if (req.path == HANDOFF) return if (req.method == "POST") handoff(req) else HttpResponse.seeOther("/")
         if (req.path.startsWith(SCRIPTS)) return script(req.path.removePrefix(SCRIPTS))
+        if (req.path == PageShell.FONT) return font()
         if (req.method != "GET" && req.method != "HEAD" && req.method != "POST") return HttpResponse.text(405, manageText("manage.error.notAllowed"))
         if (req.method == "POST" && !sameOrigin(req)) return HttpResponse.text(403, manageText("manage.error.form"))
         val session = sessions.lookup(req.cookies[SESSION], haBase())
@@ -576,7 +577,7 @@ class ManageServer(
         // From the same read as the address the page gets: a kept sign-in counts only if it's for that address (CodeRabbit on #534).
         val haSignIn = ha != null && kept[session]?.haBase == ha
         val haOrigin = ha?.let(::origin)?.let { o -> " $o " + o.replaceFirst("http", "ws") }.orEmpty()
-        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; base-uri 'none'; frame-ancestors 'none'; " +
+        val csp = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data: blob:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; " +
             "connect-src 'self' http://*:$PORT$haOrigin; form-action 'self' http://*:$PORT"
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
@@ -654,6 +655,12 @@ class ManageServer(
     private fun script(name: String): HttpResponse {
         val bytes = name.takeIf { it in SCRIPT_FILES }?.let(scripts) ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         return HttpResponse(200, mapOf("Content-Type" to "text/javascript; charset=utf-8", "Cache-Control" to "no-cache", "X-Content-Type-Options" to "nosniff"), bytes)
+    }
+
+    /** [PageShell.FONT]: no session, as the sign-in page is in Inter too. Its address changes with it, so browsers keep it. */
+    private fun font(): HttpResponse {
+        val bytes = scripts("inter.woff2") ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
+        return HttpResponse(200, mapOf("Content-Type" to "font/woff2", "Cache-Control" to "public,max-age=31536000,immutable", "X-Content-Type-Options" to "nosniff"), bytes)
     }
 
     /**
@@ -1293,7 +1300,7 @@ class ManageServer(
 
         /** A page with a script of the panel's own: [img] is where its pictures come from, [connect] who it may talk to. */
         private fun scriptCsp(img: String, connect: String) =
-            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+            "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
         /** The page with this panel's screen: its script talks to this panel, and draws the pictures it gets. */
         val REMOTE_CSP = scriptCsp("blob:", "'self'")

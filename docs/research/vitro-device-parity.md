@@ -1128,6 +1128,14 @@ gives an all-line chart a `dataZoom` with `filterMode: "boundaryFilter"` (`_getD
 `selectRange` on the window (`DataStore.selectRange`), so no point outside it is kept, not even the nearest one (**read**).
 Vitro had ported the intent (`boundaryFilter`), not what runs.
 
+> **Corrected on 2026-12-25 (#4429): this reading was wrong.** The frontend adds the mode to ECharts itself
+> (`src/resources/echarts/axis-proxy-patch.ts`, the same in 2026.10, 2026.11 and 2026.12): the nearest point outside
+> each end is kept (**verified** on its own page: a week and a month of statistics start at the graph's left edge, and
+> a tap there shows the hour before it). There was no stub in this case because the first *state* was nearer than the
+> statistic at 10:00: on a running clock it's a moment before the window, and so it's the point that's kept. What
+> follows about `historyWindowStart` is history too: that function is gone, and a line graph keeps the nearest point
+> outside, zoomed or not.
+
 Filtering at the time axis' start broke 28 cards that matched before (shape 0.09 to 0.33). The first state the
 history stream sends sits at the moment the card subscribed (the request's `start_time`), and the chart's window is
 `now - hours_to_show` when it computes the chart (`state-history-charts.ts`), so a monotonic clock would put the
