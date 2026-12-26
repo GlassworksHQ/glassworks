@@ -68,8 +68,8 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
     private fun fact(t: Tile): String {
         // All fine needs no dot of its own: the headline has it.
         val dot = when (t.tone) { Tile.Tone.PROBLEM -> dot("bad"); Tile.Tone.WORKING -> dot("work"); else -> "" }
-        val values = arrayOf("label" to t.label, "dot_html" to dot, "value" to t.value, "detail" to t.detail)
-        return if (t.href == null) OVERVIEW.fill("fact", *values) else OVERVIEW.fill("factlink", "href" to t.href, *values)
+        return if (t.href == null) OVERVIEW.fill("fact", "label" to t.label, "dot_html" to dot, "value" to t.value, "detail" to t.detail)
+        else OVERVIEW.fill("factlink", "href" to t.href, "label" to t.label, "dot_html" to dot, "value" to t.value, "detail" to t.detail)
     }
 
     /** A newer version, when the panel knows of one: that it's up to date it can't know for sure, so nothing says so. */
