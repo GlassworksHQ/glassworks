@@ -15,11 +15,12 @@ private const val APART_PX = 0.5f
 /**
  * The whole px this one-line text needs for GeckoView to show all of it, [now] where that's enough: Android asked for [now]. Android's width
  * of a text can be a hair under a whole px and GeckoView's a hair over: "Living room" at 24 px and a weight of 500 is 127.98 and 128.03.
- * What gave it the 128 px it had asked for got "Living roo…", with all the room there was.
+ * What gave it the 128 px it had asked for got "Living roo…", with all the room there was. A text that's a whole px wide to a hair, Android
+ * cuts itself in the width it asked for ("Guest room" at 111.0).
  */
 internal fun TextView.geckosWholePx(now: Int, paint: Paint): Int {
-    val line = layout?.takeIf { it.lineCount == 1 }?.getLineWidth(0) ?: return now
-    if (now - line !in 0f..APART_PX) return now
+    val line = layout?.takeIf { it.lineCount == 1 } ?: return now
+    if (line.getEllipsisCount(0) == 0 && now - line.getLineWidth(0) !in 0f..APART_PX) return now
     val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
     val shown = transformationMethod?.getTransformation(text, this) ?: text
     return max(now, ceil(GeckoTextCut.cachedAdvances(shown, paint, au).sum() / au.toDouble()).toInt())

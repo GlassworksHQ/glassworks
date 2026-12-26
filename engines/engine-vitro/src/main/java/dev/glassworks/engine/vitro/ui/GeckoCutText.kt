@@ -323,9 +323,11 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     /** Asked how wide it wants to be, the text asks for the px it's then cut by ([geckosWholePx]). */
     private fun askForGeckosWidth(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY || clip || gecko || !oneLine()) return
+        val most = limit(widthMeasureSpec) ?: Int.MAX_VALUE
+        if (measuredWidth >= most) return
         val pads = compoundPaddingLeft + compoundPaddingRight
         val wants = geckosWholePx(measuredWidth - pads, cutPaint()) + pads
-        if (wants > measuredWidth && wants <= (limit(widthMeasureSpec) ?: wants)) super.onMeasure(MeasureSpec.makeMeasureSpec(wants, MeasureSpec.EXACTLY), heightMeasureSpec)
+        if (wants in measuredWidth + 1..most) super.onMeasure(MeasureSpec.makeMeasureSpec(wants, MeasureSpec.EXACTLY), heightMeasureSpec)
     }
 
     /**
