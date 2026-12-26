@@ -590,9 +590,10 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         if (canvasLeft != 0f) canvas.translate(canvasLeft, 0f)
         canvas.clipRect(0f, 0f, shownWidth, shownHeight)
         canvas.scale(density * sx, density * sy)
+        val frame = labels?.forFrame
         for (item in over?.over(s) ?: s.order) when (item) {
             is ChartScene.Text -> {
-                val label = labels?.get(item)
+                val label = frame?.get(item)
                 if (label == null) drawText(canvas, item) else drawStretchedText(canvas, label)
             }
             else -> ChartScene.paint(canvas, item, paint, over)

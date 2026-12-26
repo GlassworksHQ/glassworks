@@ -28,9 +28,8 @@ internal fun Paint.setLabel(t: ChartScene.Text) {
 internal class StretchedLabel(val bitmap: android.graphics.Bitmap, val x: Int, val y: Int)
 
 /**
- * A stretched scene keeps its labels while it is on screen. [byText] is the draw list's index, [byValue] lets
- * a new scene keep unchanged axes from the first frame, even if other charts have since filled the shared cache.
- * Both belong to the main thread. Only the graph thread reads or writes the cache's entries.
+ * A stretched scene starts with the preceding scene's unchanged labels, even if other charts have since filled
+ * the shared cache. The graph thread alone uses the cache and publishes a complete, immutable index in one swap.
  */
 internal class ChartLabels(private val density: Float, private val sx: Float, private val sy: Float) {
     /** What a stretched label's pixels follow from: the label as the scene gives it, and the stretch. */
@@ -41,10 +40,18 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
         constructor(t: ChartScene.Text, sx: Float, sy: Float) : this(t.drawn, t.x, t.cy, t.align, t.color, t.bold, t.size, t.border, sx, sy)
     }
 
-    private val byText = IdentityHashMap<ChartScene.Text, StretchedLabel>()
-    private val byValue = HashMap<Key, StretchedLabel>()
+    private class Index {
+        val byText = IdentityHashMap<ChartScene.Text, StretchedLabel>()
+        val byValue = HashMap<Key, StretchedLabel>()
 
-    operator fun get(text: ChartScene.Text): StretchedLabel? = byText[text]
+        fun keep(text: ChartScene.Text, key: Key, label: StretchedLabel) {
+            byText[text] = label
+            byValue[key] = label
+        }
+    }
+
+    @Volatile private var visible = Index()
+    val forFrame: Map<ChartScene.Text, StretchedLabel> get() = visible.byText
 
     // Cancelling also releases the view while this job is queued behind others.
     @Volatile private var ready: ((Int) -> Unit)? = null
@@ -54,55 +61,53 @@ internal class ChartLabels(private val density: Float, private val sx: Float, pr
     }
 
     fun prepare(scene: ChartScene, previous: ChartLabels?, done: (Int) -> Unit) {
+        val old = previous?.visible
+        val kept = visible
         val missing = LinkedHashMap<ChartScene.Text, Key>()
         for (item in scene.order) {
             // Includes the borders drawn behind the words, which aren't in scene.texts.
             if (item !is ChartScene.Text || item.text.isEmpty()) continue
             val key = Key(item, sx, sy)
-            val kept = previous?.byValue?.get(key)
-            if (kept == null) missing[item] = key else keep(item, key, kept)
+            val label = old?.byValue?.get(key)
+            if (label == null) missing[item] = key else kept.keep(item, key, label)
         }
         if (missing.isEmpty()) return
         ready = done
         val cache = shared?.takeIf { it.density == density } ?: Cache(density).also { shared = it }
-        GraphWork.run(main, { make(missing, cache) }) { batch ->
-            val publish = ready ?: return@run
-            ready = null
-            for ((text, key) in missing) batch.labels[key]?.let { keep(text, key, it) }
-            publish(batch.made)
+        GraphWork.render {
+            if (ready == null) return@render
+            val complete = Index()
+            complete.byText.putAll(kept.byText)
+            complete.byValue.putAll(kept.byValue)
+            val made = make(missing, cache, complete)
+            if (ready == null) return@render
+            visible = complete
+            main.post {
+                ready?.invoke(made)
+                ready = null
+            }
         }
     }
 
-    private fun keep(text: ChartScene.Text, key: Key, label: StretchedLabel) {
-        byText[text] = label
-        byValue[key] = label
-    }
-
-    private class Batch {
-        val labels = HashMap<Key, StretchedLabel>()
+    private fun make(missing: Map<ChartScene.Text, Key>, cache: Cache, complete: Index): Int {
         var made = 0
-    }
-
-    private fun make(missing: Map<ChartScene.Text, Key>, cache: Cache): Batch {
-        val batch = Batch()
         var scratch: LabelScratch? = null
         try {
             for ((text, key) in missing) {
                 if (ready == null) break
-                if (key in batch.labels) continue
-                val label = cache.get(key) ?: run {
+                val label = complete.byValue[key] ?: cache.get(key) ?: run {
                     val work = scratch ?: LabelScratch().also { scratch = it }
                     rasterize(text, sx, sy, work)?.also {
                         cache.put(key, it)
-                        batch.made++
+                        made++
                     }
                 }
-                if (label != null) batch.labels[key] = label
+                if (label != null) complete.keep(text, key, label)
             }
         } finally {
             scratch?.source?.recycle()
         }
-        return batch
+        return made
     }
 
     private class Cache(val density: Float) : LruCache<Key, StretchedLabel>(1024 * 1024) {

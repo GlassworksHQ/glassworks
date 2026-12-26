@@ -237,19 +237,25 @@ class ChartLabelReuseTest {
         assertEquals(0, other.labelsRasterized)
     }
 
-    @Test
-    fun firstFrameHasTextAndNeverRasterizesWhileTheWorkerIsBusy() {
+    private fun <T> whileBusy(block: () -> T): T {
         val release = CountDownLatch(1)
         GraphWork.run(Handler(Looper.getMainLooper()), { release.await(10, TimeUnit.SECONDS) }) {}
-        val v = try {
+        return try {
+            block()
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test
+    fun firstFrameHasTextAndNeverRasterizesWhileTheWorkerIsBusy() {
+        val v = whileBusy {
             val pending = chart(958, 61f, labels())
             val direct = chart(958, 61f, emptyList())
             direct.setSizedScene { _, _ -> scene(labels()).apply { straight = true } }
             assertSame("still draws the text", frame(direct), frame(pending))
             assertEquals(0, pending.labelsRasterized)
             pending
-        } finally {
-            release.countDown()
         }
         assertSame("settled", expected(v, labels()), drawn(v))
         assertEquals(8, v.labelsRasterized)
@@ -287,8 +293,10 @@ class ChartLabelReuseTest {
         val before = drawn(v)
         repeat(3) { n ->
             val texts = labels(extra = listOf(ChartScene.Text("$n", 200f, 15f, Paint.Align.LEFT, Color.WHITE, false)))
-            v.setSizedScene { _, _ -> scene(texts) }
-            val waiting = frame(v)
+            val waiting = whileBusy {
+                v.setSizedScene { _, _ -> scene(texts) }
+                frame(v)
+            }
             val unchanged = 32 * (v.width + 2) until before.size
             assertEquals(0, unchanged.count { before[it] != waiting[it] })
             assertSame("refresh $n", expected(v, texts), drawn(v))
@@ -302,7 +310,10 @@ class ChartLabelReuseTest {
         for ((i, ch) in "8:00PM°C".withIndex()) {
             val x = 12f + i * 86f
             val letter = ChartScene.Text(ch.toString(), x, 45f, Paint.Align.CENTER, Color.WHITE, false)
-            val v = chart(958, 61f, listOf(letter))
+            val (v, first) = whileBusy {
+                val view = chart(958, 61f, listOf(letter))
+                view to frame(view)
+            }
             fun center(pixels: IntArray, horizontal: Boolean): Double {
                 var mass = 0.0
                 var moment = 0.0
@@ -316,7 +327,6 @@ class ChartLabelReuseTest {
                 assertTrue("visible $ch", mass > 0)
                 return moment / mass
             }
-            val first = frame(v)
             val settled = drawn(v)
             for (axis in listOf(true, false)) assertEquals("$ch at $x", center(settled, axis), center(first, axis), 1.0)
         }
@@ -324,8 +334,11 @@ class ChartLabelReuseTest {
 
     @Test
     fun aFinishedBatchWaitingForTheMainThreadCannotReplaceNewerData() {
+        val before = GraphWork.pending.get()
         val v = chart(958, 61f, labels())
         chartWorkerBarrier()
+        assertEquals("only the barrier still awaits main", before + 1, GraphWork.pending.get())
+        assertSame("ready before the redraw post", expected(v, labels()), frame(v))
         val next = labels(shift = 55f)
         v.setSizedScene { _, _ -> scene(next) }
         assertSame("the next scene", expected(v, next), drawn(v))

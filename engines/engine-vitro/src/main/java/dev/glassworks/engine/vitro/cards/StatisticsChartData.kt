@@ -26,7 +26,7 @@ import kotlin.math.min
 
 /**
  * Graph work off the main thread: building and down-sampling a chart's series. One thread for every card (and one for
- * history [lines]), so a dashboard of graphs never competes with itself, and each result reaches its card through the main looper.
+ * history [lines]), so a dashboard of graphs never competes with itself.
  */
 object GraphWork {
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-graph").apply { isDaemon = true } }
@@ -39,6 +39,18 @@ object GraphWork {
 
     /** Runs [work] on the graph thread and [done] with its result on [main]; a failed job is logged and dropped. */
     fun <T> run(main: Handler, work: () -> T, done: (T) -> Unit) = run(main, work, executor, done)
+
+    /** The worker publishes the finished pixels itself. A subsequent invalidation needn't run for them to be ready. */
+    internal fun render(work: () -> Unit) {
+        pending.incrementAndGet()
+        executor.execute {
+            try {
+                runCatching(work).onFailure { Log.w("VitroGraph", "graph drawing failed", it) }
+            } finally {
+                pending.decrementAndGet()
+            }
+        }
+    }
 
     internal fun <T> run(main: Handler, work: () -> T, on: Executor, done: (T) -> Unit) {
         pending.incrementAndGet()
