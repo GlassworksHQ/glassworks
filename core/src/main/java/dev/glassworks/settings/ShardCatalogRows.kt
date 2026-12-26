@@ -17,11 +17,13 @@ internal class ShardCatalogRows(
     override fun get(index: Int) = items[index]
 
     class Card(
-        private val id: String,
+        val id: String,
         val name: String,
         val description: SettingsItem.Note,
         val uses: SettingsItem.Info,
         val state: SettingsItem,
+        /** The panel is installing it now. */
+        val working: () -> Boolean = { false },
     ) {
         val group = SettingsItem.Group(name, listOf(description, uses, state)).keyed("catalog:$id")
         val usesLine get() = "${uses.title()} · ${uses.detail()}"

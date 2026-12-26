@@ -501,7 +501,7 @@ class VitroPerfLeversTest {
     // and takes its layer as a card built at that width would.
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
-    @Config(qualifiers = "w1280dp-h800dp-mdpi")
+    @Config(qualifiers = "w590dp-h800dp-mdpi")
     fun aCardWhoseTitleSpillsGivesItsLayerBackAndTakesItAgainOnceItFits() {
         val store = EntityStore()
         put(store, "sensor.attic", "21", "unit_of_measurement" to "°C")
@@ -515,7 +515,7 @@ class VitroPerfLeversTest {
             vv.layout(0, 0, w, 800)
             idle()
         }
-        lay(150)
+        lay(150) // one column, as at 590: the view isn't built again
         val (graph, attic) = all(vv).filterIsInstance<dev.glassworks.engine.vitro.cards.HistoryGraphCardView>()
         fun held(card: View) = generateSequence(card) { it.parent as? View }.first { vv.layerPool.budgetOf(it) != null }
         val layered = held(graph)
@@ -529,7 +529,7 @@ class VitroPerfLeversTest {
         assertEquals("off its layer", View.LAYER_TYPE_NONE, layered.layerType)
         assertFalse("its share given back", budget.holds(layered))
 
-        lay(1280)
+        lay(590)
         assertFalse("the title fits", graph.contentSpills)
         assertFalse(LayerPool.spillsPastCard(layered))
         assertEquals("clipped again as a card that never spilled", clips(attic), clips(graph))

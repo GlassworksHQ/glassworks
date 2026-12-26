@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.ErrorCardRow
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
+import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.ui.Inter
@@ -131,6 +132,20 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     /**
+     * `ha-card.fixed-height`: in a section, with `rows` a number. The name is at the card's end then, and the gauge in the middle
+     * of what's left over it, where any other gauge is centered together with its name.
+     */
+    private val fixedHeight = ctx.cardLayout == "grid" && raw.optJSONObject("grid_options")?.opt("rows") is Number
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (!fixedHeight) return
+        val nameTop = col.height - col.paddingBottom - nameView.height
+        nameView.offsetTopAndBottom(nameTop - nameView.top)
+        dial.offsetTopAndBottom(col.paddingTop + Math.round((nameTop - col.paddingTop - dial.height) / 2f) - dial.top)
+    }
+
+    /**
      * HA's `hui-warning` in place of the gauge, titled [title] for an administrator (the icon alone for anyone
      * else), or the gauge again for null. The card shrinks to it, and it takes no action.
      */
@@ -149,8 +164,8 @@ class GaugeCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private fun render(s: EntityState?) {
-        nameView.text = config.name(s) ?: s?.displayName ?: config.entity
-        // `p.title` with an empty name (`name: ""`) has no line box: 0 px, and the gauge takes the room.
+        nameView.text = (config.name(s) ?: s?.displayName ?: config.entity)?.orNoLine()
+        // `p.title` with an empty name (`name: ""`, `" "`) has no line box: 0 px, and the gauge takes the room.
         (nameView.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
             val h = if (nameView.text.isEmpty()) 0 else ctx.px(28f)
             if (lp.height != h) { lp.height = h; nameView.requestLayout() }
@@ -503,6 +518,9 @@ internal object GaugeCardSpec : CardSpec(
     type = "gauge",
     build = { GaugeCardView(ctx, card) },
     masonry = MasonrySize.Static { 4 },
+    // hui-gauge-card's getGridOptions, from HA 2026.11 on. A 2026.10 has none and squeezes the gauge into one row; Vitro
+    // doesn't (docs/vitro-differences.md).
+    gridMinimums = { HaGridSize(null, 2) },
     fullHeight = true,
     configError = { entityCard() },
 )

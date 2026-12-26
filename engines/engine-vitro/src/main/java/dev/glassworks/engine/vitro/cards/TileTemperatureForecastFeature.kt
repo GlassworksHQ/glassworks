@@ -59,14 +59,13 @@ internal class TileTemperatureForecastFeatureView(
         }
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val rect = RectF()
-        private val clip = Path()
-        private val clipRect = RectF()
-        private val bottomRadii = FloatArray(8)
+        private val round = RoundClip(this)
 
         override fun onDraw(canvas: Canvas) {
             val wPx = width.toFloat()
             val hPx = height.toFloat()
             if (wPx <= 0f || hPx <= 0f) return
+            if (!isHourlyMode) round.off() // the daily bars stand in square corners
             // Intentional fix over HA (#4078, docs/vitro-differences.md): HA reverses the day/hour labels in RTL via
             // CSS flex/grid while leaving the SVG plot LTR; mirror the plot horizontally so each bar/point sits above
             // its own label.
@@ -198,16 +197,8 @@ internal class TileTemperatureForecastFeatureView(
                 fillPaint.shader = LinearGradient(0f, 0f, 0f, hPx, fillColors, positions, Shader.TileMode.CLAMP)
             }
 
-            val r = 8f * dp
-            bottomRadii[4] = r
-            bottomRadii[5] = r
-            bottomRadii[6] = r
-            bottomRadii[7] = r
-            clipRect.set(0f, 0f, wPx, hPx)
-            clip.reset()
-            clip.addRoundRect(clipRect, bottomRadii, Path.Direction.CW)
             canvas.save()
-            canvas.clipPath(clip)
+            round.clipBottom(canvas, 8f * dp)
             canvas.drawPath(fill, fillPaint)
             canvas.drawPath(line, linePaint)
             canvas.restore()

@@ -8,7 +8,6 @@
  "expect": {
   "light.light_on_dimmed": "on"
  },
- "route": "island",
  "card": {
   "type": "conditional",
   "conditions": [

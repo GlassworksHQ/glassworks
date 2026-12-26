@@ -1,0 +1,1439 @@
+{
+"source": "ha-yaml-editor's lines and colors in More Info's details, Home Assistant frontend 20261125.5 in Chromium",
+"attributes": {
+"friendly_name": "Desk lamp",
+"brightness": 128,
+"supported_features": 44,
+"supported_color_modes": [
+"color_temp",
+"hs"
+],
+"color_mode": "hs",
+"hs_color": [
+28.4,
+64.7
+],
+"effect_list": [
+"None",
+"Colorloop",
+"Slow fade"
+],
+"effect": "None",
+"docs": "https://homeassistant.local/lamps/desk",
+"access_token": "made-up-token",
+"note": "First line\nSecond   line with 'quotes' and: a colon",
+"empty": null,
+"on_battery": false,
+"room 10": "b",
+"room 2": "a",
+"schedule": [
+{
+"day": "monday",
+"from": "07:30",
+"to": "22:00"
+},
+{
+"day": "sunday",
+"from": "09:00",
+"to": "23:30",
+"only": [
+"evening",
+"night"
+]
+}
+],
+"limits": {
+"min": 1,
+"max": 254.5,
+"deep": {
+"a": [
+1,
+2,
+3
+],
+"b": {}
+}
+},
+"long": "A sentence that goes on for quite some time, so that it needs more than one line in the dialog, and more than eighty characters in YAML."
+},
+"dark": [
+[
+[
+"entity_id",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"light.desk",
+"#C3E88D"
+]
+],
+[
+[
+"state",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'on'",
+"#C3E88D"
+]
+],
+[
+[
+"last_changed",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'2026-11-12T14:08:00.000Z'",
+"#C3E88D"
+]
+],
+[
+[
+"last_updated",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'2026-11-12T14:08:00.000Z'",
+"#C3E88D"
+]
+],
+[
+[
+"attributes",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"friendly_name",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"Desk lamp",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"brightness",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"128",
+"#FF5370"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"supported_features",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"44",
+"#FF5370"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"supported_color_modes",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"color_temp",
+"#C3E88D"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"hs",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"color_mode",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"hs",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"hs_color",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"28.4",
+"#FF5370"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"64.7",
+"#FF5370"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"effect_list",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"None",
+"#C3E88D"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"Colorloop",
+"#C3E88D"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"Slow fade",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"effect",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"None",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"docs",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"https://homeassistant.local/lamps/desk",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"access_token",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"made-up-token",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"note",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"|-",
+"#89DDFF"
+]
+],
+[
+[
+"    First line",
+null
+]
+],
+[
+[
+"    Second   line with 'quotes' and: a colon",
+null
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"empty",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"null",
+"#F78C6C"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"on_battery",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"false",
+"#F78C6C"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"room 10",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"b",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"room 2",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"a",
+"#C3E88D"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"schedule",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"day",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"monday",
+"#C3E88D"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"from",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'07:30'",
+"#C3E88D"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"to",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'22:00'",
+"#C3E88D"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"day",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"sunday",
+"#C3E88D"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"from",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'09:00'",
+"#C3E88D"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"to",
+"#C792EA"
+],
+[
+":",
+"#82AAFF"
+],
+[
+" ",
+null
+],
+[
+"'23:30'",
+"#C3E88D"
+]
+]
+],
+"light": [
+[
+[
+"entity_id",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"light.desk",
+"#0077AA"
+]
+],
+[
+[
+"state",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'on'",
+"#0077AA"
+]
+],
+[
+[
+"last_changed",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'2026-11-12T14:08:00.000Z'",
+"#0077AA"
+]
+],
+[
+[
+"last_updated",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'2026-11-12T14:08:00.000Z'",
+"#0077AA"
+]
+],
+[
+[
+"attributes",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"friendly_name",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"Desk lamp",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"brightness",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"128",
+"#CA7841"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"supported_features",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"44",
+"#CA7841"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"supported_color_modes",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"color_temp",
+"#0077AA"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"hs",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"color_mode",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"hs",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"hs_color",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"28.4",
+"#CA7841"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"64.7",
+"#CA7841"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"effect_list",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"None",
+"#0077AA"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"Colorloop",
+"#0077AA"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"Slow fade",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"effect",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"None",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"docs",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"https://homeassistant.local/lamps/desk",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"access_token",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"made-up-token",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"note",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"|-",
+"#CDA869"
+]
+],
+[
+[
+"    First line",
+null
+]
+],
+[
+[
+"    Second   line with 'quotes' and: a colon",
+null
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"empty",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"null",
+"#FF9900"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"on_battery",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"false",
+"#FF9900"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"room 10",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"b",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"room 2",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"a",
+"#0077AA"
+]
+],
+[
+[
+"  ",
+null
+],
+[
+"schedule",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"day",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"monday",
+"#0077AA"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"from",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'07:30'",
+"#0077AA"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"to",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'22:00'",
+"#0077AA"
+]
+],
+[
+[
+"    ",
+null
+],
+[
+"-",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"day",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"sunday",
+"#0077AA"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"from",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'09:00'",
+"#0077AA"
+]
+],
+[
+[
+"      ",
+null
+],
+[
+"to",
+"#990055"
+],
+[
+":",
+"#8DA6CE"
+],
+[
+" ",
+null
+],
+[
+"'23:30'",
+"#0077AA"
+]
+]
+]
+}

@@ -24,6 +24,30 @@ internal interface LaysOutInDefiniteHeight {
 }
 
 /**
+ * One of HA's own stacks (`hui-vertical-stack-card`, `hui-horizontal-stack-card`), whose `height: 100%` is definite in a
+ * section and in a panel view: a card in it lays out in its own height as in one it's given, so a percentage of it counts
+ * (#4353). In masonry a stack's height is its cards'.
+ */
+internal interface HaStack {
+    var heightIsDefinite: Boolean
+
+    companion object {
+        /** Whether [v]'s nearest layout of cards is such a stack, with nothing but wrappers and a conditional card between them. */
+        fun holdsInDefiniteHeight(v: View): Boolean {
+            var parent = v.parent
+            while (parent is ViewGroup) {
+                when {
+                    parent is HaStack && parent.heightIsDefinite -> return true
+                    parent is CardSurface || parent is GridCardLayout -> return false
+                }
+                parent = parent.parent
+            }
+            return false
+        }
+    }
+}
+
+/**
  * The `#root` of HA's grid card (`hui-grid-card`): `grid-template-columns: repeat([columns], minmax(0, 1fr))` with
  * `grid-gap: [gap]`, the cards placed in order and each stretched to its cell. A GONE card takes no cell, as a
  * `[hidden]` one doesn't in HA, so the cards after it move up.

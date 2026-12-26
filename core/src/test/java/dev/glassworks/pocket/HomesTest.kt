@@ -1,0 +1,696 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.pocket
+
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Looper
+import dev.glassworks.KioskPrefs
+import dev.glassworks.pocket.setup.HaAuthForATest
+import dev.glassworks.pocket.setup.SetupHome
+import dev.glassworks.SignInNotStored
+import dev.glassworks.auth.StoredAuth
+import dev.glassworks.discovery.HaChoice
+import dev.glassworks.discovery.HaService
+import dev.glassworks.secrets.SecretStore
+import dev.glassworks.settings.PinLock
+import dev.glassworks.theme.Themes
+import java.lang.invoke.MethodHandles
+import java.lang.reflect.Proxy
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+/** Pocket's homes on disk ([Homes]), and the way between them and a panel's one Home Assistant ([HomesMove]). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class HomesTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val key: SecretKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+    private var keyStoreUp = true
+    private val secrets = SecretStore { key.takeIf { keyStoreUp } }
+
+    private val local = "http://homeassistant.local:8123"
+    private fun signIn(who: String, base: String = local) = StoredAuth(base, "$base/glassworks/", "made-up-refresh-$who")
+
+    private fun prefs(context: Context = app) = KioskPrefs(context, secrets)
+    private fun files() = listOf("kiosk", "auth", "homes")
+    private fun wipe() { for (f in files()) app.getSharedPreferences(f, 0).edit().clear().commit() }
+
+    @Before fun clean() = wipe()
+
+    /** A panel, or Pocket before it knew homes, set up to the last setting that is about its Home Assistant. */
+    private fun setUp(p: KioskPrefs = prefs()) = p.apply {
+        urlSetting = "$local/lovelace/hall"
+        setHaUrl("http://192.0.2.10:8123", "mdns", "id-one", chosen = true)
+        dashboardsJson = """[{"url_path":"garden","title":"Garden"}]"""
+        haColors = Themes.GLASSWORKS.dark
+        haDark = true
+        auth = signIn("one")
+    }
+
+    /** All that [KioskPrefs] says of its Home Assistant. */
+    private fun all(p: KioskPrefs) = listOf(p.urlSetting, p.haUrl, p.haUrlSource, p.haUrlId, p.haUrlChosen, p.signedInAt, p.wouldUse("http://192.0.2.10:8123"), p.url, p.haBase, p.dashboardsJson, p.haColors, p.haDark, p.auth, p.hasAuth)
+    private fun rawPocket() = app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+
+    // ---- the one Home Assistant becomes the first home
+
+    @Test fun theFirstHomeIsWhatTheAppWasSetTo() {
+        val before = all(setUp())
+        assertNull("a panel has none", prefs().homes)
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals(before, all(prefs()))
+        val home = prefs().homes!!.all.single()
+        assertEquals("what the app kept so far is this home's", "", home.space)
+        assertTrue(home.used)
+        assertFalse("the id says nothing of the address", home.id.contains("192") || home.id.contains("home"))
+        assertFalse("one place for a sign-in", app.getSharedPreferences("auth", 0).contains("refresh_token"))
+    }
+
+    @Test fun aPocketFromBeforeHomesKeepsEverythingAndItsRenderer() {
+        val before = all(setUp())
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket_vitro_enabled", false).commit()
+        rawPocket()
+        repeat(2) {
+            assertEquals(before, all(prefs()))
+            assertFalse(prefs().vitroEnabled)
+        }
+        assertEquals(1, prefs().homes!!.all.size)
+    }
+
+    @Test fun anAppSetToNothingHasNoHomeUntilItsGivenOne() {
+        rawPocket()
+        assertEquals(emptyList<Home>(), prefs().homes!!.all)
+        assertNull(prefs().homeId)
+        assertNull(prefs().haBase)
+        assertNull(prefs().auth)
+        prefs().urlSetting = "$local/"
+        assertEquals(local, prefs().homes!!.current!!.base)
+        assertEquals("homeassistant.local", prefs().homes!!.current!!.title)
+    }
+
+    @Test fun homesThatLookTheSameAreNumbered() {
+        fun home(id: String, name: String?, at: String) = Home(id, name, addresses = listOf(HomeAddress(at, "")))
+        val names = listOf(home("a", "Home", local), home("b", "Home", "http://192.0.2.10:8123"), home("c", "Home", local), home("d", null, local), home("e", "Home", local)).names()
+        assertEquals(mapOf("a" to "Home", "b" to "Home", "c" to "Home (2)", "d" to "homeassistant.local", "e" to "Home (3)"), names)
+    }
+
+    @Test fun signInsAreSealed() {
+        setUp()
+        assertTrue(HomesMove.toPocket(prefs()))
+        prefs().homes!!.add(local, "manual", signIn = signIn("two"))
+        val text = app.getSharedPreferences("homes", 0).all.toString()
+        assertFalse(text, "made-up-refresh" in text)
+        assertFalse("nor in a log line", "made-up-refresh" in prefs().auth.toString() + prefs().homes!!.all)
+    }
+
+    // ---- several, at one address
+
+    @Test fun twoHomesAtOneAddressShareNothing() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!
+        val before = all(prefs())
+        prefs().vitroEnabled = false
+
+        val two = homes.add(local, "mdns", "The other house")!!
+        assertEquals("added, not opened", one.id, prefs().homeId)
+        homes.keepSignIn(two.id, signIn("two"))
+        assertTrue(homes.open(two.id))
+        val p = prefs()
+        assertEquals(two.id, p.homeId)
+        assertEquals("the same address", local, p.haBase)
+        assertEquals("its own dashboard", KioskPrefs.AUTO, p.urlSetting)
+        assertEquals(signIn("two"), p.auth)
+        assertTrue("its own renderer", p.vitroEnabled)
+        assertNull("its own colors", p.haColors)
+        assertEquals("", p.dashboardsJson)
+        assertNotEquals(one.space, p.homes!!.current!!.space)
+        p.urlSetting = "$local/garden"
+        p.haDark = false
+
+        assertTrue(homes.open(one.id))
+        assertEquals("as it was", before, all(prefs()))
+        assertFalse(prefs().vitroEnabled)
+    }
+
+    @Test fun everyHomesHostIsKnownToTheEngineAndOnlyTheOpenOnesIsTrusted() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        prefs().homes!!.add("http://192.0.2.77:8123", "manual")
+        assertEquals(listOf("homeassistant.local", "192.0.2.77"), prefs().engineHosts())
+        assertEquals(listOf("homeassistant.local"), prefs().secureHosts())
+    }
+
+    /** Before Android 12 a `.local` page loads through the address its Home Assistant was found at (#449). */
+    @Test @Config(sdk = [30])
+    fun theAddressEachHomeIsReachedAtIsKnownToTheEngineToo() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val cabin = prefs().homes!!.add("http://192.0.2.20:8123", "mdns", dashboard = "http://cabin.local:8123/lovelace/0")!!
+        val atStart = prefs().engineHosts()
+        assertEquals(listOf("192.0.2.10", "homeassistant.local", "cabin.local", "192.0.2.20"), atStart)
+        assertEquals("only the open one is trusted", listOf("192.0.2.10"), prefs().secureHosts())
+        assertTrue(prefs().homes!!.open(cabin.id))
+        assertTrue("${prefs().secureHosts()}: no restart to open it", atStart.containsAll(prefs().secureHosts()))
+    }
+
+    /** A crash loop has to end in the browser, whatever there is to open. */
+    @Test fun withNoHomeTheRendererIsKeptToo() {
+        rawPocket()
+        assertEquals(emptyList<Home>(), prefs().homes!!.all)
+        assertTrue("Vitro, as Pocket starts out", prefs().vitroEnabled)
+        prefs().vitroEnabled = false
+        assertFalse(prefs().vitroEnabled)
+        prefs().vitroEnabled = true
+        assertTrue(prefs().vitroEnabled)
+        assertTrue(prefs().turnVitroOffAfterCrashes("made up", 1L))
+        assertFalse("off for the next start", prefs().vitroEnabled)
+        assertEquals("made up", prefs().vitroTurnedOff?.reason)
+        assertTrue("and it says so", prefs().takeVitroOffNotice())
+        prefs().urlSetting = "$local/"
+        assertTrue("a home has its own", prefs().vitroEnabled)
+        prefs().vitroEnabled = false
+        assertEquals(false, prefs().homes!!.current!!.vitro)
+    }
+
+    @Test fun aRemovedHomeLeavesNothingAndTheLastOneUsedOpens() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!
+        val never = homes.add(local, "manual")!!
+        homes.open(two.id)
+        homes.open(never.id)
+        assertTrue(homes.remove(never.id))
+        assertEquals(two.id, homes.current!!.id)
+        assertTrue(homes.remove(two.id))
+        assertEquals(one.id, homes.current!!.id)
+        assertEquals(signIn("one"), prefs().auth)
+        assertNull(homes.signIn(two.id))
+        assertEquals("the browser still has theirs", listOf(never.space, two.space), homes.spacesGone)
+        homes.spacesCleared(listOf(never.space, two.space))
+        assertEquals(emptyList<String>(), homes.spacesGone)
+        assertTrue(homes.remove(one.id))
+        assertNull(prefs().haBase)
+        assertNull(prefs().auth)
+        assertNotEquals("the app's own place held the first home's", "", homes.add(local, "manual")!!.space)
+    }
+
+    // ---- the wall panel again
+
+    @Test fun theWallPanelGetsTheOpenHomeAndTheOthersWait() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!
+        homes.open(two.id)
+        prefs().urlSetting = "$local/garden"
+        val open = all(prefs())
+        assertTrue(HomesMove.toPanel(prefs()))
+        assertNull(prefs().homes)
+        assertEquals(open, all(prefs()))
+
+        // As a panel: another dashboard, and signed in anew.
+        prefs().urlSetting = "$local/wall"
+        prefs().auth = signIn("two-again")
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals(two.id, prefs().homeId)
+        assertEquals("$local/wall", prefs().urlSetting)
+        assertEquals(signIn("two-again"), prefs().auth)
+        assertEquals(signIn("one"), prefs().homes!!.signIn(one))
+        assertEquals(2, prefs().homes!!.all.size)
+    }
+
+    @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val id = prefs().homeId!!
+        val other = HomeAddress("https://harbour.example", "manual", checked = true)
+        assertTrue(prefs().homes!!.change(id) { it.copy(other = other) })
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+        assertEquals(Where.AT_HOME, prefs().homes!!.get(id)!!.baseAt)
+        HomesMove.toPanel(prefs())
+        assertFalse("nothing of it is the panel's", app.getSharedPreferences("kiosk", 0).all.toString().contains("harbour.example"))
+        HomesMove.toPocket(prefs())
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+
+        HomesMove.toPanel(prefs())
+        prefs().auth = signIn("another")
+        HomesMove.toPocket(prefs())
+        assertTrue("whether someone typed its http:// goes along", prefs().homes!!.move(id, local, "manual", plain = true))
+        HomesMove.toPanel(prefs())
+        HomesMove.toPocket(prefs())
+        assertEquals(HomeAddress(local, "manual", checked = true, plain = true), prefs().homes!!.get(id)!!.address)
+        assertEquals("signed in anew there: to be checked again", other.copy(checked = false), prefs().homes!!.get(id)!!.other)
+        assertTrue(prefs().homes!!.clear())
+        assertFalse(app.getSharedPreferences("homes", 0).all.toString().contains("harbour.example"))
+    }
+
+    /**
+     * A panel follows the Home Assistant with the id it remembers when that one moves (HaChoice). So the id goes where the
+     * address goes, both ways: one left behind from another home would take the panel to that one.
+     */
+    @Test fun theIdOfAHomeAssistantStaysWithItsAddress() {
+        val away = "http://192.0.2.20:8123"
+        val moved = HaService("id-one", "Harbour House", listOf("http://192.0.2.11:8123"))
+        fun step() = prefs().run { HaChoice.of(moved, haUrl, haUrlId, signedInAt, fromMdns = haUrlSource == "mdns") }
+        setUp()
+        assertTrue("its own, at a new address", step() is HaChoice.Step.Own)
+        assertTrue(HomesMove.toPocket(prefs()))
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val two = homes.add(away, "mdns", signIn = signIn("two", away))!!.id
+        assertEquals("id-one", prefs().haUrlId)
+        assertTrue(homes.open(two))
+        assertNull("this one's isn't known, whatever the panel had", prefs().haUrlId)
+        assertFalse("nor did anyone choose it on a panel", prefs().haUrlChosen)
+        assertEquals(away, prefs().signedInAt)
+        assertTrue(prefs().wouldUse(away))
+
+        assertTrue(HomesMove.toPanel(prefs()))
+        assertEquals(away, prefs().haUrl)
+        assertNull(prefs().haUrlId)
+        assertFalse("nor left on disk", app.getSharedPreferences("kiosk", 0).contains("ha_url_id"))
+        assertFalse(prefs().haUrlChosen)
+        assertEquals("another one", HaChoice.Step.Other, step())
+
+        prefs().setHaUrl(away, "mdns", "id-two") // the panel heard it
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals("id-two", prefs().homes!!.get(two)!!.address!!.id)
+        assertEquals("id-one", prefs().homes!!.get(one)!!.address!!.id)
+        assertTrue(prefs().homes!!.open(one) && HomesMove.toPanel(prefs()))
+        assertEquals("id-one", prefs().haUrlId)
+        assertTrue("and was chosen there", prefs().haUrlChosen)
+        assertTrue("its own again", step() is HaChoice.Step.Own)
+    }
+
+    @Test fun inPocketWithNoHomeNothingOfThePanelsAnswers() {
+        setUp()
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertTrue(prefs().homes!!.remove(prefs().homeId!!))
+        assertEquals("on disk for the panel", "id-one", app.getSharedPreferences("kiosk", 0).getString("ha_url_id", null))
+        assertNull(prefs().haUrlId)
+        assertFalse(prefs().haUrlChosen)
+        assertNull(prefs().signedInAt)
+        assertTrue("any address will do, as before the first one", prefs().wouldUse("http://192.0.2.66:8123"))
+        assertTrue("a new address starts a home", prefs().setHaUrl("http://192.0.2.20:8123", "mdns", "id-two"))
+        assertEquals(HomeAddress("http://192.0.2.20:8123", "mdns", "id-two"), prefs().homes!!.current!!.address)
+        assertEquals("the panel's settings stay", "id-one", app.getSharedPreferences("kiosk", 0).getString("ha_url_id", null))
+    }
+
+    /** Someone gets to another Home Assistant through Pocket, and not around the PIN in front of the panel's settings. */
+    @Test fun aPanelsPinOutlastsPocketAndTrustsNoOtherHome() {
+        setUp()
+        fun lock() = PinLock(prefs().rawFile, home = { prefs().haBase })
+        assertNull(lock().set("1234"))
+        prefs().remoteControl = true
+        fun bases() = listOf(KioskPrefs.AUTO, "$local/", "http://192.0.2.77:8123/x").map { prefs().baseOf(it) }
+        val asPanel = bases()
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals("the open home answers in its place", asPanel, bases())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val away = "http://192.0.2.20:8123"
+        assertTrue(homes.open(homes.add(away, "manual", signIn = signIn("two", away))!!.id))
+        assertEquals("and another one with its own", away, prefs().baseOf(KioskPrefs.AUTO))
+
+        assertTrue(HomesMove.toPanel(prefs()))
+        assertEquals(away, prefs().haBase)
+        assertTrue(lock().isSet)
+        assertFalse("not the Home Assistant it was set with", lock().trustsHome())
+        assertEquals(PinLock.Check.Ok, lock().check("1234"))
+        assertTrue("the panel's own, whichever home it shows", prefs().remoteControl)
+        assertTrue(HomesMove.toPocket(prefs()) && prefs().homes!!.open(one) && HomesMove.toPanel(prefs()))
+        assertTrue("back at that one", lock().trustsHome())
+    }
+
+    @Test fun aPanelSignedOutOrSetToAnotherHomeAssistantIsNotTheHomeItWas() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val one = prefs().homeId!!
+        HomesMove.toPanel(prefs())
+        assertTrue(HomesMove.signedOutAsPanel(prefs(), signIn("one"))) // as HaAuth does
+        prefs().auth = null
+        HomesMove.toPocket(prefs())
+        assertEquals(one, prefs().homeId)
+        assertNull("that sign-in is over", prefs().auth)
+
+        prefs().auth = signIn("one-again")
+        HomesMove.toPanel(prefs())
+        val elsewhere = "http://192.0.2.77:8123"
+        prefs().auth = null
+        prefs().urlSetting = "$elsewhere/"
+        prefs().auth = signIn("three", elsewhere)
+        HomesMove.toPocket(prefs())
+        assertNotEquals(one, prefs().homeId)
+        assertEquals(signIn("three", elsewhere), prefs().auth)
+        assertEquals("the home it was stays, signed in", signIn("one-again"), prefs().homes!!.signIn(one))
+    }
+
+    // ---- a login page before there's a home
+
+    @Test fun aLoginPageHasAPlaceOfItsOwnThatItsHomeKeeps() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        assertEquals("", homes.pageSpace)
+        val space = homes.newSpace()
+        assertEquals(space, homes.pageSpace)
+        assertEquals("not while its page is up", emptyList<String>(), homes.spacesGone)
+        val two = homes.add(local, "manual", signIn = signIn("two"), space = space)!!
+        homes.endSpace()
+        assertEquals(space, two.space)
+        assertEquals(emptyList<String>(), homes.spacesGone)
+        assertEquals("the open home's again", "", homes.pageSpace)
+
+        val left = homes.newSpace()
+        homes.endSpace()
+        assertEquals("nobody signed in, or the app was killed", listOf(left), prefs().homes!!.spacesGone)
+        homes.spacesCleared(listOf(left))
+        assertEquals(emptyList<String>(), homes.spacesGone)
+    }
+
+    // ---- cut off anywhere
+
+    private class Killed : RuntimeException()
+
+    /** The app's files, whose process ends just before write number [left] reaches the disk. */
+    private class Dying(base: Context, var left: Int) : ContextWrapper(base) {
+        override fun getApplicationContext(): Context = this
+        private val files = HashMap<String, SharedPreferences>()
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = files.getOrPut(name) {
+            val real = super.getSharedPreferences(name, mode)
+            wrap(SharedPreferences::class.java, real) { m, r -> if (m == "edit") editor(r as SharedPreferences.Editor) else r }
+        }
+
+        private fun editor(real: SharedPreferences.Editor): SharedPreferences.Editor {
+            lateinit var self: SharedPreferences.Editor
+            self = wrap(SharedPreferences.Editor::class.java, real, before = { if (it == "commit" || it == "apply") if (left-- <= 0) throw Killed() }) { _, r -> if (r === real) self else r }
+            return self
+        }
+
+        @Suppress("UNCHECKED_CAST")
+        private fun <T : Any> wrap(type: Class<T>, real: T, before: (String) -> Unit = {}, answer: (String, Any?) -> Any?): T =
+            Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, m, args ->
+                before(m.name)
+                answer(m.name, MethodHandles.lookup().unreflect(m).bindTo(real).invokeWithArguments(args?.asList().orEmpty()))
+            } as T
+    }
+
+    /** While [full], what's written to [file] (with [only]: when that setting is in it) stays in memory and never reaches the disk, and Android says so. */
+    private class Full(base: Context, private val file: String, private val only: String? = null) : ContextWrapper(base) {
+        var full = false
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return if (name != file) real else object : SharedPreferences by real { override fun edit() = editor(real.edit()) }
+        }
+
+        private fun editor(e: SharedPreferences.Editor) = object : SharedPreferences.Editor by e {
+            private var counts = only == null
+            private fun on(key: String, put: () -> Unit) = apply { if (key == only) counts = true; put() }
+            override fun putBoolean(key: String, value: Boolean) = on(key) { e.putBoolean(key, value) }
+            override fun putString(key: String, value: String?) = on(key) { e.putString(key, value) }
+            override fun putLong(key: String, value: Long) = on(key) { e.putLong(key, value) }
+            override fun putInt(key: String, value: Int) = on(key) { e.putInt(key, value) }
+            override fun remove(key: String) = on(key) { e.remove(key) }
+            override fun commit() = e.commit() && !(full && counts)
+        }
+    }
+
+    /** Runs [step] cut off before its 1st write, its 2nd, … until it gets through, each time from [start]. Returns how often it was cut. */
+    private fun cutEverywhere(start: () -> Unit, step: (KioskPrefs) -> Unit, check: (cut: Int, whole: Boolean) -> Unit): Int {
+        for (writes in 0..40) {
+            wipe()
+            start()
+            val whole = try { step(prefs(Dying(app, writes))); true } catch (e: Killed) { false }
+            check(writes, whole)
+            if (whole) return writes
+        }
+        throw AssertionError("never got through")
+    }
+
+    @Test fun noSignInIsLostWhenTheMoveIsCutOffAnywhere() {
+        val whole = { p: KioskPrefs -> all(p) }
+        wipe()
+        val expected = whole(setUp())
+        fun pocket() { setUp(); HomesMove.toPocket(prefs()) }
+
+        val toPocket = cutEverywhere({ setUp() }, { check(HomesMove.toPocket(it)) }) { cut, _ ->
+            assertEquals("into Pocket, cut at $cut", expected, all(prefs()))
+            // Whatever mode it woke up in, the same step again gets there.
+            if (!prefs().pocket) assertTrue(HomesMove.toPocket(prefs()))
+            assertEquals(expected, all(prefs()))
+            assertEquals("one home", 1, prefs().homes!!.all.size)
+        }
+        assertTrue("$toPocket writes", toPocket >= 3)
+
+        cutEverywhere({ setUp(); rawPocket() }, { it.homes!!.all }) { cut, _ ->
+            assertEquals("a Pocket from before homes, cut at $cut", expected, all(prefs()))
+            assertEquals(1, prefs().homes!!.all.size)
+        }
+
+        cutEverywhere(::pocket, { check(HomesMove.toPanel(it)) }) { cut, _ ->
+            assertEquals("into the panel, cut at $cut", expected, all(prefs()))
+            if (prefs().pocket) assertTrue(HomesMove.toPanel(prefs()))
+            assertEquals(expected, all(prefs()))
+        }
+
+        cutEverywhere({ pocket(); HomesMove.toPanel(prefs()) }, { check(HomesMove.toPocket(it)) }) { cut, _ ->
+            assertEquals("back into Pocket, cut at $cut", expected, all(prefs()))
+            if (!prefs().pocket) assertTrue(HomesMove.toPocket(prefs()))
+            assertEquals(expected, all(prefs()))
+            assertEquals("still one home", 1, prefs().homes!!.all.size)
+        }
+    }
+
+    /** Nothing but the address says that it's the same home. Another one there is another home all the same. */
+    @Test fun aMoveCutOffWithNobodySignedInMakesNoSecondHome() {
+        fun signedOut() = setUp().apply { auth = null }
+        val expected = all(signedOut())
+        val writes = cutEverywhere({ signedOut() }, { check(HomesMove.toPocket(it)) }) { cut, _ ->
+            if (!prefs().pocket) assertTrue(HomesMove.toPocket(prefs()))
+            assertEquals("cut at $cut", expected, all(prefs()))
+            assertEquals("one home, cut at $cut", 1, prefs().homes!!.all.size)
+        }
+        assertTrue("$writes writes", writes >= 2)
+    }
+
+    /** Pocket's setup ends, killed before any of its writes. The next start goes on, and someone picks another home then. */
+    @Test fun aFirstRunEndsWithOneHomeWhereverItIsCutOff() {
+        val other = "http://192.0.2.77:8123"
+        fun finish(c: Context, base: String, who: String) {
+            assertTrue(SetupHome.save(c, SetupHome(base, "manual", auth = signIn(who, base), dashboard = "garden")))
+            assertTrue(HomesMove.toPocket(KioskPrefs(c)))
+        }
+        val haAuth = HaAuthForATest(app)
+        val real = SetupHome.revoke
+        SetupHome.revoke = {}
+        try {
+            for (writes in 0..40) {
+                wipe()
+                val whole = try { finish(Dying(app, writes), local, "one"); true } catch (e: Killed) { false }
+                val pocket = KioskPrefs(app).pocket
+                if (!pocket) finish(app, other, "two")
+                val home = KioskPrefs(app).homes!!.all.single()
+                assertEquals("cut at $writes", if (pocket) local else other, home.base)
+                assertEquals("cut at $writes", signIn(if (pocket) "one" else "two", home.base!!), KioskPrefs(app).auth)
+                if (whole) return assertTrue("$writes writes", writes > 4)
+            }
+            throw AssertionError("never got through")
+        } finally {
+            SetupHome.revoke = real
+            haAuth.end()
+        }
+    }
+
+    @Test fun aHomeNeverHasAnothersSignInWhenAChangeIsCutOff() {
+        lateinit var one: String
+        lateinit var two: String
+        fun both() {
+            setUp()
+            HomesMove.toPocket(prefs())
+            one = prefs().homeId!!
+            two = prefs().homes!!.add(local, "manual", signIn = signIn("two"))!!.id
+        }
+        // What each step leaves: the home that's open, and the homes with their sign-ins. Before it, both, with the first open.
+        fun left(): Pair<String?, Map<String, StoredAuth?>> = prefs().homes!!.run { current?.id to all.associate { it.id to signIn(it.id) } }
+        fun check(name: String, step: (Homes) -> Unit, after: () -> Pair<String?, Map<String, StoredAuth?>>) = cutEverywhere(::both, { step(it.homes!!) }) { cut, whole ->
+            val before = one to mapOf(one to signIn("one"), two to signIn("two"))
+            // All of it or nothing. A removal cut off later, as it clears the home's caches, is done all the same.
+            assertTrue("$name, cut at $cut: ${left()}", left() == after() || !whole && left() == before)
+            assertEquals("$name, cut at $cut", if (left().first == one) left().second[one] else signIn("two"), prefs().auth)
+        }
+        check("open", { it.open(two) }) { two to mapOf(one to signIn("one"), two to signIn("two")) }
+        check("remove", { it.remove(one) }) { two to mapOf(two to signIn("two")) }
+        check("sign out", { it.keepSignIn(one, null) }) { one to mapOf(one to null, two to signIn("two")) }
+        check("sign in again", { it.keepSignIn(two, signIn("two-again")) }) { one to mapOf(one to signIn("one"), two to signIn("two-again")) }
+    }
+
+    /** Storage is full, say: Android then still has the new mode in memory, and the old one on disk. */
+    @Test fun aModeThatCouldntBeSavedIsNotTheAppsMode() {
+        val app = Full(app, "kiosk", only = "pocket")
+        val expected = all(setUp(prefs(app)))
+        app.full = true
+        assertFalse(HomesMove.toPocket(prefs(app)))
+        assertFalse(prefs(app).pocket)
+        assertEquals("a panel, signed in", expected, all(prefs(app)))
+        app.full = false
+        assertTrue(HomesMove.toPocket(prefs(app)))
+        app.full = true
+        assertFalse(HomesMove.toPanel(prefs(app)))
+        assertTrue(prefs(app).pocket)
+        assertEquals(expected, all(prefs(app)))
+        app.full = false
+        assertTrue(HomesMove.toPanel(prefs(app)))
+        assertEquals(expected, all(prefs(app)))
+        assertEquals("one home all along", 1, prefs(app).homesFile.all.size)
+    }
+
+    /** All or nothing also here: what isn't on disk isn't so in memory either. */
+    @Test fun aChangeOfHomesThatCouldntBeSavedChangesNothing() {
+        val app = Full(app, "homes")
+        setUp(prefs(app))
+        assertTrue(HomesMove.toPocket(prefs(app)))
+        val homes = prefs(app).homes!!
+        val one = homes.current!!.id
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!.id
+        fun state() = listOf(homes.all, homes.current, homes.signIn(one), homes.signIn(two), homes.spacesGone, all(prefs(app)))
+        val before = state()
+        app.full = true
+        assertFalse(homes.open(two))
+        assertEquals("open", before, state())
+        assertFalse(homes.change(one) { it.copy(name = "Harbour House") })
+        assertEquals("change", before, state())
+        assertNull(homes.add("http://192.0.2.20:8123", "manual"))
+        assertEquals("add", before, state())
+        assertTrue(runCatching { homes.keepSignIn(one, null) }.isFailure)
+        assertEquals("sign out", before, state())
+        assertFalse(homes.remove(two))
+        assertEquals("remove", before, state())
+        assertFalse(homes.clear())
+        assertEquals("reset", before, state())
+        app.full = false
+        assertTrue(homes.open(two))
+        assertEquals(two, prefs(app).homeId)
+    }
+
+    @Test fun theOldPlaceKeepsTheSignInUntilTheNewOneIsWritten() {
+        val app = Full(app, "homes")
+        val expected = all(setUp(prefs(app)))
+        rawPocket()
+        app.full = true
+        repeat(3) {
+            assertNull("not moved", prefs(app).homes)
+            assertEquals("signed in all the same", expected, all(prefs(app)))
+        }
+        assertTrue("the only copy on disk", app.getSharedPreferences("auth", 0).contains("refresh_token"))
+        app.full = false
+        assertNotNull(prefs(app).homes)
+        assertEquals(expected, all(prefs(app)))
+    }
+
+    // ---- the key store out
+
+    @Test fun withTheKeyStoreOutTheAppGoesOnAsBeforeAndMovesLater() {
+        val before = all(setUp())
+        rawPocket()
+        keyStoreUp = false
+        assertNull("nothing is moved that can't be read", prefs().homes)
+        assertEquals("$local/lovelace/hall", prefs().urlSetting)
+        assertNull(prefs().auth)
+        keyStoreUp = true
+        assertEquals(before, all(prefs()))
+        assertNotNull(prefs().homes)
+    }
+
+    @Test fun withTheKeyStoreOutNoSignInReplacesTheOthers() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val two = homes.add(local, "manual")!!
+        keyStoreUp = false
+        val cold = prefs().homes!!
+        assertThrows(SignInNotStored::class.java) { cold.keepSignIn(two.id, signIn("two")) }
+        assertThrows(SignInNotStored::class.java) { cold.keepSignIn(homes.current!!.id, null) }
+        assertNull(cold.add(local, "manual", signIn = signIn("three")))
+        assertFalse(cold.remove(two.id))
+        assertFalse("the panel would have none", HomesMove.toPanel(prefs()))
+        assertTrue(prefs().pocket)
+        keyStoreUp = true
+        assertEquals(signIn("one"), prefs().auth)
+        assertEquals(2, prefs().homes!!.all.size)
+    }
+
+    @Test fun withTheKeyStoreOutAPanelStaysOneSoNothingOfItIsLeftBehind() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        HomesMove.toPanel(prefs())
+        prefs().urlSetting = "$local/wall"
+        keyStoreUp = false
+        assertFalse(HomesMove.toPocket(prefs()))
+        assertFalse(prefs().pocket)
+        assertEquals("$local/wall", prefs().urlSetting)
+        keyStoreUp = true
+        assertTrue(HomesMove.toPocket(prefs()))
+        assertEquals("$local/wall", prefs().urlSetting)
+        assertEquals(signIn("one"), prefs().auth)
+    }
+
+    @Test fun aFactoryResetForgetsEveryHomeAndStillKnowsWhatTheBrowserHasToClear() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val removed = prefs().homes!!.add(local, "manual")!!
+        prefs().homes!!.remove(removed.id)
+        val two = prefs().homes!!.add(local, "manual", signIn = signIn("two"))!!
+        HomesMove.toPanel(prefs())
+        assertTrue(prefs().resetSettings())
+        assertEquals("nothing but that", setOf("spaces_gone"), app.getSharedPreferences("homes", 0).all.keys)
+        assertEquals(listOf(removed.space, two.space), prefs().homesFile.spacesGone)
+        prefs().homesFile.spacesCleared(listOf(removed.space, two.space))
+        assertEquals(emptyMap<String, Any>(), app.getSharedPreferences("homes", 0).all)
+        setUp()
+        HomesMove.toPocket(prefs())
+        assertEquals("a new start: the first home has the app's own place", "", prefs().homes!!.current!!.space)
+    }
+
+    /** A listener that waits for another thread, which needs the store too. */
+    @Test fun aListenerMayWaitForTheStore() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        var read: Home? = null
+        val listener = {
+            val t = Thread { homes.change(homes.current!!.id) { it.copy(name = "Harbour House") }; read = homes.current }.apply { start() }
+            t.join(5_000)
+        }
+        Homes.addListener(listener)
+        try {
+            homes.change(homes.current!!.id) { it.copy(dark = false) }
+            shadowOf(Looper.getMainLooper()).idle()
+        } finally {
+            Homes.removeListener(listener)
+        }
+        assertEquals("Harbour House", read?.name)
+    }
+}

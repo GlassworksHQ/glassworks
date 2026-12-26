@@ -42,6 +42,7 @@ object CameraWiring {
             ctx,
             maxPixels = glassworks.frame.cameraMaxPixels ?: CameraHub.MAX_PIXELS,
             frameSensorDegrees = glassworks.frame.cameraSensorDegrees,
+            memory = CameraMemory({ ctx.applicationContext.getSharedPreferences(CameraMemory.FILE, Context.MODE_PRIVATE) }, glassworks.build.versionCode),
         ).also { processHub = it }
     }
 

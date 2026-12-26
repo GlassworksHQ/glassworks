@@ -42,8 +42,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 /**
  * #1828's Lows ([PictureFallback]): a load a sign-in change cut off isn't a failure, so it isn't backed off, and one
  * that failed before the change isn't held against the new sign-in; a row whose
- * load never ran (hidden, then taken off screen) asks again when it's back; the Mushroom template card skips a picture
- * that failed as the row, the tile and the area card do.
+ * load never ran (hidden, then taken off screen) asks again when it's back; the Mushroom template card asks once for a picture,
+ * however often its template delivers it.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -202,9 +202,7 @@ class PictureFallbackLowsTest {
         assertTrue("and drawn", badge.draw(canvas, 0, 0, 40))
     }
 
-    @Test fun aTemplateCardSkipsAPictureThatFailedAsTheOtherCardsDo() {
-        // Within the minute after a failure, the template card leaves the picture unfetched, as the row, tile and area do.
-        PictureFallback.failed("/local/people/robin.png")
+    @Test fun aTemplateCardAsksOnceForAPictureItsTemplateDeliversAgain() {
         val tile = TileCardView(ctx(), JSONObject(
             """{"type": "custom:mushroom-template-card", "icon": "mdi:account", "picture": "{{ states('sensor.who') }}"}""",
         ).let { CardConfig(it.getString("type"), it) })
@@ -215,6 +213,6 @@ class PictureFallbackLowsTest {
             push("/local/people/robin.png")
             settle()
         }
-        assertEquals("never fetched", 0, requests.size)
+        assertEquals("fetched once", 1, requests.size)
     }
 }

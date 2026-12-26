@@ -65,6 +65,23 @@ SITE_PRERENDER = log(
     ' ⨯ [TypeError: fetch failed] {',
     '   [cause]: Error [SocketError]: other side closed',
     'Error occurred prerendering page "/blueprints". Read more: https://nextjs.org/docs/messages/prerender-error')
+# The last two tries of four (2026-12-24).
+CARDS_BUSY = log(
+    'lovelace-auto-entities/auto-entities.js: attempt 4 failed (HTTP Error 503: Backend.max_conn reached); trying again in 63 s',
+    'lovelace-card-mod v4.2.1: 1 file(s) checked',
+    'Traceback (most recent call last):',
+    '  File "/home/runner/work/glassworks/glassworks/tools/vitro-parity/cards.py", line 288, in path',
+    'RuntimeError: lovelace-auto-entities/auto-entities.js: HTTP Error 503: Backend.max_conn reached; not cached',
+)
+IMMICH_REFUSED = log(
+    'error pulling image configuration: download failed after attempts=1: toomanyrequests: retry-after: 186.264µs, allowed: 44000/minute',
+    "##[warning]pulling Immich's images failed; trying again in 120 s",
+    ' immich-server Pulling ',
+    ' immich-server Error toomanyrequests: retry-after: 493.168µs, allowed: 44000/minute',
+    ' redis  Interrupted',
+    ' database  Interrupted',
+    'Error response from daemon: toomanyrequests: retry-after: 493.168µs, allowed: 44000/minute',
+    "##[error]couldn't pull Immich's images after 4 tries")
 GRADLE_GET = log("   > Could not GET 'https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.3.3/gradle-9.3.3.pom'.",
                  '      > Received status code 502 from server: Bad Gateway')
 
@@ -92,6 +109,8 @@ class DownloadFailure(unittest.TestCase):
             ('Robolectric', ROBOLECTRIC, 'Robolectric: a jar fetch failed'),
             ('apt 503', APT_503, 'apt: a mirror failed'),
             ('apt hung', APT_HUNG, 'apt: a download timed out'),
+            ('cards, a busy server', CARDS_BUSY, 'Community cards: the server was too busy'),
+            ('Immich refused', IMMICH_REFUSED, 'Docker: the registry refused'),
             ('site prerender', SITE_PRERENDER, 'Node: a connection dropped'),
             ('Gradle GET 502', GRADLE_GET, 'Gradle: a request failed'),
         ]:
@@ -177,6 +196,21 @@ class DownloadFailure(unittest.TestCase):
                       '      > Could not find org.jetbrains.kotlin:kotlin-stdlib:2.4.10.')
         self.assertIsNone(df(log("Module not found: Can't resolve './missing'"), before=earlier))
         self.assertIsNotNone(df(PORTAL_404, before=earlier))
+
+    def test_a_card_that_is_gone_or_came_in_the_end_is_no_flake(self):
+        last = 'RuntimeError: lovelace-auto-entities/auto-entities.js: '
+        self.assertIsNone(df(CARDS_BUSY.replace('HTTP Error 503: Backend.max_conn reached; not cached', 'HTTP Error 404: Not Found; not cached')))
+        self.assertIsNone(df(CARDS_BUSY.replace(last + 'HTTP Error 503: Backend.max_conn reached; not cached', 'ModuleNotFoundError: No module named x')))
+
+    def test_a_refused_pull_counts_only_as_the_last_word(self):
+        refused = 'Error response from daemon: toomanyrequests: retry-after: 493.168µs, allowed: 44000/minute'
+        gave_up = "##[error]couldn't pull Immich's images after 4 tries"
+        for name, text in [('got past', log(refused, "##[warning]pulling Immich's images failed; trying again in 30 s", 'immich-server Pulled', 'setup.py: no admin')),
+                           ('another reason last', log(refused, 'Error response from daemon: manifest unknown', gave_up)),
+                           ('gave up, no refusal', log('manifest unknown', gave_up))]:
+            with self.subTest(name):
+                self.assertIsNone(df(text))
+        self.assertIsNone(df(IMMICH_REFUSED + TEST_FAILURE))
 
     def test_the_steps_own_script_isnt_its_output(self):
         # GitHub prints the script at the top of the step; its words aren't what happened.

@@ -10,7 +10,9 @@ import dev.glassworks.engine.vitro.cards.MdNode
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.HaConfigErrors
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModClasses
+import dev.glassworks.engine.vitro.theme.CssMedia
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -362,10 +364,16 @@ object CardCompat {
             ThemeResolver.cardStyle(card.raw, emptyMap(), rawCss)
         } else null
         val own = MushroomParts.ownClasses(card.raw.optJSONObject("card_mod"))
-        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own)
+        // Mushroom 5.3.0 template-card renders primary/secondary inside `<ha-tile-info>` (which sets font-weight on
+        // `.primary`/`.secondary`) and badge text with explicit `font-weight: bold`, so `ha-card { font-weight }` is a
+        // CSS no-op unless `features:` is present (a feature may inherit font-weight).
+        val ignoresFontWeight = type == "custom:mushroom-template-card" && card.raw.opt("features").let {
+            it == null || it === JSONObject.NULL || (it is org.json.JSONArray && it.length() == 0)
+        }
+        val cacheKey = listOf(type, key, rawCss, sheet, selected ?: rawCss, own, ignoresFontWeight)
         val adds = synchronized(sheetCache) { sheetCache[cacheKey] } ?: run {
             val log = ArrayList<Pair<Int, String>>()
-            checkSheetUncached(type, own, key, rawCss, selected, sheet, AddLog(0, log), AddLog(1, log), AddLog(2, log))
+            checkSheetUncached(type, own, key, rawCss, selected, sheet, ignoresFontWeight, AddLog(0, log), AddLog(1, log), AddLog(2, log))
             synchronized(sheetCache) { sheetCache[cacheKey] = log }
             log
         }
@@ -388,6 +396,8 @@ object CardCompat {
         override fun iterator(): MutableIterator<String> = throw UnsupportedOperationException("the check only adds")
     }
 
+    private fun readsMedia(query: String) = VisibilityCondition.evaluateMediaQuery(query, 0, 0) != null
+
     private const val SHEET_CACHE = 256
     private val sheetCache = object : LinkedHashMap<List<Any>, List<Pair<Int, String>>>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<List<Any>, List<Pair<Int, String>>>?) = size > SHEET_CACHE
@@ -400,12 +410,14 @@ object CardCompat {
         rawCss: String,
         selected: String?,
         sheet: Sheet,
+        ignoresFontWeight: Boolean,
         reasons: MutableSet<String>,
         propertyReasons: MutableSet<String>,
         notes: MutableSet<String>,
     ) {
         // Template blocks go; expressions become a placeholder so the shape around them still parses.
-        val css = JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(rawCss), " "), TPL)
+        // The rules in an `@media` Vitro can read are drawn at some size of the page, so they're checked as any other.
+        val css = JINJA_EXPR.replace(JINJA_BLOCK.replace(ThemeResolver.stripCssComments(CssMedia.resolve(rawCss, ::readsMedia)), " "), TPL)
         topLevelAtRules(css).forEach { at ->
             if (at !in HARMLESS_AT_RULES) reasons += "card_mod `@$at` rules aren't evaluated natively"
         }
@@ -429,7 +441,7 @@ object CardCompat {
         val hostDecls = if (selected == null) {
             rules.filter { (_, _, v) -> v.any { it is Sel.Honored && it.host } }.flatMap { (_, decls, _) -> decls }
         } else {
-            ThemeResolver.cssRulesImportant(JINJA_EXPR.replace(JINJA_BLOCK.replace(selected, " "), TPL))
+            ThemeResolver.cssRulesImportant(JINJA_EXPR.replace(JINJA_BLOCK.replace(CssMedia.resolve(selected, ::readsMedia), " "), TPL))
                 .filter { ThemeResolver.isHostSelector(it.first) }.flatMap { it.second }
         }
         val hostPlacement = (listOf("position", "width", "transform") + OFFSETS).mapNotNull { name ->
@@ -455,7 +467,7 @@ object CardCompat {
             val honored = verdicts.filterIsInstance<Sel.Honored>()
             if (honored.isEmpty()) continue
             val host = honored.any { it.host }
-            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), propertyReasons, notes)
+            checkDeclarations(type, key, decls, sheet, host, if (host) hostPlacement else emptyMap(), ignoresFontWeight, propertyReasons, notes)
         }
     }
 
@@ -636,6 +648,7 @@ object CardCompat {
         sheet: Sheet,
         host: Boolean,
         hostPlacement: Map<String, String>,
+        ignoresFontWeight: Boolean,
         reasons: MutableSet<String>,
         notes: MutableSet<String>,
     ) {
@@ -677,6 +690,7 @@ object CardCompat {
                     name in VitroSupport.KNOWN_GAP_PROPERTIES -> notes += gap(name, shown())
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
+                    name == "font-weight" && surface && ignoresFontWeight -> Unit
                     else -> reasons += unsupportedHere(key, shown())
                 }
                 continue

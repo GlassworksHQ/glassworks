@@ -148,7 +148,7 @@ class WarmStartTest {
         awaitMain("first start ready") { host.messages("ready").size > before }
         settle(100)
         flushCache()
-        page.javaClass.getMethod("dispose").invoke(page)
+        page.close()
         closeClient(page)
         idle()
     }
@@ -182,6 +182,41 @@ class WarmStartTest {
         settle()
         assertEquals("HA's answer is the kept config: no view is built again", 1, builds.size)
         assertEquals(liveThemes(), vv.themeCatalog)
+    }
+
+    private fun release(version: String) {
+        server.haVersion = version
+        server.haConfig = JSONObject(server.haConfig.toString()).put("version", version)
+    }
+
+    private fun known(page: Page): JSONObject? =
+        (page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as? HaDashboardClient)?.haConfig
+
+    /**
+     * What a card draws by its Home Assistant's release ([dev.glassworks.engine.vitro.data.HaRelease]) is right from the first
+     * build: the config is asked for before who the user is, and the kept dashboard waits for that. After an update the view is
+     * built again, as its themes are another release's.
+     */
+    @Test
+    fun theKeptDashboardIsBuiltForTheReleaseThatAnswers() {
+        release("2026.10.3")
+        firstStart()
+        server.holdTypes += "lovelace/config"
+        val said = CopyOnWriteArrayList<String?>()
+        val page = open(engine())
+        val vv = vitroView(page)
+        val inner = vv.onMetrics
+        vv.onMetrics = { m -> said += known(page)?.optString("version"); inner?.invoke(m) }
+        page.load(dashboardUrl)
+        awaitMain("the kept dashboard built") { said.isNotEmpty() }
+        assertEquals("2026.10.3", said.first())
+
+        // Home Assistant is updated under the panel.
+        val before = said.size
+        release("2026.12.1")
+        server.dropConnection()
+        awaitMain("built again after the update", 30_000) { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200)); said.size > before }
+        assertEquals("2026.12.1", said.last())
     }
 
     @Test

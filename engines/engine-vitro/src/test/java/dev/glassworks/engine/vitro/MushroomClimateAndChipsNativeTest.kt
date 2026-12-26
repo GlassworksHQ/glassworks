@@ -149,10 +149,19 @@ class MushroomClimateAndChipsNativeTest {
         val column = card.getChildAt(0) as ViewGroup
         val header = column.getChildAt(0)
         val controls = column.getChildAt(1)
-        // Verifies the `fill_container: true` layout (header stretches above bottom controls).
-        // Keeping `fill_container: false` at `height: auto` in stacks/grids is tracked in #4234.
+        // Verifies `fill_container: true` stretches (header expands above bottom controls) while `false` keeps height: auto (#4234).
         assertTrue("header expands to fill extra height above controls", header.height > controls.height)
         assertEquals(column.height, controls.bottom)
+
+        val rawFalse = JSONObject(
+            """{"type":"custom:mushroom-climate-card","entity":"climate.hall","show_temperature_control":true,"hvac_modes":["off","heat"],"fill_container":false}""",
+        )
+        val cardFalse = MushroomClimateCardView(ctx, LovelaceParser.parseCard(rawFalse))
+        activity.setContentView(FrameLayout(activity).apply { addView(cardFalse) })
+        idleMainLooper()
+        cardFalse.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(stretchedH, MeasureSpec.EXACTLY))
+        cardFalse.layout(0, 0, 300, cardFalse.measuredHeight)
+        assertEquals("fill_container: false keeps natural height in a taller slot", naturalH, cardFalse.height)
     }
 
     @Test

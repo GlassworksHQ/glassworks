@@ -155,6 +155,8 @@ class SetupChannel(
     private val log: (String) -> Unit = {},
     /** Whether a request that changes something may run now; `state` always may. */
     private val mayChange: () -> Boolean = { true },
+    /** Nothing but Wi-Fi may change now: the panel has a settings PIN, and this page doesn't ask for it. */
+    private val wifiOnly: () -> Boolean = { false },
     /** Setup's Panes step (Glassworks.panesStep), the panel screen's own. Null or no cards: no `panes`, no `panes.set`. */
     panes: PanesStep? = null,
 ) {
@@ -234,7 +236,11 @@ class SetupChannel(
         log("request ${id ?: "-"} $asked")
         return when (op) {
             "state" -> reply(id, state = state()) to null
-            else -> if (!mayChange()) reply(id, error = NOT_PAIRED) to null else changing(id, op, asked, req)
+            else -> when {
+                !mayChange() -> reply(id, error = NOT_PAIRED) to null
+                wifiOnly() && op != WIFI_SCAN && op != WIFI_JOIN -> reply(id, error = T("onboarding.pin")) to null
+                else -> changing(id, op, asked, req)
+            }
         }
     }
 

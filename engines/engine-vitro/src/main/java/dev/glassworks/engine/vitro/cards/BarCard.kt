@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.view.Gravity
 import android.view.View
@@ -539,7 +538,8 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
 internal class BarFillView(context: Context, private val radiusPx: Float, val vertical: Boolean = false) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()
-    private val clip = Path()
+    private val round = RoundClip(this)
+    private val corners = CssCorners.of(radiusPx)
 
     /** `--bar-percent`; NaN or infinite draws no fill, as CSS drops the gradient. */
     var percent = 0.0
@@ -602,17 +602,12 @@ internal class BarFillView(context: Context, private val radiusPx: Float, val ve
         val h = height.toFloat()
         val color = fillColor ?: return
         if (w <= 0f || h <= 0f) return
-        val r = radiusPx.coerceAtMost(minOf(w, h) / 2f)
+        canvas.save()
         rect.set(0f, 0f, w, h)
         paint.color = BarCardView.brightness(color, 0.5f).let { Color.argb((Color.alpha(it) * 0.25f).roundToInt(), Color.red(it), Color.green(it), Color.blue(it)) }
-        canvas.drawRoundRect(rect, r, r, paint)
+        round.fill(canvas, corners, 1f, paint)
         val hasFill = percent.isFinite() && percent > 0.0
         val drawAnim = animVisible && isAnimating
-        if (!hasFill && !drawAnim) return
-        clip.reset()
-        clip.addRoundRect(rect, r, r, Path.Direction.CW)
-        canvas.save()
-        canvas.clipPath(clip)
         if (drawAnim) {
             val e = currentAnimationEase()
             val barFrac = (percent / 100.0).coerceIn(0.0, 1.0).toFloat()

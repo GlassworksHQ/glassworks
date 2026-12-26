@@ -593,6 +593,29 @@ class HandoffTripTest {
         uncovered("its own error")
     }
 
+    @Test fun theEnginesWordsForAPageItWontOpenAreSeenAtOnce() {
+        // Its lockdown refuses the address, or isn't up yet: it says so over the page, which hasn't begun to load.
+        open("$base/energy")
+        covered("on its way")
+        frontend.onBlocked("The lockdown hasn't started. Waiting for it")
+        uncovered("the words over the page")
+        assertEquals("the activity's loading screen goes too", 1, host.blocked.size)
+        // It was only a wait: the page opens by itself, in sight, and the trip is as done as any.
+        frontend.onPageStart("$base/energy")
+        val doc = document("$base/energy").also { it.says("launch") }
+        uncovered("HA's own launch screen")
+        doc.says("ready")
+        uncovered("HA's page")
+        page.goBack(); settleHandoff()
+        covered("and back")
+        // Out of sight, it has nothing to say over the native dashboard.
+        frontend.onBlocked("The lockdown hasn't started. Waiting for it")
+        covered("still the native dashboard")
+        assertEquals(1, host.blocked.size)
+        open("$base/todo")
+        covered("the next trip is covered as ever")
+    }
+
     @Test fun withNowhereToGoBackToThereIsNoCancelAndBackShowsHomeAssistantsPage() {
         // The panel is set to a dashboard HA draws: no native dashboard was ever on screen.
         page.close()

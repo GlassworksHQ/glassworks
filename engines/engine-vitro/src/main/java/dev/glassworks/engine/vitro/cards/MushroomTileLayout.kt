@@ -291,14 +291,12 @@ internal fun TileCardView.buildMushroomTemplate() {
 
     var iconName = ""
     var iconColor: Int? = null
-    var pictureUrl = ""
     /**
      * The card's `picture` as rendered. HA keeps `ha-tile-icon` (and its badge and icon action) for any truthy
-     * picture, even one that fails to load, so the icon box follows this, not [pictureUrl], which a failed load
-     * clears so the next delivery asks again.
+     * picture, even one that fails to load, so the icon box follows this.
      */
     var pictureValue = ""
-    /** The picture of [pictureUrl] has loaded: until then (or when it fails) the icon shows. */
+    /** The picture of [pictureValue] has loaded: until then (or when it fails) the icon shows. */
     var pictureLoaded = false
     var badgeIconName = ""
     var badgeTextValue = ""
@@ -329,7 +327,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
         // without the icon the text starts at 10 px.
         mushroom?.row?.let { r -> if (!vertical) r.setPaddingRelative(if (noIcon) ctx.px(10f) else gap, linesPad, if (inlineFeature) 0 else ctx.px(10f), linesPad) }
-        val showPicture = pictureUrl.isNotBlank() && pictureLoaded
+        val showPicture = pictureLoaded
         picture.visibility = if (showPicture) VISIBLE else GONE
         icon.visibility = if (showPicture) GONE else VISIBLE
         // getWeatherSvgIcon: an icon `weather-<condition>` draws Mushroom's weather picture, 36 px, with no shape
@@ -403,77 +401,24 @@ internal fun TileCardView.buildMushroomTemplate() {
         // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
         iconColor = templateCssColor(v); refreshAvatar()
     }
-    /** The one retry owed to a picture skipped or failed ([askForPicture]), until it runs, the value changes or the card leaves. */
-    var pictureRetry: Runnable? = null
-    /** Ends [pictureRetry]'s watch for a sign-in change. */
-    var pictureRetryUnwatch: (() -> Unit)? = null
-    fun cancelPictureRetry() {
-        pictureRetry?.let { ctx.main.removeCallbacks(it) }
-        pictureRetry = null
-        pictureRetryUnwatch?.invoke()
-        pictureRetryUnwatch = null
-    }
-    /**
-     * Fetches [v] as the picture, unless [PictureFallback] holds it back. One skipped or failed is asked for once more
-     * when its backoff runs out, with no new delivery: a literal `picture` is delivered only once (#1845), and a
-     * template's may not change. Off screen it waits for the card's return.
-     *
-     * The backoff is elapsed realtime, the posted delay uptime, which stops in deep sleep: so a card resuming (the
-     * screen back on, its view shown) plans its retry again from [PictureFallback.waitMs], and a sign-in change, which
-     * ends every backoff (#1838), runs it at once.
-     */
-    fun askForPicture(v: String) {
-        cancelPictureRetry()
-        fun later() {
-            if (!isAttachedToWindow) return
-            val retry = Runnable { cancelPictureRetry(); if (pictureValue == v && pictureUrl.isEmpty()) askForPicture(v) }
-            pictureRetry = retry
-            pictureRetryUnwatch = VitroImageCache.onClear { ctx.main.post { if (pictureRetry === retry) retry.run() } }
-            ctx.main.postDelayed(retry, PictureFallback.waitMs(v))
-        }
-        pictureUrl = v
-        // One not fetched now ([PictureFallback]: one that failed within the minute).
-        if (PictureFallback.skip(v)) { pictureUrl = ""; later(); return }
-        val gen = PictureFallback.started()
-        ctx.loadImage(v, this) { bmp ->
-            PictureFallback.ended(v, gen, bmp)
-            if (pictureValue != v) return@loadImage
-            if (bmp != null) {
-                cancelPictureRetry()
-                pictureUrl = v
-                picture.setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
-                pictureLoaded = true
-                refreshAvatar()
-            } else {
-                // Failed: the icon stays, and the picture is asked for again after the backoff.
-                pictureUrl = ""
-                later()
-            }
-        }
-    }
-    addOnAttachStateChangeListener(object : android.view.View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: android.view.View) {
-            if (pictureValue.isNotBlank() && pictureUrl.isEmpty()) askForPicture(pictureValue)
-        }
-        override fun onViewDetachedFromWindow(v: android.view.View) = cancelPictureRetry()
-    })
-    onResumed = { pictureRetry?.run() }
     bindTpl("picture", "") { v ->
-        val valueChanged = v != pictureValue
+        if (v == pictureValue) return@bindTpl
+        // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails). It's asked for
+        // whether or not it just failed on another card ([PictureFallback]): a literal is delivered only once (#1845).
+        // One that gets no answer comes from the loader later ([VitroCardContext.loadImage]).
         pictureValue = v
-        if (valueChanged) cancelPictureRetry()
-        if (v == pictureUrl) {
-            // Same URL, but after a failed load `pictureUrl` is blank while the value wasn't: a value that now
-            // goes blank still drops the icon box, as Mushroom does as soon as `picture` is empty.
-            if (valueChanged) refreshAvatar()
-            return@bindTpl
-        }
-        // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails).
-        pictureUrl = v
         pictureLoaded = false
         picture.setImageDrawable(null)
         refreshAvatar()
-        if (v.isNotBlank()) askForPicture(v)
+        if (v.isBlank()) return@bindTpl
+        val gen = PictureFallback.started()
+        ctx.loadImage(v, this) { bmp ->
+            PictureFallback.ended(v, gen, bmp)
+            if (pictureValue != v || bmp == null) return@loadImage
+            picture.setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
+            pictureLoaded = true
+            refreshAvatar()
+        }
     }
     bindTpl("badge_icon", "") { v -> badgeIconName = v; refreshBadge() }
     bindTpl("badge_text", "") { v -> badgeTextValue = v; refreshBadge() }
@@ -524,6 +469,8 @@ private val MUSHROOM_RGB_TRIPLET = Regex("""^[ \t\n\r\f]*(\d{1,3})[ \t\n\r\f]*,[
 
 private fun TileCardView.templateCssColor(v: String): Int? {
     val s = v.trim().takeIf { it.isNotEmpty() && it != "none" } ?: return null
+    // Mushroom's list has one name more than HA's.
+    if (s == "disabled-text") return ctx.theme.disabledTextColor
     HaStateColor.cssColor(ctx, s)?.let { return it }
     MUSHROOM_RGB_TRIPLET.matchEntire(s)?.let { m ->
         val r = m.groupValues[1].toInt().coerceIn(0, 255)

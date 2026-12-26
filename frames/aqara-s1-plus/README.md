@@ -132,6 +132,7 @@ Here is where each feature stands today. ✅ means it works: anything that depen
 | Vitro, the native dashboard renderer (*Settings → Home Assistant & dashboard*, [Try Vitro](../../docs/vitro.md)) | Beta · off by default; turns itself off if the app keeps crashing right after it starts |
 | Network setup page (`:8099/setup`, 6-digit pairing code) | ✅ Works |
 | Phone setup via temporary setup Wi-Fi | ✅ Works |
+| Change Wi-Fi after setup (Network page, goes back on its own if the new network fails) | 🧪 New · unit-tested, awaiting hardware run |
 | Panel health diagnostics (CPU, temperature, RAM, storage, Wi-Fi, uptime) | ✅ Works |
 | Bluetooth proxy (listen and active GATT connections) | ✅ Works |
 | Hands-free app updates from Home Assistant | ✅ Works from v0.4.1 onward ([one manual update](#updates) needed on older versions) |
@@ -360,6 +361,7 @@ Detailed engineering notes for the Aqara S1 Plus ([see all research notes](../..
 - [rcp-firmware.md](research/rcp-firmware.md): Feasibility study for building newer multiprotocol RCP firmware on EFR32MG21
 - [framework-restart.md](research/framework-restart.md): Android 10 ActivityManager failure during rapid kiosk restarts
 - [boot-animation.md](research/boot-animation.md): Android 10 boot animation constraints, texture caching, and boot partition budget
+- [wlan-page.md](research/wlan-page.md): Why nobody should open Aqara's own WLAN page
 - [idle-cpu.md](research/idle-cpu.md): Idle CPU profiling of wake word inference and per-thread breakdown
 - [bluetooth.md](research/bluetooth.md): RTL8821CS Bluetooth coexistence, Android 10 scan rules, and ESPHome GATT proxy behavior
 - [view-open.md](research/view-open.md): Profiling Home Assistant dashboard view-open latency on GeckoView at 1.5 GHz

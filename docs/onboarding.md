@@ -241,7 +241,7 @@ glue `frames/aqara-s1-plus/android/…/improv/ImprovSerialServer.kt`). [Improv S
   SSID keeping the strongest, strongest first; one RPC result `[ssid, rssi, YES|NO]` each, then an
   empty result.
 - A malformed packet (bad checksum or version, bad lengths, wrong strings) gets error 0x01, an
-  unknown command 0x02. Passwords are never logged (only their length, by `WifiProvisioner`).
+  unknown command 0x02. Neither passwords nor network names are ever logged, nor how long they are.
 
 While the installer's join runs, the panel's setup screen shows it in its Wi-Fi step like any join
 from the computer (`ImprovController.installerWifi`: connecting to <SSID> with WifiProvisioner's
@@ -366,6 +366,21 @@ Every candidate is confirmed with `GET <url>/manifest.json` (the frontend's PWA 
 "Home Assistant") before it is stored (`ha_url`, `ha_url_source`). A manual entry is never
 overwritten. ESPHome exposes the URL the panel uses as the text_sensor **Home Assistant URL**.
 
+**Once the panel is signed in, it stays with its Home Assistant** (`discovery/HaChoice.kt`). A second one on the
+network, such as a test instance, no longer takes the panel over:
+- The panel remembers the mDNS `uuid` of the one it uses (`ha_url_id`). It learns it from an announcement that
+  gives the address the panel is signed in at, while that address answers.
+- It keeps its address for as long as that answers (asked twice, 2 s apart). When it doesn't, and the same `uuid`
+  is announced at another address that answers, the panel uses that one and asks to sign in again (below).
+- Any other Home Assistant shows as **Another Home Assistant on your network** under **Settings → Home Assistant &
+  dashboard**, on the panel and on Manage, and changes nothing until somebody selects **Use it**. If the panel's own
+  doesn't answer meanwhile, the *Can't reach Home Assistant* screen mentions it. So does a panel whose own moved
+  before its `uuid` was learned: the two can't be told apart.
+- A Home Assistant that announces no `uuid` (a very old one, or one behind a relay that drops it) is neither
+  followed nor offered. If it moves, type its new address.
+- An ESPHome client at another address counts only while the panel's API is encrypted, since that client has the
+  panel's key, and only once the panel's own address is silent.
+
 A dashboard URL set by hand on a `.local` host (`http://homeassistant.local:8123/…`) loads through
 the address discovery stored, on Android 6 to 11, whose resolver can't look up `.local` names (#449).
 The setting keeps the name; the engine's secure-context host, the sign-in base and relative media URLs
@@ -433,16 +448,17 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
 - **Home Assistant moves (#467).** The sign-in is for the origin it was issued at (`ha_base`). When the
   dashboard's Home Assistant has another origin (DHCP moved it and discovery found the new address, or https
   was turned on at the same host), the panel asks to sign in again: the Sign-in step shows instead of HA's
-  login page, with "Home Assistant moved to a new address. Sign in again.", and its QR code works on a frame
+  login page, with "Home Assistant moved to a new address. Sign in again." (or, when somebody chose another
+  Home Assistant with **Use it**, a line that says so), and its QR code works on a frame
   without touch. On a screen nothing else can wake, the step wakes it and keeps it on. The phone's setup page
   and Manage say the dashboard isn't signed in and offer the sign-in, HA's *Signed in* sensor says `no`, and
   the settings menu drops its Dashboard sign-in row, as with no sign-in.
 - The token goes to no address other than the one the sign-in is for. While the dashboard is elsewhere it
   goes nowhere: no refresh, no cached token, no revoke. Signing in again stores a new sign-in. The old refresh
   token stays in the old Home Assistant, under your profile, Security, Refresh tokens, where you can delete it.
-- The panel never follows a move by itself, because discovery can't prove which device answers at the new
+- The sign-in never follows a move by itself, because discovery can't prove which device answers at the new
   address. HA's mDNS `uuid` is public, and anything on the LAN can advertise it with its own `internal_url`
-  and a copy of `/manifest.json`.
+  and a copy of `/manifest.json`. That's also why the panel looks at a new address only once its own is silent.
 
 The original design notes:
 

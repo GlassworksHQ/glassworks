@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.ui.Inter
 import org.json.JSONArray
@@ -457,7 +458,7 @@ internal class AreaPickCard(private val ctx: VitroCardContext, name: String, ico
     init {
         background = GradientDrawable().apply {
             cornerRadius = radius
-            setColor(theme.cardBackgroundColor)
+            setColor(theme.plainCardColor)
             setStroke(ctx.px(1f), theme.dividerColor)
         }
         val column = LinearLayout(ctx.context).apply {

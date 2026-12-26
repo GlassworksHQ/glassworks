@@ -5,9 +5,12 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
+import dev.glassworks.engine.vitro.cards.CompiledAutoEntities
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -422,5 +425,61 @@ class AutoEntitiesParityEdgeCasesTest {
             assertEquals(type, dev.glassworks.engine.vitro.compat.WebFallback.matchedReason(ids), dev.glassworks.engine.vitro.compat.WebFallback.matchedReason(inner))
             assertEquals(type, ids.entities().map { it.entity }, inner.entities().map { it.entity })
         }
+    }
+
+    /** Both readings of a rule: the plain one, and the card's compiled one. */
+    private fun both(raw: String, st: EntityStore): List<String> {
+        val plain = ids(raw, st)
+        val compiled = CompiledAutoEntities(JSONObject(raw)).evaluateIncremental(st, null, false, now = { 0L }).orEmpty().map { it.entityId }
+        assertEquals("the card finds the same", plain, compiled)
+        return plain
+    }
+
+    @Test
+    fun anIntegrationIsTheEntitysPlatformInTheRegistry() {
+        val st = store(
+            EntityState("light.a", "on", emptyMap()),
+            EntityState("sensor.b", "1", emptyMap()),
+            EntityState("sensor.c", "2", emptyMap()),
+            EntityState("sensor.unregistered", "3", emptyMap()),
+        )
+        val hue = """{"filter":{"include":[{"integration":"hue"}]}}"""
+        val notHue = """{"filter":{"include":[{"not":{"integration":"hue"}}]}}"""
+        try {
+            assertEquals("nothing before the registry is in", emptyList<String>(), both(hue, st))
+            HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.a","pl":"hue"},{"ei":"sensor.b","pl":"esphome"},{"ei":"sensor.c","pl":"hue"}]}"""))
+            assertEquals(listOf("light.a", "sensor.c"), both(hue, st))
+            assertEquals(listOf("sensor.c"), both("""{"filter":{"include":[{"integration":"hue","domain":"sensor"}]}}""", st))
+            // `if (!ent) return false`: one that isn't in the registry has no integration, so `not` takes it.
+            assertEquals(listOf("sensor.b", "sensor.unregistered"), both(notHue, st))
+            assertEquals(listOf("sensor.b", "sensor.unregistered"), both("""{"filter":{"include":[{"entity_id":"*"}],"exclude":[{"integration":"hue"}]}}""", st))
+        } finally {
+            HaDisplay.reset()
+        }
+    }
+
+    @Test
+    fun aRuleAutoEntitiesDoesntKnowIsRefusedInAnEntryAndNeverMatchesDeeper() {
+        fun error(filter: String) = HaConfigErrors.of("custom:auto-entities", JSONObject("""{"filter":$filter}"""))
+        assertEquals("Unknown rule \"entity\" in exclude filter 1", error("""{"include":[{"domain":"light"}],"exclude":[{"state":"off"},{"entity":"light.a"}]}"""))
+        assertEquals("include comes first", "Unknown rule \"entity\" in include filter 0", error("""{"include":[{"domain":"light","entity":"light.a"}],"exclude":[{"entity":"light.b"}]}"""))
+        assertEquals("Unknown rule \"entity 2\" in include filter 0", error("""{"include":[{"entity 2":"light.a"}]}"""))
+        // A rule it knows, drawn here or not, a second one of a kind, a row, and one deeper in are all fine.
+        assertNull(error("""{"include":[{"area":"kitchen"},{"state 1":"> 1","state 2":"< 5"},{"type":"section","entity":"x"},{"or":[{"entity":"light.a"}]}]}"""))
+
+        val st = store(EntityState("light.a", "on", emptyMap()), EntityState("light.b", "on", emptyMap()))
+        assertEquals("its `not` is everything", listOf("light.a", "light.b"), both("""{"filter":{"include":[{"not":{"entity":"light.a"}}]}}""", st))
+        assertEquals(listOf("light.b"), both("""{"filter":{"include":[{"or":[{"entity":"light.a"},{"entity_id":"light.b"}]}]}}""", st))
+        assertEquals("nor with one it knows", emptyList<String>(), both("""{"filter":{"include":[{"or":[{"domain":"light","entity":"light.a"}]}]}}""", st))
+    }
+
+    @Test
+    fun aWordAsTheSortSortsNothing() {
+        val st = store(
+            EntityState("light.a", "on", mapOf("friendly_name" to "Zoo")),
+            EntityState("light.b", "on", mapOf("friendly_name" to "Attic")),
+        )
+        assertEquals(listOf("light.a", "light.b"), both("""{"filter":{"include":[{"domain":"light","sort":"name"}]},"sort":"name"}""", st))
+        assertEquals(listOf("light.b", "light.a"), both("""{"filter":{"include":[{"domain":"light"}]},"sort":{"method":"name"}}""", st))
     }
 }

@@ -1,0 +1,69 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.view.View
+import android.widget.ScrollView
+import java.util.Collections
+import java.util.WeakHashMap
+
+/**
+ * A card that can be taller than its slot (a sections grid's `grid_options.rows`) and shows past it, over what's below, as on
+ * Home Assistant's page. When nothing is below, that page scrolls on to the card's end, and so does a [ReachingScrollView] (#4240).
+ */
+internal interface RunsPastSlot {
+    /** How far its content runs past the bottom of the card's view, px, whether or not there's room for it; 0 for not at all. */
+    val runsPastSlotPx: Int
+}
+
+/** Tells the scroller this card is in that its [RunsPastSlot.runsPastSlotPx] may be another. Main thread. */
+internal fun <T> T.runsPastSlotChanged() where T : View, T : RunsPastSlot {
+    (generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? ReachingScrollView)?.reachFor(this)
+}
+
+/**
+ * A dashboard view's scroller, whose content ends no sooner than the last card's own end ([RunsPastSlot]). Only the content's
+ * height changes: the cards keep their places at its top, so what they need can't depend on it, and one more layout settles it.
+ */
+internal open class ReachingScrollView(context: Context) : InsetScrollView(context) {
+    private val runners: MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
+
+    /** Where the lowest of the [runners] ends in the content, px; 0 without one. */
+    private var reach = 0
+
+    fun reachFor(card: View) {
+        if ((card as RunsPastSlot).runsPastSlotPx > 0) runners.add(card) else if (!runners.remove(card)) return
+        requestLayout()
+    }
+
+    override fun measureChildWithMargins(child: View, parentWidthMeasureSpec: Int, widthUsed: Int, parentHeightMeasureSpec: Int, heightUsed: Int) {
+        super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed, parentHeightMeasureSpec, heightUsed)
+        if (child.measuredHeight < reach) child.measure(exactly(child.measuredWidth), exactly(reach))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        val content = getChildAt(0) ?: return
+        val was = reach
+        reach = if (runners.isEmpty()) 0 else runners.maxOf { endIn(content, it) }
+        // The content must grow, or was made this tall for a card that no longer needs it.
+        if (reach > content.height || reach < was && content.height == was) post(::requestLayout)
+    }
+
+    /** Where [card]'s own content ends in [content], px; 0 while it isn't shown there. */
+    private fun endIn(content: View, card: View): Int {
+        var y = card.height + (card as RunsPastSlot).runsPastSlotPx
+        var v = card
+        while (v !== content) {
+            if (v.visibility != VISIBLE) return 0
+            y += v.top
+            v = v.parent as? View ?: return 0
+        }
+        return y
+    }
+
+    private fun exactly(px: Int) = MeasureSpec.makeMeasureSpec(px, MeasureSpec.EXACTLY)
+}
