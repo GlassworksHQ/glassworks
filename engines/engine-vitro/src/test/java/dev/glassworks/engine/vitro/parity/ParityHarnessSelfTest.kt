@@ -43,10 +43,6 @@ class ParityHarnessSelfTest {
         return b
     }
 
-    /**
-     * A text run that only touches its slot is the next card's: the tablet's dense Mushroom view kept an ellipsized
-     * name under the card beside it, its box ending 0.11 px past that card's left edge (x -164, 163.11 wide).
-     */
     @Test fun aHalfDevicePixelIsRoundedAsThePageDrawsIt() {
         assertEquals("a centered dialog, as GeckoView says it", 682, WebPx.of(454.33331298828125, 1.5))
         assertEquals(3772, WebPx.of(2514.333251953125, 1.5))
@@ -56,6 +52,10 @@ class ParityHarnessSelfTest {
         for (css in listOf(24.0, 161.3333282470703, 526.933349609375)) assertEquals("$css", (css * 1.5 + 0.5).toInt(), WebPx.of(css, 1.5))
     }
 
+    /**
+     * A text run that only touches its slot is the next card's: the tablet's dense Mushroom view kept an ellipsized
+     * name under the card beside it, its box ending 0.11 px past that card's left edge (x -164, 163.11 wide).
+     */
     @Test
     fun aTextThatOnlyTouchesItsSlotIsTheNextCards() {
         val slot = CssRect(0.0, 0.0, 188.0, 120.0)
