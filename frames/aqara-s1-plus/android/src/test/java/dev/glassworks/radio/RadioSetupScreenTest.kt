@@ -82,6 +82,7 @@ class RadioSetupScreenTest {
         d.answering = false; d.followUpOpen = true
         screen.bind(card, entered = true)
         card.primary!!() // the follow-up's Continue
+        card.primary!!() // a queued second tap can't take the next step too
         assertTrue(d.step.done())
         assertEquals(1, next)
     }
@@ -124,6 +125,26 @@ class RadioSetupScreenTest {
         live.bind(card, entered = true)
         live.tick(current = true)
         assertTrue(asked > 0)
+    }
+
+    @Test
+    fun aSecondContinueWaitsForTheFirstEvenWhenTheStepIsShownAgain() {
+        val d = definition()
+        var redraws = 0
+        val host = object : SetupHost by host(false) {
+            override fun redraw() { redraws++ }
+        }
+        val screen = RadioSetupScreen(Mockup.activity(), host, d)
+        val card = Card()
+        screen.bind(card, entered = true)
+        val tap = card.primary!!
+        tap()
+        // Another click queued before the button was disabled, then a return from an earlier step.
+        tap()
+        screen.bind(card, entered = true)
+        card.primary!!()
+        assertEquals("only the first tap starts applying", 1, redraws)
+        assertFalse(d.step.done())
     }
 
     @Test
