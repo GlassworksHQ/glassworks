@@ -69,7 +69,8 @@ class CssColorFromTest {
     @Test fun oneInsideAnotherValueIsFilledIn() {
         assertEquals("0px 2px 1px -1px #00000033, 0px 1px 1px 0px #00000024", CssColorFrom.fillIn("0px 2px 1px -1px rgba(from #000000 r g b / 0.2), 0px 1px 1px 0px rgba(from #000 r g b / 0.14)"))
         assertEquals("linear-gradient(90deg, #ffffffff, blue 40%)", CssColorFrom.fillIn("linear-gradient(90deg, HSL(FROM red h s calc(l + 60)), blue 40%)"))
-        for (same in listOf("color-mix(in srgb, red 20%, black)", "rgba(var(--rgb-x), 0.4)", "url(from here)", "oklch(from red l c h)", "hsl(from red h s min(l, 20)), red", "hsl(from red h s l", "my-rgb(from red r g b)")) assertEquals(same, CssColorFrom.fillIn(same))
+        assertEquals("url(\"/a) (.png\"), #ff0000ff", CssColorFrom.fillIn("url(\"/a) (.png\"), rgb(from red r g b)"))
+        for (same in listOf("color-mix(in srgb, red 20%, black)", "rgba(var(--rgb-x), 0.4)", "url(from here)", "oklch(from red l c h)", "hsl(from red h s min(l, 20)), red", "hsl(from red h s l", "my-rgb(from red r g b)", "url(\"/local/rgb(from red r g b).png\")", "url('/local/hsl(from red h s l).png') center")) assertEquals(same, CssColorFrom.fillIn(same))
     }
 
     /** A card's own CSS is read by the site and the audit script as well, which don't know these: on no way in. */
@@ -101,7 +102,7 @@ class CssColorFromTest {
         val entity = style("""{"type":"entity"}""")
         assertEquals(0xFF3C2F5F.toInt(), entity.backgroundColor)
         assertEquals(0x806750A4.toInt(), entity.borderColor)
-        assertTrue("a gradient's stop", 0xFF3C2F5F.toInt() in style("""{"type":"gauge"}""").backgroundGradient?.colors.orEmpty())
+        assertTrue("a gradient's stop", 0xFF3C2F5F.toInt() in style("""{"type":"gauge"}""").backgroundGradient?.colors?.toList().orEmpty())
         assertNull("not a tile's", style("""{"type":"tile"}""").backgroundColor)
         assertEquals("the card's own over it", 0xFF0000FF.toInt(), style("""{"type":"entity","card_mod":{"style":"ha-card { background: blue !important; }"}}""").backgroundColor)
         assertEquals("beside one for something else", 0xFF3C2F5F.toInt(), style("""{"type":"entity","card_mod":{"style":"ha-card { border-width: 1px !important; }"}}""").backgroundColor)

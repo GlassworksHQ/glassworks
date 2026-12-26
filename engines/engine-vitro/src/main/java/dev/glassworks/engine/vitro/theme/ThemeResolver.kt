@@ -479,7 +479,7 @@ object ThemeResolver {
      * character after it. A brace, `;` or `,` there isn't structure (`--label: "{ ; }"`), so the rule readers
      * ([cssRulesImportant], [CardModClasses.declarations]) skip it. A string ends as in [stripCssComments].
      */
-    private fun quotedChars(css: String): BooleanArray {
+    internal fun quotedChars(css: String): BooleanArray {
         val quoted = BooleanArray(css.length)
         var quote = NO_QUOTE
         var i = 0

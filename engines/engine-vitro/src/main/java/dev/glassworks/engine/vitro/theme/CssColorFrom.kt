@@ -27,14 +27,15 @@ internal object CssColorFrom {
     private val TURNED = Regex("""(hsla?|hwb)\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val BETWEEN = Regex("""[,/\s]+""")
 
-    /** [value] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read stays as it stands. */
+    /** [value] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read, or quoted, stays as it stands. */
     fun fillIn(value: String): String {
         if (!FROM.containsMatchIn(value)) return value
+        val quoted = ThemeResolver.quotedChars(value)
         val out = StringBuilder()
         var at = 0
-        while (true) {
-            val call = COLOR.find(value, at) ?: break
-            val end = closing(value, call.range.last)
+        for (call in COLOR.findAll(value)) {
+            if (call.range.first < at || quoted[call.range.first]) continue
+            val end = closing(value, call.range.last, quoted)
             if (end < 0) break
             val css = value.substring(call.range.first, end + 1)
             val argb = if (FROM.containsMatchIn(css)) CssColorMix.unclipped(css.lowercase(Locale.ROOT))?.argb() else null
@@ -50,9 +51,9 @@ internal object CssColorFrom {
     fun fillInSheet(css: String): String = if (FROM.containsMatchIn(css)) fillIn(ThemeResolver.stripCssComments(css)) else css
 
     /** Where the bracket [open] in [s] is closed, or -1. */
-    private fun closing(s: String, open: Int): Int {
+    private fun closing(s: String, open: Int, quoted: BooleanArray): Int {
         var depth = 0
-        for (i in open until s.length) when (s[i]) {
+        for (i in open until s.length) if (!quoted[i]) when (s[i]) {
             '(' -> depth++
             ')' -> if (--depth == 0) return i
         }
