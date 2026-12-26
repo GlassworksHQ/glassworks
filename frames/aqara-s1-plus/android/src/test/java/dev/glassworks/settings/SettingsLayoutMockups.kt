@@ -175,12 +175,15 @@ class SettingsLayoutMockups {
         Mockup.layout(o, w, h)
         if (Mockup.dir != null) { Mockup.save("page-$name-appearance-dune", o, w, h); Mockup.save("page-$name-appearance-dune-tall", o, w, h * 2) }
         // The last in the row, at the page's other edge.
-        KioskPrefs(app).overlayTheme = "custom/dark"
+        KioskPrefs(app).apply {
+            customTheme = dev.glassworks.theme.Themes.custom(dev.glassworks.theme.Themes.Palette(0xffe0608e.toInt(), 0xfff2b632.toInt(), 0xff0a0b0f.toInt()), dev.glassworks.theme.Themes.GLASSWORKS.light)
+            overlayTheme = "custom/dark"
+        }
         o.previewSection(CoreSettings.APPEARANCE)
         Mockup.idle()
         Mockup.layout(o, w, h)
         if (Mockup.dir != null) Mockup.save("page-$name-appearance-custom", o, w, h)
-        KioskPrefs(app).apply { haColors = null; overlayTheme = "glassworks/dark" }
+        KioskPrefs(app).apply { haColors = null; customTheme = null; overlayTheme = "glassworks/dark" }
         // And a pane that's on with something wrong: its lamp stands low.
         val fine = o.reload!!
         o.reload = { fine().let { m -> m.copy(sections = m.sections.map { if (it.id == "radio") on(it) { dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected") } else it }) } }
