@@ -154,19 +154,21 @@ class MushroomShellHeightTest {
      * and at 79 and 124 px at 2.625x: a line's box and its letters, each cut, had them a px too high.
      */
     @Test fun theLinesStandOnTheirExactBaselines() {
-        for ((dpi, want) in listOf(213 to listOf(40, 63), 420 to listOf(79, 124))) {
+        for ((dpi, css, want) in listOf(Triple(213, 120, listOf(40, 63)), Triple(420, 120, listOf(79, 124)), Triple(420, -164, listOf(197, 242)))) {
             val ctx = at(dpi)
+            // Under the icon, in a slot a little higher than the card.
+            val vertical = if (css < 0) """, "layout": "vertical"""" else ""
             val view = MushroomCoverCardView(ctx, LovelaceParser.parseCard(JSONObject(
-                """{"type": "custom:mushroom-cover-card", "entity": "cover.a", "name": "Blind", "show_buttons_control": true, "fill_container": true}""")))
+                """{"type": "custom:mushroom-cover-card", "entity": "cover.a", "name": "Blind", "show_buttons_control": true, "fill_container": true$vertical}""")))
             activity.setContentView(view)
             ShadowLooper.idleMainLooper()
-            val h = Math.round(120 * ctx.dp)
+            val h = Math.round(kotlin.math.abs(css) * ctx.dp)
             view.measure(MeasureSpec.makeMeasureSpec((324 * ctx.dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
             view.layout(0, 0, view.measuredWidth, h)
             fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
             val lines = texts(view).filter { it.text.isNotEmpty() }.take(2)
             assertEquals("Blind", lines[0].text.toString())
-            assertEquals("$dpi dpi", want, lines.map { l -> generateSequence(l as View) { it.parent as View }.takeWhile { it !== view }.sumOf { it.top } + l.baseline })
+            assertEquals("$dpi dpi, $css high", want, lines.map { l -> generateSequence(l as View) { it.parent as View }.takeWhile { it !== view }.sumOf { it.top } + l.baseline })
         }
     }
 

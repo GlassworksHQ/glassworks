@@ -10,6 +10,7 @@ import android.view.View.GONE
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
 import kotlin.math.max
@@ -30,11 +31,15 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
 
     /**
      * The middle of the state item, exact px from the top of a card [height] px high whose content starts at [over]: of the height the
-     * [controls] leave, or of its own at the top. Beside them ([beside]), it's the middle of the card's.
+     * [controls] leave, or of its own at the top. Beside them ([beside]), it's the middle of the card's. NaN in a slot too low for it,
+     * where its lines are cut already.
      */
     fun headerCentre(height: Int, over: Float, controls: CssColumn, beside: Boolean): Float = when {
         stretched && beside -> height / 2f
-        stretched -> (height - if (controls.visibility == GONE) 0f else controls.exactHeightPx) / 2f
+        stretched -> {
+            val room = height - 2 * over - if (controls.visibility == GONE) 0f else controls.exactHeightPx
+            if (room > headerPx() - 1) over + room / 2 else Float.NaN
+        }
         else -> over + (if (beside) uncutPaddingsPx / 2 else 0f) + headerPx() / 2
     }
 
@@ -53,12 +58,15 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
 internal fun alignMushroomLines(
     ctx: VitroCardContext, sizes: MushroomSizes, look: MushroomAppearance, card: View, centre: Float, primary: TextView, secondary: TextView,
 ) {
+    if (centre.isNaN()) return
     val lines = listOf(primary to sizes.primary, secondary to sizes.secondary).filter { it.first.visibility != GONE }.map { (v, l) -> v to ctx.scaledSp(l.line) * ctx.dp }
     val all = lines.fold(0f) { sum, line -> sum + line.second }
     val icon = if (look.layout != "vertical" || look.iconType == "none") 0f else (sizes.iconSizeDp + sizes.spacingDp) * ctx.dp
     var top = centre - (icon + all) / 2 + icon
     for ((view, line) in lines) {
         val fm = view.paint.fontMetrics
+        // A line that centres a tall font in its box as it draws (Hebrew) keeps its place.
+        if ((view as? GeckoCutText)?.lineBoxShiftPx ?: 0 != 0) return
         val base = top + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
         view.baselineAt(ExactOrigin.roundHalfUp(base.toDouble()) - GeckoSnap.topIn(view.parent as View, card))
         top += line
