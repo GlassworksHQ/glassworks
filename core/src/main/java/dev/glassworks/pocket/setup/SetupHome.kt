@@ -22,6 +22,7 @@ import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
+import dev.glassworks.secrets.SecretPrefs
 
 /**
  * What [PocketSetupActivity] ends with: a home, and how the app gets in. This is the one place that writes it down. On a
@@ -111,8 +112,7 @@ internal class SetupHome(
             val was = saved(context)
             if (!noHomesYet(prefs)) return false
             val before = prefs.auth
-            // One that can't be read right now is there all the same.
-            if (prefs.hasAuth && (before == null || before != home.auth) && !end(context, prefs, was)) return false
+            if (hasSignIn(prefs) && (before == null || before != home.auth) && !end(context, prefs, was)) return false
             if (!prefs.setHaUrl(home.url, home.source)) return false
             prefs.urlSetting = home.opensWith
             // First: a sign-in without it is good for nothing at home either, once the app was ended ([mayAsk]).
@@ -154,7 +154,7 @@ internal class SetupHome(
             val prefs = KioskPrefs(context)
             val was = saved(context)
             noHomesYet(prefs)
-            if (prefs.hasAuth) {
+            if (hasSignIn(prefs)) {
                 HaAuth.init(context)
                 if (!end(context, prefs, was)) return
             }
@@ -162,6 +162,9 @@ internal class SetupHome(
             if (prefs.haUrl.isNotEmpty()) prefs.setHaUrl("", "")
             if (!prefs.isAutoUrl) prefs.urlSetting = KioskPrefs.AUTO
         }
+
+        /** One is stored, also while the key store can't open it: then it reads as none, and can't be deleted either. */
+        private fun hasSignIn(prefs: KioskPrefs) = prefs.refreshTokenSecret() != SecretPrefs.Secret.Absent
 
         /** Ends the sign-in that's stored, of the home that [was] saved with it. False when it couldn't be deleted. */
         private fun end(context: Context, prefs: KioskPrefs, was: SetupHome?): Boolean {

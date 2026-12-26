@@ -142,6 +142,7 @@ class SetupHomeTest {
             assertTrue(SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), on = home)))
             FakeAndroidKeyStore.down = true
             SetupHome.forget(app)
+            assertEquals("what's known of it stays with it", listOf(base, "home"), listOf(prefs.haUrl, prefs.homesFile.firstRun?.first))
             assertFalse("nor does another one take its place", SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS)))
             assertEquals(base, prefs.haUrl)
             assertEquals("home", prefs.homesFile.firstRun?.first)
