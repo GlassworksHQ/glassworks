@@ -82,7 +82,11 @@ class PinSquareTest {
             assertTrue("$state: ${words(v)} ${box(v)} in $px", v.left >= 0 && v.top >= 0 && v.right <= px && v.bottom <= px)
             if (v is TextView && v.text.isNotBlank()) {
                 val lines = checkNotNull(v.layout)
-                assertTrue("$state: “${v.text}” is whole", lines.height <= v.height - v.compoundPaddingTop - v.compoundPaddingBottom && (0 until lines.lineCount).all { lines.getEllipsisCount(it) == 0 && lines.getLineWidth(it) <= v.width })
+                val room = v.height - v.compoundPaddingTop - v.compoundPaddingBottom
+                assertTrue("$state: “${v.text}” is ${lines.height} high in $room", lines.height <= room)
+                // Without the space a line ends with.
+                val wide = (0 until lines.lineCount).maxOf { lines.getLineMax(it) }
+                assertTrue("$state: “${v.text}” is $wide wide in ${v.width}", wide <= v.width && (0 until lines.lineCount).all { lines.getEllipsisCount(it) == 0 })
                 for (word in v.text.split(' ')) assertTrue("$state: “$word” isn't broken", v.paint.measureText(word) <= v.width)
             }
         }
