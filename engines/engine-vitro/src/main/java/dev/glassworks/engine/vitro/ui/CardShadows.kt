@@ -527,7 +527,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     /** A recording of what's drawn, where [Platform.hasRenderNode]. */
     @TargetApi(Build.VERSION_CODES.Q)
     private class Kept {
-        private val node = RenderNode("card shadows").apply { clipToBounds = false }
+        private val node = RenderNode("card-shadows").apply { clipToBounds = false }
 
         fun draw(canvas: Canvas, bounds: Rect, stale: Boolean, shadows: (Canvas) -> Unit) {
             node.setPosition(0, 0, bounds.right, bounds.bottom)
