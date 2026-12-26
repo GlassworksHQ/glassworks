@@ -213,7 +213,7 @@ class PageStageTest {
         assertEquals(0.5f, o.centre, 0f)
         assertEquals("under the lamp", o.height - o.below, row.top)
         val name = views(o).filterIsInstance<TextView>().single { it.parent === o && it.text.toString() == "Dune" }
-        assertTrue("over the lamp", name.isShown && name.bottom < row.top)
+        assertTrue("over the lamp", name.visibility == View.VISIBLE && name.bottom < row.top)
         for (i in 0 until row.childCount) assertTrue(row.getChildAt(i).let { it.height >= g.px(60f) && it.width >= g.px(80f) })
     }
 
