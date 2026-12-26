@@ -170,7 +170,11 @@ class CssBackgroundDrawable(
 
     /** A rounded outline, so a card clipping to it keeps its corners. */
     override fun getOutline(outline: android.graphics.Outline) {
-        outline.setRoundRect(bounds, surfaceCorners?.evenAt(bounds.width(), bounds.height()) ?: cornerRadiusPx)
+        val shape = surfaceCorners ?: return outline.setRoundRect(bounds, cornerRadiusPx)
+        val radius = shape.evenAt(bounds.width(), bounds.height())
+        if (radius != null) outline.setRoundRect(bounds, radius)
+        else if (rect.isEmpty) outline.setEmpty()
+        else outline.setConvexPath(shape.css.path(rect, scale))
     }
 
     override fun setAlpha(alpha: Int) {

@@ -107,6 +107,13 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         return when (val unit = word()) {
             "" -> Part(Kind.NUMBER, n)
             "px" -> Part(Kind.LENGTH, n)
+            // CSS Values 4 §6.2: 1in = 96px = 72pt = 6pc = 2.54cm, and 1Q is a quarter millimetre.
+            "in" -> Part(Kind.LENGTH, n * 96f)
+            "pt" -> Part(Kind.LENGTH, n * (96f / 72f))
+            "pc" -> Part(Kind.LENGTH, n * 16f)
+            "cm" -> Part(Kind.LENGTH, n * (96f / 2.54f))
+            "mm" -> Part(Kind.LENGTH, n * (96f / 25.4f))
+            "q" -> Part(Kind.LENGTH, n * (96f / 101.6f))
             "em" -> Part(Kind.LENGTH, n * em)
             "rem" -> Part(Kind.LENGTH, n * CssLength.HA_ROOT_FONT_PX)
             else -> if (unit in UNITS) Part(Kind.LENGTH, n).also { if (n != 0f) unread = true } else null
@@ -240,11 +247,11 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         /** Corners shrink to their box: any length past the largest one is the same. */
         private const val HUGE = 1e6f
 
-        /** The lengths of CSS that Vitro doesn't work out: of the window, of a font's measures, and those of print. */
+        /** The lengths of CSS that Vitro doesn't work out: of the viewport, a container or a font's measures. */
         private val UNITS = HashSet<String>().apply {
             for (u in listOf("vw", "vh", "vi", "vb", "vmin", "vmax")) for (size in listOf("", "s", "l", "d")) add(size + u)
             for (u in listOf("ex", "ch", "cap", "ic", "lh")) { add(u); add("r$u") }
-            addAll(listOf("cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax", "cm", "mm", "q", "in", "pc", "pt"))
+            addAll(listOf("cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax"))
         }
         private val SAME_KIND = setOf("min", "max", "clamp", "round", "mod", "rem", "abs", "hypot")
         private val NUMBERS = setOf("sign", "sqrt", "pow", "exp", "log", "sin", "cos", "tan")

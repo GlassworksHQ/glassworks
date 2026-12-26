@@ -634,6 +634,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** No fill and no border (`background: none; border: none`): the content takes the border's place too. */
     protected fun dropSurface() {
         surfaceDropped = true
+        setCorners(null)
         background = null
         outlineClip = false
         setBorderInset(0)
@@ -728,7 +729,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The card's shadow on the surface it has now ([castShadow]): its card_mod's, else the theme's, or none once a stack took it off. */
     private fun updateShadow(theme: ResolvedTheme, mod: CardModStyle) = castShadow(
-        if (shadowless) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
+        if (shadowless || surfaceDropped && background == null && mod.boxShadow == null) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
         // An island's page draws its own ([cardModSurfaceOnly]).
         if (cardModSurfaceOnly) null else mod.boxShadow ?: theme.cardShadowCss ?: ctx.styleVars()["ha-card-box-shadow"],
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,

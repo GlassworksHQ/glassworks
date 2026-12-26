@@ -66,7 +66,7 @@ internal object OutlineClip {
         val bg = card.background ?: return "no background"
         card.surfaceCorners?.let { corners ->
             val w = card.width.toFloat()
-            val h = card.height.toFloat()
+            val h = card.surfaceHeight.toFloat()
             if (w <= 0f || h <= 0f) return "unlaid"
             val radii = corners.css.radii(w, h, corners.dp)
             return contentReachesCorners(card, Box(w, h, radii.max(), radii))

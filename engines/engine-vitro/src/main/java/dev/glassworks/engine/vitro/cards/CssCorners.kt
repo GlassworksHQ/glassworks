@@ -78,8 +78,8 @@ internal class CssCorners private constructor(
 
     private fun CssLength.Box.mirrored() = CssLength.Box(right, top, left, bottom)
 
-    /** These corners round [box], in [into]. */
-    fun path(box: RectF, dp: Float, into: Path): Path = into.apply {
+    /** These corners round [box]. Supply [into] to keep the path beyond this draw. */
+    fun path(box: RectF, dp: Float, into: Path = scratch): Path = into.apply {
         rewind()
         add(this, box, dp)
     }
@@ -95,7 +95,7 @@ internal class CssCorners private constructor(
     /** Fills [box] with [paint]. */
     fun draw(canvas: Canvas, box: RectF, dp: Float, paint: Paint) {
         val r = one * dp
-        if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp, scratch), paint)
+        if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp), paint)
     }
 
     companion object {
