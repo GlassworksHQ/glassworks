@@ -36,6 +36,7 @@ class PanelApprovalTest {
         var answer = "create_entry"
         var accepted: String? = null
         var registryDelay = 0
+        var onDiscovery = {}
         var afterStart = {}
         var afterAccept = {}
         var identity = ours
@@ -86,7 +87,7 @@ class PanelApprovalTest {
             fun form(id: String, step: String) = JSONObject().put("flow_id", id).put("handler", "esphome")
                 .put("type", "form").put("step_id", step)
             return when ("$method$path") {
-                "GET/found" -> form("found", discoveryStep)
+                "GET/found" -> form("found", discoveryStep).also { onDiscovery() }
                 "POST" -> {
                     check(body?.length() == 1 && body.getString("handler") == "esphome")
                     afterStart()
@@ -173,6 +174,60 @@ class PanelApprovalTest {
             runJob()
             assertEquals(403, tap())
         }
+    }
+
+    private fun Home.assertSignedInOnly(response: Response) {
+        val ordinary = Home().run { callback(begin("stale")) }
+        assertEquals(200, response.status)
+        assertEquals(ordinary.headers, response.headers)
+        assertTrue(response.body.contentEquals(ordinary.body))
+        assertEquals(403, tap())
+        assertTrue(queue.isEmpty() && writes.isEmpty())
+    }
+
+    @Test fun aPanelAlreadyKnownAtSignInGetsNoGrant() = with(Home()) {
+        waiting = false
+        val response = callback(begin())
+        assertTrue(stored != null)
+        assertFalse(response.headers.containsKey("Set-Cookie"))
+        assertSignedInOnly(response)
+        assertEquals(403, request().status)
+    }
+
+    @Test fun finishingBeforeTheStepsDoesNotStartTheCheck() = with(Home()) {
+        login()
+        assertTrue(request().headers.containsKey("Refresh"))
+        waiting = false
+        screen = null
+        assertSignedInOnly(request())
+        assertTrue(reads.isEmpty())
+    }
+
+    @Test fun finishingDuringAnEmptyDiscoveryCheckShowsTheSignedInPage() = with(Home()) {
+        discoveryStep = "authenticate"
+        onDiscovery = { waiting = false }
+        checkOffer()
+        assertTrue("/found" in reads)
+        assertSignedInOnly(request())
+    }
+
+    @Test fun skippingOnThePanelRetiresTheOffer() = with(Home()) {
+        offer()
+        waiting = false
+        screen = null
+        assertSignedInOnly(request())
+    }
+
+    @Test fun aRefreshWhileTheCheckIsRunningRetiresEvenALateOffer() = with(Home()) {
+        var refreshed: Response? = null
+        onDiscovery = {
+            waiting = false
+            refreshed = request()
+            waiting = true
+        }
+        checkOffer()
+        assertSignedInOnly(requireNotNull(refreshed))
+        assertSignedInOnly(request())
     }
 
     @Test fun onlyTheBrowserThatStartedTheWinningAttemptGetsAnInvitation() {

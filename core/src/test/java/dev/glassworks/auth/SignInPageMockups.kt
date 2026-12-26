@@ -27,12 +27,10 @@ class SignInPageMockups {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
         val server = SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
         save("01-sign-in", server.handle(SignInServer.Request("GET", "/signin", emptyMap(), emptyMap())))
-        val auth = dev.glassworks.i18n.Catalog("auth")
-        save("02-signed-in", SignInServer.page(200, auth("auth.page.done.title"), auth("auth.page.done.body"), Look.DONE,
-            tile = SignInServer.haTile(ha, dot = true), footHtml = SignInServer.MANAGE_FOOT))
+        save("02-signed-in", SignInServer.signedInPage(ha))
         for ((device, name) in listOf("s1" to "Aqara S1 Plus", "tablet" to "Pixel Tablet")) {
             for (state in PanelPage.State.entries) {
-                save("add-$device-${state.name.lowercase()}", PanelPage.draw(state, name, "Harbour House", entry = "Garden light"))
+                save("add-$device-${state.name.lowercase()}", PanelPage.draw(state, ha, name, "Harbour House", entry = "Garden light"))
             }
         }
         save("03-thread", SignInServer.page(200, "Share your Thread network", "The panel joins it as a Thread router.", Look.START,

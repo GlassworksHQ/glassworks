@@ -12,7 +12,7 @@ import dev.glassworks.web.PageShell.esc
 
 /** The clean page after OAuth. Only the two buttons can send a POST. Refreshes are always reads. */
 internal object PanelPage {
-    enum class State { CHECKING, OFFER, WORKING, DONE, MANUAL, UNCONFIRMED, LATER, DIFFERENT }
+    enum class State { CHECKING, OFFER, WORKING, DONE, MANUAL, UNCONFIRMED, LATER, DIFFERENT, SIGNED_IN }
     private val T = Catalog("auth")
     private const val PATH = PanelApproval.PATH
     private val headers = PageShell.securityHeaders() + mapOf(
@@ -23,10 +23,11 @@ internal object PanelPage {
         PageShell.document(PageShell.PRODUCT_NAME, "", """<meta http-equiv="refresh" content="0;url=$PATH">""").toByteArray())
 
     fun redirect() = Response(303, headers + ("Location" to PATH), ByteArray(0))
-    fun closed() = Response(403, headers, draw(State.MANUAL).body)
+    fun closed() = Response(403, headers, draw(State.MANUAL, base = "").body)
 
-    fun draw(state: State, name: String = "", home: String = "", nonce: String = "", entry: String? = null): Response {
+    fun draw(state: State, base: String, name: String = "", home: String = "", nonce: String = "", entry: String? = null): Response {
         val (heading, body) = when (state) {
+            State.SIGNED_IN -> return SignInServer.signedInPage(base)
             State.CHECKING -> T("auth.page.done.title") to T("auth.add.checking")
             State.OFFER -> T("auth.add.title") to T("auth.add.body", "panel" to name, "home" to home)
             State.WORKING -> T("auth.add.working") to T("auth.add.wait")

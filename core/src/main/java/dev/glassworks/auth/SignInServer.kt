@@ -331,8 +331,7 @@ class SignInServer(
                 invitation?.let { return it }
                 if (then == Then.SETUP) return backToSetup()
                 if (then == Then.KILN) return kilnDone()
-                page(200, T("auth.page.done.title"), T("auth.page.done.body"), Look.DONE,
-                    tile = haTile(pending.haBase, dot = true), footHtml = MANAGE_FOOT)
+                signedInPage(pending.haBase)
             }
             is TokenResult.Error -> {
                 AuthLog.w("code exchange failed: ${r.code} (${r.httpStatus})")
@@ -550,6 +549,9 @@ class SignInServer(
             return Response(status, mapOf("Content-Type" to "text/html; charset=utf-8", "Cache-Control" to "no-store") +
                 PageShell.securityHeaders(formAction = "'none'"), html.toByteArray(Charsets.UTF_8))
         }
+
+        internal fun signedInPage(base: String) = page(200, T("auth.page.done.title"), T("auth.page.done.body"), Look.DONE,
+            tile = haTile(base, dot = true), footHtml = MANAGE_FOOT)
 
         /** Under a done page: the Manage page is the next place to go. */
         val MANAGE_FOOT: String get() = """<a href="/">${esc(T("auth.page.manage"))}</a>"""

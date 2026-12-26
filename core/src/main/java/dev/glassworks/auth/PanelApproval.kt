@@ -73,6 +73,7 @@ internal class PanelApproval(
             a.site != here() || a.screen !== window() || auth.haBase != a.site.base) return null
         val epoch = generation()
         if (!saved(auth) || epoch != generation()) return null
+        if (!waiting()) return null
         attempts.clear()
         val g = Grant(a, epoch, clock())
         grant = g
@@ -108,16 +109,19 @@ internal class PanelApproval(
             return PanelPage.redirect()
         }
         if (req.method != "GET") return PanelPage.closed()
+        if ((g.state == PanelPage.State.CHECKING || g.state == PanelPage.State.OFFER) && !waiting()) {
+            g.state = PanelPage.State.SIGNED_IN
+        }
         if (g.state == PanelPage.State.CHECKING && !g.checking) {
             // The sign-in notification and the greeting can still be on the way to the main thread.
-            if (window() !== a.screen || !waiting() || clock() - g.start > 15_000) g.state = PanelPage.State.MANUAL
+            if (window() !== a.screen || clock() - g.start > 15_000) g.state = PanelPage.State.MANUAL
             else if (a.screen.atSteps) {
                 g.checking = true
                 launch { work(g, null) }
             }
         }
         if (g.state == PanelPage.State.OFFER && !pending(g)) g.state = PanelPage.State.MANUAL
-        return PanelPage.draw(g.state, a.site.panel.name, g.offer?.home.orEmpty(), g.nonce, g.entry)
+        return PanelPage.draw(g.state, a.site.base, a.site.panel.name, g.offer?.home.orEmpty(), g.nonce, g.entry)
     }
 
     private fun work(g: Grant, offer: PanelFlow.Offer?) {
@@ -130,11 +134,13 @@ internal class PanelApproval(
         synchronized(this) {
             if (grant !== g) return
             if (!current(g)) { revoke(); return }
+            if (g.state == PanelPage.State.SIGNED_IN) return
             g.offer = invite ?: offer
             g.state = when {
                 result is PanelFlow.Result.Added -> PanelPage.State.DONE
                 result is PanelFlow.Result.Different -> { g.entry = result.entry; PanelPage.State.DIFFERENT }
                 offer != null -> PanelPage.State.UNCONFIRMED
+                !waiting() -> PanelPage.State.SIGNED_IN
                 invite != null && pending(g) -> PanelPage.State.OFFER
                 else -> PanelPage.State.MANUAL
             }
