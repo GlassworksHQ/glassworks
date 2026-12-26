@@ -152,10 +152,11 @@ ${foot(viewer)}"""
 
     // ------------------------------------------------------------------ pages
 
-    /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. */
-    fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null): String {
+    /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
+    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null,
+                          screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN): String {
         val (more, first) = OverviewAction.entries.partition { it == OverviewAction.UPDATE }
-        val main = ManageOverview(s, update).html(
+        val main = ManageOverview(s, update, screen, v.csrf).html(
             chip = if (s.legacy) LEGACY_CHIP else "",
             buttons = first.joinToString("") { action(v, "/action/${it.key}", it.label) },
             more = (if (actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot"), "") else "") +
