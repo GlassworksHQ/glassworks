@@ -97,10 +97,12 @@ class CardLayerInAShadowThemeTest {
     @Config(sdk = [28])
     @Test fun whereTheShadowShowsItStaysWhole() {
         val cards = cards("transparent")
-        assertTrue(cards.all { it.drawsShadow && !it.clipToOutline })
-        assertEquals(List(3) { View.LAYER_TYPE_NONE }, cards.map { it.layerType })
+        assertTrue("each draws its own", cards.all { it.drawsShadow })
+        assertEquals("no layer", List(3) { View.LAYER_TYPE_NONE }, cards.map { it.layerType })
         val seen = Bitmap.createBitmap(960, 1200, Bitmap.Config.ARGB_8888).also { view.setBackgroundColor(0xFFFFFFFF.toInt()); view.draw(Canvas(it)) }
         val at = Rect(0, 0, cards[0].width, cards[0].height).also { view.offsetDescendantRectToMyCoords(cards[0], it) }
+        // A card settles it as it's drawn.
+        assertTrue("nor an outline to cut it", cards.none { it.clipToOutline })
         assertTrue("dark below the card's edge", Color.red(seen.getPixel(at.centerX(), at.bottom + 3)) < 235)
     }
 
