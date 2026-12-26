@@ -2,8 +2,9 @@
  "case": "view-string-badges",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "fb1bb01a88829ffedfb3ca2bbcf44f2e5d3046dce57aa5b7c05bea9212e02ab8",
- "captureEnv": 3,
+ "pngSha256": "30ecde2fde1314e18c3233b18df3676d2018ab7e0edb3967c6ce8590645c38a7",
+ "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -29,6 +30,32 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 225.2,
+   "y": 24,
+   "w": 136.58,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 369.78,
+   "y": 24,
+   "w": 125.02,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -38,7 +65,7 @@
    "text": "Fridge Temperature",
    "x": 56,
    "y": 12.61,
-   "w": 128.81,
+   "w": 124.25,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -51,10 +78,62 @@
    "text": "3.4 °C",
    "x": 56,
    "y": 32,
-   "w": 34.41,
+   "w": 34.31,
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Fridge Temperature",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 89.27,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "3.4 °C",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Movie night",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 53.5,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "2 minutes ago",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 77.7,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

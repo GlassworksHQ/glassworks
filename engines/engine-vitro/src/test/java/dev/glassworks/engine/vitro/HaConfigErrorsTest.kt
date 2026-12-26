@@ -168,8 +168,9 @@ class HaConfigErrorsTest {
     @Test
     fun noCardSpecBuildsHaErrorCardViewOutsideHaErrorCard() {
         val engine = dev.glassworks.testing.RepoFiles.modules.single { dev.glassworks.testing.RepoFiles.rel(it) == "engines/engine-vitro" }
+        // SpecialRows.kt (invalid entity rows) and PictureElementsCard.kt (unfinished conditional elements) draw per-item error cards inside a valid outer card.
         val offenders = dev.glassworks.testing.RepoFiles.sources(atLeast = 100, inModules = listOf(engine)) {
-            it.extension == "kt" && it.parentFile?.name == "cards" && it.name !in setOf("HaErrorCard.kt", "SpecialRows.kt")
+            it.extension == "kt" && it.parentFile?.name == "cards" && it.name !in setOf("HaErrorCard.kt", "SpecialRows.kt", "PictureElementsCard.kt")
         }.filter { "HaErrorCardView" in KotlinComments.code(it.readText()) }
             .map { dev.glassworks.testing.RepoFiles.packagePath(it) }
         assertEquals(
