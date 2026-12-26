@@ -1,0 +1,80 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.theme
+
+import java.util.Locale
+
+/**
+ * The layer a theme's `card-mod-card` lays over a card's own background and under its content: `ha-card::before` with a `content`, a
+ * `background`, `position: absolute` and `z-index: -1`, as large as the card. Cyberpunk 2077 colors `ha-card` red for the edge that
+ * shows round such a layer, in dark red, and writes its texts in the same red: with one rule and not the other nothing can be read.
+ */
+internal object CardModLayer {
+    /** How much of the card may show at each edge, px: the edge itself isn't drawn. */
+    private const val EDGE = 4f
+
+    /** Its `background` as written, or null when [sheet] has no such layer. [vars]: the theme's, for what `ha-card` has of its own. */
+    fun background(sheet: String, vars: Map<String, String>): String? {
+        if ("before" !in sheet || "z-index" !in sheet) return null
+        val card = HashMap<String, String>()
+        val layer = HashMap<String, String>()
+        fun read(css: String) {
+            ThemeResolver.forEachRule(css) { selector, all, start, end ->
+                val head = selector.trim()
+                val body = all.substring(start, end)
+                if (head.startsWith("@supports", ignoreCase = true)) return@forEachRule read(body)
+                for (one in ThemeResolver.selectorList(head).map { it.trim() }) {
+                    val before = BEFORE.find(one)
+                    if (before == null) { if (CardModClasses.everyCard(one)) cascade(body, card) } else if (CardModClasses.everyCard(one.substring(0, before.range.first))) cascade(body, layer)
+                }
+            }
+        }
+        read(ThemeResolver.stripCssComments(sheet))
+        val background = layer["background-color"] ?: layer["background"] ?: return null
+        val content = layer["content"] ?: return null
+        if (content == "none" || content == "normal" || layer["position"] != "absolute" || (layer["z-index"]?.toIntOrNull() ?: 0) >= 0) return null
+        return background.takeIf { covers(layer) && stacks(card, vars) }
+    }
+
+    /** Adds [body]'s declarations: the last one wins, or the last `!important` one. */
+    private fun cascade(body: String, into: MutableMap<String, String>) {
+        for (d in ThemeResolver.splitDeclarations(body)) {
+            val name = d.substringBefore(':', "").trim().lowercase(Locale.ROOT)
+            val raw = d.substringAfter(':').trim().lowercase(Locale.ROOT)
+            if (name.isEmpty() || raw.isEmpty()) continue
+            val important = IMPORTANT.containsMatchIn(raw)
+            if (!important && "!$name" in into) continue
+            if (important) into["!$name"] = ""
+            into[name] = raw.replace(IMPORTANT, "").trim()
+            // The shorthand sets the color too.
+            if (name == "background") into.remove("background-color")
+            if (name == "inset") for ((i, side) in SIDES.withIndex()) into[side] = into.getValue(name).split(' ').filter { it.isNotEmpty() }.let { v -> v.getOrNull(i) ?: v.getOrNull(i - 2) ?: v[0] }
+        }
+    }
+
+    private fun covers(layer: Map<String, String>): Boolean {
+        fun near(side: String) = layer[side]?.let { if (it == "0") 0f else PX.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull() }?.let { it in 0f..EDGE } == true
+        fun whole(size: String) = layer[size]?.let { it == "100%" || LESS.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull()?.let { px -> px <= 2 * EDGE } == true } == true
+        fun along(from: String, to: String, size: String) = near(from) && near(to) || (near(from) || near(to)) && whole(size)
+        return along("left", "right", "width") && along("top", "bottom", "height")
+    }
+
+    /**
+     * Whether `ha-card` is a stacking context, so that `z-index: -1` stays over its background. Of its own it isn't one:
+     * `position: relative` without a `z-index` (frontend 20261125.5's ha-card.ts). Without one the layer goes behind the card.
+     */
+    private fun stacks(card: Map<String, String>, vars: Map<String, String>): Boolean {
+        fun set(name: String, none: String = "none") = card[name].let { it != null && it != none }
+        val filter = card["backdrop-filter"] ?: vars["ha-card-backdrop-filter"]?.trim() ?: "none"
+        return filter != "none" || card["isolation"] == "isolate" || set("clip-path") || set("transform") || set("filter") || set("perspective") ||
+            set("mix-blend-mode", "normal") || card["z-index"]?.toIntOrNull() != null || card["opacity"]?.toFloatOrNull()?.let { it < 1f } == true
+    }
+
+    private val BEFORE = Regex("""::?before$""", RegexOption.IGNORE_CASE)
+    private val IMPORTANT = Regex("""\s*!\s*important\s*$""")
+    private val PX = Regex("""([\d.]+)px""")
+    private val LESS = Regex("""calc\(\s*100%\s*-\s*([\d.]+)px\s*\)""")
+    private val SIDES = listOf("top", "right", "bottom", "left")
+}

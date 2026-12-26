@@ -987,7 +987,9 @@ object ThemeResolver {
             return (all.lastOrNull(IMPORTANT::containsMatchIn) ?: all.lastOrNull())?.replace(IMPORTANT, "")?.trim()
         }
 
-        val bg = prop("background-color", "background")?.let(CssColors::parse)
+        val own = prop("background-color", "background")?.let(CssColors::parse)
+        // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
+        val bg = CardModLayer.background(sheet, vars).let { layer -> if (layer == null) own else CssColors.parse(layer)?.let { over(it, own) } }
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
@@ -1029,6 +1031,16 @@ object ThemeResolver {
         }
 
         return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
+    }
+
+    /** [top] drawn over [under], or [top] alone where that one lets nothing through or isn't given. */
+    private fun over(top: Int, under: Int?): Int {
+        val a = top ushr 24
+        val b = (under ?: 0) ushr 24
+        if (under == null || a == 255 || b == 0) return top
+        val out = a + b * (255 - a) / 255f
+        fun channel(shift: Int) = (((top shr shift and 0xFF) * a + (under shr shift and 0xFF) * b * (255 - a) / 255f) / out).roundToInt()
+        return (out.roundToInt() shl 24) or (channel(16) shl 16) or (channel(8) shl 8) or channel(0)
     }
 
     /**
