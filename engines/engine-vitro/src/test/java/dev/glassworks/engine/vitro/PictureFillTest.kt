@@ -101,6 +101,18 @@ class PictureFillTest {
         }
     }
 
+    /** Its box's whole px, not cropped to them: GeckoView draws a 480 by 300 one 1006 px wide into 629 px, not 628.75 (#2207). */
+    @Test
+    fun aPictureFillsABoxOfItsOwnShape() {
+        for (type in listOf("picture", "picture-entity", "picture-glance")) {
+            assertEquals(type, ImageView.ScaleType.FIT_XY, image(laidOut(type, png(480, 300))).scaleType)
+            assertEquals("$type, a ratio of its own", ImageView.ScaleType.CENTER_CROP.takeIf { type != "picture" } ?: ImageView.ScaleType.FIT_XY,
+                image(laidOut(type, png(480, 300), """, "aspect_ratio": "2:1"""")).scaleType)
+        }
+        assertEquals("a card of another height", ImageView.ScaleType.CENTER_CROP, image(laidOut("picture-entity", png(480, 300), height = 250)).scaleType)
+        assertEquals("the picture card's keeps its shape there", ImageView.ScaleType.FIT_XY, image(laidOut("picture", png(480, 300), height = 250)).scaleType)
+    }
+
     @Test
     fun aPictureCardKeepsItsPicturesShape() {
         for (given in listOf(200, 60)) {

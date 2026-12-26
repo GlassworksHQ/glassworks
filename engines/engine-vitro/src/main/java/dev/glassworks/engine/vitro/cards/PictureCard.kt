@@ -612,6 +612,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
+        // In a box of its own shape the picture fills its whole px, as GeckoView has it: cropped to them, its far edges were up to half a px off.
+        val fit = if (loaded && slotAspect == null && (height == naturalHeight || box == content)) ImageView.ScaleType.FIT_XY else scaleTypeFor(fitMode)
+        if (img.scaleType != fit) img.scaleType = fit
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         // Before any picture has loaded, hui-image's `.ratio` box, in a slot of any height too.

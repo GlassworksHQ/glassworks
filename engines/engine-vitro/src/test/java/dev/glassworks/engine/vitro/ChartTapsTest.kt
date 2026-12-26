@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.cards.TimelineWords
 import dev.glassworks.engine.vitro.cards.nearestTime
 import dev.glassworks.engine.vitro.cards.onTapAt
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
+import dev.glassworks.engine.vitro.cards.under
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -194,6 +195,44 @@ class ChartTapsTest {
         assertEquals(listOf(grid, yellow, blue, pointer), ChartScene().apply { lit = setOf(blue.color); stroke(pointer) }.over(scene))
         assertEquals("both: as they were", listOf(grid, blue, yellow), ChartScene().apply { lit = setOf(blue.color, yellow.color) }.over(scene))
         assertEquals("none", scene.order, ChartScene().over(scene))
+    }
+
+    /** zrender's `findHover` with a finger's 44 px: the topmost line at the nearest place around it, no farther than 20 px. */
+    @Test fun theLineUnderTheFingerIsTouchedToo() {
+        fun level(y: Float, color: Long, dash: FloatArray? = null) =
+            ChartScene.Stroke(android.graphics.Path().apply { moveTo(0f, y); lineTo(300f, y) }, color.toInt(), 1.5f, null, dash)
+        val (blue, yellow) = listOf(0xFF4269D0.toInt(), 0xFFF4BD4A.toInt())
+        val scene = ChartScene().apply {
+            plotted(android.graphics.RectF(0f, 0f, 300f, 200f), 0.0, 1.0)
+            stroke(level(100f, 0xFF4269D0)); stroke(level(130f, 0xFFF4BD4A)); stroke(level(60f, 0xFF333333)); stroke(level(150f, 0xFF4269D0)); stroke(level(150f, 0xFFF4BD4A))
+        }
+        fun at(y: Float) = scene.under(150f, y, listOf(blue, yellow))
+        assertEquals("on it", blue, at(101f))
+        assertEquals("nearer to it", blue, at(112f))
+        assertEquals("nearer to the other", yellow, at(119f))
+        assertEquals("the one on top", yellow, at(150f))
+        assertEquals("within 20 px and half the line", blue, at(78f))
+        assertEquals("farther", null, at(76f))
+        assertEquals("a grid line isn't one of them", null, at(60f))
+        val area = ChartScene().apply {
+            plotted(android.graphics.RectF(0f, 0f, 300f, 200f), 0.0, 1.0)
+            fill(ChartScene.Fill(android.graphics.Path().apply { addRect(0f, 100f, 300f, 200f, android.graphics.Path.Direction.CW) }, 0x334269D0, null))
+        }
+        assertEquals("in the area under it", 0x334269D0, area.under(150f, 180f, listOf(blue)))
+    }
+
+    /** The one under the finger has no point at that time: brighter all the same, and the two stay as they were. */
+    @Test fun aLineWithoutAPointIsBrighterUnderTheFinger() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val u = LineUnit("°C", mutableListOf(entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "21"), entity("sensor.out", "Outside", 4.0 to "3")))
+        val spec = stateHistoryLineSpec(ctx, u, now - 4 * hour, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val scene = HaLineChart.scene(spec, 600f, ctx)
+        val words = HistoryLineWords(ctx, u, spec)
+        val (inside, outside) = spec.linesShown().map { it.color }
+        val x = scene.xOf(now - 2 * hour)
+        assertEquals(setOf(inside, outside), words.at(scene, x, scene.yOf!!(3.0).toFloat())!!.marks.lit)
+        assertEquals(setOf(inside), words.at(scene, x, scene.yOf!!(21.0).toFloat())!!.marks.lit)
     }
 
     /** ECharts' `_changePolyState`: the area under a touched line is brighter as well, as see-through as it was. */
