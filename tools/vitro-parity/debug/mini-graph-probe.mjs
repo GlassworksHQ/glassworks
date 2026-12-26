@@ -32,7 +32,7 @@ const fake = await startFake(ROOT, CORPUS, { views, fixture: c.fixture, id: 'pro
 const moduleUrl = `/hacsfiles/${pin.name}/${pin.main}?hacstag=${pin.version}`;
 
 const browser = await launch();
-const ctx = await browser.newContext({ viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark', timezoneId: fake.home.config.time_zone, locale: 'en-US', hasTouch: !!frame.touch });
+const ctx = await browser.newContext({ viewport: { width: frame.width, height: frame.height }, deviceScaleFactor: frame.density, colorScheme: 'dark', timezoneId: fake.home.config.time_zone, locale: 'en-US', hasTouch: frame.input === 'touch' });
 await ctx.addInitScript(([origin, now, url]) => {
   const RealDate = Date;
   class FixedDate extends RealDate { constructor(...a) { if (a.length) super(...a); else super(now); } static now() { return now; } }

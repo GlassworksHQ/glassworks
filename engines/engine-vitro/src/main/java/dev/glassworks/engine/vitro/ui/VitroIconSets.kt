@@ -42,12 +42,11 @@ private class IconSetPage(view: VitroView, private val session: VitroSession) : 
 }
 
 /**
- * This page's cards ask [IconSets] for the icons of [now]'s Home Assistant, or, with null, no longer; [before] is the session
- * it had. The session holds what asks, and [IconSets] only weakly: a page that's gone takes it along. Main thread.
+ * This view's cards ask [IconSets] for the icons of [now]'s Home Assistant, or, with null, no longer. The view holds what asks, and
+ * [IconSets] only weakly: a view that's gone takes it along. Not the session, which a block over the page shares ([IdleBlock]): the
+ * block would take the page's place there, and leave nobody to ask once it's gone. Main thread.
  */
-internal fun VitroView.followIcons(before: VitroSession?, now: VitroSession?) {
-    before?.iconSets?.let(IconSets::leave)
-    before?.iconSets = null
-    if (now == null || now.haBase.isEmpty()) return
-    now.iconSets = IconSetPage(this, now).also(IconSets::follow)
+internal fun VitroView.followIcons(now: VitroSession?) {
+    iconSets?.let(IconSets::leave)
+    iconSets = now?.takeIf { it.haBase.isNotEmpty() }?.let { IconSetPage(this, it) }?.also(IconSets::follow)
 }

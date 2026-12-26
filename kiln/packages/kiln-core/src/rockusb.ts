@@ -11,7 +11,7 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  RockUsbDevice, SECTOR_SIZE, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
 import type { FrameUsb } from './frame';
@@ -92,6 +92,16 @@ export function copyAState(copyA: Uint8Array, stock: Uint8Array, temporary: Uint
   throw new Error(`the loader's Copy A is neither the stock loader (its Copy B) nor Kiln's temporary one (first difference at byte 0x${firstDiff(copyA, stock).toString(16)}). Nothing was changed.`);
 }
 
+/** After read-back, a garbled reset reply calls for checking the restart, never another write. */
+export async function restartAfterVerification(restart: Promise<void>, log: (line: string) => void): Promise<void> {
+  try {
+    await restart;
+  } catch (e) {
+    if (!(e instanceof MalformedResetStatus)) throw e;
+    log(`The write was verified, but the restart wasn't confirmed (${e.message}). If the panel doesn't restart, turn the power off and on.`);
+  }
+}
+
 /** The connect step's device: the RockUSB Loader the Connect click opened. Reads, then (`unlock`) writes Copy A. */
 export class RockUsbLoader implements LoaderDevice {
   log: (line: string) => void = () => {};
@@ -125,8 +135,8 @@ export class RockUsbLoader implements LoaderDevice {
         this.log(`${name} flashed and verified (the temporary loader); ${l.loader.part} Copy B read back: stock`);
       }
       onProgress(1);
-      await this.dev.reset(0);
       this.log('restarting into the temporary loader');
+      await restartAfterVerification(this.dev.reset(0), this.log);
     } finally {
       await this.dev.close().catch(() => {});
     }
@@ -276,8 +286,11 @@ export class RockUsbInstaller implements InstallerLink {
 
   /** A normal restart: with Copy A stock again, into the device's own software. */
   async reboot(): Promise<void> {
-    await this.dev.reset(0);
-    await this.dev.close().catch(() => {});
+    try {
+      await this.dev.reset(0);
+    } finally {
+      await this.dev.close().catch(() => {});
+    }
   }
 }
 

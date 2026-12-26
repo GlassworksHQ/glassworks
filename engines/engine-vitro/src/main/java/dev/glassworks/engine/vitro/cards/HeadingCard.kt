@@ -391,10 +391,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
 
         // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size, a subtitle's 1.2, unless a theme
         // sets the line too.
-        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else 16f
+        val sizeCss = ctx.cssVarFontSize("$own-font-size") ?: if (isSubtitle) 14f else ctx.pageSize(PageSize.L)
         val lineRatio = if (isSubtitle) 1.2f else 1.6f
         val lineCss = ctx.cssVarLine("$own-line-height", sizeCss)
-        val weight = ctx.cssVar("$own-font-weight")?.let(ThemeResolver::parseFontWeight) ?: if (isSubtitle) Inter.MEDIUM else Inter.REGULAR
+        val weight = ctx.cssVar("$own-font-weight")?.let(ThemeResolver::parseFontWeight) ?: if (isSubtitle) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR
 
         // HA's `hui-heading-card`: [icon] heading ........ [entity badges]
         val row = HeadingRow(ctx)
@@ -620,7 +620,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             item.addView(MdiIconView(ctx.context).apply { setIcon(it, color ?: ctx.theme.primaryTextColor) }, LayoutParams(ctx.px(16f), ctx.px(16f)))
         }
         text?.let {
-            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+            item.addView(cssText(ctx, 12f, color ?: ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 // The button badge's text takes the page's direction too (#3027).
                 (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
                 this.text = it

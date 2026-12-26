@@ -110,7 +110,10 @@ object S1Settings {
             device = device,
             deviceTitle = frameName(runtime),
             pin = runtime.pinLock(context),
-            brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
+            brightnessLevel = {
+                // While it follows the room, what the room made it: a level saved by hand stays saved, but isn't the screen's.
+                runtime.screen.brightness.takeIf { prefs.autoBrightness && it >= 0f } ?: runtime.screen.currentBrightness(prefs.manualBrightness)
+            },
             wifi = WifiSettings.items(runtime.wifiChange, { dev.glassworks.platform.NetworkUp.now(context) }, openWifiSetup),
             discovery = runtime::discovery,
         )
