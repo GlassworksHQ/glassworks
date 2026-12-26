@@ -31,10 +31,12 @@ import dev.glassworks.manage.LOG_PAGE
 import dev.glassworks.manage.ManageLog
 import dev.glassworks.manage.OnlyOnManage
 import dev.glassworks.manage.PanelActions
+import dev.glassworks.manage.PanelHealth
 import dev.glassworks.manage.PanelStatus
 import dev.glassworks.manage.SettingsNav
 import dev.glassworks.manage.paneRow
 import dev.glassworks.manage.settingsNav
+import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.SettingsChange
@@ -53,6 +55,8 @@ import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.GlassSlider
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LampLight
+import dev.glassworks.ui.PaneIcon
 import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.StackView
 import dev.glassworks.ui.TileGrid
@@ -103,6 +107,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** Where the Log page reads the log; tests read it at once. */
     var logReader: (() -> Unit) -> Unit = { Thread(it, "glassworks-log-page").start() }
 
+    /** The picked theme as it is now: every page's lamp, switches and sliders are lit in its colors. Null: the Overview's last. */
+    var theme: (() -> Themes.Theme)? = null
+
     /** The Overview's source; without one the menu has no Overview and opens on its first section. */
     var overview: Overview? = null
 
@@ -152,7 +159,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** What the Overview last read, for the list's headline. */
     private var lastStatus: PanelStatus? = null
 
-    private val title = g.heading(32f).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
+    private val title = g.heading(35f).apply { ellipsize = TextUtils.TruncateAt.END }
     /** The pane's on/off, at top right ([SettingsSection.master]). */
     private val masterSlot = FrameLayout(context)
     private val unavailable = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
@@ -163,24 +170,22 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** The widest a row's value gets on the right, so its name keeps room. */
     private val valueMax get() = px(resources.configuration.screenWidthDp * 0.3f)
-    private val head = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        // Room for a finger on the switch, above and below what shows of it.
-        minimumHeight = px(48f)
-        addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(masterSlot, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(16f) })
+    /** The page's name and the pane's switch, over its lamp when it has one. */
+    private val stage = PageStage(context, g, title, masterSlot).apply {
+        onMove = { v -> level(v).let { high -> sectionLit.atOnce { level = high } } }
+        onSet = ::setDial
+        onTheme = ::setTheme
     }
-    /** A section's page: its head, what stands in its way, then its rows. */
+    /** A section's page: its stage, what stands in its way, then its rows. */
     private val sectionPage = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        addView(head, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(6f) })
+        addView(stage, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(6f) })
         addView(unavailable, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
         addView(problem, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
         addView(banner.view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
         addView(rows, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
     }
-    /** Its padding follows the screen ([onMeasure]). */
+    private val sectionLit: LitPage by lazy(LazyThreadSafetyMode.NONE) { LitPage(context, sectionPage) }
     private val page = FrameLayout(context)
     /** A page taller than the card fades at the edge it continues past, and shows its scroll bar (#63 D5). */
     private val scroll = ScrollView(context).apply {
@@ -367,7 +372,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** The lamps' pictures go with the menu: a closed one takes no memory for them. */
-    private fun darken() { overviewPage.release(); listPage.release() }
+    private fun darken() { overviewPage.release(); listPage.release(); sectionLit.release() }
 
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */
     fun refresh() {
@@ -383,7 +388,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 if (s == null) current = firstPage(next)
                 // The same page drawn again stays where the person had scrolled it.
                 val y = if (s != null) scroll.scrollY else 0
+                // With the same rows (a theme picked: they're drawn in its colors), the one with the keyboard's focus keeps it.
+                val focus = if (s != null && shape(s).drop(LOOKS) == builtShape.drop(LOOKS)) focusables().indexOf(rows.findFocus()) else -1
                 build()
+                if (focus >= 0) focusables().getOrNull(focus)?.requestFocus()
                 if (y > 0) scroll.post { scroll.scrollTo(0, y) }
                 return
             }
@@ -395,8 +403,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         for (l in live.toList()) { l(); if (pages != page) break }
         if (current == SettingsNav.OVERVIEW || narrow == true && listUp) bindOverview()
         bindRail()
+        if (current != SettingsNav.OVERVIEW) bindLamp()
         bindMaster()
     }
+
+    private fun focusables(): List<View> = rows.getFocusables(View.FOCUS_FORWARD)
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         touchedAt = SystemClock.elapsedRealtime()
@@ -425,7 +436,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else -> listOf("${i::class.simpleName} ${titleOf(i).orEmpty()}")
             }
         }
-        return listOf(s.source, s.master?.value(), s.unavailable() != null) + of(s.items)
+        // Switches and sliders are drawn in the theme's colors. The items come after [LOOKS] others.
+        return listOf(s.source, s.master?.value(), s.unavailable() != null, themeLight()) + of(s.items)
     }
 
     /** The page's read-only rows ([SettingsItem.States]) that read their values again on [refresh]. */
@@ -513,8 +525,6 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             (listDone.parent as? ViewGroup)?.removeView(listDone)
             (if (n) listPage.done else sidebar.foot).addView(listDone, FrameLayout.LayoutParams(if (n) -2 else -1, -2))
             quietDone()
-            title.setSingleLine(!n)
-            if (n) title.maxLines = 2
             place()
         }
         if (c.screenWidthDp != laidOutFor) {
@@ -525,8 +535,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             if (!n) (sidebar.layoutParams as LinearLayout.LayoutParams).width = px(side)
             val tall = c.screenHeightDp >= 600
             val (h, top) = when { n -> NARROW_PADDING_DP to 8f; tall -> 36f to 28f; else -> 28f to 20f }
-            pagePad = intArrayOf(px(h), px(top), px(h), px(20f))
-            padPage()
+            sectionPage.setPadding(px(h), px(top), px(h), px(20f))
+            stage.side = h
+            stage.shape = PageStage.Shape.of(c.screenHeightDp.toFloat(), top, narrow = n)
+            sectionLit.size = lampLight()
             overviewPage.shape = OverviewPage.Shape.of(if (n) c.screenWidthDp.toFloat() else c.screenWidthDp - side - 1, c.screenHeightDp.toFloat(), narrow = n)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -564,7 +576,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
         bindRail()
         val s = section(m, current) ?: return
-        showPage(sectionPage)
+        showPage(sectionLit)
         builtShape = shape(s)
         title.text = s.heading
         val why = s.unavailable()
@@ -572,6 +584,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         unavailable.visibility = if (why != null) View.VISIBLE else View.GONE
         problem.visibility = View.GONE
         bindMaster()
+        // Another page's lamp doesn't fade over from the last one's.
+        if (lampIs != s.id) sectionLit.atOnce { bindLamp() } else bindLamp()
+        lampIs = s.id
         banner.bind()
         rows.removeAllViews()
         live.clear(); pages++
@@ -621,15 +636,89 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         if (page.getChildAt(0) === v) return
         page.removeAllViews()
         page.addView(v, LayoutParams(-1, -2))
-        padPage()
         quietDone()
     }
 
-    /** A section's page stands in from the edges; the Overview does so itself, since its light reaches them. */
-    private var pagePad = IntArray(4)
-    private fun padPage() {
-        val (l, t, r, b) = if (page.getChildAt(0) === overviewPage) IntArray(4) else pagePad
-        page.setPadding(l, t, r, b)
+    // ------------------------------------------------------------------ the page's lamp
+
+    /** The page the lamp was last set for. */
+    private var lampIs: String? = null
+
+    /** The picked theme's lights. */
+    private fun themeLight(): LampLight = (theme?.let { runCatching(it).getOrNull() } ?: lastStatus?.theme)?.let(LampLight::of) ?: LampLight.GLASSWORKS
+
+    /** What a switch or a slider is drawn with: lit in the theme's colors. */
+    private fun lit() = Glass(context, SETTINGS_COLORS.lit(themeLight()))
+
+    /** The lamp's light in proportion to the stage; under a number it keeps low, so what's written stays clear. */
+    private fun lampLight(): LitPage.Light {
+        val s = stage.shape
+        val more = s.height - 246f
+        // Something to read stands over it: a number, a word, a narrow page's theme.
+        val dial = model?.let { section(it, current) }?.items is LampRows
+        return when {
+            s.narrow -> if (dial) LitPage.Light(170f, 500f, 128f, 30f) else LitPage.Light(170f, 640f, 205f, 30f)
+            dial -> LitPage.Light(210f, 900f, 218f + more * 0.8f, 42f)
+            else -> LitPage.Light(210f, 1080f, 330f + more * 0.5f, 42f + more.coerceAtLeast(0f) * 0.09f)
+        }
+    }
+
+    /**
+     * The open page's lamp (#4449): high while its pane runs, low while something is wrong with it, out while it's off or can't run;
+     * under a number, as high as that. A page about neither has none.
+     */
+    private fun bindLamp() {
+        val m = model ?: return
+        val s = section(m, current) ?: return
+        sectionLit.colors = themeLight()
+        val over = (s.items as? LampRows)?.over
+        if (over is LampDial) {
+            stage.dial(over)
+            sectionLit.lit = over.lit()
+            sectionLit.level = stage.level(stage.value)
+        } else if (over is LampSays) {
+            val said = over.now()
+            stage.say(said)
+            sectionLit.lit = said.lit
+            sectionLit.level = said.level
+        } else if (over is LampThemes) {
+            val shown = over.now()
+            stage.themes(shown)
+            // Its lamp stands somewhere else now, without crossing the page to get there.
+            sectionLit.atOnce { colors = shown.picked?.light ?: themeLight(); lit = true; level = 1f }
+        } else if (s.id in m.panes) {
+            val kind = paneRow(s.id, s).state.kind
+            // On, but stopped by something that can be put right ([PanelHealth.stopped]).
+            val stopped = kind == PaneState.Kind.CANT_RUN && s.master?.value() == true && s.unavailable() == null
+            val on = stopped || kind != PaneState.Kind.OFF && kind != PaneState.Kind.CANT_RUN
+            stage.icon(PaneIcon.of(s.id), on)
+            sectionLit.lit = on
+            sectionLit.level = if (stopped || kind == PaneState.Kind.PROBLEM) PanelHealth.SUNK else 1f
+        } else stage.clear()
+        sectionLit.stage = stage.takeIf { it.lit }
+        sectionLit.size = lampLight()
+    }
+
+    /** The number over the lamp, set to [v]: refused, it goes back and says why. */
+    private fun setDial(v: Float) {
+        val i = (over() as? LampDial)?.slider ?: return
+        // Also when the room has just made it the same: setting it takes it over.
+        save({ done -> i.save(v, done) }) { why ->
+            if (why != null) showProblem(why) else problem.visibility = View.GONE
+            refresh()
+        }
+    }
+
+    /** What stands over the open page's lamp, other than a pane's icon. */
+    private fun over(): OverLamp? = (model?.let { section(it, current) }?.items as? LampRows)?.over
+
+    /** The theme [id] picked, over the lamps or between light and dark. What's drawn in its colors is drawn again. */
+    private fun setTheme(id: String) {
+        val i = (over() as? LampThemes)?.choice ?: return
+        save({ done -> i.save(id, done) }) { why ->
+            if (why != null) showProblem(why) else problem.visibility = View.GONE
+            refresh()
+        }
     }
 
     /** One white button a page (#4449): Done, unless something needs a look and the page has the way to it. */
@@ -683,6 +772,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private var masterToggle: Glass.Toggle? = null
+    private var masterLight: LampLight? = null
     private var masterBusy = false
 
     /** The pane's on/off at top right. Asks first when the pane says so; locked while it applies. */
@@ -690,12 +780,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val s = model?.let { section(it, current) }
         val m = s?.master
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
-        val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value(), s.title) { on -> masterChanged(m, on) }.also {
+        val light = themeLight()
+        val t = masterToggle?.takeIf { it.tag === m && masterLight == light } ?: lit().toggle(m.value(), s.title) { on -> masterChanged(m, on) }.also {
             it.tag = m
-            it.reach(head)
+            it.reach(stage)
             masterSlot.removeAllViews()
             masterSlot.addView(it)
             masterToggle = it
+            masterLight = light
         }
         t.contentDescription = s.title // a kept switch follows the language
         if (!masterBusy) t.checked = m.value()
@@ -759,9 +851,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * [items] as the approved layout draws them: the rows in cards, one per group with its name at the top,
-     * and the rows before any group in a card of their own; "In Home Assistant" as its own card. A status
-     * line, tiles and a pane's own view sit between the cards.
+     * [items] under the page's lamp (#4449): its rows two by two where there's room ([Columns]), then its groups, two by two as well,
+     * each under its name, "In Home Assistant" as one of them. A status line, tiles and a pane's own view take the whole width.
      */
     private fun layOut(items: List<SettingsItem>) {
         if (items is ShardCatalogRows) {
@@ -772,14 +863,45 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             layOut(items.remaining)
             return
         }
-        var open: LinearLayout? = null
-        for (i in items) when (i) {
-            is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); open = null }
-            is SettingsItem.States -> { addBlock(states(i)); open = null }
-            is SettingsItem.Blueprints -> { addBlock(blueprints(i)); open = null }
-            is SettingsItem.Group -> { addBlock(card(i.title).also { c -> i.items.forEach { addRow(c, it, i.title + "/") } }); open = null }
-            else -> addRow(open ?: card(null).also { addBlock(it); open = it }, i, "")
+        // The number over the lamp isn't a row under it too.
+        val over = (items as? LampRows)?.over
+        val dial = (over as? LampDial)?.slider
+        var loose: Columns? = null
+        var groups: Columns? = null
+        for (i in items) if (i !== dial) when (i) {
+            is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); loose = null; groups = null }
+            is SettingsItem.States, is SettingsItem.Blueprints, is SettingsItem.Group -> if (over is LampThemes && i is SettingsItem.Group && over.choice in i.items) {
+                // The themes' lamps are this group's name: what's left of it leads the page's rows.
+                groups = null
+                val c = Columns(context, lines = true).also { loose = it }
+                rows.addView(c, LinearLayout.LayoutParams(-1, -2)) // close under the themes' names
+                i.items.forEach { addRow(c, it, i.title + "/") }
+            } else {
+                loose = null
+                (groups ?: Columns(context, lines = false).also { addBlock(it); groups = it }).add(group(i), wide = wide(i))
+            }
+            else -> {
+                groups = null
+                addRow(loose ?: Columns(context, lines = true).also { addBlock(it); loose = it }, i, "")
+            }
         }
+    }
+
+    private fun group(i: SettingsItem): View = when (i) {
+        is SettingsItem.States -> states(i)
+        is SettingsItem.Blueprints -> blueprints(i)
+        is SettingsItem.Group -> titled(i.title).apply {
+            addView(Columns(context, lines = true).also { c -> i.items.forEach { addRow(c, it, i.title + "/") } }, LinearLayout.LayoutParams(-1, -2))
+        }
+        else -> error("not a group")
+    }
+
+    /** What half a page is too narrow for. */
+    private fun wide(i: SettingsItem): Boolean = when (i) {
+        is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native, is SettingsItem.Blueprints -> true
+        is SettingsItem.Choice -> isSegment(i)
+        is SettingsItem.Group -> i.items.any(::wide)
+        else -> false
     }
 
     private fun addBlock(v: View) = rows.addView(v, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(OverviewPage.GAP) })
@@ -790,65 +912,53 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         else -> item(i)
     }
 
-    /**
-     * A card: the same padding on every side, its [title] at the top with a hairline under it, or its first
-     * row right at the top (the maintainer's fix to the mockup's spacing, 2026-11-15).
-     */
-    private fun card(title: String?, aside: String? = null) = LinearLayout(context).apply {
+    /** A group under its name; what's in it is added after. */
+    private fun titled(title: String) = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
-        background = g.surface(dev.glassworks.brand.Tokens.R_TILE.toFloat())
-        val p = px(OverviewPage.CARD_PAD)
-        setPadding(px(OverviewPage.CARD_PAD + 4f), p, px(OverviewPage.CARD_PAD + 4f), p)
-        if (title != null) addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            tag = HEADER
-            setPadding(0, 0, 0, px(10f))
-            addView(g.text(16.5f, TX, Inter.MEDIUM).apply { text = title }, LinearLayout.LayoutParams(0, -2, 1f))
-            aside?.let { addView(g.text(14f, MU).apply { text = it }) }
-        }, LinearLayout.LayoutParams(-1, -2))
+        addView(groupName(title), LinearLayout.LayoutParams(-1, -2))
     }
 
+    private fun groupName(name: String) = g.label(name).apply { textSize = 12f; letterSpacing = 0.14f; setPadding(0, px(18f), 0, px(6f)) }
+
     /**
-     * [i] at the end of [c], with a hairline above it unless it is the card's first row. [prefix]: the groups
-     * it sits in, `/`-joined, so a row finds itself again by the pane API's key ([SettingsChange.changeable]).
+     * [i] at the end of [c]. [prefix]: the groups it sits in, `/`-joined, so a row finds itself again by the pane API's key
+     * ([SettingsChange.changeable]).
      */
-    private fun addRow(c: LinearLayout, i: SettingsItem, prefix: String) {
+    private fun addRow(c: Columns, i: SettingsItem, prefix: String) {
         if (i is SettingsItem.Group) {
-            c.addView(g.label(i.title).apply { tag = LABEL }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18f); bottomMargin = px(4f) })
+            c.add(groupName(i.title), wide = true, plain = true)
             i.items.forEach { addRow(c, it, prefix + i.title + "/") }
             return
         }
-        val last = c.getChildAt(c.childCount - 1)
-        if (last != null && last.tag != LABEL) c.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
-        c.addView(when (i) {
+        // An address has no spaces to break at.
+        val address = i is SettingsItem.Text && i.kind == SettingsItem.TextKind.ADDRESS
+        c.add(when (i) {
             // In a group as at the top: each to its own builder.
-            is SettingsItem.States -> states(i)
-            is SettingsItem.Blueprints -> blueprints(i)
+            is SettingsItem.States, is SettingsItem.Blueprints -> group(i)
             is SettingsItem.Status, is SettingsItem.Tiles -> between(i)
             else -> item(i, prefix)
-        }, LinearLayout.LayoutParams(-1, -2))
+        }, wide = address || i is SettingsItem.Note || i is SettingsItem.States || wide(i), plain = i is SettingsItem.Note || i is SettingsItem.States || i is SettingsItem.Blueprints)
     }
 
     private fun item(i: SettingsItem, prefix: String = ""): View = when (i) {
         is SettingsItem.Text -> {
             val edit: () -> Unit = { if (i.enabled()) sheet.text(i) { build() } }
-            val r = valueRow(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), address = i.kind == SettingsItem.TextKind.ADDRESS, onClick = edit)
+            val r = row(i.title, shownOf(i), chevron = i.enabled(), dim = !i.enabled(), onClick = edit)
             if (i.kind == SettingsItem.TextKind.COLOR) colourDot(r) { shownOf(i) }
             follow(r) { shownOf(i) }
         }
         is SettingsItem.Switch -> toggleRow(i)
         is SettingsItem.Slider -> sliderRow(i)
-        is SettingsItem.Duration -> follow(valueRow(i.title, i.shown(i.value()), chevron = true, dim = false) { sheet.duration(i) { build() } }) { i.shown(i.value()) }
-        is SettingsItem.TimeRange -> follow(valueRow(i.title, i.shown(i.value()), chevron = true, dim = false) { sheet.range(i) { build() } }) { i.shown(i.value()) }
+        is SettingsItem.Duration -> follow(row(i.title, i.shown(i.value()), chevron = true, dim = false) { sheet.duration(i) { build() } }) { i.shown(i.value()) }
+        is SettingsItem.TimeRange -> follow(row(i.title, i.shown(i.value()), chevron = true, dim = false) { sheet.range(i) { build() } }) { i.shown(i.value()) }
         // A link's line comes with the model, made again on each refresh: follow it (the Device page's radio mode).
         is SettingsItem.Link -> follow(row(i.title, i.detail, chevron = true, dim = i.detail.isEmpty() && i.section == null) { i.section?.let(::select) ?: i.open(context) }) {
             (now(prefix + i.title) as? SettingsItem.Link)?.detail ?: i.detail
         }
         is SettingsItem.Note -> g.text(14.5f, MU).apply { text = i.text(); setLineSpacing(0f, 1.25f); setPadding(0, px(14f), 0, px(14f)) }
         is SettingsItem.Info -> infoRow(i)
-        is SettingsItem.Choice -> if (i.swatch != null) themes(i) else follow(valueRow(i.title, choiceName(i), chevron = true, dim = false) { sheet.choice(i) { build() } }) { choiceName(i) }
-        is SettingsItem.SignIn -> follow(valueRow(i.title, i.shown(i.isSet()), chevron = true, dim = false) { if (i.digits != null) choosePin(i) else sheet.signIn(i) { build() } }) { i.shown(i.isSet()) }
+        is SettingsItem.Choice -> if (i === (over() as? LampThemes)?.choice) variants() else if (isSegment(i)) segment(i) else follow(row(i.title, choiceName(i), chevron = true, dim = false) { sheet.choice(i) { build() } }) { choiceName(i) }
+        is SettingsItem.SignIn -> follow(row(i.title, i.shown(i.isSet()), chevron = true, dim = false) { if (i.digits != null) choosePin(i) else sheet.signIn(i) { build() } }) { i.shown(i.isSet()) }
         is SettingsItem.Action -> actionRow(i, prefix)
         is SettingsItem.Wifi -> wifiRow(i)
         is SettingsItem.Group, is SettingsItem.States, is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Blueprints -> error("laid out by layOut")
@@ -894,7 +1004,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = px(OverviewPage.ROW_MIN)
+            minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -906,23 +1016,41 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private fun choiceName(i: SettingsItem.Choice): String = SettingsChange.shown(i)
 
-    /**
-     * A choice with swatches as the theme picker (#691): a tap on an orb picks it at once. A pick made elsewhere (the
-     * Manage page) while the page is open draws the page again, and so does a change to the colors the orbs were drawn
-     * in (a Custom color changed there keeps the same pick).
-     */
-    private fun themes(i: SettingsItem.Choice): View {
-        fun look(): List<Any?> = runCatching {
-            listOf<Any?>(i.value()) + i.options().flatMap { (id, _) -> i.swatch?.invoke(id)?.let { listOf(it.a, it.b, it.ground) }.orEmpty() }
-        }.getOrDefault(emptyList())
-        val shown = look()
-        live += {
-            // Drawn again where the person had scrolled it, as refresh does for a page whose shape changed.
-            if (look() != shown) { val y = scroll.scrollY; build(); if (y > 0) scroll.post { scroll.scrollTo(0, y) } }
+    /** The picked theme's light or dark variant; its themes are the lamps over the page. */
+    private fun variants(): View {
+        fun shown() = (over() as? LampThemes)?.now()
+        val pill = Segment(context, g, listOf(LIGHT to settingsText("settings.appearance.variantLight"), DARK to settingsText("settings.appearance.variantDark"))) { v ->
+            shown()?.let { s -> s.picked?.let { t -> setTheme(if (v == DARK) t.darkId else t.lightId) } }
         }
-        return ThemePicker(context, i) { id ->
-            save({ done -> i.save(id, done) }) { why -> if (why != null) showProblem(why) else { problem.visibility = View.GONE; build() } }
-        }.apply { setPadding(0, px(6f), 0, px(8f)) }
+        fun bind() { shown()?.let { pill.picked = if (it.dark) DARK else LIGHT; pill.fixed = it.fixed } }
+        bind()
+        live += { bind() }
+        return WordsBeside(context, texts(settingsText("settings.appearance.variant"), "", TX), pill, px(16f), px(ROW_DP))
+    }
+
+    /** Two options with a line about each: both on the row, or under its words where they're long ([WordsBeside]). */
+    private fun isSegment(i: SettingsItem.Choice) = i.cards != null && i.swatch == null && runCatching { i.options() }.getOrNull()?.size == 2
+
+    /** Such a choice, with the picked one's line under its name. */
+    private fun segment(i: SettingsItem.Choice): View {
+        fun line() = i.cards?.invoke(i.value()).orEmpty()
+        val words = texts(i.title, line(), TX)
+        lateinit var pill: Segment
+        fun bind() {
+            pill.picked = i.value()
+            words.findViewWithTag<TextView>(VALUE).let { v -> line().let { if (v.text.toString() != it) v.text = it } }
+        }
+        fun apply(id: String) = save({ done -> i.save(id, done) }) { why ->
+            if (why != null) showProblem(why) else problem.visibility = View.GONE
+            bind()
+        }
+        pill = Segment(context, g, i.options()) { id ->
+            val ask = i.confirm(id)
+            if (ask == null) apply(id) else { bind(); sheet.confirm(ask) { apply(id) } }
+        }
+        bind()
+        live += { if (!sheet.isOpen) bind() }
+        return WordsBeside(context, words, pill, px(16f), px(ROW_DP))
     }
 
     /**
@@ -932,7 +1060,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * Assistant, a line says so instead (#261). Read again on [refresh].
      */
     private fun states(i: SettingsItem.States): View {
-        val box = card(i.title)
+        val box = titled(i.title)
         var drawn: List<Any?>? = null
         val values = ArrayList<TextView>()
         fun bind() {
@@ -949,9 +1077,9 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             now.note?.let { box.addView(g.text(14.5f, MU).apply { text = it; setLineSpacing(0f, 1.25f); setPadding(0, 0, 0, if (list.isEmpty()) 0 else px(10f)) }, LinearLayout.LayoutParams(-1, -2)) }
             list.forEach { r ->
                 val dim = r.offByDefault || now.dimmed
-                box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
+                if (box.childCount > 1) box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
                 val name = g.text(16f, if (dim) MU else TX).apply { text = r.name }
-                val value = g.text(15f, if (dim) FA else MU).apply { text = r.value; gravity = Gravity.END }
+                val value = g.text(15f, if (dim) g.colors.fa else MU).apply { text = r.value; gravity = Gravity.END }
                 values += value
                 box.addView(object : LinearLayout(context) {
                     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -968,13 +1096,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 }.apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    minimumHeight = px(OverviewPage.ROW_MIN)
+                    minimumHeight = px(ROW_DP)
                     addView(name, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
                     addView(value)
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             // Every row dimmed for the link: the off-by-default line would explain the wrong thing.
-            if (!now.dimmed && list.any { it.offByDefault }) box.addView(g.text(13.5f, FA).apply { text = OFF_BY_DEFAULT; setLineSpacing(0f, 1.2f) },
+            if (!now.dimmed && list.any { it.offByDefault }) box.addView(g.text(13.5f, g.colors.fa).apply { text = OFF_BY_DEFAULT; setLineSpacing(0f, 1.2f) },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
         }
         bind()
@@ -989,7 +1117,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * a QR code. Read again on [refresh]: the panel's sign-in check answers after the page opens.
      */
     private fun blueprints(i: SettingsItem.Blueprints): View {
-        val box = card(settingsText("settings.blueprints.title")).apply { visibility = View.GONE }
+        val box = titled(settingsText("settings.blueprints.title")).apply { visibility = View.GONE }
         var drawn: List<Any?>? = null
         fun pill(label: String, on: Boolean, tap: () -> Unit) = g.ghost(label).apply {
             textSize = 15f
@@ -1016,7 +1144,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 }, LinearLayout.LayoutParams(-1, -2))
             }
             for ((bp, action) in card.rows) {
-                box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
+                if (box.childCount > 1) box.addView(View(context).apply { setBackgroundColor(BD) }, LinearLayout.LayoutParams(-1, px(1f).coerceAtLeast(1)))
                 val right = Wrap(context, px(14f), px(8f))
                 when (action) {
                     is BlueprintAction.Add -> right.addView(pill(settingsText("settings.blueprints.add"), true) { hide(); i.open(action.url) })
@@ -1091,65 +1219,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun row(name: String, value: String, chevron: Boolean, dim: Boolean, onClick: (() -> Unit)?) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = px(OverviewPage.ROW_MIN)
+        minimumHeight = px(ROW_DP)
         setPadding(0, px(10f), 0, px(10f))
         addView(texts(name, value, if (dim) MU else TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
         if (chevron) addView(chevron())
         if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
     }
 
-    /** A name on the left, its value on the right and, when it opens something, a chevron (the approved layout's rows). */
-    private fun valueRow(name: String, value: String, chevron: Boolean, dim: Boolean, address: Boolean = false, onClick: (() -> Unit)?) = object : LinearLayout(context) {
-        // Measure against this row, including after rotation. Leave half the text space for a wrapping label.
-        private val end = if (chevron) chevron() else null
-        private val label = g.text(16.5f, if (dim) MU else TX).apply { text = name }
-        private val detail = g.text(15f, MU).apply {
-            text = value; tag = VALUE; gravity = Gravity.END; maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            visibility = if (value.isEmpty()) View.GONE else View.VISIBLE
-        }
-
-        // Keep the chevron beside both lines when an address needs the full row.
-        private val words: LinearLayout = if (address) LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL } else this
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val width = MeasureSpec.getSize(widthMeasureSpec)
-            val stack = address && width < px(ROW_WRAP_DP)
-            if (stack != (words.orientation == VERTICAL)) {
-                words.orientation = if (stack) VERTICAL else HORIZONTAL
-                label.layoutParams = if (stack) LinearLayout.LayoutParams(-1, -2)
-                    else LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) }
-                detail.layoutParams = LinearLayout.LayoutParams(-2, -2).apply { if (stack) topMargin = px(4f) }
-                detail.gravity = if (stack) Gravity.START else Gravity.END
-                detail.maxLines = if (stack) Int.MAX_VALUE else 2
-                detail.ellipsize = if (stack) null else TextUtils.TruncateAt.END
-            }
-            val limit = when {
-                stack -> width
-                address -> width - px(180f)
-                narrow == true -> {
-                    end?.let { measureChild(it, widthMeasureSpec, heightMeasureSpec) }
-                    (width - px(16f) - (end?.measuredWidth ?: 0)).coerceAtLeast(0) / 2
-                }
-                else -> valueMax
-            }
-            if (detail.maxWidth != limit) detail.maxWidth = limit
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        }
-
-        init {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = px(OverviewPage.ROW_MIN)
-            setPadding(0, px(10f), 0, px(10f))
-            if (address) addView(words, LinearLayout.LayoutParams(0, -2, 1f))
-            words.addView(label, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
-            words.addView(detail)
-            end?.let { addView(it) }
-            if (onClick != null) { isClickable = true; setOnClickListener { onClick() } }
-        }
-    }
-
-    private fun chevron() = g.text(24f, FA, Inter.LIGHT).apply { text = "›"; setPadding(px(12f), 0, 0, 0) }
+    private fun chevron() = g.text(24f, g.colors.fa, Inter.LIGHT).apply { text = "›"; setPadding(px(12f), 0, 0, 0) }
 
     private fun toggleRow(i: SettingsItem.Switch): View {
         lateinit var t: Glass.Toggle
@@ -1166,7 +1243,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 }
             }
         }
-        t = g.toggle(i.value(), i.title) { on ->
+        t = lit().toggle(i.value(), i.title) { on ->
             val ask = i.confirm(on)
             if (ask == null) apply(on)
             else { t.checked = !on; sheet.confirm(ask) { t.checked = on; apply(on) } }
@@ -1176,7 +1253,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = px(OverviewPage.ROW_MIN)
+            minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(texts(i.title, i.detail, TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
             addView(t)
@@ -1215,7 +1292,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return follow(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = px(OverviewPage.ROW_MIN)
+            minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(texts(i.title, i.detail(), TX), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
             addView(button)
@@ -1243,7 +1320,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         return LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = px(OverviewPage.ROW_MIN)
+            minimumHeight = px(ROW_DP)
             setPadding(0, px(10f), 0, px(10f))
             addView(texts, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(16f) })
             addView(button)
@@ -1254,6 +1331,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun sliderRow(i: SettingsItem.Slider): View {
         val shown = g.text(15f, MU).apply { text = i.shown(i.value()) }
         val slider = GlassSlider(context, i.min, i.max, i.step).apply {
+            light = themeLight()
             value = i.value()
             contentDescription = i.title
             onMove = { v -> shown.text = i.shown(v) }
@@ -1378,7 +1456,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             textSize = fieldSp
             typeface = Inter.typeface(context, Inter.REGULAR, fieldSp)
             setTextColor(TX)
-            setHintTextColor(FA)
+            setHintTextColor(g.colors.fa)
             imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setSingleLine()
             background = g.surface(16f, Glass.S2)
@@ -1773,9 +1851,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val NAV_TARGET_DP = 64f
         val RESTART_TEXT: String get() = settingsText("settings.menu.restartHint")
         val OFF_BY_DEFAULT: String get() = settingsText("settings.menu.dimmed")
-        /** Tags: a card's title row, a group's name inside a card, and a row's value (what [follow] updates). */
-        private const val HEADER = "header"
-        private const val LABEL = "label"
+        /** A row's least height. */
+        private const val ROW_DP = 60f
+        /** What a page's [shape] says before its items: how it looks, not what's on it. */
+        private const val LOOKS = 4
+        /** The tag of a row's value (what [follow] updates). */
         private const val VALUE = "value"
+        /** The two variants of a theme, for the pill that picks one. */
+        private const val LIGHT = "light"
+        private const val DARK = "dark"
     }
 }

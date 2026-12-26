@@ -58,6 +58,29 @@ class GlassSliderTest {
         assertEquals(listOf(s.value), set)
     }
 
+    /** The finger that came first is the one it follows: what another one does, during it and after it, moves nothing. */
+    @Test
+    fun aSecondFingerMovesNothing() {
+        val s = slider(1f)
+        fun send(action: Int, vararg fingers: Pair<Int, Float>) {
+            val t = SystemClock.uptimeMillis()
+            val ids = fingers.map { MotionEvent.PointerProperties().apply { id = it.first; toolType = MotionEvent.TOOL_TYPE_FINGER } }.toTypedArray()
+            val at = fingers.map { MotionEvent.PointerCoords().apply { x = it.second; y = 27f; pressure = 1f } }.toTypedArray()
+            s.onTouchEvent(MotionEvent.obtain(t, t, action, fingers.size, ids, at, 0, 0, 1f, 1f, 0, 0, 0, 0))
+        }
+        send(MotionEvent.ACTION_DOWN, 0 to 300f)
+        send(MotionEvent.ACTION_MOVE, 0 to 450f)
+        val held = s.value
+        send(MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), 0 to 450f, 1 to 100f)
+        send(MotionEvent.ACTION_POINTER_UP, 0 to 450f, 1 to 100f)
+        assertEquals("set when the first one lifts", listOf(held), set)
+        assertEquals(false, s.dragging)
+        send(MotionEvent.ACTION_MOVE, 1 to 120f)
+        send(MotionEvent.ACTION_UP, 1 to 120f)
+        assertEquals(held, s.value, 0f)
+        assertEquals(listOf(held), set)
+    }
+
     @Test
     fun aKeyAtTheEndIsNotUsedSoFocusCanMove() {
         val s = slider(0f)

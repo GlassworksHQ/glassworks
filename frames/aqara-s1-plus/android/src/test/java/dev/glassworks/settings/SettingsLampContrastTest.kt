@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.KioskPrefs
 import dev.glassworks.manage.ManageFixture
 import dev.glassworks.manage.SettingsNav
 import dev.glassworks.manage.Tile
@@ -31,7 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Uplight (#4449): every text on the Overview and on a narrow screen's list stands out at least 4.5 to 1 from what is behind it,
+ * Uplight (#4449): every text on the Overview, on a narrow screen's list and on the pages with a lamp stands out at least 4.5 to 1 from what is behind it,
  * the lamp at full height, in each theme, on a wide, a square and an upright glass, all fine and with something to fix.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -49,7 +50,7 @@ class SettingsLampContrastTest {
     private fun check(w: Int, h: Int) {
         val f = ManageFixture()
         val a = Mockup.activity()
-        val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)))
+        val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)), volume = MenuFixture.volume(index = 15), wifi = MenuFixture.network())
         val panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }
         var theme = Themes.GLASSWORKS
         var bad = false
@@ -64,8 +65,11 @@ class SettingsLampContrastTest {
         val low = ArrayList<String>()
         for (t in Themes.ALL + white) for (wrong in listOf(false, true)) {
             theme = t; bad = wrong
-            for (page in if (w < 600) listOf(null, SettingsNav.OVERVIEW) else listOf(null)) {
-                if (page != null) o.previewSection(page) else if (w < 600 && o.pageShown) o.back()
+            // The Appearance page's lamp is in its own pick's colors.
+            KioskPrefs(a).apply { if (t === white) { customTheme = white; overlayTheme = "custom/dark" } else overlayTheme = "${t.id}/dark" }
+            val pages = listOf(null, SettingsNav.OVERVIEW.takeIf { w < 600 }) + PAGES.takeIf { !wrong }.orEmpty()
+            for (page in pages.distinct()) {
+                if (page != null) o.previewSection(page) else if (w >= 600) o.previewSection(SettingsNav.OVERVIEW) else if (o.pageShown) o.back()
                 o.refresh(); Mockup.idle(); Mockup.layout(o, w, h)
                 val at = "${t.id}${if (wrong) ", a problem" else ""}${page?.let { ", $it" }.orEmpty()}"
                 // The whole page, a screenful at a time: the light reaches under its slit, which a square glass has near its foot.
@@ -81,6 +85,11 @@ class SettingsLampContrastTest {
         }
         assertTrue("$texts texts measured", texts > 100)
         assertTrue(low.joinToString("\n"), low.isEmpty())
+    }
+
+    private companion object {
+        /** Brightness and volume, both all the way up, a pane that runs, the signal and the themes. */
+        val PAGES = listOf("screen", "sound", "voice", CoreSettings.NETWORK, CoreSettings.APPEARANCE)
     }
 
     private fun views(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i))) }
@@ -99,6 +108,11 @@ class SettingsLampContrastTest {
             // The words themselves: a pill's corners are not behind them.
             val lines = t.layout ?: continue
             val words = Rect(lines.let { l -> (0 until l.lineCount).minOf { l.getLineLeft(it) } }.toInt(), 0, lines.let { l -> (0 until l.lineCount).maxOf { l.getLineRight(it) } }.toInt(), lines.height)
+            // One line's letters or digits as they are, without the font's empty space over and under them: a large number has a lot of it.
+            if (lines.lineCount == 1) Rect().also { t.paint.getTextBounds(t.text.toString(), 0, t.text.length, it) }.let { ink ->
+                words.top = lines.getLineBaseline(0) + ink.top
+                words.bottom = lines.getLineBaseline(0) + ink.bottom
+            }
             val r = inMenu(t).let { v -> words.apply { offset(v.left + t.totalPaddingLeft, v.top + t.totalPaddingTop) } }
             // What a page fades at its edge is on its way out: a text counts where all of it is clear of that.
             val port = generateSequence(t.parent as? View) { it.parent as? View }.takeWhile { it !== o }.firstOrNull { it is ScrollView }

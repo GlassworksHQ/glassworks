@@ -3493,6 +3493,22 @@
             "keys": {},
             "others": "any"
           },
+          "picture-entity": {
+            "keys": {},
+            "others": "any"
+          },
+          "tile": {
+            "keys": {},
+            "others": "any"
+          },
+          "entity": {
+            "keys": {},
+            "others": "any"
+          },
+          "custom:button-card": {
+            "keys": {},
+            "others": "any"
+          },
           "custom:mini-graph-card": {
             "keys": {},
             "others": "any"
@@ -4732,13 +4748,21 @@
           "icon": {
             "keys": {
               "type": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
               "icon": "any",
               "title": "text",
               "style": "@iconElementStyle",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction"
-            }
+            },
+            "required": [
+              "icon"
+            ]
           },
           "state-badge": {
             "keys": {
@@ -4990,12 +5014,202 @@
             "default": "entity",
             "cases": {
               "entity": "@entityBadge",
+              "entity-filter": "@filterBadge",
               "power-total": "@energyBadge",
               "gas-total": "@energyBadge",
               "water-total": "@energyBadge"
             }
           }
         ]
+      },
+      "filterBadge": {
+        "anyOf": [
+          {
+            "keys": {
+              "type": "any",
+              "entities": "@filterBadgeEntities",
+              "state_filter": "@badgeStateFilter",
+              "conditions": {
+                "list": "@filterCondition",
+                "array": true
+              },
+              "visibility": "@visibility"
+            },
+            "required": [
+              "entities",
+              "state_filter"
+            ]
+          },
+          {
+            "keys": {
+              "type": "any",
+              "entities": "@filterBadgeEntities",
+              "conditions": {
+                "list": "@filterCondition",
+                "array": true
+              },
+              "visibility": "@visibility"
+            },
+            "required": [
+              "entities",
+              "conditions"
+            ]
+          }
+        ],
+        "note": "hui-entity-filter-badge throws without a list of filters of its own or one for every entity; the second form is left to HA"
+      },
+      "filterBadgeEntities": {
+        "list": {
+          "anyOf": [
+            "@stateEntity",
+            {
+              "by": "type",
+              "default": "entity",
+              "cases": {
+                "entity": "@filterEntityBadge",
+                "power-total": "@filterEnergyBadge",
+                "gas-total": "@filterEnergyBadge",
+                "water-total": "@filterEnergyBadge"
+              }
+            }
+          ]
+        },
+        "array": true
+      },
+      "filterEntityBadge": {
+        "note": "hui-entity-filter-badge builds {type: 'entity', ...badgeConfig}. The row's type wins. Its entity and filter keys select the row, then the badge reads its own options.",
+        "keys": {
+          "type": "any",
+          "entity": "@stateEntity",
+          "name": "@name",
+          "icon": "any",
+          "color": {
+            "anyOf": [
+              "@cssColor",
+              {
+                "values": [
+                  ""
+                ]
+              }
+            ]
+          },
+          "show_name": "@displayFlag",
+          "show_state": "@displayFlag",
+          "show_icon": "@displayFlag",
+          "show_entity_picture": {
+            "values": [
+              false
+            ]
+          },
+          "state_content": {
+            "list": "@stateContent"
+          },
+          "display_type": {
+            "values": [
+              "standard"
+            ]
+          },
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction",
+          "visibility": "@visibility",
+          "state_filter": "@badgeStateFilter",
+          "conditions": {
+            "list": "@filterCondition",
+            "array": true
+          }
+        },
+        "required": [
+          "entity"
+        ]
+      },
+      "filterEnergyBadge": {
+        "keys": {
+          "type": "any",
+          "entity": "@stateEntity",
+          "title": "text",
+          "collection_key": "@energyKey",
+          "visibility": "@visibility",
+          "state_filter": "@badgeStateFilter",
+          "conditions": {
+            "list": "@filterCondition",
+            "array": true
+          }
+        },
+        "required": [
+          "entity"
+        ]
+      },
+      "badgeStateFilter": {
+        "list": {
+          "anyOf": [
+            "text",
+            {
+              "by": "operator",
+              "default": "(unset)",
+              "why": "only HA's evaluateStateFilter operators are drawn, and a regex only in the card",
+              "cases": {
+                "==": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                "!=": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                "<=": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                "<": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                ">=": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                ">": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                "in": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                },
+                "not in": {
+                  "keys": {
+                    "operator": "any",
+                    "value": "any",
+                    "attribute": "text"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        "array": true
       },
       "section": {
         "keys": {
@@ -7846,6 +8060,39 @@
       "layout_options": "any",
       "grid_options": "any"
     },
+    "themedCards": [
+      "alarm-panel",
+      "button",
+      "calendar",
+      "entities",
+      "entity",
+      "entity-button",
+      "gauge",
+      "glance",
+      "humidifier",
+      "light",
+      "logbook",
+      "markdown",
+      "media-control",
+      "picture",
+      "picture-elements",
+      "picture-entity",
+      "picture-glance",
+      "plant-status",
+      "sensor",
+      "shopping-list",
+      "statistic",
+      "thermostat",
+      "timer-list",
+      "todo-list",
+      "weather-forecast"
+    ],
+    "filterSingleCards": [
+      "picture-entity",
+      "tile",
+      "entity",
+      "custom:button-card"
+    ],
     "autoGridWidthCards": [
       "tile",
       "thermostat",
@@ -8876,8 +9123,10 @@
             "values": [
               "dayGridMonth",
               "dayGridDay",
-              "listWeek"
-            ]
+              "listWeek",
+              "dayGridWeek"
+            ],
+            "note": "The card's own views don't have dayGridWeek, so ha-full-calendar leaves it for the first of them, the month, as soon as the card draws again (willUpdate, frontend 20261125.5), as Vitro does at once"
           },
           "show_add_event": {
             "values": [

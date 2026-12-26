@@ -54,6 +54,7 @@ import java.util.concurrent.TimeUnit
 @Config(sdk = [34], application = Application::class, qualifiers = "w1080dp-h720dp-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MiniGraphTouchTest {
+    private val left = graphWorkLeft()
     private val savedZone = HaLocale.deviceTimeZone
     private val store = EntityStore()
     private val history = HashMap<String, List<Pair<Double, String>>>()
@@ -91,7 +92,7 @@ class MiniGraphTouchTest {
     }
 
     private fun settle(card: View) {
-        withGraphWork { ShadowLooper.idleMainLooper() }
+        awaitGraphWork(left)
         val w = card.layoutParams.width
         card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         card.layout(0, 0, w, card.measuredHeight)
