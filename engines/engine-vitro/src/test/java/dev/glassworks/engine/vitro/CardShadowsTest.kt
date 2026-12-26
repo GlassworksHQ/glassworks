@@ -120,6 +120,31 @@ class CardShadowsTest {
 
     @Test fun tinted() = show("""{"type":"masonry","cards":[$stacked]}""", fill = "rgba(30, 44, 66, 0.4)").run { assertOnGround(5) }
 
+    @Test fun theGroundFollowsUnevenCornersWhenAStyleChanges() {
+        show("""{"type":"masonry","cards":[$tile]}""")
+        val card = cards.single()
+        for ((radius, left) in listOf("25% 0 / 50% 0" to true, "0 24px" to false, "0" to false)) {
+            card.applyStyleCss("ha-card { border-radius: $radius; }")
+            frame()
+            assertOnGround(1)
+            val b = at(card)
+            val bmp = picture()
+            assertEquals(radius, !left, bmp.getPixel(b.left + 2, b.top - 3) == Color.RED)
+            assertEquals(radius, left || radius == "0", bmp.getPixel(b.right - 3, b.top - 3) == Color.RED)
+        }
+    }
+
+    @Test fun theGroundDrawsAnUnevenRingOnlyOnce() {
+        show("""{"type":"masonry","cards":[$tile]}""", "white", "0 0 0 6px rgba(255,0,0,0.5)", "ha-card-border-radius" to "28px 0")
+        val c = cards.single()
+        val b = at(c)
+        val bmp = picture()
+        assertTrue("the card can keep its layer", !c.drawsShadow && c.elevation == 0f && layers(c) == 1)
+        val red = Color.red(bmp.getPixel(b.centerX(), b.top - 3))
+        assertTrue("half-red ring: $red", red in 126..130)
+        assertEquals("around the arc", red, Color.red(bmp.getPixel(b.left + 6, b.top + 6)))
+    }
+
     @Test fun sidebar() = show("""{"type":"sidebar","cards":[$tile,{"type":"tile","entity":"light.a","view_layout":{"position":"sidebar"}}]}""").run { assertOnGround(2) }
 
     @Test fun sections() = show("""{"type":"sections","sections":[{"cards":[$tile,$tile]},{"cards":[$tile]}]}""").run { assertOnGround(3) }
