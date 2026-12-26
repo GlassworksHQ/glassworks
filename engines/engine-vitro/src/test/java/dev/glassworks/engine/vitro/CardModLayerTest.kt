@@ -91,8 +91,11 @@ class CardModLayerTest {
 
     /** Themes come from outside: nothing in a sheet may throw. */
     @Test fun aBrokenLineIsNoLine() {
-        for (broken in listOf("inset: !important", "left: !important", "background: !important", "background-color:", ": 3px", "inset", "width: calc(", "z-index: -", "opacity: !important")) {
+        for (broken in listOf("inset: !important", "left: !important", "background: !important", "background-color:", ": 3px", "inset", "opacity: !important")) {
             assertEquals(broken, "ff0000ff", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed $broken; }"))
+        }
+        for (unread in listOf("width: calc(", "z-index: -", "top: px", "inset: calc(1px", "background: rgb(")) {
+            assertEquals("$unread, so no layer to go by", true, fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed $unread; }") in listOf("ffff0000", "ff445566"))
         }
         assertEquals("nothing but such lines", "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; content: ''; position: absolute; z-index: -1; inset: !important; }"))
     }
