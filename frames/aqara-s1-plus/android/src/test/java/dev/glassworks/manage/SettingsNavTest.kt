@@ -20,12 +20,12 @@ class SettingsNavTest {
         assertEquals(listOf("dashboard", "screen"), n.panel.map { it.id })
         assertEquals("on panes in order, can't run among them", listOf("voice", "music"), n.panes.map { it.id })
         assertEquals("off folds", listOf("radio"), n.off.map { it.id })
-        assertEquals("the panel has no Security page", listOf("log", "vitro", "about"), n.system.map { it.id })
+        assertEquals("the panel has no Backup or Security page", listOf("log", "vitro", "about"), n.system.map { it.id })
     }
 
-    @Test fun manageAddsItsSecurityPageInItsPlace() {
+    @Test fun manageAddsItsOwnPagesInTheirPlace() {
         val n = settingsNav(sections, panes, ManagePages.OWN_PAGES)
-        assertEquals(listOf("Log", "Security", "Vitro details", "About"), n.system.map { it.title })
+        assertEquals(listOf("Log", "Backup", "Security", "Vitro details", "About"), n.system.map { it.title })
         assertEquals("the rest is the panel's", settingsNav(sections, panes).panel, n.panel)
     }
 

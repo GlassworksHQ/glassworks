@@ -53,6 +53,7 @@ class HiddenMenusTest {
         "another view" to { vv, hidden -> vv.navigateToView(if (hidden) "two" else "one") },
         "HA's frontend in front" to { vv, hidden -> vv.visibility = if (hidden) View.GONE else View.VISIBLE; vv.dashboardShown = !hidden },
         "the screensaver over it" to { vv, hidden -> vv.cover.set(hidden) },
+        "asleep under black" to { vv, hidden -> vv.cover.setDark(hidden) },
         "the screen off" to { vv, hidden -> vv.activityShown = !hidden },
     )
 

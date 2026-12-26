@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import android.graphics.Color
 import android.view.Gravity
 import android.view.View
@@ -22,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.VitroAccess
+import dev.glassworks.web.HaPageData
 import org.json.JSONObject
 
 internal interface CameraViewport {
@@ -118,7 +118,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         var micState = CameraMicrophone.State.OFF
         var fullscreen = false
         lateinit var overlay: CameraPlayerOverlay
-        val ratios = ctx.context.getSharedPreferences("vitro-camera-ratios", Context.MODE_PRIVATE)
+        val ratios = HaPageData.prefs(ctx.context, HaPageData.CAMERA_PREFS)
         // Android also accepts hosts such as home_assistant. Never keep URL credentials in a preference key.
         val origin = OAuth.origin(ctx.haBase) ?: OAuth.authority(ctx.haBase)?.takeUnless { '@' in it }
         val ratioKey = origin?.let { "$it/$entityId" }
@@ -194,7 +194,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 topMargin = ctx.px(8f); marginStart = ctx.px(8f)
             })
         }
-        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost, host::dialogEndFraction) { full ->
+        // `ha-camera-player._muted`: a new dialog starts with sound, and one that was muted stays so while it's open.
+        var muted = false
+        val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
+        fun hear() { feedRef?.sound?.muted = muted || page?.quiet != false }
+        overlay = CameraPlayerOverlay(ctx, badge, image, streamHost, host::dialogEndFraction, { muted = it; hear() }) { full ->
             fullscreen = full
             host.cameraFullscreen(if (full) ({ overlay.setFullscreen(false) }) else null)
             frame.updateRow()
@@ -214,7 +218,11 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
         }
         feedRef = feed
         feed.onStreamStatus = badge::update
-        val page = ctx.session.cameraTalk?.takeIf { ctx.session.canTalk }
+        if (page != null) {
+            feed.sound.onSound = overlay::hasSound
+            page.onQuiet = ::hear
+        }
+        hear()
         var rtc = false
         var unavailable = initial?.state == "unavailable"
         var micLevel = 0f
@@ -307,6 +315,7 @@ internal object MoreInfoCameraPresenter : MoreInfoPresenter {
                 overlay.release(dismissing = host.isDismissed)
                 badge.release()
                 stopListening()
+                page?.onQuiet = null
                 if (talk != null) page.dismiss(talk)
                 feed.stop()
             }

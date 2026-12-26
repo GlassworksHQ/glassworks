@@ -60,7 +60,7 @@ internal class HaSwitchView(
     /** Whether the thumb or its shadow runs out of the view: nothing round it clips it then. */
     private val spills = thumbCss > heightCss ||
         casts.any { it.reach + maxOf(abs(it.dx), abs(it.dy)) > heightCss / 2f + SPILL_FROM }
-    private val spill = CardSpill(this)
+    private val spill = CardSpill(this).also { if (spills) it.spill() }
 
     private var endTrimPx = 0f
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -68,8 +68,11 @@ internal class HaSwitchView(
      * The track's 1 css px border, which Gecko floors to whole device px (1 at 1.5): a crisp 1 px ring, not the 1.5 px
      * one that blends into the next row (device run, d-masonry-home: web 158 and 187 solid, Vitro 158 and half of 159).
      * Painted as a filled ring: a stroke of 1 px is a hairline to Skia, which leaves a tenth of it in the next row.
+     *
+     * Its width is `--wa-form-control-border-width`, which is `--wa-border-width-s`: 0 in visionOS, where a switch has no border.
      */
-    private val borderPx = kotlin.math.floor(ctx.dp).coerceAtLeast(1f)
+    private val borderPx = (ctx.cssVarSize("wa-form-control-border-width") ?: ctx.cssVarSize("wa-border-width-s") ?: 1f)
+        .let { css -> if (css <= 0f) 0f else floor(css * ctx.dp).coerceAtLeast(1f) }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = android.graphics.Path()
     private val innerRect = RectF()
@@ -134,14 +137,11 @@ internal class HaSwitchView(
         animator?.cancel()
         animator = null
         progress = if (on) 1f else 0f
-        spill.unspill()
         super.onDetachedFromWindow()
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (spills) spill.spill()
-    }
+    /** Fixed CSS width (`widthCss`, 38 dp by default) for read-only intrinsic sizing ([CssMinContent]). */
+    internal val naturalWidthPx: Int get() = ctx.px(widthCss)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // ha-switch: a 38 x 20 track with a 1 px border and a 14 px thumb 3 px in (measured). As tall as the taller of the two.
@@ -174,7 +174,9 @@ internal class HaSwitchView(
         innerRect.set(borderPx, trackTop + borderPx, w - borderPx, trackTop + h - borderPx)
         // Android 10 on: Skia draws the ring analytically. An even-odd path is rasterized into a mask on the RenderThread
         // instead, and one made again at every draw is a new path to its mask cache each time.
-        if (h <= 2f * borderPx) {
+        if (borderPx == 0f) {
+            // The theme has none.
+        } else if (h <= 2f * borderPx) {
             // Nothing but its border.
             canvas.drawRoundRect(rect, radius, radius, stroke)
         } else if (Platform.hasDoubleRoundRect) {
@@ -233,7 +235,7 @@ internal class HaSwitchView(
         canvas.drawCircle(cx, cy, thumbR, thumb)
         // The thumb's own 1 px border, over its edge: the thumb's color unless a theme sets one of the two.
         val thumbBorder = HaMotion.lerpColor(c.offThumbBorder, c.onThumbBorder, p)
-        if (thumbBorder != thumb.color) {
+        if (thumbBorder != thumb.color && borderPx > 0f) {
             thumbRing.color = thumbBorder
             thumbRing.strokeWidth = borderPx
             canvas.drawCircle(cx, cy, thumbR - borderPx / 2f, thumbRing)

@@ -48,7 +48,7 @@ internal class CursorBandPaint(private val dp: Float) {
     }
 }
 
-/** The inset shadow and optional cursor of HA's color temperature and saturation sliders. */
+/** The inset shadow and optional cursor of HA's color temperature and saturation sliders, in a view that clips to their corners ([RoundClip]). */
 internal class ColorSliderCursor(private val ctx: VitroCardContext) {
     private val cursorBand = CursorBandPaint(ctx.dp)
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -58,7 +58,6 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
     }
     private var insetBlur: BlurMaskFilter? = null
     private var insetBlurRadius = -1f
-    private val clipPath = Path()
     private val insetPath = Path()
     private val bounds = RectF()
     private val cursorRect = RectF()
@@ -71,12 +70,9 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
         val corners = ctx.featureCorners().let { if (mirrored) it.flipped() else it }
         val cursorCorners = corners.atMost(4f)
         bounds.set(0f, 0f, w, h)
-        corners.path(bounds, ctx.dp, clipPath)
-        canvas.save()
-        canvas.clipPath(clipPath)
         // `--control-slider-inset-shadow`: the shadow the slider's outside casts into it, 1 px down, blurred 3 px.
         // Drawn with BlurMaskFilter at 8% black (rather than an opaque black shape + setShadowLayer) so hardware
-        // Skia never bleeds a 50% black fringe along y = 0 inside the clipPath.
+        // Skia never bleeds a 50% black fringe along y = 0 inside the clip.
         val shadows = Platform.hasHardwareShapeShadows || !canvas.isHardwareAccelerated
         if (drawInset && shadows) {
             val pad = 8f * ctx.dp
@@ -112,7 +108,6 @@ internal class ColorSliderCursor(private val ctx: VitroCardContext) {
             val cx = if (snap) left + cs / 2 else cursorRect.centerX().toDouble()
             canvas.drawRoundRect(edge(cx - hs / 2), h / 4f, edge(cx + hs / 2), h * 3f / 4f, hs, hs, barPaint)
         }
-        canvas.restore()
     }
 
     companion object {

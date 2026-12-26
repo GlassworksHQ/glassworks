@@ -74,13 +74,28 @@ object OfflineText {
     fun expectsJoin(f: Facts): Boolean =
         f.wifiEnabled != false && (f.joining || f.savedNetwork == true || (f.savedNetwork == null && f.wasOnlineBefore))
 
-    /** [input]: the frame's. Without touch there is no [SETUP_ACTION]: nobody could press it. */
-    fun decide(f: Facts, graceMs: Long, input: Input): Text {
+    /**
+     * What's left when [SETUP_ACTION] led to Bluetooth ([WifiSettingsWay.SEND]) and it didn't start, [why]: a computer
+     * with Kiln, or, last, the device's own settings ([lastResort], their name in the settings menu), which forget the
+     * saved networks.
+     */
+    fun noBluetooth(why: String, lastResort: String): String = T("onboarding.offline.no_bluetooth", "why" to why.trimEnd('.'), "settings" to lastResort)
+
+    /**
+     * [input]: the frame's. Without touch there is no [SETUP_ACTION]: nobody could press it. [hint]: under the title once
+     * there is nothing to wait for. [locked]: offline Wi-Fi setup stays behind the settings PIN, so the screen stays
+     * neutral (reconnecting, or Wi-Fi off) with no setup hint and no button.
+     */
+    fun decide(f: Facts, graceMs: Long, input: Input, hint: String = SETUP_HINT, locked: Boolean = false): Text {
+        if (locked) {
+            return if (f.wifiEnabled == false) Text(WIFI_OFF_TITLE, "", connecting = false)
+            else Text(CONNECTING_TITLE, CONNECTING_DETAIL, connecting = true)
+        }
         val action = SETUP_ACTION.takeIf { input == Input.TOUCH }
         return when {
             expectsJoin(f) && f.offlineForMs < graceMs -> Text(CONNECTING_TITLE, CONNECTING_DETAIL, connecting = true)
-            f.wifiEnabled == false -> Text(WIFI_OFF_TITLE, SETUP_HINT, connecting = false, action)
-            else -> Text(NO_NETWORK_TITLE, SETUP_HINT, connecting = false, action)
+            f.wifiEnabled == false -> Text(WIFI_OFF_TITLE, hint, connecting = false, action)
+            else -> Text(NO_NETWORK_TITLE, hint, connecting = false, action)
         }
     }
 }

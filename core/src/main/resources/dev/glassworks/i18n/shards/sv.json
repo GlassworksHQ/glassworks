@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Pekgester som meddelar Home Assistant, byter vy eller startar Assist.",
   "shards.add.description.intercom": "Gör panelen till en porttelefon: paneler ringer varandra utan någon server att sätta upp, och en SIP-dörrstation kan också ringa den.",
   "shards.add.description.nowplaying": "Visar i helskärm vad en mediaspelare spelar, med omslag, uppspelningsknappar och låttext.",
-  "shards.add.description.photos": "En helskärmsklocka över bilder från Mina medier i Home Assistant eller ett Immich-album, som panelens skärmsläckare.",
+  "shards.add.description.photos": "Dina bilder och Immich-videor som panelens skärmsläckare, med klocka och nattläge, eller bara en stor klocka.",
   "shards.add.failed": "Det gick inte att installera. Försök igen.",
   "shards.add.fetch": "Det gick inte att ladda ner. Kontrollera panelens internetanslutning och försök igen.",
   "shards.add.heading": "Lägg till en shard",
@@ -18,7 +18,7 @@
   "shards.add.installed": "Installerad",
   "shards.add.installedVersion": "Version {version}",
   "shards.add.intro": "Valfria funktioner från Glassworks.",
-  "shards.add.mismatch": "Nedladdningen var inte den kopia den här versionen av Glassworks väntar sig, så inget installerades.",
+  "shards.add.mismatch": "Nedladdningen var inte den kopia Glassworks väntar sig, så inget installerades.",
   "shards.add.needsCamera": "Den behöver en kamera, och den här panelen har ingen.",
   "shards.add.needsMicrophone": "Den behöver en mikrofon, och den här panelen har ingen.",
   "shards.add.needsSpeaker": "Den behöver en högtalare, och den här panelen har ingen.",
@@ -33,10 +33,12 @@
   "shards.add.unavailable": "Välj en tillgänglig shard som inte redan är installerad.",
   "shards.add.unverified": "{publisher} · inte signerad av Glassworks",
   "shards.add.update": "Uppdatera",
-  "shards.add.updateDetail": "Glassworks laddar ner den från GitHub och kontrollerar att det är exakt den kopia den här versionen väntar sig. Om den är på startar Glassworks om.",
+  "shards.add.updateDetail": "Glassworks laddar ner den från GitHub och kontrollerar att det är kopian som Glassworks har publicerat. Om den är på startar Glassworks om.",
   "shards.add.updateHint": "Version {version} är installerad nu.",
   "shards.add.updateRow": "Uppdatera {name} till {version}",
   "shards.add.updateTitle": "Uppdatera {name} till {version}?",
   "shards.add.uses": "Använder",
-  "shards.add.working": "Laddar ner och kontrollerar …"
+  "shards.add.working": "Laddar ner och kontrollerar …",
+  "shards.update.appBusy": "Glassworks installerar en annan uppdatering. Försök igen när den är klar.",
+  "shards.update.moreAccess": "Den här versionen använder också: {uses}. Installera den under Shards, på panelen eller på hanteringssidan."
 }

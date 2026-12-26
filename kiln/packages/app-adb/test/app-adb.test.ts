@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { PanelShell } from '@glassworks/adb';
-import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
+import { ManifestError, Steps, apiKeyFingerprint, apiKeySocketUp, apkHome, apkInfo, apkPermissions, applySettings, axmlTree, compileInBackground, dropAdmin, grantPermissions, handOverApiKey, handOverDone, handOverSignIn, handoverCarries, kioskVersion, overlayAllowed, otherLaunchers, q, readApiKey, readSignIn, sendWifi, startApp, wifiSsid, zipEntry } from '../src';
 import { FakeKeySocket, HOME_ACTIVITY, app, fakeApk, filter, zip, type FakeEl } from './fakes';
 
 /** An app with the S1 app's ids, as the S1's provisioning passes it (its commands are pinned there too). */
@@ -29,12 +29,38 @@ describe('Glassworks over adb', () => {
   });
 
   it('grants what it can, logs a refused pm grant, and carries on past a refusal', async () => {
-    const s = new Shell((c) => (c.includes('CAMERA') ? { out: 'Security exception', code: 255 } : { out: '', code: 0 }));
+    const s = new Shell((c) => (c.includes('CAMERA') ? { out: 'Security exception', code: 255 } : { out: c.startsWith('appops get') ? 'SYSTEM_ALERT_WINDOW: allow; time=+2s ago\n' : '', code: 0 }));
     const details: string[] = [];
     await grantPermissions(new Steps(s, (_step, detail) => { if (detail) details.push(detail); }), S1);
     expect(s.cmds.at(-1)).toBe('dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver');
-    expect(s.cmds).toHaveLength(6);
+    expect(s.cmds).toHaveLength(7);
     expect(details).toEqual(['CAMERA: not granted (Security exception)']);
+  });
+
+  it('says so when Android didn\'t allow drawing over other apps, whatever the command answered', async () => {
+    const said = async (set: { out: string; code: number }, get: string) => {
+      const s = new Shell((c) => (c.startsWith('appops set') ? set : { out: c.startsWith('appops get') ? get : '', code: 0 }));
+      const details: string[] = [];
+      await grantPermissions(new Steps(s, (_step, detail) => { if (detail) details.push(detail); }), S1);
+      expect(s.cmds.at(-1), 'and the rest still runs').toBe('dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver');
+      return details;
+    };
+    expect(await said({ out: '', code: 0 }, 'No operations.\n')).toEqual(['SYSTEM_ALERT_WINDOW: not allowed (Android says it is still off)']);
+    expect(await said({ out: '', code: 0 }, 'SYSTEM_ALERT_WINDOW: ignore\n')).toHaveLength(1);
+    expect(await said({ out: 'Error: no such package\nmore\n', code: 1 }, '')).toEqual(['SYSTEM_ALERT_WINDOW: not allowed (Error: no such package)']);
+    expect(await said({ out: '', code: 0 }, 'SYSTEM_ALERT_WINDOW: allow\n')).toEqual([]);
+  });
+
+  it('reads the overlay as Android decides it: a uid mode overrides the package\'s own', () => {
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: allow; time=+1h2m3s4ms ago\n')).toBe(true);
+    expect(overlayAllowed('Uid mode: SYSTEM_ALERT_WINDOW: ignore\nSYSTEM_ALERT_WINDOW: allow\n')).toBe(false);
+    expect(overlayAllowed('Uid mode: SYSTEM_ALERT_WINDOW: allow\r\nSYSTEM_ALERT_WINDOW: ignore\r\n')).toBe(true);
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: ignore\n')).toBe(false);
+    // What an S1 Plus printed before and after it was allowed (2026-12-25).
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: default; time=+9d19h39m25s325ms ago; rejectTime=+11m8s415ms ago; duration=+4ms\n')).toBe(false);
+    expect(overlayAllowed('SYSTEM_ALERT_WINDOW: allow; time=+10s824ms ago; rejectTime=+676ms ago; duration=+4ms\n')).toBe(true);
+    expect(overlayAllowed('No operations.\nDefault mode: default\n')).toBe(false);
+    expect(overlayAllowed('')).toBe(false);
   });
 
   it('a run that fails throws with the command; an install pushes, installs and cleans up', async () => {

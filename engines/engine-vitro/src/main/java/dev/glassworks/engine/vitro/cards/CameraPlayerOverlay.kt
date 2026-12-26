@@ -30,6 +30,8 @@ internal class CameraPlayerOverlay(
     private val stream: View,
     /** The exact place of the side its buttons are at, from the px it's drawn at ([MoreInfoHost.dialogEndFraction]). */
     private val endFraction: () -> Float,
+    /** The mute button was pressed. */
+    private val onMuted: (Boolean) -> Unit,
     private val expand: (Boolean) -> Unit,
 ) : FrameLayout(ctx.context) {
     private val zoom = CameraZoom()
@@ -44,6 +46,8 @@ internal class CameraPlayerOverlay(
     private var shown = true
     private var moving: android.animation.ValueAnimator? = null
     private val fullscreen = control { setFullscreen(!full) }
+    private val sound = control { mute(!muted) }.apply { visibility = GONE }
+    private var muted = false
     private val reset = control { resetZoom() }.apply {
         contentDescription = HaText.ui("ui.components.camera-player.reset_zoom")
         setIcon("mdi:magnify-minus-outline", Color.WHITE)
@@ -72,6 +76,11 @@ internal class CameraPlayerOverlay(
             marginEnd = inset
             bottomMargin = inset
         })
+        addView(sound, LayoutParams(buttonSize, buttonSize, Gravity.BOTTOM or Gravity.START).apply {
+            marginStart = inset
+            bottomMargin = inset
+        })
+        updateSound()
         addView(group, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.END).apply {
             marginEnd = inset
             topMargin = inset
@@ -84,8 +93,17 @@ internal class CameraPlayerOverlay(
         badge.onControls = { visible ->
             shown = visible
             for (v in arrayOf(fullscreen, group)) fadeControl(v, visible, now = badge.captureHold)
+            updateSound()
         }
-        badge.holdControls = { hasFocus() || fullscreen.isHovered || reset.isHovered }
+        badge.holdControls = { hasFocus() || fullscreen.isHovered || reset.isHovered || sound.isHovered }
+        readInOrder()
+    }
+
+    /** As they are on HA's page: the badge after the picture, then the buttons, the mute button next to the fullscreen one. */
+    private fun readInOrder() {
+        for (v in arrayOf(badge, sound, fullscreen)) v.id = View.generateViewId()
+        for (v in arrayOf(reset, sound, fullscreen)) v.accessibilityTraversalAfter = badge.id
+        sound.accessibilityTraversalBefore = fullscreen.id
     }
 
     private fun control(action: () -> Unit) = MdiIconView(context).apply {
@@ -94,6 +112,25 @@ internal class CameraPlayerOverlay(
         isFocusable = true
         setOnGuardedClick { action() }
         onFocusChangeListener = OnFocusChangeListener { _, focused -> if (focused) badge.reveal() }
+    }
+
+    /** Whether the stream has sound: there's a button for it then. */
+    fun hasSound(has: Boolean) {
+        sound.visibility = if (has || badge.captureShows) VISIBLE else GONE
+    }
+
+    private fun mute(on: Boolean) {
+        muted = on
+        updateSound()
+        badge.reveal()
+        onMuted(on)
+    }
+
+    /** `pinned` while it's muted, so it's clear there is sound. */
+    private fun updateSound() {
+        sound.setIcon(if (muted) "mdi:volume-off" else "mdi:volume-high", Color.WHITE)
+        sound.contentDescription = HaText.ui(if (muted) "ui.components.camera-player.unmute" else "ui.components.camera-player.mute")
+        fadeControl(sound, shown || muted, now = badge.captureHold)
     }
 
     private fun updateButton() {
@@ -123,6 +160,8 @@ internal class CameraPlayerOverlay(
         // Gecko rounds an icon's own exact place, a half up: one in the middle of an odd px goes down, and to the right
         // unless the dialog's side is a little short of the px it's drawn at.
         for (v in arrayOf(fullscreen, reset)) v.setPadding(if (endFraction() < 0) 0 else 1, 1, 0, 0)
+        // The other side of a dialog in the middle is as far off the other way.
+        sound.setPadding(if (endFraction() > 0) 0 else 1, 1, 0, 0)
         zoom.fit(width.toFloat(), height.toFloat(), pictureWidth, pictureHeight)
         refresh()
     }
@@ -143,10 +182,11 @@ internal class CameraPlayerOverlay(
         badge.moveDown((across - badge.height).coerceAtLeast(0) / 2)
     }
 
-    /** What two taps in the middle of the picture do, for the parity harness (`more_info_camera_zoom`, #2424). */
+    /** What two taps in the middle of the picture do, on a stream with sound, for the parity harness (`more_info_camera_zoom`, #2424). */
     internal fun zoomMiddle() {
         zoom.zoomAt(2f, width / 2f, height / 2f)
         refresh()
+        hasSound(true)
     }
 
     /** `ha-camera-stream`'s `transition: transform`: the picture [moves] to its new place, but follows a finger. */
@@ -179,7 +219,9 @@ internal class CameraPlayerOverlay(
     }
 
     // The transparent controls can still get keyboard focus, but touches pass through to the picture.
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = !shown
+    // The mute button is there while it's muted, controls or not.
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = !shown &&
+        !(muted && sound.visibility == VISIBLE && ev.x >= sound.left && ev.x < sound.right && ev.y >= sound.top && ev.y < sound.bottom)
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
         // Keep the first finger on the picture even if it moves before the second lands.

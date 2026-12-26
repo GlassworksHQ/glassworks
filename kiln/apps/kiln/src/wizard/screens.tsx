@@ -42,16 +42,29 @@ type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
  */
 export function Connect({ s, session, frame }: P) {
   const t = useKilnT();
+  const tx = useText();
   const os = useMemo(() => hostOs(), []);
   const driver = os === 'other' ? undefined : frame.drivers[os];
-  const steps = frame.recoverySteps;
+  const methods = frame.recoveryMethods;
+  const [methodId, setMethodId] = useState(() => methods?.[0]?.id ?? '');
+  const method = methods?.find((m) => m.id === methodId) ?? methods?.[0];
+  const steps = method ? method.steps : frame.recoverySteps;
+  const showRecovery = method ? !!method.showRecovery : true;
   const pads = !!frame.recovery.button?.bridge;
   const uart = frame.recovery.uart;
-  const note = frame.recoveryNote;
+  const note = method?.note ?? frame.recoveryNote;
   const undo = s.flow === 'undo';
   const depth = undo ? undoDepth(s.undo, frame) : undefined;
   const wipes = depth === 'factory' && !!frame.wayBack?.wipe;
   const the = frame.the ?? `the ${frame.short}`;
+  const adbLoader = method?.action === 'adb-loader';
+  const restarted = s.loaderRestart?.phase === 'ok';
+  const needsAdbRestart = adbLoader && !(undo && s.undo.inRecovery) && !restarted;
+  const restartBusy = s.loaderRestart?.phase === 'busy';
+  const selectMethod = (id: string) => {
+    setMethodId(id);
+    if (s.loaderRestart) session.store.dispatch({ type: 'loader-restart', state: undefined });
+  };
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{t('connect.title')}</h2>
@@ -72,6 +85,16 @@ export function Connect({ s, session, frame }: P) {
       )}
       {/* how long the whole install takes, from the frame's words, in the same line as a choice card's */}
       {!undo && <Usually time={frame.time?.total} />}
+      {methods && methods.length > 1 && (
+        <RadioGroup.Root className="list" value={method?.id ?? ''} onValueChange={selectMethod} aria-label={t('connect.method.label')} disabled={!!s.busy || restartBusy}>
+          {methods.map((m) => (
+            <RadioGroup.Item key={m.id} value={m.id} className="opt">
+              <span className="rd" />
+              <span className="t"><span>{m.title}</span><small>{m.detail}</small></span>
+            </RadioGroup.Item>
+          ))}
+        </RadioGroup.Root>
+      )}
       {note && (
         <Note tone="info" title={note.title}>
           {note.body}
@@ -80,18 +103,37 @@ export function Connect({ s, session, frame }: P) {
       )}
       <DriverNote os={os} line={driver} guide={frame.help.drivers} />
       {steps?.length
-        ? <div className="howto">
-            <div className="howto-art"><Recovery data={frame.recovery} /></div>
-            <Instructions steps={steps.map((x) => frameRich(x))} label={t('connect.steps')} />
-          </div>
+        ? (showRecovery
+          ? <div className="howto">
+              <div className="howto-art"><Recovery data={frame.recovery} /></div>
+              <Instructions steps={steps.map((x) => frameRich(x))} label={t('connect.steps')} />
+            </div>
+          : <Instructions steps={steps.map((x) => frameRich(x))} label={t('connect.steps')} />)
         : <Recovery data={frame.recovery} />}
+      {s.loaderRestart?.phase === 'busy' && (
+        <Note tone="info" title={t('connect.adbLoader.busyTitle')}>
+          {rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })}
+        </Note>
+      )}
+      {s.loaderRestart?.phase === 'ok' && (
+        <Note tone="ok" title={upperFirst(t('connect.adbLoader.okTitle', { the }))}>
+          {rich(t, 'connect.adbLoader.okBody', { pick: <code>{frame.felPick}</code> })}
+        </Note>
+      )}
+      {s.loaderRestart?.phase === 'err' && (
+        <Note tone="bad" title={t('connect.adbLoader.errTitle')}>
+          {s.loaderRestart.message ? tx(s.loaderRestart.message) : ''}
+        </Note>
+      )}
       {!undo && s.changed && <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>}
-      <BrowserAsk listed={frame.felPick} short={frame.short} the={frame.the ?? `the ${frame.short}`}>
-        {rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
+      <BrowserAsk listed={needsAdbRestart ? frame.asks.connect.pick : frame.felPick} short={frame.short} the={frame.the ?? `the ${frame.short}`}>
+        {needsAdbRestart
+          ? rich(t, 'connect.adbLoader.ask', { pick: <code>{frame.asks.connect.pick}</code>, loader: <code>{frame.felPick}</code> })
+          : rich(t, 'connect.ask', { pick: <code>{frame.felPick}</code> })}
       </BrowserAsk>
       <LastRun />
       <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
-      <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy}>
+      <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy || restartBusy}>
         <span className="links">
           <Dialog.Root>
             <Dialog.Trigger className="btn ghost">{t('connect.photo')}</Dialog.Trigger>
@@ -109,10 +151,18 @@ export function Connect({ s, session, frame }: P) {
               </Dialog.Content>
             </Dialog.Portal>
           </Dialog.Root>
+          {needsAdbRestart && (
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('connect', () => session.connectFel())}>{t('connect.adbLoader.already')}</button>
+          )}
+          {adbLoader && restarted && (
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('restart-loader', () => session.restartToLoader())}>{t('connect.adbLoader.button')}</button>
+          )}
           {/* an earlier attempt changed the panel (a reload mid-write): going back is as near as installing again */}
-          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo', () => session.openUndo())}>{t('common.undoWithBackup')}</button>}
+          {!undo && s.changed && s.changed !== 'unknown' && <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('undo', () => session.openUndo())}>{t('common.undoWithBackup')}</button>}
         </span>
-        <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('connect', () => session.connectFel())}>{t('common.connect')}</button>
+        {needsAdbRestart
+          ? <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => void session.click('restart-loader', () => session.restartToLoader())}>{t('connect.adbLoader.button')}</button>
+          : <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => void session.click('connect', () => session.connectFel())}>{t('common.connect')}</button>}
       </Foot>
     </section>
   );

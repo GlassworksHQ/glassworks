@@ -587,6 +587,12 @@ class _Walk:
                 raise ValueError("native-options.json: a def refers to itself")
         return spec
 
+    def passes(self, value, spec, path: str) -> bool:
+        """Whether `value` passes `spec`, which says why not if it doesn't."""
+        before = len(self.reasons)
+        self.check(value, spec, path, None)
+        return len(self.reasons) == before
+
     def check(self, value, raw_spec, path: str, extra):
         spec = self.resolve(raw_spec)
         if spec == "any":
@@ -663,7 +669,11 @@ class _Walk:
                     sub = extra.get(k)
                 if sub is None:
                     sub = spec.get("others")
-                at = f"{path}.{k}" if path else str(k)
+                # "names": a key the spec doesn't list passes this itself (NativeOptions.kt).
+                named = "names" in spec and k not in spec["keys"]
+                at = f"{path}.*" if named else f"{path}.{k}" if path else str(k)
+                if named and not self.passes(k, spec["names"], at):
+                    continue
                 # A top-level key HA never reads: HA ignores it, and so does Vitro.
                 if sub is None and not path and self.read is not None and k not in self.read:
                     continue
@@ -851,6 +861,127 @@ def confirmation_notes(card: dict) -> list[str]:
     return notes
 
 
+_GRID_LAYOUT_TYPES = {"grid-layout", "custom:grid-layout", "grid", "custom:grid"}
+_QUOTED_AREA_ROW = re.compile(r'"([^"]*)"|\'([^\']*)\'')
+_AREA_WS = re.compile(r"[ \t\r\n\f]+")
+_AREA_REPEAT = re.compile(r"^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$")
+
+
+def _parse_area_info(raw) -> tuple[int, set[str]] | None:
+    if not isinstance(raw, str):
+        return None
+    s = raw.strip()
+    if not s or s == "none":
+        return None
+    rows = [[t for t in _AREA_WS.split((m.group(1) if m.group(1) is not None else m.group(2)).strip()) if t]
+            for m in _QUOTED_AREA_ROW.finditer(s)]
+    if not rows or any(not r for r in rows) or _QUOTED_AREA_ROW.sub("", s).strip():
+        return None
+    cols = len(rows[0])
+    if any(len(r) != cols for r in rows):
+        return None
+    names: set[str] = set()
+    for name in {n for row in rows for n in row}:
+        if all(ch == "." for ch in name):
+            continue
+        cells = [(r, c) for r, row in enumerate(rows) for c, n in enumerate(row) if n == name]
+        r0 = min(r for r, _ in cells); r1 = max(r for r, _ in cells)
+        c0 = min(c for _, c in cells); c1 = max(c for _, c in cells)
+        if len(cells) != (r1 - r0 + 1) * (c1 - c0 + 1):
+            return None
+        names.add(name)
+    return cols, names
+
+
+def _expand_column_tokens(raw) -> list[str]:
+    if not isinstance(raw, str):
+        return []
+
+    def split(s: str) -> list[str]:
+        parts: list[str] = []
+        cur: list[str] = []
+        depth = 0
+        for c in s:
+            if c == "(":
+                depth += 1; cur.append(c)
+            elif c == ")":
+                depth -= 1; cur.append(c)
+            elif c in " \t\r\n\f" and depth == 0:
+                if cur:
+                    parts.append("".join(cur)); cur.clear()
+            else:
+                cur.append(c)
+        if cur:
+            parts.append("".join(cur))
+        return parts
+
+    out: list[str] = []
+    for tok in split(raw.strip()):
+        m = _AREA_REPEAT.match(tok)
+        if m:
+            n = max(1, min(24, int(m.group(1))))
+            inner = split(m.group(2).strip())
+            out.extend(inner * n)
+        else:
+            out.append(tok)
+    return out
+
+
+def _is_auto_grid_measurable(card: dict, allowed: set[str]) -> bool:
+    ctype = card.get("type") if isinstance(card.get("type"), str) and card.get("type") else "entities"
+    if ctype not in allowed:
+        return False
+    if ctype == "entities":
+        return card.get("header") is None and card.get("footer") is None
+    if ctype == "custom:auto-entities":
+        inner = card.get("card")
+        if not isinstance(inner, dict):
+            return True
+        itype = inner.get("type") if isinstance(inner.get("type"), str) and inner.get("type") else "entities"
+        return itype == "entities" and inner.get("header") is None and inner.get("footer") is None
+    if ctype == "horizontal-stack":
+        if isinstance(card.get("title"), str) and card.get("title"):
+            return False
+        kids = card.get("cards")
+        return not isinstance(kids, list) or all(not isinstance(c, dict) or _is_auto_grid_measurable(c, allowed) for c in kids)
+    return True
+
+
+def _auto_grid_column_reason(subject: str, layout, cards) -> str | None:
+    if not isinstance(layout, dict) or not isinstance(cards, list) or not cards:
+        return None
+    card_objs = [c for c in cards if isinstance(c, dict)]
+    if not card_objs:
+        return None
+    allowed = set(NATIVE_OPTIONS.get("autoGridWidthCards") or ())
+    layouts = [layout]
+    mq = layout.get("mediaquery")
+    if isinstance(mq, dict):
+        for over in mq.values():
+            if not isinstance(over, dict):
+                continue
+            merged = dict(layout)
+            for k, v in over.items():
+                if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content")):
+                    merged[k] = v
+            layouts.append(merged)
+    for eff in layouts:
+        areas = _parse_area_info(eff.get("grid-template-areas"))
+        col_tokens = _expand_column_tokens(eff.get("grid-template-columns"))
+        area_cols = areas[0] if areas else 0
+        total_cols = max(len(col_tokens), area_cols)
+        multi_auto = total_cols >= 2 and (any(t.lower() == "auto" for t in col_tokens) or len(col_tokens) < area_cols)
+        if multi_auto and any(not _is_auto_grid_measurable(c, allowed) for c in card_objs):
+            return f"{subject} `layout.grid-template-columns` isn't drawn natively: an `auto` column with a card whose width Vitro doesn't measure"
+        names = areas[1] if areas else set()
+        for c in card_objs:
+            vl = c.get("view_layout")
+            ga = vl.get("grid-area").strip() if isinstance(vl, dict) and isinstance(vl.get("grid-area"), str) else ""
+            if ga and ga != "auto" and "/" not in ga and ga not in names and not _is_auto_grid_measurable(c, allowed):
+                return f"{subject} `layout.grid-template-areas` isn't drawn natively: an unknown `grid-area` with a card whose width Vitro doesn't measure"
+    return None
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -861,6 +992,12 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     reads = HA_READS["cards"].get(ctype)
     w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
+    if not w.reasons and ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
+        raw_l = card.get("layout")
+        l = raw_l if isinstance(raw_l, dict) else (card.get("layout_options") if not raw_l and isinstance(card.get("layout_options"), dict) else None)
+        r = _auto_grid_column_reason(f"`{ctype}`", l, card.get("cards"))
+        if r:
+            w.reasons.append(r)
     return w.reasons
 
 
@@ -876,6 +1013,10 @@ def view_option_reasons(view: dict) -> list[str]:
     w = _Walk("the view", set(HA_READS["view"]) if "view" in HA_READS else None)
     w.check(view, NATIVE_OPTIONS["view"], "", None)
     w.check(view, NATIVE_OPTIONS["viewLayout"], "", None)
+    if not w.reasons and view.get("type") == "custom:grid-layout":
+        r = _auto_grid_column_reason("the view", view.get("layout"), view.get("cards"))
+        if r:
+            w.reasons.append(r)
     return w.reasons
 
 
@@ -1583,6 +1724,76 @@ def strip_css_comments(css: str) -> str:
     return "".join(out)
 
 
+MEDIA_QUERY = re.compile(NATIVE_OPTIONS["defs"]["mediaQuery"]["pattern"])
+
+
+def _skip_css_token(css: str, i: int) -> int:
+    """Past the escape, comment, string or template that starts at i; i itself when none does."""
+    if css[i] == "\\":
+        return min(i + 2, len(css))
+    for start, stop in (("/*", "*/"), ("{{", "}}"), ("{%", "%}"), ("{#", "#}")):
+        if css.startswith(start, i):
+            at = css.find(stop, i + 2)
+            return len(css) if at < 0 else at + 2
+    if css[i] not in "\"'":
+        return i
+    j = i + 1
+    while j < len(css) and css[j] not in (css[i], "\n"):
+        j += 2 if css[j] == "\\" else 1
+    return min(j + 1, len(css))
+
+
+def _media_block(css: str, at: int):
+    """The `{` and the `}` of the `@media` block that starts at `at`, or None when none does or it isn't closed."""
+    if not re.compile(r"@media(?![\w-])(?=.)", re.I | re.S | re.A).match(css, at):
+        return None
+    opened, depth, i = -1, 0, at + 6
+    while i < len(css):
+        past = _skip_css_token(css, i)
+        if past > i:
+            i = past
+            continue
+        if css[i] == ";" and opened < 0:
+            return None
+        if css[i] == "{":
+            opened = i if opened < 0 else opened
+            depth += 1
+        elif css[i] == "}":
+            depth -= 1
+            if depth <= 0:
+                return None if opened < 0 else (opened, i)
+        i += 1
+    return None
+
+
+def resolve_media(css: str, holds) -> str:
+    """The sheet with the rules of each `@media` block whose query holds; any other stays (the engine's CssMedia)."""
+    if "@media" not in css.lower():
+        return css
+    out, start, depth, rule_start, i = [], 0, 0, True, 0
+    while i < len(css):
+        past = _skip_css_token(css, i)
+        if past > i:
+            if css[i] in "\"'\\" or css.startswith("{{", i):
+                rule_start = False
+            i = past
+            continue
+        block = _media_block(css, i) if depth == 0 and rule_start else None
+        if block:
+            query = css[i + 6:block[0]].strip()
+            if not query or holds(query):
+                out += [css[start:i], resolve_media(css[block[0] + 1:block[1]], holds)]
+                start = block[1] + 1
+            i = block[1] + 1
+            continue
+        c = css[i]
+        depth = depth + 1 if c == "{" else max(0, depth - 1) if c == "}" else depth
+        if not c.isspace():
+            rule_start = c in "};"
+        i += 1
+    return "".join([*out, css[start:]])
+
+
 def css_parts(css: str, delimiters: str = "{};"):
     """Yield each selector or declaration and its delimiter outside strings, escapes, brackets and functions."""
     quote = ""
@@ -1687,8 +1898,6 @@ def unsupported_mod_placement(placement: dict) -> bool:
         length = PINNED_LENGTH.fullmatch(width)
         if not length or not NUMBER.fullmatch(length[1]) or float(length[1]) <= 0:
             return True
-    elif "left" in offsets and "right" in offsets:
-        return True
     if ("top" in offsets and "bottom" in offsets) or any(not PINNED_LENGTH.fullmatch(v) for v in offsets.values()):
         return True
     return unsupported_centering(transform, offsets)
@@ -1831,13 +2040,13 @@ def draws_title(part: str, weight: int, prop: str, value: str, important: bool) 
     return prop in COMPAT["benignProperties"] or value in COMPAT["benignValues"].get(prop, ())
 
 
-def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bool:
+def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_features: bool = False) -> bool:
     if not isinstance(css, str):
         return True
     title = own and card_type == "custom:mushroom-title-card"
     targets = []
     # Preserve a value for templated declarations, like CardCompat.checkSheetUncached.
-    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(css))
+    text = JINJA.sub(lambda m: "__tpl__" if m[0].startswith("{{") else " ", strip_css_comments(resolve_media(css, MEDIA_QUERY.search)))
     depth = 0
     in_keyframes = False
     mod = card_type == "custom:mod-card"
@@ -1905,7 +2114,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset()) -> bo
                 if unsupported_mod_value(prop, value):
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
-                  or prop.startswith(("border-image-", "animation-"))):
+                  or prop.startswith(("border-image-", "animation-"))
+                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)):
                 return True
     return mod and unsupported_mod_placement(placement)
 
@@ -1918,14 +2128,15 @@ def card_mod_reason(card: dict, card_type: str):
     style = cm.get("style")
     names = cm.get("class")
     classes = set(names.split(" ") if isinstance(names, str) else map(str, names) if isinstance(names, list) else ())
+    has_features = bool(card.get("features"))
     if isinstance(style, dict):
         # A path whose first step isn't in the card (`mushroom-shape-icon$`) reaches nothing (MushroomParts.pathFindsNothing).
         first = {k: next(filter(None, re.split(r"[$ ]", str(k))), ".") for k in style}
         reached = {k: v for k, v in style.items() if first[k] == "." or not finds_nothing(card_type, first[k], set())}
-        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes)
+        unsupported = any(not supported_style_key(card_type, k) or unsupported_sheet(v, card_type, k == ".", classes, has_features)
                           for k, v in reached.items())
     else:
-        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes)
+        unsupported = isinstance(style, str) and unsupported_sheet(style, card_type, True, classes, has_features)
     if unsupported:
         return "card_mod uses an unsupported selector, at-rule or declaration"
     # card-mod's ID for each browser, which only its own script has (CardModTemplate.named).

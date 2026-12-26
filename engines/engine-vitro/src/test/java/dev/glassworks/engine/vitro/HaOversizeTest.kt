@@ -58,8 +58,8 @@ class HaOversizeTest {
     @After
     fun tearDown() {
         clients.forEach { it.close() }
-        server.shutdown()
         bridge.close()
+        server.shutdown()
         HaDisplay.reset()
     }
 
@@ -354,6 +354,7 @@ class HaOversizeTest {
 class WsBridge(private val fake: FakeHaServer) {
     private val listen = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val open = CopyOnWriteArrayList<Socket>()
+    private val serving = CopyOnWriteArrayList<Thread>()
     @Volatile private var closed = false
 
     /**
@@ -369,7 +370,7 @@ class WsBridge(private val fake: FakeHaServer) {
             while (!closed) {
                 val s = runCatching { listen.accept() }.getOrNull() ?: break
                 open += s
-                Thread({ serve(s) }, "ws-bridge-conn").apply { isDaemon = true; start() }
+                serving += Thread({ serve(s) }, "ws-bridge-conn").apply { isDaemon = true; start() }
             }
         }, "ws-bridge-accept").apply { isDaemon = true; start() }
     }
@@ -377,10 +378,12 @@ class WsBridge(private val fake: FakeHaServer) {
     /** What the client's `connect` returns: the real long-lived socket to this bridge. */
     fun connect(): HaSocket = HaDashboardClient.connectLongLived(url)
 
+    /** Ends every connection, and returns once the [fake]'s side of each is closed too: before its [FakeHaServer.shutdown]. */
     fun close() {
         closed = true
         runCatching { listen.close() }
         open.forEach { runCatching { it.close() } }
+        serving.forEach { it.join(5_000) }
     }
 
     private fun serve(s: Socket) {

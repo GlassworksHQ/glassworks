@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONArray
@@ -84,7 +85,7 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
     }
     private var colorInput: android.app.AlertDialog? = null
     private val eyedropper = iconButton("mdi:eyedropper", HaText.ui("ui.dialogs.more_info_control.light.color") + " (#RRGGBB)") {
-        if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true) {
+        if (!released && mode == LightMode.COLOR && colorInput?.isShowing != true && OpenWindows.canOpen(ctx.context)) {
             colorInput = showLightColorInput(ctx, wheel.inputColor) { c ->
                 if (!released && mode == LightMode.COLOR) setColor(c, null)
             }.apply { setOnDismissListener { if (colorInput === it) colorInput = null } }
@@ -356,7 +357,6 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
         }
         // ha-state-control-light-brightness: the state's color, or the light's `rgb_color` lifted for contrast.
         slider.setActiveColor(brightnessColor(s))
-        slider.active = s.isActive
         // `.showHandle=${stateActive(stateObj)}`.
         slider.showHandle = s.isActive
         if (!slider.adjusting) slider.setPercent(if (s.state == "on") s.brightnessPct ?: 0 else 0)

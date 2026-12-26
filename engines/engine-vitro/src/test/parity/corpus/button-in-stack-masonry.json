@@ -1,0 +1,39 @@
+{
+ "title": "A button in a vertical stack in masonry: its icon is 40 % of its width, as nothing gives the stack a height (#4353)",
+ "frames": [],
+ "view_config": {
+  "title": "Hall",
+  "cards": [
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp"
+     },
+     {
+      "type": "button",
+      "entity": "light.hall_lamp",
+      "icon": "mdi:circle-outline",
+      "show_state": true
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}

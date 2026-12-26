@@ -62,6 +62,8 @@ object HaDisplay {
         val ids: Set<String>,
         /** Device id to its labels' ids, for the devices that have some. */
         val labels: Map<String, List<String>>,
+        /** The ones that are services (`entry_type`), not things. */
+        val services: Set<String> = emptySet(),
     ) {
         companion object {
             /** Before Home Assistant sent the list, or when it refused to. */
@@ -130,7 +132,7 @@ object HaDisplay {
     /** Held by [connectionTo] and [reset] (which it calls): a leaf ([OrderedLock.LEAF]). */
     private val connectionLock = OrderedLock(OrderedLock.LEAF, "HaDisplay", leaf = true)
 
-    /** The Home Assistant (its origin) whose data this holds, set by [connectionTo]. */
+    /** The Home Assistant (its origin, and in Pocket its home) whose data this holds, set by [connectionTo]. */
     @Volatile private var origin: String? = null
 
     /**
@@ -140,9 +142,11 @@ object HaDisplay {
      * so every domain's and integration's icons and words are asked for again.
      */
     fun connectionTo(origin: String?) = connectionLock.locked {
-        if (origin == null || origin != this.origin) {
+        // Two homes in Pocket may be at one address. On a wall panel the space is always "".
+        val here = origin?.let { dev.glassworks.web.HaPageData.space + it }
+        if (here == null || here != this.origin) {
             reset()
-            this.origin = origin
+            this.origin = here
             return@locked
         }
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
@@ -181,6 +185,9 @@ object HaDisplay {
         names.forEach { refused += (if (icons) "i" else "t") + (if (component) "d:" else "p:") + it }
     }
 
+    /** The integration that made [entityId] (`platform`, as `hue`), or null for one not in the registry. */
+    fun platform(entityId: String): String? = registry[entityId]?.platform
+
     /** Reads `list_for_display`'s result (`entities: [{ei, pl, tk, dp, ic}, ...]`). */
     fun applyRegistry(result: JSONObject) {
         val arr = result.optJSONArray("entities") ?: return
@@ -216,9 +223,11 @@ object HaDisplay {
         val namingParent = HashSet<String>()
         val ids = HashSet<String>(result.length() * 2)
         val labeled = HashMap<String, List<String>>()
+        val services = HashSet<String>()
         for (i in 0 until result.length()) {
             val d = result.optJSONObject(i) ?: continue
             ids += d.optString("id")
+            if (d.optString("entry_type") == "service") services += d.optString("id")
             labels(d.optJSONArray("labels")).takeIf { it.isNotEmpty() }?.let { labeled[d.optString("id")] = it }
             if (!d.isNull("area_id")) d.optString("area_id").takeIf { it.isNotEmpty() }?.let { inArea[d.optString("id")] = it }
             if (d.optString("next_name_part") == "parent_device") namingParent += d.optString("id")
@@ -229,7 +238,7 @@ object HaDisplay {
                 ?: d.optString("name").takeIf { it.isNotEmpty() && !d.isNull("name") } ?: continue
             out[d.optString("id")] = name
         }
-        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled)
+        deviceRegistry = Devices(out, inArea, parents, namingParent, ids, labeled, services)
     }
 
     /** Reads `config/area_registry/list`'s result, in its order (`hass.areas`', which a vacuum's areas follow). */

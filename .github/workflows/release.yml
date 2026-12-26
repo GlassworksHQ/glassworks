@@ -25,9 +25,9 @@
 #   publish       on main, not a dry run, after every build passed: one lock for every line, checks each version
 #                 again, pushes each tag over SSH with the tag deploy key (RELEASE_TAG_DEPLOY_KEY, `release-signing`;
 #                 the release-tag ruleset lets only admins and that key create tags) and creates its release
-#                 (tools/release/publish.sh). A stable of the line marked latest is --latest, everything else
-#                 --latest=false. No line is marked until 1.0.0: v0.4.4 stays releases/latest, the one release panels up
-#                 to 0.4.3 can read (docs/releasing.md#tags)
+#                 (tools/release/publish.sh), and prepends a Kiln banner to older releases of each stable line
+#                 or frame (tools/release/mark_superseded_releases.py). A stable of the line marked latest
+#                 (`generic-android`) is --latest, everything else --latest=false (docs/releasing.md#tags)
 # Every action is pinned by commit SHA (the tag in the comment is what it was at the time).
 name: Release
 
@@ -671,6 +671,12 @@ jobs:
       - name: Remove the key
         if: always()
         run: rm -f "$RUNNER_TEMP/tag-key"
+
+      - name: Mark older releases superseded
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/release/mark_superseded_releases.py "$RUNNER_TEMP/plan.json" --repo "$GITHUB_REPOSITORY"
 
       # The Discord feed (discord-releases.yml) posts each of these once this run has passed.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

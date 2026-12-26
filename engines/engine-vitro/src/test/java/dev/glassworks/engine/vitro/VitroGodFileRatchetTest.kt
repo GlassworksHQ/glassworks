@@ -275,7 +275,7 @@ class VitroGodFileRatchetTest {
             "cards/ClockCard.kt" to 1137,
             "cards/MarkdownCss.kt" to 1078,
             "cards/LiveCameraFeed.kt" to 1073,
-            "ui/MdiIcons.kt" to 1006,
+            "ui/MdiIcons.kt" to 978, // lowered from 1006: MdiIconView moved to MdiIconView.kt
             "data/HaBootstrapMetadata.kt" to 950, // lowered from 965: the registry refetch debounce moved to RegistryBursts.kt
             "data/EntityStore.kt" to 891, // new: #1519 (HA's delivered states, revertLocal) took it from 785 to 841
             "cards/HaChart.kt" to 906, // lowered from 958: the time axis moved to TimeAxis.kt (#3873)
@@ -298,8 +298,8 @@ class VitroGodFileRatchetTest {
         /** VitroView's exposed mutable collections today, and why (VitroView.kt is step 1b-1's; they move with it). */
         val VIEW_COLLECTIONS: Map<String, String> = mapOf(
             "viewBackStack" to "the views Back returns to; VitroViewRouting.kt and VitroViewBuilders.kt push and pop it",
-            "periodicChecks" to "the cards' `time` and `user` visibility re-checks; VitroCardBuilder.kt adds them",
-            "checkBoundaries" to "the off-minute seconds of those checks; VitroCardBuilder.kt adds them",
+            "periodicChecks" to "the cards' `time` and `user` visibility re-checks; VitroPeriodicChecks.kt adds them",
+            "checkBoundaries" to "the off-minute seconds of those checks; VitroPeriodicChecks.kt adds them",
             "guessedStates" to "entities a build guessed without their state; VitroViewRouting.kt reads them",
         )
     }

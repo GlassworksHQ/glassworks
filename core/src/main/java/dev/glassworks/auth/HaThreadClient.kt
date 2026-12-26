@@ -17,6 +17,8 @@ interface HaSocket {
     /** The next text message, or null when the connection closed. */
     fun receive(): String?
     fun close()
+    /** Known to be closed, by either side: a write that fails now is no news. */
+    val isClosed: Boolean get() = false
 }
 
 /** What fetching the preferred Thread network's dataset gave. Never log [Ok.tlv]. */

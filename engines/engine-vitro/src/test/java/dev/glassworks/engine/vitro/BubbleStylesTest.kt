@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
@@ -208,10 +209,11 @@ class BubbleStylesTest {
         assertEquals("what it's called stays as written", "front-door fan", name.line)
         assertEquals(20f, name.textSize, 0f)
         assertEquals(.05f, name.letterSpacing, 1e-4f)
-        assertEquals(.5f, name.alpha, 0f)
+        // In its color, where the marquee's mask doesn't take it twice (#4408).
+        assertEquals(.5f, Color.alpha(name.currentTextColor) / 255f, .005f)
         assertEquals(10f, state.textSize, 0f)
         assertEquals(.1f, state.letterSpacing, 1e-4f)
-        assertEquals("Bubble's own", .7f, state.alpha, 0f)
+        assertEquals("Bubble's own", .7f, Color.alpha(state.currentTextColor) / 255f, .005f)
         // Larger than its 18 px line, it's drawn past it and the line stays 18 px: the two lines are 36.
         assertEquals(36, (name.parent as View).height)
         assertTrue(name.spill > 0 && name.height == 18 + 2 * name.spill)
@@ -463,7 +465,7 @@ class BubbleStylesTest {
     @Test fun theViewCountsWhatACardAroundThemSetsWithCardMod() {
         val styled = card(".bubble-line { background: var(--my-panel) }", """"name": "Den",""", "separator")
         fun stack(value: String, n: Int, type: String = "vertical-stack") =
-            """{"type": "$type", "card_mod": {"style": "ha-card { --my-panel: $value }"}, "cards": [${List(n) { styled }.joinToString()}]}"""
+            """{"type": "$type", "card_mod": {"style": ":host { --my-panel: $value }"}, "cards": [${List(n) { styled }.joinToString()}]}"""
         fun view(cards: String) = LovelaceParser.parseView(0, JSONObject("""{"cards": [$cards]}"""))
         val bare = VitroView(activity, store, android.graphics.Color.BLACK)
         assertEquals("no script to draw it with", "custom:bubble-card", bare.fallbackDecision(view(stack("linear-gradient(red, blue)", 1)))?.cardType)
@@ -482,7 +484,7 @@ class BubbleStylesTest {
             assertEquals("no script to draw it with", web > 0, themed.fallbackDecision(themed.dashboard!!.views[0])?.cardType == "custom:bubble-card")
         }
         // The nearer card's value is the one in force.
-        assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": "ha-card { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
+        assertNull(bare.fallbackDecision(view("""{"type": "vertical-stack", "card_mod": {"style": ":host { --my-panel: linear-gradient(red, blue) }"}, "cards": [${stack("#123456", 1)}]}""")))
     }
 
     @Test fun aNameBehindAMissingOneLeavesTheFallback() {

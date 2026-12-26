@@ -29,10 +29,12 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -100,15 +102,13 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
         }
     }
 
-    private inner class Rows : LinearLayout(ctx.context) {
+    private inner class Rows : CssColumn(ctx.context) {
         /** The least the table takes: its bullets, 100 px of a name, and its numbers. */
         private var least = 0
 
         /** The bullets' width where there's room for it, and the least they take. */
         private var bullets = 0
         private var fewest = 0
-
-        init { orientation = VERTICAL }
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(widthMeasureSpec) else least
@@ -139,10 +139,10 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             bullets = ctx.px(if (any) SIDE + BULLET + 2 * line / ctx.dp else 48f)
             fewest = if (any) bullets else ctx.px(SIDE)
             least = fewest + ctx.px(100f) + widths.sum()
-            addView(row(null, word("source"), head, widths, bullets, last = false, first = true))
-            body.forEachIndexed { i, (r, cells) -> addView(row(r, r.label, cells, widths, bullets, last = i == body.size - 1, first = false)) }
+            addView(row(null, word("source"), head, widths, bullets, last = false, first = true), ctx.cssRow(MATCH_PARENT, 56f, least = true))
+            body.forEachIndexed { i, (r, cells) -> addView(row(r, r.label, cells, widths, bullets, last = i == body.size - 1, first = false), ctx.cssRow(MATCH_PARENT, 52f, least = true)) }
             // The table stands on a line of text, which reaches under a table of its header alone.
-            setPadding(0, 0, 0, if (body.isEmpty()) ctx.px(6f) else 0)
+            cssPadding(ctx, 0, 0f, 0, if (body.isEmpty()) 6f else 0f)
         }
 
         private fun cells(r: EnergySourcesTable.Row, table: EnergySourcesTable): List<Cell> {

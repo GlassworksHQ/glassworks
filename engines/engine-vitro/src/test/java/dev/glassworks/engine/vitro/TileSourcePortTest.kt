@@ -385,7 +385,10 @@ class TileSourcePortTest {
         val columns = (26..35).filter { Color.blue(b.getPixel(it, b.height / 2)) == 255 }
         assertEquals((28..32).toList(), columns)
         val rows = (0 until b.height).filter { Color.blue(b.getPixel(30, it)) > 120 }
-        assertEquals((13..39).toList(), rows)
+        // Down too: the tile's column ends at 180.3 px, so its 54.6 px track over a 15.6 px gap runs from 110.1 to 164.7, drawn from
+        // 110 to 165. The handle in its middle half spans 123.75..151.05: 14 to 41 px down the track.
+        assertEquals(55, slider.height)
+        assertEquals((14..40).toList(), rows)
         b.recycle()
     }
 

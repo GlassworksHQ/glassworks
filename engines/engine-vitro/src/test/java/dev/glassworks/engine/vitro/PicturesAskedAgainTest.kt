@@ -210,6 +210,25 @@ class PicturesAskedAgainTest {
         })
     }
 
+    /** A button-card drawn again asks no more than the browser does with an unchanged `src`, nor does a template card as time goes by. */
+    @Test fun aMissingPictureIsAskedForOnceHoweverOftenTheCardIsDrawn() {
+        val behind = Case("button-card behind", """{"type": "custom:button-card", "entity": "person.a", "styles": {"card": [{"background": "url(/local/PIC.png)"}]}}""", ::CustomButtonCardView)
+        for (case in cases.filter { it.name in listOf("button-card", "mushroom template") } + behind) {
+            val name = case.name
+            val pic = "gone-$name".replace(' ', '-')
+            answer = 404
+            val card = show(case, pic).getChildAt(0)
+            for ((i, state) in listOf("away", "home", "away", "home", "away").withIndex()) {
+                card.layoutParams = card.layoutParams.apply { width = 310 + 50 * i }
+                store.putLocal(EntityState("person.a", state, mapOf("friendly_name" to "A", "entity_picture" to "/local/$pic.png")))
+                settle()
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(61))
+                settle()
+            }
+            assertEquals(name, 1, times(pic))
+        }
+    }
+
     /** A proxy's 503 while Home Assistant restarts and half a picture are no answer either. */
     @Test fun aProxysErrorAndHalfAPictureCountAsNoAnswer() {
         for (none in listOf(503, -1)) assertAll(1, "answer $none", got = cases.withIndex().associate { (i, case) ->
@@ -297,7 +316,6 @@ class PicturesAskedAgainTest {
             val before = times("signed$i")
             VitroImageCache.clear()
             answer = 200
-            // The card's own retry runs at once after a sign-in change; only the wait's is counted here.
             val view = View(activity)
             val fetched = ArrayList<(LoadedPicture) -> Unit>()
             (activity.findViewById<ViewGroup>(android.R.id.content)).addView(view)
@@ -341,7 +359,7 @@ class PicturesAskedAgainTest {
     @Test fun aPictureComesWithNoReconnectToo() {
         // In steps, so that an answer comes when it would, not after the whole wait.
         fun wait(minutes: Int, seconds: Int = 0) = repeat((minutes * 60 + seconds) / 10) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10)); settle() }
-        for (name in listOf("picture", "media control", "media source")) {
+        for (name in listOf("picture", "media control", "media source", "button-card", "mushroom template")) {
             val pic = "route-$name".replace(' ', '-')
             answer = 503
             val view = show(cases.first { it.name == name }, pic)

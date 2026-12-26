@@ -23,6 +23,7 @@ export interface NativeOptionsSchema {
   ignored: IgnoredOptions;
   /** The lists a Bubble Card sub-button's menu can have, by the kind of entity (BubbleMenu.LISTS): "" for a select's own options. */
   bubbleMenus: Record<string, string[]>;
+  autoGridWidthCards?: string[];
   rowConfirmation: { asks: string[]; asksTypes: string[]; customThatDont: string[]; note: string };
   [key: string]: unknown;
 }
@@ -80,6 +81,13 @@ export class Walk {
       s = this.schema.defs[name];
     }
     return s;
+  }
+
+  /** Whether `value` passes `spec`, which says why not if it doesn't. */
+  private passes(value: unknown, spec: Spec, path: string): boolean {
+    const before = this.reasons.size;
+    this.check(value, spec, path, null);
+    return this.reasons.size === before;
   }
 
   /** Checks `value` (never null: the caller skips those) against `spec` at `path`. */
@@ -166,7 +174,10 @@ export class Walk {
         if (v === null && notNull.includes(k)) this.fail(path === "" ? k : `${path}.${k}`, "null", why);
         if (v === null || v === undefined) continue;
         const sub = has(keys, k) ? keys[k] : extra && has(extra, k) ? extra[k] : has(spec, "others") ? (spec.others as Spec) : undefined;
-        const at = path === "" ? k : `${path}.${k}`;
+        // `"names"`: a key the spec doesn't list passes this itself (NativeOptions.kt).
+        const named = has(spec, "names") && !has(keys, k);
+        const at = named ? `${path}.*` : path === "" ? k : `${path}.${k}`;
+        if (named && !this.passes(k, spec.names as Spec, at)) continue;
         // A top-level key HA never reads: HA ignores it, and so does Vitro.
         if (sub === undefined && path === "" && this.read !== null && !this.read.has(k)) continue;
         if (sub === undefined && this.ignores?.(path, k)) continue;
@@ -268,12 +279,126 @@ export function confirmationNotes(schema: NativeOptionsSchema, card: Obj): strin
   return notes;
 }
 
+const GRID_LAYOUT_TYPES = new Set(["grid-layout", "custom:grid-layout", "grid", "custom:grid"]);
+
+function parseAreaInfo(raw: unknown): [number, Set<string>] | null {
+  if (typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s || s === "none") return null;
+  const rows: string[][] = [];
+  const re = /"([^"]*)"|'([^']*)'/g;
+  for (const m of s.matchAll(re)) {
+    const tokens = (m[1] ?? m[2] ?? "").trim().split(/[ \t\r\n\f]+/).filter(Boolean);
+    rows.push(tokens);
+  }
+  if (!rows.length || rows.some((r) => !r.length) || s.replace(re, "").trim()) return null;
+  const cols = rows[0].length;
+  if (rows.some((r) => r.length !== cols)) return null;
+  const names = new Set<string>();
+  const allNames = new Set(rows.flat());
+  for (const name of allNames) {
+    if (/^\.+$/.test(name)) continue;
+    let r0 = Infinity, r1 = -1, c0 = Infinity, c1 = -1, count = 0;
+    rows.forEach((row, r) => row.forEach((n, c) => {
+      if (n === name) { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); count++; }
+    }));
+    if (count !== (r1 - r0 + 1) * (c1 - c0 + 1)) return null;
+    names.add(name);
+  }
+  return [cols, names];
+}
+
+function expandColumnTokens(raw: unknown): string[] {
+  if (typeof raw !== "string") return [];
+  const split = (s: string) => {
+    const parts: string[] = [];
+    let cur = "", depth = 0;
+    for (const c of s) {
+      if (c === "(") { depth++; cur += c; }
+      else if (c === ")") { depth--; cur += c; }
+      else if (" \t\r\n\f".includes(c) && depth === 0) { if (cur) { parts.push(cur); cur = ""; } }
+      else cur += c;
+    }
+    if (cur) parts.push(cur);
+    return parts;
+  };
+  const out: string[] = [];
+  for (const tok of split(raw.trim())) {
+    const m = /^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$/.exec(tok);
+    if (m) {
+      const n = Math.min(24, Math.max(1, Number(m[1])));
+      const inner = split(m[2].trim());
+      for (let i = 0; i < n; i++) out.push(...inner);
+    } else out.push(tok);
+  }
+  return out;
+}
+
+function isAutoGridMeasurable(card: Obj, allowed: Set<string>): boolean {
+  const type = typeof card.type === "string" && card.type ? card.type : "entities";
+  if (!allowed.has(type)) return false;
+  if (type === "entities") return (card.header === undefined || card.header === null) && (card.footer === undefined || card.footer === null);
+  if (type === "custom:auto-entities") {
+    const inner = isObj(card.card) ? card.card : null;
+    if (!inner) return true;
+    const itype = typeof inner.type === "string" && inner.type ? inner.type : "entities";
+    return itype === "entities" && (inner.header === undefined || inner.header === null) && (inner.footer === undefined || inner.footer === null);
+  }
+  if (type === "horizontal-stack") {
+    if (typeof card.title === "string" && card.title !== "") return false;
+    return !Array.isArray(card.cards) || card.cards.every((c) => !isObj(c) || isAutoGridMeasurable(c, allowed));
+  }
+  return true;
+}
+
+function autoGridColumnReason(schema: NativeOptionsSchema, subject: string, layout: unknown, cards: unknown): string | null {
+  if (!isObj(layout) || !Array.isArray(cards) || !cards.length) return null;
+  const cardObjs = cards.filter(isObj);
+  if (!cardObjs.length) return null;
+  const allowed = new Set(schema.autoGridWidthCards ?? []);
+  const layouts: Obj[] = [layout];
+  if (isObj(layout.mediaquery)) {
+    for (const over of Object.values(layout.mediaquery)) {
+      if (!isObj(over)) continue;
+      const merged: Obj = { ...layout };
+      for (const [k, v] of Object.entries(over)) {
+        if (k.startsWith("grid") || k === "place-items" || k === "place-content") merged[k] = v;
+      }
+      layouts.push(merged);
+    }
+  }
+  for (const eff of layouts) {
+    const areas = parseAreaInfo(eff["grid-template-areas"]);
+    const colTokens = expandColumnTokens(eff["grid-template-columns"]);
+    const areaCols = areas ? areas[0] : 0;
+    const totalCols = Math.max(colTokens.length, areaCols);
+    const multiAuto = totalCols >= 2 && (colTokens.some((t) => t.toLowerCase() === "auto") || colTokens.length < areaCols);
+    if (multiAuto && cardObjs.some((c) => !isAutoGridMeasurable(c, allowed))) {
+      return `${subject} \`layout.grid-template-columns\` isn't drawn natively: an \`auto\` column with a card whose width Vitro doesn't measure`;
+    }
+    const names = areas ? areas[1] : new Set<string>();
+    for (const c of cardObjs) {
+      const ga = isObj(c.view_layout) && typeof c.view_layout["grid-area"] === "string" ? c.view_layout["grid-area"].trim() : "";
+      if (ga && ga !== "auto" && !ga.includes("/") && !names.has(ga) && !isAutoGridMeasurable(c, allowed)) {
+        return `${subject} \`layout.grid-template-areas\` isn't drawn natively: an unknown \`grid-area\` with a card whose width Vitro doesn't measure`;
+      }
+    }
+  }
+  return null;
+}
+
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */
 export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj, reads?: HaReads): string[] {
   if (!has(schema.cards, type)) return [];
   const read = reads && has(reads.cards, type) ? new Set(reads.cards[type]) : null;
   const w = new Walk(schema, `\`${type}\``, read, ignoredKeys(schema.ignored, type, card));
   w.check(card, schema.cards[type], "", schema.common as Obj);
+  if (!w.reasons.size && type === "custom:layout-card" && typeof card.layout_type === "string" && GRID_LAYOUT_TYPES.has(card.layout_type)) {
+    const rawL = card.layout;
+    const l = isObj(rawL) ? rawL : (!rawL && isObj(card.layout_options) ? card.layout_options : null);
+    const r = autoGridColumnReason(schema, `\`${type}\``, l, card.cards);
+    if (r) w.reasons.add(r);
+  }
   return [...w.reasons];
 }
 
@@ -289,5 +414,9 @@ export function viewOptionReasons(schema: NativeOptionsSchema, view: Obj, reads?
   const w = new Walk(schema, "the view", reads?.view ? new Set(reads.view) : null);
   w.check(view, schema.view, "", null);
   w.check(view, schema.viewLayout, "", null);
+  if (!w.reasons.size && view.type === "custom:grid-layout") {
+    const r = autoGridColumnReason(schema, "the view", view.layout, view.cards);
+    if (r) w.reasons.add(r);
+  }
   return [...w.reasons];
 }

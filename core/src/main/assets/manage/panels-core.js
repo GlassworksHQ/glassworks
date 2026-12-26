@@ -345,7 +345,7 @@ export async function copyRows(p, access, rows, answers = null, fetchFn = fetch,
  * [fetchFn] of [url] as `{ status, headers, body }` (the body as JSON, or null), within [ms] in all: the timer stays
  * armed until the body is read, so a panel that sends headers and then stalls can't hold the page (CodeRabbit on #488).
  */
-async function timed(fetchFn, url, init, ms) {
+export async function timed(fetchFn, url, init, ms) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), ms);
   const aborted = new Promise((_, no) => c.signal.addEventListener('abort', () => no(new DOMException('The request took too long.', 'AbortError'))));

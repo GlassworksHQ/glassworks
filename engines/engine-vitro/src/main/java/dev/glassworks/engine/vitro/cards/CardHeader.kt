@@ -45,7 +45,8 @@ internal fun cardHeader(
         tag = CARD_TITLE
         // The card's h1 inherits HA's `direction: rtl`: a wrapped Latin title's lines end on the right there too.
         (this as? dev.glassworks.engine.vitro.ui.GeckoCutText)?.pageParagraph = true
-        text = title
+        // A title of spaces is no item of the row, whose line the link has all the same.
+        text = if (title.collapses()) "\u00a0" else title
         setCssLetterSpacing(-0.012f)
     }
     lineBox(ctx, tv, 24f, 1.2f, gecko = true)
@@ -57,7 +58,7 @@ internal fun cardHeader(
         isClickable = true
         setGuardedClickListener { onLink() }
     }
-    return CardHeaderRow(ctx.context, tv, chevron, ctx.px(24f), 20f * ctx.dp, centerLink).apply {
+    return CardHeaderRow(ctx.context, tv, chevron, ctx.px(24f), 20f * ctx.dp, centerLink, linkAlone = title.collapses()).apply {
         setPadding(ctx.px(16f), Math.round(20f * ctx.dp), ctx.px(16f), 0)
     }
 }
@@ -82,7 +83,7 @@ internal fun haCardHeader(ctx: VitroCardContext, title: String): View {
  * The header's flex row (`justify-content: space-between`): the title, a text flex item, is as wide as its text on one
  * line (max-content) and shrinks to the room the [link] leaves, but never under its longest word (min-content), so a
  * word too long for that room overflows the row, pushing the link past it, and is never broken. With room to spare,
- * the link sits at the row's end. Vertically it's centered on the title's first line, or on the whole title with
+ * the link sits at the row's end, or at its start with [linkAlone] in it. Vertically it's centered on the title's first line, or on the whole title with
  * [centerLink]. The title's lines and the link snap from the row's exact top (#3507), [topPx] of padding down.
  */
 internal class CardHeaderRow(
@@ -92,6 +93,7 @@ internal class CardHeaderRow(
     private val linkSize: Int,
     private val topPx: Float,
     private val centerLink: Boolean,
+    private val linkAlone: Boolean = false,
 ) : ViewGroup(context), MeasuresFromOriginY {
     /**
      * What the title's exact lines add to its whole px, device px (#2475): HA's line is 1.2 of its size, 28.8 CSS px, so
@@ -182,23 +184,13 @@ internal class CardHeaderRow(
      */
     private val spill = CardSpill(this)
 
-    /**
-     * A row that leaves the window no longer spills: its card keeps a list of the rows that do ([CardSurface.spillContent]),
-     * and a card whose row was rebuilt (a new config, a card made again) would stay a spilling card, with no hardware
-     * layer, for a row nobody holds. Back in a window, the next measure spills it again if the title still runs over.
-     */
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         // The title at the inline start and the toggle at the end: mirrored in a right-to-left page ([pageRtl]).
         val rtl = pageRtl(this)
         fun x(start: Int, width: Int) = if (rtl) w - start - width else start
         title.layout(x(paddingLeft, titleWidth), paddingTop, x(paddingLeft, titleWidth) + titleWidth, paddingTop + title.measuredHeight)
-        val linkStart = if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
+        val linkStart = if (linkAlone) paddingLeft else if (linkInRow) w - paddingRight - linkSize else paddingLeft + titleWidth
         val top = ExactOrigin.roundHalfUp((ExactOrigin.ofY(this) + topPx + linkTopInLine()).toDouble())
         link.layout(x(linkStart, linkSize), top, x(linkStart, linkSize) + linkSize, top + linkSize)
     }

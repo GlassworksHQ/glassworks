@@ -234,7 +234,8 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             (ctx.cardLayout == "grid" || ctx.viewType == null || ctx.viewType == "panel")
         val h = if (fills) 0 else if (autoHeight) WRAP_CONTENT else (400f * ctx.dp).roundToInt()
         val w = if (fills) 1f else 0f
-        if (lp.height != h || lp.weight != w) { lp.height = h; lp.weight = w }
+        val under = if (fills && config.title?.collapses() == true) ctx.px(28.8f * ctx.theme.fontScale) else 0 // `100% - var(--header-height)`, the line's room too
+        if (lp.height != h || lp.weight != w || lp.bottomMargin != under) { lp.height = h; lp.weight = w; lp.bottomMargin = under }
         val wide = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
             MeasureSpec.getSize(widthMeasureSpec) / ctx.dp >= DESKTOP_WIDTH
         if (wide != desktop) {
@@ -406,7 +407,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private fun headerShift(): Float {
         val line = titleLine
-        val exact = (if (line != null) 16f + 24f * 1.2f * ctx.theme.fontScale else 0f) + (if (warning != null) WARNING else 0f)
+        val exact = (if (line != null) 16f + (if (config.title.orEmpty().collapses()) 0f else 24f * 1.2f * ctx.theme.fontScale) else 0f) + (if (warning != null) WARNING else 0f)
         return exact * ctx.dp - (line?.measuredHeight ?: 0) - (warning?.measuredHeight ?: 0)
     }
 
@@ -497,7 +498,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
          * (luma 39 to 40 against the card's 28 in the dark theme, device run 2026-12-02), and Vitro's row was the card's
          * own color.
          */
-        private val headerFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = tableHeader }
+        private val headerFills = CalendarSurface.weekdays(ctx.theme, tableHeader)
         private val headerPath = android.graphics.Path()
 
         /** [headerPath]'s corner radii: the top two on the border's inner radius, the bottom two square. Filled in [onDraw]. */
@@ -587,7 +588,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
         init {
             setWillNotDraw(false)
             background = GradientDrawable().apply {
-                setColor(ctx.theme.cardBackgroundColor)
+                setColor(CalendarSurface.days(ctx.theme))
                 setStroke(ctx.px(1f).coerceAtLeast(1), divider)
                 cornerRadius = 4f * ctx.dp
             }
@@ -1140,7 +1141,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 headerRadii.fill(r, 0, 4)
                 headerPath.rewind()
                 headerPath.addRoundRect(fl, px, fr, fb, headerRadii, android.graphics.Path.Direction.CW)
-                canvas.drawPath(headerPath, headerFill)
+                headerFills.forEach { canvas.drawPath(headerPath, it) }
             }
             // The header's bottom line, each week's, then the lines between days.
             canvas.drawRect(inset, headerBottom - px, width - inset, headerBottom, line)
@@ -1396,6 +1397,7 @@ internal object CalendarCardSpec : CardSpec(
     masonry = MasonrySize.Static { 12 },
     // hui-logbook-card's and hui-calendar-card's getGridOptions: 12 columns, 6 rows.
     gridDefaults = { HaGridSize(12, 6) },
+    gridMinimums = { HaGridSize(4, 4) },
     fullHeight = true,
     heavy = { true },
     configError = {

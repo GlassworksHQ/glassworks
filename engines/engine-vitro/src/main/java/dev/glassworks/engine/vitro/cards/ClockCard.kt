@@ -189,7 +189,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         title?.let { t ->
             // A title left empty in YAML (JSON null) is an empty `.time-title`, as Lit draws a null (#1659).
-            val text = if (raw.isNull("title")) "" else raw.optString("title")
+            val text = if (raw.isNull("title")) "" else raw.optString("title").orNoLine()
             wrapper.gap = rowGap
             if (text.isEmpty()) {
                 // An empty `.time-title` is an empty div: no line box, so no height, but still a flex item that takes
@@ -962,9 +962,15 @@ internal object ClockCardSpec : CardSpec(
                 else -> HaGridSize(2, if (hasTitle) 3 else 2)
             }
         } else {
-            HaGridSize(null, null)
+            when (raw.text("clock_size")) {
+                "medium" -> HaGridSize(4, if (raw.truthyText("title") != null) 2 else 1)
+                "large" -> HaGridSize(6, 2)
+                else -> HaGridSize(3, 1)
+            }
         }
     },
+    // The analog clock has none.
+    gridMaximums = { HaGridSize(null, if (raw.text("clock_style") == "analog") null else 4) },
     gridDefaults = {
         val size = raw.text("clock_size") ?: "small"
         if (raw.text("clock_style") == "analog") {
