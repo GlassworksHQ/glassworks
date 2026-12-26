@@ -251,7 +251,8 @@ class RadioPaneTest {
 
     private val dataset get() = java.io.File(tmp.root, RadioHelper.DATASET_FILE)
 
-    @Test fun aNetworkStoredDuringAnAutomaticJoinIsLeftAlone() {
+    /** Setup, where somebody picked "Join the network you have": the radio is ready, and Home Assistant hasn't answered yet. */
+    private fun automaticJoin(): RadioDefinition {
         props.props[RadioHelper.PROP_THREAD_STORED] = "no"
         props.props[RadioHelper.PROP_MODE] = RadioMode.THREAD_ROUTER.id
         props.props[RadioHelper.PROP_STATUS] = "ok thread_router: ready to join: waiting for a Thread dataset"
@@ -283,6 +284,11 @@ class RadioPaneTest {
         assertTrue(d.followUpOpen)
         screen.bind(card, false)
         assertEquals(1, queued.size)
+        return d
+    }
+
+    @Test fun aNetworkStoredDuringAnAutomaticJoinIsLeftAlone() {
+        val d = automaticJoin()
         props.props[RadioHelper.PROP_THREAD_STORED] = "yes"
         pane.radio.refresh()
         assertEquals(true, pane.radio.threadStored())
@@ -293,6 +299,25 @@ class RadioPaneTest {
         d.run(RadioFollowUp.Request.Act(RadioFollowUp.Action.THREAD_JOIN_HA), "settings", {}, {})
         queued.single().run()
         assertTrue("an explicit join is still allowed", dataset.exists())
+    }
+
+    @Test fun aDatasetEnteredDuringAnAutomaticJoinIsLeftAloneBeforeTheHelperTakesIt() {
+        val d = automaticJoin()
+        assertNull(d.setDataset(OTHER_TLV))
+        pane.radio.refresh()
+        assertEquals("the helper hasn't said anything yet", false, pane.radio.threadStored())
+        queued.single().run()
+        assertEquals(OTHER_TLV, dataset.readText())
+        assertTrue(join.state is ThreadJoin.State.Idle)
+        // The helper doesn't take it: it's still what somebody entered.
+        now += 10 * 60_000L
+        pane.radio.refresh()
+        assertEquals(RadioController.ThreadHandOff.NOT_TAKEN, pane.radio.threadHandOff())
+        assertFalse(running.joinWanted!!())
+        queued.clear()
+        d.run(RadioFollowUp.Request.Act(RadioFollowUp.Action.THREAD_JOIN_HA), "settings", {}, {})
+        queued.single().run()
+        assertEquals("an explicit join is still allowed", TLV, dataset.readText())
     }
 
     @Test fun aJoinThatIsStillWantedReachesTheRadio() {
@@ -340,5 +365,6 @@ class RadioPaneTest {
     private companion object {
         /** A made-up dataset: a channel and a timestamp, no keys. */
         const val TLV = "0e080000000000010000000300000f"
+        const val OTHER_TLV = "0e080000000000020000000300000b"
     }
 }
