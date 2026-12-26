@@ -166,7 +166,11 @@ class Uplight(context: Context) : View(context) {
 
     /** [on]: a lamp each, as it is now. */
     fun lamps(on: List<Boolean>, stacked: Boolean = false) {
-        if (wash != null) { release(); wash = null }
+        if (wash != null) {
+            release()
+            wash = null
+            color = LampLight.GLASSWORKS
+        }
         lamps.forEach { it.stop() }
         lamps = on.map { Lamp(it) }
         this.stacked = stacked
@@ -429,6 +433,9 @@ class Uplight(context: Context) : View(context) {
                     prepareFailed = bmp == null
                 } else if (baking === key) {
                     if (bmp == null) failed = true else install(key, bmp)
+                } else {
+                    // Only this late picture was never handed to a frame or kept for the next wash.
+                    bmp?.recycle()
                 }
             }
             if (Looper.myLooper() == main.looper) done.run() else main.post(done)

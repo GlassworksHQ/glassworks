@@ -18,7 +18,7 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * The radio's step after Panes in setup (#63 round 2): whether to use it, and as what ([RadioChoiceTiles]), applied with
- * Continue through the same request as the installer's `radio.set_mode`; then, unless it's left off, the mode's
+ * Continue through the same request as the installer's `radio.set_mode`, which leaves the mode in effect alone; then, unless it's left off, the mode's
  * follow-up card, the one Settings → Radio shows, with what to do in Home Assistant. A Thread router can join Home Assistant's Thread
  * network from that card here: setup signed in before Panes. Main thread. Public for tests.
  */
@@ -114,7 +114,7 @@ class RadioSetupScreen(
         problem = null
         host.redraw()
         val result = AtomicReference<String?>()
-        val worker = Thread({ result.set(if (mode == RadioMode.OFF) def.leaveOff() else def.setModeFrom(mode.id, "setup screen")) }, "s1-setup-radio").apply { isDaemon = true; start() }
+        val worker = Thread({ result.set(def.setFromSetup(mode)) }, "s1-setup-radio").apply { isDaemon = true; start() }
         val started = System.currentTimeMillis()
         fun check() {
             when {
