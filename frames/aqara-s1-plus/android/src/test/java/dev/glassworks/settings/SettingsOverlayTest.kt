@@ -616,16 +616,60 @@ class SettingsOverlayTest {
         assertEquals("Voice", said(switch(o)).contentDescription)
     }
 
+    /** A finger down and up at [x], [y] in [o]. */
+    private fun tap(o: View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(t, t, action, x, y, 0).let { o.dispatchTouchEvent(it); it.recycle() }
+        settle()
+    }
+
+    private fun at(o: View, v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+
+    /** The head of a page outlives the switches it shows: each lets go of it, so none is laid out or tapped once it's gone. */
+    @Test
+    fun aPagesSwitchLeavesNothingBehind() {
+        val saved = mutableListOf<String>()
+        val on = mutableMapOf("a" to true, "b" to true)
+        fun model() = KioskSettingsOverlay.Model(listOf("a", "b", "c").map { id ->
+            val master = if (id == "c") null else SettingsItem.Switch(id.uppercase(), "", { on.getValue(id) }) { v, done -> saved += "$id $v"; on[id] = v; done(null) }
+            SettingsSection(id, id.uppercase(), listOf(SettingsItem.Note { "page $id" }), master = master)
+        }, "0.4.3", setOf("a", "b", "c"))
+        val o = open(model = { model() }).apply { reload = ::model }
+        fun page(id: String) { o.previewSection(id); Mockup.idle(); Mockup.layout(o); assertTrue(shown(o, "page $id")) }
+        fun beside(r: android.graphics.Rect) = tap(o, r.exactCenterX(), r.bottom + 8 * 1.5f)
+        fun reached() = views(o).filter { it.isShown && it.touchDelegate != null }.toList()
+
+        page("a")
+        page("b")
+        val where = at(o, switch(o))
+        assertEquals("one host, for the switch that's there", 1, reached().size)
+        page("c")
+        assertTrue("no switch, nothing to reach", reached().isEmpty())
+        tap(o, where.exactCenterX(), where.exactCenterY())
+        beside(where)
+        assertTrue("nothing is saved: $saved", saved.isEmpty())
+
+        // Saved, the page is drawn again with a new model's switch: the taps are that one's.
+        page("b")
+        beside(at(o, switch(o)))
+        assertEquals(listOf("b false"), saved)
+        Mockup.layout(o)
+        assertFalse(switch(o).checked)
+        beside(at(o, switch(o)))
+        assertEquals(listOf("b false", "b true"), saved)
+        Mockup.layout(o)
+        assertEquals(1, reached().size)
+        // The menu closed and open again starts with nothing of it.
+        o.hide(); Mockup.idle()
+        o.show(model())
+        Mockup.idle(); Mockup.layout(o)
+        assertTrue(reached().size <= 1)
+    }
+
     /** The switch is 30 dp high: a finger just beside it means the switch, one well away from it the card. */
     @Test
     fun aNearMissTurnsTheSwitchAndDoesNotOpenThePage() {
         val dp = 1.5f
-        fun tap(o: View, x: Float, y: Float) {
-            val t = android.os.SystemClock.uptimeMillis()
-            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(t, t, action, x, y, 0).let { o.dispatchTouchEvent(it); it.recycle() }
-            settle()
-        }
-        fun at(o: View, v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
         for (off in listOf(0f to -8f, 0f to 8f, -1f to 0f)) {
             val (o, saved) = overviewWith("assist", runs)
             Mockup.layout(o)

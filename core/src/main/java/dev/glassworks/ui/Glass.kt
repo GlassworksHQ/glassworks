@@ -142,16 +142,56 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
             invalidate()
         }
 
+        /** What passes on the touches just beside this switch ([reach]), while it is on screen. */
+        private var host: ViewGroup? = null
+        private var beside: TouchDelegate? = null
+        private val laidOut = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> aim() }
+
         /**
          * A finger near the switch means the switch: [host], which it is in, passes on the touches in the [TOUCH_DP] square around
-         * it (as far as [host] goes) that nothing in there takes. It looks as before.
+         * it (as far as [host] goes) that nothing in there takes. It looks as before. A host has one such switch at a time, and
+         * the switch lets go of it when it leaves the screen: a page's head outlives the switches it shows.
          */
-        fun reach(host: ViewGroup) = host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        fun reach(host: ViewGroup) {
+            letGo()
+            this.host = host
+            if (isAttachedToWindow) take()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            take()
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            letGo()
+        }
+
+        private fun take() {
+            val h = host ?: return
+            h.removeOnLayoutChangeListener(laidOut)
+            h.addOnLayoutChangeListener(laidOut)
+        }
+
+        private fun letGo() {
+            val h = host ?: return
+            h.removeOnLayoutChangeListener(laidOut)
+            // Another switch may have taken its place already.
+            if (h.touchDelegate === beside) h.touchDelegate = null
+            beside = null
+        }
+
+        private fun aim() {
+            val h = host ?: return
+            // A layout under way still calls a listener that was removed during it.
+            if (!isAttachedToWindow) return
             val r = Rect(0, 0, width, height)
-            host.offsetDescendantRectToMyCoords(this, r)
+            h.offsetDescendantRectToMyCoords(this, r)
             val least = (TOUCH_DP * dp).toInt()
             r.inset(-((least - r.width()).coerceAtLeast(0) / 2 + EXTRA_DP * dp).toInt(), -((least - r.height()).coerceAtLeast(0) / 2 + EXTRA_DP * dp).toInt())
-            host.touchDelegate = TouchDelegate(r, this)
+            beside = TouchDelegate(r, this)
+            h.touchDelegate = beside
         }
 
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((Tokens.Toggle.W * dp).toInt(), (Tokens.Toggle.H * dp).toInt())
