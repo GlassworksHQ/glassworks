@@ -158,6 +158,34 @@ class BoxShadowsTest {
         for ((css, want) in cases) assertEquals(css, want, BoxShadows.parse(css, text))
     }
 
+    /** Lengths no screen has room for are held to what one can show: nothing overflows, and a page-wide ring still covers the page. */
+    @Test fun hugeLengthsAreHeld() {
+        val huge = "100000000000000000000px"
+        for (css in listOf("0 0 $huge black", "0 0 0 $huge black", "$huge -$huge 4px black", "0 0 10px -$huge black")) {
+            val layers = BoxShadows.parse(css, Color.BLACK)!!
+            val held = BoxShadows(layers, 2f, 12f)
+            assertTrue("$css: ${held.reach}", held.reach in 1..100_000)
+            held.draw(Canvas(page), RectF(150f, 150f, 650f, 450f), FloatArray(8) { 12f })
+        }
+        page.eraseColor(Color.WHITE)
+        BoxShadows(BoxShadows.parse("0 0 0 9999px red", Color.BLACK)!!, 1f, 12f).draw(Canvas(page), RectF(150f, 150f, 650f, 450f), FloatArray(8) { 12f })
+        assertEquals("the page's corner", Color.RED, page.getPixel(799, 699))
+    }
+
+    /** A copy cut at any fraction of a px takes nothing from past its picture. */
+    @Test fun aCutCopyStaysInsideItsPicture() {
+        val canvas = object : Canvas(page) {
+            override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) {
+                assertTrue("$src in ${bitmap.width} x ${bitmap.height}", src!!.left >= 0 && src.top >= 0 && src.right <= bitmap.width && src.bottom <= bitmap.height && !src.isEmpty)
+                super.drawBitmap(bitmap, src, dst, paint)
+            }
+        }
+        for (css in listOf("0 14px 38px rgba(0,0,0,0.34)", "0 2px 6px rgba(0,0,0,0.45)")) for (f in 0..9) {
+            val cut = RectF(100f + f / 10f, 90f - f / 7f, 700f + f / 3f, 500f + f / 9f)
+            BoxShadows(BoxShadows.parse(css, Color.BLACK)!!, 1f, 18f).draw(canvas, RectF(150f, 150f, 650f, 450f), FloatArray(8) { 18f }, only = cut)
+        }
+    }
+
     /** An elevation has no ring and no color, so a filled card draws such a shadow itself (#4293). */
     @Test fun aFilledCardDrawsARingAndAGlowOfItsOwn() {
         val card = tile("ha-card { background: #202020; border: none; border-radius: 0; box-shadow: 0 0 0 3px rgb(255,0,0); }")

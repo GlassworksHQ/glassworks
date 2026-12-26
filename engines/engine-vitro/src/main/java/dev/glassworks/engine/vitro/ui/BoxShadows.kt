@@ -241,11 +241,11 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         for (p in parts) {
             val part = RectF(to)
             if (!part.intersect(p)) continue
-            // A piece one px wide is stretched; the others are as large as their place.
+            // A piece one px wide is stretched; the others are as large as their place, and never past the picture, however that's rounded.
             val src = Rect(from)
             if (from.width() > 1) { src.left += (part.left - to.left).roundToInt(); src.right = src.left + part.width().roundToInt() }
             if (from.height() > 1) { src.top += (part.top - to.top).roundToInt(); src.bottom = src.top + part.height().roundToInt() }
-            canvas.drawBitmap(bitmap, src, part, with)
+            if (src.intersect(from)) canvas.drawBitmap(bitmap, src, part, with)
         }
     }
 
@@ -429,6 +429,10 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
             else -> (1f - r / spread).let { r + spread * (1f - it * it * it) }
         }
 
+        /** A length no panel's screen has room for says no more than this one, and is safe to reckon with. */
+        private fun far(px: Float) = px.coerceIn(-FARTHEST, FARTHEST)
+        private const val FARTHEST = 4_000f
+
         private val TOKEN = Regex("""[a-z-]+\([^)]*\)|[^\s,]+|,""", RegexOption.IGNORE_CASE)
         private val LENGTH = Regex("""([+-]?(?:\d+\.?\d*|\.\d+))(px)?""", RegexOption.IGNORE_CASE)
 
@@ -445,7 +449,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
                 if (lengths.size !in 2..4 || words.size > 1 || lengths.getOrElse(2) { 0f } < 0f) return null
                 val color = words.firstOrNull()?.takeUnless { it.equals("currentcolor", ignoreCase = true) }?.let { CssColors.parse(it) ?: return null } ?: currentColor
                 if (Color.alpha(color) == 0 || tokens.any { it.equals("inset", ignoreCase = true) }) null
-                else BoxShadow(lengths[0], lengths[1], lengths.getOrElse(2) { 0f }, lengths.getOrElse(3) { 0f }, color)
+                else BoxShadow(far(lengths[0]), far(lengths[1]), far(lengths.getOrElse(2) { 0f }), far(lengths.getOrElse(3) { 0f }), color)
             }
         }
     }

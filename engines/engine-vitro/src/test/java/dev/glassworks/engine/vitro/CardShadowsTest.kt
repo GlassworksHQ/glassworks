@@ -392,6 +392,55 @@ class CardShadowsTest {
         assertEquals(listOf(false, true), cards.map { it.drawsShadow })
     }
 
+    /**
+     * A card that stands moved, scaled or turned, by a style of its own: its shadow lies on the card before it, and under the one after, as
+     * any other's.
+     */
+    @Test fun aCardThatStandsMovedLiesOnTheOneBefore() {
+        fun stand(how: (View) -> Unit): Pair<Bitmap, List<Rect>> {
+            show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")
+            how(cards[1])
+            view.viewTreeObserver.dispatchOnPreDraw()
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+            return picture() to cards.map(::at)
+        }
+        for ((name, how) in listOf<Pair<String, (View) -> Unit>>("moved" to { it.translationX = 30f }, "scaled" to { it.scaleX = 0.9f }, "turned" to { it.rotation = 0.5f })) {
+            val (bmp, at) = stand(how)
+            val (first, second, third) = at
+            assertTrue("$name: the ground draws it", cards.none { it.drawsShadow })
+            assertEquals("$name: on the first", Color.RED, bmp.getPixel(first.centerX(), first.bottom - 3))
+            assertEquals("$name: in the gap", Color.RED, bmp.getPixel(second.centerX(), second.top - 5))
+            assertEquals("$name: not on the third", Color.WHITE, bmp.getPixel(third.centerX(), third.top + 6))
+        }
+        // The one before stands moved: the next one's shadow is on it where it is now.
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(255,0,0)")
+        cards[0].translationX = 30f
+        view.viewTreeObserver.dispatchOnPreDraw()
+        ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        val first = at(cards[0])
+        assertEquals("on the moved one", Color.RED, picture().getPixel(first.centerX(), first.bottom - 3))
+    }
+
+    /** A soft shadow that was pale in a fade is as strong as before once it's over: its copies share a paint. */
+    @Test fun aSoftShadowIsWholeAgainAfterAFade() {
+        for (shadow in listOf("0 8px 32px rgba(0,0,0,0.4)", "0 2px 6px rgba(0,0,0,0.45)", "0 2px 6px red, 0 4px 9px blue")) {
+            show("""{"type":"masonry","cards":[$tile]}""", fill = "rgb(255,255,255)", shadow = shadow)
+            val before = picture()
+            val card = cards.single()
+            card.alpha = 0.5f
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("$shadow: paler", !picture().sameAs(before))
+            card.alpha = 1f
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("$shadow: at once", picture().sameAs(before))
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+            assertTrue("$shadow: and still", picture().sameAs(before))
+        }
+    }
+
     /** Below Android 9, where a wide shadow isn't shown, a card in a theme that has one gets its layer all the same. */
     @Test @Config(sdk = [27]) fun aLayerWhereTheShadowIsNotShown() {
         show("""{"type":"masonry","cards":[$stacked]}""", shadow = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)")

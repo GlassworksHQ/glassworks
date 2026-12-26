@@ -175,10 +175,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             private set
         private var movedAt = 0L
 
-        /** Drawn by the ground now, and where it would be without a [matrix]. */
-        val straight: Boolean get() = surface != null && shown && matrix == null
-
-        /** Where the card is seen: [box], moved as [matrix] says. */
+        /** Where the card is seen: [box], moved as [matrix] says. For one that's turned, the straight box round it. */
         val seenAt: RectF get() = matrix?.let { m -> RectF(0f, 0f, box.width(), box.height()).also(m::mapRect) } ?: box
 
         /** Where the card is on [ground] and whether its shadow is drawn there: what of it changed. Runs before every frame: it makes nothing. */
@@ -311,13 +308,15 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val colored = HashSet<Piece>()
             for ((i, p) in pieces.withIndex()) {
                 // One that's on its way isn't looked at till it stands.
+                val lay = p.overlaps
                 if (!p.moves) p.overlaps = p.shown && p.seenAt.let { at -> (0 until i).any { k -> pieces[k].shown && RectF.intersects(at, pieces[k].seenAt) } }
-                if (p.overlaps) p.giveBack()
+                if (p.overlaps) p.giveBack() else if (lay) view.postInvalidateOnAnimation() // the ground takes its shadow in the next frame
                 val shadows = p.surface?.boxShadows ?: continue
                 if (!p.shown) continue
                 // Most cards are nowhere near: only the few a shadow gets to are worth asking how strong it is there.
-                val near = RectF(p.box).apply { inset(-shadows.reach.toFloat(), -shadows.reach.toFloat()) }
-                fun reached(o: Piece) = o.shown && RectF.intersects(near, o.box) && shadows.strength(p.box, o.box).also { weighed++ } >= FAINTEST
+                val at = p.seenAt
+                val near = RectF(at).apply { inset(-shadows.reach.toFloat(), -shadows.reach.toFloat()) }
+                fun reached(o: Piece) = o.shown && o.seenAt.let { RectF.intersects(near, it) && shadows.strength(at, it).also { weighed++ } >= FAINTEST }
                 earlier[i] = (0 until i).filter { reached(pieces[it]) }.toIntArray()
                 for (k in i + 1 until pieces.size) if (pieces[k].tinted && reached(pieces[k])) colored += pieces[k]
             }
@@ -350,28 +349,46 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             view.postDelayed(again, BoxShadows.SETTLED_MS)
         }
 
-        /** The cards [p]'s shadow lies on, by [reached]: not while one of the two is moved, nor where something else is the view's foreground. */
-        private fun on(p: Piece, reached: IntArray): List<RectF> =
-            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }.filter { it.shown && it.matrix == null }.map { it.box }
+        /**
+         * The cards a shadow lies on, by [reached]. Not one that's on its way somewhere, nor one that's turned, whose box has corners that
+         * aren't the card's: there it stays under it. Nor where something else is the view's foreground.
+         */
+        private fun on(reached: IntArray): List<RectF> =
+            if (reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }
+                .filter { o -> o.shown && o.matrix.let { it == null || !o.moves && it.rectStaysRect() } }.map { it.seenAt }
+
+        /** [p]'s shadow with the card moved, turned or scaled as it is: all of it but [except], or [only] in there. */
+        private fun castMoved(canvas: Canvas, p: Piece, s: HaCardDrawable, moved: Matrix, only: RectF? = null, except: List<RectF> = emptyList()) {
+            val own = RectF(0f, 0f, p.box.width(), p.box.height())
+            val reach = (s.boxShadows?.reach ?: 0).toFloat()
+            val all = RectF(own).apply { inset(-reach, -reach); moved.mapRect(this) }
+            if (only != null && !all.intersect(only)) return
+            for (part in BoxShadows.without(all, except)) {
+                val saved = canvas.save()
+                canvas.clipRect(part)
+                canvas.concat(moved)
+                s.castAt(canvas, own, alpha = p.alpha, settle = ::later)
+                canvas.restoreToCount(saved)
+            }
+        }
 
         fun drawUnder(canvas: Canvas) {
             for ((i, p) in pieces.withIndex()) {
                 val s = p.surface ?: continue
                 if (!p.shown || p.moves) continue
                 val moved = p.matrix
-                if (moved == null) {
-                    s.castAt(canvas, p.box, except = on(p, earlier[i]), alpha = p.alpha, settle = ::later)
-                    continue
-                }
-                val saved = canvas.save()
-                canvas.concat(moved)
-                s.castAt(canvas, RectF(0f, 0f, p.box.width(), p.box.height()), alpha = p.alpha, settle = ::later)
-                canvas.restoreToCount(saved)
+                if (moved != null) castMoved(canvas, p, s, moved, except = on(earlier[i]))
+                else s.castAt(canvas, p.box, except = on(earlier[i]), alpha = p.alpha, settle = ::later)
             }
         }
 
         private fun drawOver(canvas: Canvas) {
-            for ((i, p) in pieces.withIndex()) if (!p.moves) for (box in on(p, earlier[i])) p.surface?.castAt(canvas, p.box, only = box, alpha = p.alpha, settle = ::later)
+            for ((i, p) in pieces.withIndex()) {
+                val s = p.surface ?: continue
+                if (!p.shown || p.moves) continue
+                val moved = p.matrix
+                for (box in on(earlier[i])) if (moved != null) castMoved(canvas, p, s, moved, only = box) else s.castAt(canvas, p.box, only = box, alpha = p.alpha, settle = ::later)
+            }
         }
 
         /** They're over all cards, but as in CSS none lies on a card after its own. */
@@ -381,20 +398,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (!p.moves || !p.shown) continue
                 val after = pieces.subList(i + 1, pieces.size).filter { it.shown }.map { it.box }
                 val moved = p.matrix
-                if (moved == null) {
-                    s.castAt(canvas, p.box, except = after, alpha = p.alpha, settle = ::later)
-                    continue
-                }
-                val own = RectF(0f, 0f, p.box.width(), p.box.height())
-                val reach = (s.boxShadows?.reach ?: 0).toFloat()
-                val all = RectF(own).apply { inset(-reach, -reach); moved.mapRect(this) }
-                for (part in BoxShadows.without(all, after)) {
-                    val saved = canvas.save()
-                    canvas.clipRect(part)
-                    canvas.concat(moved)
-                    s.castAt(canvas, own, alpha = p.alpha, settle = ::later)
-                    canvas.restoreToCount(saved)
-                }
+                if (moved != null) castMoved(canvas, p, s, moved, except = after) else s.castAt(canvas, p.box, except = after, alpha = p.alpha, settle = ::later)
             }
         }
     }
