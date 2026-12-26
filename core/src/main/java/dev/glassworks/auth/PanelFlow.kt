@@ -17,7 +17,9 @@ internal class PanelFlow(
     private val connect: (String) -> HaSocket = { WsHaSocket.connect(it, connectTimeoutMs = 4000, readTimeoutMs = 8000) },
     private val request: (String, String, String, JSONObject?) -> JSONObject = ::send,
 ) {
-    class Panel(val address: String, val port: Int, val mac: String, val name: String)
+    data class Panel(val address: String, val port: Int, val mac: String, val name: String) {
+        override fun toString() = "Panel(redacted)"
+    }
     data class Offer(val discovery: String, val home: String)
     sealed class Result {
         object Added : Result()
@@ -38,7 +40,8 @@ internal class PanelFlow(
             try {
                 if (!form.isStep("user")) return@signedIn Result.Manual
                 val answer = call("POST", "/$id", JSONObject().put("host", panel.address).put("port", panel.port))
-                if (answer.optString("type") != "create_entry") return@signedIn Result.Manual
+                if (answer.optString("type") != "create_entry" || answer.optString("handler") != DOMAIN ||
+                    answer.optString("flow_id") != id) return@signedIn Result.Manual
                 created = true
                 val entry = answer.getJSONObject("result")
                 check(entry.getString("domain") == DOMAIN && entry.getString("source") == "user")
@@ -49,7 +52,7 @@ internal class PanelFlow(
                 // ConfigEntry.as_json_fragment omits unique_id. ESPHome registers the entry's MAC as
                 // a device connection. Follow only the entry just returned, never a title or list position.
                 val found = saved.optString("unique_id").takeIf { it.isNotBlank() }?.let(::identity)
-                    ?: devices(made).singleOrNull() ?: return@signedIn Result.Manual
+                    ?: registered(made) ?: return@signedIn Result.Manual
                 if (found == expected) Result.Added else Result.Different(saved.getString("title"))
             } finally {
                 if (!created) runCatching { call("DELETE", "/$id") }
@@ -88,6 +91,16 @@ internal class PanelFlow(
 
         private fun objects(type: String) = (ask(type) as JSONArray).let { a -> List(a.length()) { a.getJSONObject(it) } }
         fun entries() = objects("config_entries/get").filter { it.getString("domain") == DOMAIN }
+
+        /** HA reports a loaded entry before ESPHome has registered its device. Only repeat an empty registry read. */
+        fun registered(entry: String): String? {
+            for (pause in listOf(0L, 250L, 750L, 2000L)) {
+                if (pause > 0) Thread.sleep(pause)
+                val ids = devices(entry)
+                if (ids.isNotEmpty()) return ids.singleOrNull()
+            }
+            return null
+        }
 
         fun devices(entry: String, rows: List<JSONObject> = objects("config/device_registry/list")): Set<String> = buildSet {
             for (device in rows) {

@@ -53,7 +53,8 @@ object AuthLog {
  * The setup page (`/setup`, #453) starts the same flow in its own tab with `[CONTINUE]?then=setup`. That
  * sign-in is bound to the browser with a cookie holding its state ([HANDOFF] and a slot), and its callback sends
  * the browser back to the setup page ([SETUP_RETURN]) instead of showing the done page. A callback for it
- * without that cookie is refused before the code is used. The QR code's own sign-in is not bound, as before.
+ * without that cookie is refused before the code is used. A QR sign-in can finish in another browser, but only
+ * the original browser can receive an invitation to add this panel ([PanelApproval]).
  *
  * Once the panel is signed in ([signedIn]), `/signin`, [CONTINUE] and `/callback` no longer replace that sign-in for
  * anyone on the network: only a browser signed in to the Manage page ([Request.manage]) may. (The panel's screen shows
@@ -117,6 +118,7 @@ class SignInServer(
     }
 
 
+    internal var approval: PanelApproval? = null
     private var serverSocket: ServerSocket? = null
     @Volatile private var running = false
     private val pool = Executors.newFixedThreadPool(4) { r -> Thread(r, "signin-http").apply { isDaemon = true } }
@@ -149,6 +151,7 @@ class SignInServer(
     }
 
     fun stop() {
+        approval?.stop()
         running = false
         try { serverSocket?.close() } catch (_: IOException) {}
         serverSocket = null
@@ -159,6 +162,7 @@ class SignInServer(
         val method: String, val path: String, val query: Map<String, String>, val headers: Map<String, String>,
         /** The browser holds a Manage session (ManageServer's own cookie, checked there): it may replace the sign-in. */
         val manage: Boolean = false,
+        val body: ByteArray = ByteArray(0),
     )
 
     class Response(
@@ -184,6 +188,7 @@ class SignInServer(
 
     /** Routes one request. Public for tests. */
     fun handle(req: Request): Response {
+        if (req.path == PanelApproval.PATH) return approval?.handle(req) ?: PanelPage.closed()
         if (req.method != "GET" && req.method != "HEAD") return page(405, "Method Not Allowed", T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
         return when (req.path) {
             "/", "", "/signin" -> if (mayReplace(req)) {
@@ -241,7 +246,13 @@ class SignInServer(
         // it, and there are at most a few. It outlives the state (10 minutes), so a sign-in that ran out still shows
         // the way back to setup.
         if (then == Then.SETUP) check(sign.slot >= 0) { "a setup sign-in without a slot can't be bound" }
-        val bind = if (then == Then.SETUP) mapOf("Set-Cookie" to "$HANDOFF${sign.slot}=${sign.state}; Path=/callback; HttpOnly; SameSite=Lax; Max-Age=1800") else emptyMap()
+        val cookie = when {
+            then == Then.SETUP -> "$HANDOFF${sign.slot}=${sign.state}; Path=/callback; HttpOnly; SameSite=Lax; Max-Age=1800"
+            then == Then.QR && !replaces && req.method == "GET" && req.query[SHOWN] != null && req.query[SHOWN] == onScreen() ->
+                approval?.begin(sign.state, host, ha)
+            else -> null
+        }
+        val bind = cookie?.let { mapOf("Set-Cookie" to it) }.orEmpty()
         return Response(
             302, "Found",
             mapOf("Location" to location, "Cache-Control" to "no-store", "Content-Type" to "text/plain; charset=utf-8") + bind,
@@ -258,13 +269,14 @@ class SignInServer(
         val state = req.query["state"]?.takeIf { STATE.matches(it) }
         val bound = state != null && bindings(req).any { (_, v) -> MessageDigest.isEqual(v.toByteArray(), state.toByteArray()) }
         val pending = states.consume(state, PendingSignIn.PURPOSE_SIGNIN)
-        return callback(req.query, pending, bound).also { r ->
+        return callback(req, pending, bound).also { r ->
             // Only what began at the code that's still on the panel, and not what a panel that is signed in turned away.
             if (pending?.shown != null && pending.shown == onScreen() && r.status != 200 && !signedIn()) onPhone(if (r.ranOut) Phone.RAN_OUT else Phone.FAILED)
         }
     }
 
-    private fun callback(q: Map<String, String>, pending: PendingSignIn?, bound: Boolean): Response {
+    private fun callback(req: Request, pending: PendingSignIn?, bound: Boolean): Response {
+        val q = req.query
         // Every way out of here says where to start again. A sign-in the panel still knows says where it started; one
         // it doesn't (run out) has only the setup page's cookie to say so, and otherwise the page names every start.
         val then: Then? = pending?.then ?: if (bound) Then.SETUP else null
@@ -293,10 +305,12 @@ class SignInServer(
                 val rt = r.refreshToken
                     ?: return page(502, "Bad Gateway", T("auth.page.cant_sign_in"), T("auth.page.no_session"), button = back)
                 val auth = StoredAuth(base.url, pending.clientId, rt)
+                var invitation: Response? = null
                 val late = synchronized(saveLock) {
                     // Another sign-in was saved while this one traded its code, or the panel was signed in another way
                     // (or the code on its screen went): this one doesn't replace it.
                     if (stores != seen || !mayStore(pending)) true else {
+                        val fromPanel = req.method == "GET" && then == Then.QR && pending.shown != null && pending.shown == onScreen()
                         try {
                             onSignedIn(auth, r)
                         } catch (t: Throwable) {
@@ -305,6 +319,7 @@ class SignInServer(
                             return page(500, "Internal Server Error", T("auth.page.cant_sign_in"), why ?: T("auth.page.not_stored"), button = back)
                         }
                         stores++
+                        if (fromPanel) invitation = runCatching { approval?.won(req, auth) }.getOrNull()
                         false
                     }
                 }
@@ -313,7 +328,8 @@ class SignInServer(
                     tokens.revoke(auth) // best effort: the session it made in Home Assistant isn't used
                     return alreadySignedIn()
                 }
-                AuthLog.i("Signed in to ${base.url} (refresh token stored)")
+                AuthLog.i("Signed in (refresh token stored)")
+                invitation?.let { return it }
                 if (then == Then.SETUP) return backToSetup()
                 if (then == Then.KILN) return kilnDone()
                 page(200, "OK", T("auth.page.done.title"), T("auth.page.done.body"), Look.DONE,
@@ -493,7 +509,11 @@ class SignInServer(
             if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
         }
         val target = try { URI(parts[1]) } catch (_: Exception) { return Request(parts[0], "?", emptyMap(), headers) }
-        return Request(parts[0], target.rawPath ?: "/", OAuth.parseQuery(target.rawQuery), headers)
+        val body = if (parts[0] == "POST" && target.rawPath == PanelApproval.PATH) {
+            val length = headers["content-length"]?.toIntOrNull()?.takeIf { it in 1..128 } ?: return null
+            ByteArray(length).also { java.io.DataInputStream(input).readFully(it) }
+        } else ByteArray(0)
+        return Request(parts[0], target.rawPath ?: "/", OAuth.parseQuery(target.rawQuery), headers, body = body)
     }
 
     private fun write(out: OutputStream, r: Response) {

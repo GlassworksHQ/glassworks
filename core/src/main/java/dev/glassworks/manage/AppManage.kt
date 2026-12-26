@@ -166,7 +166,7 @@ open class AppManage(
         code = runtime.panelCode,
         signIn = HaSignIn(HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }, warn = { Log.w(TAG, it) }),
         log = log,
-        qrPaths = setOf("/signin", SignInServer.CONTINUE, "/callback") + own.qrPaths,
+        qrPaths = setOf("/signin", SignInServer.CONTINUE, "/callback", dev.glassworks.auth.PanelApproval.PATH) + own.qrPaths,
         qr = { req -> qr(signIn, req) },
         ownHosts = ::ownHosts,
         event = ::event,
@@ -486,7 +486,7 @@ open class AppManage(
 
     private fun qr(signIn: SignInServer, req: HttpRequest): HttpResponse {
         // A browser signed in to Manage may replace the panel's Home Assistant sign-in; nobody else on the network may.
-        val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers, manage = server.signedIn(req)))
+        val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers, manage = server.signedIn(req), body = req.body))
         return HttpResponse(r.status, r.headers, r.body)
     }
 
