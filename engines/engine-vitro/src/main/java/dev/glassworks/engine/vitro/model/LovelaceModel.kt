@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -149,6 +150,9 @@ data class ViewConfig(
     internal val webFallback by lazy { WebFallback.viewDecision(this) }
     val webFallbackReason: String? get() = webFallback?.reason
 
+    /** Its layout-card grids whose route the window and the theme decide ([layoutGridsOf]). */
+    internal val layoutGrids: List<LayoutGrid> by lazy { layoutGridsOf(this) }
+
     /** Its Bubble Card pop-ups by hash ([BubblePopUps.of]): a tap asks for them several times, and their cards are parsed here once (#3596). */
     internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card) }.associateBy { it.hash } }
 
@@ -161,6 +165,12 @@ data class ViewConfig(
             c.type == "custom:auto-entities" || CardRouter.producedCards(c, perEntity = false).any { walk(it.value) }
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
+
+    @Volatile private var iconsNamed: Pair<IslandScripts, Set<String>>? = null
+
+    /** The icons of other sets than MDI its native cards name themselves, by their keys (`phu:ard`): see [NamedIcons]. Kept for the last [scripts]. */
+    internal fun namedIcons(scripts: IslandScripts): Set<String> =
+        (iconsNamed?.takeIf { it.first == scripts } ?: (scripts to NamedIcons.of(this, scripts)).also { iconsNamed = it }).second
 
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
@@ -382,7 +392,8 @@ data class ActionConfig(
 data class CardConfig(
     val type: String,
     val raw: JSONObject,
-    val theme: String? = raw.text("theme"),
+    /** Its `theme:`; none on a card that only holds others ([THEMELESS]). */
+    val theme: String? = if (type in THEMELESS) null else raw.text("theme"),
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`

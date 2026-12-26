@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Rechargement du tableau de bord.",
   "manage.overview.restart": "Redémarrer l’application",
   "manage.overview.restartStarted": "L’application redémarre. Le panneau affichera de nouveau le tableau de bord dans quelques secondes.",
-  "manage.overview.running": "En cours",
   "manage.overview.summary": "Activés : {on} · Désactivés : {off}",
   "manage.overview.update": "Vérifier les mises à jour",
   "manage.overview.updateStarted": "Recherche de mises à jour en cours. Les résultats s’affichent dans la carte des mises à jour de Home Assistant.",

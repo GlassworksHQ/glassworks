@@ -7,13 +7,15 @@ package dev.glassworks.manage
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.paneState
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.theme.Themes
 
 /**
  * One status tile on the Overview: a label, the value with its dot, and a line under it. [href]: the tile
  * opens a page (one of the QR flows, e.g. `/signin` while the panel isn't signed in). [inFile]: [value] names something of
- * the home, a Wi-Fi network: what the diagnostics file says in its place.
+ * the home, a Wi-Fi network: what the diagnostics file says in its place. [trouble]: the Overview's headline while this is a
+ * [Tone.PROBLEM], when "needs a look" isn't it (the panel is already on it).
  */
-data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null, val inFile: String? = null) {
+data class Tile(val label: String, val value: String, val detail: String, val tone: Tone?, val href: String? = null, val inFile: String? = null, val trouble: String? = null) {
     enum class Tone { OK, WORKING, PROBLEM, OFF }
 }
 
@@ -58,7 +60,16 @@ data class PanelStatus(
     val about: List<Pair<String, String>>,
     /** The legacy build's frozen engine (Engine.lockedDown): the Overview shows a Legacy chip that says what it can't do (#29). */
     val legacy: Boolean = false,
-)
+    /** The picked theme: Manage's lamp and switches are lit in its colors, as the panel's own are. */
+    val theme: Themes.Theme = Themes.GLASSWORKS,
+    /** How many times as wide as it is high the panel's glass is: the Overview's drawing has its shape. */
+    val aspect: Float = WIDE,
+) {
+    companion object {
+        /** The S1's glass, 1440 by 720. */
+        const val WIDE = 2f
+    }
+}
 
 /** The actions the Overview offers. Each returns null when it was started, else why not, in words. */
 interface PanelActions {

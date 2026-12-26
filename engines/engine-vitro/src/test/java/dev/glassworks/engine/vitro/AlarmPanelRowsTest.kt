@@ -108,6 +108,21 @@ class AlarmPanelRowsTest {
         }
     }
 
+    /** GeckoView's icon box starts 43.875 px from the card's top, and is drawn from a whole px: 13 px into the 48 px chip, not 10 (#4514). */
+    @Test
+    fun theChipsIconSitsOnItsTextLine() {
+        for (span in 1..4) {
+            val card = card(span)
+            val icon = all(card).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>().first()
+            repeat(2) {
+                assertEquals("icon at $span columns", 44, top(card, icon))
+                assertEquals(27, icon.height)
+                card.requestLayout()
+                idle()
+            }
+        }
+    }
+
     @Test
     fun theCodeFieldsLineIsOneDevicePx() {
         // GeckoView draws ha-input's 1 px line on one device px at 1.5x, the field's last row: 270 from the card's top.

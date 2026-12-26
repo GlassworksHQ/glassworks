@@ -63,7 +63,7 @@ class ManageServerTest {
         b.get("/log")
         b.post("/manage/code", mapOf("next" to "/"))
         assertEquals("/", b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code)).headers["Location"])
-        assertTrue(b.get("/").text().contains("Running"))
+        assertTrue(b.get("/").text().contains("Everything's working"))
         assertTrue("others still get the QR sign-in", f.Browser().get("/").text().contains("QR /"))
     }
 
@@ -99,7 +99,7 @@ class ManageServerTest {
         val r = b.get("/", mapOf("sec-fetch-site" to "cross-site"))
         assertTrue(r.text().contains("http-equiv=\"refresh\""))
         b.cookies[ManageServer.SESSION] = cookie!!
-        assertTrue(b.get("/", mapOf("sec-fetch-site" to "same-origin")).text().contains("Running"))
+        assertTrue(b.get("/", mapOf("sec-fetch-site" to "same-origin")).text().contains("Everything's working"))
     }
 
     @Test fun onlyThePanelsOwnNamesAreServed() {
@@ -231,7 +231,7 @@ class ManageServerTest {
         assertTrue(b.get("/").text().contains("Manage this panel</h1>"))
         b.signInWithHa()
         assertNotEquals("chosen-by-an-attacker-0123456789", b.cookies[ManageServer.SESSION])
-        assertTrue(b.get("/").text().contains("Running"))
+        assertTrue(b.get("/").text().contains("Everything's working"))
     }
 
     @Test fun sessionsEndWhenThePanelsHaAddressChanges() {
@@ -426,7 +426,7 @@ class ManageServerTest {
         val other = f.sessions.list(f.haBase).first { it.browser == "Chrome on Windows" }
         assertEquals(303, a.post("/security/signout", mapOf("csrf" to a.csrf(), "id" to other.id)).status)
         assertTrue(b.get("/").text().contains("Manage this panel</h1>"))
-        assertTrue(a.get("/").text().contains("Running"))
+        assertTrue(a.get("/").text().contains("Everything's working"))
     }
 
     @Test fun theDiagnosticsFileHasNoTokensOrKeys() {

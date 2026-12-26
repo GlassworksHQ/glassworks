@@ -38,6 +38,5 @@
   "wallbase.title": "Wandsockel",
   "wallbase.detail": "Der verkabelte Sockel des S1",
   "wallbase.off_note": "Der Wandsockel ist aus. Das Panel schließt seine Schnittstelle, und die Relais und Tasten des Sockels sind in Home Assistant nicht verfügbar, bis du ihn einschaltest.",
-  "wallbase.none.native": "Was ein Wandsockel mitbringt",
-  "wallbase.relay.on": "Relais {ch} an"
+  "wallbase.none.native": "Was ein Wandsockel mitbringt"
 }

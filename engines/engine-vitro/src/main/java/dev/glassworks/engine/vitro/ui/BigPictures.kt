@@ -1,0 +1,374 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.app.ActivityManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
+import dev.glassworks.platform.Platform
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * The pictures the cards show at the size they're drawn at ([PictureBox], #4153), and what they may take together: a tablet full of
+ * photos would hold several times what it did. Over [limit] the card farthest off screen goes back to a small copy, and is sharp again
+ * when it comes within a screen. Main thread.
+ *
+ * The card layers have a limit of their own ([LayerPool.budgetBytes], 16 MB on a 2 GB panel), in GPU memory: both can be full at once.
+ */
+internal class BigPictures(private val limit: Long) {
+    /** [stuck]: there was no memory for its small copy, so it gives no way to another ([keep]). */
+    private class Hold(val bitmap: Bitmap, val stuck: Boolean = false, val letGo: () -> Unit)
+
+    private val holds = LinkedHashMap<SizedPicture, Hold>()
+    private val waiting = LinkedHashSet<SizedPicture>()
+
+    /** Till when no photo that shows as a small one gets a sharp one, not even one on its way: there was no memory for a copy just now ([keep]). */
+    private var tightUntil = 0L
+    val tight: Boolean get() = SystemClock.uptimeMillis() < tightUntil
+    private var observer: ViewTreeObserver? = null
+    private var look: Runnable? = null
+    private val scrolled = ViewTreeObserver.OnScrollChangedListener { soon() }
+
+    /** A view that was hidden, or whose cards above changed, is laid out again. */
+    private val laidOut = ViewTreeObserver.OnGlobalLayoutListener { soon() }
+
+    /** What the pictures held take ([cost]), each counted once however many cards show it. */
+    val used: Long get() = holds.values.map { it.bitmap }.distinct().sumOf { cost(it.allocationByteCount.toLong()) }
+
+    /**
+     * What a picture of [bytes] takes once it's drawn: its pixels, and the copy Android makes of them for the graphics chip. Twenty photos
+     * of 13 MB took 27 MB more than their small ones on an S1 (2026-12-24).
+     */
+    private fun cost(bytes: Long) = 2 * bytes
+
+    /**
+     * [owner] wants to show [bitmap]: true when it may, with others sent back to a small copy ([letGo]) for it if they're farther off.
+     * False: it's the farthest itself, or everything's on screen and there's no room.
+     */
+    fun hold(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit): Boolean {
+        VitroThreads.assertMain("BigPictures.hold")
+        holds.keys.filter { !it.view.isAttachedToWindow && it !== owner }.forEach(holds::remove)
+        holds.remove(owner)
+        holds[owner] = Hold(bitmap, letGo = letGo)
+        while (used > limit) {
+            // The last to ask gives way among those as near.
+            val far = holds.keys.reversed().maxByOrNull { it.away() } ?: break
+            val hold = holds.remove(far) ?: break
+            if (far === owner) return false
+            hold.letGo()
+        }
+        listen()
+        return true
+    }
+
+    /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy: it counts, no other is read sharp in its place ([fits]), and it's asked again in its turn. */
+    fun keep(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit) {
+        waiting -= owner
+        holds[owner] = Hold(bitmap, stuck = true, letGo = letGo)
+        tightUntil = SystemClock.uptimeMillis() + TIGHT_MS
+        listen()
+    }
+
+    /**
+     * Those whose cards the page has left behind go back to a small copy, room or not: held up to the limit, they took 18 MB more after a
+     * trip down a page of twenty photos than as it opened (S1, 2026-12-25). Not a hidden view's, which comes back as it was.
+     */
+    private fun leaveBehind() {
+        for (owner in holds.keys.filter { it.view.isShown && it.leftBehind() }) holds.remove(owner)?.letGo?.invoke()
+    }
+
+    /**
+     * Whether [owner]'s picture, [bytes] large, would stay: with those as near as it, or nearer, there's room for it, and the others give
+     * way. Asked before one is read, so none is read again and again only to be refused.
+     */
+    fun fits(owner: SizedPicture, bytes: Long): Boolean {
+        if (tight) return false
+        val away = owner.away()
+        return holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values.map { it.bitmap }.distinct()
+            .sumOf { cost(it.allocationByteCount.toLong()) } + cost(bytes) <= limit
+    }
+
+    fun drop(owner: SizedPicture) {
+        holds -= owner
+        waiting -= owner
+        listen()
+    }
+
+    /** [owner] shows a small copy until it's near. */
+    fun await(owner: SizedPicture) {
+        waiting += owner
+        listen()
+    }
+
+    private fun listen() {
+        val any = anyone()
+        val on = any?.view?.viewTreeObserver
+        if (on === observer && (on == null || on.isAlive)) return
+        observer?.takeIf { it.isAlive }?.let { it.removeOnScrollChangedListener(scrolled); it.removeOnGlobalLayoutListener(laidOut) }
+        observer = on?.also { it.addOnScrollChangedListener(scrolled); it.addOnGlobalLayoutListener(laidOut) }
+    }
+
+    private fun anyone(): SizedPicture? = (waiting.asSequence() + holds.keys).firstOrNull { it.view.isAttachedToWindow }
+
+    /** Looks at who's near now, once a scroll has gone on for [LOOK_MS]: not in each of its frames. */
+    private fun soon() {
+        val view = anyone()?.view ?: return
+        if (look != null) return
+        look = Runnable {
+            look = null
+            leaveBehind()
+            waiting.filter { it.view.isAttachedToWindow && it.due() }.forEach { waiting -= it; it.sharpen() }
+            listen()
+        }.also { view.postDelayed(it, LOOK_MS) }
+    }
+
+    companion object {
+        private const val LOOK_MS = 80L
+        internal const val TIGHT_MS = 10_000L
+        private const val MB = 1024L * 1024
+
+        /**
+         * [limit] for this device: 8 MB with 1 GB of memory, 12 with 2 GB, 32 above, and never more than an eighth of what Android
+         * gives the app, where a bitmap counts against that (before Android 8).
+         */
+        fun limitFor(context: Context): Long {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return 8 * MB
+            val total = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem
+            return limitOf(total, if (Platform.hasNativeBitmaps) null else am.memoryClass)
+        }
+
+        /** The most one picture may take while it's read twice as large as it's shown ([ImageBody.largestRead]), on a panel with this [limit]. */
+        fun largestRead(limit: Long): Long = limit * 3 / 2
+
+        /** [limitFor] a device with [total] bytes, whose heap of [heapMb] holds the bitmaps too (tests). MemTotal reads below the nominal size. */
+        fun limitOf(total: Long, heapMb: Int?): Long {
+            val byMemory = when {
+                total <= 1_300 * MB -> 8 * MB
+                total <= 2_300 * MB -> 12 * MB
+                else -> 32 * MB
+            }
+            return if (heapMb == null) byMemory else min(byMemory, heapMb * MB / 8)
+        }
+    }
+}
+
+/**
+ * One picture of a card, shown in [view], read at the size it's drawn at once that's known: after the first layout, and in a card
+ * within a screen of what's seen. One farther down shows a copy as small as before until the page comes near it, and one whose box grows keeps
+ * what it shows until the sharper one is there. [box] says what it's drawn in now, null while that isn't known.
+ */
+internal class SizedPicture(private val ctx: VitroCardContext, val view: View, private val box: () -> PictureBox?) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
+    private val pictures get() = ctx.session.bigPictures(ctx.context)
+    internal val picturesForTests: BigPictures get() = pictures
+    private var url: String? = null
+    private var show: ((Bitmap?) -> Unit)? = null
+    private var refused: () -> Unit = {}
+    private var asked = 0
+    private var first: (() -> Unit)? = null
+
+    /** The long side of what's shown, and the picture's own size, px. */
+    private var shown = 0
+    private var natural: Pair<Int, Int>? = null
+
+    /** How many bytes a pixel of it takes, by its kind. */
+    private var config: Bitmap.Config? = null
+
+    /** Counts what's shown and what's on its way to be, so a small copy that comes late isn't shown over a sharp one. */
+    private var step = 0
+
+    /** The large one it holds, if it does. */
+    private var held: Bitmap? = null
+
+    /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
+    fun load(url: String, refused: () -> Unit = {}, done: (Bitmap?) -> Unit) {
+        val ask = ++asked
+        this.url = url
+        show = done
+        this.refused = refused
+        shown = 0
+        natural = null
+        held = null
+        pictures.drop(this)
+        unlisten()
+        view.addOnLayoutChangeListener(this)
+        view.addOnAttachStateChangeListener(this)
+        val go = { if (ask == asked) begin(ask) }
+        // A card being built has no size yet: the layout in the same frame gives it one. One that has none after it (squeezed away)
+        // loads as before.
+        fun waits() = view.isAttachedToWindow && !view.isLaidOut
+        if (view.isLaidOut) go() else if (waits()) first = go else ctx.main.post { if (waits()) first = go else go() }
+    }
+
+    /** Shows nothing more, and lets go of what it holds. */
+    fun clear() {
+        asked++
+        url = null
+        show = null
+        first = null
+        held = null
+        SharpPictures.forget(this)
+        unlisten()
+        pictures.drop(this)
+    }
+
+    private fun unlisten() {
+        view.removeOnLayoutChangeListener(this)
+        view.removeOnAttachStateChangeListener(this)
+    }
+
+    private fun begin(ask: Int) {
+        val url = url ?: return
+        val at = if (near() && !isCamera(url)) box() else null
+        ctx.loadImage(url, view, box = at, refused = { if (ask == asked && shown == 0) refused() }) { got(ask, it) }
+    }
+
+    private fun got(ask: Int, bitmap: Bitmap?) {
+        if (ask != asked) return
+        // Freed while it was on its way here, as the last card that had it let it go: read again.
+        if (bitmap?.isRecycled == true) return begin(ask)
+        if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
+        // An SVG has no sharper copy than this one, whatever size it says it has.
+        natural = VitroImageCache.naturalSize(bitmap)?.takeUnless { VitroImageCache.isDrawn(bitmap) } ?: (bitmap.width to bitmap.height)
+        val long = max(bitmap.width, bitmap.height)
+        val big = long > VitroCardContext.MAX_IMAGE_DIM
+        if (big && shown > 0 && pictures.tight) return pictures.await(this)
+        if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)
+        put(bitmap)
+        held = bitmap.takeIf { big }
+        if (!big && wants()) whenDue()
+    }
+
+    private fun put(bitmap: Bitmap) {
+        step++
+        shown = max(bitmap.width, bitmap.height)
+        config = bitmap.config
+        show?.invoke(bitmap)
+        SharpPictures.shows(this, bitmap.takeIf { shown > VitroCardContext.MAX_IMAGE_DIM })
+    }
+
+    /** Is sharp once there's reason and room for it: at once, or as the page comes near. */
+    private fun whenDue() { if (due()) sharpen() else pictures.await(this) }
+
+    /** Whether to read it sharp now: it's near, its box needs it, and it would stay. */
+    fun due(): Boolean {
+        if (!near() || !wants()) return false
+        val (w, h) = natural ?: return false
+        val long = (box() ?: return false).longSide(w, h).toLong()
+        return pictures.fits(this, long * long * min(w, h) / max(w, h) * (if (config == Bitmap.Config.RGB_565) 2 else 4) * 101 / 100)
+    }
+
+    /** The key the usual, small picture of this address is cached under, as [VitroCardContext.loadImage] has it; null for one it doesn't cache there. */
+    private fun smallKey(): String? = url?.trim()?.takeUnless { it.startsWith("data:", ignoreCase = true) || MediaSourceResolver.isMediaSource(it) || VitroCardContext.isLive(it) }?.let(ctx::absoluteUrl)
+
+    /**
+     * Shows a copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. The one the
+     * cache still has, else a new one, which goes there: twenty photos were in memory twice as small ones (S1, 2026-12-25). Made off the
+     * main thread, as this runs while somebody scrolls: what's shown stays until it's there, and counts for nothing meanwhile.
+     */
+    private fun small(bitmap: Bitmap) {
+        val key = smallKey()
+        val generation = VitroImageCache.generation
+        val trim = VitroImageCache.trimEpoch
+        key?.let(VitroImageCache::getBitmap)?.takeIf { max(it.width, it.height) <= VitroCardContext.MAX_IMAGE_DIM }?.let { cached ->
+            held = null
+            // Not while the one that asked is still counting what it holds ([BigPictures.hold]).
+            val (ask, turn) = asked to ++step
+            SharpPictures.copying(bitmap)
+            ctx.main.post {
+                if (ask == asked && turn == step) put(cached)
+                SharpPictures.copiedFrom(bitmap, view)
+            }
+            pictures.await(this)
+            return
+        }
+        val own = natural?.let { (w, h) -> max(w, h) } ?: max(bitmap.width, bitmap.height)
+        val scale = own.toFloat() / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM) / max(bitmap.width, bitmap.height)
+        held = null
+        shown = (max(bitmap.width, bitmap.height) * scale).toInt()
+        config = bitmap.config
+        val ask = asked
+        val turn = ++step
+        SharpPictures.copying(bitmap)
+        // Ahead of what's being loaded: until it's there the large one is still held.
+        ImagePool.runFirst {
+            val copy = try {
+                shrink(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()))
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+            ctx.main.post {
+                // Unless another picture, or this one sharp again, came first.
+                if (copy != null && key != null) VitroImageCache.putBitmap(key, copy, generation, trim)
+                if (ask == asked && turn == step) {
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
+                    put(copy ?: bitmap)
+                    if (copy == null) {
+                        held = bitmap
+                        pictures.keep(this, bitmap) { small(bitmap) }
+                    }
+                }
+                SharpPictures.copiedFrom(bitmap, view)
+            }
+        }
+        pictures.await(this)
+    }
+
+    /** Whether its box needs a sharper copy than the one shown. */
+    private fun wants(): Boolean {
+        val (w, h) = natural ?: return false
+        if (shown == 0 || isCamera(url ?: return false)) return false
+        return (box() ?: return false).longSide(w, h) > shown + 1
+    }
+
+    /** Reads it at its size now, what's shown staying until it's there. */
+    fun sharpen() {
+        val url = url ?: return
+        val at = box() ?: return
+        if (!wants()) return
+        val ask = asked
+        ctx.loadImage(url, view, box = at) { sharper -> if (ask == asked && sharper != null && max(sharper.width, sharper.height) > shown) got(ask, sharper) }
+    }
+
+    /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */
+    private fun isCamera(url: String) = VitroCardContext.isLive(url) || "/api/camera_proxy" in url
+
+    /** How far off screen, px down or up, 0 for one that's on it; the farthest for one that isn't shown. */
+    fun away(): Int {
+        if (!view.isAttachedToWindow || !view.isShown) return Int.MAX_VALUE
+        val at = IntArray(2).also(view::getLocationInWindow)
+        val window = Rect(0, 0, view.rootView.width, view.rootView.height)
+        return max(0, max(at[1] - window.bottom, -(at[1] + view.height)) + 1)
+    }
+
+    /** Farther off screen than [near], by half a screen: one at the edge doesn't come and go. */
+    fun leftBehind(): Boolean = away() > view.rootView.height * 3 / 2
+
+    /** On screen, or within one screen of it. */
+    fun near(): Boolean = away() <= view.rootView.height + 1
+
+    /** A card that left the page (its view rebuilt) counts for nothing there, and isn't kept for its picture. */
+    override fun onViewDetachedFromWindow(v: View) = pictures.drop(this)
+
+    /** Back on the page: it counts again. */
+    override fun onViewAttachedToWindow(v: View) {
+        val bitmap = held
+        if (bitmap != null) { if (!pictures.hold(this, bitmap) { small(bitmap) }) small(bitmap) } else if (wants()) whenDue()
+    }
+
+    override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+        first?.let { first = null; it(); return }
+        if ((r - l != or - ol || b - t != ob - ot) && wants()) whenDue()
+    }
+
+    companion object {
+        /** Makes a small copy, or a test's stand-in. */
+        internal var shrink: (Bitmap, Int, Int) -> Bitmap = { from, w, h -> Bitmap.createScaledBitmap(from, w, h, true) }
+    }
+}

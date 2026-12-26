@@ -333,6 +333,7 @@ internal object SvgPicture {
         }
         Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
             svg.renderToCanvas(Canvas(it), RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), bh.toFloat()))
+            VitroImageCache.recordDrawn(it)
             VitroImageCache.recordNaturalSize(it, Math.round(natW).coerceAtLeast(1), Math.round(natH).coerceAtLeast(1))
         }
     } catch (e: Exception) {

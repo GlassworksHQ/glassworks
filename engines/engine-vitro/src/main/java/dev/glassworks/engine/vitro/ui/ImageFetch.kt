@@ -88,6 +88,7 @@ internal fun VitroCardContext.fetchBitmap(
     diagnosticUrl: String = fullUrl,
     onHttpStatus: ((Int) -> Unit)? = null,
     noAnswer: () -> Unit = {},
+    box: PictureBox? = null,
     drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
@@ -113,6 +114,8 @@ internal fun VitroCardContext.fetchBitmap(
                             fullColor = fullColor,
                             maxDim = maxDim,
                             naturalSizeOut = naturalSizeOut,
+                            box = box,
+                            still = snapshot == null && !VitroCardContext.isLive(fullUrl) && "/api/camera_proxy" !in fullUrl,
                         ) { bytes, length, total ->
                             // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
                             SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }

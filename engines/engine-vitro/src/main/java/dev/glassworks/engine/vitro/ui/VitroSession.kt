@@ -274,6 +274,13 @@ class VitroSession(
     internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
     /** The pictures nothing answered for, asked for again when the connection is back. */
     internal val picturesAgain by lazy(LazyThreadSafetyMode.NONE) { PicturesAgain(this) }
+    /** Tests set their own limit. */
+    internal var big: BigPictures? = null
+    /** The pictures shown at the size they're drawn at, and their limit. */
+    internal fun bigPictures(context: android.content.Context): BigPictures = big ?: BigPictures.limitFor(context).let { limit ->
+        ImageBody.largestRead = BigPictures.largestRead(limit)
+        BigPictures(limit).also { big = it }
+    }
     internal val canTalk: Boolean get() = cameraTalk != null && cameraPlayers?.supportsTalk == true
     /** The main thread, for the cards' own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler = GuardedHandler(Looper.getMainLooper())
