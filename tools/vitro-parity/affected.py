@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which corpus cases a pull request can change on the device parity run.
 
-What it touches: reads the repo, runs `git diff` and `git show` between two commits. It writes nothing but its
+What it touches: reads the repo, reads two commits with Git. It writes nothing but its
 outputs (--github-output, --summary, --cases-file). No device, no network.
 
     python3 tools/vitro-parity/affected.py (--base HEAD^1 | --full REASON) [--head HEAD] [--full-label]
@@ -29,6 +29,7 @@ How it decides, with no list of which file draws which card kept by hand:
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
+from collections.abc import Mapping
 import json
 import os
 import re
@@ -774,14 +775,31 @@ def untraced_resource_reads(modules):
 
 # ---------------------------------------------------------------------------------------------------------------- corpus
 
-def load_cases(root):
-    d = os.path.join(root, PARITY, "corpus")
-    out = {}
-    for f in sorted(os.listdir(d)):
-        if f.endswith(".json"):
-            with open(os.path.join(d, f), encoding="utf-8") as fh:
-                out[f[:-5]] = json.load(fh)
-    return out
+class Corpus(Mapping):
+    """Index names once. Only selections that inspect every card need every JSON body."""
+
+    # The scripts job runs test_fakehome.py on every change. Its Corpus.cases()
+    # parses every JSON file, including cases the device selector never opens.
+    def __init__(self, root):
+        directory = os.path.join(root, PARITY, "corpus")
+        self.paths = {f[:-5]: os.path.join(directory, f)
+                      for f in sorted(os.listdir(directory)) if f.endswith(".json")}
+        self.loaded = {}
+
+    def __iter__(self):
+        return iter(self.paths)
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __contains__(self, key):
+        return key in self.paths
+
+    def __getitem__(self, key):
+        if key not in self.loaded:
+            with open(self.paths[key], encoding="utf-8") as fh:
+                self.loaded[key] = json.load(fh)
+        return self.loaded[key]
 
 
 def types_of(case):
@@ -840,11 +858,12 @@ def cases_for_types(cases, types, *, routing=False, kotlin_routes=()):
 
 # ---------------------------------------------------------------------------------------------------------------- git
 
-def git(*args, root=ROOT):
-    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, check=True).stdout
+def git(*args, root=None, text=True):
+    root = root or ROOT
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=text, check=True).stdout
 
 
-def changed_files(base, head, root=ROOT):
+def changed_files(base, head, root=None):
     """[(status, path)] between the commits, renames split into a delete and an add."""
     out = []
     for line in git("diff", "--name-status", "--no-renames", base, head, root=root).splitlines():
@@ -869,12 +888,47 @@ def hunks(base, head, path):
     return old, new
 
 
-def module_at(rev):
+def read_blobs(specs, root):
+    """Read Git objects in request order. Sizes count bytes, including any embedded newlines."""
+    if not specs:
+        return []
+    proc = subprocess.run(
+        ["git", "-C", root, "cat-file", "--batch"],
+        input=("\n".join(specs) + "\n").encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    out = proc.stdout
+    pos = 0
+    blobs = []
+    for _ in specs:
+        nl = out.index(b"\n", pos)
+        header = out[pos:nl].decode("utf-8", errors="replace")
+        pos = nl + 1
+        if header.endswith(" missing"):
+            blobs.append(None)
+        else:
+            size = int(header.rsplit(" ", 1)[1])
+            blobs.append(out[pos:pos + size])
+            pos += size + 1
+    return blobs
+
+
+def module_at(rev, root=None):
+    # Use object IDs so even unusual filenames stay out of the line-based batch protocol.
+    listing = git("ls-tree", "-rz", "--end-of-options", rev, "--", VITRO_SRC, root=root, text=False)
+    sources = {}
+    for entry in listing.split(b"\0"):
+        if entry.endswith(b".kt"):
+            meta, path = entry.split(b"\t", 1)
+            sources[path.decode("utf-8")] = meta.split()[2].decode("ascii")
+    if not sources:
+        raise ValueError(f"No Kotlin sources at {rev}:{VITRO_SRC}")
     files = {}
-    listing = git("ls-tree", "-r", "--name-only", rev, "--", VITRO_SRC)
-    for p in listing.splitlines():
-        if p.endswith(".kt"):
-            files[p] = git("show", f"{rev}:{p}")
+    for path, blob in zip(sources, read_blobs(sources.values(), root or ROOT), strict=True):
+        if blob is None:
+            raise ValueError(f"Missing Kotlin source at {rev}:{path}")
+        files[path] = blob.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     return Module(files)
 
 
@@ -910,8 +964,8 @@ def choose(changes, cases, kotlin=None, device_known=None, native_options=None, 
     read only when it changed. [device_known]: () -> the device-known.json keys that differ. [native_options]: () ->
     the card types whose native-options.json entry differs, or None when anything else in it does.
     [ref_provenance_only]: (path) -> True when a modified ref JSON differs only in REF_PROVENANCE_KEYS. [pr_no_full]: a
-    pull request that draws what its change directly affects even when something in it affects every case: the rest of
-    its Kotlin is still traced (#3949)."""
+    pull request, whose own cases are found even when something in it affects every case: the rest of its Kotlin is
+    still traced (#3949)."""
     sel = Selection()
     if full_label:
         sel.everything("the pull request has the `device-full` label")
@@ -1035,8 +1089,9 @@ def corpus_change(sel, path, cases, device_known, ref_provenance_only=None):
         sel.everything(f"`{rel}`: every case reads it")
 
 
-def plan(sel, cases, *, pr_no_full=False):
-    """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}."""
+def plan(sel, cases, *, pr_no_full=False, full_label=False):
+    """{mode: full|selected|skip, cases: [id], affected, smoke, affected_cases: [id], summary: [lines]}. [full_label]: a
+    pull request that draws everything, whose own cases are still named (#1612)."""
     lines = ["### Device parity: which cases this pull request draws", ""]
     affected = {c: w for c, w in sel.affected.items() if c in cases and drawn(cases[c])}
     not_drawn = sorted(c for c in sel.affected if c in cases and not drawn(cases[c]))
@@ -1059,9 +1114,11 @@ def plan(sel, cases, *, pr_no_full=False):
         return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
                 "affected_cases": sorted(affected), "summary": lines + reason_lines(sel)}
     if sel.full:
-        return {"mode": "full", "cases": [],
-                "affected": 0, "smoke": 0, "affected_cases": [],
-                "summary": lines + [f"**The whole corpus:** {sel.full}.", ""] + reason_lines(sel)}
+        # Only a pull request has cases of its own: a push or the nightly that draws everything names none.
+        own = sorted(affected) if full_label else []
+        lines += [f"**The whole corpus:** {sel.full}." + (f" {len(own)} case(s) are ones this change can affect." if own else ""), ""]
+        return {"mode": "full", "cases": [], "affected": len(own), "smoke": 0, "affected_cases": own,
+                "summary": lines + reason_lines(sel)}
     lines += [f"**{len(ids)} case(s):** {len(affected)} this change can affect, {len(smoke)} from the "
               "smoke set (the device harness itself). The nightly and the `device-full` label draw the whole corpus.", ""]
     if not_drawn:
@@ -1074,8 +1131,9 @@ def plan(sel, cases, *, pr_no_full=False):
         if len(affected) > 400:
             lines += [f"| … | {len(affected) - 400} more |"]
         lines += ["", "</details>", ""]
-    # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check
-    # fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what can have fixed it.
+    # affected_cases: the cases this change can affect, without the smoke set: where a stale device-known.json check or a
+    # card that wasn't judged fails the run (DeviceParityReportTest, -PvitroDeviceAffected), since this change is what
+    # can have fixed or broken it.
     return {"mode": "selected", "cases": ids, "affected": len(affected), "smoke": len(smoke),
             "affected_cases": sorted(affected), "summary": lines}
 
@@ -1161,7 +1219,7 @@ def ref_json_diff_is_provenance_only(a, b):
     }
 
 
-def ref_provenance_only_paths(base, head, changes, root=ROOT):
+def ref_provenance_only_paths(base, head, changes, root=None):
     """The modified `refs/**/*.json` paths in [changes] whose base and head JSON objects differ only in
     REF_PROVENANCE_KEYS. Added, deleted, non-object or unreadable JSON never qualifies."""
     candidates = [
@@ -1171,25 +1229,7 @@ def ref_provenance_only_paths(base, head, changes, root=ROOT):
     if not candidates:
         return set()
     specs = [f"{rev}:{p}" for p in candidates for rev in (base, head)]
-    proc = subprocess.run(
-        ["git", "-C", root, "cat-file", "--batch"],
-        input=("\n".join(specs) + "\n").encode("utf-8"),
-        capture_output=True,
-        check=True,
-    )
-    out = proc.stdout
-    pos = 0
-    blobs = []
-    for _ in specs:
-        nl = out.index(b"\n", pos)
-        header = out[pos:nl].decode("utf-8", errors="replace")
-        pos = nl + 1
-        if header.endswith(" missing"):
-            blobs.append(None)
-        else:
-            size = int(header.rsplit(" ", 1)[1])
-            blobs.append(out[pos:pos + size])
-            pos += size + 1
+    blobs = read_blobs(specs, root or ROOT)
     provenance_only = set()
     for i, p in enumerate(candidates):
         a_raw, b_raw = blobs[2 * i], blobs[2 * i + 1]
@@ -1229,7 +1269,7 @@ def main(argv=None):
     ap.add_argument("--cases-file")
     ap.add_argument("--affected-file")
     a = ap.parse_args(argv)
-    cases = load_cases(ROOT)
+    cases = Corpus(ROOT)
     why = a.full or "explicit full run"
     try:
         changes = None if a.full is not None else changed_files(a.base, a.head)
@@ -1238,8 +1278,14 @@ def main(argv=None):
         why = f"git couldn't compare {a.base} with {a.head} ({e.stderr.strip()[:200]})"
 
     def kotlin():
-        kt = [p for _, p in changes if p.startswith(VITRO_SRC) and p.endswith(".kt")]
-        return (module_at(a.base), module_at(a.head)), {p: hunks(a.base, a.head, p) for p in kt}
+        base, head = module_at(a.base), module_at(a.head)
+        ranges = {}
+        for status, path in changes:
+            if path.startswith(VITRO_SRC) and path.endswith(".kt"):
+                if (status != "A" and path not in base.files) or (status != "D" and path not in head.files):
+                    raise ValueError(f"Missing changed Kotlin source: {path}")
+                ranges[path] = hunks(a.base, a.head, path)
+        return (base, head), ranges
 
     if changes is None:
         sel = Selection()
@@ -1256,8 +1302,8 @@ def main(argv=None):
         sel = choose(changes, cases, kotlin=kotlin, device_known=lambda: device_known_diff(a.base, a.head),
                      native_options=lambda: native_options_diff(a.base, a.head),
                      ref_provenance_only=is_prov_only, full_label=a.full_label,
-                     pr_no_full=a.pr_no_full and not a.full_label)
-    p = plan(sel, cases, pr_no_full=bool(changes is not None and a.pr_no_full and not a.full_label))
+                     pr_no_full=a.pr_no_full or a.full_label)  # with the label too: its own cases are traced the same way
+    p = plan(sel, cases, pr_no_full=bool(changes is not None and a.pr_no_full and not a.full_label), full_label=a.full_label)
     text = "\n".join(p["summary"]) + "\n"
     print(json.dumps({"mode": p["mode"], "cases": p["cases"]}) if a.json else text)
     if a.summary:

@@ -73,12 +73,12 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # against the Kotlin.
 HOST_THRESHOLD = {"bounds": 3.0, "position": 8.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
-DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
+DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "stray": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05, "overflow": 1.0}
 CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
 DEVICE_KNOWN_META = ("level",)
 # How much worse (in each check's own unit, larger is worse) a recorded case may get before it's news.
-SLACK = {"pixels": 0.02, "region": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
+SLACK = {"pixels": 0.02, "region": 0.02, "stray": 0.02, "bounds": 1.0, "font": 0.5, "texts": 0.5, "cards": 0.5, "ink": 0.02,
          "shape": 0.05, "weight": 0.02, "width": 0.01, "size": 1.0, "chrome-pos": 1.0, "chrome-color": 0.02,
          "overflow": 1.0, "text-missing": 0.5, "text-extra": 0.5, "text-cut": 0.5, "text-chars": 0.5, "text-wrap": 0.5, "text": 0.5}
 UNBOUNDED = 1e9  # an infinite bounds Δ (a card one side lacks), as JSON can hold it
@@ -104,7 +104,7 @@ CARD = "card"
 CATEGORICAL = ("cards", "texts", "text-missing", "text-extra", "text-cut", "text-chars", "text-wrap", "text")
 
 CHECK_WORDS = {
-    "pixels": "pixels", "region": "region color", "bounds": "card bounds", "font": "font size", "position": "text position", "texts": "texts found",
+    "pixels": "pixels", "region": "region color", "stray": "stray color", "bounds": "card bounds", "font": "font size", "position": "text position", "texts": "texts found",
     "cards": "card count", "ink": "ink", "shape": "shape (SSIM)", "weight": "text weight", "width": "text width",
     "size": "text size", "chrome-pos": "chrome position", "chrome-color": "chrome color",
     "overflow": "overflow past the card", "text-missing": "text missing", "text-extra": "extra text", "text-cut": "text cut",
@@ -144,7 +144,7 @@ def ratio(source, check, badness):
     if source == "host":
         if check in ("cards", "texts"):
             return badness
-        return badness / HOST_THRESHOLD[check]
+        return badness / (DEVICE_GATES[check] if check == "stray" else HOST_THRESHOLD[check])
     if check.startswith("text") or check == "cards":
         return badness
     if check == "shape":
@@ -172,7 +172,8 @@ def pct(v):
 
 def host_checks(r, threshold):
     """The host harness's failing checks for one result, from its numbers (ParityMeasure.over in ParityReport.kt):
-    structure only (card count, bounds, font size, text position, texts missing and extra). Its pixels are shown, never judged."""
+    structure (card count, bounds, font size, text position, texts missing and extra) and a color one side lacks. The rest
+    of its pixels is shown, never judged."""
     if "pixelTolerant" not in r:
         return {}, {}
     t = dict(HOST_THRESHOLD, **{k: v for k, v in threshold.items() if k in HOST_THRESHOLD})
@@ -211,6 +212,10 @@ def host_checks(r, threshold):
     if wraps:
         checks["text-wrap"] = len(wraps)
         shown["text-wrap"] = f"{len(wraps)} break differently: " + "; ".join(w[:120] for w in wraps[:2])
+    # A color one side lacks (ColorCheck.kt), the one thing about looks the host judges: named only where it failed.
+    if r.get("strayColor"):
+        checks["stray"] = r["stray"]
+        shown["stray"] = r["strayColor"]
     return checks, shown
 
 
@@ -234,6 +239,10 @@ def device_checks(card, reasons):
         if g.get("region") is not None and g["region"] > DEVICE_GATES["region"]:
             checks["region"] = g["region"]
             shown["region"] = f"Δ{g['region']:.2f} > {DEVICE_GATES['region']:.2f}"
+        # One wrong color is one check: `stray` only where the region color passes (Gates.strayAlone).
+        elif g.get("stray", 0) > DEVICE_GATES["stray"]:
+            checks["stray"] = g["stray"]
+            shown["stray"] = f"Δ{g['stray']:.2f} > {DEVICE_GATES['stray']:.2f}"
         if g.get("ssim") is not None and g["ssim"] < DEVICE_GATES["shape"]:
             checks["shape"] = 1 - g["ssim"]
             shown["shape"] = f"SSIM {g['ssim']:.2f} < {DEVICE_GATES['shape']:.2f}"
@@ -481,6 +490,7 @@ def title(fam):
         "texts": "leaves out text HA shows" if fam.band == "one" else "leaves out several texts HA shows",
         "pixels": f"looks {how} different from HA's" if fam.band != "far" else "looks very different from HA's",
         "region": f"has an area colored {how} differently from HA's",
+        "stray": "has a color HA's doesn't have there, or lacks one",
         "bounds": "is a few px off HA's size or place" if fam.band == "slight" else
                   "has a different size or place than HA's" if fam.band == "clear" else "is far off HA's size or place",
         "font": "draws its text at another size than HA",
@@ -536,7 +546,7 @@ def device_entries(known, findings):
             continue
         raw = known.get(f.key) or {}
         e = {c: v for c, v in raw.items() if c not in DEVICE_KNOWN_META}
-        # A check that names no issue yet ("pending", "") links nothing: an entry with it would read as an issue that
+        # A check that names no issue yet ("") links nothing: an entry with it would read as an issue that
         # tracks the case, with no number to compare the case's measures against, and a case that got worse (or is
         # new) would never be news.
         n = (e.get(f.primary) if issue_number(e.get(f.primary)) else
@@ -550,8 +560,7 @@ def device_entries(known, findings):
                 if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
                     entry["escalated"] = True
             elif level in (None, "scoped"):
-                # "pending" is excused in the run too (DeviceKnown.judge).
-                excused = {c for c, v in e.items() if issue_number(v) or v == "pending"}
+                excused = {c for c, v in e.items() if issue_number(v)}
                 if any(c not in excused for c in f.checks):
                     entry["escalated"] = True
             out[f.key] = entry
@@ -1223,7 +1232,7 @@ def value(check, v):
     """A check's badness in its own words."""
     if check in ("pixels", "ink", "weight", "width"):
         return pct(v)
-    if check == "region":
+    if check in ("region", "stray"):
         return f"Δ{v:.2f}"
     if check == "shape":
         return f"SSIM {1 - v:.2f}"
@@ -1238,9 +1247,9 @@ def threshold(source, check):
     if source == "host":
         return {"bounds": f"{HOST_THRESHOLD['bounds']:.0f} px", "font": f"{HOST_THRESHOLD['font']:.0f} px",
                 "position": f"{HOST_THRESHOLD['position']:.0f} px", "texts": "none missing", "text-extra": "none extra", "text-wrap": "the same line breaks",
-                "cards": "the same count"}[check]
+                "cards": "the same count", "stray": f"Δ{DEVICE_GATES['stray']:.2f}"}[check]
     return {"ink": pct(DEVICE_GATES["ink"]), "shape": f"at least SSIM {DEVICE_GATES['shape']:.2f}",
-            "region": f"Δ{DEVICE_GATES['region']:.2f}",
+            "region": f"Δ{DEVICE_GATES['region']:.2f}", "stray": f"Δ{DEVICE_GATES['stray']:.2f}",
             "weight": "±" + pct(DEVICE_GATES["weight"]), "width": "±" + pct(DEVICE_GATES["width"]),
             "size": f"{DEVICE_GATES['size']:.0f} px", "cards": "the same count"}.get(check, "none")
 
@@ -1801,12 +1810,12 @@ def write_device_known(path, known):
 
 
 def unlinked(v):
-    """A device-known.json check that names no issue yet: "" (from --update-known) or "pending" (the list's first build)."""
-    return not v or v == "pending"
+    """A device-known.json check that names no issue yet: "" (from --update-known)."""
+    return not v
 
 
 def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
-    """Gives each device-known.json check without an issue ("", or "pending" from the list's first build) the issue that
+    """Gives each device-known.json check without an issue ("") the issue that
     tracks it, and keeps the file's one-line-per-card layout. Returns how many checks it linked.
 
     First the families this run found: the one `--apply` filed or the one the run linked. A card type's family takes the

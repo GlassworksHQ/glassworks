@@ -33,8 +33,8 @@ import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
-import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -112,7 +112,7 @@ internal object SpecialRows {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = ctx.px(40f)
-        setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        setPadding(ctx.span(0f, 16f), 0, ctx.span(0f, 16f), 0)
     }
 
     /**
@@ -297,6 +297,13 @@ internal object SpecialRows {
     internal fun badgeIconInsetAu(paint: android.graphics.Paint, dp: Float): Int = iconInsetAu(paint, dp, 40f)
 
     /**
+     * How far the svg of an `ha-icon` as tall as its box ([iconCss]) sits under the box's top, app units: the icon's line, on
+     * a strut line of [line] app units, starts there and overflows the box at its bottom.
+     */
+    internal fun iconOverflowAu(paint: android.graphics.Paint, dp: Float, line: Int, iconCss: Float): Int =
+        offsetAuOf(haIconParts(paint, dp, line, iconCss))
+
+    /**
      * How far the svg of an `ha-icon` centred in a box [boxCss] CSS px tall sits under the box's top, app units: the
      * box centres the icon's line ([haIconLineAu]), the svg sits where the line's strut puts it ([offsetAuOf]), both
      * halved and summed in integer app units as Gecko lays them out. [line] is the strut's line height, app units,
@@ -322,8 +329,8 @@ internal object SpecialRows {
     /** `ha-icon { padding: 8px; color: var(--state-icon-color) }` and the 16 px margin of what follows it. */
     private fun addIcon(ctx: VitroCardContext, parent: LinearLayout): MdiIconView {
         val icon = MdiIconView(ctx.context)
-        parent.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
-            marginStart = ctx.px(8f); marginEnd = ctx.px(8f + 16f)
+        parent.addView(icon, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply {
+            marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, 72f)
         })
         (parent as? IconRowLayout)?.icon = icon
         return icon
@@ -336,11 +343,13 @@ internal object SpecialRows {
      * s-row-call-service-*, #1041).
      */
     private fun showIcon(ctx: VitroCardContext, row: LinearLayout, icon: View, shown: Boolean, bareHeight: Int) {
-        val side = if (shown) ctx.px(24f) else 0
+        val side = if (shown) ctx.span(24f, 48f) else 0
         val lp = icon.layoutParams as LinearLayout.LayoutParams
         if (lp.width != side || lp.height != side) {
             lp.width = side
             lp.height = side
+            // The gap starts where the icon ends: at 48 px, or at 24 without one.
+            lp.marginEnd = if (shown) ctx.span(48f, 72f) else ctx.span(24f, 48f)
             icon.layoutParams = lp
         }
         icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
@@ -555,11 +564,9 @@ internal object SpecialRows {
         bottom: Float,
     ): View {
         val oneLine = ctx.viewport.phoneSized
-        val gap = ctx.px(8f)
         val chips = buttons.map { chip(ctx, it, observe) }
+        val lines = if (oneLine) ChipLines(ctx, chips, wraps = false) else ChipLines(ctx, chips, wraps = true, side, top, bottom)
         val box: ViewGroup = if (oneLine) {
-            val line = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL }
-            chips.forEachIndexed { i, c -> line.addView(c, LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(32f)).apply { if (i > 0) marginStart = gap }) }
             HorizontalScrollView(ctx.context).apply {
                 isHorizontalScrollBarEnabled = false
                 // It starts at its right end in a right-to-left page.
@@ -567,35 +574,35 @@ internal object SpecialRows {
                     isFillViewport = true
                     addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
                         override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                            if (line.width == 0) return
+                            if (lines.width == 0) return
                             removeOnLayoutChangeListener(this)
-                            scrollTo(line.width, 0)
+                            scrollTo(lines.width, 0)
                         }
                     })
                 }
-                addView(line, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+                addView(lines, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             }
         } else {
-            WrapRow(ctx.context, gap).apply { chips.forEach { addView(it, ViewGroup.LayoutParams(WRAP_CONTENT, ctx.px(32f))) } }
+            lines
         }
-        return ChipsRow(ctx).apply {
-            setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
+        return ChipsRow(ctx, chips, lines, if (oneLine) top else 0f, if (oneLine) bottom else 0f).apply {
+            if (oneLine) setPadding(ctx.px(side), ctx.px(top), ctx.px(side), ctx.px(bottom))
             addView(box, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            labels = chips.mapNotNull { c -> (c as? ViewGroup)?.let { g -> (0 until g.childCount).map(g::getChildAt).filterIsInstance<TextView>().firstOrNull() } }
         }
     }
 
     /**
-     * The buttons row in the card's column ([FractionalColumn]): whole px tall, but its top is where the rows above it
-     * leave it, unrounded. Each chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from
-     * there ([GeckoSnap]): the device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels'
-     * baselines at 503.5, drawn at 504, where Android's centering in the chip put them on 503.
+     * The buttons row in the card's column ([FractionalColumn]): its top is where the rows above it leave it, unrounded,
+     * and so is its height. A line that scrolls has its paddings, [top] and [bottom] CSS px, round the scroller. Each
+     * chip's label is centered on its 1.25rem line in the 32 px chip, its baseline snapped from there ([GeckoSnap]): the
+     * device run's `entities-special-rows-theme-primary` has the row 460.5 px down, its labels' baselines at 503.5, drawn
+     * at 504, where Android's centering in the chip put them on 503.
      */
-    private class ChipsRow(private val ctx: VitroCardContext) : FrameLayout(ctx.context), FractionalHeight {
-        /** Each chip's label, in a chip that is its parent. */
-        var labels: List<TextView> = emptyList()
-
-        override fun fractionalHeight(): Float = measuredHeight.toFloat()
+    private class ChipsRow(
+        private val ctx: VitroCardContext, private val chips: List<ButtonChip>, private val lines: ChipLines,
+        private val top: Float, private val bottom: Float,
+    ) : FrameLayout(ctx.context), FractionalHeight {
+        override fun fractionalHeight(): Float = (lines.exactHeightPx + (top + bottom) * ctx.dp).toFloat()
 
         // As tall as its rows, whatever the card has room for.
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
@@ -603,28 +610,25 @@ internal object SpecialRows {
 
         override fun placeAt(exactTop: Float, top: Int) {
             val dp = ctx.dp
-            val rowAu = GeckoSnap.au(exactTop, dp)
-            for (label in labels) {
-                val chip = label.parent as? View ?: continue
+            for (chip in chips) {
+                val label = chip.label
                 if (label.visibility != VISIBLE || chip.height == 0) continue
-                val chipTop = GeckoSnap.topIn(chip, this)
                 // `.label`'s line: 1.25rem for its 0.875rem text.
                 val line = Math.round(label.paint.textSize * (17.5f / 12.25f) * GeckoSnap.perPx(dp))
-                val baseline = GeckoSnap.centeredBaseline(rowAu + GeckoSnap.au(chipTop.toFloat(), dp), GeckoSnap.au(chip.height.toFloat(), dp), line, label.paint, dp)
-                label.baselineAt(baseline - top - chipTop)
+                val chipTop = exactTop + this.top * dp + chip.exactTopPx.toFloat()
+                val baseline = GeckoSnap.centeredBaseline(GeckoSnap.au(chipTop, dp), GeckoSnap.au(32f * dp, dp), line, label.paint, dp)
+                label.baselineAt(baseline - top - GeckoSnap.topIn(chip, this))
             }
         }
     }
 
-    private fun chip(ctx: VitroCardContext, conf: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): View {
+    private fun chip(ctx: VitroCardContext, conf: JSONObject, observe: (String, (EntityState?) -> Unit) -> Unit): ButtonChip {
         val entity = conf.optString("entity", "").ifEmpty { null }
         val showIcon = conf.opt("show_icon") != false
-        val chip = MirrorLinearLayout(ctx.context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            // Mirrored, the icon is in the wider padding of the other side.
-            clipToPadding = false
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(if (showIcon) 8f else 16f), 0, ctx.px(16f), 0)
+        val icon = MdiIconView(ctx.context)
+        // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
+        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
+        val chip = ButtonChip(ctx, icon.takeIf { showIcon }, label).apply {
             background = GradientDrawable().apply {
                 cornerRadius = 16f * ctx.dp
                 val c = ctx.theme.primaryTextColor
@@ -633,11 +637,6 @@ internal object SpecialRows {
             isClickable = true
             applyHaRipple(this, 16f * ctx.dp, ctx.theme.dark)
         }
-        val icon = MdiIconView(ctx.context)
-        if (showIcon) chip.addView(icon, LinearLayout.LayoutParams(ctx.px(18f), ctx.px(18f)))
-        // `.label`: 0.875rem (HA's root font is 14 px: 12.25 px) on a 1.25rem line.
-        val label = text(ctx, 12.25f, ctx.theme.primaryTextColor, view = GeckoCutText(ctx.context).apply { pageParagraph = true }).apply { setLineSpacing(0f, 1f) }
-        chip.addView(label, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (showIcon) marginStart = ctx.px(8f) })
         chip.bindHaActions(ctx, conf, entity, defaultTap = ActionConfig.defaultTap(entity), defaultHold = "more-info")
         VitroAccess.role(chip, A11yRole.BUTTON)
         val nameSpec = conf.opt("name")
@@ -680,53 +679,6 @@ internal object SpecialRows {
     /** `--ha-color-on-primary-normal`: a filled button's label. */
     private fun onPrimary(ctx: VitroCardContext): Int =
         ctx.theme.color("ha-color-on-primary-normal")
-
-    /** `display: flex; flex-wrap: wrap; gap`: children in lines, each line as tall as its tallest child. */
-    private class WrapRow(context: android.content.Context, private val gap: Int) : ViewGroup(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val max = MeasureSpec.getSize(widthMeasureSpec).takeIf { MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED } ?: Int.MAX_VALUE
-            var x = 0
-            var y = 0
-            var lineH = 0
-            var widest = 0
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                if (c.visibility == GONE) continue
-                c.measure(MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(c.layoutParams.height.coerceAtLeast(0), MeasureSpec.EXACTLY))
-                if (x > 0 && x + gap + c.measuredWidth > max) {
-                    y += lineH + gap
-                    x = 0
-                    lineH = 0
-                }
-                x += (if (x > 0) gap else 0) + c.measuredWidth
-                lineH = maxOf(lineH, c.measuredHeight)
-                widest = maxOf(widest, x)
-            }
-            val w = if (max == Int.MAX_VALUE) widest else max
-            setMeasuredDimension(w, y + lineH)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val max = r - l
-            var x = 0
-            var y = 0
-            var lineH = 0
-            for (i in 0 until childCount) {
-                val c = getChildAt(i)
-                if (c.visibility == GONE) continue
-                if (x > 0 && x + gap + c.measuredWidth > max) {
-                    y += lineH + gap
-                    x = 0
-                    lineH = 0
-                }
-                if (x > 0) x += gap
-                c.layout(x, y, x + c.measuredWidth, y + c.measuredHeight)
-                x += c.measuredWidth
-                lineH = maxOf(lineH, c.measuredHeight)
-            }
-            mirrorChildren(this)
-        }
-    }
 }
 
 /**

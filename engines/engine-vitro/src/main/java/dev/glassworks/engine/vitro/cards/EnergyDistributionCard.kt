@@ -54,11 +54,11 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
 
     init {
         config.raw.truthyText("title")?.let { title ->
-            column.addView(cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+            column.addView(cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = title
                 setCssLetterSpacing(-0.012f)
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
                 // `.card-header` is 20 px over the title and 24 under it, and `.card-content` starts 8 px up into that.
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

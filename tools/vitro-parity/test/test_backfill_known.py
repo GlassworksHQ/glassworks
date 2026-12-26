@@ -19,11 +19,11 @@ import report_issues as R  # noqa: E402
 from test_report_issues import Fixture, device_card, read, reporter_issue  # noqa: E402
 
 KNOWN = {
-    "w150/tile-a": {"ink": "pending", "shape": "#1001", "width": "pending"},
+    "w150/tile-a": {"ink": "", "shape": "#1001", "width": ""},
     "w150/glance-a": {"ink": ""},
-    "w324/glance-a": {"region": "pending"},
-    "w150/s-mushroom-fan-y": {"ink": "pending", "shape": "pending"},
-    "w498/t-glance-added-to-removed": {"weight": "pending", "size": "pending"},
+    "w324/glance-a": {"region": ""},
+    "w150/s-mushroom-fan-y": {"ink": "", "shape": ""},
+    "w498/t-glance-added-to-removed": {"weight": "", "size": ""},
 }
 
 
@@ -66,15 +66,15 @@ class BackfillTest(unittest.TestCase):
         self.assertEqual(code, 0)
         k = self.known()
         self.assertEqual(k["w150/tile-a"], {"ink": "#1300", "shape": "#1001", "width": "#1301"})  # shape: already linked, kept
-        self.assertEqual(k["w150/s-mushroom-fan-y"], {"ink": "#1303", "shape": "pending"})  # the per-check issue of that check only
+        self.assertEqual(k["w150/s-mushroom-fan-y"], {"ink": "#1303", "shape": ""})  # the per-check issue of that check only
         self.assertIn("without an issue: 3 filled, 5 left.", out)
 
     def test_what_stays_pending_says_why(self):
         _, out = self.backfill()
         k = self.known()
         self.assertEqual(k["w150/glance-a"], {"ink": ""})
-        self.assertEqual(k["w324/glance-a"], {"region": "pending"})
-        self.assertEqual(k["w498/t-glance-added-to-removed"], {"weight": "pending", "size": "pending"})
+        self.assertEqual(k["w324/glance-a"], {"region": ""})
+        self.assertEqual(k["w498/t-glance-added-to-removed"], {"weight": "", "size": ""})
         self.assertIn("Left: 2 × its card type's issue #1302 is closed (completed)", out)
         self.assertIn("Left: 1 × no open all-cards weight issue found it", out)
         self.assertIn("Left: 1 × no issue for `device · native · transition:added-to-removed`", out)
@@ -101,7 +101,7 @@ class BackfillTest(unittest.TestCase):
 
     def test_the_layout_is_device_parity_report_tests(self):
         # One line a card, the checks as they come: a file the Kotlin wrote is written back byte for byte.
-        text = '{\n "_comment": "x",\n "w150/tile-a": {"ink": "pending", "width": "#1301"},\n "w324/tile-a": {"shape": "#1300"}\n}\n'
+        text = '{\n "_comment": "x",\n "w150/tile-a": {"ink": "", "width": "#1301"},\n "w324/tile-a": {"shape": "#1300"}\n}\n'
         with open(self.fx.device_known, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(text)
         R.write_device_known(self.fx.device_known, R.read_device_known(self.fx.device_known))
@@ -122,7 +122,7 @@ class BackfillTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             fx = Fixture(d, issues=[reporter_issue(1301, "device · all · all-cards · width · slight", ["s1/tile-b"]),
                                     reporter_issue(1300, "device · native · tile", ["w150/tile-a"])],
-                         device_known={"w150/tile-b": {"ink": "pending", "width": "pending"}})
+                         device_known={"w150/tile-b": {"ink": "", "width": ""}})
             rd = fx.device_report([device_card("tile-b", width=0.05, at="w150")])
             fx.run(rd, "--write-device-known")
             self.assertEqual(json.loads(read(fx.device_known))["w150/tile-b"], {"ink": "#1300", "width": "#1301", "level": "scoped"})
@@ -134,8 +134,8 @@ class BackfillTest(unittest.TestCase):
             fx = Fixture(d, issues=[reporter_issue(1300, "device · native · tile", ["w150/tile-a"]),
                                     reporter_issue(1301, "device · all · all-cards · width · slight", ["s1/other"]),
                                     reporter_issue(1302, "device · all · all-cards · width · far", ["s1/other"])],
-                         device_known={"w150/tile-c": {"ink": "pending", "width": "pending"},
-                                       "w324/tile-c": {"width": "pending"}})
+                         device_known={"w150/tile-c": {"ink": "", "width": ""},
+                                       "w324/tile-c": {"width": ""}})
             rd = fx.device_report([device_card("tile-c", ink=0.2, width=0.05, at="w150"), device_card("tile-c", width=0.2, at="w324")])
             fx.run(rd, "--write-device-known")
             k = json.loads(read(fx.device_known))
@@ -143,7 +143,7 @@ class BackfillTest(unittest.TestCase):
             self.assertEqual(k["w324/tile-c"], {"width": "#1302", "level": "scoped"})
             # The same through the tool, from the downloaded run.
             with open(fx.device_known, "w", encoding="utf-8") as fh:
-                json.dump({"_comment": "x", "w150/tile-c": {"ink": "pending", "width": "pending"}}, fh)
+                json.dump({"_comment": "x", "w150/tile-c": {"ink": "", "width": ""}}, fh)
             with open(os.path.join(d, "issues.json"), "w", encoding="utf-8") as fh:
                 json.dump([reporter_issue(1300, "device · native · tile", []), reporter_issue(1301, "device · all · all-cards · width · slight", [])], fh)
             with contextlib.redirect_stdout(io.StringIO()):
