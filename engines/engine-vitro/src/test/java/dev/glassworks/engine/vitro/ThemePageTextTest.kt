@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.CalendarListView
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
+import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LogbookDetails
 import dev.glassworks.engine.vitro.cards.LogbookRows
@@ -31,7 +32,6 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaLogbook
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
