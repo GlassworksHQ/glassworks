@@ -24,14 +24,12 @@ import dev.glassworks.ui.Inter
 
 /**
  * The radio's mode, technology first (#63 round 2, the maintainer's option C): two cards, Zigbee and
- * Thread, and inside the lit one its two roles as a two-way choice. The same view in setup (the radio's
- * sub-step under Panes) and in Settings → Radio. Off isn't here: it is the pane's switch (on the Panes
- * step in setup, in the section's header in Settings). Main thread.
+ * Thread, and inside the lit one its two roles as a two-way choice, in Settings → Radio. Off isn't here: it is the
+ * pane's switch, in the section's header. Setup asks the same with [RadioChoiceTiles]. Main thread.
  */
 class RadioTechPicker(
     context: Context,
     supportedModes: Set<RadioMode> = RadioMode.entries.toSet(),
-    private val compactHeader: Boolean = false,
 ) : LinearLayout(context) {
 
     /** A role was tapped. The picker shows it lit at once; [chosen] is what it shows. */
@@ -57,7 +55,7 @@ class RadioTechPicker(
     ).filter { it.roles.isNotEmpty() }
 
     private inner class Card(val tech: Tech) {
-        val icon = RoleIcon(context, tech.glyph, tech.hue, if (compactHeader) 24f else 30f)
+        val icon = RoleIcon(context, tech.glyph, tech.hue, 30f)
         val dot = g.dot(Glass.GREEN)
         val statusText = g.text(13f, Glass.GREEN, Inter.MEDIUM)
         val statusRow = LinearLayout(context).apply {
@@ -101,11 +99,10 @@ class RadioTechPicker(
                     orientation = HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(icon)
-                    if (compactHeader) addView(name, LayoutParams(-2, -2).apply { marginStart = g.px(8f) })
                     addView(View(context), LayoutParams(0, 1, 1f))
                     addView(statusRow)
                 })
-                if (!compactHeader) addView(name, LayoutParams(-2, -2).apply { topMargin = g.px(12f) })
+                addView(name, LayoutParams(-2, -2).apply { topMargin = g.px(12f) })
                 addView(line, LayoutParams(-2, -2).apply { topMargin = g.px(4f) })
                 addView(roles, LayoutParams(-1, -2).apply { topMargin = g.px(12f) })
             })

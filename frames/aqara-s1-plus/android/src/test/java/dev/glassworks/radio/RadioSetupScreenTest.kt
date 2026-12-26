@@ -1,6 +1,7 @@
 package dev.glassworks.radio
 
 import dev.glassworks.s1.frame.S1Agent
+import dev.glassworks.s1.radio.RadioHelper
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
@@ -81,6 +82,7 @@ class RadioSetupScreenTest {
         d.answering = false; d.followUpOpen = true
         screen.bind(card, entered = true)
         card.primary!!() // the follow-up's Continue
+        card.primary!!() // a queued second tap can't take the next step too
         assertTrue(d.step.done())
         assertEquals(1, next)
     }
@@ -126,6 +128,26 @@ class RadioSetupScreenTest {
     }
 
     @Test
+    fun aSecondContinueWaitsForTheFirstEvenWhenTheStepIsShownAgain() {
+        val d = definition()
+        var redraws = 0
+        val host = object : SetupHost by host(false) {
+            override fun redraw() { redraws++ }
+        }
+        val screen = RadioSetupScreen(Mockup.activity(), host, d)
+        val card = Card()
+        screen.bind(card, entered = true)
+        val tap = card.primary!!
+        tap()
+        // Another click queued before the button was disabled, then a return from an earlier step.
+        tap()
+        screen.bind(card, entered = true)
+        card.primary!!()
+        assertEquals("only the first tap starts applying", 1, redraws)
+        assertFalse(d.step.done())
+    }
+
+    @Test
     fun continueHoldsTheStepWhileTheRadioApplies() {
         val d = definition()
         val screen = RadioSetupScreen(Mockup.activity(), host(false), d)
@@ -134,6 +156,93 @@ class RadioSetupScreenTest {
         card.primary!!() // Continue on the mode: the request runs on its thread
         panePrefs.radio.mode = RadioMode.ZIGBEE_TCP.id // stored before the helper's answer
         assertFalse(d.step.done()) // before: the 2 s tick read this as done and showed Done
+    }
+
+    /** A panel whose helper runs [mode] and says [status] of it, on the radio step again with [mode] still picked. */
+    private fun runningPanel(mode: RadioMode, status: String): Pair<RadioDefinition, Card> {
+        init.props += mapOf(RadioHelper.PROP_SVC_STATE to "running", RadioHelper.PROP_VERSION to "4", RadioHelper.PROP_MODE to mode.id, RadioHelper.PROP_STATUS to status)
+        panePrefs.radio.mode = mode.id
+        val c = RadioController(S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = true, log = {}, filesDir = tmp.root).also { it.start() }
+        val d = radioDefinition(app, TestReadout(c, prefs)).apply { stepDone = true }
+        val card = Card()
+        RadioSetupScreen(Mockup.activity(), host(false), d).bind(card, entered = true)
+        init.restarts.clear()
+        return d to card
+    }
+
+    /** Continue on the mode, and the request it makes, through to its answer. */
+    private fun Card.goesOn(d: RadioDefinition) {
+        primary!!()
+        val until = System.currentTimeMillis() + 10_000
+        while (d.answering && !d.followUpOpen && System.currentTimeMillis() < until) { Thread.sleep(20); Mockup.idle() }
+    }
+
+    @Test
+    fun continueOnTheModeThatRunsLeavesTheRadioAlone() {
+        for ((mode, status) in listOf(RadioMode.ZIGBEE_TCP to "ok zigbee_tcp: listening", RadioMode.THREAD_ROUTER to "ok thread_router: router Example-Net")) {
+            val (d, card) = runningPanel(mode, status)
+            val before = HashMap(init.props)
+            card.goesOn(d)
+            assertTrue("$mode: on to its card", d.followUpOpen)
+            assertEquals("$mode: its network stays up", emptyList<String>(), init.restarts)
+            assertEquals("$mode: nothing was asked of the radio", before, init.props)
+        }
+    }
+
+    @Test
+    fun anotherModeOrOneThatFailedOrStoppedIsAskedFor() {
+        runningPanel(RadioMode.ZIGBEE_TCP, "error zigbee_tcp: zigbeed did not start").first.setFromSetup(RadioMode.ZIGBEE_TCP)
+        assertEquals("it failed", listOf(RadioHelper.SERVICE), init.restarts)
+
+        val stopped = runningPanel(RadioMode.ZIGBEE_TCP, "ok zigbee_tcp: listening").first
+        init.props[RadioHelper.PROP_SVC_STATE] = "stopped"
+        stopped.setFromSetup(RadioMode.ZIGBEE_TCP)
+        assertEquals("its helper has stopped", listOf(RadioHelper.SERVICE), init.restarts)
+
+        val off = runningPanel(RadioMode.OFF, "ok off: Aqara radio services stopped, radio idle").first
+        // The helper must answer for the new mode. Leaving the old status would poll forever on Robolectric's paused clock.
+        init.statusOnRestart = "ok zigbee_tcp: listening"
+        assertEquals(null, off.setFromSetup(RadioMode.ZIGBEE_TCP))
+        assertEquals("another mode", listOf(RadioHelper.SERVICE), init.restarts)
+        assertEquals(RadioMode.ZIGBEE_TCP.id, init.props[RadioHelper.PROP_MODE])
+    }
+
+    @Test
+    fun aModeStillQueuedIsAskedForAgainAfterIt() {
+        // Zigbee runs, and Off is on its way from somewhere else: Continue on Zigbee has to come after it.
+        val gate = java.util.concurrent.CountDownLatch(1)
+        val hold = java.util.concurrent.atomic.AtomicBoolean(false)
+        val base = TestInit(helper = true).apply { props[RadioHelper.PROP_MODE] = RadioMode.ZIGBEE_TCP.id; props[RadioHelper.PROP_STATUS] = "ok zigbee_tcp: listening" }
+        val props = object : SysProps by base {
+            override fun get(name: String): String { if (hold.get() && Thread.currentThread().name == "s1-radio") gate.await(5, java.util.concurrent.TimeUnit.SECONDS); return base.get(name) }
+        }
+        panePrefs.radio.mode = RadioMode.ZIGBEE_TCP.id
+        val c = RadioController(S1Agent(props), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = false, log = {}, filesDir = tmp.root)
+        val d = radioDefinition(app, TestReadout(c, prefs))
+        hold.set(true)
+        c.request(RadioMode.OFF.label, "test")
+        assertTrue(c.requestPending)
+        val zigbee = Thread { d.setFromSetup(RadioMode.ZIGBEE_TCP) }.apply { start() }
+        Thread.sleep(200)
+        hold.set(false)
+        gate.countDown()
+        zigbee.join(20_000)
+        c.stop()
+        assertFalse("the queued choice finished", zigbee.isAlive)
+        assertEquals("Zigbee ran after the queued Off", RadioMode.ZIGBEE_TCP, c.mode)
+        assertEquals(RadioMode.ZIGBEE_TCP.id, base.props[RadioHelper.PROP_MODE])
+    }
+
+    @Test
+    fun anotherThreadNetworkStillGoesThroughInTheSameMode() {
+        val (d, card) = runningPanel(RadioMode.THREAD_ROUTER, "ok thread_router: router Example-Net")
+        card.goesOn(d)
+        val network = "0e080000000000010000" // a timestamp only, no key
+        fun handedOver() = tmp.root.walk().filter { it.isFile }.map { it.name to it.readText() }.toList()
+        val before = handedOver()
+        assertEquals(null, d.setDataset(network))
+        assertTrue("the helper gets the new network", (handedOver() - before.toSet()).any { it.second == network })
+        assertEquals("without a restart", emptyList<String>(), init.restarts)
     }
 
     @Test
@@ -179,5 +288,22 @@ class RadioSetupScreenTest {
         inSettings.bind(facts)
         Mockup.idle()
         assertTrue(shownTexts(inSettings.panel).any { it.startsWith("Silicon Labs") })
+    }
+
+    /** The field for a pasted Thread dataset showed it, its network key too. Emptied and typed in again, it's hidden too. */
+    @Test
+    fun aPastedThreadDatasetStandsAsDots() {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) } ?: emptyList())
+        val a = Mockup.activity()
+        val section = RadioSectionView(a)
+        a.setContentView(section.panel, ViewGroup.LayoutParams(-1, -1))
+        section.bind(RadioFollowUp.Facts(
+            RadioMode.THREAD_ROUTER, "ok Thread router (repeater): no dataset yet", HelperFacts(true, 4), ZigbeeStack.AQARA,
+            true, ThreadRouterState(false, null, null), "http://homeassistant.local:8123", "192.0.2.10",
+        ))
+        section.previewOpen(dataset = true)
+        Mockup.idle()
+        val field = all(section.panel).filterIsInstance<android.widget.EditText>().single { it.isShown }
+        repeat(2) { dev.glassworks.testing.PasswordDots.check("time ${it + 1}", field) }
     }
 }

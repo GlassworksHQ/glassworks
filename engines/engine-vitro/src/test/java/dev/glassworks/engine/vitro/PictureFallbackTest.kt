@@ -27,7 +27,10 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SvgFallback
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,6 +49,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A card's picture by URL (an entities row's state-badge, a tile's, an area card's): one Vitro draws shows; one it
@@ -60,6 +65,9 @@ class PictureFallbackTest {
     private val pendingBefore = VitroCardContext.pendingImageLoads.get()
     private val requests = CopyOnWriteArrayList<String>()
     private val store = EntityStore()
+    private val shadow = "/local/icons/shadow.svg"
+    private val requested = CountDownLatch(1)
+    @Volatile private var holdShadow: CountDownLatch? = null
 
     /** A real 40 x 20 PNG, as HA serves a person's picture. */
     private val png: ByteArray by lazy {
@@ -77,6 +85,10 @@ class PictureFallbackTest {
         createContext("/") { ex ->
             val path = ex.requestURI.path
             requests += path
+            if (path == shadow) {
+                requested.countDown()
+                holdShadow?.await(10, TimeUnit.SECONDS)
+            }
             val (type, body) = when {
                 // An SVG with a filter: one Vitro's SVG check sends to HA's frontend.
                 path.endsWith("shadow.svg") -> "image/svg+xml" to """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><defs><filter id="s"><feGaussianBlur stdDeviation="2"/></filter></defs><circle cx="12" cy="12" r="10" filter="url(#s)"/></svg>""".toByteArray()
@@ -158,6 +170,64 @@ class PictureFallbackTest {
         }
         assertFalse("the row's icon shows", other.draw(canvas, 0, 0, 40))
         assertEquals("fetched once", 1, requests.count { it == "/local/icons/shadow.svg" })
+    }
+
+    @Test fun twoRowsAskingBeforeTheSvgIsRejectedShareOneFetch() = rejectedRows(together = true)
+
+    @Test fun aRowAskingAfterTheSvgIsRejectedNeedsNoFetch() = rejectedRows(together = false)
+
+    private fun rejectedRows(together: Boolean) {
+        val ctx = ctx()
+        val rows = android.widget.LinearLayout(activity)
+        fun row() = RowBadgePicture(View(activity).also { rows.addView(it) })
+        val first = row()
+        val second = row()
+        activity.setContentView(rows)
+        val release = CountDownLatch(1)
+        holdShadow = release
+        try {
+            first.bind(ctx, shadow, corners = 0f)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(requested.await(5, TimeUnit.SECONDS))
+            if (!together) {
+                release.countDown()
+                settle()
+                assertTrue(SvgFallback.reason(base + shadow) != null)
+            }
+            second.bind(ctx, shadow, corners = 0f)
+        } finally {
+            release.countDown()
+        }
+        settle()
+        assertFalse(first.draw(canvas, 0, 0, 40))
+        assertFalse(second.draw(canvas, 0, 0, 40))
+        assertEquals(listOf(shadow), requests.toList())
+    }
+
+    @Test fun aQueuedBadgeSkipsAnSvgRejectedSinceItAsked() {
+        val ctx = ctx()
+        val results = mutableListOf<Bitmap?>()
+        val busy = CountDownLatch(ImagePool.THREADS - 1)
+        val resume = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        holdShadow = release
+        try {
+            // Leave one worker. The badge has its own key and waits in the queue behind the ordinary picture.
+            repeat(ImagePool.THREADS - 1) {
+                ImagePool.executor.execute { busy.countDown(); resume.await(20, TimeUnit.SECONDS) }
+            }
+            assertTrue(busy.await(5, TimeUnit.SECONDS))
+            ctx.loadImage(shadow) { results += it }
+            assertTrue(requested.await(5, TimeUnit.SECONDS))
+            ctx.loadImage(shadow, box = PictureBox(40, 40, fills = true, most = 720, small = true)) { results += it }
+            release.countDown()
+            settle()
+        } finally {
+            release.countDown()
+            resume.countDown()
+        }
+        assertEquals(listOf<Bitmap?>(null, null), results)
+        assertEquals(listOf(shadow), requests.toList())
     }
 
     @Test fun aWidePictureShowsItsLeftSide() {

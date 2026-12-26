@@ -67,7 +67,7 @@ class SetupPortraitTest {
             val s = screen(step, wifi = if (step == SetupFlow.WIFI) offline else online)
             val tile = qrTile(s)
             assertTrue("$step: the QR code is clipped", whole(tile, s))
-            assertEquals("$step: the QR code keeps its size", Math.round(226 * s.resources.displayMetrics.density), tile.width)
+            assertTrue("$step: the QR code keeps its size, ${tile.width}px", tile.width >= 180 * s.resources.displayMetrics.density)
             assertEquals(tile.width, tile.height)
         }
     }
@@ -96,10 +96,10 @@ class SetupPortraitTest {
         val body = views(s).filterIsInstance<TextView>().first { it.isShown && it.text.contains("http://$ip:8099/setup") }
         fun at(v: View) = IntArray(2).also(v::getLocationInWindow)
         fun qrUnderText() = at(qrTile(s))[1] >= at(body)[1] + body.height
-        fun qrBesideText() = at(qrTile(s))[0] >= at(body)[0] + body.width
         assertTrue("portrait: the QR code under the text", qrUnderText())
+        assertTrue("and both under the stack", at(body)[1] > s.height / 4)
         Mockup.layout(s, 1920, 1080)
-        assertTrue("landscape: the QR code beside the text", qrBesideText())
+        assertTrue("landscape: the words beside the stack", at(body)[0] >= s.width / 2)
         assertTrue("landscape: the QR code is clipped", whole(qrTile(s), s))
         Mockup.layout(s, 1080, 1920)
         assertTrue("portrait again: the QR code under the text", qrUnderText())

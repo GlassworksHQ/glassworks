@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Setup's This device step (#403) on the real setup screen, a rail row of its own after Panes, before Silent updates:
+ * Setup's This device step (#403) on the real setup screen, after Panes, before Silent updates:
  * at a tablet's 1280×800 (the size it shows at), the S1's 960×480 dp (a small tablet) and a portrait 1080×1920.
  * Illustrative values only. Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*ThisDeviceMockups*' -Ps1MockupDir=<dir>
@@ -43,9 +43,9 @@ class ThisDeviceMockups {
             haSource = "mdns", panelIp = "192.0.2.10", signedIn = true, improv = WifiStep.improv(ImprovFacts()),
         ))
         if (!opens) {
-            // The button pressed once, and Android had nothing to open.
+            // The row pressed once, and Android had nothing to open.
             Mockup.idle()
-            Mockup.label(s, ThisDeviceStep.MAKE_HOME).performClick()
+            SetupEyes.tap(s, ThisDeviceStep.HOME)
         }
         Mockup.idle()
         Mockup.save(name, s, w, h)

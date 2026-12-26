@@ -45,7 +45,6 @@
   "radio.change": "Byt läge",
   "radio.child": "Child · blir router när nätverket befordrar den (några minuter)",
   "radio.childShort": "ansluten{net}, router om några minuter",
-  "radio.choose": "Välj ett radioläge",
   "radio.connectDaemon": "startar: ansluter till zigbeed",
   "radio.connected": "Ansluten nu",
   "radio.continue": "Fortsätt",
@@ -265,5 +264,11 @@
   "radio.zhaShortScan": "Lägg till ZHA i Home Assistant: radiotyp EZSP, den här seriella sökvägen. Skanna sedan för att para ihop enheter.",
   "radio.zhaTcpFor": "För ZHA (EZSP över TCP)",
   "radio.zigbeeFor": "För ZHA eller Zigbee2MQTT",
-  "radio.zigbeeRepeater": "Zigbee-repeater"
+  "radio.zigbeeRepeater": "Zigbee-repeater",
+  "radio.setup.title": "Använda den inbyggda radion?",
+  "radio.setup.zigbee": "För Zigbee-lampor, knappar och sensorer.",
+  "radio.setup.thread": "För Matter-enheter som använder Thread.",
+  "radio.setup.threadJoins": "Går med i det Thread-nätverk du redan har.",
+  "radio.setup.off": "Låt den vara av",
+  "radio.setup.off.detail": "Du kan ändra det senare."
 }

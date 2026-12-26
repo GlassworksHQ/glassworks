@@ -17,7 +17,7 @@ import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.Mockup
 
 /**
- * Setup's Silent updates step (#422) on the real setup screen, a rail row of its own after Panes, with Sign in at the
+ * Setup's Silent updates step (#422) on the real setup screen, after Panes, with Sign in at the
  * same size to compare against. At the S1's 1440×720 (the S1 frame for an old boot image, a tablet for the rest), a
  * tablet's 1280×800 and a portrait 1080×1920. Illustrative values only. Skipped unless asked:
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*SilentUpdatesMockups*' -Ps1MockupDir=<dir>

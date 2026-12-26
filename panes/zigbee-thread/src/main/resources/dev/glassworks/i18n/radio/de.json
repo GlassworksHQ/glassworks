@@ -45,7 +45,6 @@
   "radio.change": "Modus ändern",
   "radio.child": "Untergeordnetes Gerät · Kann nach einigen Minuten zum Router werden",
   "radio.childShort": "mit dem Netzwerk{net} verbunden, in wenigen Minuten Router",
-  "radio.choose": "Funkmodus wählen",
   "radio.connectDaemon": "Verbindung mit zigbeed wird hergestellt",
   "radio.connected": "Jetzt verbunden",
   "radio.continue": "Weiter",
@@ -265,5 +264,11 @@
   "radio.zhaShortScan": "Füge ZHA in Home Assistant mit dem Funktyp EZSP und diesem seriellen Pfad hinzu. Scanne dann den Code, um Geräte zu koppeln.",
   "radio.zhaTcpFor": "Für ZHA (EZSP über TCP)",
   "radio.zigbeeFor": "Für ZHA oder Zigbee2MQTT",
-  "radio.zigbeeRepeater": "Zigbee-Repeater"
+  "radio.zigbeeRepeater": "Zigbee-Repeater",
+  "radio.setup.title": "Den eingebauten Funk nutzen?",
+  "radio.setup.zigbee": "Für Zigbee-Lampen, -Taster und -Sensoren.",
+  "radio.setup.thread": "Für Matter-Geräte, die Thread nutzen.",
+  "radio.setup.threadJoins": "Tritt deinem vorhandenen Thread-Netzwerk bei.",
+  "radio.setup.off": "Ausgeschaltet lassen",
+  "radio.setup.off.detail": "Das kannst du später ändern."
 }

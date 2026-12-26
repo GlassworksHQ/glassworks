@@ -176,7 +176,7 @@ class SetupMockups {
         val steps = SetupFlow.ids(true, emptyList(), own.map { it.id })
         for (step in own) {
             tablet.render(model(step.id, signedIn = true, done = steps.takeWhile { it != step.id }.toSet()))
-            if (step === device) Mockup.label(tablet, ThisDeviceStep.MAKE_HOME).performClick()
+            if (step === device) SetupEyes.tap(tablet, ThisDeviceStep.HOME)
             Mockup.assertFits("setup-${step.id}", tablet)
         }
 
@@ -228,8 +228,7 @@ class SetupMockups {
             // pending layout passes have run at the panel's size (scrollTo clamps to the end).
             Mockup.idle()
             Mockup.layout(s)
-            generateSequence(Mockup.label(s, "Voice") as android.view.View) { it.parent as? android.view.View }
-                .firstOrNull { it is android.widget.ScrollView }?.scrollTo(0, 100_000)
+            SetupEyes.scroll(s).scrollTo(0, 100_000)
         }
         shot("setup-09-radio-mode", model("radio"), radio = coordinator) // turned on in Panes, the mode offered
         shot("setup-10-radio-coordinator-next", model("radio"), radio = coordinator, followUp = true)

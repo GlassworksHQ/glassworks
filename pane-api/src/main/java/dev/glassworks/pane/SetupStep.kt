@@ -19,7 +19,7 @@ interface SetupStep {
     /** Short and stable: the setup channel's namespace for [ops], and `--es setup_step <id>`. */
     val id: String
 
-    /** Its row under Panes in the setup rail ("Radio"). */
+    /** Its name ("Radio"): the setup page's, and the panel's where a card has no heading of its own yet. */
     val title: String
 
     /** Why the setup screen shows while this step isn't done, for the log. */
@@ -59,6 +59,9 @@ interface SetupHost {
 
     /** The step was answered on the screen: move on (or close the preview). */
     fun next()
+
+    /** The pane is on or off as picked on the step now, before anything is applied: its tile lands on the stack, or goes. */
+    fun picked(on: Boolean) {}
 }
 
 /** A step's part of the setup screen. Main thread. */
