@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.KeptViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.forEachCard
@@ -397,6 +398,33 @@ class KeptViewsTest {
             ShadowLooper.idleMainLooper()
         }
         assertNull("the view itself is gone", tree.get())
+    }
+
+    @Test
+    fun cardModLetsGoOfTheThemesOfEvictedViews() {
+        val vv = VitroView(activity, store, 0xFF000000.toInt())
+        vv.useTestSession()
+        val views = (0..7).joinToString(",") {
+            """{"path":"v$it","cards":[{"type":"markdown","content":"Room $it","card_mod":{"style":"ha-card { color: var(--primary-color); }"}}]}"""
+        }
+        val themes = ArrayList<WeakReference<ResolvedTheme>>()
+        val maps = ArrayList<WeakReference<Map<String, String>>>()
+        vv.onThemeResolved = { themes += WeakReference(it); maps += WeakReference(it.vars) }
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$views]}""")), "v0")
+        activity.setContentView(vv)
+        settle(vv)
+        for (i in 1 until 40) vv.go("v${i % 8}")
+        assertEquals(40, themes.size)
+        assertEquals(setOf(5, 6, 7), vv.kept)
+        // Only the last three builds still have cards on the page.
+        val old = themes.dropLast(vv.kept.size) + maps.dropLast(vv.kept.size)
+        for (i in 0 until 40) {
+            System.gc()
+            if (old.none { it.get() != null }) break
+            Thread.sleep(25)
+            ShadowLooper.idleMainLooper()
+        }
+        assertEquals("themes and variable maps left after eviction", 0, old.count { it.get() != null })
     }
 
     /** Its cards leave a few at a time; the view can be opened again meanwhile, and is a new one. */
