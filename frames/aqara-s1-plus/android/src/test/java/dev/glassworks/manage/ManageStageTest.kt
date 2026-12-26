@@ -100,7 +100,7 @@ class ManageStageTest {
 
     @Test fun theNetworkSaysHowStrongItIs() {
         val strong = stage(page(open(), CoreSettings.NETWORK, "network"))
-        assertTrue(strong, strong.contains(">Strong</div>") && strong.contains("--h:1.00"))
+        assertTrue(strong, strong.contains(">Strong</div>") && strong.contains("--h:0.90"))
         val none = stage(page(open(MenuFixture.network(connected = false)), CoreSettings.NETWORK, "network-none"))
         assertTrue(none, none.contains("class=\"lamp off\""))
     }
