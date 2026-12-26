@@ -18,10 +18,13 @@ import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.ui.CountedWindow
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -83,6 +86,13 @@ class OfflineRelaysTest {
         }
     }, { overSetup }, { clockMayShow }, ClockTrust({ seenAt }, { seenAt = it; saves++ }, { wall }), openSettings = { settings++ },
         answers = { checks++; up }, clock = { now }, checks = { if (!stuck) it.run() }, switching = { it.run() })
+
+    private val bakeOn = Uplight.bakeOn
+
+    /** The lamp's light is painted in place: from another thread it can come in the next test, and draw this one's window there. */
+    @Before fun setUp() { Uplight.bakeOn = { it.run() } }
+
+    @After fun tearDown() { Uplight.bakeOn = bakeOn }
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true, lay: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
