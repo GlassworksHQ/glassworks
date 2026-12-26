@@ -86,7 +86,8 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && childCount > 0) {
+        placed = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && childCount > 0
+        if (placed) {
             // `.column:not(:has(> *:not([hidden]))) { flex-grow: 0 }`: a column whose cards are all hidden takes no
             // room, and the others share it; a card shown again (a visibility change lays this out again) brings its
             // column back.
@@ -97,7 +98,9 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
             val known = ExactOrigin.exactWidthOf(this, size)?.takeIf { ExactOrigin.knowsWidth(this) }
             val inner = ExactOrigin.whole((known?.toDouble() ?: size.toDouble()) - paddingLeft - paddingRight).coerceAtLeast(0.0)
             val w = if (shown == 0) 0.0 else min(maxColumnPx().toDouble(), inner / shown)
-            var at = ExactOrigin.of(this) + paddingLeft + (inner - w * shown) / 2
+            // In a parent that wraps it, it's no wider than its columns, and they start at its padding.
+            val spare = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) (inner - w * shown) / 2 else 0.0
+            var at = ExactOrigin.of(this) + paddingLeft + spare
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val lp = c.layoutParams as CarrierParams
@@ -113,8 +116,9 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
-    /** Each column's left edge, px from the row's, as of the last measure. */
+    /** Each column's left edge, px from the row's, as of the last measure, if that [placed] them: a width was offered. */
     private var lefts = IntArray(0)
+    private var placed = false
 
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
@@ -124,7 +128,7 @@ internal class MasonryColumnsLayout(context: Context, private val maxColumnPx: (
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         // Android mirrors them itself where it lays out right to left.
-        if (layoutDirection == LAYOUT_DIRECTION_RTL) return
+        if (!placed || layoutDirection == LAYOUT_DIRECTION_RTL) return
         for (i in 0 until childCount) getChildAt(i).let { if (it.left != lefts[i]) it.offsetLeftAndRight(lefts[i] - it.left) }
     }
 
