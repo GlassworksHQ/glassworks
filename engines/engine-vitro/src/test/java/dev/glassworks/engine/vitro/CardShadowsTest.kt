@@ -100,6 +100,11 @@ class CardShadowsTest {
 
     @Test fun sections() = show("""{"type":"sections","sections":[{"cards":[$tile,$tile]},{"cards":[$tile]}]}""").run { assertOnGround(3) }
 
+    @Test fun panel() = show("""{"type":"panel","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""").run {
+        assertTrue(cards.none { it.drawsShadow })
+        picture().let { bmp -> cards.forEach { assertRing(it, bmp, by = 3) } }
+    }
+
     /** Over the section's own color, not under it. */
     @Test fun aColoredSection() = show("""{"type":"sections","sections":[{"background":{"color":"#0000ff","opacity":100},"cards":[$tile,$tile]}]}""").run { assertOnGround(2) }
 
@@ -148,16 +153,17 @@ class CardShadowsTest {
         show("""{"type":"masonry","cards":[$tile]}""")
         val card = cards.single()
         val b = at(card)
+        val page = picture().getPixel(b.centerX(), b.bottom + 60)
         card.translationY = 100f
         view.viewTreeObserver.dispatchOnPreDraw()
         picture().let { bmp ->
-            assertEquals("gone from there", Color.BLACK, bmp.getPixel(b.centerX(), b.top - 4))
+            assertEquals("gone from there", page, bmp.getPixel(b.centerX(), b.top - 4))
             assertEquals("with the card", Color.RED, bmp.getPixel(b.centerX(), b.bottom + 103))
         }
         card.translationY = 0f
         card.alpha = 0.5f
         view.viewTreeObserver.dispatchOnPreDraw()
-        assertEquals("half", 128f, Color.red(picture().getPixel(b.centerX(), b.top - 4)).toFloat(), 2f)
+        assertEquals("half", Color.green(page) / 2f, Color.green(picture().getPixel(b.centerX(), b.top - 4)).toFloat(), 2f)
         card.alpha = 1f
         view.viewTreeObserver.dispatchOnPreDraw()
         assertRing(card, picture())
@@ -170,7 +176,7 @@ class CardShadowsTest {
         val b = at(card)
         card.applyStyleCss("ha-card { box-shadow: none; }")
         repeat(2) { frame() }
-        assertEquals("none", Color.BLACK, picture().getPixel(b.centerX(), b.bottom + 3))
+        picture().let { assertEquals("none", it.getPixel(b.centerX(), b.bottom + 60), it.getPixel(b.centerX(), b.bottom + 3)) }
         card.applyStyleCss("ha-card { box-shadow: 0 0 0 6px rgb(255,0,0); }")
         repeat(2) { frame() }
         assertRing(cards.single(), picture())
