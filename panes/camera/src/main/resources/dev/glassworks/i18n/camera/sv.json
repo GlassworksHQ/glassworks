@@ -27,12 +27,12 @@
   "camera.setup.allow": "Tillåt kameraåtkomst",
   "camera.setup.allowed": "Kamerabehörighet är tillåten.",
   "camera.setup.continue": "Fortsätt",
-  "camera.setup.detail": "Närvaro och ögonblicksbilder",
-  "camera.setup.off": "Stäng av kameran",
-  "camera.setup.once": "Android frågar en gång om kamerabehörighet.",
-  "camera.setup.question": "Hur ska kameran fungera?",
+  "camera.setup.detail": "Ser när du kommer",
+  "camera.setup.off": "Låt kameran vara av",
+  "camera.setup.once": "Android frågar dig en gång om det är okej.",
+  "camera.setup.question": "Vad får kameran göra?",
   "camera.setup.reason": "kamerans användning är inte vald, eller så har Android inte tillåtit kameran",
-  "camera.setup.refused": "Kamerabehörighet nekades. Du kan tillåta den när som helst i Androids inställningar.",
+  "camera.setup.refused": "Kameran förblir av. Android har blockerat den för Glassworks. Du kan tillåta den senare i Androids inställningar, under Appar.",
   "camera.status.camera": "Håller utkik efter personer · bilder skickas bara när Home Assistant ber om det",
   "camera.status.ports": "Strömmen kunde inte öppna sina portar",
   "camera.status.presence": "Håller utkik efter personer · ingen bild lämnar panelen",
@@ -89,5 +89,9 @@
   "camera.use.invalid": "Välj Bara närvaro eller Närvaro + kamera.",
   "camera.use.presence": "Bara närvaro",
   "camera.use.presenceDetail": "Väcker skärmen när någon kommer fram. Ingen bild lämnar panelen.",
-  "camera.use.title": "Kameraanvändning"
+  "camera.use.title": "Kameraanvändning",
+  "camera.setup.use.presence": "Märka personer",
+  "camera.setup.use.presenceDetail": "Tänder skärmen när du kommer. Ingen bild lämnar panelen.",
+  "camera.setup.use.camera": "Märka personer och ta bilder",
+  "camera.setup.use.cameraDetail": "Home Assistant kan också visa vad kameran ser. Livevideo är av tills du slår på den."
 }

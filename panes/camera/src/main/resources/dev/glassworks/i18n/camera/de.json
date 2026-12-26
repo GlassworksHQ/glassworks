@@ -27,12 +27,12 @@
   "camera.setup.allow": "Kamerazugriff erlauben",
   "camera.setup.allowed": "Der Kamerazugriff ist erlaubt.",
   "camera.setup.continue": "Weiter",
-  "camera.setup.detail": "Anwesenheit und Schnappschüsse",
-  "camera.setup.off": "Kamera ausschalten",
-  "camera.setup.once": "Android fragt dich einmal nach der Berechtigung für die Kamera.",
-  "camera.setup.question": "Wie möchtest du die Kamera nutzen?",
+  "camera.setup.detail": "Sieht, wenn du kommst",
+  "camera.setup.off": "Kamera auslassen",
+  "camera.setup.once": "Android fragt dich einmal, ob das in Ordnung ist.",
+  "camera.setup.question": "Was darf die Kamera?",
   "camera.setup.reason": "die Kameranutzung wurde noch nicht gewählt oder Android hat den Zugriff nicht erlaubt",
-  "camera.setup.refused": "Der Kamerazugriff wurde abgelehnt. Du kannst ihn jederzeit in den Android-Einstellungen erlauben.",
+  "camera.setup.refused": "Die Kamera bleibt aus. Android hat sie für Glassworks blockiert. Du kannst sie später in den Android-Einstellungen unter Apps erlauben.",
   "camera.status.camera": "Personenerkennung aktiv · Bilder werden nur auf Anfrage von Home Assistant gesendet",
   "camera.status.ports": "Die Ports für den Stream konnten nicht geöffnet werden",
   "camera.status.presence": "Personenerkennung aktiv · kein Bild verlässt das Panel",
@@ -89,5 +89,9 @@
   "camera.use.invalid": "Wähle „Nur Anwesenheit“ oder „Anwesenheit + Kamera“.",
   "camera.use.presence": "Nur Anwesenheit",
   "camera.use.presenceDetail": "Schaltet den Bildschirm ein, wenn sich jemand nähert. Kein Bild verlässt das Panel.",
-  "camera.use.title": "Kameranutzung"
+  "camera.use.title": "Kameranutzung",
+  "camera.setup.use.presence": "Personen bemerken",
+  "camera.setup.use.presenceDetail": "Schaltet den Bildschirm ein, wenn du kommst. Kein Bild verlässt das Panel.",
+  "camera.setup.use.camera": "Personen bemerken und Bilder machen",
+  "camera.setup.use.cameraDetail": "Home Assistant kann auch zeigen, was die Kamera sieht. Live-Video bleibt aus, bis du es einschaltest."
 }

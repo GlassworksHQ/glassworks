@@ -36,7 +36,7 @@
   "wallbase.none.title": "Mount the panel on a wall base",
   "wallbase.none.text": "An Aqara switch base adds relays and buttons. They show up here, and in Home Assistant as Base relay and Base button. An Ethernet base shows up as its type only.",
   "wallbase.title": "Wall base",
-  "wallbase.detail": "The S1's wired base",
+  "wallbase.detail": "What's wired behind it",
   "wallbase.off_note": "The wall base is off. The panel closes its port, and the base's relays and buttons are unavailable in Home Assistant until you turn it on.",
   "wallbase.none.native": "What a wall base adds",
   "wallbase.relay.on": "Relay {ch} on"

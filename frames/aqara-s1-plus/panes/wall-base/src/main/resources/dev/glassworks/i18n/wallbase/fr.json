@@ -36,7 +36,7 @@
   "wallbase.none.title": "Monte le panneau sur une base murale",
   "wallbase.none.text": "Une base d’interrupteur Aqara ajoute des relais et des boutons. Ils apparaissent ici et dans Home Assistant sous les noms « Relais de la base » et « Bouton de la base ». Pour une base Ethernet, seul le type de base est affiché.",
   "wallbase.title": "Base murale",
-  "wallbase.detail": "La base filaire du S1",
+  "wallbase.detail": "Ce qui est câblé derrière",
   "wallbase.off_note": "Le volet Base murale est désactivé. Le panneau ferme son port. Les relais et boutons de la base restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet.",
   "wallbase.none.native": "Ce qu’ajoute une base murale",
   "wallbase.relay.on": "Relais {ch} activé"

@@ -27,12 +27,12 @@
   "camera.setup.allow": "Consenti l’accesso alla fotocamera",
   "camera.setup.allowed": "Accesso alla fotocamera consentito.",
   "camera.setup.continue": "Continua",
-  "camera.setup.detail": "Presenza e istantanee",
-  "camera.setup.off": "Disattiva la fotocamera",
-  "camera.setup.once": "Android ti chiederà una volta il permesso per la fotocamera.",
-  "camera.setup.question": "Come deve funzionare la fotocamera?",
+  "camera.setup.detail": "Ti vede arrivare",
+  "camera.setup.off": "Lascia la telecamera spenta",
+  "camera.setup.once": "Android ti chiede una volta se va bene.",
+  "camera.setup.question": "Cosa può fare la telecamera?",
   "camera.setup.reason": "non hai scelto come usare la fotocamera oppure Android non ne ha autorizzato l’uso",
-  "camera.setup.refused": "Accesso alla fotocamera negato. Puoi consentirlo in qualsiasi momento nelle impostazioni di Android.",
+  "camera.setup.refused": "La telecamera resta spenta. Android l'ha bloccata per Glassworks. Puoi consentirla più tardi nelle impostazioni di Android, in App.",
   "camera.status.camera": "Rilevamento persone · immagini inviate solo su richiesta di Home Assistant",
   "camera.status.ports": "Il flusso non ha potuto aprire le porte",
   "camera.status.presence": "Rilevamento persone · nessuna immagine lascia il pannello",
@@ -89,5 +89,9 @@
   "camera.use.invalid": "Scegli Solo presenza o Presenza + fotocamera.",
   "camera.use.presence": "Solo presenza",
   "camera.use.presenceDetail": "Riattiva lo schermo quando qualcuno si avvicina. Nessuna immagine lascia il pannello.",
-  "camera.use.title": "Uso della fotocamera"
+  "camera.use.title": "Uso della fotocamera",
+  "camera.setup.use.presence": "Notare le persone",
+  "camera.setup.use.presenceDetail": "Accende lo schermo quando ti avvicini. Nessuna immagine lascia il pannello.",
+  "camera.setup.use.camera": "Notare le persone e scattare foto",
+  "camera.setup.use.cameraDetail": "Home Assistant può anche mostrare cosa vede la telecamera. Il video dal vivo resta spento finché non lo accendi."
 }

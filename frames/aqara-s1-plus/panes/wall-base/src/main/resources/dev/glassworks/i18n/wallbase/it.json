@@ -36,7 +36,7 @@
   "wallbase.none.title": "Monta il pannello su una base a parete",
   "wallbase.none.text": "Una base Aqara con interruttori aggiunge relè e pulsanti. Li trovi qui e in Home Assistant come Base relay e Base button. Per una base Ethernet viene mostrato solo il tipo.",
   "wallbase.title": "Base a parete",
-  "wallbase.detail": "La base cablata dell’S1",
+  "wallbase.detail": "Cosa è cablato dietro",
   "wallbase.off_note": "La base a parete è disattivata. Il pannello chiude la porta di comunicazione e i relè e i pulsanti della base restano indisponibili in Home Assistant finché non la riattivi.",
   "wallbase.none.native": "Cosa aggiunge una base a parete",
   "wallbase.relay.on": "Relè {ch} attivo"

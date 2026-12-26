@@ -3,7 +3,7 @@
   "assist.certificate": "Nie udało się pobrać modelu słowa wybudzającego: panel nie mógł zweryfikować certyfikatu GitHuba. Sprawdź datę i godzinę na panelu.",
   "assist.checkFailed": "Sprawdzenie modelu nie powiodło się",
   "assist.default": " · domyślna dla słowa",
-  "assist.detail": "Assist i minutniki",
+  "assist.detail": "Proś na głos",
   "assist.dialog.listen": "Zacznij słuchać",
   "assist.dialog.title": "Assist",
   "assist.dialog.type": "Wpisz zamiast tego",

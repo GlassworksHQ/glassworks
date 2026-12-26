@@ -27,12 +27,12 @@
   "camera.setup.allow": "Permitir acceso a la cámara",
   "camera.setup.allowed": "Se ha concedido acceso a la cámara.",
   "camera.setup.continue": "Continuar",
-  "camera.setup.detail": "Presencia y capturas",
-  "camera.setup.off": "Apagar la cámara",
-  "camera.setup.once": "Android te pedirá una vez el permiso de la cámara.",
-  "camera.setup.question": "¿Cómo debe funcionar la cámara?",
+  "camera.setup.detail": "Ve cuando te acercas",
+  "camera.setup.off": "Dejar la cámara apagada",
+  "camera.setup.once": "Android te pregunta una vez si está bien.",
+  "camera.setup.question": "¿Qué puede hacer la cámara?",
   "camera.setup.reason": "aún no has elegido cómo usar la cámara o Android no ha autorizado el acceso",
-  "camera.setup.refused": "Se ha denegado el acceso a la cámara. Puedes concederlo en cualquier momento en los ajustes de Android.",
+  "camera.setup.refused": "La cámara sigue apagada. Android la ha bloqueado para Glassworks. Puedes permitirla más tarde en los ajustes de Android, en Aplicaciones.",
   "camera.status.camera": "Detección de personas activa · solo se envían imágenes cuando Home Assistant las solicita",
   "camera.status.ports": "No se pudieron abrir los puertos de transmisión",
   "camera.status.presence": "Detección de personas activa · ninguna imagen sale del panel",
@@ -89,5 +89,9 @@
   "camera.use.invalid": "Elige «Solo presencia» o «Presencia + cámara».",
   "camera.use.presence": "Solo presencia",
   "camera.use.presenceDetail": "Activa la pantalla cuando alguien se acerca. Ninguna imagen sale del panel.",
-  "camera.use.title": "Uso de la cámara"
+  "camera.use.title": "Uso de la cámara",
+  "camera.setup.use.presence": "Notar a las personas",
+  "camera.setup.use.presenceDetail": "Enciende la pantalla cuando te acercas. Ninguna imagen sale del panel.",
+  "camera.setup.use.camera": "Notar a las personas y hacer fotos",
+  "camera.setup.use.cameraDetail": "Home Assistant también puede mostrar lo que ve la cámara. El vídeo en directo sigue apagado hasta que lo actives."
 }
