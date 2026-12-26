@@ -630,7 +630,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             for ((i, p) in pieces.withIndex()) {
                 val s = p.surface ?: continue
                 if (!p.moves || !p.shown) continue
-                val after = pieces.subList(i + 1, pieces.size).filter { it.shown }.map { it.seenAt }
+                // Only the few it gets to: this runs in every frame of a blink.
+                val near = s.boxShadows?.let(p::withShadow) ?: continue
+                val after = ArrayList<RectF>(4)
+                for (k in i + 1 until pieces.size) if (pieces[k].shown) pieces[k].seenAt.let { if (RectF.intersects(near, it)) after += it }
                 val moved = p.matrix
                 if (moved != null) castMoved(canvas, p, s, moved, except = after) else s.castAt(canvas, p.box, except = after, alpha = p.alpha, settle = ::later)
             }
