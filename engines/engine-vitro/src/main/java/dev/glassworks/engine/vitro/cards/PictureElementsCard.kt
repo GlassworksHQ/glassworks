@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.holds
@@ -124,7 +125,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         cropToPadding = true
     }
     private val sized = SizedPicture(ctx, imageView) {
-        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
+        val across = ExactOrigin.exactWidthOf(imageView, imageView.width) ?: imageView.width.toFloat()
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx, across = across)
     }
 
     /** The picture's shape in the cell's exact width, plus ha-card's header exact height when `title` is set (#3469, #3994). */
@@ -274,7 +276,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             if (fixedRatio == null && bmp.width > 0) {
                 // No aspect_ratio: follow the picture's own shape, so FIT_XY is exact and nothing is cropped.
                 imageView.scaleType = ImageView.ScaleType.FIT_XY
-                floorplan.ratio = bmp.height.toFloat() / bmp.width
+                // The SVG was drawn at whole pixels. Its own shape still sets the height at a fractional column width.
+                floorplan.ratio = 1f / VitroImageCache.ratioOf(bmp)
                 floorplan.requestLayout()
             }
         }
