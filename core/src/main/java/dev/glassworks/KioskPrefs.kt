@@ -15,6 +15,7 @@ import dev.glassworks.esphome.StoredKey
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
 import dev.glassworks.pocket.HomeAddress
+import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.secrets.SecretPrefs
@@ -86,7 +87,7 @@ class KioskPrefs(
      * host loads through Home Assistant's [haUrl] where Android can't resolve the name ([dashboardRoute], #449).
      */
     var url: String
-        get() = if (isAutoUrl) haUrl.takeIf { it.isNotEmpty() }?.let { "$it/" } ?: "" else dashboardRoute.url
+        get() = atAddressInUse(if (isAutoUrl) haUrl.takeIf { it.isNotEmpty() }?.let { "$it/" } ?: "" else dashboardRoute.url)
         set(v) { urlSetting = v }
 
     /** How [url] reaches a set dashboard URL: as set, or through [haUrl] in place of its `.local` name. */
@@ -137,7 +138,14 @@ class KioskPrefs(
      * configured dashboard [url], else the discovered [haUrl]. Null if neither is known.
      */
     val haBase: String?
-        get() = baseOf(urlSetting)
+        get() = baseOf(urlSetting)?.let(::atAddressInUse)
+
+    /** In Pocket, [url] at the open home's address that's in use now ([HomeReach]), with the same path. A wall panel has one address. */
+    private fun atAddressInUse(url: String): String {
+        val h = homes ?: return url
+        val at = (h.current?.let(h::way) as? HomeReach.Way.At)?.url ?: return url
+        return if (OAuth.origin(url).let { it == null || it == at }) url else Homes.moved(url, at)
+    }
 
     /** What [haBase] would be with [setting] as the address, as things are now. */
     fun baseOf(setting: String): String? = baseOf(setting, haUrl)
@@ -385,6 +393,11 @@ class KioskPrefs(
         get() = sp.getBoolean(KEY_WIFI_SEEN, false)
         set(v) = sp.edit().putBoolean(KEY_WIFI_SEEN, v).apply()
 
+    /** The panel's clock when Home Assistant last answered, about hourly ([dev.glassworks.relays.ClockTrust]). 0: never. */
+    var clockSeenAt: Long
+        get() = sp.getLong(KEY_CLOCK_SEEN_AT, 0L)
+        set(v) = sp.edit().putLong(KEY_CLOCK_SEEN_AT, v).apply()
+
     /** The device has reported a dock at least once: Home Assistant keeps its *Docked* sensor from then on (dev.glassworks.dock.Docked). */
     var dockSeen: Boolean
         get() = sp.getBoolean("dock_seen", false)
@@ -467,7 +480,7 @@ class KioskPrefs(
 
     var auth: StoredAuth?
         get() {
-            homes?.let { h -> return h.current?.let { h.signIn(it.id) } }
+            homes?.let { h -> return h.current?.let(h::signInNow) }
             val rt = authSp.getString("refresh_token", null) ?: return null
             val base = authSp.getString("ha_base", null) ?: return null
             val cid = authSp.getString("client_id", null) ?: return null
@@ -815,18 +828,18 @@ class KioskPrefs(
 
     /**
      * What the web engine starts with that the dashboard address can change: the secure-context hosts, and the
-     * dashboard's origin (the legacy engine holds every page to it, #198). The engine reads both once per process,
-     * so when this differs from before a change, the process must restart.
+     * dashboard's origin (the legacy engine holds every page to it, #198). When this isn't what the engine has, it has to
+     * take it on ([dev.glassworks.engine.Engine.readdress]), or the process must restart.
      */
     fun engineStart(): List<String> = engineStart(secureHosts(), url)
 
     /**
-     * [secureHosts] for the web engine to start with, which it reads once per process: in Pocket every home's host, and the
-     * one the app reaches it at ([Homes.reach], #449), so opening another home needs no restart. Which page is trusted with
+     * [secureHosts] for the web engine: in Pocket every home's host, and the
+     * one the app reaches it at ([Homes.reach], #449), so opening another home changes nothing. Which page is trusted with
      * the microphone stays with [secureHosts].
      */
     fun engineHosts(): List<String> = homes?.let { h ->
-        (secureHosts() + h.all.flatMap { listOfNotNull(it.host, h.reach(it)?.let(Uri::parse)?.host) }.filter { it.isNotEmpty() }).distinct()
+        (secureHosts() + h.all.flatMap { listOfNotNull(it.host, h.reach(it)?.let(Uri::parse)?.host, it.other?.url?.let(Uri::parse)?.host) }.filter { it.isNotEmpty() }).distinct()
     } ?: secureHosts()
 
     /** Hosts that Gecko should treat as a secure context, so getUserMedia/AudioWorklet work over http. */
@@ -913,6 +926,7 @@ class KioskPrefs(
         const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
+        const val KEY_CLOCK_SEEN_AT = "clock_seen_at"
         private const val KEY_CORNER_HINT = "corner_hint_armed"
         private const val KEY_CORNER_HINT_DONE = "corner_hint_done"
         private const val KEY_CORNER_HINT_CHECKED = "corner_hint_checked"

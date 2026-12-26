@@ -51,6 +51,8 @@ object S1Settings {
         version: String = runtime.build.shown,
         /** A pane's Blueprints card by its id ([PanelBlueprints.item]), or null for none. */
         blueprints: (String) -> SettingsItem.Blueprints? = { null },
+        /** Opens the Wi-Fi setup screen from the panel's Network page while offline; null on the Manage page. */
+        openWifiSetup: (() -> Unit)? = null,
         /** The device: the frame's Device page and the Screen page's hardware ([ScreenHardware.of]) read it. */
         context: Context,
     ): KioskSettingsOverlay.Model {
@@ -109,7 +111,7 @@ object S1Settings {
             deviceTitle = frameName(runtime),
             pin = runtime.pinLock(context),
             brightnessLevel = { runtime.screen.currentBrightness(prefs.manualBrightness) },
-            wifi = WifiSettings.items(runtime.wifiChange) { dev.glassworks.platform.NetworkUp.now(context) },
+            wifi = WifiSettings.items(runtime.wifiChange, { dev.glassworks.platform.NetworkUp.now(context) }, openWifiSetup),
             discovery = runtime::discovery,
         )
         // One pane's failure leaves the others' pages.

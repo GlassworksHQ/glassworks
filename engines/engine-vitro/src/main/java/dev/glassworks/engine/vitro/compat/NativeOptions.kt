@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.compat
 
 import dev.glassworks.engine.vitro.model.GridTemplateAreas
+import dev.glassworks.engine.vitro.model.LayoutGrids
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
@@ -113,7 +114,7 @@ object NativeOptions {
         val spec = schema.getJSONObject("cards").opt(type) ?: return emptyList()
         val ignored = IgnoredKeys(schema.getJSONObject("ignored"), type, raw)
         val reasons = Walk("`$type`", cardReads(type), ignored).apply { check(raw, spec, "", common) }.reasons
-        if (reasons.isEmpty() && type == "custom:layout-card" && raw.text("layout_type") in GRID_LAYOUT_TYPES) {
+        if (reasons.isEmpty() && type == "custom:layout-card" && raw.text("layout_type") in LayoutGrids.TYPES) {
             val l = raw.opt("layout").takeUnless { it == null || it == JSONObject.NULL || it == false || it == "" || it == 0 } as? JSONObject
                 ?: raw.optJSONObject("layout_options")
             autoGridColumnGap(l, raw.optJSONArray("cards"))?.let { (path, def) -> reasons += gapReason(type, path, def) }
@@ -147,7 +148,7 @@ object NativeOptions {
      * exactly natively.
      */
     fun viewReasons(raw: JSONObject): List<String> =
-        Walk("the view", viewReads).apply {
+        Walk(VIEW, viewReads).apply {
             check(raw, schema.get("view"), "", null)
             check(raw, schema.get("viewLayout"), "", null)
             if (reasons.isEmpty() && raw.text("type") == "custom:grid-layout") {
@@ -155,40 +156,39 @@ object NativeOptions {
             }
         }.reasons.toList()
 
-    private val GRID_LAYOUT_TYPES = setOf("grid-layout", "custom:grid-layout", "grid", "custom:grid")
+    /** What a reason about a view's own config is about. */
+    private const val VIEW = "the view"
     private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
+
+    /**
+     * Why a layout-card grid of [cards] (a view's own for a null [type]) isn't drawn natively in the window [layout] is for
+     * ([LayoutGrids.now]), or null. The checks above ask only about the layout that no `mediaquery` changes.
+     */
+    fun gridReason(type: String?, layout: JSONObject, cards: JSONArray?): String? =
+        autoGridColumnGap(layout, cards)?.let { (path, def) -> optionReason(type, path, def) }
+
+    /** Why option [path] of a `type` card (the view's own for a null [type]) isn't drawn, in the words of `defs` [def]. */
+    fun optionReason(type: String?, path: String, def: String): String =
+        if (type != null) gapReason(type, path, def) else Walk(VIEW).apply { check("", "@$def", path, null) }.reasons.first()
 
     private fun autoGridColumnGap(layout: JSONObject?, cards: JSONArray?): Pair<String, String>? {
         if (layout == null || cards == null || cards.length() == 0) return null
         val cardObjs = (0 until cards.length()).mapNotNull { cards.optJSONObject(it) }
         if (cardObjs.isEmpty()) return null
-        val layouts = ArrayList<JSONObject>().apply {
-            add(layout)
-            layout.optJSONObject("mediaquery")?.let { mq ->
-                for (k in mq.keys()) {
-                    val over = mq.optJSONObject(k) ?: continue
-                    val merged = JSONObject(layout.toString())
-                    for (ok in over.keys()) if (ok.startsWith("grid") || ok == "place-items" || ok == "place-content") merged.put(ok, over.get(ok))
-                    add(merged)
-                }
-            }
+        val areas = GridTemplateAreas.parse(layout.text("grid-template-areas"))
+        val colTokens = expandColumnTokens(layout.text("grid-template-columns").orEmpty())
+        val areaCols = areas?.firstOrNull()?.size ?: 0
+        val totalCols = maxOf(colTokens.size, areaCols)
+        val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
+        if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
+            return "layout.grid-template-columns" to "layoutCardAutoCard"
         }
-        for (eff in layouts) {
-            val areas = GridTemplateAreas.parse(eff.text("grid-template-areas"))
-            val colTokens = expandColumnTokens(eff.text("grid-template-columns").orEmpty())
-            val areaCols = areas?.firstOrNull()?.size ?: 0
-            val totalCols = maxOf(colTokens.size, areaCols)
-            val multiAuto = totalCols >= 2 && (colTokens.any { it.lowercase(java.util.Locale.ROOT) == "auto" } || colTokens.size < areaCols)
-            if (multiAuto && cardObjs.any { !isAutoGridMeasurable(it) }) {
-                return "layout.grid-template-columns" to "layoutCardAutoCard"
-            }
-            val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
-            for (c in cardObjs) {
-                val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
-                val t = ga.trim()
-                if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
-                    return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
-                }
+        val names = areas?.flatten()?.filterTo(HashSet()) { it != "." }.orEmpty()
+        for (c in cardObjs) {
+            val ga = c.optJSONObject("view_layout")?.opt("grid-area") as? String ?: continue
+            val t = ga.trim()
+            if (t.isNotEmpty() && t != "auto" && '/' !in t && t !in names && !isAutoGridMeasurable(c)) {
+                return "layout.grid-template-areas" to "layoutCardUnknownAreaCard"
             }
         }
         return null

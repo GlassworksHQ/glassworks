@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.compat.CompatEntry
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.VitroMetrics
@@ -76,7 +77,7 @@ internal object VitroDrawing {
     fun of(
         shown: ViewDrawing?, shownIndex: Int, dashboard: DashboardConfig?, userId: String?,
         scripts: IslandScripts, budget: Int, haOrigin: String?, learned: (ViewConfig) -> String?,
-    ): Drawing = Drawing(shown) {
+    ): Drawing = Drawing(shown, IconSets::unreadSets) {
         dashboard?.views.orEmpty()
             .filter { v -> (v.index == shownIndex && shown != null) || (!v.subview && !v.tabHiddenFor(userId)) }
             .map { v -> if (v.index == shownIndex && shown != null) shown else planned(v, scripts, budget, haOrigin, learned) }

@@ -24,6 +24,9 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.AreaCardConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.enablePressFeedback
@@ -41,6 +44,7 @@ import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 
@@ -75,8 +79,11 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
+    private val sized = SizedPicture(ctx, header) {
+        PictureBox(header.width, header.height, fills = true, most = resources.displayLongerPx)
+    }
     private val headerIcon = MdiIconView(ctx.context)
-    private val picture = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
+    private val picture: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; visibility = GONE }
     private val cameraView = if (displayType == "camera") AreaCamera(ctx, this, !ctx.scope.lookOnly && raw.text("camera_view") == "live") else null
     private val alerts = LinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
@@ -331,6 +338,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (displayType != "compact") {
             showPicture(if (camera == null) area?.picture else null)
             cameraView?.bind(camera)
+            // `.icon-container::before`: the tint is the icon's, and a camera has none behind it (#4466).
+            if (camera != null) header.background = null
+            else if (picture.visibility != VISIBLE) header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             headerIcon.visibility = if (camera == null && icon != null && picture.visibility != VISIBLE) VISIBLE else GONE
         }
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")
@@ -366,6 +376,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // The look with no picture for one not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
         if (url == null || PictureFallback.skip(url)) {
+            sized.clear()
             picture.setImageDrawable(null)
             picture.visibility = GONE
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
@@ -373,9 +384,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             return
         }
         val gen = PictureFallback.started()
-        ctx.loadImage(url, this) { bmp ->
+        sized.load(url) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureWanted != url) return@loadImage
+            if (pictureWanted != url) return@load
             if (bmp != null) {
                 pictureUrl = url
                 picture.setImageBitmap(bmp)

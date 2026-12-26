@@ -3,7 +3,7 @@
  "frame": "tablet",
  "source": "fakeha",
  "pngSha256": "ed8700a14813f2e05a49fbdc1ae009c3673ca87664c25738d1544568120894d8",
- "captureEnv": 5,
+ "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
@@ -31,6 +31,45 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 572.16,
+   "y": 24,
+   "w": 63.84,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 644,
+   "y": 24,
+   "w": 63.84,
+   "h": 36,
+   "type": "hui-entity-filter-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 644,
+   "y": 24,
+   "w": 63.84,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -58,6 +97,45 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "5%",
+   "x": 35,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "5%",
+   "x": 35,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "5%",
+   "x": 35,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

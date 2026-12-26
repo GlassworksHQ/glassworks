@@ -15,7 +15,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssWrapText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -36,10 +38,13 @@ import kotlin.math.min
  * Home Assistant's plain `ha-dialog` (its standard type, 20261125.5 and the same in 2026.10 and 2026.11): at most [widest] CSS
  * px and 95 % of the window wide, centered and at most the window less 80 px tall, or the whole window where that's 450 px wide
  * or 500 px tall at most. A 68 px header (the close button, the title on one line), what's in it ([fill]), and its footer.
- * [onClose]: the close button, the scrim, Back and Escape. Measured in Firefox on HA's own page.
+ * [onClose]: the close button, the scrim, Back and Escape. [action]: a button at the header's end, which then has a line under
+ * it (`ha-dialog-header show-border`). Measured in Firefox on HA's own page.
  */
 @SuppressLint("ViewConstructor")
-internal open class HaDialogView(protected val ctx: VitroCardContext, title: String, private val widest: Float, private val onClose: () -> Unit) : FrameLayout(ctx.context) {
+internal open class HaDialogView(
+    protected val ctx: VitroCardContext, title: String, private val widest: Float, private val onClose: () -> Unit, action: HaButton? = null,
+) : FrameLayout(ctx.context) {
     protected val theme = ctx.theme
     private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
     private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
@@ -49,6 +54,11 @@ internal open class HaDialogView(protected val ctx: VitroCardContext, title: Str
 
     /** The header's close button. */
     lateinit var closeButton: View
+        private set
+
+    /** Its header, with the line under it, and its footer: what the device run compares of them. */
+    internal val headerChromeView: View
+    internal var footerChromeView: View? = null
         private set
 
     /** The dialog, without the scrim. */
@@ -73,7 +83,16 @@ internal open class HaDialogView(protected val ctx: VitroCardContext, title: Str
         }
         panel.clipToOutline = true
         panel.contentDescription = title
-        panel.addView(header(title), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        headerChromeView = header(title, action).let { bar ->
+            if (action == null) return@let bar
+            val edge = theme.vars["mdc-dialog-scroll-divider-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
+            LinearLayout(ctx.context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(bar, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                addView(View(ctx.context).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, CardSurface.borderPx(1f, ctx.dp)))
+            }
+        }
+        panel.addView(headerChromeView, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     /** Puts [views] into its body, 24 px beside and under them, and [footer] under that: 28 px where it's empty. Once. */
@@ -88,20 +107,34 @@ internal open class HaDialogView(protected val ctx: VitroCardContext, title: Str
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f).apply { if (footer == null) bottomMargin = ctx.px(28f) })
+        footerChromeView = footer
         footer?.let { panel.addView(it, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
         val width = resources.displayWidthPx
         addView(panel, LayoutParams(if (whole) LayoutParams.MATCH_PARENT else min(ctx.px(widest), (width * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))
     }
 
     /** A row that runs from the page's inline start. */
-    protected open inner class Row : LinearLayout(ctx.context) {
+    open inner class Row : LinearLayout(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
             mirrorChildren(this)
         }
     }
 
-    private fun header(title: String): View = Row().apply {
+    /** `ha-dialog-footer`: `12px 16px 16px`, [first] and [second] at its end, 12 px apart. */
+    protected fun footer(first: HaButton, second: HaButton): View = object : Row() {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            first.alignFooterLabel(second.alignFooterLabel(0f))
+        }
+    }.apply {
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
+        addView(first, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
+        addView(second, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { leftMargin = ctx.px(12f) })
+    }
+
+    private fun header(title: String, action: HaButton?): View = Row().apply {
         gravity = Gravity.CENTER_VERTICAL
         val side = ctx.px(if (resources.let { it.displayWidthDp >= 450 && it.displayHeightDp >= 500 }) 8f else 4f)
         setPadding(side, ctx.px(10f), side, ctx.px(10f))
@@ -124,8 +157,9 @@ internal open class HaDialogView(protected val ctx: VitroCardContext, title: Str
         }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
             // The box that cuts it ends 8 px before the header's padding; the text's own ends 4 px sooner.
             leftMargin = ctx.px(4f)
-            rightMargin = ctx.px(8f)
+            rightMargin = if (action == null) ctx.px(8f) else 0
         })
+        action?.let { addView(it, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { setMargins(ctx.px(6f), 0, ctx.px(6f), 0) }) }
     }
 
     /** 14 px on the font's own line height (`line-height: normal`). */
@@ -137,9 +171,25 @@ internal open class HaDialogView(protected val ctx: VitroCardContext, title: Str
         cssWrap()
         transformationMethod = PageParagraph
         gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
+        words(s)
+    }
+
+    /** What a [line] says, from now on. */
+    protected fun TextView.words(s: String) {
+        if (text.toString() == s && s.isNotEmpty()) return
         text = s
         val fm = paint.fontMetrics
         lineBox(ctx, this, 14f, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0] / textSize, gecko = true)
+    }
+
+    /**
+     * Centered, the half of an odd px goes down and to the right, as GeckoView rounds it: Android's own center is up and to the
+     * left. This frame never has padding, for insets or a keyboard either, so the middle is the whole view's.
+     */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        panel.offsetTopAndBottom((height - panel.height) and 1)
+        panel.offsetLeftAndRight((width - panel.width) and 1)
     }
 
     override fun dispatchDraw(canvas: Canvas) {

@@ -13,6 +13,7 @@ import android.view.View.OnAttachStateChangeListener
 import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HaStateActive
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
@@ -69,6 +70,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     val corners = (theme.evenCorners("ha-badge-border-radius") ?: 18f) * dp
     /** Its border, an ha-card's, px. */
     private val border = theme.drawnBorderPx(dp)
+    /** What's left over when its icon is centered in whole px: at 1.5, 18 of its 36 px leave 27 of 54. */
+    private val half = (ctx.px(36f) - ctx.px(18f)) % 2
 
     // The badge sets no `direction`: its text takes the page's.
     private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
@@ -78,7 +81,14 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     }
     val name = line(10f, theme.secondaryTextColor)
     val state = line(12f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_VERTICAL }
-    private val texts = LinearLayout(context).apply {
+    private val texts = object : LinearLayout(context) {
+        /** As wide as its longer line to the nearest px, as GeckoView draws the badge around it: a text view's own width is the next one. */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val exact = listOf(name, state).filter { it.visibility != GONE }.maxOfOrNull { CssFlex.width(it) } ?: return
+            if (measuredWidth - exact in 0f..1f) setMeasuredDimension(exact.roundToInt(), measuredHeight)
+        }
+    }.apply {
         orientation = VERTICAL
         gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
         // The name's letters are taller than its line: the tails of a "g" run into the state's line, as in a browser.
@@ -91,6 +101,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         orientation = HORIZONTAL
         gravity = Gravity.CENTER
         clipToPadding = false // the icon starts 4 px into it
+        clipChildren = false // the text's last fraction of a px
         // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
         val fill = theme.cardBackgroundLayers
         val pill = HaCardDrawable().apply {
@@ -101,7 +112,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, corners), pill))
         minimumHeight = ctx.px(36f)
         minimumWidth = ctx.px(36f)
-        addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)))
+        // GeckoView centers it on the px after a half, and the row on the one before.
+        addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)).apply { topMargin = half })
         addView(texts, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
@@ -110,7 +122,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         texts.visibility = if (textShown) VISIBLE else GONE
         // Its padding inside its border, which its 36 px of height hold too but its width adds to.
         val side = if (textShown) ctx.px(12f) + border else 0
-        if (paddingLeft != side) setPadding(side, 0, side, 0)
+        val left = if (textShown || !iconShown) side else half
+        if (paddingLeft != left || paddingRight != side) setPadding(left, 0, side, 0)
         icon.layoutParams = (icon.layoutParams as LayoutParams).apply {
             marginStart = if (textShown) -ctx.px(4f) else 0
             marginEnd = if (textShown) ctx.px(8f) else 0

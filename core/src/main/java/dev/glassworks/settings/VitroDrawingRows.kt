@@ -35,13 +35,19 @@ object VitroDrawingRows {
         val cards = first.shown?.islands.orEmpty().indices.map { i ->
             SettingsItem.Info(title = { shown()?.islands?.getOrNull(i)?.where.orEmpty() }, detail = { shown()?.islands?.getOrNull(i)?.why.orEmpty() })
         }
+        val sets = first.unreadIconSets.indices.map { i ->
+            SettingsItem.Info(title = { now()?.unreadIconSets?.getOrNull(i).orEmpty() }, detail = { now()?.unreadIconSets?.getOrNull(i)?.let(::unread).orEmpty() })
+        }
         return listOfNotNull(
             SettingsItem.Group(SHOWN_TITLE, listOf(head) + cards),
             // One view is the one on screen: listed once.
             if (first.views.size < 2) null
             else SettingsItem.States(VIEWS_TITLE) { now()?.views.orEmpty().map { SettingsItem.StateRow(it.name, summary(it)) } },
+            if (sets.isEmpty()) null else SettingsItem.Group(settingsText("settings.labs.iconSets"), sets),
         )
     }
+
+    private fun unread(set: String) = settingsText("settings.labs.iconSet", "set" to set)
 
     /** A view in a few words: "Native", "2 browser views" or "Home Assistant's frontend". */
     fun summary(view: ViewDrawing): String = when {

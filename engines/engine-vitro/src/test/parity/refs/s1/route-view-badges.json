@@ -2,8 +2,8 @@
  "case": "route-view-badges",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "69397b5db106f1c672e9b8ecf6958f2556c1ff628e76f228c4d34260406d23b3",
- "captureEnv": 5,
+ "pngSha256": "01b7c5fb03816fc2abbc19dba96f362ee4616e96f57264149c50770765d2f1c0",
+ "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
@@ -31,6 +31,45 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 412.84,
+   "y": 24,
+   "w": 63.16,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 484,
+   "y": 24,
+   "w": 63.16,
+   "h": 36,
+   "type": "hui-entity-filter-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 484,
+   "y": 24,
+   "w": 63.16,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -58,6 +97,45 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "5%",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "5%",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "5%",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }
