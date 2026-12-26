@@ -158,11 +158,12 @@ class HaMoneyTest {
         val s = EntityState("media_player.tv", "playing", emptyMap())
         fun shown(seconds: Number) = HaStateDisplay.attributeValue(s, "media_duration", seconds, JSONObject())
         assertEquals(listOf("02:03", "1:02:03", "00:45"), listOf(shown(123), shown(3723), shown(45)))
-        assertEquals("00:59", shown(59.49))
-        assertEquals("01:00", shown(59.9))
+        // home-assistant/frontend#56704 (0b9b812) floors the duration before splitting it.
+        assertEquals("03:33", shown(213.787))
+        assertEquals("00:59", shown(59.9))
         assertEquals("01:03", shown(63.217829))
-        assertEquals("01:04", shown(63.5))
-        assertEquals("1:00:00", shown(3599.9999))
+        assertEquals("59:59", shown(3599.9999))
+        assertEquals("1:00:00", shown(3600.0))
         assertEquals("-01:04", shown(-63.5))
     }
 

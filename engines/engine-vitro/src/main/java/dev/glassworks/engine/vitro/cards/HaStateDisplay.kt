@@ -400,10 +400,9 @@ internal object HaStateDisplay {
         return (HaDisplay.attributeLabel(s, attribute, text, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, config)) ?: text) to ""
     }
 
-    /** Round the duration once so seconds can carry into minutes and hours. */
     private fun durationDigital(v: Double): String {
         if (!v.isFinite()) return jsString(v)
-        val seconds = kotlin.math.abs(v).roundToLong()
+        val seconds = kotlin.math.abs(floor(v)).toLong()
         val h = seconds / 3600
         val min = (seconds / 60 % 60).toString().padStart(2, '0')
         val sec = HaFormat.formatNumber(seconds % 60).padStart(2, '0')
