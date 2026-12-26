@@ -42,7 +42,8 @@ class OfflineRelays(
     switching: Executor? = null,
 ) {
     private val owned = ArrayList<ExecutorService>(2)
-    private val checks: Executor by lazy { checks ?: thread("glassworks-ha-reach") }
+    /** A thread per check: one held up in a name lookup is left behind ([forget]), and the next doesn't wait for it. */
+    private val checks: Executor by lazy { checks ?: Executors.newCachedThreadPool { r -> Thread(r, "glassworks-ha-reach").apply { isDaemon = true } }.also { owned += it } }
     private val switching: Executor by lazy { switching ?: thread("glassworks-relays") }
     private val main = Handler(Looper.getMainLooper())
     private val reach = HomeAssistantReach(clock)
@@ -50,9 +51,13 @@ class OfflineRelays(
     /** The dashboard failed to load while there was no Home Assistant to ask: setup still covers the screen. */
     private var failedEarly = false
     private var checking = false
+    /** The check whose answer counts. */
+    private var round = 0
     /** The dashboard failed to load while a check ran: that one may have been answered before. */
     private var failedMeanwhile = false
     private var shown = false
+    /** The panel's screen is on, as of the last [tick]. */
+    private var lit = true
     private var destroyed = false
 
     /** The relay panes that know whether Home Assistant is [away]. While it is, they hear it on every tick: one may have restarted. */
@@ -87,13 +92,15 @@ class OfflineRelays(
         val switchers = panes()
         val relays = switchers.flatMap { it.localRelays }
         val base = homeAssistant()
-        if (base != asked) { asked = base; reach.reset() }
+        lit = screenOn
+        if (base != asked) { asked = base; reach.reset(); forget() }
         if (base != null && failedEarly) { failedEarly = false; reach.pageFailed() }
         if (base != null && reach.due(screenOn, patient = relays.isEmpty())) {
-            // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up.
-            if (!hasNetwork) reach.checked(false) else if (!checking) check(base)
+            // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up,
+            // nor the first one once the network is back.
+            if (!hasNetwork) { forget(); reach.checked(false) } else if (!checking) check(base)
         }
-        if (added) { if (!screenOn) screen.front(); screen.awake(screenOn) }
+        if (!screenOn && added) screen.front()
         sync(switchers, relays)
     }
 
@@ -123,11 +130,21 @@ class OfflineRelays(
         for (p in switchers) switching.execute { runCatching { p.homeAssistantAway(away) }.onFailure { Log.w(TAG, "a relay pane failed", it) } }
     }
 
+    /** The check under way, if any, says nothing any more. */
+    private fun forget() {
+        if (!checking) return
+        checking = false
+        failedMeanwhile = false
+        round++
+    }
+
     private fun check(base: String) {
         checking = true
+        val mine = ++round
         checks.execute {
             val ok = runCatching { answers(base) }.getOrDefault(false)
             main.post {
+                if (mine != round) return@post
                 checking = false
                 val old = failedMeanwhile
                 failedMeanwhile = false
@@ -147,6 +164,7 @@ class OfflineRelays(
         if (!due && !added) return
         added = true
         screen.show(due, relays, overSetup())
+        screen.awake(lit) // also where it's only just added, with the panel dark
     }
 
     private fun clockDue() = (reach.goneForMs ?: 0L) >= CLOCK_AFTER_MS && trust.now() != null && clockMayShow()

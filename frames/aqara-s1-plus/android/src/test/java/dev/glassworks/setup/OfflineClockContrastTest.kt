@@ -60,10 +60,26 @@ class OfflineClockContrastTest {
     @Config(qualifiers = "w480dp-h480dp-mdpi")
     @Test fun gen2() = reads(480, 480)
 
+    /** The least room, with the longest words there are, and larger text on top. */
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @Test fun gen2InEveryLanguageAndLargeText() {
+        try {
+            for (l in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) for (scale in listOf(1f, 1.3f)) {
+                dev.glassworks.i18n.Language.setProfile(l)
+                org.robolectric.RuntimeEnvironment.setFontScale(scale)
+                print("$l at $scale, ")
+                reads(480, 480, listOf(Themes.GLASSWORKS, Themes.AURORA, themes.last()))
+            }
+        } finally {
+            dev.glassworks.i18n.Language.setProfile(null)
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     @Config(qualifiers = "w480dp-h480dp-hdpi")
     @Test fun shellyX1i() = reads(720, 720)
 
-    private fun reads(w: Int, h: Int) {
+    private fun reads(w: Int, h: Int, themes: List<Themes.Theme> = this.themes) {
         val worst = themes.associate { it.name to worst(it, w, h) }
         println("${w}x$h: " + worst.entries.joinToString { "%s %.2f".format(it.key, it.value) })
         assertTrue("$worst", worst.values.all { it >= 4.5 })
@@ -85,6 +101,7 @@ class OfflineClockContrastTest {
         var v: View = line
         while (v !== screen) { x += v.left; y += v.top; v = v.parent as View }
         val text = line.layout
+        print("${text.lineCount} line(s) at ${line.textSize} px, ")
         var least = Double.MAX_VALUE
         for (n in 0 until text.lineCount) {
             val left = x + line.totalPaddingLeft + text.getLineLeft(n).toInt()
