@@ -14,7 +14,9 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.FlexMinWidth
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
 
@@ -26,11 +28,13 @@ import kotlin.math.roundToInt
 internal class FloorplanLayout(
     context: Context,
     private val exactWidthHost: (() -> Float?)? = null,
-) : FrameLayout(context), ExactHeight {
+) : FrameLayout(context), ExactHeight, LaysOutFromOriginY {
     var ratio: Float = 9f / 16f
 
     override val exactHeightPx: Float
         get() = exactWidthHost?.invoke()?.let { it * ratio } ?: measuredHeight.toFloat()
+
+    override fun layOutFromOriginY() = onLayout(false, left, top, right, bottom)
 
     init {
         // HA's elements are `overflow: visible`: what an element draws past its own box (a state badge's label hanging
@@ -140,6 +144,7 @@ internal class FloorplanLayout(
         val h = bottom - top
         val dp = context.resources.displayMetrics.density
         val rtl = pageRtl(this)
+        val originY = ExactOrigin.ofY(this)
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             val p = c.layoutParams as? Params ?: Params()
@@ -152,12 +157,12 @@ internal class FloorplanLayout(
             val tr = p.transform
             if (tr == null) {
                 val l = (cx - c.measuredWidth / 2f).roundToInt()
-                val t = (cy - c.measuredHeight / 2f).roundToInt()
+                val t = ExactOrigin.snap(originY, (cy - c.measuredHeight / 2f).toDouble())
                 c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
             } else {
                 val r = tr.resolve(c.measuredWidth, c.measuredHeight, dp)
                 val l = (cx + r.dx).roundToInt()
-                val t = (cy + r.dy).roundToInt()
+                val t = ExactOrigin.snap(originY, (cy + r.dy).toDouble())
                 c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
                 c.pivotX = c.measuredWidth / 2f
                 c.pivotY = c.measuredHeight / 2f

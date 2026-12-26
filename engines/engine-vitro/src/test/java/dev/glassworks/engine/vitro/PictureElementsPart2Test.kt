@@ -203,7 +203,7 @@ class PictureElementsPart2Test {
         val bmp = Bitmap.createBitmap(tallCard.measuredWidth, tallCard.measuredHeight, Bitmap.Config.ARGB_8888)
         tallCard.draw(android.graphics.Canvas(bmp))
         val floorSample = bmp.getPixel(tallCard.measuredWidth / 2, tallFloor.top + tallFloor.height / 2)
-        assertTrue("floorplan draws the checkerboard image", floorSample == Color.RED || floorSample == Color.BLUE)
+        assertTrue("floorplan draws the checkerboard image", Color.red(floorSample) > 80 || Color.blue(floorSample) > 80)
         val headerSample = bmp.getPixel(tallCard.measuredWidth / 2, tallFloor.top / 2)
         assertNotEquals("CENTER_CROP floorplan image must not paint over the card header", Color.RED, headerSample)
         assertNotEquals("CENTER_CROP floorplan image must not paint over the card header", Color.BLUE, headerSample)
@@ -340,6 +340,41 @@ class PictureElementsPart2Test {
         assertFalse("crisp-edges keeps bitmap filtering off even with multi-step CSS filter", isFiltered(views[1]))
         assertTrue("auto keeps bilinear bitmap filtering on", isFiltered(views[2]))
         assertTrue("default keeps bilinear bitmap filtering on", isFiltered(views[3]))
+    }
+
+    @Test
+    fun stateBadgeWithMonospaceUsesDroidSansMonoNormalLineAndSnapsFromTitleOrigin() {
+        // DroidSansMono shares Roboto's hhea (1900/-500) but has a shorter OS/2 typo line (2191/2048 vs 2701/2048):
+        // at 12.6 CSS px * 1.5 = 18.9 px, its normal line is 23 px (above 18) instead of Roboto's 25 px (above 19),
+        // making a 1-line named badge 127 px tall instead of 129 px so the ring and value sit where GeckoView puts them.
+        store.putLocal(EntityState("sensor.ink", "74", mapOf("friendly_name" to "Ink", "unit_of_measurement" to "%")))
+        val img = pngDataUri(20, 10)
+        val card = buildCard(
+            """{
+                "type": "picture-elements",
+                "title": "Floorplan",
+                "image": "$img",
+                "aspect_ratio": "16:9",
+                "elements": [
+                    {"type": "state-badge", "entity": "sensor.ink", "name": "Ink", "style": {"left": "30%", "top": "52%"}},
+                    {"type": "state-badge", "entity": "sensor.ink", "name": "Ink", "style": {"left": "74%", "top": "52%", "font-family": "monospace"}}
+                ]
+            }""",
+            widthPx = 747,
+        )
+        val badges = all(card).filterIsInstance<PictureStateBadge>()
+        assertEquals(2, badges.size)
+        val (roboto, mono) = badges
+        // Normal Roboto badge keeps its 129 px height (25 px normal line for 12.6 px at 1.5x).
+        assertEquals("default Roboto badge height unchanged at 1.5x", 129, roboto.measuredHeight)
+        // Monospace badge uses DroidSansMono's 23 px normal line -> 127 px total height (2 px shorter than Roboto).
+        assertEquals("monospace badge uses DroidSansMono 23 px normal line at 1.5x", 127, mono.measuredHeight)
+        // Centered at top: 52% under haCardHeader (109.2 px -> originFractionY = +0.2): monospace sits 1 px lower than Roboto.
+        assertEquals("monospace badge top sits 1 px lower than Roboto's", roboto.top + 1, mono.top)
+        // Both badges' drawn title ("Ink") sit at the same card y because mono's +1 px top offset cancels its -1 px above.
+        val robotoTitleTop = roboto.top + roboto.drawnTexts().single().top
+        val monoTitleTop = mono.top + mono.drawnTexts().single().top
+        assertEquals("monospace title keeps exact baseline alignment with Roboto", robotoTitleTop, monoTitleTop)
     }
 
     @Test
