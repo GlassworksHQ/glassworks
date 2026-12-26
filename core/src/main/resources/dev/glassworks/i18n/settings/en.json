@@ -100,7 +100,6 @@
   "settings.manage.scan": "Scan with a phone on the same network, or open {address} in a browser.",
   "settings.manage.title": "Only on the Manage page",
   "settings.menu.dimmed": "Dimmed: off by default in Home Assistant. Turn them on there to keep their history.",
-  "settings.menu.master": "{title} on",
   "settings.menu.restart": "Restart now",
   "settings.menu.restartHint": "This takes effect after the app restarts. It takes about 5 seconds.",
   "settings.menu.unavailable": "This pane can't run on this panel: {it}.",

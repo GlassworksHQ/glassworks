@@ -643,7 +643,8 @@ class ManageServer(
 
     /**
      * Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on, for
-     * [OUTAGE_MS] after its last yes at most, and nobody new starts. One who [watches], or wants to, has none of that time, and doesn't end a control by asking.
+     * [OUTAGE_MS] after its last yes at most, and nobody new starts. One who [watches], or wants to, has none of that time, and
+     * doesn't end a control by asking.
      */
     private fun unsure(s: Session, now: Long, watches: Boolean): String? = synchronized(confirmed) {
         val last = confirmed[s.id]
