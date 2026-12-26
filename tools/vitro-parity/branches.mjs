@@ -76,7 +76,7 @@ const CUSTOM = {
 };
 
 /** Custom entities rows Vitro draws, by the cards.json name of their source. */
-const CUSTOM_ROWS = { "custom:slider-entity-row": "slider-entity-row" };
+const CUSTOM_ROWS = { "custom:slider-entity-row": "slider-entity-row", "custom:multiple-entity-row": "multiple-entity-row" };
 
 export function sources() {
   const out = {

@@ -13,7 +13,10 @@ vitro` switches it and restarts the app. FAKE_VITRO_CAMERAS: Vitro's cameras rep
 lines say they played over `web_rtc` (HLS on the fallback copies), or fell back to `mjpeg`.
 FAKE_REVERSE_FAILS: `adb reverse` fails as on the lululemon Mirror's Android 6 over network adb ("more than one
 device/emulator"); FAKE_TEST_DASH_LOOPBACK_ONLY: a kiosk that takes a test dashboard on loopback only, as before it took
-one on the local network. FAKE_NO_ENGINE_LINE: a kiosk that doesn't say its engine with the test hold. FAKE_VITRO_STUCK: one that saves the
+one on the local network. FAKE_HOLD_LOST=k: the app comes back from its k-th force-stop without the test hold and the test
+dashboard, as after the crash loop of #1609 (FAKE_HOLD_LOST_REFUSES=n: and doesn't take the next n test dashboards).
+FAKE_VITRO_LATE=n: Vitro goes off only when asked for the n+1-th time (#1062); FAKE_VITRO_SILENT=n: once the
+app is compiled (the switch to Vitro is done then), the kiosk says nothing to n holds. FAKE_NO_ENGINE_LINE: a kiosk that doesn't say its engine with the test hold. FAKE_VITRO_STUCK: one that saves the
 setting but keeps drawing with GeckoView. FAKE_VITRO_NO_RESTORE: one that won't turn Vitro off again. FAKE_DEVICE_OWNER: the app is a protected Device Owner, as on the Shelly Wall Display XL's Android 11:
 `am force-stop` leaves it running and ActivityManager logs that it ignored the request (FAKE_DEVICE_OWNER=silent: no
 line, the app just keeps its process); `--ez restart true` ends its process and an alarm starts a new one 0.6 s later
@@ -137,6 +140,10 @@ def test_hold(cmd):
         return
     was = held()
     if "--ez test_hold true" in cmd:
+        silent = state("vitro_silent.json", int(os.environ.get("FAKE_VITRO_SILENT", "0")))
+        if silent and state("compiled.json"):
+            save("vitro_silent.json", silent - 1)
+            return
         s = int(re.search(r"--ei test_hold_s (\d+)", cmd).group(1))
         save("test_hold.json", C.now() + s)
         save("awake_at.json", C.now())       # it wakes the screen
@@ -170,6 +177,9 @@ def test_dashboard(value):
     if os.environ.get("FAKE_NO_TEST_DASHBOARD"):
         return
     save("test_dashes_set.json", state("test_dashes_set.json", []) + [value])
+    if value and state("dash_refusals.json"):
+        save("dash_refusals.json", state("dash_refusals.json") - 1)
+        return
     if value and not test_dashboard_ok(value):
         said = "test dashboard refused: only http on 127.0.0.1, localhost or a local network address"
     elif value and not held():
@@ -271,6 +281,10 @@ def shell(cmd):
             if ("restart", "true") in ez and os.environ.get("FAKE_DEVICE_OWNER"):
                 save("app_restart.json", True)
                 save("app_restarts.json", state("app_restarts.json", 0) + 1)
+            late = ("vitro", "false") in ez and state("vitro_late.json", int(os.environ.get("FAKE_VITRO_LATE", "0")))
+            if late:
+                save("vitro_late.json", late - 1)
+                ez = [e for e in ez if e[0] != "vitro"]
             keep = {k: v for k, v in ez if k != "restart" and not (k == "voice_enabled" and os.environ.get("FAKE_VOICE_LOST"))
                     and not (k == "vitro" and v == "false" and os.environ.get("FAKE_VITRO_NO_RESTORE"))}
             save("settings.json", dict(state("settings.json", {}), **keep))
@@ -536,8 +550,13 @@ def shell(cmd):
             save("stop_ignored.json", True)
         return ""
     if cmd.startswith("am force-stop"):
-        if os.environ.get("FAKE_HOLD_DIES"):
+        stops = state("force_stops.json", 0) + 1
+        save("force_stops.json", stops)
+        if os.environ.get("FAKE_HOLD_DIES") or os.environ.get("FAKE_HOLD_LOST") == str(stops):
             save("test_hold.json", None)
+        if os.environ.get("FAKE_HOLD_LOST") == str(stops):
+            save("test_dash.json", None)
+            save("dash_refusals.json", int(os.environ.get("FAKE_HOLD_LOST_REFUSES", "0")))
         save("stopped.json", True)
         save("session_up.json", False)
         if os.environ.get("FAKE_HOME_RELAUNCH"):

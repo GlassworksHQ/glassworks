@@ -79,9 +79,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
     internal val featurePausers = ArrayList<(Boolean) -> Unit>()
     /**
-     * What a feature that measures itself once (the playback feature's `_measureCard`) forgets while HA's not-found
-     * warning stands in for the tile: hui-tile-card renders `hui-warning` alone then and drops its features, so the
-     * feature it renders when the entity comes back is a new one, which measures again. Internal for TileCardFeatures.kt.
+     * What a feature forgets while HA's not-found warning stands in for the tile (a trend graph's or a forecast's
+     * subscription that was refused): hui-tile-card renders `hui-warning` alone then and drops its features, so the
+     * feature it renders when the entity comes back is a new one. Internal for TileCardFeatures.kt.
      */
     internal val featureResets = ArrayList<() -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
@@ -255,6 +255,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override fun layOutFromOriginY() { if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView); readTrendGraphOrigins() }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        // The icon over the lines stands in the middle of the card, the lost px over and under it.
+        if (verticalInfo && kotlin.math.abs(grownPx) > 1) mushroomColumn?.offsetTopAndBottom(grownPx / 2)
         if (!verticalInfo) tileContainer?.let {
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
@@ -401,7 +403,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // spec sets [GeckoCutText]'s Gecko state, which the last, exact one uses), so a line measured again by itself at
         // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
         if (exactInfoBoxes(widthSpec)) super.measureCard(widthSpec, heightSpec)
+        // Its views stay as measured: only the card takes the px or two its cut sizes lost.
+        grownPx = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) 0 else mushroomLostPx()
+        if (grownPx != 0) setMeasuredDimension(measuredWidth, measuredHeight + grownPx)
     }
+
+    /** What the last measure made a Mushroom card taller than its views ([mushroomLostPx]). */
+    private var grownPx = 0
 
     /**
      * Whether a Mushroom card rendered by [TileCardView] fills a taller slot (`ha-card { height: 100% }`), matching
@@ -737,8 +745,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     private fun renderState(s: EntityState?) {
         // HA's tile names an entity on a device "<device> <entity>" (the device alone for its main entity).
-        titleView.setTextIfChanged(config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty())
-        // `name: ""` (or `[]`): ha-tile-info's empty primary (Mushroom's state-info `.primary`) is an element with no
+        titleView.setTextIfChanged((config.name(s) ?: config.entity?.let(HaDisplay::deviceEntityName) ?: s?.friendlyName ?: config.entity.orEmpty()).orNoLine())
+        // `name: ""` (or `" "`, or `[]`): ha-tile-info's empty primary (Mushroom's state-info `.primary`) is an element with no
         // text and no height, so the state sits alone in the middle; a fixed info height still reserves the primary's
         // 32 px.
         if (config.type != MUSHROOM_TEMPLATE) titleView.visibility = if (titleView.text.isNotEmpty()) VISIBLE else if (fixedInfoTitle) INVISIBLE else GONE

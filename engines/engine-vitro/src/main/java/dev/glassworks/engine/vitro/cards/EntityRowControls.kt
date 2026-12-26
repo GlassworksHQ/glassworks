@@ -96,8 +96,8 @@ internal object EntityRowControls {
         val update: (EntityState?) -> Unit,
     )
 
-    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a slider-entity-row. */
-    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isSlider
+    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a custom row Vitro draws. */
+    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isCustom
 
     /**
      * The control for [row]'s domain, or null when it isn't one of [DOMAINS]. [name] is the row's name as HA's
@@ -106,7 +106,9 @@ internal object EntityRowControls {
      * its padding, which `hui-generic-entity-row`'s flex layout shares between the name and a slider.
      */
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
-        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth) else when (row.entity.substringBefore('.')) {
+        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth)
+        else if (row.isMulti) return MultiEntityRow.build(ctx, row, rowContentWidth)
+        else when (row.entity.substringBefore('.')) {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
             "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
             "script" -> scriptControl(ctx, row, name, rowContentWidth)
@@ -155,8 +157,8 @@ internal object EntityRowControls {
     /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
     private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
 
-    /** A field's floating label: 60 % white on dark, 60 % black on light. */
-    private fun labelText(ctx: VitroCardContext) = if (ctx.theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
+    /** A dropdown's label over its value (`ha-combo-box-item`'s overline): by default 60 % white on dark, 60 % black on light. */
+    private fun labelText(ctx: VitroCardContext) = ctx.theme.color("mdc-select-label-ink-color")
 
     /** `--disabled-color`: an `ha-slider`'s track. */
     internal fun sliderTrack(ctx: VitroCardContext) =

@@ -813,9 +813,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         setBorderInsets(surface.borderWidths, surface.ownSides)
     }
 
-    /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. */
+    /**
+     * Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. An error
+     * card has no border to keep (hui-error-card's `border-width: 0`).
+     */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped, keepRadius = !stripRadius))
+        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped || errorTileShown, keepRadius = !stripRadius))
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -1120,6 +1123,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         IslandSpill.treeChanged()
+        // A card that comes into a stack later, with a shadow from before it was in it: the stack's layer would cut that.
+        if ((drawsShadow || elevation > 0f) && generateSequence(parent) { it.parent }.any { it is View && it.layerType == LAYER_TYPE_HARDWARE }) layerHostSpillChanged()
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.

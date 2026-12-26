@@ -42,7 +42,7 @@ internal class HaAnswers(private val answers: Map<String, Any?>, private val aut
 internal class HaAuthForATest(private val app: Context, http: HttpPoster = Nobody) {
     private val http0 = HaAuth.http
     private val dashboards0 = HaAuth.dashboardClient
-    private val name0 = HaAuth.homeNameClient
+    private val facts0 = HaAuth.homeFactsClient
 
     init {
         HaAuth.init(app)
@@ -50,7 +50,7 @@ internal class HaAuthForATest(private val app: Context, http: HttpPoster = Nobod
         HaAuth.init(app)
         HaAuth.http = http
         HaAuth.dashboardClient = { _, _ -> null }
-        HaAuth.homeNameClient = { _, _ -> null }
+        HaAuth.homeFactsClient = { _, _ -> null }
     }
 
     fun end() {
@@ -60,8 +60,9 @@ internal class HaAuthForATest(private val app: Context, http: HttpPoster = Nobod
         assertTrue("HaAuth is still busy", idle.await(20, TimeUnit.SECONDS))
         HaAuth.http = http0
         HaAuth.dashboardClient = dashboards0
-        HaAuth.homeNameClient = name0
+        HaAuth.homeFactsClient = facts0
         HaPageData.space = ""
+        app.getSharedPreferences("kiosk", 0).edit().remove("pocket").commit() // the next test's app is a wall panel again, and HaAuth still reads this one
     }
 
     object Nobody : HttpPoster {

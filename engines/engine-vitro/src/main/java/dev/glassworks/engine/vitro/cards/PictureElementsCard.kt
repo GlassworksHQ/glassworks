@@ -26,6 +26,9 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -45,6 +48,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
@@ -55,7 +59,10 @@ import dev.glassworks.engine.vitro.ui.FollowsViewport
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
     private val floorplan = FloorplanLayout(ctx.context)
-    private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val imageView: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val sized = SizedPicture(ctx, imageView) {
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
+    }
 
     /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
@@ -151,6 +158,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         ++imageRequest
         loadingUrl = null
         shownUrl = null
+        sized.clear()
         broken.asked(null)
         imageView.setImageDrawable(null)
     }
@@ -166,10 +174,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, refused = { if (request == imageRequest) { clearImage(); broken.show(url) } }) { bmp ->
-            if (request != imageRequest) return@loadImage
+        sized.load(url, refused = { if (request == imageRequest) { clearImage(); broken.show(url) } }) { bmp ->
+            // Again, sharper, for the same request ([SizedPicture]).
+            if (request != imageRequest) return@load
             loadingUrl = null
-            if (bmp == null) return@loadImage
+            if (bmp == null) return@load
             broken.hide()
             shownUrl = url
             imageView.setImageBitmap(bmp)
@@ -470,18 +479,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
 
         /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
-        fun parseAspectRatio(v: String?): Float? {
-            val t = v?.trim().orEmpty()
-            if (t.isEmpty()) return null
-            if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.takeIf { it > 0f }?.div(100f)
-            val parts = t.split(':', 'x', 'X')
-            if (parts.size == 2) {
-                val w = parts[0].trim().toFloatOrNull() ?: return null
-                val h = parts[1].trim().toFloatOrNull() ?: return null
-                return if (w > 0f && h > 0f) h / w else null
-            }
-            return t.toFloatOrNull()?.takeIf { it > 0f }?.let { 1f / it }
-        }
+        fun parseAspectRatio(v: String?): Float? = PictureAspect.heightOverWidth(v)
 
         /** The drawable `elements[]` of a card, in order, each with its fractional position. */
         fun parseElements(arr: JSONArray?): List<PictureElement> {

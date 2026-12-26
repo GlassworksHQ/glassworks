@@ -120,6 +120,7 @@ class SolidCardColorTest {
         "ui/CardSurface.kt" to "ha-card.ts",
         "ui/CardSurfaceStyling.kt" to "ha-card.ts",
         "ui/CardShape.kt" to "ha-card.ts, set by a card_mod",
+        "ui/CardGlass.kt" to "ha-card.ts, over its `backdrop-filter`",
         "ui/ViewBadge.kt" to "ha-badge.ts",
         "ui/IdleBlock.kt" to "takes the cards' surface off over the photos",
         "theme/ThemeResolver.kt" to "reads it",

@@ -126,4 +126,20 @@ class OfflineTextTest {
         assertNull(text(stuck.copy(wifiEnabled = false), Input.NONE).action)
         assertNull("connecting has no button", text(boot).action)
     }
+
+    @Test
+    fun lockedStaysNeutralWithNoSetupButtonOrHint() {
+        val longOffline = boot.copy(offlineForMs = grace * 20)
+        val reconnecting = OfflineText.decide(longOffline, grace, Input.TOUCH, locked = true)
+        assertTrue(reconnecting.connecting)
+        assertEquals(OfflineText.CONNECTING_TITLE, reconnecting.title)
+        assertEquals(OfflineText.CONNECTING_DETAIL, reconnecting.detail)
+        assertNull(reconnecting.action)
+
+        val wifiOff = OfflineText.decide(longOffline.copy(wifiEnabled = false), grace, Input.TOUCH, locked = true)
+        assertFalse(wifiOff.connecting)
+        assertEquals(OfflineText.WIFI_OFF_TITLE, wifiOff.title)
+        assertEquals("", wifiOff.detail)
+        assertNull(wifiOff.action)
+    }
 }

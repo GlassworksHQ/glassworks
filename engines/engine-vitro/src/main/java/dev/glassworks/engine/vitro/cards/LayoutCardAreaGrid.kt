@@ -7,8 +7,11 @@ package dev.glassworks.engine.vitro.cards
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.model.GridTemplateAreas
+import dev.glassworks.engine.vitro.ui.readsFractionInMeasure
+import dev.glassworks.engine.vitro.ui.HandsOnOriginY
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.OwnHeight
 import dev.glassworks.engine.vitro.ui.HaCssGrid
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -34,7 +37,7 @@ internal class LayoutCardAreaGrid(
     private val emFontDp: Float,
     private val cardMargin: FloatArray,
     private val exactEnabled: () -> Boolean,
-) : ViewGroup(ctx.context), ExactHeight {
+) : ViewGroup(ctx.context), ExactHeight, HandsOnOriginY {
 
     internal data class Entry(
         val view: View,
@@ -48,11 +51,44 @@ internal class LayoutCardAreaGrid(
     private var lastVisible = ArrayList<Entry>()
     private var colLeftPx = IntArray(0)
     private var colRightPx = IntArray(0)
-    private var rowTopPx = IntArray(0)
-    private var rowBotPx = IntArray(0)
+    /** Each card's top: its first row's exact top and its own margin, rounded together. */
+    private var cellTopPx = IntArray(0)
 
     override var exactHeightPx: Float = Float.NaN
         private set
+    override var fractionOnly = false
+
+    /** A card's params: they carry the fraction of its own exact top ([ExactOrigin.ofY]), as a grid card's cells do, and its cell's exact height. */
+    private class CellParams : LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT), ExactOrigin.CarrierY {
+        override var originFractionY = 0f
+        override var exactHeightPx = Float.NaN
+
+        /** The card's height before the grid stretched it, which it can't tell any more once it's stretched. */
+        val own = OwnHeight()
+    }
+
+    override fun checkLayoutParams(p: LayoutParams?) = p is CellParams
+    override fun generateDefaultLayoutParams(): LayoutParams = CellParams()
+    override fun generateLayoutParams(p: LayoutParams?): LayoutParams = CellParams()
+
+    /** The cards given a new fraction without a measure: [onLayout] lays their readers out again. */
+    private val layOutAgain = ArrayList<View>(0)
+
+    /** Gives [v] the exact-top fraction [f] and its cell's exact height [tall]. True when it has to be measured again for it. */
+    private fun aim(v: View, f: Float, tall: Float): Boolean {
+        val lp = v.layoutParams as CellParams
+        val moved = lp.originFractionY != f
+        if (!moved && lp.exactHeightPx.compareTo(tall) == 0) return false
+        lp.originFractionY = f
+        lp.exactHeightPx = tall
+        if (readsFractionInMeasure(v)) {
+            if (!moved) return false
+            ExactOrigin.remeasureY(v)
+            return true
+        }
+        if (ExactOrigin.relayoutY(v) && v.isLaidOut && v !in layOutAgain) layOutAgain += v
+        return false
+    }
 
     init {
         // CSS `overflow: visible`: a card or track wider than the grid paints past its edges.
@@ -80,6 +116,8 @@ internal class LayoutCardAreaGrid(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        fractionOnly = false
+        val fy = ExactOrigin.ofY(this)
         val availPx = MeasureSpec.getSize(widthMeasureSpec)
         val availDp = availPx / ctx.dp
         val visible = entries.filterTo(ArrayList(entries.size)) { it.view.visibility != GONE }
@@ -151,47 +189,62 @@ internal class LayoutCardAreaGrid(
         colLeftPx = cLeft
         colRightPx = cRight
 
-        // Measure each item at its cell width to learn its natural height.
+        // Measure each item at its cell width to learn its natural height; one that reads its own top's fraction as it measures, again once that's known.
         val unspecH = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        val rowItems = ArrayList<HaCssGrid.Item>(visible.size)
-        var allExact = exactEnabled()
-        for (idx in visible.indices) {
-            val v = visible[idx].view
-            val rect = placement.rects[idx]
-            val cellW = (cRight[rect.c1 - 1] - cLeft[rect.c0] - marginLeftPx - marginRightPx).coerceAtLeast(0)
-            v.measure(MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY), unspecH)
-            val hExact = if (v is LayoutCardView.PinnedSlot) {
-                0.0
-            } else {
-                val e = ExactHeight.of(v, v.measuredHeight)
-                if (e.isNaN()) {
-                    if ((rect.r0 until rect.r1).any { rowSpecs.getOrNull(it)?.fixedDp == null }) allExact = false
-                    v.measuredHeight.toDouble()
-                } else {
-                    e
-                }
-            }
-            rowItems += HaCssGrid.Item(
-                row = rect.r0,
-                span = rect.r1 - rect.r0,
-                height = (if (v is LayoutCardView.PinnedSlot) 0 else v.measuredHeight) + marginTopPx + marginBotPx,
-                exact = hExact + exactVertMarginPx,
-            )
-        }
-
         val rowGapPx = rowGapDp * ctx.dp.toDouble()
-        val rowHeightsExact = sizeRows(placement.totalRows, rowSpecs, rowItems, rowGapPx, ctx.dp)
-        val rTop = IntArray(placement.totalRows)
-        val rBot = IntArray(placement.totalRows)
+        val rTop = DoubleArray(placement.totalRows)
+        val rBot = DoubleArray(placement.totalRows)
         var yExact = 0.0
-        for (r in 0 until placement.totalRows) {
-            rTop[r] = yExact.roundToInt()
-            yExact += rowHeightsExact[r]
-            rBot[r] = yExact.roundToInt()
-            if (r + 1 < placement.totalRows) yExact += rowGapPx
+        var allExact = true
+        // The margin goes on uncut, before the edge is rounded from the grid's own exact top: 4 CSS px are 10.5 at 2.625x.
+        fun edge(row: Double, marginDp: Float): Double = row + marginDp * ctx.dp.toDouble()
+        for (pass in 0..visible.size) {
+            val rowItems = ArrayList<HaCssGrid.Item>(visible.size)
+            allExact = exactEnabled()
+            for (idx in visible.indices) {
+                val v = visible[idx].view
+                val rect = placement.rects[idx]
+                val cellW = (cRight[rect.c1 - 1] - cLeft[rect.c0] - marginLeftPx - marginRightPx).coerceAtLeast(0)
+                val own = (v.layoutParams as CellParams).own
+                val stale = own.stale(v, cellW, unspecH)
+                v.measure(MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY), unspecH)
+                if (stale) own.read(v, cellW, unspecH)
+                val hExact = if (v is LayoutCardView.PinnedSlot) {
+                    0.0
+                } else {
+                    val e = own.exact
+                    if (e.isNaN()) {
+                        if ((rect.r0 until rect.r1).any { rowSpecs.getOrNull(it)?.fixedDp == null }) allExact = false
+                        v.measuredHeight.toDouble()
+                    } else {
+                        e
+                    }
+                }
+                rowItems += HaCssGrid.Item(
+                    row = rect.r0,
+                    span = rect.r1 - rect.r0,
+                    height = (if (v is LayoutCardView.PinnedSlot) 0 else v.measuredHeight) + marginTopPx + marginBotPx,
+                    exact = hExact + exactVertMarginPx,
+                )
+            }
+            val rowHeightsExact = sizeRows(placement.totalRows, rowSpecs, rowItems, rowGapPx, ctx.dp)
+            yExact = 0.0
+            for (r in 0 until placement.totalRows) {
+                rTop[r] = yExact
+                yExact += rowHeightsExact[r]
+                rBot[r] = yExact
+                if (r + 1 < placement.totalRows) yExact += rowGapPx
+            }
+            var again = false
+            for (idx in visible.indices) {
+                val rect = placement.rects[idx]
+                val top = edge(rTop[rect.r0], cardMargin[0])
+                val tall = if (allExact) (edge(rBot[rect.r1 - 1], -cardMargin[2]) - top).toFloat() else Float.NaN
+                if (aim(visible[idx].view, ExactOrigin.fraction(fy + top), tall)) again = true
+            }
+            if (!again) break
         }
-        rowTopPx = rTop
-        rowBotPx = rBot
+        cellTopPx = IntArray(visible.size) { ExactOrigin.snap(fy, edge(rTop[placement.rects[it].r0], cardMargin[0])) }
 
         // CSS Grid `align-self: stretch`: stretch cards to their cell height in both directions (taller or shorter rows).
         for (idx in visible.indices) {
@@ -199,7 +252,7 @@ internal class LayoutCardAreaGrid(
             if (v is LayoutCardView.PinnedSlot) continue
             val rect = placement.rects[idx]
             val cellW = (cRight[rect.c1 - 1] - cLeft[rect.c0] - marginLeftPx - marginRightPx).coerceAtLeast(0)
-            val cellH = (rBot[rect.r1 - 1] - rTop[rect.r0] - marginTopPx - marginBotPx).coerceAtLeast(0)
+            val cellH = (ExactOrigin.snap(fy, edge(rBot[rect.r1 - 1], -cardMargin[2])) - cellTopPx[idx]).coerceAtLeast(0)
             if (cellH != v.measuredHeight) {
                 v.measure(
                     MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY),
@@ -209,14 +262,13 @@ internal class LayoutCardAreaGrid(
         }
 
         exactHeightPx = if (allExact) yExact.toFloat() else Float.NaN
-        setMeasuredDimension(availPx, yExact.roundToInt())
+        setMeasuredDimension(availPx, ExactOrigin.snap(fy, yExact))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val placement = lastPlacement ?: return
         val rtl = pageRtl(this)
         val marginLeftPx = ctx.px(cardMargin[3])
-        val marginTopPx = ctx.px(cardMargin[0])
         val totalW = r - l
         for (idx in lastVisible.indices) {
             val v = lastVisible[idx].view
@@ -226,9 +278,11 @@ internal class LayoutCardAreaGrid(
             } else {
                 colLeftPx[rect.c0] + marginLeftPx
             }
-            val top = rowTopPx[rect.r0] + marginTopPx
+            val top = cellTopPx[idx]
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
+        for (i in layOutAgain.indices) ExactOrigin.layOutReaders(layOutAgain[i])
+        layOutAgain.clear()
     }
 
     companion object {

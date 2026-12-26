@@ -60,7 +60,7 @@ class VitroView(
     /** Internal so VitroViewRouting.kt, VitroViewBuilders.kt, VitroCardBuilder.kt and VitroIslandHost.kt can reach it; VitroView owns it. */
     internal val store: EntityStore,
     /** The page's own color: what shows before (and between) Home Assistants' themes. */
-    private val neutralBackground: Int,
+    internal val neutralBackground: Int,
 ) : FrameLayout(context), FollowsViewport {
     /** Internal so VitroViewRouting.kt, VitroViewBuilders.kt and VitroCardBuilder.kt can reach it; VitroView owns it. */
     internal val dp = resources.displayMetrics.density
@@ -71,7 +71,7 @@ class VitroView(
     internal var viewport = HostViewport(resources, this)
 
     private val surfaces = DashboardSurfaces()
-    private val shell = object : LinearLayout(context) {
+    internal val shell = object : LinearLayout(context) {
         init { orientation = VERTICAL }
 
         // A surface in the overlay above the dashboard doesn't need a walk through the cards below it.
@@ -371,6 +371,7 @@ class VitroView(
         set(value) {
             field = value.also { followIcons(field, it) }
             value?.stateDraws?.sheetOpen = { sheetOpen }
+            value?.graphTurns?.frames = scheduler
             value?.viewport = viewport
         }
 
@@ -676,7 +677,7 @@ class VitroView(
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
-        dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+        dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
             backToParents = parents

@@ -195,6 +195,22 @@ class VitroEngine(
     /** The fallback's: GeckoView may have opened (a dashboard Vitro hands to it), and Vitro saves nothing it would lose. */
     override fun beforeRestart(done: () -> Unit) = fallback.beforeRestart(done)
 
+    /**
+     * Vitro asks for the dashboard's address each time it needs it. The browser under it doesn't, which shows Home
+     * Assistant's own pages and the web cards: it has to take on the new one.
+     */
+    override fun readdress(context: Context, done: (Boolean) -> Unit) {
+        val was = startedSettings
+        if (activeInProcess != true || was == null) return fallback.readdress(context, done)
+        val now = settings(context.applicationContext)
+        fallback.readdress(context) { taken ->
+            if (taken) startedSettings = was.copy(secureHosts = now.secureHosts, dashboard = now.dashboard)
+            done(taken)
+        }
+    }
+
+    override val addressOpen: Boolean get() = fallback.addressOpen
+
     /** HA's profile language as Vitro's own connection hears it, live: one listener per engine ([VitroLanguageWatch]). */
     override fun watchLanguage(changed: (String) -> Unit): AutoCloseable = languageWatch.watch(changed)
     private val languageWatch = VitroLanguageWatch()
@@ -209,7 +225,8 @@ class VitroEngine(
         if (!useVitro) return fallback.open(activity, host, background)
 
         val cfg = settings(activity.applicationContext)
-        startedSettings = cfg
+        // The address is still the one the browser under it has, which takes a new one only by [readdress].
+        startedSettings = startedSettings?.let { cfg.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) } ?: cfg
         MdiIcons.init(activity.applicationContext)
         // HA's frontend strings, kept per frontend version and language for a start without HA (HaFrontend).
         HaFrontend.cacheDir = java.io.File(activity.applicationContext.cacheDir, HaPageData.FRONTEND_CACHE)
@@ -322,7 +339,7 @@ class VitroEngine(
             }
             override fun onFirstPaint() { trip.firstPaint(); if (fallbackInFront()) host.onFirstPaint() }
             override fun onLocationChange(url: String?) {
-                if (!fallbackInFront()) return
+                if (!fallbackInFront() || handBack.turnsBack(url)) return
                 if (handBack.location(url)) currentUrl = url?.takeIf { OAuth.origin(it) == currentOrigin && !FallbackReturn.inFrontendWorkflow(it) }
                 val from = fallbackLocation
                 if (url != null) {
@@ -346,7 +363,7 @@ class VitroEngine(
                 }
                 // Not one just edited: its editor may still be open, so HA's page is asked first ([edited]).
                 if (url != null && edited.newer(url) == null && FallbackReturn.handsBack(url, proxyOrigin, ::isWebDashboard)) {
-                    handBack.schedule(url) { closedView -> if (!disposed && fallbackInFront()) handBackNow(url, closedView) }
+                    handBack.schedule(url)
                     return
                 }
                 if (linkState.consumeClosedEdit()) currentUrl = null
@@ -396,7 +413,7 @@ class VitroEngine(
             }
             override fun onPortMessage(port: PagePort, message: JSONObject) {
                 if (message.optString("type") == "moreInfoClosed") {
-                    if (fallbackInFront()) handBack.closed(port)
+                    if (fallbackInFront()) handBack.closed(port, message)
                     return
                 }
                 // The final reply can arrive after the native view has covered HA.
@@ -441,7 +458,7 @@ class VitroEngine(
             return CardModPanel.of(path, client?.panels()?.panel(path), vitroView.dashboard?.views?.getOrNull(index), index, vitroView.viewport.widthDp <= 870)
         }
 
-        private val handBack = DashboardHandBack(main) { fallbackPage?.canGoBack == true }
+        private val handBack = DashboardHandBack(main, { vitroView.header.sidebarInView() }, { frontendPanel("$currentOrigin$it") }, { url, view -> if (!disposed && fallbackInFront()) handBackNow(url, view) }) { fallbackPage?.canGoBack == true }
 
         /** HA's back arrow ([FallbackReturn.haBackArrow]), queued as Back; false once a location other than a root supersedes it. */
         private var pendingBack = false
@@ -700,6 +717,7 @@ class VitroEngine(
             islandSurfaces.forget()
             signIn.cancel()
             retireClient()
+            cachedToken = null; cachedSession = null // a picture still in a queue asks for it as it goes out
             registryFeed.clear()
             client?.close()
             client = null

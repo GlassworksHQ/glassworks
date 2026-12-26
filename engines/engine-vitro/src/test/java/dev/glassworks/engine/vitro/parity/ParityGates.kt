@@ -838,8 +838,8 @@ object ParityGates {
      * ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
      * visible text differs, the ellipsis is elsewhere by more than [cutWithinSlack] allows, the line count differs, or
      * Vitro shows nothing like it.
-     * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
-     * there is present, with nothing more to compare.
+     * [described] is what a view says to screen readers whose drawing the dump reads no text from: a web run whose words
+     * are in it, each copy once, is present, with nothing more to compare. "1" isn't in "21" (#4409).
      * [webAt] and [vitroAt] are the card's corner (x, y px) on each side, which a text shown twice is placed from: its
      * nearest other is its own. A tapped chart's value box repeats the legend's names, and Vitro draws that box on its
      * canvas, so from each side's first text Vitro's legend was nearest the web's box (#3998).
@@ -855,6 +855,7 @@ object ParityGates {
         val bySymbols = shown.toMutableList()
         // Those claims: the web run, the Vitro run and where in it.
         val symbolClaims = ArrayList<Triple<Int, Int, IntRange>>()
+        val spoken = described.map(::norm).toMutableList()
         val out = arrayOfNulls<TextPair>(web.size)
         fun take(k: Int, range: IntRange) { left[k] = left[k].replaceRange(range, " ".repeat(range.last - range.first + 1)) }
         fun takeAll(k: Int) { left[k] = " ".repeat(left[k].length) }
@@ -897,8 +898,13 @@ object ParityGates {
             // A row's description holds its whole name, so it stood for the web's "t" of "RF socket", and Vitro's "et" of
             // the same row was left over as extra text (#3822).
             val drawn = vitro.indices.any { k -> left[k] == shown[k] && norm(vitro[k].text) == norm(wr.text) && sameButEdge(wr, vitro[k]) }
-            val d = if (drawn) null else described.firstOrNull { norm(it).contains(wv) }
-            if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
+            val said = if (drawn || wv.isEmpty()) -1 else spoken.indexOfFirst { pattern.containsMatchIn(it) }
+            if (said >= 0) {
+                val range = pattern.find(spoken[said])!!.range
+                spoken[said] = spoken[said].replaceRange(range, " ".repeat(range.last - range.first + 1))
+                val d = described[said]
+                return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
+            }
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
             // Two cuts of one text share their start. A cut against a whole text needs four characters of it to be

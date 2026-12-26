@@ -285,12 +285,35 @@
     portListeners.push((m) => {
       if (watching || m?.type !== "watchMoreInfo") return;
       watching = true;
+      const visit = m.visit; // the app's number for this dialog, given back with the answer
       window.addEventListener("dialog-closed", (event) => {
         if (!watching || event.wrappedJSObject?.detail?.dialog !== "ha-more-info-dialog") return;
         // ha-more-info-dialog.ts fires from the dialog itself. A card can send the same detail.
         if (event.composedPath()[0]?.localName !== "ha-more-info-dialog") return;
         watching = false;
-        port?.postMessage({ type: "moreInfoClosed" });
+        // Closed, or on the way to another page? HA closes its dialog first, looks after every turn of the event loop whether its
+        // history entry is gone (500 ms at most), and then goes (navigate.ts, ensureDialogsClosed). So look as it does, and a
+        // little longer: `to` is the path it went to, null for a dialog that was only closed.
+        const from = location.pathname;
+        const until = performance.now() + 600;
+        const TURN_MS = 4; // what a browser makes of a timer in a timer
+        let quiet = 0;
+        let said = false;
+        const say = (to) => {
+          if (said) return;
+          said = true;
+          port?.postMessage({ type: "moreInfoClosed", visit, to });
+        };
+        const moved = () => { if (location.pathname !== from) say(location.pathname); };
+        window.addEventListener("location-changed", moved, true);
+        const look = () => {
+          moved();
+          if (said) return;
+          if (window.wrappedJSObject?.history?.state?.dialog && performance.now() < until) quiet = 0;
+          else if (++quiet > 3) return say(null);
+          setTimeout(look, TURN_MS);
+        };
+        setTimeout(look, TURN_MS);
       }, true);
     });
   }

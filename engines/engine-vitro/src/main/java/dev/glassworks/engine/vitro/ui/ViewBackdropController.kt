@@ -69,6 +69,9 @@ internal class ViewBackdropController(private val host: VitroView) {
         apply(theme, host.viewCache[host.currentViewIndex])
     }
 
+    /** The cards' glass, for a theme that has it. */
+    internal val glass = CardGlass(host)
+
     private fun clearShown() {
         shownKey = null
         shownDecoded = null
@@ -82,6 +85,7 @@ internal class ViewBackdropController(private val host: VitroView) {
         clearShown()
         clearScrollTarget()
         activeImageDrawableForTests = null
+        glass.stop()
         host.backdrop.background = null
         host.backdrop.visibility = GONE
         host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -106,6 +110,7 @@ internal class ViewBackdropController(private val host: VitroView) {
         }
 
         fun setFlatColor(c: Int) {
+            glass.stop()
             host.backdrop.background = null
             host.backdrop.visibility = GONE
             host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -118,15 +123,17 @@ internal class ViewBackdropController(private val host: VitroView) {
             }
             val drawable = reuse ?: ViewBackgroundDrawable(decoded.bitmap, style, host.dp, decoded.naturalWidth, decoded.naturalHeight)
             activeImageDrawableForTests = drawable
+            fun copy() = ViewBackgroundDrawable(decoded.bitmap, style, host.dp, decoded.naturalWidth, decoded.naturalHeight)
             if (style.fixed || scrollTarget == null) {
                 clearScrollTarget()
                 setFixedPicture(drawable)
+                glass.follow(theme, decoded.bitmap to style, style.fallbackColor, fresh = ::copy)
             } else {
                 if (activeScrollTarget !== scrollTarget) {
                     clearScrollTarget()
                     activeScrollTarget = scrollTarget
                 }
-                if (scrollTarget.background !== drawable) scrollTarget.background = drawable
+                if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.background !== drawable) scrollTarget.background = drawable
                 host.backdrop.background = null
                 host.backdrop.visibility = GONE
                 host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -134,6 +141,8 @@ internal class ViewBackdropController(private val host: VitroView) {
             }
         }
 
+        // What a gradient that lets something through lies on.
+        val page = theme.vars["primary-background-color"]?.let { theme.color("primary-background-color") } ?: host.neutralBackground
         when (val bg = theme.background) {
             is ThemeBackground.Solid -> {
                 clearShown()
@@ -145,24 +154,23 @@ internal class ViewBackdropController(private val host: VitroView) {
                 clearShown()
                 clearScrollTarget()
                 activeImageDrawableForTests = null
-                setFixedPicture(
-                    CssBackgroundDrawable(
-                        CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null),
-                        host.dp,
-                    ),
-                )
+                val css = CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null)
+                setFixedPicture(CssBackgroundDrawable(css, host.dp))
+                glass.follow(theme, bg, page) { CssBackgroundDrawable(css, host.dp) }
             }
             is ThemeBackground.RadialGradient -> {
                 clearShown()
                 clearScrollTarget()
                 activeImageDrawableForTests = null
                 setFixedPicture(RadialBackdrop(bg.colors))
+                glass.follow(theme, bg, page) { RadialBackdrop(bg.colors) }
             }
             is ThemeBackground.Layers -> {
                 clearShown()
                 clearScrollTarget()
                 activeImageDrawableForTests = null
                 setFixedPicture(CssBackgroundDrawable(bg.css, host.dp))
+                glass.follow(theme, bg, page) { CssBackgroundDrawable(bg.css, host.dp) }
             }
             is ThemeBackground.ImageUrl -> {
                 val style = bg.style

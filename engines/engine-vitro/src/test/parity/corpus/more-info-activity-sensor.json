@@ -101,6 +101,7 @@
  },
  "device_viewports": [
   "narrow",
-  "compact"
+  "compact",
+  "handset"
  ]
 }
