@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Path
+import dev.glassworks.engine.vitro.data.HaFormat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -60,52 +61,7 @@ object HaGraph {
     fun jsDateMs(x: Double): Long = x.toLong()
 
     /** JavaScript's `Number(string)`: NaN for anything that isn't a whole numeric literal (`""` is 0). */
-    fun jsNumber(s: String): Double {
-        val t = s.trim()
-        if (t.isEmpty()) return 0.0
-        when (t) {
-            "Infinity", "+Infinity" -> return Double.POSITIVE_INFINITY
-            "-Infinity" -> return Double.NEGATIVE_INFINITY
-        }
-        if (isDecimal(t)) return t.toDouble()
-        val radix = when {
-            t.startsWith("0x") || t.startsWith("0X") -> 16
-            t.startsWith("0o") || t.startsWith("0O") -> 8
-            t.startsWith("0b") || t.startsWith("0B") -> 2
-            else -> return Double.NaN
-        }
-        return t.substring(2).toBigIntegerOrNull(radix)?.toDouble() ?: Double.NaN
-    }
-
-    /**
-     * Whether [t] is a decimal literal, `[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?` with ASCII digits, read without a regex:
-     * the footer asks it of every point of a day's history. (Android's ICU regex takes any Unicode digit for `\d`, which
-     * [String.toDouble] then refuses.)
-     */
-    internal fun isDecimal(t: String): Boolean {
-        val n = t.length
-        var i = 0
-        if (i < n && (t[i] == '+' || t[i] == '-')) i++
-        val intStart = i
-        while (i < n && t[i] in '0'..'9') i++
-        val intDigits = i - intStart
-        var fracDigits = 0
-        if (i < n && t[i] == '.') {
-            i++
-            val fracStart = i
-            while (i < n && t[i] in '0'..'9') i++
-            fracDigits = i - fracStart
-        }
-        if (intDigits == 0 && fracDigits == 0) return false
-        if (i < n && (t[i] == 'e' || t[i] == 'E')) {
-            i++
-            if (i < n && (t[i] == '+' || t[i] == '-')) i++
-            val expStart = i
-            while (i < n && t[i] in '0'..'9') i++
-            if (i == expStart) return false
-        }
-        return i == n
-    }
+    fun jsNumber(s: String): Double = HaFormat.jsNumberOrNaN(s)
 
     /** One entity's states of a stream message. */
     fun parseStates(arr: JSONArray?): MutableList<HistoryState> {

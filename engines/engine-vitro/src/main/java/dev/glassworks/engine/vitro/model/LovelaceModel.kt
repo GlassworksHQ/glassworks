@@ -392,8 +392,8 @@ data class ActionConfig(
 data class CardConfig(
     val type: String,
     val raw: JSONObject,
-    /** Its `theme:`; none on a card that only holds others ([THEMELESS]). */
-    val theme: String? = if (type in THEMELESS) null else raw.text("theme"),
+    /** Its `theme:`; none on a card that takes none in HA ([NativeOptions.themedCards]). */
+    val theme: String? = if (type in NativeOptions.themedCards) raw.text("theme") else null,
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`

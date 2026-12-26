@@ -1350,13 +1350,15 @@
         "icon": {
           "keys": {
             "type": "any",
+            "entity": {"entity": ["*"]},
             "icon": "any",
             "title": "text",
             "style": "@iconElementStyle",
             "tap_action": "@haAction",
             "hold_action": "@haAction",
             "double_tap_action": "@haAction"
-          }
+          },
+          "required": ["icon"]
         },
         "state-badge": {
           "keys": {
@@ -2390,6 +2392,7 @@
     "layout_options": "any",
     "grid_options": "any"
   },
+  "themedCards": ["alarm-panel", "button", "calendar", "entities", "entity", "entity-button", "gauge", "glance", "humidifier", "light", "logbook", "markdown", "media-control", "picture", "picture-elements", "picture-entity", "picture-glance", "plant-status", "sensor", "shopping-list", "statistic", "thermostat", "timer-list", "todo-list", "weather-forecast"],
   "filterSingleCards": ["picture-entity", "tile", "entity", "custom:button-card"],
   "autoGridWidthCards": [
     "tile", "thermostat", "humidifier", "light", "entities", "custom:auto-entities",

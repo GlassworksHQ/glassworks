@@ -101,6 +101,12 @@ object NativeOptions {
     /** The cards an entity-filter card may hold that never read the `entities` it gives them (`filterSingleCards`). */
     val filterSingleCards: Set<String> by lazy { keySet(schema.optJSONArray("filterSingleCards")).orEmpty() }
 
+    /**
+     * The cards that take a `theme:`: those that call `applyThemesOnElement` themselves (Home Assistant 20260930.5 to 20261125.6), and
+     * the ones made of them (`sensor`, `entity-button`, `shopping-list`). On any other card, custom ones included, it does nothing.
+     */
+    val themedCards: Set<String> by lazy { keySet(schema.optJSONArray("themedCards")).orEmpty() }
+
     private val autoGridWidthCards: Set<String> by lazy { keySet(schema.optJSONArray("autoGridWidthCards")).orEmpty() }
 
     /** The card types with a declaration. */

@@ -9,6 +9,36 @@ const NOP = 0xd503201f;
 const word = (b: Uint8Array, off: number) => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(off, true);
 
 describe('parseFdt', () => {
+  it('rejects names outside the strings block or missing their terminator', async () => {
+    const { fit } = await buildUbootFit();
+    const v = new DataView(fit.buffer, fit.byteOffset, fit.byteLength);
+    const nameField = parseFdt(fit).props[0]!.dataOffset - 4;
+    const size = v.getUint32(32);
+    v.setUint32(nameField, size);
+    expect(() => parseFdt(fit)).toThrow(/string/i);
+    v.setUint32(nameField, size - 1);
+    expect(() => parseFdt(fit)).toThrow(/name/i);
+    fit[v.getUint32(12) + size - 1] = 65;
+    expect(() => parseFdt(fit)).toThrow(/terminat/i);
+  });
+
+  it('requires the root node to close before FDT_END', async () => {
+    const { fit } = await buildUbootFit();
+    const v = new DataView(fit.buffer, fit.byteOffset, fit.byteLength);
+    v.setUint32(v.getUint32(8) + v.getUint32(36) - 8, 9); // END in place of END_NODE
+    expect(() => parseFdt(fit)).toThrow(/open node/i);
+  });
+
+  it('respects the declared structure size only for versions that carry it', async () => {
+    const { fit } = await buildUbootFit();
+    const original = parseFdt(fit);
+    const v = new DataView(fit.buffer, fit.byteOffset, fit.byteLength);
+    v.setUint32(36, v.getUint32(36) - 4);
+    expect(() => parseFdt(fit)).toThrow(/truncated/);
+    v.setUint32(20, 16);
+    expect(parseFdt(fit)).toEqual(original);
+  });
+
   it('walks the tree and records property paths and data offsets', async () => {
     const { fit } = await buildUbootFit();
     const { props } = parseFdt(fit);
@@ -19,6 +49,13 @@ describe('parseFdt', () => {
 });
 
 describe('inspectUbootFit', () => {
+  it.each(['data-position', 'data-size'])('requires a four-byte %s property', async (name) => {
+    const { fit } = await buildUbootFit();
+    const field = parseFdt(fit).props.find((p) => p.name === name)!;
+    new DataView(fit.buffer, fit.byteOffset, fit.byteLength).setUint32(field.dataOffset - 8, 3);
+    await expect(inspectUbootFit(fit)).rejects.toThrow(`${name} is 3 bytes, expected 4`);
+  });
+
   it('verifies a sha256 FIT and returns the payload location and digest', async () => {
     const built = await buildUbootFit();
     const info = await inspectUbootFit(built.fit);

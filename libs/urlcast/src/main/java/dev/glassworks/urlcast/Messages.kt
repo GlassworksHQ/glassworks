@@ -154,11 +154,11 @@ internal object Codec {
         val items = o.optJSONArray("items") ?: return null
         return Playlist(
             items = (0 until items.length()).map { item(items.getJSONObject(it)) },
-            offset = o.long("offset")?.toInt() ?: 0,
+            offset = o.int("offset") ?: 0,
             volume = o.double("volume"),
             speed = o.double("speed"),
-            forwardCache = o.long("forwardCache")?.toInt(),
-            backwardCache = o.long("backwardCache")?.toInt(),
+            forwardCache = o.int("forwardCache"),
+            backwardCache = o.int("backwardCache"),
             metadata = o.metadata(),
         )
     }
@@ -247,7 +247,7 @@ internal object Codec {
     /** A SubscribeEvent or UnsubscribeEvent body: the event type (0 to 4) and, for keys, which keys. */
     fun subscription(o: JSONObject): Pair<Int, Set<String>> {
         val e = o.getJSONObject("event")
-        val type = e.long("type")?.toInt() ?: throw JSONException("type missing")
+        val type = e.int("type") ?: throw JSONException("type missing")
         if (type !in 0..4) throw JSONException("unknown event type $type")
         val keys = if (type >= 3) e.getJSONArray("keys").strings() else emptySet()
         return type to keys
@@ -282,4 +282,9 @@ internal fun JSONObject.long(name: String): Long? {
     val d = n.toDouble()
     if (d != Math.floor(d) || d < 0 || d > Long.MAX_VALUE) throw JSONException("$name is not a whole number")
     return n.toLong()
+}
+
+internal fun JSONObject.int(name: String): Int? = long(name)?.let {
+    if (it !in 0L..Int.MAX_VALUE.toLong()) throw JSONException("$name is out of range")
+    it.toInt()
 }

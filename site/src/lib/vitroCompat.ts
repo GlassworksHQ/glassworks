@@ -2615,7 +2615,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   // The engine expands a button-card's templates before it looks.
   const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
   if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
-  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
+  if (NATIVE_OPTIONS.themedCards?.includes(type) && namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   for (const note of cardGridNotes(NATIVE_OPTIONS, type, card)) view.warnings.push(`${loc}: ${note}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {

@@ -141,8 +141,12 @@ object HaFormat {
      * [t] is a decimal as JavaScript writes one: `[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?`, read by hand. Every number
      * shown asks this several times, and as a regular expression it was 12% of the S1's main thread with states coming in.
      */
-    internal fun isPlainDecimal(t: String): Boolean {
-        var i = if (t.isNotEmpty() && (t[0] == '+' || t[0] == '-')) 1 else 0
+    internal fun isPlainDecimal(t: String): Boolean = decimalEnd(t, 0) == t.length
+
+    /** End of the longest decimal prefix starting at [start], or -1 when there are no digits. */
+    private fun decimalEnd(t: String, start: Int): Int {
+        var i = start
+        if (i < t.length && (t[i] == '+' || t[i] == '-')) i++
         val whole = digitsEnd(t, i)
         var digits = whole - i
         i = whole
@@ -151,12 +155,12 @@ object HaFormat {
             digits += end - i - 1
             i = end
         }
-        if (digits == 0) return false
-        if (i == t.length) return true
-        if (t[i] != 'e' && t[i] != 'E') return false
-        i++
+        if (digits == 0) return -1
+        if (i == t.length || (t[i] != 'e' && t[i] != 'E')) return i
+        val exponent = i++
         if (i < t.length && (t[i] == '+' || t[i] == '-')) i++
-        return i < t.length && digitsEnd(t, i) == t.length
+        val end = digitsEnd(t, i)
+        return if (end == i) exponent else end
     }
 
     /** Where the ASCII digits of [t] from [from] on end. */
@@ -169,25 +173,42 @@ object HaFormat {
     /** ECMAScript `StrWhiteSpace`: WhiteSpace (including BOM, NBSP, Space_Separator) and LineTerminator, not ASCII controls. */
     internal fun isJsWhitespace(c: Char): Boolean = when (c) {
         '\t', '\n', '\u000B', '\u000C', '\r', ' ', '\u00A0', '\u2028', '\u2029', '\uFEFF' -> true
-        else -> Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
+        else -> c > '\u007f' && Character.getType(c) == Character.SPACE_SEPARATOR.toInt()
     }
 
     /** JavaScript's `String.prototype.trim()`: strips ECMAScript WhiteSpace and LineTerminator characters. */
     fun jsTrim(s: String): String = s.trim(::isJsWhitespace)
 
+    /** JavaScript's `parseFloat` stops at the first non-number, including an unfinished exponent. */
+    internal fun jsParseFloat(s: String): Double {
+        var start = 0
+        while (start < s.length && isJsWhitespace(s[start])) start++
+        val end = decimalEnd(s, start)
+        if (end >= 0) return s.substring(start, end).toDouble()
+        return when {
+            s.startsWith("Infinity", start) || s.startsWith("+Infinity", start) -> Double.POSITIVE_INFINITY
+            s.startsWith("-Infinity", start) -> Double.NEGATIVE_INFINITY
+            else -> Double.NaN
+        }
+    }
+
     /** JavaScript's `Number(string)`: null for NaN. */
-    fun jsNumber(s: String): Double? {
+    fun jsNumber(s: String): Double? = jsNumberOrNaN(s).takeUnless { it.isNaN() }
+
+    /** The primitive result for charts that read every point in a state's history. */
+    internal fun jsNumberOrNaN(s: String): Double {
+        if (isPlainDecimal(s)) return s.toDouble()
         val t = jsTrim(s)
         if (t.isEmpty()) return 0.0
+        if (t.length != s.length && isPlainDecimal(t)) return t.toDouble()
         when (t) { "Infinity", "+Infinity" -> return Double.POSITIVE_INFINITY; "-Infinity" -> return Double.NEGATIVE_INFINITY }
         if (t.length > 2 && t[0] == '0') {
             val radix = when (t[1]) { 'x', 'X' -> 16; 'o', 'O' -> 8; 'b', 'B' -> 2; else -> 0 }
             // ASCII digits below the radix only: Number("0x-10") and Number("0x١") are NaN, where toBigIntegerOrNull
             // would read the sign and Character.digit any Unicode digit.
-            if (radix != 0) return t.substring(2).takeIf { d -> d.all { asciiDigit(it) in 0 until radix } }?.toBigIntegerOrNull(radix)?.toDouble()
+            if (radix != 0) return t.substring(2).takeIf { d -> d.all { asciiDigit(it) in 0 until radix } }?.toBigIntegerOrNull(radix)?.toDouble() ?: Double.NaN
         }
-        if (!isPlainDecimal(t)) return null
-        return t.toDoubleOrNull()
+        return Double.NaN
     }
 
     /** An ASCII digit or letter's value as a digit (`a`/`A` is 10), else -1. */

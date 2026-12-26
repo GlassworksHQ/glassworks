@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.Locale
@@ -97,6 +98,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         color = ctx.theme.primaryTextColor
     }
     private val clip = Path()
+    private val metricsBuf = Paint.FontMetrics()
+    private val metricsScratch = Paint()
 
     /** A timer's time left, once a second while it runs (`_startInterval`). */
     private val tick = Runnable { state?.let { bind(it, missing) } }
@@ -310,7 +313,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         // `.value`'s 52.5 px line at 18.9 px: its baseline from the half-leading, where the icon centres on the x-height.
         valuePaint.textSize = VALUE_FONT * dp
         valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
-        val vm = valuePaint.fontMetrics
+        val vm = valuePaint.primaryMetrics(metricsBuf, metricsScratch)
         val baseline = RING * dp + (inner - (-vm.ascent + vm.descent)) / 2f + -vm.ascent
         icon?.let { drawIcon(canvas, it, cx, baseline - XHEIGHT * VALUE_FONT / 2f * dp, text) }
         value?.let { v ->
@@ -348,14 +351,14 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val bottom = OUTER * (if (big) 0.07f else 0.08f)
         labelPaint.textSize = LABEL_FONT * dp
         labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
-        val strut = labelPaint.fontMetrics
+        val strut = labelPaint.primaryMetrics(metricsBuf, metricsScratch)
         val line = LABEL_FONT * dp
         val bottomY = (RING + INNER) * dp + CssLineBoxSpan.geckoAbove(-strut.ascent, strut.descent, line, line, labelPaint.typeface)
         if (big) {
             labelPaint.textSize = size * dp
             labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, size, italic = italic)
         }
-        val lm = if (big) labelPaint.fontMetrics else strut
+        val lm = if (big) labelPaint.primaryMetrics(metricsBuf, metricsScratch) else strut
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
         val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
         val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)

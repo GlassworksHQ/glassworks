@@ -11,10 +11,11 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.awaitGraphWork
 import dev.glassworks.engine.vitro.cards.CardHeaderRow
-import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.LogbookInlineLine
 import dev.glassworks.engine.vitro.cards.LogbookList
+import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -28,7 +29,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * A card's 24 px title on the px GeckoView draws it on (#3507): its baseline is 65.1 device px under the card's top at
@@ -41,6 +41,7 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CardTitleBaselineTest {
     private val root = ParityFiles.committed
+    private val left = graphWorkLeft()
     private val frame = ParityFrame.load().first { it.id == "s1" }
 
     @Test fun everyTitleIsWhereGeckoViewDrawsIt() {
@@ -122,7 +123,7 @@ class CardTitleBaselineTest {
                 val grid = HaGridLayout(activity, 1, 0, 0, true).apply { addView(above, HaGridLayout.LayoutParams(1)); addView(card, HaGridLayout.LayoutParams(1)) }
                 activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
                 repeat(3) {
-                    do ShadowLooper.idleMainLooper() while (GraphWork.pending.get() > 0)
+                    awaitGraphWork(left)
                     grid.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                     grid.layout(0, 0, width, grid.measuredHeight)
                 }

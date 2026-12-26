@@ -89,24 +89,36 @@ export class WebUsbRockUsb implements RockUsbTransport {
   }
 
   static async open(device: USBDevice, maxOut = 64 * 1024): Promise<WebUsbRockUsb> {
-    if (!device.opened) await device.open();
-    if (device.configuration === null) await device.selectConfiguration(1);
-    const ifaces = device.configuration?.interfaces ?? [];
-    for (const iface of ifaces) {
-      for (const alt of iface.alternates) {
-        if (alt.interfaceClass !== 0xff) continue;
-        const bulk = alt.endpoints.filter((e) => e.type === 'bulk');
-        const epIn = bulk.find((e) => e.direction === 'in')?.endpointNumber;
-        const epOut = bulk.find((e) => e.direction === 'out')?.endpointNumber;
-        if (epIn === undefined || epOut === undefined) continue;
-        await device.claimInterface(iface.interfaceNumber);
-        if (alt.alternateSetting !== iface.alternate.alternateSetting) {
-          await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting);
+    if (!Number.isSafeInteger(maxOut) || maxOut <= 0) throw new Error('maxOut must be a positive integer');
+    const openedHere = !device.opened;
+    if (openedHere) await device.open();
+    let claimedHere: number | undefined;
+    try {
+      if (device.configuration === null) await device.selectConfiguration(1);
+      for (const iface of device.configuration?.interfaces ?? []) {
+        for (const alt of iface.alternates) {
+          if (alt.interfaceClass !== 0xff) continue;
+          const bulk = alt.endpoints.filter((e) => e.type === 'bulk');
+          const epIn = bulk.find((e) => e.direction === 'in')?.endpointNumber;
+          const epOut = bulk.find((e) => e.direction === 'out')?.endpointNumber;
+          if (epIn === undefined || epOut === undefined) continue;
+          if (!iface.claimed) {
+            await device.claimInterface(iface.interfaceNumber);
+            claimedHere = iface.interfaceNumber;
+          }
+          if (alt.alternateSetting !== iface.alternate.alternateSetting) {
+            await device.selectAlternateInterface(iface.interfaceNumber, alt.alternateSetting);
+          }
+          return new WebUsbRockUsb(device, iface.interfaceNumber, epIn, epOut, maxOut);
         }
-        return new WebUsbRockUsb(device, iface.interfaceNumber, epIn, epOut, maxOut);
       }
+      throw new Error('this USB device has no vendor-specific bulk IN/OUT interface (not in RockUSB mode?)');
+    } catch (error) {
+      // Only undo this attempt. The caller may already be using the device.
+      if (claimedHere !== undefined) await device.releaseInterface(claimedHere).catch(() => {});
+      if (openedHere) await device.close().catch(() => {});
+      throw error;
     }
-    throw new Error('this USB device has no vendor-specific bulk IN/OUT interface (not in RockUSB mode?)');
   }
 
   async bulkOut(data: Uint8Array, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<void> {

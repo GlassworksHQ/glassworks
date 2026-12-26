@@ -1083,6 +1083,8 @@ class LayoutCardExactHeightTest {
                 for (p in generateSequence(tiles.firstOrNull()?.parent as? View) { it.parent as? View }) p.forceLayout()
                 lc.measure(MeasureSpec.makeMeasureSpec((800 * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                 lc.layout(0, 0, lc.measuredWidth, lc.measuredHeight)
+                // Its least width for the `1fr` columns, its own height, and stretched: however often the grid goes over its rows for the fractions.
+                if (pass == 1) assertEquals(listOf(3, 3), tiles.map { it.measures })
             }
             assertEquals(2, tiles.size)
             // Less the 4 and 8 px margins and the 8 px gap of the two rows.
