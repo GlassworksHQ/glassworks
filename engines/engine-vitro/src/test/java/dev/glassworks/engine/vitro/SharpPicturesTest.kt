@@ -326,8 +326,10 @@ class SharpPicturesTest {
             turn(if (round == 1) 5 else 1)
             draws(scroll, rows)
         }
-        until("the one on screen is sharp") { rows[0].sharp }
-        turn(20)
+        val pictures = rows[0].sized.picturesForTests
+        until("sharp on screen, copies and their frames finished") {
+            rows[0].sharp && dev.glassworks.engine.vitro.ui.ImageLoads.size == 0 && !pictures.releasing
+        }
         assertTrue("they were freed on the way", SharpPictures.freed - before > 4)
         val alive = rows.flatMap { it.all }.distinctBy { System.identityHashCode(it) }.filter { it.width == 1440 && !it.isRecycled }
         assertTrue("no more than there's room for: ${alive.size}", alive.size <= 2)
