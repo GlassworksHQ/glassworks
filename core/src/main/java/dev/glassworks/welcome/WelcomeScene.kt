@@ -553,7 +553,8 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             vsync.postFrameCallback(this)
             // Over the boot's own last picture, which it starts from.
             glass.alpha = if (x < GONE_AT) WelcomeMotion.part(t, WelcomeMotion.START, WelcomeMotion.START + 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + FADES)
-            letters?.at(t)
+            // They fly in its flash: a frame before the glass has it, they would light up on the dark.
+            letters?.at(glass.shown)
             val out = if (x < 0f) 0f else WelcomeMotion.smooth(WelcomeMotion.part(x, 0f, 0.17f))
             comes(title, t - WelcomeMotion.TITLE, 0.28f, out)
             comes(name, t - WelcomeMotion.TITLE - 0.05f, 0.28f, out)
