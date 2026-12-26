@@ -168,11 +168,19 @@ class SettingsLayoutMockups {
             Mockup.layout(o, w, h)
             if (Mockup.dir != null) { Mockup.save("page-$name-$id", o, w, h); Mockup.save("page-$name-$id-tall", o, w, h * 2) }
         }
+        // And a pane that's on with something wrong: its lamp stands low.
+        val fine = o.reload!!
+        o.reload = { fine().let { m -> m.copy(sections = m.sections.map { if (it.id == "radio") on(it) { dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected") } else it }) } }
+        o.refresh()
+        o.previewSection("radio")
+        Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) Mockup.save("page-$name-problem", o, w, h)
     }
 
     /** [s] turned on: a pane that's off has no problem. */
-    private fun on(s: dev.glassworks.pane.SettingsSection) = dev.glassworks.pane.SettingsSection(s.id, s.title, s.items, s.heading,
-        dev.glassworks.pane.SettingsItem.Switch(s.title, "", { true }) { _, done -> done(null) }, s.status, s.unavailable, s.source, s.covers)
+    private fun on(s: dev.glassworks.pane.SettingsSection, status: () -> dev.glassworks.pane.PaneState? = s.status) = dev.glassworks.pane.SettingsSection(s.id, s.title, s.items, s.heading,
+        dev.glassworks.pane.SettingsItem.Switch(s.title, "", { true }) { _, done -> done(null) }, status, s.unavailable, s.source, s.covers)
 
     private var lastDevice: dev.glassworks.pane.SettingsSection? = null
     private var lastFrame = ""
