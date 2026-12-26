@@ -189,8 +189,11 @@ internal class ThermostatDialView(
      */
     var humidifier = false
 
-    /** A dehumidifier (`device_class: dehumidifier`): HA's slider fills to the end. */
-    var dehumidifier = false
+    /** A humidifier's `device_class`, or null: a climate's target humidity has none, and an entity needn't have one. */
+    var deviceClass: String? = null
+
+    /** HA's slider fills to the end. */
+    private val dehumidifier get() = deviceClass == "dehumidifier"
 
     /**
      * `show_current_as_primary`: the reading is the big number and the target, or a range's two ends, the small line under
@@ -617,8 +620,7 @@ internal class ThermostatDialView(
     private fun modeColor(m: String?): Int? {
         if (m == null || m in IDLE_MODES) return null
         val domain = if (humidifier) "humidifier" else if (waterHeater) "water_heater" else "climate"
-        // A humidifier's device class comes first in HA's list of names.
-        val deviceClass = if (!humidifier) null else if (dehumidifier) "dehumidifier" else "humidifier"
+        // A humidifier's device class, when it has one, comes first in HA's list of names.
         return modeColors.getOrPut("$domain $deviceClass $m") { HaStateColor.of(ctx, domain, deviceClass, m, active = true) }
     }
 

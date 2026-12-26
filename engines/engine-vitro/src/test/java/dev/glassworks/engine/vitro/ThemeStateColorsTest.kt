@@ -82,7 +82,11 @@ class ThemeStateColorsTest {
         assertEquals("a mode HA has no color for is an active one's", "ffffc107", dial(emptyMap(), "boost") { waterHeater = true })
         assertEquals("ff2196f3", dial(emptyMap(), "on") { humidifier = true })
         assertEquals("ff123456", dial(mapOf("state-humidifier-on-color" to "#123456"), "on") { humidifier = true })
-        assertEquals("ff123456", dial(mapOf("state-humidifier-dehumidifier-on-color" to "#123456"), "on") { humidifier = true; dehumidifier = true })
+        for (own in listOf("humidifier", "dehumidifier")) {
+            val vars = mapOf("state-humidifier-$own-on-color" to "#123456", "state-humidifier-on-color" to "#654321")
+            assertEquals("ff123456", dial(vars, "on") { humidifier = true; deviceClass = own })
+            assertEquals("without a device class HA doesn't ask for that name", "ff654321", dial(vars, "on") { humidifier = true })
+        }
         assertEquals("a climate's own", "ff2196f3", dial(mapOf("state-climate-on-color" to "#123456"), "on") { humidifier = true })
     }
 
