@@ -59,13 +59,16 @@ private fun VitroView.varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String
 
 private val VAR_NAME = Regex("""var\(\s*--([\w-]+)""")
 
+/** A variable whose name a template writes: `--{{ 'my-gap' }}: 2vw`. */
+private val TEMPLATED_NAME = Regex("""--[\w-]*\{\{[^{}]*\}\}[\w-]*\s*:""")
+
 /** Whether a template in one of [sheets] (outermost first) may set a variable of [gap], or one such a variable is made of. */
 private fun templated(gap: String, sheets: List<String>): Boolean {
     val names = VAR_NAME.findAll(gap).mapTo(HashSet()) { it.groupValues[1] }
-    return sheets.asReversed().any { css ->
+    return names.isNotEmpty() && sheets.asReversed().any { css ->
         val sets = names.any { Regex("--${Regex.escape(it)}(?![\\w-])").containsMatchIn(css) }
         if (sets) VAR_NAME.findAll(css).mapTo(names) { it.groupValues[1] }
-        sets && ("{{" in css || "{%" in css)
+        sets && ("{{" in css || "{%" in css) || TEMPLATED_NAME.containsMatchIn(css)
     }
 }
 

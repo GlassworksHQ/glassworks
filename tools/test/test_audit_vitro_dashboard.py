@@ -438,6 +438,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
                     rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "vertical-stack", "cards": [{**card, key: layout}]}]}]})
                     self.assertEqual((rc, err), (0, ""), out)
                     self.assertEqual(noted, "while a `mediaquery` of the grid matches" in out)
+            generated = {"type": "custom:auto-entities", "card_param": "cards", "card": {"type": "grid"},
+                         "filter": {"include": [{"domain": "light", "options": {**card, "layout": layout}}]}}
+            rc, out, err = run_audit({"views": [{"path": "home", "cards": [generated]}]})
+            self.assertEqual((rc, err), (0, ""), out)
+            self.assertEqual(noted, "card[0].generated: layout-card: while a `mediaquery` of the grid matches" in out)
+
+    def test_a_layout_card_grid_whose_gap_is_a_variable_is_noted(self):
+        for gap, noted in ("var(--g)", True), ("8px", False):
+            rc, out, err = run_audit({"views": [{"path": "home", "type": "custom:grid-layout", "layout": {"grid-gap": gap}, "cards": []}]})
+            self.assertEqual((rc, err), (0, ""), out)
+            self.assertEqual(noted, "if the variable in the grid's `grid-gap`" in out)
 
     def test_a_lone_surrogate_does_not_stop_the_audit(self):
         self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))

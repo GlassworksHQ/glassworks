@@ -378,24 +378,29 @@ function autoGridColumnReason(schema: NativeOptionsSchema, subject: string, layo
 export const GRID_QUERY_NOTE =
   "layout-card: while a `mediaquery` of the grid matches that puts a card Vitro can't measure in a column as wide as the card, the view opens in Home Assistant's frontend";
 
-/** GRID_QUERY_NOTE for a native grid that one of its queries sends to HA's frontend, else null. */
-export function gridQueryNote(schema: NativeOptionsSchema, layout: unknown, cards: unknown): string | null {
-  if (!isObj(layout) || !isObj(layout.mediaquery)) return null;
-  const sends = Object.values(layout.mediaquery).some((over) => {
-    if (!isObj(over)) return false;
+/** What a layout-card grid whose `grid-gap` has a `var()` is native on. */
+export const GRID_GAP_NOTE =
+  "layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in Home Assistant's frontend";
+
+/** What a native grid is native on: GRID_QUERY_NOTE when one of its queries sends it to HA's frontend, GRID_GAP_NOTE. */
+export function gridNotes(schema: NativeOptionsSchema, layout: unknown, cards: unknown): string[] {
+  if (!isObj(layout)) return [];
+  const queries = isObj(layout.mediaquery) ? Object.values(layout.mediaquery).filter(isObj) : [];
+  const sends = queries.some((over) => {
     const read = Object.entries(over).filter(([k]) => k.startsWith("grid") || k === "place-items" || k === "place-content");
     return autoGridColumnReason(schema, "", { ...layout, ...Object.fromEntries(read) }, cards) !== null;
   });
-  return sends ? GRID_QUERY_NOTE : null;
+  const gap = [layout, ...queries].some((l) => typeof l["grid-gap"] === "string" && l["grid-gap"].includes("var("));
+  return [...(sends ? [GRID_QUERY_NOTE] : []), ...(gap ? [GRID_GAP_NOTE] : [])];
 }
 
 /** A layout-card card's `layout || layout_options`. */
 const cardLayout = (card: Obj): Obj | null => (isObj(card.layout) ? card.layout : !card.layout && isObj(card.layout_options) ? card.layout_options : null);
 
-/** gridQueryNote for a layout-card card that lays its cards out as a grid. */
-export function cardGridQueryNote(schema: NativeOptionsSchema, type: string, card: Obj): string | null {
+/** gridNotes for a layout-card card that lays its cards out as a grid. */
+export function cardGridNotes(schema: NativeOptionsSchema, type: string, card: Obj): string[] {
   const grid = type === "custom:layout-card" && typeof card.layout_type === "string" && GRID_LAYOUT_TYPES.has(card.layout_type);
-  return grid ? gridQueryNote(schema, cardLayout(card), card.cards) : null;
+  return grid ? gridNotes(schema, cardLayout(card), card.cards) : [];
 }
 
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */
