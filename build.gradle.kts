@@ -43,6 +43,17 @@ extra["legacyAbi"] = lazy {
     abi
 }
 
+// Every test task, a shard's and a tool's too: red when one of its processes ends early (TestProcessGuard), and it says how
+// many tests ran.
+allprojects {
+    tasks.withType<Test>().configureEach {
+        val guard = TestProcessGuard()
+        addTestListener(guard)
+        doFirst { guard.reset() }
+        doLast { logger.lifecycle("$path: ${guard.finish(path)}") }
+    }
+}
+
 // The libraries published to Maven Central as dev.glassworks:<module name> (#153, docs/releasing.md
 // "Libraries"). A library opts in by applying com.vanniktech.maven.publish and org.jetbrains.dokka, and
 // keeps its own `version` and `description` in its gradle.properties. Only the release workflow has the
@@ -254,6 +265,65 @@ abstract class ReadmeSnippets : DefaultTask() {
                 "line for line. Copy each into the test so it compiles:\n\n" + missing.joinToString("\n---\n"),
         )
     }
+}
+
+/**
+ * Fails a test task whose test process ended before its work was done. A test that ends the process with exit code 0
+ * (`exitProcess(0)`, `Runtime.halt(0)`, an app restarting itself) takes every class still waiting in that process with it, and Gradle can call
+ * the task green: it only looks at the exit code (docs/ci.md, "A test process that ends early").
+ *
+ * Gradle reports each process as a suite of its own ("Gradle Test Executor 3"). The process closes it once every class it
+ * was given is done. For one that's gone, Gradle closes it itself, as skipped, with the class and the test that ran. A
+ * process that finishes is never skipped, not even when all its tests are ignored.
+ */
+class TestProcessGuard : TestListener {
+    private val open = LinkedHashMap<TestDescriptor, String>()
+    private val cut = ArrayList<String>()
+    private var tests = 0L
+    private var skipped = 0L
+
+    /** The tests Gradle closed as skipped, and the last one of each process: what ran when the process went, if anything did. */
+    private val lastSkipped = HashMap<TestDescriptor, String>()
+
+    @Synchronized
+    fun reset() {
+        open.clear(); cut.clear(); lastSkipped.clear()
+        tests = 0; skipped = 0
+    }
+
+    @Synchronized
+    override fun beforeSuite(suite: TestDescriptor) {
+        if (isProcess(suite)) open[suite] = suite.name
+    }
+
+    @Synchronized
+    override fun afterSuite(suite: TestDescriptor, result: TestResult) {
+        if (suite.parent == null) { tests = result.testCount; skipped = result.skippedTestCount }
+        if (open.remove(suite) != null && result.resultType == TestResult.ResultType.SKIPPED) cut += described(suite)
+    }
+
+    override fun beforeTest(test: TestDescriptor) = Unit
+
+    @Synchronized
+    override fun afterTest(test: TestDescriptor, result: TestResult) {
+        val process = generateSequence(test.parent) { it.parent }.firstOrNull(::isProcess) ?: return
+        if (result.resultType == TestResult.ResultType.SKIPPED) lastSkipped[process] = "${test.className}.${test.name}" else lastSkipped.remove(process)
+    }
+
+    /** What ran, for the log. Throws when a process ended early. */
+    @Synchronized
+    fun finish(task: String): String {
+        val gone = cut + open.keys.map(::described)
+        if (gone.isNotEmpty()) throw GradleException(
+            "$task: a test process ended before its tests were done, so classes it still had never ran:\n" + gone.joinToString("\n") { "  $it" } +
+                "\nSomething in it ended the process: exitProcess, System.exit, Runtime.halt or Process.killProcess.",
+        )
+        return "$tests tests, $skipped skipped"
+    }
+
+    private fun isProcess(d: TestDescriptor) = d.isComposite && d.className == null && d.parent != null && d.parent?.parent == null && d.name.startsWith("Gradle Test Executor")
+
+    private fun described(process: TestDescriptor) = process.name + (lastSkipped[process]?.let { ", during $it" } ?: ", between two tests")
 }
 
 /** The licence URLs a library's POM may name in `extraLicenses`, by SPDX id. */
