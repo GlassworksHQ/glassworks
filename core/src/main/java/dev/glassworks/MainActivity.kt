@@ -39,6 +39,7 @@ import dev.glassworks.page.PageMessages
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.HotspotAddress
 import dev.glassworks.platform.HotspotFailure
+import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.LanSetup
@@ -398,6 +399,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this)).apply {
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
+            onLookForHome = { if (!setupPreview) glassworks.discovery?.lookAgain() }
+            onPickHome = ::onPickHome
             onChooseNetwork = { if (!setupPreview) glassworks.setupHotspot?.configured(); openWifiSettings() }
             onJoinNetwork = ::onJoinNetwork
             // Whoever chooses here needs the radio: the panel's own Wi-Fi doesn't open by itself under their fingers.
@@ -787,6 +790,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
             // The networks around the panel: whether it can list them is known only once they're asked for.
             if (networksHere.tick(setupOverlay.listsNetworks)) setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
+            if (setupOverlay.asksForWifi) ImprovController.listen()
+            // It looks for a minute at a time, and for as long as somebody waits for it here.
+            if (setupOverlay.looksForHome) glassworks.discovery?.findAgain()
             if (HaAuth.signedIn) greetInSetup()
         } else if (setupOverlay.isShowing && setupOverlay.model?.step != SetupFlow.DONE) {
             Log.i(TAG, "Setup complete; loading the dashboard")
@@ -861,9 +867,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signinChosen = prefs.haUrlChosen && prefs.wouldUse(prefs.haUrl),
             preview = preview,
             networks = if (preview) null else networksHere.seen,
+            androidWifi = wifiSettingsWay() == WifiSettingsWay.DEVICE,
+            homes = glassworks.discovery?.homes.orEmpty(),
+            homeChosen = prefs.haUrlChosen || prefs.haUrlSource == HaDiscovery.SOURCE_MANUAL,
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
             signinChecking = d.signinChecking,
+            phone = if (preview) null else SetupSignals.phone,
             helped = SetupChannelServer.inUse,
         )
 
@@ -1239,8 +1249,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (setupPreview) return // the preview never changes state
         when (a) {
             WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen")
-            WifiStep.Action.NOT_NOW -> ImprovController.stop("dismissed on panel")
-            WifiStep.Action.STOP -> ImprovController.stop("stopped on panel")
+            WifiStep.Action.NOT_NOW -> ImprovController.refuse("dismissed on panel")
+            WifiStep.Action.STOP -> ImprovController.refuse("stopped on panel")
             WifiStep.Action.START, WifiStep.Action.RETRY -> ImprovController.startOnDemand("setup screen")
         }
         refreshSetup()
@@ -1265,25 +1275,26 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private fun onManualHaUrl(raw: String) {
-        if (setupPreview) {
-            setupOverlay.manualResult(false, T("panel.find.preview"))
-            return
-        }
-        val d = glassworks.discovery
-        if (d == null) {
-            setupOverlay.manualResult(false, T("panel.find.starting"))
-            return
-        }
-        d.setManual(raw) { ok, url ->
+        if (setupPreview) return setupOverlay.manualResult(T("panel.find.preview"))
+        val d = glassworks.discovery ?: return setupOverlay.manualResult(T("panel.find.starting"))
+        d.type(raw) { how, url ->
             handler.post {
-                if (ok && url != null) {
-                    setupOverlay.manualResult(true, T("panel.find.found", "url" to url))
-                    onHaFound(url)
-                } else {
-                    setupOverlay.manualResult(false, T("panel.find.none", "url" to (url ?: raw)))
-                }
+                if (isFinishing || isDestroyed) return@post
+                setupOverlay.manualResult(when (how) {
+                    HaDiscovery.Typed.FOUND -> null
+                    HaDiscovery.Typed.NOT_SAVED -> T("panel.find.not_saved")
+                    // A name in .local is only for an Android that can look it up.
+                    HaDiscovery.Typed.SILENT -> if (dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else T("panel.find.none")
+                    HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
+                })
+                if (url != null) onHaFound(url)
             }
         }
+    }
+
+    private fun onPickHome(home: HaDiscovery.Found) {
+        if (setupPreview) return
+        glassworks.discovery?.use(home) { saved -> if (!saved) Log.w(TAG, "Setup: the home that was picked couldn't be saved") }
     }
 
     /** Discovery (or manual entry) found Home Assistant. */

@@ -118,7 +118,7 @@ class CameraSetupLeakTest {
         val (s, m) = setUp()
         val find = m.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), haUrl = null, signedIn = false)
         s.render(find)
-        s.manualResult(false, "No Home Assistant answered at that address.")
+        s.manualResult("No Home Assistant answered at that address.")
         fun shown() = all(s).filterIsInstance<TextView>().any { it.text.toString() == "No Home Assistant answered at that address." && visible(it) }
         assertTrue(shown())
         s.render(find) // the screen draws the same state again (every discovery or Wi-Fi refresh)

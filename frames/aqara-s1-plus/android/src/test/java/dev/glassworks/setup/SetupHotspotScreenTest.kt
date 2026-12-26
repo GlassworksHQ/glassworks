@@ -40,7 +40,7 @@ class SetupHotspotScreenTest {
         val s = SetupOverlay(a, frame)
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = offline, haUrl = null, haSource = "",
-            panelIp = null, signedIn = false, hotspot = card, installer = installer))
+            panelIp = null, signedIn = false, hotspot = card, installer = installer, networks = Networks(listOf(WifiNetwork("Harbour", -40, true, "WPA2")))))
         Mockup.idle()
         Mockup.layout(s)
         return s
@@ -60,8 +60,8 @@ class SetupHotspotScreenTest {
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
         assertTrue(qrShown(s))
-        assertTrue(texts(s).toString(), "Join the panel's Wi-Fi" in texts(s))
-        button(s, "Close setup Wi-Fi").performClick()
+        assertTrue(texts(s).toString(), "Scan with your phone" in texts(s))
+        button(s, "Choose Wi-Fi here instead").performClick()
         assertEquals(listOf(HotspotStep.Action.STOP), asked)
     }
 
@@ -71,22 +71,22 @@ class SetupHotspotScreenTest {
         val s = screen(starting)
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
-        assertTrue(texts(s).toString(), "Starting setup Wi-Fi…" in texts(s))
+        assertTrue(texts(s).toString(), "One moment" in texts(s))
         assertTrue("the spinner's line", starting.waiting!! in texts(s))
-        assertTrue("no Set up from a phone, no Bluetooth tile", texts(s).none { it == "Set up from a phone" || it == "Allow" })
+        assertTrue("no Set up from a phone, no Bluetooth tile", texts(s).none { it == "Use your phone instead" || it == "Allow" })
         assertTrue("no QR code yet", !qrShown(s))
-        button(s, "Close setup Wi-Fi").performClick()
+        button(s, "Choose Wi-Fi here instead").performClick()
         assertEquals(listOf(HotspotStep.Action.STOP), asked)
         s.render(s.model!!.copy(hotspot = on))
         Mockup.idle()
         Mockup.layout(s)
         assertTrue(qrShown(s))
-        assertTrue(texts(s).toString(), starting.waiting!! !in texts(s) && "Starting setup Wi-Fi…" !in texts(s))
+        assertTrue(texts(s).toString(), starting.waiting!! !in texts(s) && "One moment" !in texts(s))
     }
 
     @Test fun withoutTouchStartingShowsTheSpinnerToo() {
         val s = screen(starting, mirror())
-        assertTrue(texts(s).toString(), "Starting setup Wi-Fi…" in texts(s) && starting.waiting!! in texts(s))
+        assertTrue(texts(s).toString(), "One moment" in texts(s) && starting.waiting!! in texts(s))
     }
 
     @Test fun aFailedAskSaysWhyInTheSameCardAndTryAgainAsksAgain() {
@@ -95,7 +95,7 @@ class SetupHotspotScreenTest {
         val s = screen(failed)
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
-        assertTrue(texts(s).toString(), "Couldn't start setup Wi-Fi" in texts(s) && dev.glassworks.platform.HotspotFailure.TETHERING_ON.text in texts(s))
+        assertTrue(texts(s).toString(), "That didn't work" in texts(s) && dev.glassworks.platform.HotspotFailure.TETHERING_ON.text in texts(s))
         button(s, "Try again").performClick()
         assertEquals(listOf(HotspotStep.Action.RETRY), asked)
         s.render(s.model!!.copy(hotspot = starting))
@@ -112,7 +112,7 @@ class SetupHotspotScreenTest {
         Mockup.layout(s)
         val page = (views(s).first { it is ImageView && it.isShown && it.drawable is BitmapDrawable } as ImageView).drawable as BitmapDrawable
         assertTrue("a new QR code", !join.bitmap.sameAs(page.bitmap))
-        assertTrue(texts(s).toString(), "Open the setup page" in texts(s) && texts(s).any { url in it })
+        assertTrue(texts(s).toString(), "Your phone is connected" in texts(s) && texts(s).any { url in it })
     }
 
     private val wifiOff = HotspotStep.card(SetupHotspot.View.Off(null, dev.glassworks.platform.HotspotFailure.WIFI_OFF), HotspotPermission.Step.Ready, null)
@@ -121,7 +121,7 @@ class SetupHotspotScreenTest {
         val s = screen(wifiOff)
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
-        assertTrue(texts(s).toString(), dev.glassworks.platform.HotspotFailure.WIFI_OFF.text in texts(s))
+        assertTrue(texts(s).toString(), "Wi-Fi is off" in texts(s))
         assertTrue("no QR code", !qrShown(s))
         button(s, "Turn on Wi-Fi").performClick()
         assertEquals(listOf(HotspotStep.Action.WIFI_SETTINGS), asked)
@@ -133,13 +133,23 @@ class SetupHotspotScreenTest {
         assertTrue(views(s).none { it.isShown && it is TextView && it.text.toString() == "Turn on Wi-Fi" })
     }
 
-    @Test fun theHotspotsReasonGoesWithItsButtonOverAnOldInstallerFailure() {
-        val explain = HotspotStep.card(SetupHotspot.View.Off(null, dev.glassworks.platform.HotspotFailure.NO_PERMISSION),
-            HotspotPermission.Step.Explain(android.Manifest.permission.NEARBY_WIFI_DEVICES, "the reason for Nearby devices"), null)
-        val s = screen(explain, installer = InstallerWifi("Example-WiFi", InstallerWifi.Phase.FAILED, "wrong password"))
-        assertTrue(texts(s).toString(), "the reason for Nearby devices" in texts(s))
-        assertTrue(texts(s).toString(), texts(s).none { it.startsWith("Couldn't join") })
-        button(s, "Allow")
+    /** Android's own page chooses the network there: the panel's Wi-Fi goes off for it all the same ([MainActivity]). */
+    @Test fun withoutAListOfItsOwnChoosingHereOpensAndroids() {
+        val s = screen(on)
+        var opened = 0
+        s.onChooseNetwork = { opened++ }
+        s.render(s.model!!.copy(networks = null))
+        button(s, "Choose Wi-Fi here instead").performClick()
+        assertEquals(1, opened)
+    }
+
+    /** What nobody can do anything about is under More, not on the screen. */
+    @Test fun aReasonNobodyCanFixIsUnderMore() {
+        val no = dev.glassworks.platform.HotspotFailure.NO_CHANNEL
+        val s = screen(HotspotStep.card(SetupHotspot.View.Off(SetupHotspotPolicy.Stop.FAILED, no), HotspotPermission.Step.Ready, null, asked = true))
+        assertTrue(texts(s).toString(), "That didn't work" in texts(s) && no.text !in texts(s))
+        SetupEyes.tap(s, "More")
+        assertTrue(texts(s).toString(), no.text in texts(s))
     }
 
     @Test fun whileOffOneButtonOffersIt() {
@@ -147,19 +157,19 @@ class SetupHotspotScreenTest {
         val asked = mutableListOf<HotspotStep.Action>()
         s.onHotspotAction = { asked += it }
         assertTrue("no QR code until it is on", !qrShown(s))
-        button(s, "Set up from a phone").performClick()
+        button(s, "Use your phone instead").performClick()
         assertEquals(listOf(HotspotStep.Action.OPEN), asked)
     }
 
     @Test fun withoutTouchItShowsTheQrCodeAndTakesNoTap() {
         val s = screen(on, mirror())
         assertTrue(qrShown(s))
-        assertTrue("Join the panel's Wi-Fi" in texts(s))
-        assertTrue("nothing takes a tap", views(s).none { it.isShown && it.hasOnClickListeners() && it is TextView && it.text.toString() == "Close setup Wi-Fi" })
+        assertTrue("Scan with your phone" in texts(s))
+        assertTrue("nothing takes a tap", views(s).none { it.isShown && it.hasOnClickListeners() && it is TextView && it.text.toString() == "Choose Wi-Fi here instead" })
     }
 
     @Test fun withoutAHotspotTheWifiStepIsAsBefore() {
         val s = screen(null)
-        assertTrue(texts(s).none { it == "Set up from a phone" || it == "Join the panel's Wi-Fi" })
+        assertTrue(texts(s).none { it == "Use your phone instead" || it == "Scan with your phone" })
     }
 }

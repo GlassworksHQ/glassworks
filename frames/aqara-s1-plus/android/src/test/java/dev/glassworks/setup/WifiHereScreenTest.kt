@@ -309,7 +309,7 @@ class WifiHereScreenTest {
     @Test fun aLongJoinSaysHowLongItMayTake() {
         show()
         at(InstallerWifi.Phase.CONNECTING)
-        ShadowSystemClock.advanceBy(Duration.ofMillis(WifiHere.LONG_MS))
+        ShadowSystemClock.advanceBy(Duration.ofMillis(SetupTimes.JOIN_LONG_MS))
         change { copy() }
         assertTrue(texts(s).toString(), sees(s, "This can take up to a minute."))
         at(InstallerWifi.Phase.CONNECTING, WifiProvisioner.APPROVE_SUGGESTION)

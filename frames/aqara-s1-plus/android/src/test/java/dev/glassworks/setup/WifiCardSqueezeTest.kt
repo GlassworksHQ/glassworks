@@ -39,13 +39,13 @@ class WifiCardSqueezeTest {
     private fun offer() = HotspotStep.card(SetupHotspot.View.Off(null, null), ready, null)
     private fun wifiOff() = HotspotStep.card(SetupHotspot.View.Off(null, HotspotFailure.WIFI_OFF), ready, null)
 
-    private fun screen(spot: HotspotStep.Card): SetupOverlay {
+    private fun screen(spot: HotspotStep.Card, improv: ImprovFacts = btOn): SetupOverlay {
         val a = Mockup.activity()
         val s = SetupOverlay(a, TestFrames.tablet(a))
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(
             step = SetupFlow.WIFI, done = emptySet(), wifi = offline, haUrl = null, haSource = "", panelIp = null,
-            signedIn = false, improv = WifiStep.improv(btOn), hotspot = spot,
+            signedIn = false, improv = WifiStep.improv(improv), hotspot = spot,
         ))
         Mockup.idle()
         Mockup.layout(s, 720, 1200)
@@ -57,6 +57,7 @@ class WifiCardSqueezeTest {
             Language.setProfile(l)
             SetupEyes.assertWhole("$l, Bluetooth on", screen(offer()), 720, 1200)
             SetupEyes.assertWhole("$l, Wi-Fi off", screen(wifiOff()), 720, 1200)
+            SetupEyes.assertWhole("$l, a phone asks", screen(offer(), btOn.copy(clients = 1)), 720, 1200)
         }
     }
 

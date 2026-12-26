@@ -25,19 +25,19 @@ class SetupHaOrderTest {
     private val s1 = mapOf(
         "neither" to (SetupFlow.SIGNIN to "There it is"),
         "neither-page-loading" to (SetupFlow.SIGNIN to "There it is"),
-        "signed-in-not-added" to (SetupFlow.HA to "Say yes on your phone"),
+        "signed-in-not-added" to (SetupFlow.HA to "Add it in Home Assistant"),
         "added-not-signed-in" to (SetupFlow.SIGNIN to "There it is"),
         "both" to (SetupFlow.PANES to "What should it do?"),
         "moved" to (SetupFlow.SIGNIN to "Scan to sign in"),
-        "not-found" to (SetupFlow.SIGNIN to "Find Home Assistant"),
+        "not-found" to (SetupFlow.SIGNIN to "Looking for your home"),
     )
 
     /** Without touch, Sign in is the setup page's until Home Assistant added the panel. */
     private val mirror = s1 + mapOf(
-        "neither" to (SetupFlow.SIGNIN to "Scan to set it up"),
-        "neither-page-loading" to (SetupFlow.SIGNIN to "Scan to set it up"),
-        "not-found" to (SetupFlow.SIGNIN to "Scan to set it up"),
-        "both" to (SetupFlow.PANES to "Scan to set it up"),
+        "neither" to (SetupFlow.SIGNIN to "Choose the rest on your phone"),
+        "neither-page-loading" to (SetupFlow.SIGNIN to "Choose the rest on your phone"),
+        "not-found" to (SetupFlow.SIGNIN to "Choose the rest on your phone"),
+        "both" to (SetupFlow.PANES to "Choose the rest on your phone"),
         "added-not-signed-in" to (SetupFlow.SIGNIN to "Scan to sign in"),
     )
 
@@ -70,7 +70,7 @@ class SetupHaOrderTest {
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         SetupEyes.tap(s, "That's my home")
         SetupEyes.tap(s, "Back") // to Wi-Fi, which is done, and on again
-        assertEquals(texts(s).toString(), true, "Connected to Example-WiFi" in texts(s))
+        assertEquals(texts(s).toString(), true, "You're online" in texts(s))
         SetupEyes.tap(s, "Continue")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
     }
@@ -105,7 +105,7 @@ class SetupHaOrderTest {
 
     /**
      * Right after the app's restart the page has the dashboard's address, though Home Assistant is about to send it to its
-     * login page: "Say yes on your phone" doesn't flash by before the code. A page that did have a session goes on to it.
+     * login page: "Add it in Home Assistant" doesn't flash by before the code. A page that did have a session goes on to it.
      */
     @Test fun addItDoesntFlashByWhileThePageSettles() {
         val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
@@ -116,12 +116,12 @@ class SetupHaOrderTest {
         s.render(early)
         assertEquals(texts(s).toString(), true, "There it is" in texts(s))
         SetupEyes.tap(s, "That's my home")
-        assertEquals(texts(s).toString(), true, SetupOverlay.SIGNIN_CHECKING in texts(s))
+        assertEquals(texts(s).toString(), true, "Connecting to Home Assistant" in texts(s))
         s.render(m) // the login page
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
         s.page = { SetupOverlay.PageState.READY }
         s.render(early)
-        assertEquals("drawn without asking: a session it has", true, "Say yes on your phone" in texts(s))
+        assertEquals("drawn without asking: a session it has", true, "Add it in Home Assistant" in texts(s))
     }
 
     /** A page with a session of its own goes on, and stays there when the page loads again. */

@@ -71,8 +71,8 @@ class SetupPhoneTest {
     /** The steps a phone shows most, each with its heading. */
     private val steps = listOf(
         model(SetupFlow.WIFI, done = setOf(SetupFlow.WIFI)) to "You're online",
-        model(SetupFlow.HA) to "Say yes on your phone",
-        model(SetupFlow.HA).copy(haUrl = null) to "Find Home Assistant",
+        model(SetupFlow.HA) to "Add it in Home Assistant",
+        model(SetupFlow.HA).copy(haUrl = null) to "Looking for your home",
         model(SetupFlow.SIGNIN) to "There it is",
         model(SetupFlow.PANES) to "What should it do?",
     )

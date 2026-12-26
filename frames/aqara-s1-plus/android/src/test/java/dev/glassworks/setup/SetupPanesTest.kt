@@ -170,9 +170,9 @@ class SetupPanesTest {
         val s = overlay(slow)
         s.panesBudgetMs = 300
         shown(s, "Continue")!!.performClick()
-        waitFor("named") { shown(s, "Music didn't respond in time.") != null }
+        waitFor("named") { shown(s, "Music didn't start. Everything else is on. Try again, or go on without it.") != null }
         assertTrue(s.holdsPanes) // there is a way out: try again, or turn it off
-        assertTrue(shown(s, "Continue")!!.isEnabled)
+        assertTrue(shown(s, "Try again")!!.isEnabled && shown(s, "Go on without it")!!.isEnabled)
         stuck.countDown()
     }
 
@@ -301,21 +301,21 @@ class SetupPanesTest {
         assertFalse(all(s, ChoiceTile::class.java)[1].on) // the radio as it runs: off
     }
 
+    /** The address to add the panel by hand, also once it's added: under More, which closes with the step. */
     @Test
-    fun addItByHandFoldsAgainOnAnotherStep() {
+    fun theAddressForAddingItByHandIsUnderMore() {
         val s = overlay(m = model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.HA), preview = true))
-        shown(s, "Show manual address")!!.performClick()
-        Mockup.idle()
-        assertTrue(shown(s, "192.0.2.10 · port 6053") != null)
-        SetupEyes.tap(s, "Back") // Sign in, and on again
-        shown(s, "Continue")!!.performClick()
-        Mockup.idle()
-        assertTrue(shown(s, "Show manual address") != null) // folded again
-        shown(s, "Show manual address")!!.performClick()
+        val address = { all(s, TextView::class.java).any { it.isShown && "192.0.2.10" in it.text && "6053" in it.text } }
+        assertFalse(address())
+        SetupEyes.tap(s, "More")
+        assertTrue(address())
+        assertTrue(s.back())
+        assertFalse(address())
+        SetupEyes.tap(s, "More")
         s.hide()
         s.render(model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.HA), preview = true))
         Mockup.idle()
-        assertTrue(shown(s, "Show manual address") != null) // and after the screen was closed
+        assertFalse("nor after the screen was closed", address())
     }
 
     @Test
@@ -335,7 +335,7 @@ class SetupPanesTest {
     fun backGoesToTheStepBeforeWhereThatIsDone() {
         val s = overlay()
         SetupEyes.tap(s, "Back")
-        assertTrue(shown(s, "Added to Home Assistant") != null)
+        assertTrue(shown(s, "You're connected") != null)
         SetupEyes.tap(s, "Back")
         assertTrue(shown(s, "Signed in") != null)
         SetupEyes.tap(s, "Back")

@@ -6,6 +6,8 @@ import android.view.ViewGroup
 import dev.glassworks.PanelExtensions
 import dev.glassworks.camera.CameraDefinition
 import dev.glassworks.frame.Frame
+import dev.glassworks.auth.SignInServer
+import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.pane.PaneChoice
@@ -101,14 +103,37 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         check(s.back())
     }
 
+    private val homes = listOf(HaDiscovery.Found("Harbour House", "http://homeassistant.local:8123"), HaDiscovery.Found("Boat House", "http://192.0.2.40:8123"))
+
+    /** Looking for Home Assistant, what to do when there's none, and more than one of it. */
+    fun find() {
+        val m = at(SetupFlow.SIGNIN, wifi = online.copy(ssid = "Harbour"), haUrl = null)
+        fun later(ms: Long) = org.robolectric.shadows.ShadowSystemClock.advanceBy(Duration.ofMillis(ms))
+        show("03-find", m)
+        later(SetupTimes.FIND_STILL_MS)
+        show("03b-find-still", m)
+        later(SetupTimes.FIND_NOTHING_MS)
+        show("03c-find-nothing", m)
+        SetupEyes.tap(s, words("onboarding.find.type"))
+        save("03d-find-address")
+        s.manualResult(dev.glassworks.i18n.Catalog("panel")("panel.find.none"))
+        save("03e-find-silent")
+        check(s.back())
+        show("03f-find-which", at(SetupFlow.SIGNIN).copy(homes = homes))
+    }
+
     fun all() {
         show("01-wifi", at(SetupFlow.WIFI, wifi = offline, haUrl = null))
         show("02-wifi-joining", at(SetupFlow.WIFI, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTING, "Maple Street"), haUrl = null))
         wifiHere()
-        show("03-find", at(SetupFlow.SIGNIN, haUrl = null))
-        show("04-found", at(SetupFlow.SIGNIN))
+        find()
+        show("04-found", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
         SetupEyes.tap(s, "That's my home")
         save("05-signin")
+        for ((n, did) in listOf("05b-signin-phone" to SignInServer.Phone.OPENED, "05c-signin-expired" to SignInServer.Phone.RAN_OUT, "05d-signin-failed" to SignInServer.Phone.FAILED))
+            show(n, at(SetupFlow.SIGNIN).copy(phone = SetupSignals.PhoneSignIn(did, android.os.SystemClock.elapsedRealtime())))
+        show("05e-signin-moved", at(SetupFlow.SIGNIN).copy(signinMoved = true))
+        s.render(at(SetupFlow.SIGNIN))
         // Signed in: the second plate lands, and it says hi until its time is over.
         s.greet("Alex Rivera", light)
         watch()

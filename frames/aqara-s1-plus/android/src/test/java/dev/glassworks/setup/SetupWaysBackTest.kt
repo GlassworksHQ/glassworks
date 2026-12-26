@@ -129,7 +129,7 @@ class SetupWaysBackTest {
                     x.s.page = { SetupOverlay.PageState.LOADING }
                     x.go(x.at(SetupFlow.PANES, signedIn = false))
                     SetupEyes.tap(x.s, "That's my home")
-                    assertEquals(SetupOverlay.SIGNIN_CHECKING, x.title())
+                    assertEquals("Connecting to Home Assistant", x.title())
                     x.s.page = { SetupOverlay.PageState.READY }
                     x.go(x.current)
                 }

@@ -73,11 +73,11 @@ class SetupRestartRecreateTest {
     }).use { h ->
         h.advance(2_000)
         h.thatsMyHome()
-        assertTrue("after the restart: ${h.setupTexts()}", SetupOverlay.SIGNIN_CHECKING in h.setupTexts())
+        assertTrue("after the restart: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
         h.controller.recreate()
         h.advance(2_000)
         h.thatsMyHome()
-        assertTrue("recreated: ${h.setupTexts()}", SetupOverlay.SIGNIN_CHECKING in h.setupTexts())
+        assertTrue("recreated: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
     }
 
     @Test fun aRestoredProcessStartsNoCheck() = GeckoPinHarness(prefs = {
@@ -87,14 +87,14 @@ class SetupRestartRecreateTest {
     }).use { h ->
         h.advance(2_000)
         h.thatsMyHome()
-        assertTrue("after the restart: ${h.setupTexts()}", SetupOverlay.SIGNIN_CHECKING in h.setupTexts())
+        assertTrue("after the restart: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
         val saved = Bundle()
         h.controller.pause().saveInstanceState(saved)
         saved.putInt("dev.glassworks.pid", android.os.Process.myPid() + 1)
         val restored = Robolectric.buildActivity(h.activity.javaClass).setup(saved)
         try {
             h.advance(2_000)
-            assertFalse("restored in another process: ${setupTexts(restored.get())}", SetupOverlay.SIGNIN_CHECKING in setupTexts(restored.get()))
+            assertFalse("restored in another process: ${setupTexts(restored.get())}", "Connecting to Home Assistant" in setupTexts(restored.get()))
         } finally {
             restored.pause().stop().destroy()
             h.controller.resume()

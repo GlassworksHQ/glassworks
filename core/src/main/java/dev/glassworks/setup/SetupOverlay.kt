@@ -29,6 +29,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.auth.OAuth
+import dev.glassworks.auth.SignInServer
+import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.friendlyName
@@ -116,6 +118,12 @@ class SetupOverlay(
         val installer: InstallerWifi? = null,
         /** The networks around the panel, where it can join one by itself ([NetworksHere]); null: Android's own page does it. */
         val networks: Networks? = null,
+        /** Android's own Wi-Fi settings are a way here: not where they'd make the panel forget its networks ([WifiSettingsWay]). */
+        val androidWifi: Boolean = true,
+        /** Every Home Assistant found so far ([dev.glassworks.discovery.HaDiscovery.homes]). */
+        val homes: List<HaDiscovery.Found> = emptyList(),
+        /** Somebody picked or typed [haUrl]: nobody asks whose home it is. */
+        val homeChosen: Boolean = false,
         /** The setup hotspot's part of the Wi-Fi step (#197); null where the app has none, and in a preview. */
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
@@ -126,6 +134,8 @@ class SetupOverlay(
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
         val signinChecking: Boolean = false,
+        /** What the phone that opened the sign-in code did last ([SetupSignals.phone]). */
+        val phone: SetupSignals.PhoneSignIn? = null,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
     )
@@ -139,8 +149,12 @@ class SetupOverlay(
     var onSkipHa: (() -> Unit)? = null
     /** "Sign in on this panel instead". */
     var onUsePanel: (() -> Unit)? = null
-    /** Manual URL submitted; call [manualResult] with the outcome. */
+    /** An address was typed for Home Assistant; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
+    /** The search for Home Assistant begins, or begins again. */
+    var onLookForHome: (() -> Unit)? = null
+    /** One of several homes was picked. */
+    var onPickHome: ((HaDiscovery.Found) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
@@ -219,7 +233,7 @@ class SetupOverlay(
         choices.isNotEmpty(),
         stepsById.filter { (_, v) -> v.first != OWN && (model?.preview == true || wanted(v.first)) }.keys.toList(),
         // Nothing to add (they need Android 8, and one that is there already isn't offered): no such step.
-        ownIds.filter { it != ShardsStep.ID || shards == null || shards.offers.isNotEmpty() },
+        ownIds.filter { it != ShardsStep.ID || shards == null || shards.left.isNotEmpty() },
     )
 
     // ---- the pieces
@@ -283,7 +297,6 @@ class SetupOverlay(
 
     // ---- the steps' own views
 
-    private val list = SetupList(context)
     private val waitingText = g.text(16f, TX).apply { setLineSpacing(0f, 1.15f) }
     private val spinner = SetupSpinner(context)
     private val waiting = LinearLayout(context).apply {
@@ -305,7 +318,7 @@ class SetupOverlay(
         minHeight = px(56f)
         setPadding(px(18f), px(14f), px(18f), px(14f))
         setOnEditorActionListener { _, id, ev ->
-            if (id == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
+            if (id == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { search.submit(); true } else false
         }
     }
     private val panes = PanesView()
@@ -314,22 +327,49 @@ class SetupOverlay(
         words.descendantFocusability = if (up) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
         back.isFocusable = !up
     } }
-    private val wifiHere = WifiHere(context, object : WifiHere.Card {
+    /** This screen's words and buttons, for the parts of it that draw scenes of their own. */
+    private val scenes: SetupScene = object : SetupScene {
         override fun title(text: String) = cardTitle.put(text)
         override fun body(text: String) { cardBody.put(text); used += cardBody }
-        override fun line(text: String, bad: Boolean) { wifiLine = true; showStatus(text, if (bad) ROSE else MU) }
+        override fun line(text: String, bad: Boolean) { sceneLine = true; showStatus(text, if (bad) ROSE else MU) }
         override fun content(view: View) { stepContentSet = true; setContent(view) }
         override fun go(text: String, tap: () -> Unit) = primary.shows(text, tap)
         override fun quiet(text: String, tap: () -> Unit) = plainLeft.shows(text, tap)
+        override fun quieter(text: String, tap: () -> Unit) = plain.shows(text, tap)
         override fun more(title: String, items: List<SetupMore.Item>) = quiet.shows(T("onboarding.more")) { more.show(title, items) }
         override fun again() { model?.let { bind(it, stepChanged = false) } }
-    }).apply {
+    }
+
+    /** That draw said something under it all. */
+    private var sceneLine = false
+
+    /** Has [draw] fill the step from nothing with [scenes]; the step's own view, or null. */
+    private fun scene(draw: () -> Unit): View? {
+        sceneLine = false
+        used -= cardBody
+        stepContentSet = false
+        draw()
+        if (!sceneLine) status.visibility = View.GONE
+        return if (stepContentSet) slot.getChildAt(0) else null
+    }
+
+    private val search: HomeSearch = HomeSearch(context, urlField, scenes).apply {
+        onAddress = { onManualUrl?.invoke(it) }
+        onLookAgain = { onLookForHome?.invoke() }
+        onChangeWifi = { open(SetupFlow.WIFI); if (model?.networks != null && model?.preview != true) wifiHere.change() }
+        onPick = { h -> homeSeen = true; if (h.url != model?.haUrl) onPickHome?.invoke(h); model?.let { bind(it, true) } }
+    }
+    private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
         onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
         onChoosing = { onChoosingNetwork?.invoke() }
         onTurnOnWifi = { this@SetupOverlay.onTurnOnWifi?.invoke() }
         onSettings = { onChooseNetwork?.invoke() }
         onHotspot = { onHotspotAction?.invoke(it) }
+        onImprov = { onImprovAction?.invoke(it) }
     }
+
+    /** Setup is up for want of Wi-Fi: a phone nearby may send it ([dev.glassworks.provisioning.ImprovController.listen]). */
+    val asksForWifi: Boolean get() = model?.let { isShowing && !it.preview && !it.wifi.online && it.step == SetupFlow.WIFI } == true
 
     /** The Wi-Fi step lists the networks around the panel now, or is about to: it wants them fresh ([NetworksHere.tick]). Under the welcome too, so they're there when it goes. */
     val listsNetworks: Boolean get() {
@@ -454,10 +494,14 @@ class SetupOverlay(
         return id.takeIf { m.preview || it in m.done }
     }
 
-    private fun goBack() { if (!wifiBack || !wifiHere.back()) previous()?.let(::open) }
+    private fun goBack() { if (!sceneBack()) previous()?.let(::open) }
 
-    /** Android's Back: closes "More", or goes one scene back on the Wi-Fi step. False when there's nothing of that kind. */
-    fun back(): Boolean = isShowing && (more.close() || (wifiBack && wifiHere.back()))
+    /** The step's own scene before, if it has one. */
+    private fun sceneBack() = (wifiBack && wifiHere.back()) || (searchBack && search.back())
+    private val searchBack get() = searchDrawn && search.canGoBack
+
+    /** Android's Back: closes "More", or goes one scene back within the step. False when there's nothing of that kind. */
+    fun back(): Boolean = isShowing && (more.close() || sceneBack())
 
     /** The arrow leads to the Wi-Fi step's own scene before, not to another step. */
     private val wifiBack get() = moment == null && stepDrawn == SetupFlow.WIFI && wifiDrawn && wifiHere.canGoBack
@@ -535,7 +579,7 @@ class SetupOverlay(
 
     private fun timeWelcome(m: Model) {
         if (!welcoming) return // on its way out
-        val alone = input == Input.NONE || (!m.preview && (m.helped || m.step == SetupFlow.DONE || m.installer != null || m.improv.phase in SENT_WIFI))
+        val alone = input == Input.NONE || (!m.preview && (m.helped || m.step == SetupFlow.DONE || m.installer != null || m.improv.phase in WifiHere.ASKED))
         // Not there yet: it takes its own time, and never more than a while.
         val stays = if (!welcomeReady) WELCOME_WAITS_MS else when { alone -> WELCOME_MS; m.preview -> { removeCallbacks(welcomeEnds); return }; reads() -> 3 * WELCOME_WAITS_MS; else -> WELCOME_WAITS_MS }
         removeCallbacks(welcomeEnds)
@@ -615,13 +659,16 @@ class SetupOverlay(
     private var afterHello: (() -> Unit)? = null
     private val helloEnds = Runnable { endHello() }
 
+    /** Whose home it is is a question still: nobody picked or typed it. Nor while somebody types: that scene stays. */
+    private fun asksHome(m: Model) = input == Input.TOUCH && !homeSeen && !m.homeChosen && m.haUrl != null && !(searchDrawn && moment == null && search.typing)
+
     private fun moment(m: Model): Moment? = when {
         welcoming || leavingWelcome -> Moment.WELCOME
         helloing -> Moment.HELLO
         // Only while the panel is being set up, also again after a reset, when Home Assistant still has it: one that only
         // has to sign in again has every other step done, and knows its home.
-        input == Input.TOUCH && !homeSeen && m.haUrl != null && settling(m) -> Moment.FOUND
-        input == Input.TOUCH && !homeSeen && shown() == SetupFlow.SIGNIN && m.haUrl != null && !m.signinMoved &&
+        asksHome(m) && settling(m) -> Moment.FOUND
+        asksHome(m) && shown() == SetupFlow.SIGNIN && m.haUrl != null && !m.signinMoved &&
             SetupFlow.SIGNIN !in m.done && flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done } -> Moment.FOUND
         else -> null
     }
@@ -793,10 +840,10 @@ class SetupOverlay(
         takePicture(::go)
     }
 
-    fun manualResult(ok: Boolean, message: String) {
-        primary.isEnabled = true
-        primary.alpha = 1f
-        showStatus(message, if (ok) GREEN else ROSE)
+    /** How the typed address did ([onManualUrl]): [why] not, or null when Home Assistant is there. */
+    fun manualResult(why: String?) {
+        if (why == null) homeSeen = true // whoever typed it knows whose it is
+        search.answered(why)
     }
 
     /**
@@ -820,13 +867,12 @@ class SetupOverlay(
         if (isShowing) { spinner.still = page() == PageState.LOADING && model?.wifi?.online == true; bindStage(model ?: return) }
     }
 
-    /** Improv identify: pulse the list a few times. */
+    /** Improv identify: pulse what the Wi-Fi step shows a few times. */
     fun flashImprov() {
-        if (!isShowing || list.parent == null) return
-        list.animate().cancel()
-        android.animation.ObjectAnimator.ofFloat(list, "scaleX", 1f, 1.03f).apply {
+        if (!isShowing || shown() != SetupFlow.WIFI) return
+        android.animation.ObjectAnimator.ofFloat(slot, "scaleX", 1f, 1.03f).apply {
             duration = 220; repeatMode = ValueAnimator.REVERSE; repeatCount = 7
-            addUpdateListener { list.scaleY = list.scaleX }
+            addUpdateListener { slot.scaleY = slot.scaleX }
             start()
         }
     }
@@ -836,10 +882,10 @@ class SetupOverlay(
         panes.forgetPreview()
         shards?.forgetPreview()
         wifiHere.forget()
+        search.forget()
         more.close()
         viewing = null // opened again, it starts on its own step, not the one last looked at
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
-        manualShown = false
         dropWelcome()
         helloing = false
         afterHello = null
@@ -931,7 +977,6 @@ class SetupOverlay(
     private var sceneTitle: String? = null
 
     private fun bind(m: Model, stepChanged: Boolean) {
-        if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
         moment = moment(m)
         val covered = moment == Moment.WELCOME
         if ((words.visibility == View.INVISIBLE) != covered) words.visibility = if (covered) View.INVISIBLE else View.VISIBLE
@@ -953,7 +998,7 @@ class SetupOverlay(
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
-        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || previous() != null)) View.VISIBLE else View.GONE
+        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || previous() != null)) View.VISIBLE else View.GONE
         bindStage(m)
     }
 
@@ -987,7 +1032,7 @@ class SetupOverlay(
         stage.tiles(choices.size + extras)
         val on = BooleanArray(choices.size + extras) { i ->
             if (i >= choices.size) return@BooleanArray shardTiles > 0 ||
-                current >= flow.indexOf(ShardsStep.ID) && shards?.let { it.picked(it.offers[i - choices.size].id, m.preview) } == true
+                current >= flow.indexOf(SetupFlow.PANES).coerceAtLeast(0) && shards?.let { it.picked(it.offers[i - choices.size].id, m.preview) } == true
             val c = choices[i]
             val asks = stepsById.entries.firstOrNull { it.value.first == i }?.key
             when {
@@ -1051,6 +1096,8 @@ class SetupOverlay(
         // "Android allows the camera." stayed on Sign in).
         if (entered || shown != cardStep) status.visibility = View.GONE
         cardStep = shown
+        val typing = searchDrawn && search.typing
+        searchDrawn = false
         if (shown == null) return
         if (shown == SetupFlow.DONE) {
             cardTitle.put(T("onboarding.done.title"))
@@ -1065,7 +1112,7 @@ class SetupOverlay(
         when (moment) {
             Moment.WELCOME -> { hideKeyboard(); return } // its own view has its words
             Moment.HELLO -> { bindHello(); hideKeyboard(); return }
-            Moment.FOUND -> { bindFound(m); hideKeyboard(); return }
+            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
             null -> {}
         }
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
@@ -1073,8 +1120,8 @@ class SetupOverlay(
         // Moments after the app started (it restarts once it finds Home Assistant): no sign-in asked before the page
         // shows whether one is needed, so a session it has goes on to the dashboard with nothing in between.
         if ((shown == SetupFlow.SIGNIN && !done && m.signinChecking) || (input == Input.TOUCH && settling(m))) {
-            cardTitle.put(SIGNIN_CHECKING)
-            cardBody.put(T("onboarding.signin.checking_session"))
+            cardTitle.put(connecting(m))
+            used -= cardBody
             setContent(null)
             hideKeyboard()
             return
@@ -1099,7 +1146,7 @@ class SetupOverlay(
             SetupFlow.WIFI -> bindWifi(m, done)
             // Both Home Assistant steps need its address first.
             SetupFlow.SIGNIN, SetupFlow.HA -> when {
-                !done && m.haUrl == null -> bindFind()
+                !done && (m.haUrl == null || typing) -> { searchDrawn = true; scene { search.bind(m.wifi.ssid.takeIf { !m.wifi.ethernet }) } }
                 shown == SetupFlow.HA -> bindHa(m, done)
                 else -> { bindSignin(m, done); null }
             }
@@ -1110,12 +1157,14 @@ class SetupOverlay(
                 // sets the same one again, so a redraw every couple of seconds never cuts a drag short (#524).
                 status.visibility = View.GONE
                 stepContentSet = false
+                used -= quiet
                 stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, entered) }
                 if (!stepContentSet) setContent(null)
                 hideKeyboard()
                 return
             }
         }
+        if (!searchDrawn) search.rest()
         setContent(content)
         if (content !== urlField && content !== wifiHere.password) hideKeyboard()
     }
@@ -1146,16 +1195,6 @@ class SetupOverlay(
 
     // ---- the moments
 
-    /** Home Assistant is on this network: whose home it is, before anyone signs in to it. */
-    private fun bindFound(m: Model) {
-        cardTitle.put(T("onboarding.found.title"))
-        cardBody.put(T("onboarding.found.body"))
-        status.visibility = View.GONE
-        list.rows(listOf(SetupList.Row(LineIcon.HOME, "Home Assistant", line = host(m.haUrl), tone = GREEN)))
-        setContent(list)
-        primary.shows(T("onboarding.found.go")) { homeSeen = true; model?.let { bind(it, true) } }
-    }
-
     private fun bindHello() {
         val name = person
         cardTitle.put(if (name != null) T("onboarding.hello.title", "name" to name) else T("onboarding.signin.done.title"))
@@ -1169,15 +1208,16 @@ class SetupOverlay(
         setContent(null)
     }
 
-    private fun host(url: String?) = url?.substringAfter("://")?.substringBefore('/').orEmpty()
-
     // ---- Wi-Fi
 
     /** The last draw of the Wi-Fi step was [wifiHere]'s. */
     private var wifiDrawn = false
 
-    /** That draw said something under it all. */
-    private var wifiLine = false
+    /** The last draw was [search]'s. */
+    private var searchDrawn = false
+
+    /** The panel has a network and no Home Assistant yet, or asks which one: it goes on looking ([dev.glassworks.discovery.HaDiscovery]). */
+    val looksForHome: Boolean get() = model?.let { isShowing && !it.preview && it.wifi.online && !it.signedIn && (it.haUrl == null || moment == Moment.FOUND) } == true
 
     private fun bindWifi(m: Model, done: Boolean): View? {
         wifiDrawn = false
@@ -1185,91 +1225,25 @@ class SetupOverlay(
         val inst = m.installer
         val spot = m.hotspot?.takeIf { !w.online && !done }
         if (spot?.title != null) return bindHotspotCard(spot)
-        val joinsHere = m.networks != null && inst?.phase == InstallerWifi.Phase.CONNECTING
         // Another network was picked, and the panel is on it: done here.
         if (wifiHere.changing && inst?.phase == InstallerWifi.Phase.CONNECTED && inst !== changedFrom) wifiHere.forget()
-        if (m.networks != null && !m.preview && (if (w.online || done) wifiHere.changing else m.improv.phase !in SENT_WIFI || joinsHere || wifiHere.password.isShown)) {
+        if (!(w.online || done) || (wifiHere.changing && m.networks != null)) {
             wifiDrawn = true
-            wifiLine = false
-            used -= cardBody
-            stepContentSet = false
-            wifiHere.bind(m.networks, inst, spot)
-            if (!wifiLine) status.visibility = View.GONE
-            return if (stepContentSet) slot.getChildAt(0) else null
+            return scene { wifiHere.bind(m.networks, m.improv, inst, spot, m.androidWifi) }
         }
-        if (w.online || done) {
-            wifiHere.forget()
-            cardTitle.put(T("onboarding.wifi.online"))
-            cardBody.put(if (w.ethernet) T("onboarding.wifi.cable") else network(w.ssid))
-            // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
-            status.visibility = View.GONE
-            // Already there: on to the next step, or change the network.
-            continueButton()
-            ghost.shows(T("onboarding.wifi.use_another")) { if (m.networks != null && !m.preview) { changedFrom = inst; wifiHere.change() } else onChooseNetwork?.invoke() }
-            return null
-        }
-        val plan = WifiWays.plan(m.improv, spot)
-        // A way that can't open says what fixes it (Turn on Wi-Fi), whichever way leads. It opens Android's Wi-Fi
-        // settings, as Choose a network does, so it stands in for that way too.
-        val turnOnWifi = spot?.action?.takeIf { plan.lead != WifiWays.Way.HOTSPOT && it == HotspotStep.Action.WIFI_SETTINGS }
-        when {
-            // A line about opening the hotspot is its row's own while another way leads (#468).
-            spot?.status != null && (spot.action !in WifiWays.OPENS || plan.lead == WifiWays.Way.HOTSPOT) -> showStatus(spot.status, tone(spot.tone))
-            inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to WifiWords.failure(inst.detail.orEmpty(), inst.restored)), ROSE)
-            w.message != null -> showStatus(w.message, AMBER)
-            m.improv.expired && plan.lead != WifiWays.Way.IMPROV -> showStatus(T("onboarding.wifi.improv.timed_out"), MU)
-            else -> status.visibility = View.GONE // nor the hotspot card's line from a moment ago
-        }
-        if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
-            // The computer is setting it up (Kiln, over USB): nothing to choose here.
-            cardTitle.put(T("onboarding.wifi.connecting", "network" to inst.ssid))
-            cardBody.put(inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer"))
-            list.rows(listOf(SetupList.Row(LineIcon.WIFI, inst.ssid, busy = true)))
-            return list
-        }
-        val joining = w.state == WifiSetupStatus.State.CONNECTING
-        val firstTime = m.done.isEmpty() && !m.signedIn && m.haUrl == null
-        cardTitle.put(if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.title"))
-        cardBody.put(if (firstTime) T("onboarding.wifi.body") else T("onboarding.wifi.improv.body"))
-        if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) label(m.improv.label)
-        // Every way there is, the one it leads with first (#468).
-        list.rows(listOfNotNull(SetupList.Row(LineIcon.WIFI, network(w.ssid), busy = true).takeIf { joining }) +
-            (listOf(plan.lead) + plan.others).map { way -> wayRow(way, m.improv, spot, turnOnWifi, leads = way == plan.lead) })
-        // Not now and Stop end the Bluetooth window: the quietest words on the card.
-        if (plan.lead == WifiWays.Way.IMPROV) m.improv.actions.firstOrNull { it == WifiStep.Action.NOT_NOW || it == WifiStep.Action.STOP }?.let { a ->
-            quiet.shows(a.label) { onImprovAction?.invoke(a) }
-        }
-        return list
+        wifiHere.forget()
+        cardTitle.put(T("onboarding.wifi.online"))
+        cardBody.put(if (w.ethernet) T("onboarding.wifi.cable") else network(w.ssid))
+        // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
+        status.visibility = View.GONE
+        // Already there: on to the next step, or change the network.
+        continueButton()
+        ghost.shows(T("onboarding.wifi.use_another")) { if (m.networks != null && !m.preview) { changedFrom = inst; wifiHere.change() } else onChooseNetwork?.invoke() }
+        return null
     }
 
     /** The join there was when "Use another network" was tapped: only a newer one ends that. */
     private var changedFrom: InstallerWifi? = null
-
-    private fun wayRow(way: WifiWays.Way, improv: WifiStep.ImprovLine, spot: HotspotStep.Card?, turnOnWifi: HotspotStep.Action?, leads: Boolean): SetupList.Row = when (way) {
-        WifiWays.Way.IMPROV -> {
-            val first = improv.actions.firstOrNull { it != WifiStep.Action.NOT_NOW && it != WifiStep.Action.STOP }
-            // Off: start it (or restart after a timeout). Couldn't start: start it again, and say so.
-            val a = first ?: WifiStep.Action.START.takeIf { !leads }
-            val word = when {
-                a == WifiStep.Action.START && improv.expired -> T("onboarding.wifi.improv.restart")
-                a == WifiStep.Action.RETRY && !leads -> T("onboarding.wifi.improv.try_again")
-                else -> a?.label
-            }
-            if (leads) SetupList.Row(LineIcon.BLUETOOTH, improv.title, improv.detail, word = word, tone = tone(improv.tone).takeIf { word == null }, tap = a?.let { x -> { onImprovAction?.invoke(x) } })
-            else SetupList.Row(LineIcon.BLUETOOTH, word.orEmpty(), tap = a?.let { x -> { onImprovAction?.invoke(x) } })
-        }
-        WifiWays.Way.HOTSPOT -> {
-            val a = spot?.action ?: HotspotStep.Action.OPEN
-            SetupList.Row(LineIcon.PHONE, HotspotStep.Action.OPEN.label, if (leads) T("onboarding.wifi.hotspot.short") else spot?.status, word = a.label.takeIf { a == HotspotStep.Action.ALLOW }) { onHotspotAction?.invoke(a) }
-        }
-        WifiWays.Way.MANUAL ->
-            if (turnOnWifi != null) SetupList.Row(LineIcon.WIFI, turnOnWifi.label) { onHotspotAction?.invoke(turnOnWifi) }
-            else SetupList.Row(LineIcon.WIFI, T("onboarding.wifi.choose")) { onChooseNetwork?.invoke() }
-    }
-
-    private fun tone(t: WifiStep.Tone) = when (t) {
-        WifiStep.Tone.MUTED -> FA; WifiStep.Tone.AMBER -> AMBER; WifiStep.Tone.GREEN -> GREEN; WifiStep.Tone.ROSE -> ROSE
-    }
 
     /**
      * The setup hotspot fills the Wi-Fi card: starting (the spinner), on (its QR code, to join it or, once a phone is on
@@ -1285,8 +1259,10 @@ class SetupOverlay(
         spot.status?.let { showStatus(it, tone(spot.tone)) } ?: run { status.visibility = View.GONE }
         val content = spot.waiting?.let { waits(it) }
         if (input == Input.NONE) return content
-        ghost.shows(T("onboarding.wifi.choose")) { onChooseNetwork?.invoke() }
-        spot.action?.let { a -> plainLeft.shows(a.label) { onHotspotAction?.invoke(a) } }
+        // Its own Wi-Fi goes off for that: the panel's list has the networks, else Android's page.
+        plainLeft.shows(T("onboarding.wifi.here")) { if (model?.networks != null) onHotspotAction?.invoke(HotspotStep.Action.STOP) else onChooseNetwork?.invoke() }
+        spot.action?.takeIf { it != HotspotStep.Action.STOP }?.let { a -> primary.shows(a.label) { onHotspotAction?.invoke(a) } }
+        spot.why?.let { why -> scenes.more(T("onboarding.wifi.saw.title"), listOf(SetupMore.Item(null, why))) }
         return content
     }
 
@@ -1315,37 +1291,57 @@ class SetupOverlay(
     private fun bindHa(m: Model, done: Boolean): View? {
         if (done) {
             cardTitle.put(T("onboarding.ha.added.title"))
-            cardBody.put(withName(T("onboarding.ha.added.body", "name" to haName)))
+            cardBody.put(T("onboarding.ha.added.body"))
             continueButton()
-            // Re-adding by hand: the address and port, on request.
-            plainLeft.shows(if (manualShown) T("onboarding.ha.address", "ip" to panelIp(m)) else T("onboarding.ha.show_address")) { manualShown = true; bind(m, false) }
+            byHand(m, again = false)
             return null
         }
-        cardTitle.put(T("onboarding.ha.title"))
-        cardBody.put(withName(T("onboarding.ha.how", "name" to haName)))
-        // Manual add: Add integration → ESPHome → host + port.
-        foot.put(T("onboarding.ha.manual", "ip" to panelIp(m)))
-        used += foot
-        plain.shows(T("onboarding.skip")) { onSkipHa?.invoke() }
-        return waits(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
+        plainLeft.shows(T("onboarding.skip")) { onSkipHa?.invoke() }
+        byHand(m, again = true)
+        return bindAdd(m)
     }
 
-    /** Home Assistant not found yet: the panel looks for it, or takes its address. */
-    private fun bindFind(): View {
-        cardTitle.put(T("onboarding.find.title"))
-        cardBody.put(T("onboarding.find.body"))
-        primary.shows(T("onboarding.find.connect")) { submit() }
-        return urlField
+    /** The three taps in Home Assistant that add the panel, and that it waits for them. */
+    private fun bindAdd(m: Model): View {
+        cardTitle.put(T("onboarding.ha.steps.title"))
+        cardBody.put(T("onboarding.ha.steps.body"))
+        addSteps.rows(listOf(T("onboarding.ha.step.settings"), T("onboarding.ha.step.devices"), T("onboarding.ha.step.add", "name" to haName)))
+        waitingText.put(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
+        return addSteps
     }
+
+    /** Behind More: what to do when Home Assistant doesn't show the panel. */
+    private fun byHand(m: Model, again: Boolean) = scenes.more(T("onboarding.ha.more.title"), listOfNotNull(
+        SetupMore.Item(T("onboarding.ha.more.again"), T("onboarding.ha.more.again.text")).takeIf { again },
+        SetupMore.Item(T("onboarding.ha.more.hand"), T("onboarding.ha.more.hand.text", "ip" to panelIp(m))),
+    ))
+
+    /** Numbered lines, and the wait under them. */
+    private inner class AddSteps(context: Context) : LinearLayout(context) {
+        private val lines = List(3) { g.text(17f, TX, 600).apply { setLineSpacing(0f, 1.1f) } }
+
+        init {
+            orientation = VERTICAL
+            lines.forEachIndexed { i, v -> addView(v, LayoutParams(-1, -2).apply { if (i > 0) topMargin = px(10f) }) }
+        }
+
+        fun rows(words: List<String>) {
+            lines.forEachIndexed { i, v -> v.put(SpannableStringBuilder("${i + 1}   ${words[i]}").apply { setSpan(ForegroundColorSpan(MU), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }) }
+            // Shared with the hotspot's card, so it may be there still.
+            if (waiting.parent !== this) { (waiting.parent as? ViewGroup)?.removeView(waiting); addView(waiting, LayoutParams(-1, -2).apply { topMargin = px(18f) }) }
+        }
+    }
+    private val addSteps by lazy { AddSteps(context) }
 
     private fun bindPanes(m: Model, entered: Boolean): View {
         cardTitle.put(T("onboarding.panes.title"))
         used -= cardBody
         if (entered) panes.load()
         panes.bindTitles()
-        foot.put(T("onboarding.panes.foot"))
-        used += foot
-        primary.shows(T("onboarding.continue")) { panes.apply(m.preview) }
+        scenes.more(T("onboarding.panes.more"), listOf(SetupMore.Item(null, T("onboarding.panes.foot"))) + panes.uses())
+        val failed = panes.problem != null && panes.failed.isNotEmpty()
+        primary.shows(if (failed) T("onboarding.again") else T("onboarding.continue")) { panes.apply(m.preview) }
+        if (failed) plainLeft.shows(T("onboarding.panes.without")) { panes.without(m.preview) }
         primary.isEnabled = !panes.applying
         primary.alpha = if (panes.applying) 0.5f else 1f
         // Nothing to say: no line left from an earlier draw (a refusal an answer since cleared).
@@ -1360,8 +1356,16 @@ class SetupOverlay(
     /** How long Continue on Panes waits for every card in all ([BUDGET_MS]; tests shorten it). Public for tests. */
     var panesBudgetMs = BUDGET_MS
 
-    /** "Add it by hand" was tapped on the Home Assistant step that is done. */
-    private var manualShown = false
+    /** What the phone did that somebody has seen: "Show the code again" was tapped. */
+    private var phoneSeen: SetupSignals.PhoneSignIn? = null
+
+    /** What the phone's sign-in means for this screen now. One that opened the page and never came back has run out by itself. */
+    private fun phoneNow(m: Model): SignInServer.Phone? {
+        val p = m.phone?.takeIf { it !== phoneSeen } ?: return null
+        return if (p.did == SignInServer.Phone.OPENED && SystemClock.elapsedRealtime() - p.at >= SetupTimes.PHONE_MS) SignInServer.Phone.RAN_OUT else p.did
+    }
+
+    private fun showSigninCode(m: Model) = showQr("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin")
 
     private fun bindSignin(m: Model, done: Boolean) {
         if (done) {
@@ -1370,13 +1374,26 @@ class SetupOverlay(
             continueButton()
             return
         }
-        showQr("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin")
-        cardTitle.put(T("onboarding.signin.title"))
-        cardBody.put(when {
-            !m.signinMoved -> T("onboarding.signin.body")
-            m.signinChosen -> T("onboarding.signin.chosen")
-            else -> T("onboarding.signin.moved")
-        })
+        val phone = phoneNow(m)
+        if (phone == SignInServer.Phone.OPENED) {
+            cardTitle.put(T("onboarding.signin.phone.title"))
+            cardBody.put(T("onboarding.signin.phone.body"))
+            // Nobody could ask for the code again here: it stays.
+            if (input == Input.NONE) showSigninCode(m) else plainLeft.shows(T("onboarding.signin.phone.again")) { phoneSeen = m.phone; model?.let { bind(it, false) } }
+            return
+        }
+        showSigninCode(m)
+        val (title, body) = when (phone) {
+            SignInServer.Phone.RAN_OUT -> T("onboarding.signin.expired.title") to T("onboarding.signin.expired.body")
+            SignInServer.Phone.FAILED -> T("onboarding.signin.failed.title") to T("onboarding.signin.failed.body")
+            else -> when {
+                !m.signinMoved -> T("onboarding.signin.title") to T("onboarding.signin.body")
+                m.signinChosen -> T("onboarding.signin.title") to T("onboarding.signin.chosen")
+                else -> T("onboarding.signin.moved.title") to T("onboarding.signin.moved")
+            }
+        }
+        cardTitle.put(title)
+        cardBody.put(body)
         plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 
@@ -1405,7 +1422,7 @@ class SetupOverlay(
         }
         val url = "http://$ip:${OAuth.SIGNIN_PORT}${LanSetup.PAGE}"
         // Signed in, and only Home Assistant's add is left: nothing to scan any more (#484).
-        if (shown() == SetupFlow.HA && SetupFlow.SIGNIN in m.done && SetupFlow.HA !in m.done) return bindAddWait(url, m.haChecking)
+        if (shown() == SetupFlow.HA && SetupFlow.SIGNIN in m.done && SetupFlow.HA !in m.done) return bindAddWait(m, url)
         showQr(url)
         cardTitle.put(T("onboarding.computer.title"))
         cardBody.put(T("onboarding.computer.body", "url" to url))
@@ -1413,18 +1430,10 @@ class SetupOverlay(
     }
 
     /** Without touch, signed in: waiting for Home Assistant to add the panel, and where to do that. */
-    private fun bindAddWait(url: String, checking: Boolean): View {
-        cardTitle.put(T("onboarding.ha.title"))
-        cardBody.put(withName(T("onboarding.ha.how_reinstall", "name" to haName)))
+    private fun bindAddWait(m: Model, url: String): View {
         foot.put(T("onboarding.computer.browser", "url" to url))
         used += foot
-        return waits(if (checking) HA_CHECKING else T("onboarding.ha.waiting"))
-    }
-
-    /** [text] with the panel's name in it drawn in the text's own white ([haName]), as a word to look for. */
-    private fun withName(text: String) = SpannableStringBuilder(text).apply {
-        val at = text.indexOf(haName)
-        if (at >= 0) setSpan(ForegroundColorSpan(TX), at, at + haName.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        return bindAdd(m)
     }
 
     /** The network's name, or "Wi-Fi" when Android won't say it. */
@@ -1436,16 +1445,6 @@ class SetupOverlay(
         if (status.text.toString() != text) status.text = text
         status.setTextColor(color)
         status.visibility = View.VISIBLE
-    }
-
-    private fun submit() {
-        val v = urlField.text.toString().trim()
-        if (v.isEmpty()) return
-        primary.isEnabled = false
-        primary.alpha = 0.5f
-        showStatus(T("onboarding.find.checking"), AMBER)
-        hideKeyboard()
-        onManualUrl?.invoke(v)
     }
 
     private fun hideKeyboard() {
@@ -1480,11 +1479,46 @@ class SetupOverlay(
 
         private val tiles = choices.mapIndexed { i, c ->
             ChoiceTile(context, LineIcon.ofPane(c.icon), wide = false, ChoiceTile.Role.SWITCH).apply {
-                say(c.title, c.detail)
+                say(c.setupTitle, c.detail)
                 onTap = { flip(i) } // locked while Continue applies
             }
         }
+        private val question = PanesQuestion(panesStep, shards, { main.post(it) }, { ms, run -> main.postDelayed(run, ms) })
+
+        /** The shards asked about here, each with a tile among the others. Made on the step: a panel that is set up never opens the catalog. */
+        private var extras = emptyList<Pair<dev.glassworks.PanelExtensions.Offer, ChoiceTile>>()
+
+        private fun fillExtras() {
+            if (extras.map { it.first } == question.extras) return
+            extras.forEach { (_, t) -> view.removeView(t) }
+            extras = question.extras.map(::extra)
+            extras.forEach { (_, t) -> view.addView(t) }
+        }
+
+        private fun extra(o: dev.glassworks.PanelExtensions.Offer) =
+            o to ChoiceTile(context, ShardsStep.icon(o.id), wide = false, ChoiceTile.Role.SWITCH).apply {
+                say(o.name, ShardsStep.line(o))
+                onTap = {
+                    if (!applying) {
+                        val preview = model?.preview == true
+                        question.pick(o, !question.picked(o, preview), preview)
+                        sync()
+                        model?.let(::bindStage)
+                    }
+                }
+            }
+
         val view = SetupGrid(context).apply { tiles.forEachIndexed { i, t -> if (!choices[i].asksItself) addView(t) } }
+
+        /** What the shards here use, under More: the panes say it on their own pages. */
+        fun uses() = extras.map { (o, _) -> SetupMore.Item(o.name, "${o.description} ${T("onboarding.extras.uses", "what" to dev.glassworks.PanelExtensions.usesInWords(o.uses))}".trim()) }
+
+        /** The panes that didn't start at the last Continue. */
+        var failed = emptyList<Int>()
+            private set
+
+        /** On without those that didn't start. */
+        fun without(preview: Boolean) { failed.forEach { on[it] = false }; apply(preview) }
 
         /** Card [i] is on: as Continue applied it, else as the pane runs. A preview reads its own answer. */
         fun wanted(i: Int): Boolean = if (model?.preview == true) previewApplied?.get(i) ?: choices[i].on() else panesStep.wanted(i)
@@ -1494,7 +1528,10 @@ class SetupOverlay(
 
         fun forgetPreview() { previewApplied = null }
 
-        fun bindTitles() = tiles.forEachIndexed { i, t -> t.say(choices[i].title, choices[i].detail) }
+        fun bindTitles() {
+            tiles.forEachIndexed { i, t -> t.say(choices[i].setupTitle, choices[i].detail) }
+            extras.forEach { (o, t) -> t.say(o.name, ShardsStep.line(o)) }
+        }
 
         /** The cards were read: before that they say nothing, and nothing may be applied from them. */
         private var loaded = false
@@ -1502,6 +1539,7 @@ class SetupOverlay(
         /** Reads every card as it is (the step was just entered). */
         fun load() {
             loaded = true
+            fillExtras()
             choices.indices.forEach { on[it] = choices[it].asksItself || wanted(it) }
             problem = null
             sync()
@@ -1514,7 +1552,10 @@ class SetupOverlay(
             model?.let(::bindStage)
         }
 
-        private fun sync() { tiles.forEachIndexed { i, t -> if (t.on != on[i]) t.on = on[i] } }
+        private fun sync() {
+            tiles.forEachIndexed { i, t -> if (t.on != on[i]) t.on = on[i] }
+            extras.forEach { (o, t) -> question.picked(o, model?.preview == true).let { if (t.on != it) t.on = it } }
+        }
 
         /** Continue: every card, each on its own thread, within [BUDGET_MS] in all; then on, or every problem. */
         fun apply(preview: Boolean) {
@@ -1526,17 +1567,14 @@ class SetupOverlay(
             // One that asks on a step of its own has no tile here: it is never turned off from here either.
             val wanted = BooleanArray(on.size) { on[it] || choices[it].asksItself }
             redraw()
-            val budget = panesBudgetMs
-            Thread({
-                val o = panesStep.attempt(wanted, budget)
-                main.post {
-                    applying = false
-                    problem = o.problem
-                    problemAt = o.answer
-                    // Gone back to from a later step: on with that one, as after every other step ([Host.next]).
-                    if (o.problem == null) { viewing = null; onPanesDone?.invoke() } else redraw()
-                }
-            }, "glassworks-setup-panes").apply { isDaemon = true; start() }
+            question.answer(wanted, panesBudgetMs) { o ->
+                applying = false
+                problem = o.problem
+                failed = o.failed
+                problemAt = o.answer
+                // Gone back to from a later step: on with that one, as after every other step ([Host.next]).
+                if (o.problem == null) { viewing = null; onPanesDone?.invoke() } else redraw()
+            }
         }
 
         private fun redraw() { sync(); model?.let { bind(it, stepChanged = false) } }
@@ -1587,12 +1625,15 @@ class SetupOverlay(
             plainLeft.shows(text, onClick)
         }
 
+        override fun more(title: String, items: List<Pair<String, String>>) =
+            quiet.shows(T("onboarding.more")) { more.show(title, items.map { (lead, text) -> SetupMore.Item(lead, text) }) }
+
         override fun tightButtons() = Unit // the words and the buttons share the room there is ([SetupColumn])
     }
 
     companion object {
-        /** Sign in's title while the page hasn't shown yet whether one is needed ([Model.signinChecking]). */
-        val SIGNIN_CHECKING: String get() = T("onboarding.signin.checking")
+        /** "Connecting to" somebody's home, while the page hasn't shown yet whether a sign-in is needed ([Model.signinChecking]). */
+        fun connecting(m: Model): String = T("onboarding.connecting", "home" to HomeSearch.name(m.homes.firstOrNull { it.url == m.haUrl } ?: HaDiscovery.Found("", "")))
 
         /** Add panel's waiting line while Home Assistant may still connect on its own ([Model.haChecking]). */
         val HA_CHECKING: String get() = T("onboarding.ha.checking")
@@ -1609,9 +1650,6 @@ class SetupOverlay(
         /** "Welcome to Glassworks" stays this long where it goes on by itself, and this long for somebody to tap. */
         const val WELCOME_MS = 3_000L
         const val WELCOME_WAITS_MS = 20_000L
-
-        /** Bluetooth brings the panel its Wi-Fi, or asks here whether it may. */
-        private val SENT_WIFI = setOf(WifiStep.Phase.ASKING, WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
 
         /** "Hi, …" stays this long. */
         const val HELLO_MS = 2_300L

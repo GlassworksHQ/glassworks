@@ -26,7 +26,7 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SigninMovedTest {
-    private val moved = "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again."
+    private val moved = "Home Assistant has a new address, so the panel needs you once more. Scan the code with your phone."
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
 
     private fun screen(input: Input, signinMoved: Boolean, chosen: Boolean = false, setUp: (SetupOverlay) -> Unit = {}): SetupOverlay {
@@ -81,7 +81,7 @@ class SigninMovedTest {
 
     @Test fun aFirstSignInKeepsItsUsualLine() {
         val t = texts(screen(Input.TOUCH, signinMoved = false))
-        assertTrue(t.toString(), "Your phone does the typing." in t)
+        assertTrue(t.toString(), "Point your phone's camera at the code. Your phone does the typing." in t)
         assertFalse(t.toString(), moved in t)
     }
 
