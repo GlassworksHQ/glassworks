@@ -14,9 +14,12 @@ import dev.glassworks.engine.vitro.cards.NoWrapLine
 import dev.glassworks.engine.vitro.cards.collapses
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -81,6 +84,15 @@ class BlankNameTest {
         for ((type, entity, line) in listOf(Triple("gauge", "sensor.a", 28..28), Triple("light", "light.a", 26..27), Triple("plant-status", "plant.a", 38..39))) {
             assertLine(line, listOf("", " ", "  ", "\t", "\n")) { """{"type": "$type", "entity": "$entity", "name": ${json(it)}}""" }
         }
+    }
+
+    @After fun english() = HaLocale.set(FrontendLocale(), notify = false)
+
+    /** On a right-to-left page the title's view shows it behind a direction mark ([dev.glassworks.engine.vitro.cards.hasNoLine]). */
+    @Test
+    fun aTitleOfSpacesHasNoLineOnARightToLeftPageEither() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        aTitleOfSpacesHasItsHeaderWithoutTheLine()
     }
 
     @Test

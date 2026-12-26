@@ -135,7 +135,7 @@ data class SetupInputs(
     val haSkipped: Boolean,
     /** A client identifying as Home Assistant said Hello in this process (also HA's discovery probe). */
     val haHelloThisProcess: Boolean,
-    /** Time since the app process started. */
+    /** Time since the app process started, or since the dashboard moved to another address. */
     val uptimeMs: Long,
     /** A refresh token is stored (the QR code's sign-in or the panel's own), for the dashboard's Home Assistant. */
     val signedIn: Boolean,
@@ -148,10 +148,10 @@ data class SetupInputs(
     /** The setup screen is already up (not a preview), or was when the app restarted itself: it stays until every step is done. */
     val showing: Boolean = false,
     /**
-     * This process is the app's own restart with the setup screen up (it restarts once it finds Home Assistant): the
+     * The dashboard's address is new, with the setup screen up (it found Home Assistant, or the app restarted for that): the
      * Sign in step holds until the page shows whether a sign-in is needed ([SetupDecision.signinChecking]).
      */
-    val afterOwnRestart: Boolean = false,
+    val addressIsNew: Boolean = false,
     /**
      * The setup screen was up when the person chose "Sign in on this panel instead", and hid for Home Assistant's login
      * page. Once that sign-in ends ([usePanelLogin] is cleared: signed in, or it failed) it is up again, like [showing],
@@ -187,7 +187,7 @@ data class SetupRules(
     val offlineGraceMs: Long = 30_000,
     val haGraceMs: Long = 120_000,
     /**
-     * How long after the app starts the Sign in step waits for the page to show whether a sign-in is needed (Home
+     * How long after the app starts, or finds Home Assistant, the Sign in step waits for the page to show whether a sign-in is needed (Home
      * Assistant's login page, or the dashboard with a session it has) before it asks anyway ([SetupDecision.signinChecking]).
      */
     val signinCheckMs: Long = 20_000,
@@ -267,10 +267,10 @@ object SetupState {
         // enough: the screen would move on, then come back when HA's login page loads. It waits for the
         // dashboard to load without asking (a session it already has) or the panel's own login page.
         val laterWaiting = !haDone || !panesDone || pendingWanted != null || ownPending != null
-        // Up, moments after the app started (it restarts once it finds Home Assistant): not done until the page shows
+        // Up, moments after it found Home Assistant: not done until the page shows
         // whether a sign-in is needed, so the screen doesn't move on, then come back when the login page loads.
         // Only once Home Assistant's address is known: until then the step finds it (its address field stays put).
-        val signinUnknown = i.afterOwnRestart && i.haKnown && !i.signedIn && !i.dashboardLoaded && !i.usePanelLogin && !wantsSignin &&
+        val signinUnknown = i.addressIsNew && i.haKnown && !i.signedIn && !i.dashboardLoaded && !i.usePanelLogin && !wantsSignin &&
             i.uptimeMs < rules.signinCheckMs
         val signinDone = i.signedIn ||
             (wifiDone && i.haKnown && !wantsSignin && !signinUnknown && (!laterWaiting || i.dashboardLoaded || i.usePanelLogin))

@@ -68,14 +68,14 @@ class CalendarDayListTest {
     private var push: ((JSONObject) -> Unit)? = null
 
     /** The card showing [view], [cssWidth] wide and [cssHeight] tall (6 rows' 376), on 2026-11-12 10:08 in Chicago. */
-    private fun card(view: String, cssWidth: Int, events: String, entities: String = """["calendar.family"]""", cssHeight: Int = 376, more: String = ""): CalendarCardView {
+    private fun card(view: String, cssWidth: Int, events: String, entities: String = """["calendar.family"]""", cssHeight: Int = 376, more: String = "", fontScale: Float = 1f): CalendarCardView {
         val now = java.time.ZonedDateTime.of(2026, 11, 12, 10, 8, 0, 0, java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
         val store = EntityStore()
         store.putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
         store.putLocal(EntityState("calendar.work", "on", mapOf("friendly_name" to "Work")))
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             subscribeWs = { msg, onEvent, _ ->
@@ -232,6 +232,17 @@ class CalendarDayListTest {
             val list = all(c).single { it.javaClass.simpleName == "CalendarEmptyList" }
             assertEquals("400 px of it$title", 600, list.height)
             assertEquals("8 px and the border under it$title", 13f, c.height - IntArray(2).also(list::getLocationInWindow)[1] + IntArray(2).also(c::getLocationInWindow)[1] - list.height.toFloat(), 1f)
+        }
+    }
+
+    /** `--header-height` is of `--ha-font-size-2xl`, which grows with the theme's font scale: a title of spaces leaves that room under the calendar. */
+    @Test
+    fun aTitleOfSpacesLeavesTheRoomOfItsLineAtEveryFontScale() {
+        for ((scale, line) in listOf(1f to 43f, 1.25f to 54f)) {
+            val c = card("listWeek", 324, "[]", more = """, "title": " """", fontScale = scale)
+            val list = all(c).single { it.javaClass.simpleName == "CalendarEmptyList" }
+            fun bottom(v: View) = IntArray(2).also(v::getLocationInWindow)[1] + v.height
+            assertEquals("at $scale", 13f + line, bottom(c) - bottom(list).toFloat(), 1.1f)
         }
     }
 
