@@ -811,8 +811,11 @@ object HaAuth {
             val signIn = auth
             val home = owner
             if (at != null || signIn == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
-            // Again as it goes out: this thread may have been held up since.
-            if (home != null && prefs.homes?.get(home)?.let { mayCarry(it, signIn.haBase) } == false) { done(Access.Failed("not_at_home", signedOut = false)); return@onAuthThread }
+            // Again as it goes out: this thread may have been held up since, and the home may even be gone.
+            if (home != null) {
+                val h = prefs.homes?.get(home) ?: run { done(ANOTHER_HOME); return@onAuthThread }
+                if (!mayCarry(h, signIn.haBase)) { done(Access.Failed("not_at_home", signedOut = false)); return@onAuthThread }
+            }
             when (val r = tokens.refresh(signIn)) {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.

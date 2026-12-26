@@ -909,6 +909,17 @@ class HomesSignInTest {
         assertNotEquals("nor is it sure of that one", next.which, homes.get(a)!!.sure)
     }
 
+    /** Someone removes the home in that moment. Its sign-in is on its way out then, and has nothing more to ask for. */
+    @Test fun aHomeThatIsRemovedBeforeItsTokenGoesOutAsksForNone() {
+        val (a, _) = two()
+        token()
+        x.asked.clear()
+        val looks = java.util.concurrent.atomic.AtomicInteger()
+        HomeNetwork.read = { home.also { if (Thread.currentThread().name == "ha-auth" && looks.getAndIncrement() == 0) homes.remove(a) } }
+        assertEquals(nothing, ask(force = true).get())
+        assertEquals(emptyList<String>(), x.asked.toList())
+    }
+
     @Test fun onANetworkThatIsntTheHomesNoTokenGoesOutOverHttp() {
         val (a, _) = two()
         assertEquals("x for x-one", token())
