@@ -17,6 +17,7 @@ import android.widget.RadioButton
 import android.widget.TextView
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import kotlin.math.ceil
 
 /** Two or three short words side by side in a pill, one of them picked (Uplight, #4449). A tap picks another at once. */
 internal class Segment(context: Context, private val g: Glass, options: List<Pair<String, String>>, private val onPick: (String) -> Unit) : LinearLayout(context) {
@@ -47,7 +48,9 @@ internal class Segment(context: Context, private val g: Glass, options: List<Pai
             setSingleLine()
             gravity = Gravity.CENTER
             minHeight = g.px(44f)
-            setPadding(g.px(16f), 0, g.px(16f), 0)
+            // Room beside the letters: a text is cut at its padding, and a last letter can reach a pixel past its own width.
+            setPadding(g.px(12f), 0, g.px(12f), 0)
+            minWidth = ceil(paint.measureText(name)).toInt() + g.px(32f)
             setOnClickListener { if (this@Segment.picked != id) { this@Segment.picked = id; onPick(id) } }
             isFocusable = true
             restyle()

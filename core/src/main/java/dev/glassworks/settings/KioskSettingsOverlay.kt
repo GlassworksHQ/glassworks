@@ -867,7 +867,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             is SettingsItem.States, is SettingsItem.Blueprints, is SettingsItem.Group -> if (over is LampThemes && i is SettingsItem.Group && over.choice in i.items) {
                 // The themes' lamps are this group's name: what's left of it leads the page's rows.
                 groups = null
-                val c = Columns(context, lines = true).also { addBlock(it); loose = it }
+                val c = Columns(context, lines = true).also { loose = it }
+                rows.addView(c, LinearLayout.LayoutParams(-1, -2)) // close under the themes' names
                 i.items.forEach { addRow(c, it, i.title + "/") }
             } else {
                 loose = null

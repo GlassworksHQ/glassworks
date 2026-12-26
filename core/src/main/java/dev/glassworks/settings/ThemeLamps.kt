@@ -144,13 +144,20 @@ internal class ThemeLamps(context: Context, private val g: Glass, private val on
 
         private fun shade() {
             val light = theme?.light ?: return
-            line.shader = if (picked) LinearGradient(0f, 0f, 1f, 0f, intArrayOf(light.paleA(0.65f), Color.WHITE, light.paleB(0.6f)), null, Shader.TileMode.CLAMP)
-                else LinearGradient(0f, 0f, 1f, 0f, light.a, light.b, Shader.TileMode.CLAMP)
+            val half = slit * g.dp / 2
+            val from = width / 2f - half
+            line.shader = if (picked) LinearGradient(from, 0f, from + 2 * half, 0f, intArrayOf(light.paleA(0.65f), Color.WHITE, light.paleB(0.6f)), null, Shader.TileMode.CLAMP)
+                else LinearGradient(from, 0f, from + 2 * half, 0f, light.a, light.b, Shader.TileMode.CLAMP)
             line.alpha = if (picked) 255 else 217
             val c = Themes.mix(light.a, light.b, 0.4f)
             fun at(alpha: Int) = c and 0xffffff or (alpha shl 24)
             glow.shader = RadialGradient(0f, 0f, 1f, intArrayOf(at(if (picked) 150 else 84), at(if (picked) 52 else 26), at(0)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
             invalidate()
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            if (changed) shade()
         }
 
         override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
@@ -178,11 +185,7 @@ internal class ThemeLamps(context: Context, private val g: Glass, private val on
                 c.drawCircle(0f, 0f, 1f, glow)
                 c.restoreToCount(save)
                 val thick = ceil(3 * g.dp)
-                val kept = c.save()
-                c.translate(width / 2f - half, y - thick / 2)
-                c.scale(2 * half, 1f)
-                c.drawRect(0f, 0f, 1f, thick, line)
-                c.restoreToCount(kept)
+                c.drawRoundRect(width / 2f - half, y - thick / 2, width / 2f + half, y + thick / 2, thick / 2, thick / 2, line)
             }
             if (isFocused && !isInTouchMode) c.drawRoundRect(g.dp, g.dp, width - g.dp, height - g.dp, 16 * g.dp, 16 * g.dp, ring)
         }

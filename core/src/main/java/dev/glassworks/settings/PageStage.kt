@@ -50,7 +50,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     var onTheme: ((String) -> Unit)? = null
 
     private val label = g.text(15f, Glass.TX).apply { gravity = Gravity.CENTER; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-    private val number = g.heading(90f).apply { gravity = Gravity.CENTER; setSingleLine(); letterSpacing = -0.05f }
+    private val number = g.heading(90f).apply { gravity = Gravity.CENTER; setSingleLine(); letterSpacing = NUMBER_SPACING }
     private val lower = round("−", settingsText("settings.stage.lower")) { handle?.nudge(-BY) }
     private val higher = round("+", settingsText("settings.stage.higher")) { handle?.nudge(BY) }
     private var handle: LampHandle? = null
@@ -89,6 +89,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         listOfNotNull(handle, picture, label, number, lower, higher, lamps).forEach { if (it.parent === this) removeView(it) }
         handle = null; picture = null; pictured = null; set = null; said = null; lamps = null; choices = null
         number.visibility = VISIBLE
+        number.letterSpacing = NUMBER_SPACING
     }
 
     /** A pane's icon, bright while it's [on]. */
@@ -107,6 +108,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         if (said == null) {
             clear()
             for (v in listOf(label, number)) { v.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO; addView(v) }
+            number.letterSpacing = WORD_SPACING
         }
         said = s
         label.text = s.label
@@ -124,6 +126,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             // Heard once: the picked lamp says its name.
             number.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             number.setTextColor(Glass.TX)
+            number.letterSpacing = WORD_SPACING
             addView(number)
             addView(it)
         }
@@ -373,6 +376,9 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         const val AT_ICON = 0.42f
         const val AT_NARROW = 0.5f
         const val AT_DIAL = 0.43f
+        /** Digits this large stand closer than a word's letters. */
+        const val NUMBER_SPACING = -0.05f
+        const val WORD_SPACING = -0.03f
         /** The picked theme's name over a narrow page's lamp. */
         const val THEME = 38f
         /** An icon this large has a finer line. */
