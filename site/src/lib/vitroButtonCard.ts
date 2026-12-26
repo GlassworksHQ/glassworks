@@ -92,9 +92,10 @@ const nameHasHtml = (name: unknown) => (Array.isArray(name) ? name : [name]).som
 
 const LENGTH = /^[+-]?(\d+\.?\d*|\.\d+)(px|%|em|rem|vw|vh|pt)?$/i;
 const isLength = (s: string, auto = false) => (auto && s === "auto") || (LENGTH.test(s) && (/[a-z%]$/i.test(s) || parseFloat(s) === 0));
-const isBox = (s: string, auto = false) => {
+const EXTRA_RADIUS = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$/i;
+const isBox = (s: string, auto = false, cardRadius = false) => {
   const p = s.trim().split(/\s+/);
-  return p.length >= 1 && p.length <= 4 && p.every((x) => isLength(x, auto));
+  return p.length >= 1 && p.length <= 4 && p.every((x) => isLength(x, auto) || (cardRadius && EXTRA_RADIUS.test(x)));
 };
 const ALIGN = new Set(["start", "end", "center", "stretch", "normal", "left", "right", "self-start", "self-end", "flex-start", "flex-end", "baseline", "auto"]);
 
@@ -181,7 +182,7 @@ function problem(part: string, name: string, value: string): string | null {
         return !isBox(v);
       case "border-radius": {
         const axes = part === "card" ? v.split("/") : [v];
-        return axes.length > 2 || axes.some((axis) => !isBox(axis.trim()));
+        return axes.length > 2 || axes.some((axis) => !isBox(axis, false, part === "card"));
       }
       case "margin":
       case "margin-top":

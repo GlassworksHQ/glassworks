@@ -181,6 +181,17 @@ object ButtonCardCss {
 
     private val LENGTH = Regex("""^([+-]?(?:\d+\.?\d*|\.\d+))(px|%|em|rem|vw|vh|pt)?$""", RegexOption.IGNORE_CASE)
 
+    /** The card itself goes through the CSS corner reader, which also knows these fixed lengths. */
+    private val EXTRA_RADIUS = Regex("""^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:pc|in|cm|mm|q)$""")
+
+    private fun cardRadius(value: String): Boolean {
+        val axes = value.split('/', limit = 3)
+        return axes.size <= 2 && axes.all { axis ->
+            val parts = axis.trim().split(SPACES)
+            parts.size in 1..4 && parts.all { length(it) != null || EXTRA_RADIUS.matches(it) }
+        }
+    }
+
     /** A single length (`12px`, `40%`, `1.2em`, `0`), `auto` when [auto], else null. A unitless number is only 0. */
     fun length(raw: String, auto: Boolean = false, page: HostViewport? = null): Length? {
         val s = raw.trim().lowercase(Locale.ROOT)
@@ -272,7 +283,7 @@ object ButtonCardCss {
             "margin", "margin-top", "margin-right", "margin-bottom", "margin-left" -> box(lv, auto = true) != null
             "width", "height", "min-height", "min-width", "max-width", "max-height", "top", "right", "bottom", "left" ->
                 length(lv, auto = true) != null || (name.startsWith("max-") && lv == "none") || lv == "fit-content"
-            "border-radius" -> if (part == "card") lv.split('/', limit = 3).let { it.size <= 2 && it.all { axis -> box(axis) != null } } else box(lv) != null
+            "border-radius" -> if (part == "card") cardRadius(lv) else box(lv) != null
             "border" -> lv == "none" || lv == "0" || borderOk(lv)
             "border-width" -> length(lv) != null
             "border-style" -> lv in setOf("solid", "none", "hidden")
