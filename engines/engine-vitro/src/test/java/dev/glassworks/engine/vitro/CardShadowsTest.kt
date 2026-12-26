@@ -81,6 +81,7 @@ class CardShadowsTest {
     private fun picture() = Bitmap.createBitmap(960, 1200, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
     private val cards get() = ParityViews.all(view).filterIsInstance<CardSurface>().filter { it.cardType == "tile" }.toList()
     private fun at(c: View) = Rect(0, 0, c.width, c.height).also { view.offsetDescendantRectToMyCoords(c, it) }
+    private fun apart(p: Int, q: Int) = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
     private fun layers(c: View) = generateSequence(c) { it.parent as? View }.takeWhile { it !== view }.count { it.layerType == View.LAYER_TYPE_HARDWARE }
 
     /** Red [by] px past the middle of each of its sides. */
@@ -257,7 +258,8 @@ class CardShadowsTest {
             for (y in 1..12) bmp.getPixel(b.centerX(), b.top + y).let { p ->
                 assertEquals("scrolls: $scrolls, $y px into the glass", listOf(153f, 80f), listOf(Color.red(p).toFloat(), Color.blue(p).toFloat()).mapIndexed { n, c -> if (abs(c - listOf(153f, 80f)[n]) <= 2) listOf(153f, 80f)[n] else c })
             }
-            for (y in 20..24) assertEquals("not further than it reaches", without.getPixel(b.centerX(), b.top + y), bmp.getPixel(b.centerX(), b.top + y))
+            // Within a rounding step: the card paints its color now, not the glass.
+            for (y in 20..24) assertTrue("not further than it reaches", apart(without.getPixel(b.centerX(), b.top + y), bmp.getPixel(b.centerX(), b.top + y)) <= 2)
         }
     }
 
@@ -267,7 +269,6 @@ class CardShadowsTest {
             glass("0 8px 32px rgba(0,0,0,0.4)", scrolls)
             val bmp = picture()
             val b = at(cards[1])
-            fun apart(p: Int, q: Int) = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
             for (d in 0..2) {
                 assertTrue("across the left edge, $d px down", apart(bmp.getPixel(b.left - 1, b.top + d), bmp.getPixel(b.left, b.top + d)) <= 2)
                 assertTrue("across the top edge, $d px in", apart(bmp.getPixel(b.left + d, b.top - 1), bmp.getPixel(b.left + d, b.top)) <= 2)
