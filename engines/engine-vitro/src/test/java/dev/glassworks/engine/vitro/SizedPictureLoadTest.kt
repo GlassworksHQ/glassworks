@@ -95,13 +95,13 @@ class SizedPictureLoadTest {
         assertEquals("fetched once: it has one size for all of them", 1, asked.size)
     }
 
-    /** At the usual size for every card, as before: drawn at the card's own, some look less like Home Assistant's (#2207). */
-    @Test fun anSvgIsDrawnOnceForCardsOfAnySize() {
+    /** An SVG has no size to be scaled from: each card draws it at its own px, and cards of one size share it (#2207). */
+    @Test fun anSvgIsDrawnAtEachCardsSize() {
         files["/plan.svg"] = """<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000"><rect width="1600" height="1000" fill="#123456"/></svg>""".toByteArray()
-        assertEquals(listOf(720, 720, 720), shown("/plan.svg", listOf(1000, 200, 640)))
-        assertEquals("$asked", 1, asked.size)
-        assertEquals("and later, from the cache", listOf(720), shown("/plan.svg", listOf(1200)))
-        assertEquals("$asked", 1, asked.size)
+        assertEquals(listOf(1000, 200, 640, 200), shown("/plan.svg", listOf(1000, 200, 640, 200)))
+        assertEquals("once for each size: $asked", 3, asked.size)
+        assertEquals("the small ones later, from the cache", listOf(640, 200), shown("/plan.svg", listOf(640, 200)))
+        assertEquals("$asked", 3, asked.size)
     }
 
     @Test fun cardsOfOneSizeShareAFetchAndOthersGetTheirOwn() {
