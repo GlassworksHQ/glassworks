@@ -74,7 +74,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
     /** [view] asked for a redraw. A graph or a text in a card does so for its card, too ([CardSurface.onDescendantInvalidated]). */
     fun changed(view: View) {
-        if (attached && view is ViewGroup) changed += view
+        if (!attached || view !is ViewGroup || !changed.add(view) || changed.size <= MOST) return
+        // Behind another page for days, cards come and go: none is held for that, and all are looked at once it's back.
+        changed.clear()
+        laidOut = true
     }
 
     fun attach() {
@@ -660,6 +663,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     }
 
     internal companion object {
+        /** The most changed views kept for the next frame: a page has fewer cards, and what holds them. */
+        internal const val MOST = 300
+
         /** Whether Android tells [changed] of all that changes in [VitroView]: from Android 8 on, drawn by the graphics chip (or a test's answer). */
         internal var told: (View) -> Boolean = { Platform.hasDescendantInvalidated && it.isHardwareAccelerated }
 

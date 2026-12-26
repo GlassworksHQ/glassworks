@@ -634,6 +634,44 @@ class CardShadowsTest {
         }
     }
 
+    /** A card that's added, as auto-entities does for a new match, has its shadow in the first frame it's in. */
+    @Test fun anAddedCardHasItsShadowAtOnce() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""", fill = "rgb(255,255,255)")
+        CardShadows.told = told
+        repeat(2) { next() }
+        val all = picture()
+        val card = cards[1]
+        val stack = card.parent as ViewGroup
+        val at = stack.indexOfChild(card)
+        fun laid(change: () -> Unit) {
+            change()
+            view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1200, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 960, 1200)
+            next()
+        }
+        laid { stack.removeView(card) }
+        assertTrue("without it", !picture().sameAs(all))
+        laid { stack.addView(card, at) }
+        assertRing(card, picture())
+        assertTrue("as before", picture().sameAs(all))
+    }
+
+    /** Views that change while nothing is drawn aren't held on to without end. */
+    @Test fun changesPileUpOnlySoFar() {
+        show(long, fill = "rgb(255,255,255)")
+        CardShadows.told = told
+        repeat(2) { next() }
+        view.visibility = View.INVISIBLE
+        val group = cards[0].parent as ViewGroup
+        val before = CardShadows.looked
+        repeat(CardShadows.MOST + 1) { view.onDescendantInvalidated(group, android.widget.FrameLayout(view.context)) }
+        next()
+        assertEquals("not while it's hidden", before, CardShadows.looked)
+        view.visibility = View.VISIBLE
+        next()
+        assertEquals("then all of them", many, CardShadows.looked - before)
+    }
+
     /** Something else in front of the dashboard: nothing of it is drawn, and Android tells only a card's first change. The last one counts once it's back. */
     @Test fun aChangeBehindAnotherPageIsSeenOnceItsBack() {
         show(long, fill = "rgb(255,255,255)")
