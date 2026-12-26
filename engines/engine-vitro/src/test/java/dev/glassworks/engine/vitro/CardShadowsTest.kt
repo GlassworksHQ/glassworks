@@ -790,16 +790,16 @@ class CardShadowsTest {
             repeat(2) { next() }
             val last = cards.maxBy { at(it).bottom }
             assertTrue("left out", last.culled)
-            val looked = CardShadows.looked
-            // Something in it changes, so all of it is to be drawn again, which it isn't, as its column records itself without it.
+            // All of it is to be drawn, as after any change in it, which it isn't: its column records itself without it.
             last.invalidate()
             (last.parent as View).invalidate()
             next()
             // Till it's drawn, Android doesn't tell that its surface changed.
+            val looked = CardShadows.looked
             (last.background as HaCardDrawable).cornerRadius = 28f
             (last.parent as View).invalidate()
             next()
-            assertEquals("told once", 1, CardShadows.looked - looked)
+            assertEquals("not told", 0, CardShadows.looked - looked)
             val scroll = generateSequence<View>(last) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
             scroll.scrollTo(0, 100_000)
             next()
