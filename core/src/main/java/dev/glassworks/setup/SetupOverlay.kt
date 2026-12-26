@@ -450,7 +450,9 @@ class SetupOverlay(
         // Keep four rows of choices above Continue when the shard notice takes a second line.
         val notice = shown() == SetupFlow.PANES && fine.visibility == VISIBLE
         column.tight = keyboard || notice || (shape.over && !column.fromTop)
-        column.spare = spare ?: cardBody.takeIf { keyboard }
+        // A shard can be the first step after a restart. Only now do we know how large the letters are.
+        val keepTrustInView = shown() == ShardsStep.ID && letters >= StageShape.LARGE_LETTERS
+        column.spare = spare ?: cardBody.takeIf { keyboard || keepTrustInView }
         gap(slot, if (keyboard || notice) 10f else SLOT_GAP)
         gap(status, if (keyboard) 6f else STATUS_GAP)
         // The arrow's corner is the arrow's: a heading that begins up there stands beside it.
@@ -1938,8 +1940,6 @@ class SetupOverlay(
         override fun fine(text: String) {
             fine.put(text)
             used += fine
-            // With large letters what a shard is goes before what it may do has to scroll.
-            if (shapedFor[2] >= StageShape.LARGE_LETTERS) spare = cardBody
         }
 
         override fun title(text: String) { cardTitle.put(text) }

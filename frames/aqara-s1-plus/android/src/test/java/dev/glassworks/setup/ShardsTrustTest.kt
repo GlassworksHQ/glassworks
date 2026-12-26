@@ -6,11 +6,13 @@ import dev.glassworks.frame.Frame
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,6 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ShardsTrustTest {
+    @get:Rule val lightInPlace = LightInPlace()
     @Before fun ready() = Mockup.interFromSources()
     @After fun reset() { RuntimeEnvironment.setFontScale(1f); Language.setProfile(null) }
 
