@@ -142,6 +142,26 @@ class BoxShadowsTest {
         for ((x, y) in listOf(62 to 62, 257 to 62, 62 to 170, 257 to 170)) assertTrue("not past its corner at $x, $y", bmp.getPixel(x, y).let { abs(Color.green(it) - Color.red(it)) < 8 })
     }
 
+    @Test fun aCardModClipsTheGradientAndItsChildAgainWhenTheCornersChange() {
+        val card = CardSurface(ctx)
+        fun style(radius: String) = card.applyStyleCss("ha-card { background: linear-gradient(red, red); border: none; border-radius: $radius; }")
+        style("25% 0 / 40% 0")
+        lay(card, 200, 100)
+        fun corners(): List<Int> {
+            val bmp = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bmp))
+            return listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96).map { (x, y) -> bmp.getPixel(x, y) }
+        }
+        assertEquals(listOf(0, Color.RED, Color.RED, 0), corners())
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        lay(card, 200, 100)
+        assertEquals(listOf(0, Color.GREEN, Color.GREEN, 0), corners())
+        style("0 40px")
+        assertEquals(listOf(Color.GREEN, 0, 0, Color.GREEN), corners())
+        card.makeSeamless(keepBackground = true, keepRadius = false)
+        assertEquals(List(4) { Color.GREEN }, corners())
+    }
+
     @Test fun aShadowIsReadAsCssWritesIt() {
         val text = 0xFF102030.toInt()
         val half = 0x80000000.toInt()

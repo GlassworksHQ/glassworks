@@ -121,6 +121,8 @@ data class CardModStyle(
      * sets none, and then [borderWidthDp] and [borderColor] are the whole border, as before.
      */
     val borderSides: CardModBorderSides? = null,
+    /** The complete shorthand where one fixed radius cannot describe the card. */
+    val borderRadiusCss: String? = null,
 )
 
 /**
@@ -219,6 +221,7 @@ data class ResolvedTheme(
     val cardBorderInitial: Boolean = false,
     /** The `box-shadow` itself. */
     val cardShadowCss: String? = null,
+    val cardBorderRadiusCss: String? = null,
 ) {
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
@@ -721,6 +724,7 @@ object ThemeResolver {
             cardBorderColor = borderColor,
             cardBorderWidthDp = borderWidth,
             cardBorderRadiusDp = borderRadius,
+            cardBorderRadiusCss = cardMod.borderRadiusCss ?: resolved["ha-card-border-radius"]?.cornerList()?.takeIf { cardMod.borderRadiusDp == null },
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
@@ -991,7 +995,8 @@ object ThemeResolver {
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
         val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"]) ?: parseColor(theme["card-background-color"])) }
-        val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
+        val radiusCss = prop("border-radius")
+        val radius = radiusCss?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
             BLUR.find(bf)?.groupValues?.get(1)?.toFloatOrNull()
@@ -1031,7 +1036,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
+        return CardModStyle(bg, radius, bw, bc, opacity, blur, complex, borderRadiusCss = radiusCss?.cornerList())
     }
 
     /** [top] drawn over [under]: null, as [under] is, where nothing of [top] shows. */
@@ -1225,7 +1230,8 @@ object ThemeResolver {
             "gradient" in color.second.lowercase(Locale.ROOT) -> CssBackground.parse(color.second)?.color ?: 0
             else -> fill(color.second)
         }
-        val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
+        val radiusCss = prop("border-radius")
+        val radius = radiusCss?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
@@ -1289,6 +1295,7 @@ object ThemeResolver {
         return CardModStyle(
             backgroundColor = bg,
             borderRadiusDp = radius,
+            borderRadiusCss = radiusCss?.cornerList(),
             borderWidthDp = bw,
             borderColor = bc,
             opacity = opacity,
@@ -1731,3 +1738,5 @@ object ThemeResolver {
         return out
     }
 }
+
+internal fun String.cornerList(): String? = takeIf { any { c -> c.isWhitespace() || c == '%' || c == '/' } }

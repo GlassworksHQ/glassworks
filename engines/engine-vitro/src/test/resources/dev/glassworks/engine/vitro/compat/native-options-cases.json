@@ -48,6 +48,8 @@
     { "what": "one in a button-card template, itself from another", "route": "frontend", "reason": "a `custom:sankey-chart` card that follows Home Assistant's energy date picker",
       "templates": { "flow": { "template": "base" }, "base": { "custom_fields": { "flow": { "card": { "type": "custom:sankey-chart", "energy_date_selection": true } } } } },
       "card": { "type": "vertical-stack", "cards": [{ "type": "custom:button-card", "template": "flow", "entity": "light.a" }] } },
+    { "what": "#4569: the two axes of a button-card's corners", "route": "native",
+      "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"card": [{"border-radius": "20% 4px / 42% 4px"}]}} },
     { "what": "#4014: a picture behind a button-card", "route": "native",
       "card": {"type": "custom:button-card", "entity": "light.a", "styles": {"card": [{"background": "url(\"/local/kitchen.jpg\")"}, {"background-size": "100% 100%"}, {"background-repeat": "no-repeat"}]}} },
     { "what": "#4014: background-image with a fill, and a size in px", "route": "native",

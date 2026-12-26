@@ -103,6 +103,18 @@ class CardGlassTest {
 
     private fun picture() = Bitmap.createBitmap(vv.width, vv.height, Bitmap.Config.ARGB_8888).also { vv.draw(Canvas(it)) }
 
+    @Test fun theGlassFollowsTheCardsEllipticalCorners() {
+        show("""{"type": "markdown", "content": " ", "card_mod": {"style": "ha-card { height: 100px; border-radius: 25% 0 / 40% 0; }"}}""", view = """"type": "panel", """)
+        frame()
+        val card = cards.single()
+        assertTrue(card.surface.fillElsewhere)
+        val seen = picture()
+        val b = on(card)
+        val x = b.left.toInt() + 3
+        assertEquals("outside the curve", 0, Color.red(seen.getPixel(x, b.top.toInt() + 3)))
+        assertTrue("inside the square corner", Color.red(seen.getPixel(x, b.bottom.toInt() - 4)) in 126..129)
+    }
+
     @Test fun theBackgroundIsSoftBehindACardAndSharpBeside() {
         show("""{"type": "markdown", "content": " ", "card_mod": {"style": "ha-card { height: 100px; }"}}""", view = """"type": "panel", """)
         frame()

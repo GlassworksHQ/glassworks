@@ -272,7 +272,7 @@ object ButtonCardCss {
             "margin", "margin-top", "margin-right", "margin-bottom", "margin-left" -> box(lv, auto = true) != null
             "width", "height", "min-height", "min-width", "max-width", "max-height", "top", "right", "bottom", "left" ->
                 length(lv, auto = true) != null || (name.startsWith("max-") && lv == "none") || lv == "fit-content"
-            "border-radius" -> box(lv) != null
+            "border-radius" -> if (part == "card") lv.split('/', limit = 3).let { it.size <= 2 && it.all { axis -> box(axis) != null } } else box(lv) != null
             "border" -> lv == "none" || lv == "0" || borderOk(lv)
             "border-width" -> length(lv) != null
             "border-style" -> lv in setOf("solid", "none", "hidden")

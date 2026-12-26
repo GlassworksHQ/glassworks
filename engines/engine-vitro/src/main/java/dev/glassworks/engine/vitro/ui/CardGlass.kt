@@ -245,6 +245,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         val box = RectF()
         val clip = RectF()
         var radius = 0f
+        var corners: SurfaceCorners? = null
+        var scale = 1f
         var fill = 0
         var alpha = 1f
         var on = false
@@ -268,6 +270,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             before.set(box)
             clipBefore.set(clip)
             val wasRadius = radius
+            val wasCorners = corners
+            val wasScale = scale
             val wasFill = fill
             val wasAlpha = alpha
             val s = card.background as? HaCardDrawable
@@ -278,7 +282,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             if (surface !== s && place != Place.HIDDEN) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
             val was = on
             on = place == Place.SEEN
-            return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha)
+            return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasCorners !== corners || wasScale != scale || wasFill != fill || wasAlpha != alpha)
         }
 
         /** Works out [box], [clip], [radius] and [alpha]. */
@@ -304,7 +308,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
                 v = parent
             }
-            radius = s.glassRadius * (box.width() / card.width)
+            scale = box.width() / card.width
+            radius = s.glassRadius * scale
+            corners = s.surfaceCorners
             return if (alpha > 0f && RectF.intersects(box, clip)) Place.SEEN else Place.UNSEEN
         }
 
@@ -350,7 +356,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 if (paint === plain) paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
                 val cut = !p.clip.contains(p.box)
                 if (cut) { canvas.save(); canvas.clipRect(p.clip) }
-                canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
+                p.corners?.let { it.css.draw(canvas, p.box, it.dp * p.scale, paint) } ?: canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
                 if (cut) canvas.restore()
             }
         }

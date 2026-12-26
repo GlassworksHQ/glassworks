@@ -36,6 +36,7 @@ class CssBackgroundDrawable(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
     private var shaders: List<Fill> = emptyList()
     private val rect = RectF()
+    internal var surfaceCorners: SurfaceCorners? = null
 
     /** [setAlpha]'s value, applied over each fill's own alpha when drawing (the fills set the paint's color). */
     private var drawableAlpha = 255
@@ -153,12 +154,14 @@ class CssBackgroundDrawable(
 
     /** Round by itself, not by a clip path, which costs a slow panel its frames where every card has a gradient (#4097). */
     private fun fill(canvas: Canvas) {
+        surfaceCorners?.let { return it.css.draw(canvas, rect, scale, paint) }
         if (cornerRadiusPx > 0f) canvas.drawRoundRect(rect, cornerRadiusPx, cornerRadiusPx, paint) else canvas.drawRect(rect, paint)
     }
 
     /** Zeroes corner rounding when a seamless container (`stack-in-card`) strips border-radius. */
     internal fun clearCornerRadius() {
-        if (cornerRadiusPx == 0f) return
+        if (cornerRadiusPx == 0f && surfaceCorners == null) return
+        surfaceCorners = null
         cornerRadiusPx = 0f
         invalidateSelf()
     }

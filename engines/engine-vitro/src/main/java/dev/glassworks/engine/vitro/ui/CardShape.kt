@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.cornerList
 import java.util.Locale
 
 /**
@@ -60,7 +61,10 @@ internal object CardShape {
             else background(v, theme)?.let { (color, layers) -> out = out.copy(cardBackgroundColor = color, cardBackgroundLayers = layers) }
         }
         value(RADIUS) { v ->
-            if (mod.borderRadiusDp == null) (if (v.isEmpty()) 12f else length(v, invalid = 0f))?.let { out = out.copy(cardBorderRadiusDp = it) }
+            if (mod.borderRadiusDp == null && mod.borderRadiusCss == null) {
+                val radius = if (v.isEmpty()) 12f else length(v, invalid = 0f)
+                if (radius != null) out = out.copy(cardBorderRadiusDp = radius, cardBorderRadiusCss = v.cornerList())
+            }
         }
         value(WIDTH) { v ->
             if (mod.borderWidthDp != null) return@value

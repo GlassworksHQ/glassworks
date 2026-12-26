@@ -69,6 +69,14 @@ class ThemeCornersTest {
     }
 
     @Test
+    fun theTwoAxesExpandIndependentlyAndShrinkTogether() {
+        check("calc(20px / 2) 5% / 15% 2px 3px", 200f, 100f, 10f, 15f, 10f, 2f, 10f, 3f, 10f, 2f)
+        check("80px 20px / 10px 30px", 50f, 80f, 40f, 5f, 10f, 15f, 40f, 5f, 10f, 15f)
+        assertArrayEquals(floatArrayOf(4f, 2f, 8f, 6f, 4f, 2f, 8f, 6f), corners("8px 4px / 6px 2px")!!.flipped().radii(50f, 50f, 1f), 0f)
+        for (bad in listOf("4px /", "4px / / 4px", "4px / 5px / 6px")) assertEquals(bad, 0f, corners(bad)!!.even!!, 0f)
+    }
+
+    @Test
     fun cornersThatWouldOverlapShrinkTogether() {
         // CSS Backgrounds 3, 4.5: all by the one factor that makes the tightest side fit.
         check("30px", 36f, 36f, 18f, 18f, 18f, 18f, 18f, 18f, 18f, 18f)
@@ -78,7 +86,7 @@ class ThemeCornersTest {
     @Test
     fun whatABrowserCantReadIsSquareAndWhatOnlyVitroCantIsHomeAssistantsOwn() {
         for (value in listOf("none", "banana", "-4px", "12", "1px 2px 3px 4px 5px", "4px red")) assertEquals(value, 0f, corners(value)!!.even!!, 0f)
-        for (value in listOf("calc(50% - 2px)", "8px / 4px", "min(4px, 8px)", "1vw", "2pt 4px")) assertNull(value, corners(value))
+        for (value in listOf("calc(50% - 2px)", "min(4px, 8px)", "1vw", "2pt 4px")) assertNull(value, corners(value))
     }
 
     @Test

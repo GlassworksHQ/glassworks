@@ -18,7 +18,11 @@ internal class CssRadiusReader(value: String, private val em: Float) {
     private var depth = 0
     private var tooDeep = false
 
-    /** A unit, a function or a second set of corners that only the browser reads. Says nothing when [read] gives null. */
+    /** The heights after a slash, or null when the widths apply down the sides too. */
+    var heights: List<CssLength.Value>? = null
+        private set
+
+    /** A unit or function that only the browser reads. Says nothing when [read] gives null. */
     var unread = false
         private set
 
@@ -44,8 +48,7 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         if (at < css.length) {
             // `8px / 4px`: the corners' heights.
             if (css[at++] != '/') return null
-            unread = true
-            set() ?: return null
+            heights = set() ?: return null
         }
         return across.takeIf { at == css.length }
     }

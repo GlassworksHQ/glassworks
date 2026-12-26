@@ -10,12 +10,14 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Looper
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.cards.HaRipple
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -114,6 +116,29 @@ class ButtonCardPictureTest {
         v.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         v.layout(0, 0, width, v.measuredHeight)
         assertEquals(100, v.height)
+    }
+
+    @Test
+    fun thePictureAndItsBorderHaveTheSameAlternatingCorners() {
+        val picture = listOf("background" to quarters, "background-size" to "100% 100%", "border-radius" to "40px 0 / 35% 0")
+        val spots = listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96)
+        assertEquals(listOf("none", "green", "blue", "none"), shot(card(picture)).at(spots))
+        assertEquals(listOf("none", "red", "red", "none"), shot(card(picture + ("border" to "6px solid red"))).at(spots))
+    }
+
+    @Test
+    fun theRippleAndShadowKeepThePicturesCorners() {
+        val v = card("background" to quarters, "border-radius" to "20% 0 / 40px 0", "box-shadow" to "0 0 0 5px red")
+        val surface = v.getChildAt(0) as CardSurface
+        val ripple = (surface.foreground as HaRipple).ripple() as RippleDrawable
+        val mask = ripple.findDrawableByLayerId(android.R.id.mask)
+        val pixels = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+        mask.setBounds(0, 0, 200, 100)
+        mask.draw(Canvas(pixels))
+        assertEquals(listOf(0, 255, 255, 0), listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96).map { (x, y) -> Color.alpha(pixels.getPixel(x, y)) })
+        val around = Bitmap.createBitmap(220, 120, Bitmap.Config.ARGB_8888)
+        surface.draw(Canvas(around).apply { translate(10f, 10f) })
+        assertEquals(listOf("none", "red", "red", "none"), around.at(13 to 7, 206 to 7, 13 to 112, 206 to 112))
     }
 
     private fun shot(v: View): Bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }

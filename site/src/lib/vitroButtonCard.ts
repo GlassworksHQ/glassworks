@@ -178,8 +178,11 @@ function problem(part: string, name: string, value: string): string | null {
       case "padding-right":
       case "padding-bottom":
       case "padding-left":
-      case "border-radius":
         return !isBox(v);
+      case "border-radius": {
+        const axes = part === "card" ? v.split("/") : [v];
+        return axes.length > 2 || axes.some((axis) => !isBox(axis.trim()));
+      }
       case "margin":
       case "margin-top":
       case "margin-right":

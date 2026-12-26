@@ -34,6 +34,7 @@ internal class CardPictureDrawable(
     fill: Int,
     private val border: IntArray,
     private var cornerRadiusPx: Float,
+    private var corners: SurfaceCorners? = null,
 ) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill }
     private val picturePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -49,7 +50,7 @@ internal class CardPictureDrawable(
         if (w <= 0f || h <= 0f) return
         val box = RectF(bounds)
         val radius = min(cornerRadiusPx, min(box.width(), box.height()) / 2f)
-        card.addRoundRect(box, radius, radius, Path.Direction.CW)
+        corners?.css?.add(card, box, dp) ?: card.addRoundRect(box, radius, radius, Path.Direction.CW)
         val (natW, natH) = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val (x, y, drawW, drawH) = style.place(w, h, natW * dp, natH * dp, dp) ?: return
         val left = box.left + border[0] + x
@@ -77,6 +78,7 @@ internal class CardPictureDrawable(
 
     /** Square corners, for a card in a stack-in-card that takes them off. */
     fun clearCornerRadius() {
+        corners = null
         cornerRadiusPx = 0f
         onBoundsChange(bounds)
         invalidateSelf()
