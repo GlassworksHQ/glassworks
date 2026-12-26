@@ -232,11 +232,21 @@ private class DeviceRootUpdates(
         installing("Installing $version (root update service)")
         val started = now()
         var acknowledged = !usedFileBridge
+        var repeatedErrorPolls = 0
         while (!over()) {
+            val pickedUp = !acknowledged && !requestPending("update")
             val current = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS))
-            // The bridge unlinks the request before publishing "requested". The old result can still be visible.
-            if (!acknowledged && current != null && current != priorStatus && !requestPending("update")) {
-                acknowledged = true
+            if (!acknowledged) {
+                when {
+                    !pickedUp || current == null -> repeatedErrorPolls = 0
+                    current != priorStatus -> acknowledged = true
+                    current.state == "error" -> {
+                        // The bridge unlinks before publishing "requested". Give it two more polls
+                        // in case we caught the old error, but never infer success from an old "ok".
+                        repeatedErrorPolls++
+                        acknowledged = repeatedErrorPolls >= 3
+                    }
+                }
             }
             val st = if (acknowledged) current else null
             when (st?.state) {
@@ -244,9 +254,6 @@ private class DeviceRootUpdates(
                 "error" -> return "root update service: ${st.detail}"
                 "running" -> Unit
                 else -> if (now() - started >= START_TIMEOUT_MS) {
-                    if (!acknowledged && current?.state == "error" && !requestPending("update")) {
-                        return "root update service: no new status (last error: ${current.detail})"
-                    }
                     return "the root update service did not start (${DeviceFrameAgent.Names.UPDATE_SERVICE})"
                 }
             }

@@ -149,11 +149,11 @@ class DeviceFrameAgentTest {
         assertFalse("update request file should be consumed by agent", File(reqDir, "update").exists())
     }
 
-    private fun unchangedStatus(status: String, consumed: Boolean = true): String {
+    private fun bridgeResult(consumed: Boolean = true, status: (Long) -> String): Pair<String?, Long> {
         val dir = tmp.newFolder()
         var elapsed = 0L
         val props = object : AgentProps {
-            override fun get(name: String) = status
+            override fun get(name: String) = status(elapsed)
             override fun set(name: String, value: String) = error("unexpected direct property write")
             override fun sleep(ms: Long) {
                 if (consumed) File(dir, "update").delete()
@@ -162,17 +162,30 @@ class DeviceFrameAgentTest {
         }
         val agent = DeviceFrameAgent("lululemon-mirror-1.1", props, now = { elapsed }, requestDir = dir)
         val error = agent.appUpdates.install("1.2.0", {}) { elapsed > 60_000 }
-        assertTrue("give the bridge time to publish a new result", elapsed >= 30_000)
-        return requireNotNull(error)
+        return error to elapsed
     }
 
-    @Test fun consumingARequestWithoutPublishingANewStatusTimesOut() {
-        assertTrue(unchangedStatus("ok: previous installation").contains("did not start"))
-        assertTrue(unchangedStatus("error: old failure", consumed = false).contains("did not start"))
+    @Test fun consumingARequestWithoutChangingAnOldSuccessTimesOut() {
+        val (error, elapsed) = bridgeResult { "ok: previous installation" }
+        assertTrue(requireNotNull(error).contains("did not start"))
+        assertEquals(30_000L, elapsed)
     }
 
-    @Test fun consecutiveIdenticalFailuresShowTheLastErrorOnlyAfterTheTimeout() {
-        val result = unchangedStatus("error: could not install")
-        assertTrue(result, result.contains("last error: could not install"))
+    @Test fun anUnclaimedRequestNeverReusesThePreviousError() {
+        val (error, elapsed) = bridgeResult(consumed = false) { "error: missing frame config" }
+        assertTrue(requireNotNull(error).contains("did not start"))
+        assertEquals(30_000L, elapsed)
+    }
+
+    @Test fun consecutiveIdenticalFailuresSurfaceTwoPollsAfterPickup() {
+        val (error, elapsed) = bridgeResult { "error: missing frame config" }
+        assertEquals("root update service: missing frame config", error)
+        assertEquals(3_000L, elapsed)
+    }
+
+    @Test fun anOldErrorCanRemainVisibleBetweenPickupAndTheNewStatus() {
+        val (error, elapsed) = bridgeResult { if (it < 3_000) "error: old failure" else "ok: installed" }
+        assertNull(error)
+        assertEquals(3_000L, elapsed)
     }
 }
