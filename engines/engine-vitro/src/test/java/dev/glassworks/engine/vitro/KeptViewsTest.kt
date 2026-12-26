@@ -413,7 +413,11 @@ class KeptViewsTest {
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$views]}""")), "v0")
         activity.setContentView(vv)
         settle(vv)
-        for (i in 1 until 40) vv.go("v${i % 8}")
+        for (i in 1 until 40) {
+            vv.go("v${i % 8}")
+            // Navigation and taking a dropped tree apart both leave work for later frames.
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        }
         assertEquals(40, themes.size)
         assertEquals(setOf(5, 6, 7), vv.kept)
         // Only the last three builds still have cards on the page.
@@ -424,7 +428,8 @@ class KeptViewsTest {
             Thread.sleep(25)
             ShadowLooper.idleMainLooper()
         }
-        assertEquals("themes and variable maps left after eviction", 0, old.count { it.get() != null })
+        assertEquals("themes left after eviction", 0, themes.dropLast(vv.kept.size).count { it.get() != null })
+        assertEquals("variable maps left after eviction", 0, maps.dropLast(vv.kept.size).count { it.get() != null })
     }
 
     /** Its cards leave a few at a time; the view can be opened again meanwhile, and is a new one. */
