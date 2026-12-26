@@ -17,6 +17,8 @@ import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HaStateActive
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.cards.applyCardRipple
 import dev.glassworks.engine.vitro.cards.cardRipple
 import dev.glassworks.engine.vitro.cards.cssText
@@ -29,7 +31,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
@@ -74,7 +75,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     private val half = (ctx.px(36f) - ctx.px(18f)) % 2
 
     // The badge sets no `direction`: its text takes the page's.
-    private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
+    private fun line(size: Float, color: Int) = cssText(ctx, size, color, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = 1
         setCssLetterSpacing(0.1f / size)
         transformationMethod = PageParagraph

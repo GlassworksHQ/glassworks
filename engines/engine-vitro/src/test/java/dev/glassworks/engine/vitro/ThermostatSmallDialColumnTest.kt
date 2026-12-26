@@ -21,8 +21,10 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -60,6 +62,8 @@ class ThermostatSmallDialColumnTest {
     private class Recorder(bmp: Bitmap) : Canvas(bmp) {
         val texts = ArrayList<Pair<String, Float>>()
         override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+            // The current reading has both "label" and "secondary". Only its color is secondary.
+            if (text.startsWith("19.5")) assertSame(VitroFonts.system(500), paint.typeface)
             texts += text to y
             super.drawText(text, x, y, paint)
         }

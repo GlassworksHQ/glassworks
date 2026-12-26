@@ -2236,12 +2236,12 @@
       }
     },
     "cssBox": {
-      "pattern": "^\\s*(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
-      "why": "Vitro reads CSS padding shorthands in px, em, rem, % and 0"
+      "anyOf": [{"pattern": "^\\s*(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:\\+?0(?:\\.0+)?|\\+?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$", "why": "Vitro reads CSS padding shorthands in px, em, rem, % and 0"}, {"values": [0]}],
+      "note": "The number 0 is \"0\": layout-card writes the value into its CSS as it is (`layout?.margin ?? …`, 2.4.7)"
     },
     "cssMarginBox": {
-      "pattern": "^\\s*(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$",
-      "why": "Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths)"
+      "anyOf": [{"pattern": "^\\s*(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))(?:\\s+(?:[+-]?0(?:\\.0+)?|[+-]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:[pP][xX]|[eE][mM]|[rR][eE][mM]|%))){0,3}\\s*$", "why": "Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths)"}, {"values": [0]}],
+      "note": "The number 0 is \"0\": layout-card writes the value into its CSS as it is (`layout?.margin ?? …`, 2.4.7)"
     },
     "layoutCardShow": {
       "anyOf": ["text", {"keys": {
@@ -2298,8 +2298,8 @@
       "note": "fr/px/%/em/0/auto tracks, minmax(px|%|em|0, fr|px|%|em), repeat(<1 to 24>, …). Multi-column auto tracks also require every card in the grid to be one whose intrinsic width Vitro measures (autoGridWidthCards). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), min-content/max-content, calc, named lines, commas"
     },
     "layoutCardGap": {
-      "pattern": "^[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))(?:[ \\t\\r\\n\\f]+(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em)))?[ \\t\\r\\n\\f]*$",
-      "why": "one px or em value, or two (the rows' gap, then the columns')"
+      "anyOf": [{"pattern": "^[ \\t\\r\\n\\f]*(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\))(?:[ \\t\\r\\n\\f]+(?:(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\)|calc\\((?:[0-9A-Za-z.+*/ -]|var\\([ \\t\\r\\n\\f]*--[A-Za-z0-9_-]+[ \\t\\r\\n\\f]*(?:,[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))[ \\t\\r\\n\\f]*)?\\))+\\)))?[ \\t\\r\\n\\f]*$", "why": "one px or em value, or two (the rows' gap, then the columns')"}, {"values": [0]}],
+      "note": "The number 0 is \"0\". A `var()` takes the theme's value and `calc()` is worked out as the view opens (LayoutGridRoute.kt): one Vitro can't read then opens the view in Home Assistant's frontend"
     },
     "layoutCardQuery": {
       "pattern": "^(?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*(?:, (?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*)*$",
@@ -2307,6 +2307,7 @@
       "note": "layout-card looks a query's layout up by the text the browser gives back (`mediaquery[q.media]`, 2.4.7 src/layouts/grid.ts), so `(max-width:600px)` without the space finds none there and its script throws. Vitro reads the same queries as a `screen` condition does (evaluateMediaQuery)"
     },
     "layoutCardAutoCard": {"gap": "an `auto` column with a card whose width Vitro doesn't measure"},
+    "layoutCardGapValue": {"gap": "a variable whose value Vitro doesn't read as a length"},
     "layoutCardUnknownAreaCard": {"gap": "an unknown `grid-area` with a card whose width Vitro doesn't measure"},
     "layoutCardGrid": {
       "keys": {

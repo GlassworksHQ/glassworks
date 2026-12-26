@@ -401,8 +401,7 @@ class CoreCardParityTest {
 
     // ------------------------------------------------------------------ buttons row (#1051)
 
-    private fun chips(card: View): List<LinearLayout> =
-        all(card).filterIsInstance<LinearLayout>().filter { l -> l.isClickable && (0 until l.childCount).any { l.getChildAt(it) is TextView } }
+    private fun chips(card: View): List<View> = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.ButtonChip>()
 
     @Test
     fun buttonsRowChipKeepsTheLabelGapWithoutAName() {

@@ -130,7 +130,7 @@ class GroupSpeakersDialogTest {
     }
 
     /** Device px at 1.5, as Home Assistant's dialog has them on an emulator: the "▸" comes from a font that reaches further. */
-    @Test fun aLineWithAnArrowIsAsTallAsHomeAssistants() {
+    @Test @Config(sdk = [27, 34]) fun aLineWithAnArrowIsAsTallAsHomeAssistants() {
         val rows = open().rows
         assertEquals(28, rows.getValue("media_player.kitchen").place.height)
         assertEquals("Bathroom ▸ Move", rows.getValue("media_player.bath").place.text.toString())

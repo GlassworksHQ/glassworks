@@ -272,7 +272,7 @@ internal class SidebarRows(
             background = shape
             clipToOutline = true
             scaleType = ImageView.ScaleType.CENTER_CROP
-            owner.cardContext(theme, -1)?.loadImage(pic, this) { it?.let(::setImageBitmap) }
+            owner.cardContext(theme, -1)?.let { ctx -> SmallPicture(ctx, this) { width to height }.load(pic) { it?.let(::setImageBitmap) } }
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
