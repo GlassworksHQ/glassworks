@@ -78,7 +78,7 @@ const health = {
     tiles: [{ label: 'Home Assistant', value: 'Connected', detail: 'homeassistant.local', tone: 'ok' }, { label: 'Wi-Fi', value: 'Example Wi-Fi', detail: '−52 dBm · 192.0.2.41', tone: 'ok' }, { label: 'Engine', value: 'GeckoView 159', detail: 'Version 159.0', tone: 'ok' }, { label: 'Memory', value: '1.1 of 2 GB', detail: 'Free 0.9 GB', tone: 'off' }] },
   'bedroom-panel.local:8099': { api: 1, frame: 'S1 Plus', version: '0.9.1', up: '5 h, 12 min', screen: true, backup: true, actions: ['reload', 'restart', 'update', 'install'], update: { version: '0.9.2', installing: false, tap: true },
     panes: [{ id: 'camera', title: 'Camera', detail: 'Android refused the camera' }],
-    tiles: [{ label: 'Home Assistant', value: 'Connected', detail: 'homeassistant.local', tone: 'ok' }, { label: 'Wi-Fi', value: 'Example Wi-Fi', detail: '−71 dBm · 192.0.2.42', tone: 'ok' }, { label: 'Engine', value: 'Vitro', detail: 'Drawing 12 of 12 cards', tone: 'ok' }, { label: 'Memory', value: '1.6 of 2 GB', detail: 'Free 0.4 GB', tone: 'off' }] },
+    tiles: [{ label: 'Home Assistant', value: 'Not connected', detail: 'homeassistant.local', tone: 'bad' }, { label: 'Wi-Fi', value: 'Example Wi-Fi', detail: '−71 dBm · 192.0.2.42', tone: 'ok' }, { label: 'Engine', value: 'Vitro', detail: 'Drawing 12 of 12 cards', tone: 'ok' }, { label: 'Memory', value: '1.6 of 2 GB', detail: 'Free 0.4 GB', tone: 'off' }] },
 };
 /** The official shards each panel lists: Kitchen can install Photos and has Intercom, Bedroom can install or update both. */
 const shard = (id, name, about, can, offer, status) => ({ id, name, about, uses: 'Uses · Network, Home Assistant', can, offer, status, working: false, ask: 'Downloads it from GitHub, checks it, then restarts the app. A shard runs with the same access as Glassworks. Only install shards from people you trust.' });
@@ -421,7 +421,7 @@ async function fleet() {
   const of = (name) => `[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('${name}'))`;
   assert.equal(await js(of('Kitchen') + ".querySelector('.chip').textContent"), 'Up');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look');
-  assert.deepEqual(await js('[...' + of('Bedroom') + ".querySelectorAll('.fnotes li')].map((x) => x.textContent)"), ['Camera: Android refused the camera', 'Glassworks 0.9.2 is ready']);
+  assert.deepEqual(await js('[...' + of('Bedroom') + ".querySelectorAll('.fnotes li')].map((x) => x.textContent)"), ['Home Assistant: Not connected · homeassistant.local', 'Camera: Android refused the camera', 'Glassworks 0.9.2 is ready'], 'a lost connection in words');
   assert.equal(await js("document.querySelector('h1').textContent"), '5 panels need a look');
   assert.equal(await js("document.querySelectorAll('#gw-list .pill.primary').length"), 1, 'one white button');
   assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 5, 'the ones to look at come first');
