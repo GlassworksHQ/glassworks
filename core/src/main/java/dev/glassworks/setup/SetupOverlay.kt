@@ -1333,10 +1333,12 @@ class SetupOverlay(
                 // A pane's step fills the card itself (SetupCard.content), slot included, and sets its status
                 // on every draw: it starts from none (SetupCard's promise). Its view stays attached when the step
                 // sets the same one again, so a redraw every couple of seconds never cuts a drag short (#524).
-                status.visibility = View.GONE
+                // It only goes if there's none this time: gone and back at every draw, a screen reader would read it every time.
                 stepContentSet = false
+                statusSet = false
                 used -= quiet
                 stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, entered) }
+                if (!statusSet) status.visibility = View.GONE
                 if (!stepContentSet) setContent(null)
                 hideKeyboard()
                 return
@@ -1787,6 +1789,9 @@ class SetupOverlay(
     /** The step being drawn set its own view ([SetupCard.content]) during this draw. */
     private var stepContentSet = false
 
+    /** The step has said how it stands. */
+    private var statusSet = false
+
     /** What the setup screen offers a pane's step. */
     private inner class Host(private val pane: Int) : StageHost {
         override val preview: Boolean get() = model?.preview == true
@@ -1809,7 +1814,8 @@ class SetupOverlay(
         }
 
         override fun status(text: String?, tone: SetupCard.Tone) {
-            if (text == null) { status.visibility = View.GONE; return }
+            statusSet = text != null
+            if (text == null) return
             if (tone == SetupCard.Tone.ROSE) low = true
             showStatus(text, when (tone) { SetupCard.Tone.MUTED -> MU; SetupCard.Tone.AMBER -> AMBER; SetupCard.Tone.GREEN -> GREEN; SetupCard.Tone.ROSE -> ROSE })
         }

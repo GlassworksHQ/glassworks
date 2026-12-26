@@ -115,6 +115,17 @@ class SetupShapesTest {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1InGerman() = german { walk(1440, 720) { TestFrames.s1() } }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480InGerman() = german { walk(480, 480) }
 
+    /** The screen draws setup every second or so. With no news that lays nothing out, and a screen reader hears nothing. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun theSameSceneAgainChangesNothing() {
+        val restless = ArrayList<String>()
+        SetupScenes(1440, 720, { TestFrames.s1() }) { name, s ->
+            s as SetupOverlay
+            s.model?.let { m -> s.render(m); Mockup.idle(); Mockup.layout(s, 1440, 720); s.render(m); if (s.isLayoutRequested) restless += name }
+        }.all()
+        assertEquals(emptyList<String>(), restless)
+    }
+
     /** While somebody types, the field, what's wrong with it and the button are all there over the keyboard, [keyboard] px high. */
     private fun typing(w: Int, h: Int, keyboard: Int, frame: (Context) -> Frame = { TestFrames.tablet(it) }) {
         val seen = ArrayList<String>()
