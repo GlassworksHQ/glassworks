@@ -95,6 +95,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     override fun onGlobalLayout() { laidOut = true }
 
     override fun onPreDraw(): Boolean {
+        // Behind something else nothing in here is drawn, and a card says only once that it changed till it is: that's kept.
+        if (!host.isShown) return true
         val content = host.contentHost
         val again = laidOut || seen != IslandSpill.epoch
         if (again) {

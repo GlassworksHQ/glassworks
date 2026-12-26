@@ -616,6 +616,8 @@ class CardShadowsTest {
             "its stack's place" to { row().translationY = 6f },
             "its stack hidden" to { row().visibility = View.INVISIBLE },
             "its stack shown again" to { row().visibility = View.VISIBLE },
+            "its stack in software" to { row().setLayerType(View.LAYER_TYPE_SOFTWARE, null); cards[2].alpha = 0.7f },
+            "taken off, with no layout yet" to { cards[2].let { c -> (c.parent as ViewGroup).removeView(c) } },
         )
         show(stacks, fill = "rgb(255,255,255)")
         for ((what, change) in changes) {
@@ -632,6 +634,25 @@ class CardShadowsTest {
         }
     }
 
+    /** Something else in front of the dashboard: nothing of it is drawn, and Android tells only a card's first change. The last one counts once it's back. */
+    @Test fun aChangeBehindAnotherPageIsSeenOnceItsBack() {
+        show(long, fill = "rgb(255,255,255)")
+        CardShadows.told = told
+        repeat(2) { next() }
+        view.visibility = View.INVISIBLE
+        view.viewTreeObserver.dispatchOnPreDraw()
+        for (radius in listOf(4f, 28f)) {
+            (cards[1].background as HaCardDrawable).cornerRadius = radius
+            view.viewTreeObserver.dispatchOnPreDraw() // the window goes on drawing
+        }
+        view.visibility = View.VISIBLE
+        next()
+        CardShadows.told = { false }
+        val recorded = CardShadows.recorded
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("nothing left to draw again", recorded, CardShadows.recorded)
+    }
+
     /** A card too far off screen isn't drawn, so Android doesn't tell all it does. It's looked at as it comes back. */
     @Test fun aCardThatChangedFarOffScreenIsSeenAsItComesBack() {
         val culls = ScrollPath.cull
@@ -642,9 +663,15 @@ class CardShadowsTest {
             repeat(3) { frame(); drawn() }
             val last = cards.maxBy { at(it).bottom }
             assertTrue("left out", last.culled)
-            // Only a redraw is asked for, and the second time not even that is told: it wasn't drawn since the first.
             val looked = CardShadows.looked
-            for (radius in listOf(4f, 28f)) { (last.background as HaCardDrawable).cornerRadius = radius; next() }
+            // Something in it changes, so all of it is to be drawn again, which it isn't, as its column records itself without it.
+            last.invalidate()
+            (last.parent as View).invalidate()
+            next()
+            // Till it's drawn, Android doesn't tell that its surface changed.
+            (last.background as HaCardDrawable).cornerRadius = 28f
+            (last.parent as View).invalidate()
+            next()
             assertEquals("told once", 1, CardShadows.looked - looked)
             val scroll = generateSequence<View>(last) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
             scroll.scrollTo(0, 100_000)
