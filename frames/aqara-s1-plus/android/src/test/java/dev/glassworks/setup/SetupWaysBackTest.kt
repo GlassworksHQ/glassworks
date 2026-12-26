@@ -75,7 +75,7 @@ class SetupWaysBackTest {
         /** The button that goes on: the one white one. */
         fun go() = SetupEyes.go(s)!!.also { assertTrue("${title()}: \"${it.text}\" can be tapped", it.isEnabled) }
 
-        fun back() { SetupEyes.button(s, "Back").performClick(); settle() }
+        fun back() { assertTrue("\"${title()}\" has a way back", SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }); SetupEyes.button(s, "Back").performClick(); settle() }
 
         /** What Continue started on another thread has come back too. */
         fun settle() = repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(3) }

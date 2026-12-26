@@ -252,8 +252,8 @@ class SetupOverlay(
     private val cardBody = pieces.body().apply { layoutParams = under(9f) }
 
     /** The step's own view: a list, a line that waits, the address field, the tiles. */
-    private val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; layoutParams = under(18f) }
-    private val status = g.text(15f, MU).apply { setLineSpacing(0f, 1.15f); breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED; layoutParams = under(12f); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; layoutParams = under(SLOT_GAP) }
+    private val status = g.text(15f, MU).apply { setLineSpacing(0f, 1.15f); breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED; layoutParams = under(STATUS_GAP); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val foot = g.text(14f, FA).apply { setLineSpacing(0f, 1.15f); layoutParams = under(12f) }
 
     private val primary = pieces.go()
@@ -438,6 +438,8 @@ class SetupOverlay(
         column.centered = ends
         column.tight = keyboard || (shape.over && !column.fromTop)
         column.spare = spare ?: cardBody.takeIf { keyboard }
+        gap(slot, if (keyboard) 10f else SLOT_GAP)
+        gap(status, if (keyboard) 6f else STATUS_GAP)
         write(ends, at.width / words.size, letters)
         val area = words.layoutParams as LayoutParams
         area.leftMargin = (at.x * dp).toInt()
@@ -456,6 +458,8 @@ class SetupOverlay(
         }
         setMeasuredDimension(w, h)
     }
+
+    private fun gap(v: View, dp: Float) = (v.layoutParams as LinearLayout.LayoutParams).let { if (it.topMargin != px(dp)) { it.topMargin = px(dp); v.layoutParams = it } }
 
     /** The words' place, in dp, on a screen that is [h] high just now. */
     private fun wordsAt(h: Float, ends: Boolean): StageShape.Box = when {
@@ -1870,7 +1874,9 @@ class SetupOverlay(
 
         /** A heading that doesn't fit on one line may be this much smaller, in dp. */
         private val SMALLER = floatArrayOf(30f, 28f, 27f)
-        private const val KEYBOARD_EDGE = 10f
+        private const val SLOT_GAP = 18f
+        private const val STATUS_GAP = 12f
+        private const val KEYBOARD_EDGE = 6f
 
         /** The step whose answer reaches the devices around the stack. */
         private const val RADIO = "radio"

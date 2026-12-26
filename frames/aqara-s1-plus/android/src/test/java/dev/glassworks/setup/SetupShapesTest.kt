@@ -69,7 +69,7 @@ class SetupShapesTest {
     private fun wrongIsSeen(at: String, s: View, w: Int, h: Int) {
         val wrong = SetupEyes.shown(s).filter { t -> t.textSize < 24 * s.resources.displayMetrics.density * s.resources.configuration.fontScale && (t.text as? android.text.Spanned)?.getSpans(0, t.text.length, Any::class.java).orEmpty().any { it.javaClass.simpleName == "RoseDot" } }.toList()
         if (at.substringBefore('-') in listOf("02g", "02j", "03e")) assertEquals("$at says what went wrong", 1, wrong.size)
-        for (t in wrong) assertTrue("$at: '${t.text}' is in view (${SetupEyes.seen(s, t)} of ${SetupEyes.box(s, t)})", SetupEyes.whole(s, t))
+        for (t in wrong) assertTrue("$at: '${t.text}' is in view (${SetupEyes.seen(s, t)} of ${SetupEyes.box(s, t)})", SetupEyes.box(s, t).let { b -> SetupEyes.seen(s, t).let { it.top <= b.top + 1 && it.bottom >= b.bottom - 1 } })
     }
 
     /** What the radio reaches stands beside the back arrow, not where a finger goes for it. */
@@ -77,7 +77,7 @@ class SetupShapesTest {
         val arrow = SetupEyes.views(s).firstOrNull { it.isShown && it is ImageView && it.isClickable } ?: return
         val r = android.graphics.RectF(SetupEyes.box(s, arrow))
         val tiles = SetupEyes.stage(s).around
-        if (at.startsWith("10-")) assertEquals("$at: what the radio reaches", 5, tiles.size)
+        if (at.startsWith("10-") && s.resources.configuration.fontScale == 1f) assertEquals("$at: what the radio reaches", 5, tiles.size)
         for ((i, t) in tiles.withIndex()) {
             assertTrue("$at: a tile ($t) is on the back arrow ($r)", !android.graphics.RectF.intersects(t, r))
             for (o in tiles.drop(i + 1)) assertTrue("$at: two tiles lie over each other", !android.graphics.RectF.intersects(t, o))

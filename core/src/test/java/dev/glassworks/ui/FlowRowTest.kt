@@ -6,11 +6,11 @@ package dev.glassworks.ui
 
 import android.app.Application
 import android.view.View
-import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 class FlowRowTest {
     /** Where views of these widths, each 20 tall, come to stand in [w]: x and row. The last one is the row's end. */
     private fun places(w: Int, vararg wide: Int, centered: Boolean = false): List<Pair<Int, Int>> {
-        val row = FlowRow(ApplicationProvider.getApplicationContext(), gap = 10, lines = 5).apply { this.centered = centered }
+        val row = FlowRow(RuntimeEnvironment.getApplication(), gap = 10, lines = 5).apply { this.centered = centered }
         wide.forEach { row.addView(object : View(row.context) { override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(it, 20) }) }
         row.last = row.getChildAt(row.childCount - 1)
         row.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))

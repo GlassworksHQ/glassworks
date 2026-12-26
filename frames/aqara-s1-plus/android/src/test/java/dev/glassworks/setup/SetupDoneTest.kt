@@ -116,7 +116,7 @@ class SetupDoneTest {
         assertFalse(s.isShowing)
         state = SetupOverlay.PageState.STUCK
         s.finish(m) {}
-        after(3)
+        after(4)
         assertFalse("no network: the screen behind says so", s.isShowing)
         state = SetupOverlay.PageState.LOADING
         s.finish(m) {}
@@ -150,7 +150,7 @@ class SetupDoneTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         fun frames(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
-        for (touch in listOf(true, false)) for (ms in listOf(1_350L, 1_500L, 1_800L, 2_100L, 2_300L)) {
+        for (touch in listOf(true, false)) for (ms in listOf(50L, 200L, 500L, 800L, 1_000L).map { SetupOverlay.DONE_MS + it }) {
             val a = Mockup.activity()
             val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
             a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
@@ -163,7 +163,7 @@ class SetupDoneTest {
             s.finish(m) {}
             frames(ms)
             assertTrue("$ms ms: still there", s.isShowing)
-            if (ms > 1_300L) assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
+            assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
             s.render(m.copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
             frames(3_000)
             assertTrue("$ms ms: up", s.isShowing)

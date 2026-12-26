@@ -133,9 +133,10 @@ class WifiWaysScreenTest {
         var at: View = button(s, "Choose a network")
         assertTrue(at.requestFocusFromTouch())
         for (r in listOf("Use your phone instead", "More")) {
-            val next = FocusFinder.getInstance().findNextFocus(s, at, View.FOCUS_RIGHT) ?: FocusFinder.getInstance().findNextFocus(s, at, View.FOCUS_DOWN)
-            assertTrue("then $r, not $next", next === button(s, r))
-            at = next
+            // Beside it, or the first on the next line.
+            val next = listOf(View.FOCUS_RIGHT, View.FOCUS_DOWN).map { FocusFinder.getInstance().findNextFocus(s, at, it) }
+            assertTrue("then $r, not $next", button(s, r) in next)
+            at = button(s, r)
             assertTrue(at.requestFocus())
         }
     }

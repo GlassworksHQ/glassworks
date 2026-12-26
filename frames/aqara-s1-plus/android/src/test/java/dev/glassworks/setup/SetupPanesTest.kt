@@ -310,6 +310,7 @@ class SetupPanesTest {
         SetupEyes.tap(s, "More")
         assertTrue(address())
         assertTrue(s.back())
+        Mockup.idle()
         assertFalse(address())
         SetupEyes.tap(s, "More")
         s.hide()

@@ -79,6 +79,7 @@ class SetupPanesGridTest {
     }
 
     @Test fun eightPanesScrollToTheLastOne() {
+        RuntimeEnvironment.setFontScale(1.3f) // at the usual size all eight are there at once
         val s = step(8)
         assertFalse("the last one starts out of view", SetupEyes.whole(s, tile(s, "Matter")))
         scroll(s).scrollTo(0, scroll(s).getChildAt(0).height)

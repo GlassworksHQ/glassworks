@@ -362,6 +362,7 @@ class WifiHereScreenTest {
         assertTrue(hidden())
         assertTrue(s.back())
         assertFalse(hidden())
+        Mockup.idle()
         assertTrue("still on the list", sees(s, "Which Wi-Fi is yours?") && !sees(s, "Other ways to connect"))
     }
 
