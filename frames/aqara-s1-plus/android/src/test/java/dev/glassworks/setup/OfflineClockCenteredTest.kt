@@ -18,6 +18,7 @@ import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.Uplight
 import dev.glassworks.ui.uplightInPlace
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -27,16 +28,22 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.TimeZone
 
 /** The digits of the offline screen's time, as drawn, stand in the middle of the glass on every shape, with the line close under them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineClockCenteredTest {
+    private val zone = TimeZone.getDefault()
+
     @Before fun setUp() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC")) // the same digits on every computer
         Mockup.interFromSources()
         uplightInPlace()
     }
+
+    @After fun tearDown() = TimeZone.setDefault(zone)
 
     @Test fun s1() = centered(1440, 720)
 
@@ -64,9 +71,11 @@ class OfflineClockCenteredTest {
         a.setContentView(screen)
         screen.show(true, emptyList())
         Mockup.layout(screen, w, h)
-        // The time can come after the screen, and other digits must not move it.
-        for (t in listOf(NOW, NOW + 27 * 60_000, NOW + 14 * 3_600_000L + 14 * 60_000)) {
-            now = t
+        var stands: Int? = null
+        // The time can come after the screen, and other digits must not move it. A 5 is flat above and round below, so
+        // 11:55 as drawn reaches lower than it is high: its digits stand where the others do, their edges don't tell.
+        for ((minutes, even) in listOf(0 to true, 27 to true, 14 * 60 + 14 to false, 2 * 60 + 30 to true)) {
+            now = NOW + minutes * 60_000L
             Mockup.idle()
             Mockup.layout(screen, w, h)
             val all = views(screen)
@@ -81,14 +90,16 @@ class OfflineClockCenteredTest {
             val rows = (0 until h).filter { y -> (0 until w).any { x -> Color.green(shot.getPixel(x, y)) > 128 } }
             assertTrue("no digits", rows.size > h / 8)
             println("${w}x$h ${time.text}: digits ${rows.first()}..${rows.last()}")
-            assertEquals("${time.text} on ${w}x$h", (h - 1) / 2f, (rows.first() + rows.last()) / 2f, 2f)
-            var top = line.totalPaddingTop
-            var v: View = line
-            while (v !== screen) { top += v.top; v = v.parent as View }
-            val gap = top - rows.last()
+            if (even) assertEquals("${time.text} on ${w}x$h", (h - 1) / 2f, (rows.first() + rows.last()) / 2f, 2f)
+            val foot = topOf(time, screen) + time.baseline
+            assertEquals("${time.text} moved the digits on ${w}x$h", stands ?: foot, foot)
+            stands = foot
+            val gap = topOf(line, screen) + line.totalPaddingTop - rows.last()
             assertTrue("the line stands $gap px under the digits", gap in 0..(time.textSize * 0.2f).toInt())
         }
     }
+
+    private fun topOf(view: View, screen: View): Int = if (view === screen) 0 else view.top + topOf(view.parent as View, screen)
 
     private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } } ?: emptyList())
 
