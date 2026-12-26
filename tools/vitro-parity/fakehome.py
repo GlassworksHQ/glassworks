@@ -39,6 +39,7 @@ runs: a number is seconds from now (`-3600`), a string "@<spec>" (in an attribut
 time ("@-2h", "@+30m", "@-1d"), a local date ("@D+1"), or a local date and time ("@D+1 14:30"). See
 tools/vitro-parity/README.md.
 """
+import ast
 import datetime
 import hashlib
 import json
@@ -919,8 +920,30 @@ class _States:
         return iter(sorted((_TemplateState(s) for s in self._sts.values()), key=lambda x: x.entity_id))
 
 
+# helpers/template/__init__.py, _IS_NUMERIC: "047" and "1e3" aren't numbers.
+_NUMERIC = re.compile(r"^[+-]?(?!0\d)\d*(?:\.\d*)?$", re.ASCII)
+
+
+def _parse_result(text):
+    """A template's trimmed answer as HA's render_template gives it (helpers/template/__init__.py, _parse_result): a number,
+    a boolean, None, a list or a dict that is written as one in Python, else the text."""
+    try:
+        result = ast.literal_eval(text)
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        return text
+    if isinstance(result, (str, complex)):
+        return text
+    if isinstance(result, (int, float)) and not isinstance(result, bool) and not _NUMERIC.match(text):
+        return text
+    return list(result) if isinstance(result, set) else result
+
+
 def render_template(template, variables=None, *, strict=False):
+    """HA's Template.async_render: the template and its answer trimmed, the answer parsed ([_parse_result])."""
     import jinja2
+    template = template.strip()
+    if not any(mark in template for mark in ("{%", "{{", "{#")):
+        return template
     sts = states()
     from jinja2.sandbox import SandboxedEnvironment
     # Sandboxed: anything that reaches the fake's port can send a template, and a plain environment would run Python.
@@ -939,16 +962,7 @@ def render_template(template, variables=None, *, strict=False):
     env.globals.update(helpers)
     env.filters.update({"as_timestamp": helpers["as_timestamp"], "iif": helpers["iif"], "is_state": helpers["is_state"],
                         "state_attr": helpers["state_attr"], "bitwise_and": lambda v, b: int(v) & int(b)})
-    result = env.from_string(template).render(**(variables or {}))
-    # As HA's render_template parses a result that is a plain number or boolean into one.
-    stripped = result.strip()
-    if re.fullmatch(r"-?\d+", stripped) and str(int(stripped)) == stripped:
-        return int(stripped)
-    if re.fullmatch(r"-?\d+\.\d+", stripped) and repr(float(stripped)) == stripped:
-        return float(stripped)
-    if stripped in ("True", "False"):
-        return stripped == "True"
-    return result
+    return _parse_result(env.from_string(template).render(**(variables or {})).strip())
 
 
 # ---- websocket commands
@@ -960,17 +974,16 @@ def _sub(c, m, *events):
 
 
 def _render_template(c, m):
-    from jinja2 import TemplateError
     try:
         out = render_template(m["template"], m.get("variables"), strict=m.get("strict", False))
-    except Exception as e:     # noqa: BLE001 - HA answers a broken template with an error, not a dropped socket
+    except Exception as e:     # noqa: BLE001 - HA takes whatever a template raises for a TemplateError
+        # HA accepts the subscription of a template that fails, whatever the failure (websocket_api/commands.py,
+        # handle_render_template), and tells what it was only to who asked for `report_errors`.
         if m.get("report_errors"):
-            return c.result(m["id"], None, success=False, error={"code": "template_error", "message": str(e)})
-        # HA accepts the subscription but sends no event on a strict template error without report_errors. Its page
-        # can't tell that from a slow result; `no_event`, which it ignores, tells the capture's recorder (lib/wsdata.mjs).
-        if m.get("strict") and isinstance(e, TemplateError):
-            return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
-        return _sub(c, m, {"error": str(e), "level": "ERROR"})
+            return _sub(c, m, {"error": f"{type(e).__name__}: {e}", "level": "ERROR"})
+        # Else no event comes. A page can't tell that from a slow result; `no_event`, which it ignores, tells the
+        # capture's recorder (lib/wsdata.mjs).
+        return c.send({"id": m["id"], "type": "result", "success": True, "result": None, "no_event": True})
     _sub(c, m, {"result": out, "listeners": {"all": False, "domains": [], "entities": sorted(states()), "time": False}})
 
 
