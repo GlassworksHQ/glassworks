@@ -43,7 +43,7 @@ class MushroomClimateStepsTest {
     private fun single(v: Any?, vararg extra: Pair<String, Any?>) = state("temperature" to v, *extra)
     private fun range(low: Double, high: Double) = state("target_temp_low" to low, "target_temp_high" to high, state = "heat_cool")
 
-    private fun card(s: EntityState, more: String = "", vars: Map<String, String> = emptyMap()): MushroomClimateCardView {
+    private fun card(s: EntityState, more: String = "", vars: Map<String, String> = emptyMap(), scope: Map<String, String> = emptyMap()): MushroomClimateCardView {
         calls.clear()
         store.putLocal(s)
         val ctx = VitroCardContext(
@@ -57,6 +57,7 @@ class MushroomClimateStepsTest {
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haConfig = { JSONObject().put("unit_system", JSONObject().put("temperature", "°C")) },
         )
+        ctx.cardVars = scope
         val raw = JSONObject("{type: 'custom:mushroom-climate-card', entity: 'climate.hall', show_temperature_control: true$more}")
         return MushroomClimateCardView(ctx, CardConfig(raw.getString("type"), raw)).also {
             activity.setContentView(FrameLayout(activity).apply { addView(it, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT)) })
@@ -88,6 +89,16 @@ class MushroomClimateStepsTest {
         ShadowLooper.idleMainLooper()
         assertEquals(0xFF010203.toInt(), shape())
         assertEquals(0xFF46505A.toInt(), button("off").tintColor)
+    }
+
+    @Test
+    fun climateTriplesResolveAliasesInTheCardScopeBeforeTheTheme() {
+        val c = card(range(19.0, 24.0), vars = mapOf("warm" to "40, 50, 60", "mush-rgb-blue" to "1, 2, 3"),
+            scope = mapOf("mush-rgb-state-climate-heat" to "var(--warm)", "warm" to "10, 20, 30",
+                "mush-rgb-blue" to "var(--cold)", "cold" to "70, 80, 90"))
+        val values = all(c).filterIsInstance<TextView>()
+        assertEquals(0xFF0A141E.toInt(), values.single { it.text.toString() == "19.0" }.currentTextColor)
+        assertEquals(0xFF46505A.toInt(), values.single { it.text.toString() == "24.0" }.currentTextColor)
     }
 
     @Test

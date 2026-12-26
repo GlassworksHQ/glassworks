@@ -60,7 +60,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = extLabel(ctx, 12.25f, ctx.theme.color("text-primary-color"), Inter.REGULAR, cut = true).apply {
+    private val chipText = ctx.cssVarColor("text-primary-color") ?: ctx.theme.color("text-primary-color")
+    private val chipLabel = extLabel(ctx, 12.25f, chipText, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -79,9 +80,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
     // Both code formats use ha-input. Keep the existing fills without a theme (the light keypad uses #f5f5f5).
-    private val fieldFill = if ("ha-color-form-background" in ctx.theme.themeDeclared ||
+    private val fieldFill = if ("ha-color-form-background" in ctx.cardVars || "ha-color-form-background" in ctx.theme.themeDeclared ||
         (if (ctx.theme.dark) "ha-color-neutral-20" else "ha-color-neutral-95") in ctx.theme.themeDeclared
-    ) ctx.theme.color("ha-color-form-background") else null
+    ) ctx.cssVarColor("ha-color-form-background") ?: ctx.theme.color("ha-color-form-background") else null
     private val codeField = object : MirrorFrameLayout(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)

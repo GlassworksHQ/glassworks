@@ -70,7 +70,7 @@ class AlarmPanelRowsTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The corpus case `alarm-panel` in a section [span] columns wide, laid out. */
-    private fun card(span: Int, theme: ThemeCatalog = ThemeCatalog(), dark: Boolean = true): AlarmPanelCardView {
+    private fun card(span: Int, theme: ThemeCatalog = ThemeCatalog(), dark: Boolean = true, scope: Map<String, String> = emptyMap()): AlarmPanelCardView {
         store.putLocal(EntityState("alarm_control_panel.house_alarm", "disarmed", mapOf(
             "friendly_name" to "House Alarm", "code_format" to "number", "code_arm_required" to false, "supported_features" to 6,
         )))
@@ -78,7 +78,7 @@ class AlarmPanelRowsTest {
         val root = FrameLayout(activity).apply { clipChildren = false }
         activity.setContentView(root)
         root.addView(section, FrameLayout.LayoutParams(((150 * span + 24 * (span - 1)) * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-        val card = AlarmPanelCardView(ctx(theme, dark), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house_alarm", "name": "Alarm"}""")))
+        val card = AlarmPanelCardView(ctx(theme, dark).apply { cardVars = scope }, LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house_alarm", "name": "Alarm"}""")))
         section.addView(card, HaGridLayout.LayoutParams(12 * span, full = true))
         repeat(3) { idle() }
         return card
@@ -97,6 +97,23 @@ class AlarmPanelRowsTest {
             val field = views.filterIsInstance<FrameLayout>().mapNotNull { it.background as? LayerDrawable }.single()
             assertEquals(0xFF384966.toInt(), (field.getDrawable(0) as GradientDrawable).color?.defaultColor)
         }
+    }
+
+    @Test
+    fun cardModOverridesTheChipAndBothCodeFormatsWithoutATheme() {
+        val card = card(2, scope = mapOf(
+            "text-primary-color" to "var(--chip)", "chip" to "#1b2742",
+            "ha-color-form-background" to "var(--field)", "field" to "#ccddff",
+        ))
+        val views = all(card)
+        assertEquals(0xFF1B2742.toInt(), views.filterIsInstance<TextView>().single { it.text.toString() == "Disarmed" }.currentTextColor)
+        assertEquals(0xFF1B2742.toInt(), views.filterIsInstance<MdiIconView>().first().tintColor)
+        val field = views.filterIsInstance<FrameLayout>().mapNotNull { it.background as? LayerDrawable }.single()
+        assertEquals(0xFFCCDDFF.toInt(), (field.getDrawable(0) as GradientDrawable).color?.defaultColor)
+        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "text")))
+        idle()
+        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
+        assertEquals(0xFFCCDDFF.toInt(), ((input.background as LayerDrawable).getDrawable(0) as ColorDrawable).color)
     }
 
     @Test
