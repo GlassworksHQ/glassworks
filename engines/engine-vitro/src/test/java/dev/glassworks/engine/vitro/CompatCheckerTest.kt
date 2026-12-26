@@ -562,7 +562,7 @@ class CompatCheckerTest {
         assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")
         assertIsland("""{"type": "custom:bubble-card", "card_type": "climate"}""", "`card_type: climate`")
         assertIsland("""{"type": "custom:layout-card", "layout_type": "custom:foo-layout", "cards": []}""", "`layout_type: custom:foo-layout`")
-        assertFrontend("""{"type": "markdown", "content": "<ha-alert alert-type=\"warning\">Door open</ha-alert>"}""", "`<ha-alert>`")
+        assertFrontend("""{"type": "markdown", "content": "<ha-alert><video></video></ha-alert>"}""", "`<video>`")
         assertFrontend("""{"type": "markdown", "content": "<details><summary>More</summary>x</details>"}""", "`<details>`")
         // Tags HA's sanitizer escapes show as text there too, so they don't count.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "markdown", "content": "<script>x</script> <iframe src=\"x\"></iframe>"}""")))
@@ -570,17 +570,17 @@ class CompatCheckerTest {
 
     /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
     @Test
-    fun gitHubsAlertsAndTaskListsInMarkdownGoToHa() {
+    fun markdownAlertsStayNativeButTaskListsGoToHa() {
         fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
             dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
         for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
             for (text in listOf("> [!$type]\n> Door open", "Hi\n\n>[!$type] Door open", "- a\n    > [!$type]\n    > b", "1. > [!$type]")) {
-                assertTrue(text, reason(text).toString().contains("alerts"))
+                assertNull(text, reason(text))
             }
         }
         // The first line of a quote, wherever it says so. The same texts in vitroCompat.test.ts and test_audit_vitro_dashboard.py.
         for (text in listOf("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]")) {
-            assertTrue(text, reason(text).toString().contains("alerts"))
+            assertNull(text, reason(text))
         }
         for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
             "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {
