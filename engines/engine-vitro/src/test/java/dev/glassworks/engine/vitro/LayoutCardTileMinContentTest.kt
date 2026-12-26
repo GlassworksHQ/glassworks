@@ -126,4 +126,28 @@ class LayoutCardTileMinContentTest {
     @Test fun threeColumnsAt15() = threeColumns(111.3f, 220.3f)
 
     @Test @Config(qualifiers = "420dpi") fun threeColumnsAt2625() = threeColumns(111.5f, 220.7f)
+
+    /** `features_position: inline`: the feature takes its half of the tile, and a long name is cut before it. */
+    @Test @Config(qualifiers = "tvdpi") fun aLongNameStopsBeforeInlineFeatures() {
+        store.putLocal(EntityState("switch.long", "on", mapOf("friendly_name" to "The very long name of a switch in the garden house")))
+        val tile = """{"type": "tile", "entity": "switch.long", "features": [{"type": "toggle"}], "features_position": "inline"}"""
+        val tiles = ArrayList<TileCardView>()
+        fun lay(layout: String): TileCardView {
+            tiles.clear()
+            val cfg = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "$layout"}, "cards": [$tile]}"""))
+            val view = LayoutCardView(ctx, cfg, { c -> TileCardView(ctx, c).also { tiles += it } }, widthDp = 324)
+            repeat(2) {
+                view.measure(MeasureSpec.makeMeasureSpec(Math.round(324 * ctx.dp), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(it, MeasureSpec.UNSPECIFIED))
+                view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+            }
+            return tiles.single()
+        }
+        for (layout in listOf("1fr", "minmax(0, 1fr)")) {
+            val t = lay(layout)
+            val name = t.titleView as dev.glassworks.engine.vitro.ui.GeckoCutText
+            assertTrue("$layout: the feature is beside the name", t.inlineFeatures!!.width > 0)
+            assertTrue("$layout: the name has its own view's room, ${name.width} px, not ${name.exactBox}", (name.exactBox ?: 0f) <= name.width)
+            assertTrue("$layout: the name ends in its view", name.layout.getLineWidth(0) <= name.width + 1)
+        }
+    }
 }

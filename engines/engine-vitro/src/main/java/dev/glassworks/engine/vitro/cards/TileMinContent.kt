@@ -42,9 +42,10 @@ internal fun TileCardView.tileMinContentExactPx(laid: Int, lines: List<TextView>
 
 /**
  * Tells the lines of a tile [widthPx] wide the exact room they have: one that just fits its column, as wide as the
- * tile's min-content, isn't cut for the part of a px its view is narrower.
+ * tile's min-content, isn't cut for the part of a px its view is narrower. Not beside inline features: they take half of it.
  */
 internal fun TileCardView.giveLinesExactRoom(widthPx: Int) {
+    if (inlineFeatures != null) return
     val room = (ExactOrigin.exactWidthOf(this, widthPx) ?: return) - besideLinesPx()
     if (room > 0) for (line in listOf(titleView, stateView)) (line as? GeckoCutText)?.placeExactBox(room.toFloat())
 }

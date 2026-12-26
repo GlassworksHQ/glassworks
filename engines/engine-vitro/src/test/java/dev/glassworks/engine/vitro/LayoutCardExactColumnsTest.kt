@@ -161,6 +161,23 @@ class LayoutCardExactColumnsTest {
      * the next card takes its cell, as CSS places what's shown; in the column layouts its column stays, empty.
      */
     @Test @Config(qualifiers = "tvdpi") fun aCardHiddenAndShownAgainInARow() {
+        // The first of a row too: the next card stands at the grid's edge then, whatever the gap and the padding are.
+        for ((layout, gap, edge) in listOf(Triple(""""grid-gap": "8px"""", 8.0, 0.0), Triple(""""padding": "4px 20px"""", 0.0, 20.0), Triple(""""grid-gap": "8px", "margin": "0 13px"""", 8.0, 9.0))) for (gone in 0..2) {
+            val inner = 316 - 2 * edge
+            val wide = (inner - 2 * gap) / 3
+            val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "1fr 1fr 1fr", $layout}, "cards": [{"type": "tile"}, {"type": "tile"}, {"type": "tile"}, {"type": "tile"}]}"""))
+            val blocks = ArrayList<View>()
+            val card = LayoutCardView(ctx, config, { Block(ctx.context).also { blocks += it } }, widthDp = 1280)
+            blocks[gone].visibility = View.GONE
+            card.measure(MeasureSpec.makeMeasureSpec(Math.round(324 * ctx.dp), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            blocks.filter { it.visibility != View.GONE }.forEachIndexed { i, v ->
+                val left = generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.left }
+                val want = 4 + edge + i * (wide + gap) + 4
+                assertEquals("$layout, card $gone hidden: the left of the one in column $i", want * ctx.dp, left.toDouble(), 1.0)
+                assertEquals("$layout, card $gone hidden: the right of the one in column $i", (want + wide - 8) * ctx.dp, (left + v.width).toDouble(), 1.0)
+            }
+        }
         val track = 316.0 / 3
         fun at(column: Int) = (8 + column * track).let { Math.round((it * ctx.dp)).toInt() to Math.round((it + track - 8) * ctx.dp).toInt() }
         for ((type, layout, hidden) in listOf(
