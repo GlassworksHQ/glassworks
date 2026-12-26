@@ -2256,12 +2256,12 @@ class PocketModeTest {
     }
 
     /** At the house, using the page as the phone goes over to the cabin's Wi-Fi. The app closes that page, and nobody else did. */
-    private fun usingItAsTheWifiGoes(outside: String?): Pair<String, String> {
+    private fun usingItAsTheWifiGoes(outside: String?, touches: Boolean = true): Pair<String, String> {
         val a = atHome(outside = outside)
         drawn()
         val places = twoPlaces()
-        a.onUserInteraction()
-        pass(1_000)
+        if (touches) a.onUserInteraction()
+        pass(if (touches) 1_000 else 5_000)
         val before = closes()
         on("cabin")
         networkSays()
@@ -2280,6 +2280,14 @@ class PocketModeTest {
         networkSays()
         pass(1_300)
         assertEquals("nor once it's there again", house, open)
+    }
+
+    /** Nobody touches a page to read it. */
+    @Test fun aPageSomeoneReadsGoesOnOutsideToo() = countingEnds {
+        val (house) = usingItAsTheWifiGoes(outside = remote, touches = false)
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+        assertTrue("You're at Cabin" in anywhere(opened!!.get()))
     }
 
     /** There's nothing left to interrupt. */
@@ -2405,6 +2413,34 @@ class PocketModeTest {
         tap(a, "I'm home here")
         assertNull("the one there now", KioskPrefs(app).homes!!.current!!.haId)
         assertTrue(loads().last().startsWith("$local/"))
+    }
+
+    /** While [block] runs, nothing that the app saves reaches the disk, and Android says so. */
+    private fun withAFullDisk(block: () -> Unit) {
+        val (prefs, kept) = listOf("shared_prefs", "kept_prefs").map { java.io.File(app.dataDir, it) }
+        assertTrue(prefs.renameTo(kept) && prefs.createNewFile())
+        try { block() } finally { assertTrue(prefs.delete() && kept.renameTo(prefs)) }
+    }
+
+    @Test fun norWhenThatCantBeWrittenDown() {
+        val a = atHome()
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        homes.change(open!!) { it.copy(haId = "ours") }
+        withAFullDisk {
+            assertFalse("the disk is full", homes.change(open!!) { it.copy(name = "Lake") })
+            announced!!(HaService("another", "Someone's", listOf(local)))
+            pass(1_500)
+        }
+        assertNull("it isn't written", homes.current!!.stranger)
+        assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
+        leaveAndComeBack {}
+        assertTrue("also later on this connection", loads().last().startsWith("$remote/"))
+        leaveAndComeBack { on("home", which = 77) }
+        homes.change(open!!) { it.copy(sure = 77) }
+        leaveAndComeBack {}
+        assertTrue("another connection is another matter: ${loads()}", loads().last().startsWith("$local/"))
+        assertFalse(a.isFinishing)
     }
 
     // ---- a way out of every screen

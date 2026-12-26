@@ -96,8 +96,20 @@ object HomeReach {
      */
     fun anotherHere(home: Home, on: HomeNetwork): Home = home.copy(sure = null, stranger = on.which)
 
+    /** Another Home Assistant said that at [home]'s address [on] this network. If it can't be written, the disk is full, say, it counts all the same for as long as the app runs. */
+    internal fun anotherHere(homes: Homes, home: Home, on: HomeNetwork) {
+        if (!homes.change(home.id) { anotherHere(it, on) }) synchronized(this) { unwritten += Said(home.id, inside(home), on.which) }
+    }
+
+    private data class Said(val home: String, val at: String?, val which: Long)
+
+    @Volatile private var unwritten: Set<Said> = emptySet()
+
+    /** Someone says that this is the home [home] all the same. */
+    @Synchronized internal fun thisIsIt(home: String) { unwritten = unwritten.filterTo(mutableSetOf()) { it.home != home } }
+
     /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
-    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which) net.copy(stranger = true) else net
+    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which || Said(home.id, inside(home), net.which) in unwritten) net.copy(stranger = true) else net
 
     /** [learnt] for a new [home] that was signed in to [on] that network, if it goes by its address at home. */
     fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && inside(home) == home.base) learnt(home, on) else home

@@ -700,10 +700,10 @@ object HaAuth {
 
     private fun mayCarry(home: Home, url: String) = app?.let { HomeReach.allowed(it, home, url) } == true
 
-    /** Revokes the sign-in of [home], which the app has let go of already, on a thread of its own: [home] is as it was, and may be gone. */
+    /** Revokes the sign-in of [home], which the app has let go of already, on a thread of its own: [home] is as it was, and may be gone. If it's still there, what was heard of its address since counts too. */
     private fun revokeApart(auth: StoredAuth, base: String?, home: Home, reason: String) {
         // Revoking sends the token: never to an address that isn't the sign-in's own, nor on a network the phone came to since.
-        if (base != null && auth.isFor(base)) apart { if (mayCarry(home, base)) revoke(auth, reason) else notRevoked(reason) } else notRevoked(reason)
+        if (base != null && auth.isFor(base)) apart { if (mayCarry(prefs.homes?.get(home.id) ?: home, base)) revoke(auth, reason) else notRevoked(reason) } else notRevoked(reason)
     }
 
     /** Off the auth thread, where a request to a home that's out of reach may hold everything up: someone tapped, and waits. */
@@ -914,6 +914,7 @@ object HaAuth {
         val home = home() ?: return false
         // Whatever was announced there is no longer what the home is known by: another Home Assistant may be set up at its address.
         if (!on.local || !stillOn(on) || prefs.homes?.change(home) { HomeReach.learnt(it, on).let { h -> h.copy(haId = null, stranger = null, addresses = h.addresses.map { a -> a.copy(id = null) }) } } != true) return false
+        HomeReach.thisIsIt(home)
         lookedOn = null // its Home Assistant may still have to say that the address there is its own
         return true
     }

@@ -1070,6 +1070,19 @@ class HomesSignInTest {
         x.await { it.startsWith("/auth/revoke") }
     }
 
+    /** And between the two someone else announces themselves at the home's address, which is still there to be read again. */
+    @Test fun aSignOutThatIsOvertakenByAStrangerTellsNobody() {
+        val (a, _) = two()
+        token()
+        x.asked.clear()
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { homes.change(a) { HomeReach.anotherHere(it, net) }; done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        repeat(2) { finished("ha-home") } // the sign-out, and what it leaves to a thread of its own
+        assertEquals(emptyList<String>(), x.asked.toList())
+        assertFalse(HaAuth.signedIn)
+    }
+
     @Test fun signingOutElsewhereGoesOverHttps() {
         twoWays()
         token()
