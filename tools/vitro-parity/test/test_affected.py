@@ -146,9 +146,6 @@ def module(**over):
     return A.Module(module_files(**over))
 
 
-def decl(m, path, name):
-    return (path, name)
-
 
 _REAL = None
 
@@ -1061,7 +1058,6 @@ internal object CustomButtonCardSpec : CardSpec(
         self.assertEqual(json.loads(out), sorted(c for c, v in self.cases.items() if A.drawn(v)))
 
     def test_the_github_output_names_the_affected_cases_apart_from_the_smoke_set(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as d:
             out = os.path.join(d, "out")
             # No change between a commit and itself: skipped, and no case is this change's own.
@@ -1076,7 +1072,6 @@ internal object CustomButtonCardSpec : CardSpec(
         self.assertIn("affected_cases=", lines)
 
     def test_affected_file_writes_only_affected_cases_without_smoke(self):
-        import tempfile
         with tempfile.TemporaryDirectory() as d:
             cases_file = os.path.join(d, "cases.txt")
             affected_file = os.path.join(d, "affected.txt")
