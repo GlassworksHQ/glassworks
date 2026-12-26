@@ -10,9 +10,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TrendGraphFeatureView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -23,6 +26,8 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.testing.RepoFiles
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -176,7 +181,7 @@ class TrendGraphOriginYTest {
 
     private fun baselines(tile: TileCardView) = listOf(tile.titleView, tile.stateView).map { text ->
         generateSequence(text as View) { it.parent as? View }.takeWhile { it !== tile }.sumOf { it.top } +
-            text.baseline + text.translationY.toInt()
+            text.drawnBaseline + text.translationY.toInt()
     }
 
     @Test
@@ -190,6 +195,21 @@ class TrendGraphOriginYTest {
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-213dpi")
     fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(60.0 / 45, 6.5, 5.5)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun aTallStateFontStillFollowsTheFixedRow() {
+        val card = """{"type":"tile","entity":"sensor.lounge","vertical":true}"""
+        val laid = laid(120f, card, 2, cardLayout = "grid")
+        val state = laid.tile.stateView as GeckoCutText
+        val font = Typeface.createFromFile(RepoFiles.root.resolve("engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf"))
+        CssLineBoxSpan.registerWebFace(1000, 1303, -453, 1303, -453, 0, true, font)
+        state.typeface = font
+        pass(laid.grid)
+        assertTrue(state.lineBoxShiftPx != 0)
+        // Pacifico at 16 device px has ascent 21 and descent 7. The line center is 96 CSS px down.
+        assertEquals(135, baselines(laid.tile).last())
+    }
 
     @Test
     @Config(qualifiers = "w960dp-h480dp-land-420dpi")

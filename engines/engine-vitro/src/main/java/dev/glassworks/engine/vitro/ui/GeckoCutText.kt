@@ -700,9 +700,8 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         if (!GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) return 0f
         val box = width - compoundPaddingLeft - compoundPaddingRight
         val line = layout ?: return 0f
-        // Undo only the centering, keeping the same half letter spacing as a left-aligned line.
         if (laidOutWider && line.width == box + 1)
-            return paint.letterSpacing * textSize / 2f - exactCentre.androidCentredLeft(line, text, line.width, paint, resources.displayMetrics.density)
+            return exactCentre.ownBoxOffset(line, text, box, paint, resources.displayMetrics.density)
         return exactCentre.offset(line, text, box, paint, resources.displayMetrics.density)
     }
 

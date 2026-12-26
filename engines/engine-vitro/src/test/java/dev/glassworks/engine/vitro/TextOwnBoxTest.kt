@@ -22,8 +22,11 @@ import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LegendItem
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -95,6 +98,30 @@ class TextOwnBoxTest {
             t.text = "Hall"
             t.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), free)
             assertEquals("another text's line is its own", 0f, t.textOriginPx, 0f)
+        }
+    }
+
+    @Test fun aCenteredHebrewNameKeepsItsRightEdgeInAWiderLayout() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            fun draw(gravity: Int): Bitmap {
+                val t = subtitle("אורח").apply { this.gravity = gravity or Gravity.CENTER_VERTICAL }
+                t.measure(free, free)
+                val width = t.measuredWidth
+                // Give the line the extra layout pixel used by layOutWhole, then draw into the original box.
+                at(width + 1, t)
+                val box = width - t.compoundPaddingLeft - t.compoundPaddingRight
+                assertEquals(Layout.DIR_RIGHT_TO_LEFT, t.layout.getParagraphDirection(0))
+                assertEquals(box + 1, t.layout.width)
+                assertEquals("אורח", shown(t))
+                t.textOriginPx = if (gravity == Gravity.RIGHT) -1f else GeckoTextCentre().ownBoxOffset(
+                    t.layout, t.text, box, t.paint, t.resources.displayMetrics.density,
+                )
+                return Bitmap.createBitmap(width, t.height, Bitmap.Config.ARGB_8888).also { t.draw(Canvas(it)) }
+            }
+            assertTrue(draw(Gravity.RIGHT).sameAs(draw(Gravity.CENTER_HORIZONTAL)))
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
         }
     }
 

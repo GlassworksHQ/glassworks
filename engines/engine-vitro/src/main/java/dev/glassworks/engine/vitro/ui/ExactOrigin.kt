@@ -10,6 +10,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.FeatureColumn
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.SpecialRows
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.exactFeatureSlot
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
@@ -386,8 +387,9 @@ internal object ExactOrigin {
             // (#3502, b734: "Reading lamp" at 107.3 px in GeckoView, 108 here). A text that centres a tall font in its line
             // when it draws keeps its place.
             // So does a name in a height its parent told: laid out in whole px, it stood a px over its line at 2x (#3493).
-            if ((grid || unstretchedVertical || told && view === title) && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
-                return (target - (rowTop + column.top + view.top + view.baseline)).toFloat()
+            // Fixed rows also account for the shift a tall web font applies while drawing.
+            if (grid || (unstretchedVertical || told && view === title) && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
+                return (target - (rowTop + column.top + view.top + view.drawnBaseline)).toFloat()
             }
             return (target - snap(0f, base)).toFloat()
         }
