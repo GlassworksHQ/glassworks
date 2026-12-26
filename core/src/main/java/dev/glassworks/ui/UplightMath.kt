@@ -182,10 +182,9 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 if (limit == null && pixel[3] <= 0f) continue
                 val o = (y * w + x) * 4
                 val a = if (limit == null) d.quantize(pixel[3]) else 255
-                val noise = if (limit == null) 1.5f else 1.5f * (pixel[3] / 255f)
                 for (c in 0..2) {
                     val base = if (limit == null) 0 else night[c]
-                    px[o + c] = (base + gain * pixel[c] + noise * d.noise()).roundToInt().coerceIn(0, a).toByte()
+                    px[o + c] = (base + gain * pixel[c] + 1.5f * d.noise()).roundToInt().coerceIn(0, a).toByte()
                 }
                 // Don't dim the entire picture to leave room for noise. Only at the very peak can
                 // rounding and noise tip a pixel over the limit, by at most two steps per channel.
@@ -198,10 +197,15 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 }
                 // At low levels Android can round night over night a step darker. Let the ground
                 // show through at the rim, removing its share from the premultiplied picture.
-                val alpha = if (limit == null) a else pixel[3].roundToInt()
-                if (limit != null && alpha < 255) for (c in 0..2) {
-                    val ground = (night[c] * (255 - alpha) + 127) / 255
-                    px[o + c] = ((px[o + c].toInt() and 255) - ground).coerceIn(0, alpha).toByte()
+                var alpha = a
+                if (limit != null && pixel[3] < 255f) {
+                    // Dither the ground's share by one blue step, or the fade shows in vertical bands.
+                    val spread = min(pixel[3], 255f / night[2])
+                    alpha = (pixel[3] + spread * d.noise()).roundToInt().coerceIn(0, 255)
+                    for (c in 0..2) {
+                        val ground = (night[c] * (255 - alpha) + 127) / 255
+                        px[o + c] = ((px[o + c].toInt() and 255) - ground).coerceIn(0, alpha).toByte()
+                    }
                 }
                 px[o + 3] = alpha.toByte()
             }
