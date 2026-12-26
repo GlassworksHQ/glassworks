@@ -25,6 +25,7 @@ import android.widget.FrameLayout
 import dev.glassworks.assist.OrbBakes
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
+import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.theme.Themes
 import dev.glassworks.timers.Anchor
 import dev.glassworks.timers.BoardView
@@ -178,6 +179,9 @@ class TimerOverlay(
         drawingPosition == 0 -> childCount - 1
         else -> drawingPosition - 1
     }
+
+    /** [TimerDoneView.prepareWith]. */
+    fun prepareWith(assist: PaneSwitch?) = done.prepareWith(assist)
 
     fun layoutParams(): LayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 

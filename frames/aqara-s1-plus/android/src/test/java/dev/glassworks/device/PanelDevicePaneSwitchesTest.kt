@@ -1,6 +1,8 @@
 package dev.glassworks.device
 
 import android.app.Application
+import dev.glassworks.assist.Chimes
+import dev.glassworks.pane.Pane
 import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +40,7 @@ class PanelDevicePaneSwitchesTest {
     private val runtime = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
     private val mdns = RecordingMdns()
     private lateinit var device: PanelDevice
+    private val chimesBefore = Chimes.asked
     private val port get() = mdns.starts.single().port
 
     private fun switch(id: String) = runtime.paneDefinitions(app).single { it.id == id }.switch!!
@@ -70,6 +73,28 @@ class PanelDevicePaneSwitchesTest {
         val end = System.currentTimeMillis() + 5_000
         while (threadAlive(name) != alive && System.currentTimeMillis() < end) Thread.sleep(10)
         assertEquals("thread $name alive", alive, threadAlive(name))
+    }
+
+    @Test fun theChimesAreRequestedBeforeAssistStartsAtBootAndWhenSwitchedBackOn() {
+        device.stop()
+        val calls = mutableListOf<Int>()
+        val assist = object : Pane {
+            override val id = "assist"
+            override fun start() { calls += Chimes.asked }
+        }
+        val second = ManualExecutor()
+        switch("assist").on = true
+        device = PanelDevice(app, runtime, { listOf(assist) }, onApiHello = { _, _ -> }, exec = second, mdns = RecordingMdns(),
+            apiPort = 0, apiBindAddress = InetAddress.getLoopbackAddress())
+        device.start()
+        second.runDue()
+        for (on in listOf(false, true)) {
+            switch("assist").on = on
+            ShadowLooper.idleMainLooper()
+            second.runDue()
+        }
+        assertEquals(listOf(chimesBefore + 1, chimesBefore + 2), calls)
+        assertEquals(chimesBefore + 2, Chimes.asked)
     }
 
     @Test fun aPaneOffWhenThePanelStartsIsNotStarted() {
@@ -181,6 +206,18 @@ class PanelDevicePaneSwitchesTest {
             c.awaitDisconnectRequest()
         }
         Client(port).use { assertEquals(0, it.voiceFeatures()) }
+    }
+
+    /** #4655: only voice plays the chimes, a finished timer's too. Turned on, they're made at once, so the first wake word chimes on time. */
+    @Test fun theChimesAreMadeOnlyForVoice() {
+        assertEquals("voice was off at the start", chimesBefore, Chimes.asked)
+        set("notifications", false)
+        set("diagnostics", false)
+        assertEquals("another switch", chimesBefore, Chimes.asked)
+        set("assist", true)
+        assertEquals("voice on", chimesBefore + 1, Chimes.asked)
+        set("assist", false)
+        assertEquals("and off again", chimesBefore + 1, Chimes.asked)
     }
 
     @Test fun anotherSwitchKeepsHomeAssistantConnected() {
