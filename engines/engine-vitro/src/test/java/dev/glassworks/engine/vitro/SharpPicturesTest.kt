@@ -236,6 +236,16 @@ class SharpPicturesTest {
         turn(10) // Let the first layout's look and the last copy's frame pass.
     }
 
+    /** Let a worker deliver its result without advancing to the next frame or scheduled look. */
+    private fun finishCopy(done: () -> Boolean) {
+        repeat(2_000) {
+            ShadowLooper.idleMainLooper()
+            if (done()) return
+            Thread.sleep(2)
+        }
+        throw AssertionError("copy did not arrive")
+    }
+
     @Test fun theOutgoingOneCountsThroughItsLastFrame() = page(3, room = 1) { scroll, rows ->
         start(rows)
         val pictures = rows[0].sized.picturesForTests
@@ -250,12 +260,7 @@ class SharpPicturesTest {
                 org.robolectric.shadows.ShadowChoreographer.setPaused(true)
                 org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
             }
-            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (rows[0].sharp && System.nanoTime() < end) {
-                ShadowLooper.idleMainLooper()
-                Thread.yield()
-            }
-            assertFalse(rows[0].sharp)
+            finishCopy { !rows[0].sharp }
             ShadowLooper.idleMainLooper(16, TimeUnit.MILLISECONDS)
             assertFalse(first.isRecycled)
             assertEquals(2 * one, pictures.used)
@@ -283,6 +288,19 @@ class SharpPicturesTest {
         assertSame(first, rows[0].now)
         assertEquals(1, rows[0].all.size)
         draws(scroll, rows)
+    }
+
+    @Test fun backWhenTheCopyArrivesBeforeTheNextLook() = page(3, room = 1) { scroll, rows ->
+        start(rows)
+        val first = rows[0].now!!
+        whileCopying(first) {
+            scroll.to(2)
+            until("last is sharp") { rows[2].sharp }
+            scroll.to(0)
+        }
+        finishCopy { !rows[0].sharp || !rows[2].sharp }
+        assertSame(first, rows[0].now)
+        assertEquals(1, rows[0].all.size)
     }
 
     @Test fun removingThePictureWakesTheNextWithoutAScroll() = page(2, room = 1) { _, rows ->
