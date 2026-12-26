@@ -21,6 +21,7 @@ import dev.glassworks.platform.Platform
 import dev.glassworks.platform.WindowBrightness
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.math.abs
 import kotlin.math.log10
 
 /**
@@ -109,6 +110,16 @@ class ScreenPolicy(
          * lowest brightness is 0 (the lululemon Mirror's) the backlight goes off; elsewhere it is the lowest it goes.
          */
         const val BLACKOUT_BRIGHTNESS = 0f
+
+        /**
+         * Auto brightness goes [EASE_SHARE] of what's left every [EASE_MS] until it's there, on its own clock: sensors
+         * report as often as they like (an S1's once a second, a Shelly's five times), and most say nothing at all
+         * once the light is steady (#4439). About four seconds from a lit room's level to a dark one's.
+         */
+        const val EASE_MS = 400L
+        private const val EASE_SHARE = 0.3f
+        /** A target this close to the brightness isn't worth a change: a flickering reading would keep it moving. */
+        private const val EASE_MIN = 0.01f
 
         /** The most automatic brightness may reach: [max], or full while something [held] the screen. */
         fun brightnessCap(held: Boolean, max: Float): Float = if (held) 1f else max
@@ -406,6 +417,7 @@ class ScreenPolicy(
         darkPage = false
         onIdle?.invoke(0)
         handler.removeCallbacks(tick)
+        stopEasing()
         presence?.stop(ctx)
         light?.stop(ctx)
         screenButton?.stop()
@@ -501,6 +513,7 @@ class ScreenPolicy(
         if (blackout) return
         blackout = true
         screenOn = false
+        stopEasing() // the wake goes straight to the room's level
         setKeepOn(true)
         sendBrightness()
         onBlackout?.invoke(true)
@@ -878,6 +891,7 @@ class ScreenPolicy(
                 // Late, from the sleep before somebody walked up: they have the screensaver already.
                 if (!arriving || !pm.isInteractive) onIdle?.invoke(0)
                 screenOn = false
+                if (easing) updateBrightness(immediate = true) // nobody sees the rest of the way
                 // Turned off by the power key or anything else: don't hold it against that. Not when a wake
                 // already turned it on again (a late broadcast from the sleep before it).
                 if (!pm.isInteractive) {
@@ -955,13 +969,12 @@ class ScreenPolicy(
         val prev = lux
         lux = value
         updateBrightness()
-        if (prev.isNaN() || kotlin.math.abs(prev - lux) > maxOf(5f, prev * 0.2f)) notifyChanged()
+        if (prev.isNaN() || abs(prev - lux) > maxOf(5f, prev * 0.2f)) notifyChanged()
     }
 
     /**
      * Re-applies the brightness policy after a settings change (main thread). [immediate] jumps to the new target
-     * instead of easing toward it: the light sensor reports only changes, so in a steady room no reading would
-     * come to finish the easing (a new Max auto brightness from Home Assistant, #477).
+     * instead of easing toward it (a new Max auto brightness from Home Assistant, #477).
      */
     fun refreshBrightness(immediate: Boolean = false) {
         if (started) updateBrightness(immediate)
@@ -1024,8 +1037,21 @@ class ScreenPolicy(
         return effective.coerceIn(0.01f, 1f)
     }
 
+    /** On the way to the room's level: [ease] is due. Main thread. */
+    private var easing = false
+    private val ease = Runnable {
+        easing = false
+        updateBrightness()
+    }
+
+    private fun stopEasing() {
+        easing = false
+        handler.removeCallbacks(ease)
+    }
+
     private fun updateBrightness(immediate: Boolean = false) {
         if (!prefs.autoBrightness || lux.isNaN()) {
+            stopEasing()
             val manual = if (prefs.autoBrightness) -1f else prefs.manualBrightness.let { if (it > 0f) it else -1f }
             if (brightness != manual) {
                 brightness = manual
@@ -1039,11 +1065,18 @@ class ScreenPolicy(
         // 0 lux -> min, ~1000 lux -> max, logarithmic in between.
         val t = (log10(lux.coerceAtLeast(0f) + 1f) / 3f).coerceIn(0f, 1f)
         val target = min + (max - min) * t
-        // Smooth, and ignore tiny changes to avoid flicker.
-        val next = if (brightness < 0f || immediate) target else brightness + (target - brightness) * 0.3f
-        if (brightness < 0f || kotlin.math.abs(next - brightness) > 0.01f) {
-            brightness = next
-            sendBrightness()
+        val jump = immediate || brightness < 0f || !screenOn
+        if (easing && !jump) return // the next step goes toward the new target
+        stopEasing()
+        val left = target - brightness
+        if (brightness >= 0f && abs(left) <= EASE_MIN) return
+        // The last step goes all the way: a share of what's left never gets there.
+        val arrives = jump || abs(left) * (1f - EASE_SHARE) <= EASE_MIN
+        brightness = if (arrives) target else brightness + left * EASE_SHARE
+        sendBrightness()
+        if (!arrives) {
+            easing = true
+            handler.postDelayed(ease, EASE_MS)
         }
     }
 

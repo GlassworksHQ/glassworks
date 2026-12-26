@@ -350,14 +350,19 @@ class ScreenBehaviourPinTest {
         h.light(0f)
         h.light(999f)
         h.light(999f)
+        assertEquals("at once, and a second reading doesn't hurry it", listOf(0.1f, 0.37f), h.brightnessCalls.map { Math.round(it * 1000) / 1000f })
+        h.advance(ScreenPolicy.EASE_MS)
         assertEquals(listOf(0.1f, 0.37f, 0.559f), h.brightnessCalls.map { Math.round(it * 1000) / 1000f })
+        h.advance(5_000)
+        assertEquals("all the way, with no other reading (#4439)", 1f, h.brightness, 1e-4f)
     }
 
     @Test fun brightnessIgnoresSteps() {
         h.setClock(12, 0)
         h.start()
         h.light(0f)
-        h.light(0.2f)
+        h.light(0.05f)
+        h.advance(5_000)
         assertEquals(1, h.brightnessCalls.size)
         assertEquals(0.1f, h.brightness, 1e-6f)
     }
