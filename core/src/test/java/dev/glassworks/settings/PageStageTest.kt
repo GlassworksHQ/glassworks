@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
@@ -118,7 +119,8 @@ class PageStageTest {
         assertTrue("${page.scrollY}", page.scrollY > 0)
         // A short swipe that starts on the light scrolls too.
         page.scrollTo(0, 0)
-        slide(0f to -5f, 0f to -12f, 0f to -40f)
+        val slop = ViewConfiguration.get(context).scaledTouchSlop
+        slide(0f to -0.7f * slop, 0f to -1.5f * slop, 0f to -4f * slop)
         assertTrue("${page.scrollY}", page.scrollY > 0)
     }
 
