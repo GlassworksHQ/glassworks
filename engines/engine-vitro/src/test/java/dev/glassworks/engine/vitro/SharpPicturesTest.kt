@@ -51,9 +51,9 @@ class SharpPicturesTest {
 
     @Before fun fresh() = VitroImageCache.clear()
 
-    /** A 1920 x 1080 photo of one color, so that each is a picture of its own. */
+    /** A 1920 x 1080 photo with a color of its own, from there to red: one that's flat would be in full color. */
     private fun photo(color: Int): String {
-        val photo = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        val photo = Bitmap.createBitmap(IntArray(1920 * 1080) { (color and 0xFF00FFFF.toInt()) or (it / 1920 / 5 shl 16) }, 1920, 1080, Bitmap.Config.ARGB_8888)
         return "data:image/jpeg;base64," + ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray().let { Base64.encodeToString(it, Base64.NO_WRAP) }
     }
 
