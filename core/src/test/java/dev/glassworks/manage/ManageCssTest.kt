@@ -102,6 +102,14 @@ class ManageCssTest {
         assertEquals("relative", computed(all, listOf(El("p", "meta", "lgm")), "position"))
     }
 
+    /** "Home Assistant & Dashboard" is wider than the sidebar in some languages: it takes a second line, as on the panel. */
+    @Test
+    fun longNamesInTheMenuWrapInsteadOfBeingCut() {
+        val name = listOf(El("nav"), El("a", "ni"), El("span", "nt"))
+        val rules = rules(ManagePages.MANAGE_CSS + ManagePages.DIALOG_CSS)
+        for (prop in listOf("white-space", "text-overflow", "overflow")) assertEquals(prop, null, computed(rules, name, prop))
+    }
+
     /** The cascade keeps up with the stylesheet: a row's text still gets its own look. */
     @Test
     fun rowTextStillStyled() {

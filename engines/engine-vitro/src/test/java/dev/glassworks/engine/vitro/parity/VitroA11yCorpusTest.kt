@@ -139,7 +139,9 @@ internal object A11yWalk {
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val found = ArrayList<String>()
             val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
+            // Without one (a case only the device run compares), its fixture's own states: its cards would say their entity isn't there.
+            val given = if (ref == null) case.withFixture(root) else case
+            val render = renderer.render(given, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
             val v = render.root as VitroView
             view = v
             found += problems(v).map { "${case.id}: $it" }
