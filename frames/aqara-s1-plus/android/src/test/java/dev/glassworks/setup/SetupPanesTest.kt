@@ -21,7 +21,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import dev.glassworks.ui.Glass
+import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Mockup
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
@@ -30,7 +30,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Setup's Panes group (#63 round 2): the Panes step only chooses which panes are on, Continue applies
  * every card; a pane that is on then has its own steps under Panes. And moving between steps: a step
- * that is done says so with Continue, the rail and Continue move in a preview.
+ * that is done says so with Continue, and Back goes to the one before.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
@@ -114,7 +114,7 @@ class SetupPanesTest {
         val s = overlay()
         assertEquals(null, shown(s, "Zigbee coordinator")) // no mode here: the radio's own step asks it
         assertFalse(s.wanted("radio"))
-        all(s, Glass.Toggle::class.java)[1].performClick() // the radio on
+        all(s, ChoiceTile::class.java)[1].performClick() // the radio on
         assertTrue(continueAndWait(s))
         assertEquals(setOf("voice true", "radio true"), applied.toSet()) // each card on its own thread: any order
         assertTrue(s.panesChosen)
@@ -127,18 +127,18 @@ class SetupPanesTest {
         val choice = PaneChoice({ title }, "For your devices", on = { false }, apply = { null })
         val s = overlay(listOf(SetupPane(choice, listOf(radioStep), "radio")))
         val label = checkNotNull(shown(s, title))
-        all(s, Glass.Toggle::class.java).single().performClick()
+        all(s, ChoiceTile::class.java).single().performClick()
 
         title = "Zigbee / Thread radio"
         s.render(model(SetupFlow.PANES))
         assertEquals(title, label.text.toString())
-        assertTrue(all(s, Glass.Toggle::class.java).single().checked)
+        assertTrue(all(s, ChoiceTile::class.java).single().on)
     }
 
     @Test
     fun turningVoiceOffAppliesItLikeAnyCard() {
         val s = overlay()
-        all(s, Glass.Toggle::class.java)[0].performClick()
+        all(s, ChoiceTile::class.java)[0].performClick()
         assertTrue(continueAndWait(s))
         assertEquals(setOf("voice false", "radio false"), applied.toSet()) // any order
     }
@@ -183,9 +183,9 @@ class SetupPanesTest {
         val s = overlay(listOf(SetupPane(PaneChoice("Music", "A Sendspin speaker", on = { music }, apply = { on -> release.await(5, TimeUnit.SECONDS); music = on; null }), emptyList())))
         shown(s, "Continue")!!.performClick()
         waitFor("applying") { s.holdsPanes }
-        val t = all(s, Glass.Toggle::class.java)[0]
+        val t = all(s, ChoiceTile::class.java)[0]
         t.performClick() // the person taps while it applies
-        assertEquals(true, t.checked) // nothing changes
+        assertEquals(true, t.on) // nothing changes
         release.countDown()
         waitFor("done") { !s.holdsPanes }
         assertEquals(true, music)
@@ -249,7 +249,7 @@ class SetupPanesTest {
         ))
         var done = false
         s.onPanesDone = { done = true }
-        all(s, Glass.Toggle::class.java)[0].performClick() // voice off
+        all(s, ChoiceTile::class.java)[0].performClick() // voice off
         shown(s, "Continue")!!.performClick()
         waitFor("refused") { shown(s, "Music: the player didn't start") != null }
         assertTrue(s.holdsPanes)
@@ -276,7 +276,7 @@ class SetupPanesTest {
         // Verifier 4bc205dc: a preview's Continue marked the live Panes step chosen.
         radioOn = false
         val s = overlay(m = model(SetupFlow.PANES, preview = true))
-        all(s, Glass.Toggle::class.java)[1].performClick() // the radio on, in the preview
+        all(s, ChoiceTile::class.java)[1].performClick() // the radio on, in the preview
         shown(s, "Continue")!!.performClick()
         Mockup.idle()
         s.hide()
@@ -292,31 +292,28 @@ class SetupPanesTest {
         // forgetPreview: what a closed preview answered doesn't carry into the next one.
         radioOn = false
         val s = overlay(m = model(SetupFlow.PANES, preview = true))
-        all(s, Glass.Toggle::class.java)[1].performClick()
+        all(s, ChoiceTile::class.java)[1].performClick()
         shown(s, "Continue")!!.performClick()
         Mockup.idle()
         s.hide()
         s.render(model(SetupFlow.PANES, preview = true))
         Mockup.idle()
-        assertFalse(all(s, Glass.Toggle::class.java)[1].checked) // the radio as it runs: off
+        assertFalse(all(s, ChoiceTile::class.java)[1].on) // the radio as it runs: off
     }
 
     @Test
     fun addItByHandFoldsAgainOnAnotherStep() {
-        val s = overlay(m = model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.HA), preview = true))
+        val s = overlay(m = model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.HA), preview = true))
         shown(s, "Show manual address")!!.performClick()
         Mockup.idle()
         assertTrue(shown(s, "192.0.2.10 · port 6053") != null)
-        all(s, View::class.java).first { it.contentDescription == "Wi-Fi" && it.isClickable }.performClick()
-        Mockup.idle()
-        all(s, View::class.java).first { it.contentDescription == "Home Assistant" && it.isClickable }.performClick()
-        Mockup.idle()
-        all(s, View::class.java).first { it.contentDescription == "Add panel" && it.isClickable }.performClick()
+        SetupEyes.tap(s, "Back") // Sign in, and on again
+        shown(s, "Continue")!!.performClick()
         Mockup.idle()
         assertTrue(shown(s, "Show manual address") != null) // folded again
         shown(s, "Show manual address")!!.performClick()
         s.hide()
-        s.render(model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.HA), preview = true))
+        s.render(model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.HA), preview = true))
         Mockup.idle()
         assertTrue(shown(s, "Show manual address") != null) // and after the screen was closed
     }
@@ -329,20 +326,33 @@ class SetupPanesTest {
         assertTrue(shown(s, "Use another network") != null)
         shown(s, "Continue")!!.performClick()
         Mockup.idle()
-        assertTrue(shown(s, "Scan to sign in") != null) // Home Assistant's first step
+        assertTrue(shown(s, "There it is") != null) // Home Assistant's first step
+        SetupEyes.tap(s, "That's my home")
+        assertTrue(shown(s, "Scan to sign in") != null)
     }
 
     @Test
-    fun theRailMovesAPreviewAndHoldsALiveSetup() {
-        // A preview: any row, by touch.
-        val p = overlay(m = model(SetupFlow.WIFI, done = emptySet(), preview = true, online = false))
-        all(p, View::class.java).first { it.contentDescription == "Home Assistant" && it.isClickable }.performClick()
-        Mockup.idle()
-        assertTrue(shown(p, "Scan to sign in") != null)
-        // Live: a step that isn't reached yet doesn't open.
-        val live = overlay(m = model(SetupFlow.WIFI, done = emptySet(), online = false))
-        all(live, View::class.java).firstOrNull { it.contentDescription == "Home Assistant" && it.isClickable }?.performClick()
-        Mockup.idle()
-        assertTrue(shown(live, "Connect to Wi-Fi") != null)
+    fun backGoesToTheStepBeforeWhereThatIsDone() {
+        val s = overlay()
+        SetupEyes.tap(s, "Back")
+        assertTrue(shown(s, "Added to Home Assistant") != null)
+        SetupEyes.tap(s, "Back")
+        assertTrue(shown(s, "Signed in") != null)
+        SetupEyes.tap(s, "Back")
+        assertTrue(shown(s, "Connected to Example-WiFi") != null)
+        assertTrue("the first step has none", SetupEyes.views(s).none { it.isShown && it.contentDescription == "Back" })
+        repeat(3) { SetupEyes.tap(s, "Continue") }
+        assertTrue("and Continue comes back to it", shown(s, "What should it do?") != null)
+    }
+
+    /** A pane that asks for itself (the radio) has no tile: Continue turns it on, and its own step asks. */
+    @Test
+    fun aPaneThatAsksForItselfHasNoTile() {
+        val asks = SetupPane(PaneChoice("Zigbee / Thread radio", "For your devices", on = { false }, apply = { on -> applied += "radio $on"; null }, asksItself = true), listOf(radioStep))
+        val s = overlay(listOf(panes[0], asks))
+        assertEquals(listOf("Voice"), SetupEyes.tiles(s).map { it.name.text.toString() })
+        assertTrue(continueAndWait(s))
+        assertEquals(setOf("voice true", "radio true"), applied.toSet())
+        assertTrue(s.wanted("radio"))
     }
 }

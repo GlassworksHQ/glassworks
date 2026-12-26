@@ -45,7 +45,6 @@
   "radio.change": "Modus wijzigen",
   "radio.child": "Child · wordt een router zodra het netwerk die promoveert (een paar minuten)",
   "radio.childShort": "verbonden{net}, over een paar minuten een router",
-  "radio.choose": "Kies een radiomodus",
   "radio.connectDaemon": "starten: verbinden met zigbeed",
   "radio.connected": "Nu verbonden",
   "radio.continue": "Doorgaan",
@@ -265,5 +264,11 @@
   "radio.zhaShortScan": "Voeg in Home Assistant ZHA toe: radiotype EZSP, dit seriële pad. Scan daarna om apparaten te koppelen.",
   "radio.zhaTcpFor": "Voor ZHA (EZSP via TCP)",
   "radio.zigbeeFor": "Voor ZHA of Zigbee2MQTT",
-  "radio.zigbeeRepeater": "Zigbee-repeater"
+  "radio.zigbeeRepeater": "Zigbee-repeater",
+  "radio.setup.title": "De ingebouwde radio gebruiken?",
+  "radio.setup.zigbee": "Voor Zigbee-lampen, -knoppen en -sensoren.",
+  "radio.setup.thread": "Voor Matter-apparaten die Thread gebruiken.",
+  "radio.setup.threadJoins": "Gaat bij het Thread-netwerk dat je al hebt.",
+  "radio.setup.off": "Uit laten",
+  "radio.setup.off.detail": "Je kunt dit later wijzigen."
 }

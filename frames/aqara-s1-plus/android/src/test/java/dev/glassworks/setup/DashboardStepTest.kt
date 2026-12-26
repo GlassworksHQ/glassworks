@@ -8,7 +8,6 @@ import android.app.Application
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import android.widget.ScrollView
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.Mockup
@@ -55,13 +54,17 @@ internal class DashboardFixture {
     }
 
     fun label(text: String) = Mockup.label(screen, text)
-    private fun ancestors(text: String) = generateSequence<View>(label(text)) { it.parent as? View }
-    fun button(text: String) = ancestors(text).first { it.isClickable }
-    fun tap(text: String) {
-        assertTrue(button(text).performClick())
+    fun button(text: String) = SetupEyes.button(screen, text)
+    fun tap(text: String) = SetupEyes.tap(screen, text)
+
+    /** The small screens of the dashboards, by name: they're drawn, so a name is what TalkBack reads. */
+    fun card(name: String): View = SetupEyes.views(row).first { it !== row && it.contentDescription == name }
+    val row get() = SetupEyes.views(screen).filterIsInstance<DashboardCarousel>().single()
+    fun choose(name: String) {
+        assertTrue(card(name).performClick())
         Mockup.idle()
     }
-    val grid get() = ancestors("Default").filterIsInstance<ScrollView>().first()
+    val go get() = SetupEyes.texts(screen).single { it.startsWith("Open") }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -103,16 +106,16 @@ class DashboardStepTest {
         show()
         assertTrue(button("Browser").isSelected)
         tap("Vitro")
-        tap("Choose dashboard")
-        assertTrue(button("Default").isSelected)
+        tap("Continue")
+        assertTrue(card("Default").isSelected)
         assertTrue(label("Home Assistant chooses which dashboard opens for this account.").isShown)
         error = "Try saving again."
-        tap("Continue")
+        tap("Open")
         assertTrue(label("Try saving again.").isShown)
         assertFalse(step.done())
         assertFalse(advanced)
         error = null
-        tap("Continue")
+        tap("Open")
         assertEquals(listOf("Default" to "vitro", "Default" to "vitro"), saves)
         assertTrue(advanced)
     }
@@ -120,9 +123,9 @@ class DashboardStepTest {
     @Test fun previewDoesNotSaveOrAnswer() = with(DashboardFixture()) {
         show(preview = true)
         tap("Browser")
-        tap("Choose dashboard")
-        tap("Energy")
         tap("Continue")
+        choose("Energy")
+        tap("Open Energy")
         assertTrue(saves.isEmpty())
         assertFalse(answered)
     }
@@ -130,86 +133,89 @@ class DashboardStepTest {
     @Test fun liveChecksAndNewDashboardsKeepTheUsersChoiceAcrossModeChanges() = with(DashboardFixture()) {
         options = initial.copy(dashboards = listOf("Default", "Tablet"), dashboard = "Tablet", compatibility = emptyMap())
         show()
-        tap("Choose dashboard")
-        assertTrue(button("Tablet").isSelected)
-        assertTrue(label("Unchecked").isShown)
-        tap("Default")
+        tap("Continue")
+        assertTrue(card("Tablet").isSelected)
+        assertTrue(label("Compatibility is unknown. You can still choose this dashboard.").isShown)
+        choose("Default")
         options = initial.copy(dashboard = "Tablet", compatibility = initial.compatibility + ("Default" to 2))
         screen.tick()
-        assertTrue(button("Default").isSelected)
-        assertTrue(label("2 cards in browser").isShown)
-        assertTrue(label("1 card in browser").isShown)
-        tap("Energy")
+        assertTrue(card("Default").isSelected)
+        assertTrue(label("Vitro opens 2 cards in the browser and draws the rest.").isShown)
+        choose("Energy")
         assertTrue(label("This view opens in Home Assistant. Other views can still use Vitro.").isShown)
         tap("‹  Vitro Beta")
         tap("Browser")
-        tap("Choose dashboard")
-        assertTrue(button("Energy").isSelected)
-        assertTrue(label("Browser opens this dashboard in Home Assistant.").isShown)
         tap("Continue")
+        assertTrue(card("Energy").isSelected)
+        assertTrue(label("Browser opens this dashboard in Home Assistant.").isShown)
+        tap("Open Energy")
         assertEquals(listOf("Energy" to "browser"), saves)
     }
 
     @Test fun aRemovedDashboardCannotBeSavedByATapBetweenRefreshes() = with(DashboardFixture()) {
         show()
-        tap("Choose dashboard")
-        tap("Tablet")
-        options = initial.copy(dashboards = listOf("Default"))
         tap("Continue")
+        choose("Tablet")
+        options = initial.copy(dashboards = listOf("Default"))
+        tap("Open Tablet")
         assertTrue(saves.isEmpty())
         assertFalse(answered)
-        assertTrue(button("Default").isSelected)
+        assertTrue(card("Default").isSelected)
+        assertEquals("Open", go)
     }
 
     @Test fun aLateListCanResolveTheSavedUrlToItsName() = with(DashboardFixture()) {
         options = initial.copy(dashboards = listOf("Default", "Custom"), dashboard = "Custom", compatibility = emptyMap())
         show()
-        tap("Choose dashboard")
-        assertTrue(button("Custom").isSelected)
+        tap("Continue")
+        assertTrue(card("Custom").isSelected)
         options = initial.copy(dashboard = "Music")
         screen.tick()
         Mockup.idle()
-        assertTrue(button("Music").isSelected)
-        assertTrue(grid.scrollY > 0)
-        tap("Continue")
+        assertTrue(card("Music").isSelected)
+        tap("Open Music")
         assertEquals(listOf("Music" to "vitro"), saves)
     }
 
-    @Test fun scrollToTheLastRowAndSelectWhileChecksArrive() = with(DashboardFixture()) {
-        show()
-        tap("Choose dashboard")
-        Mockup.layout(screen)
+    private fun DashboardFixture.swipe(by: Float) {
         val start = SystemClock.uptimeMillis()
-        val x = grid.width / 2f
-        val y = grid.height * 0.9f
+        val x = row.width * 0.6f
         fun touch(k: Int, action: Int) {
-            val event = MotionEvent.obtain(start, start + k * 20L, action, x, y - k * grid.height * 0.08f, 0)
-            grid.dispatchTouchEvent(event)
+            val event = MotionEvent.obtain(start, start + k * 20L, action, x + by * k / 10f, row.height / 2f, 0)
+            row.dispatchTouchEvent(event)
             event.recycle()
         }
         touch(0, MotionEvent.ACTION_DOWN)
         for (i in 1..10) touch(i, MotionEvent.ACTION_MOVE)
-        touch(11, MotionEvent.ACTION_UP)
+        touch(10, MotionEvent.ACTION_UP)
         Mockup.idle()
-        val offset = grid.scrollY
-        assertTrue(offset > 0)
-        tap("Cameras")
+    }
+
+    @Test fun aSwipeGoesRoundTheDashboardsWhileChecksArrive() = with(DashboardFixture()) {
+        show()
+        tap("Continue")
+        Mockup.layout(screen)
+        swipe(-row.width * 0.5f)
+        assertTrue("the next one", card("Tablet").isSelected)
+        swipe(row.width * 0.5f)
+        swipe(row.width * 0.5f)
+        assertTrue("round to the last", card("Cameras").isSelected)
         options = initial.copy(compatibility = initial.compatibility + ("Cameras" to 0))
         screen.tick()
         Mockup.idle()
-        assertEquals(offset, grid.scrollY)
-        assertTrue(button("Cameras").isSelected)
+        assertTrue(card("Cameras").isSelected)
         assertTrue(label("Vitro can draw the opening view without a browser.").isShown)
-        tap("Continue")
+        tap("Open Cameras")
         assertEquals(listOf("Cameras" to "vitro"), saves)
     }
 
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
-    fun tabletCanChangeBothChoicesOnOneScreen() = with(DashboardFixture()) {
+    fun aTabletAsksTheSameTwoThings() = with(DashboardFixture()) {
         show(tablet = true)
         tap("Browser")
-        tap("Music")
         tap("Continue")
+        choose("Music")
+        tap("Open Music")
         assertEquals(listOf("Music" to "browser"), saves)
         assertTrue(advanced)
     }
