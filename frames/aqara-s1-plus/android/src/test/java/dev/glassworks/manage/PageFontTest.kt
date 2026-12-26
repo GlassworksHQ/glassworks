@@ -47,13 +47,23 @@ class PageFontTest {
             val ends = r.removePrefix("U+").split('-').map { it.toInt(16) }
             ends.first()..ends.last()
         }
-        val catalogs = listOf("manage", "settings").flatMap { RepoFiles.file("core/src/main/resources/dev/glassworks/i18n/$it").listFiles()!!.toList() }
-        assertTrue(catalogs.size > 10)
+        // The pages' own texts, what the panes put on them, and the sign-in's and Thread's.
+        val catalogs = listOf("core", "pane-api", "panes", "frames").flatMap { top ->
+            RepoFiles.file(top).walkTopDown().onEnter { it.name != "build" && it.name != "node_modules" }
+                .filter { it.extension == "json" && "/src/main/resources/dev/glassworks/i18n/" in it.invariantSeparatorsPath }.toList()
+        }
+        val names = catalogs.map { it.parentFile!!.name }.toSet()
+        assertTrue(names.toString(), names.containsAll(listOf("manage", "settings", "auth", "pane", "assist", "radio")))
         for (file in catalogs) {
             val texts = JSONObject(file.readText())
             for (key in texts.keys()) for (c in texts.get(key).toString()) {
-                assertTrue("${file.parentFile!!.name}/${file.name} $key: U+%04X".format(c.code), c == '\n' || has.any { c.code in it })
+                assertTrue("${file.parentFile!!.name}/${file.name} $key: U+%04X".format(c.code), c == '\n' || c == NOT_IN_INTER || has.any { c.code in it })
             }
         }
+    }
+
+    private companion object {
+        /** Home Assistant's own info button, as the Thread steps name it: Inter has none, so it's always the browser's. */
+        const val NOT_IN_INTER = '\u24D8'
     }
 }
