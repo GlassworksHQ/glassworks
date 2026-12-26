@@ -13,12 +13,13 @@ const picture = { status: 200, blob: 'jpeg' };
 const settle = () => new Promise((ok) => setImmediate(ok));
 
 /** A watch with a panel that gives [answers] to each picture in turn, then the last one; time passes with `tick`. */
-function page(answers = [picture], start = { status: 200 }) {
-  const p = { asked: [], shown: null, said: null, state: null, timers: [], hold: null };
-  const post = async (to) => {
+function page(answers = [picture], start = { status: 200, watch: '7' }) {
+  const p = { asked: [], about: [], shown: null, said: null, state: null, timers: [], hold: null };
+  const post = async (to, id) => {
     p.asked.push(to);
+    p.about.push(id);
     if (p.hold) await p.hold;
-    if (to === 'start') return start;
+    if (to === 'start') return typeof start === 'function' ? start() : start;
     if (to === 'stop') return { status: 200 };
     return answers.length > 1 ? answers.shift() : answers[0];
   };
@@ -59,6 +60,7 @@ test('stopping takes the picture away, tells the panel and asks for nothing more
   assert.equal(p.shown, null);
   assert.equal(p.said, 'ended');
   assert.equal(p.asked.at(-1), 'stop');
+  assert.deepEqual(p.about, [undefined, '7', '7'], 'about the view that began');
   assert.equal(p.timers.length, 0);
   assert.equal(p.watch.stop(), false, 'once');
   assert.equal(p.asked.filter((x) => x === 'stop').length, 1);
@@ -89,8 +91,38 @@ test('stopped before the panel answered, it is told once it has', async () => {
   await started;
   await settle();
   assert.deepEqual(p.asked, ['start', 'stop']);
+  assert.equal(p.about.at(-1), '7');
   assert.equal(p.shown, null);
   assert.equal(p.state, 'off');
+});
+
+test('a stop of the view before does not name the next one', async () => {
+  let n = 0;
+  const p = page([picture], () => ({ status: 200, watch: String(++n) }));
+  await p.watch.start();
+  p.watch.stop();
+  await p.watch.start();
+  assert.deepEqual(p.asked, ['start', 'picture', 'stop', 'start', 'picture']);
+  assert.deepEqual(p.about, [undefined, '1', '1', undefined, '2']);
+  assert.equal(p.state, 'on');
+});
+
+test('stopped and started again before the panel answered, only the first view is ended', async () => {
+  let n = 0;
+  const p = page([picture], () => ({ status: 200, watch: String(++n) }));
+  let go;
+  p.hold = new Promise((ok) => { go = ok; });
+  const first = p.watch.start();
+  p.watch.stop();
+  const second = p.watch.start();
+  p.hold = null;
+  go();
+  await Promise.all([first, second]);
+  await settle();
+  assert.deepEqual(p.asked.filter((x) => x === 'stop').length, 1);
+  assert.equal(p.about[p.asked.indexOf('stop')], '1');
+  assert.equal(p.state, 'on');
+  assert.equal(p.shown, 'jpeg');
 });
 
 test('a panel that says no is not asked for a picture, and its reason is said', async () => {

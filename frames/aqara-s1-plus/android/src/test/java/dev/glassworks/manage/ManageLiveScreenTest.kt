@@ -26,10 +26,16 @@ class ManageLiveScreenTest {
     }
 
     private val watching = mapOf("watch" to "1")
+    /** The live view last begun, as the page knows it: its pictures and its Stop name it. */
+    private var view = "1"
+    private fun viewing(id: String = view) = mapOf("watch" to id)
     private fun send(path: String, form: Map<String, String> = watching, from: ManageFixture.Browser = b, token: String = csrf) = from.post(path, form + ("csrf" to token))
     private fun HttpResponse.problem() = JSONObject(text()).getString("problem")
-    private fun start(from: ManageFixture.Browser = b, token: String = csrf) = send(ManageRemote.START, from = from, token = token)
-    private fun picture(from: ManageFixture.Browser = b, token: String = csrf) = send(ManageRemote.PICTURE, from = from, token = token)
+    private fun start(from: ManageFixture.Browser = b, token: String = csrf) = send(ManageRemote.START, from = from, token = token).also { r ->
+        if (r.status == 200) view = JSONObject(r.text()).getString("watch")
+    }
+    private fun picture(from: ManageFixture.Browser = b, token: String = csrf, id: String = view) = send(ManageRemote.PICTURE, viewing(id), from, token)
+    private fun stop(from: ManageFixture.Browser = b, token: String = csrf, id: String = view) = send(ManageRemote.STOP, viewing(id), from, token)
     private fun HttpResponse.isPicture() = headers["Content-Type"] == "image/jpeg"
 
     /** An answer without a picture, which no browser keeps either. */
@@ -137,6 +143,18 @@ class ManageLiveScreenTest {
         assertNull(f.watcher)
     }
 
+    /** The extra time an outage gives whoever is in control isn't a yes to watch with. */
+    @Test fun controlsExtraTimeIsNoYesToWatch() {
+        send(ManageRemote.START, emptyMap())
+        assertEquals("Alex", f.banner)
+        f.refreshAnswer = HaGateway.Tokens.Failed("no answer", unreachable = true)
+        repeat((ManageServer.CONFIRM_MS / 10_000).toInt()) { f.monoMs += 10_000; assertEquals("control is bridged", 200, send(ManageRemote.PICTURE, mapOf("live" to "1")).status) }
+        send(ManageRemote.STOP, emptyMap())
+        assertNull(f.banner)
+        start().isNo("without Home Assistant's word", 403)
+        assertNull(f.watcher)
+    }
+
     // ------------------------------------------------------------------ while someone watches
 
     @Test fun thePanelSaysWhoWatchesAndNothingLands() {
@@ -168,7 +186,7 @@ class ManageLiveScreenTest {
             assertEquals("no-store", r.headers["Cache-Control"])
         }
         assertEquals(List(5) { PanelScreen.SMALL }, f.asked.toList())
-        send(ManageRemote.STOP)
+        stop()
         assertEquals(listOf("Alex watches the panel's screen", "Alex's live view ends"), f.events.filter { "panel's screen" in it || "live view" in it })
     }
 
@@ -185,7 +203,7 @@ class ManageLiveScreenTest {
 
     // ------------------------------------------------------------------ how it ends
 
-    @Test fun stopInTheBrowserEndsIt() { start(); send(ManageRemote.STOP); over("Stop") }
+    @Test fun stopInTheBrowserEndsIt() { start(); stop(); over("Stop") }
 
     @Test fun stopAtThePanelEndsIt() { start(); f.stopAtPanel(); over("Stop at the panel") }
 
@@ -235,6 +253,38 @@ class ManageLiveScreenTest {
         assertNull(f.watcher)
     }
 
+    /** Stop, then on again at once: the network can bring the two in the other order, and another tab can start its own. */
+    @Test fun aLateStopOrPictureOfTheViewBeforeDoesNothingToTheNext() {
+        start()
+        val first = view
+        start()
+        assertTrue("its own number", view != first)
+        stop(id = first)
+        assertEquals("Alex", f.watcher)
+        assertTrue(picture().isPicture())
+        val drawn = f.asked.size
+        picture(id = first).isNo("the one before is over", 410)
+        assertEquals("nothing is drawn for it", drawn, f.asked.size)
+        stop()
+        over("its own Stop")
+    }
+
+    /** A picture still being drawn when its view ends stays at the panel, though the same person watches again by then. */
+    @Test fun aPictureUnderWayIsNotTheNextViews() {
+        val screen = f.screen!!
+        var again = false
+        f.screen = object : PanelScreen by screen {
+            override fun picture(maxSide: Int, done: (PanelScreen.Shot) -> Unit) {
+                if (!again) { again = true; f.stopAtPanel(); start() }
+                screen.picture(maxSide, done)
+            }
+        }
+        start()
+        picture().isNo("of the view that ended", 410)
+        assertEquals("the next one goes on", "Alex", f.watcher)
+        assertTrue(picture().isPicture())
+    }
+
     // ------------------------------------------------------------------ with others, and with Remote
 
     @Test fun oneBrowserAtATimeAndControlComesFirst() {
@@ -242,7 +292,7 @@ class ManageLiveScreenTest {
         val (other, token) = sam()
         assertEquals("Alex is watching this panel now.", start(other, token).problem())
         assertEquals("nor by asking for the picture alone", 410, picture(other, token).status)
-        send(ManageRemote.STOP, from = other, token = token)
+        stop(other, token)
         assertEquals("another browser's Stop isn't this one's", "Alex", f.watcher)
 
         assertEquals("whoever takes control ends it", 200, send(ManageRemote.START, emptyMap(), other, token).status)
@@ -258,7 +308,7 @@ class ManageLiveScreenTest {
         send(ManageRemote.START, emptyMap())
         assertEquals("Alex", f.banner)
         assertEquals("the live view is over", 410, picture().status)
-        send(ManageRemote.STOP)
+        stop()
         assertEquals("Alex", f.banner)
         assertTrue(send(ManageRemote.PICTURE, mapOf("live" to "1")).isPicture())
         send(ManageRemote.STOP, emptyMap())

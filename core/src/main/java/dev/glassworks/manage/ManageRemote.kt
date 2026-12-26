@@ -37,10 +37,14 @@ class ManageRemote(
     private val later: (Long, () -> Unit) -> Unit = { _, _ -> },
     private val touchMs: Long = TOUCH_MS,
 ) {
-    /** [watches]: only looks. [touchedAt]: the last touch, or when watching was last asked for. */
-    private class Control(val session: String, val who: String, val watches: Boolean, var seenAt: Long, var touchedAt: Long)
+    /**
+     * [watches]: only looks. [touchedAt]: the last touch, or when watching was last asked for. [view]: a live view's own number, a
+     * new one each time it's asked for, so a late picture or Stop of the one before does nothing to it.
+     */
+    private class Control(val session: String, val who: String, val watches: Boolean, var seenAt: Long, var touchedAt: Long, var view: Int = 0)
 
     private var control: Control? = null
+    private var views = 0
 
     private val allowed get() = host.remoteControl.allowed
 
@@ -49,7 +53,7 @@ class ManageRemote(
         START -> if (req.form[WATCH] == "1") watching(session, who) else start(session, who)
         TOUCH -> held(session) { touch(req.form["g"].orEmpty()) }
         KEY -> held(session) { key(req.form["k"].orEmpty()) }
-        STOP -> { end(session, watches = req.form[WATCH] == "1"); ok() }
+        STOP -> { stop(session, req.form[WATCH]); ok() }
         else -> no(404, manageText("manage.error.notFound"))
     }
 
@@ -102,6 +106,13 @@ class ManageRemote(
         log("${c.who}'s ${if (c.watches) "live view" else "remote control"} ends")
     }
 
+    /** The browser's Stop: of its control, or, with a number, of that live view and no later one. */
+    @Synchronized
+    private fun stop(session: String, view: String?) {
+        if (view == null) end(session, watches = false)
+        else if (control?.let { it.watches && it.view.toString() == view } == true) end(session, watches = true)
+    }
+
     @Synchronized
     private fun start(session: String, who: String): ManageFleet.Answer {
         val screen = host.screen ?: return no(409, manageText("manage.screen.none"))
@@ -131,21 +142,24 @@ class ManageRemote(
         if (!allowed) return no(403, manageText("manage.remote.notAllowed"))
         val now = monoMs()
         live()?.let { c ->
-            if (c.watches && c.session == session) { c.seenAt = now; c.touchedAt = now; return ok() }
+            if (c.watches && c.session == session) { c.seenAt = now; c.touchedAt = now; c.view = ++views; return seen(c) }
             return no(409, if (c.watches) manageText("manage.remote.watched", "name" to c.who) else manageText("manage.remote.taken", "name" to c.who))
         }
         // As for control: whoever is at the panel knows, and can stop it.
         screen.watched(who) { end(session, watches = true) }?.let { return no(409, it) }
-        val c = Control(session, who, watches = true, now, now)
+        val c = Control(session, who, watches = true, now, now, ++views)
         control = c
         log("$who watches the panel's screen")
         watch(c)
-        return ok()
+        return seen(c)
     }
 
     private fun picture(req: HttpRequest, session: String, who: String): ManageFleet.Answer {
-        val watches = req.form[WATCH] == "1"
-        fun still() = synchronized(this) { live()?.takeIf { it.session == session && it.watches == watches }?.also { it.seenAt = monoMs() } } != null
+        val view = req.form[WATCH]
+        val watches = view != null
+        fun still() = synchronized(this) {
+            live()?.takeIf { it.session == session && it.watches == watches && (!watches || it.view.toString() == view) }?.also { it.seenAt = monoMs() }
+        } != null
         val mine = still()
         // Pictures asked for as part of controlling or watching the panel, once it has ended: say so rather than go on looking.
         if (!mine && (watches || req.form["live"] == "1")) return ended()
@@ -181,6 +195,8 @@ class ManageRemote(
         return why.get()?.let { no(409, it) } ?: ok()
     }
 
+    /** A live view began: its number goes with every picture asked for, and with its Stop. */
+    private fun seen(c: Control) = ManageFleet.Answer(200, JSONObject().put("ok", true).put(WATCH, c.view.toString()))
     private fun ok() = ManageFleet.Answer(200, JSONObject().put("ok", true))
     private fun no(status: Int, why: String) = ManageFleet.Answer(status, JSONObject().put("problem", why))
     private fun ended() = ManageFleet.Answer(410, JSONObject().put("problem", manageText("manage.remote.ended")).put("ended", true))

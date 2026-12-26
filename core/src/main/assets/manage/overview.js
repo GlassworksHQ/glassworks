@@ -15,19 +15,19 @@ const words = JSON.parse(under.dataset.words);
 const csrf = under.dataset.csrf;
 const about = under.querySelector('span');
 const drawing = glass.firstElementChild;
-const form = (more) => new URLSearchParams({ csrf, watch: '1', ...more });
+const form = (id = '1') => new URLSearchParams({ csrf, watch: id });
 
 about.setAttribute('role', 'status');
 
-/** One POST to this panel's `/remote/[to]`: its answer's problem, or its picture as `blob`; status 0 when nothing came. */
-async function post(to) {
+/** One POST to this panel's `/remote/[to]` about the view [id]: its answer, or its picture as `blob`; status 0 when nothing came. */
+async function post(to, id) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 20_000);
   try {
-    const r = await fetch('/remote/' + to, { method: 'POST', body: form(), redirect: 'error', cache: 'no-store', signal: c.signal });
+    const r = await fetch('/remote/' + to, { method: 'POST', body: form(id), redirect: 'error', cache: 'no-store', signal: c.signal });
     if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob() };
     const body = await r.json().catch(() => null);
-    return { status: r.status, problem: body && body.problem };
+    return { status: r.status, problem: body && body.problem, watch: body && body.watch };
   } catch {
     return { status: 0 };
   } finally {
@@ -64,4 +64,4 @@ about.after(button);
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) live.stop(); });
 // Leaving the page: an ordinary request may not get out any more. The panel notices by itself if this one doesn't either.
-addEventListener('pagehide', () => live.stop(() => navigator.sendBeacon('/remote/stop', form())));
+addEventListener('pagehide', () => live.stop((id) => navigator.sendBeacon('/remote/stop', form(id))));

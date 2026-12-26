@@ -32,6 +32,8 @@ const chrome = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program
 const got = [];
 let picture = null;
 let watching = false;
+/** The live views begun: each has its own number, which its pictures and its Stop name. */
+let views = 0;
 let problem = null;
 const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
@@ -44,10 +46,10 @@ const server = http.createServer(async (req, res) => {
   for await (const c of req) body += c;
   const f = new URLSearchParams(body);
   assert.equal(f.get('csrf'), csrf, path + ' carries the form token');
-  assert.equal(f.get('watch'), '1', path + ' only watches');
   const what = path.split('/').pop();
+  assert.equal(f.get('watch'), what === 'start' ? '1' : 'view-' + views, path + ' only watches, in the view that is on');
   got.push(what);
-  if (what === 'start') { watching = true; return send(200, { ok: true }); }
+  if (what === 'start') { watching = true; return send(200, { ok: true, watch: 'view-' + ++views }); }
   if (what === 'stop') { watching = false; return send(200, { ok: true }); }
   if (!watching) return send(410, { problem: 'over', ended: true });
   if (problem) return send(409, { problem });

@@ -603,7 +603,7 @@ class ManageServer(
     private fun remoteAction(req: HttpRequest, s: Session): HttpResponse {
         if (s.with != SignedInWith.HOME_ASSISTANT) return json(403, JSONObject().put("problem", manageText("manage.remote.admin")))
         // Stopping never waits for Home Assistant.
-        if (req.path != ManageRemote.STOP) stillAdministrator(s)?.let { return json(403, JSONObject().put("problem", it)) }
+        if (req.path != ManageRemote.STOP) stillAdministrator(s, watches = req.form[ManageRemote.WATCH] != null)?.let { return json(403, JSONObject().put("problem", it)) }
         val a = remote.handle(req, s.id, who(s))
         val json = a.json ?: return HttpResponse(a.status, mapOf("Content-Type" to a.type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + a.headers, a.bytes!!)
         return json(a.status, json)
@@ -613,10 +613,11 @@ class ManageServer(
      * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
      * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one,
      * and this one shows what's on the panel's screen. No sign-in kept (the app restarted since): signing in again gives one.
+     * [watches]: for the live view, which no outage is bridged for ([unsure]): only a yes of its own counts, not control's extra time.
      */
-    private fun stillAdministrator(s: Session): String? {
+    private fun stillAdministrator(s: Session, watches: Boolean): String? {
         val now = monoMs()
-        if (confirmed[s.id]?.let { now < it.againAt } == true) return null
+        if (confirmed[s.id]?.let { now < it.againAt && (!watches || now - it.atMs < CONFIRM_MS) } == true) return null
         val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
         if (!haCalls.tryAcquire()) return unsure(s, now)
         val before = refusals.get()

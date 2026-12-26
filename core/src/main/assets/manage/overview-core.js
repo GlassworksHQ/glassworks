@@ -12,7 +12,8 @@ export const SLOW_MS = 5_000;
 export const MISSES = 4;
 
 /**
- * [post] asks the panel (`post('start')`, `'picture'`, `'stop'`): `{ status, blob, problem }`, status 0 when nothing came. [show]
+ * [post] asks the panel (`post('start')`, `post('picture', id)`, `post('stop', id)`): `{ status, blob, problem, watch }`, status 0
+ * when nothing came. A start's `watch` is its [id]: what comes late for one view does nothing to the next. [show]
  * puts a picture over the drawing, null takes it away. [say] is told the state (`off`, `starting`, `on`) and the words for it.
  * [later] and [cancel] are setTimeout and clearTimeout.
  */
@@ -22,11 +23,14 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
   let run = 0;
   let timer = 0;
   let missed = 0;
+  /** The view that is on, once the panel said so. */
+  let id = null;
 
   function end(text) {
     run++;
     cancel(timer);
     state = 'off';
+    id = null;
     show(null);
     say(state, text);
   }
@@ -42,7 +46,7 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
   }
 
   async function next(mine) {
-    const r = await post('picture');
+    const r = await post('picture', id);
     if (mine !== run) return;
     if (r.blob) {
       missed = 0;
@@ -52,7 +56,7 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
       const w = without(r);
       if (w.stop) {
         // Lost, not refused: if the panel can still hear it, its banner goes at once.
-        if (w.tell) post('stop');
+        if (w.tell) post('stop', id);
         return end(w.text);
       }
       // The drawing stands in: an old picture would look like the screen as it is now.
@@ -74,20 +78,25 @@ export function watch({ post, show, say, words, later = setTimeout, cancel = cle
       say(state, words.looking);
       const r = await post('start');
       if (mine !== run) {
-        // Stopped before the panel answered: it may have begun there all the same.
-        if (r.status === 200 && state === 'off') post('stop');
+        // Stopped before the panel answered: it began there all the same.
+        if (r.status === 200) post('stop', r.watch);
         return;
       }
       if (r.status !== 200) return end(r.status === 401 ? words.signedOut : r.problem || words.gone);
       state = 'on';
+      id = r.watch;
       await next(mine);
     },
 
-    /** The button, a hidden tab, a page left: nothing is asked for after this. [bye] tells the panel; false when it was off. */
-    stop(bye = () => post('stop')) {
+    /**
+     * The button, a hidden tab, a page left: nothing is asked for after this. [bye] tells the panel which view; one it hasn't
+     * answered for yet is told when it does. False when it was off.
+     */
+    stop(bye = (which) => post('stop', which)) {
       if (state === 'off') return false;
+      const which = id;
       end(words.ended);
-      bye();
+      if (which) bye(which);
       return true;
     },
   };

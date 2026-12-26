@@ -40,7 +40,7 @@ class PanelScreenMockups {
 
     /** The whole pill is in its window (an emulator run cut its lower edge off, 2026-12-24), a long name on a phone too. */
     @Test @Config(qualifiers = "w360dp-h640dp-port-xhdpi") fun theBannerFitsItsWindow() {
-        val v = RemoteBanner.build(Mockup.activity(), "Alexandra Montgomery-Fitzgerald of the second floor") {} as android.view.ViewGroup
+        val v = RemoteBanner.build(Mockup.activity(), "Alexandra Montgomery-Fitzgerald of the second floor", {}) as android.view.ViewGroup
         val most = { px: Int -> android.view.View.MeasureSpec.makeMeasureSpec(px, android.view.View.MeasureSpec.AT_MOST) }
         v.measure(most(720), most(1280))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
