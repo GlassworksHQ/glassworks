@@ -70,14 +70,14 @@ internal object CssColorFrom {
             word == null || word == "none" -> 0.0
             word.endsWith('%') -> (CssColor4.number(word.dropLast(1)) ?: 0.0) / 100
             else -> (CssColor4.number(word) ?: 0.0) / whole
-        }.coerceAtLeast(0.0)
+        }
         val hwb = m.groupValues[1] == "hwb"
-        // White and black over 100% are weighed against each other as they are; nothing else goes past it.
-        val most = if (hwb) Double.MAX_VALUE else 1.0
+        // White and black count as they are, also over 100% or below 0; nothing else goes past those.
+        fun part(at: Int) = share(parts.getOrNull(at), 100.0).let { if (hwb) it else it.coerceIn(0.0, 1.0) }
         val space = if (hwb) CssColorMix.Space.HWB else CssColorMix.Space.HSL
         return space.back(
-            doubleArrayOf(CssColor4.parseHue(parts[0], allowNone = true) ?: 0.0, share(parts.getOrNull(1), 100.0).coerceAtMost(most), share(parts.getOrNull(2), 100.0).coerceAtMost(most)),
-            if (parts.size > 3) share(parts[3], 1.0).coerceAtMost(1.0) else 1.0,
+            doubleArrayOf(CssColor4.parseHue(parts[0], allowNone = true) ?: 0.0, part(1), part(2)),
+            if (parts.size > 3) share(parts[3], 1.0).coerceIn(0.0, 1.0) else 1.0,
         )
     }
 

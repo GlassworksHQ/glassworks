@@ -95,8 +95,8 @@ class CssColorFromTest {
     @Test fun aThemesCardStyleReadsThem() {
         val sheet = """
             /* once: hsl(from var(--base) h s calc(l - */
-            ha-card.type-entity { background: hsl(from var(--base) h s calc(l - 20)); border: 2px solid rgba(from var(--base) r g b / 0.5); }
-            ha-card.type-gauge { background: linear-gradient(90deg, hsl(from var(--base) h s calc(l - 20)), #000000); }
+            :host(.type-entity) ha-card { background: hsl(from var(--base) h s calc(l - 20)); border: 2px solid rgba(from var(--base) r g b / 0.5); }
+            :host(.type-gauge) ha-card { background: linear-gradient(90deg, hsl(from var(--base) h s calc(l - 20)), #000000); }
         """
         val theme = theme("base" to "#6750a4", "card-mod-theme" to "T", "card-mod-card" to sheet)
         fun style(card: String) = ThemeResolver.cardStyleForLayout(JSONObject(card), theme.vars, theme)
