@@ -4,11 +4,11 @@
 
 package dev.glassworks.engine.vitro.compat
 
-import dev.glassworks.engine.vitro.cards.CssRadiusReader
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 
 /** Which of a `card_mod` sheet's variables do nothing on the card they're set on ([VitroSupport.CARD_VARIABLE_READERS]). */

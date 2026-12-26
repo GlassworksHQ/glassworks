@@ -6,8 +6,6 @@ package dev.glassworks.engine.vitro.theme
 
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
-import dev.glassworks.engine.vitro.cards.CssCorners
-import dev.glassworks.engine.vitro.cards.CssRadiusReader
 import dev.glassworks.engine.vitro.cards.CssSelector
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
@@ -692,7 +690,7 @@ object ThemeResolver {
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
         val fontScale = parseFontScale(resolved)
-        val borderRadius = cardMod.borderRadiusDp ?: resolved["ha-card-border-radius"]?.let { radiusDp(it, fontScale) } ?: 12f
+        val borderRadius = cardMod.borderRadiusDp ?: resolved["ha-card-border-radius"]?.let { CssRadiusReader.fixed(it, fontScale) } ?: 12f
         val borderWidth = cardMod.borderWidthDp ?: parseDimensionDp(resolved["ha-card-border-width"], 1f)
         // ha-card.ts: `border-color: var(--ha-card-border-color, var(--divider-color, #e0e0e0))`. HA's frontend declares
         // no `--ha-card-border-color` (20261125.1, [HaRootVars]), so a card's border is its divider color, 12% of the
@@ -981,19 +979,6 @@ object ThemeResolver {
         return ThemeBackground.Solid(fallbackColor)
     }
 
-    // A bad declaration drops out before the cascade. A var() still competes, even when its substitution
-    // will make the winning declaration invalid (the initial, square corners).
-    private fun validRadius(raw: String): Boolean {
-        val value = raw.replace(IMPORTANT, "").trim()
-        return value.lowercase(Locale.ROOT) in RADIUS_KEYWORDS || CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).read() != null
-    }
-
-    private val RADIUS_KEYWORDS = setOf("inherit", "initial", "unset", "revert", "revert-layer")
-
-    /** A fixed radius uses the ordinary round rectangle. Percentages and unequal corners are resolved at layout. */
-    private fun radiusDp(value: String, fontScale: Float): Float? =
-        CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * fontScale)?.even
-
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
     fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars): CardModStyle {
         val sheet = vars["card-mod-card"].orEmpty()
@@ -1005,7 +990,7 @@ object ThemeResolver {
         // The cascade: the last `!important` one, else the last.
         fun prop(vararg names: String): String? {
             val all = names.filter { it in lowerCss }.flatMap { themeDecl(it).findAll(css) }.sortedBy { it.range.first }.map { it.groupValues[1] }
-                .filter { names.first() != "border-radius" || validRadius(it) }
+                .filter { names.first() != "border-radius" || CssRadiusReader.validDeclaration(it.replace(IMPORTANT, "").trim()) }
             return (all.lastOrNull(IMPORTANT::containsMatchIn) ?: all.lastOrNull())?.replace(IMPORTANT, "")?.trim()
         }
 
@@ -1013,7 +998,7 @@ object ThemeResolver {
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
         val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"]) ?: parseColor(theme["card-background-color"])) }
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { radiusDp(it, parseFontScale(theme)) }
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, parseFontScale(theme)) }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
             BLUR.find(bf)?.groupValues?.get(1)?.toFloatOrNull()
@@ -1202,7 +1187,7 @@ object ThemeResolver {
 
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
-            val values = declList.filter { it.first == name && (name != "border-radius" || validRadius(it.second)) }.map { it.second }
+            val values = declList.filter { it.first == name && (name != "border-radius" || CssRadiusReader.validDeclaration(it.second.replace(IMPORTANT, "").trim())) }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
             return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
@@ -1248,7 +1233,7 @@ object ThemeResolver {
             else -> fill(color.second)
         }
         val radiusCss = prop("border-radius")
-        val radius = radiusCss?.let { radiusDp(it, fontScale) }
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, fontScale) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
