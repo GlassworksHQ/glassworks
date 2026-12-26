@@ -879,6 +879,22 @@ class HomesSignInTest {
         assertEquals("at home the app asks", HomeReach.Way.Nowhere, look())
     }
 
+    /** The phone comes to a network that looks the same right after the app was sure of the last one. */
+    @Test fun aTokenThatWasAllowedOnTheLastNetworkDoesntGoOutOnTheNextOne() {
+        val a = twoWays()
+        net = home
+        look()
+        token()
+        x.asked.clear()
+        val next = home.copy(which = 77)
+        val looks = java.util.concurrent.atomic.AtomicInteger()
+        HomeNetwork.read = { if (Thread.currentThread().name == "ha-auth" && looks.getAndIncrement() == 0) home else next }
+        assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), ask(force = true).get())
+        assertTrue("it looked again", looks.get() > 1)
+        assertEquals(emptyList<String>(), x.asked.toList())
+        assertNotEquals("nor is it sure of that one", next.which, homes.get(a)!!.sure)
+    }
+
     @Test fun onANetworkThatIsntTheHomesNoTokenGoesOutOverHttp() {
         val (a, _) = two()
         assertEquals("x for x-one", token())

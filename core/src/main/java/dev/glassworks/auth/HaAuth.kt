@@ -777,6 +777,7 @@ object HaAuth {
             var epoch = 0L
             var auth: StoredAuth? = null
             var owner: String? = null
+            var net: HomeNetwork? = null
             val at = synchronized(homeLock) {
                 if (!stillHome(asked)) return@synchronized ANOTHER_HOME
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
@@ -786,13 +787,16 @@ object HaAuth {
                 auth = a
                 // Asked for with no home while the key store was out: the sign-in may have moved to its home since.
                 owner = asked ?: home()
+                // Once, for what's allowed and for what's learnt from it: the phone may come to another network in between, and
+                // an answer there would make the app sure of one that nobody asked about ([learnt]).
+                net = app?.takeIf { owner != null }?.let(HomeNetwork::now)
                 if (a != null && knownRefreshToken == null) knownRefreshToken = a.refreshToken
                 when {
                     a == null -> Access.Failed("not signed in", signedOut = true)
                     // Before the cache: a cached token must not go out either.
                     !a.isFor(prefs.haBase) -> Access.Failed("Home Assistant moved", signedOut = false)
                     // Nor to whoever has this address in another house, or on the way there.
-                    owner?.let { prefs.homes?.get(it) }?.let { mayCarry(it, a.haBase) } == false -> Access.Failed("not_at_home", signedOut = false)
+                    owner?.let { prefs.homes?.get(it) }?.let { h -> net?.let { HomeReach.mayCarry(h, a.haBase, HomeReach.seen(h, it)) } != true } == true -> Access.Failed("not_at_home", signedOut = false)
                     !force && cache.get() != null -> cache.get()?.let { Access.Ok(it, cache.secondsLeft(), epoch, a.haBase) }
                     // Not over and over to a Home Assistant that may be the other house's.
                     refused?.let { clock() - it < REFUSED_WAIT_MS } == true -> Access.Failed("invalid_grant", signedOut = false)
@@ -801,8 +805,9 @@ object HaAuth {
             }
             val signIn = auth
             val home = owner
-            val net = app?.takeIf { home != null }?.let(HomeNetwork::now)
             if (at != null || signIn == null) { done(at ?: ANOTHER_HOME); return@onAuthThread }
+            // Again as it goes out: this thread may have been held up since.
+            if (home != null && prefs.homes?.get(home)?.let { mayCarry(it, signIn.haBase) } == false) { done(Access.Failed("not_at_home", signedOut = false)); return@onAuthThread }
             when (val r = tokens.refresh(signIn)) {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.

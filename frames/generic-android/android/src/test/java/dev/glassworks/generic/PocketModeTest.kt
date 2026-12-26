@@ -749,7 +749,7 @@ class PocketModeTest {
             http.set(null, real)
         }
         awaitLoginPage()
-        assertTrue(loads().last().startsWith("https://ha.example/"))
+        assertTrue(loads().toString(), loads().last().startsWith("https://ha.example/"))
         assertNull(KioskPrefs(app).homes!!.signIn(home))
         assertEquals("its own, not the other home", home, KioskPrefs(app).homeId)
         assertFalse(texts(a).toString(), "Which home are you in?" in texts(a))
@@ -1661,7 +1661,7 @@ class PocketModeTest {
         leaveAndComeBack {}
         assertFalse("asked once on this Wi-Fi", covered(a))
         leaveAndComeBack { on("home", which = 77) }
-        assertTrue("and again only where it's needed", loads().last().startsWith("$remote/"))
+        assertTrue("and again only where it's needed: ${loads()}, sure of ${KioskPrefs(app).homes!!.current!!.sure}", loads().last().startsWith("$remote/"))
     }
 
     @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withBothAddresses {
@@ -1739,7 +1739,7 @@ class PocketModeTest {
         pass(3_000)
         assertTrue("there neither", "Try now" in texts(a))
         tap(a, "Try now")
-        assertTrue("then at home again", loads().last().startsWith("$local/"))
+        assertTrue("then at home again: ${loads()}", loads().last().startsWith("$local/"))
     }
 
     /** Android says it while the app is in front; [HomeNetwork.Watch] waits a moment for the new network to settle. */
@@ -1751,16 +1751,16 @@ class PocketModeTest {
         drawn()
         pass(5_000) // someone who only just came would be moved in
         val there = loads().size
-        assertTrue(loads().last().startsWith("$remote/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
         on("home")
         changed()
         assertEquals("someone is using it, and it works", there, loads().size)
         leaveAndComeBack {}
-        assertTrue("the next time at home", loads().last().startsWith("$local/"))
+        assertTrue("the next time at home: ${loads()}", loads().last().startsWith("$local/"))
         drawn()
         on("cafe")
         changed()
-        assertTrue("that one can't stay", loads().last().startsWith("$remote/"))
+        assertTrue("that one can't stay: ${loads()}", loads().last().startsWith("$remote/"))
         opened!!.pause().stop()
         assertEquals("it listens as long as there's a page", 1, shadowOf(cm).networkCallbacks.size)
         opened!!.destroy()
@@ -1821,7 +1821,7 @@ class PocketModeTest {
         drawn()
         session.navigationDelegate!!.onLocationChange(session, "$remote/lovelace/garden?external_auth=1", emptyList(), false)
         pass(6_000) // not only for someone who just came
-        assertTrue(loads().last().startsWith("$remote/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = null) }
         assertEquals("whoever asks first", local, KioskPrefs(app).haBase)
         pass(48)
@@ -2398,7 +2398,7 @@ class PocketModeTest {
     @Test fun whoeverAnnouncesTheHomesIdGetsNoSignIn() {
         atHome(sure = false)
         KioskPrefs(app).homes!!.change(open!!) { it.copy(haId = "ours") }
-        assertTrue(loads().last().startsWith("$remote/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
         for (look in listOf("home", "elsewhere")) {
             on(look)
             leaveAndComeBack {}
@@ -2427,7 +2427,7 @@ class PocketModeTest {
         pass(1_100) // the button takes no tap that was on its way as it came up
         tap(a, "I'm home here")
         assertNull("the one there now", KioskPrefs(app).homes!!.current!!.haId)
-        assertTrue(loads().last().startsWith("$local/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$local/"))
     }
 
     /** While [block] runs, nothing that the app saves reaches the disk, and Android says so. */
@@ -2450,7 +2450,7 @@ class PocketModeTest {
         assertNull("it isn't written", homes.current!!.stranger)
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
         leaveAndComeBack {}
-        assertTrue("also later on this connection", loads().last().startsWith("$remote/"))
+        assertTrue("also later on this connection: ${loads()}", loads().last().startsWith("$remote/"))
         leaveAndComeBack { on("home", which = 77) }
         homes.change(open!!) { it.copy(sure = 77) }
         leaveAndComeBack {}
