@@ -9,9 +9,6 @@ import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.max
 
-/** Only a line this near the px it's in can be wider by GeckoView's measure, px. */
-private const val NEAR_PX = 0.5f
-
 /**
  * GeckoView's width of this view's one line, where that's more than the [px] whole px Android asked for, or where Android cuts the line in
  * them ([cut]); else null. Android's width of a text can be a hair under a whole px and GeckoView's a hair over: "Living room" at 24 px and a weight
@@ -20,7 +17,8 @@ private const val NEAR_PX = 0.5f
  */
 internal fun TextView.geckosWidthPast(px: Int, cut: Boolean, paint: Paint): Float? {
     val line = layout?.takeIf { it.lineCount == 1 } ?: return null
-    if (!cut && abs(px - line.getLineWidth(0)) > NEAR_PX) return null
+    // Check the same lines that GeckoCutText.keepFor will ask NativeCut to check when given this width again.
+    if (!cut && abs(px - line.getLineWidth(0)) >= NativeCut.FIT_EDGE_PX) return null
     val au = GeckoTextCut.appUnitsPerDevPx(resources.displayMetrics.density)
     val shown = transformationMethod?.getTransformation(text, this) ?: text
     val width = GeckoTextCut.cachedAdvances(shown, paint, au).sum() / au.toFloat()

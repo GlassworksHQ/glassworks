@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFontContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -109,6 +110,16 @@ class TextWithRoomTest {
                     }
                     for (scale in listOf(1f, 0.999f)) {
                         title.textScaleX = scale
+                        if (lang == "en" && extra == "{}") {
+                            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                            title.measure(free, free)
+                            val android = title.layout.getLineWidth(0)
+                            val au = GeckoTextCut.appUnitsPerDevPx(activity.resources.displayMetrics.density)
+                            val gecko = GeckoTextCut.cachedAdvances(title.text, title.paint, au).sum() / au.toFloat()
+                            assertEquals(0, title.layout.getEllipsisCount(0))
+                            assertTrue("Android measured $android px at $scale", android < if (scale == 1f) 78f else 77.5f)
+                            assertTrue("Gecko measured $gecko px at $scale", gecko >= 79f)
+                        }
                         assertEquals("$lang $extra at $scale", "Custom", shown(726))
                         if (lang == "en") assertEquals(78, title.width)
                         if (extra == "{}") assertTrue("narrow heading", '…' in shown(72))
