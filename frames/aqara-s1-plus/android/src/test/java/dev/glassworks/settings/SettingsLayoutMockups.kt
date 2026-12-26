@@ -123,6 +123,7 @@ class SettingsLayoutMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun uplightWide() = uplight("wide", 1440, 720)
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun uplightSquare() = uplight("square", 480, 480)
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun uplightUpright() = uplight("upright", 800, 1280)
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun uplightDense() = uplight("dense", 480, 480)
 
     private fun uplight(name: String, w: Int, h: Int) {
         for (bad in listOf(false, true)) {
@@ -227,10 +228,15 @@ class SettingsLayoutMockups {
         pin("empty")
         type("1234"); pin("four")
         type("5678"); pin("eight")
-        all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
-        val until = System.currentTimeMillis() + 10_000
-        do { Mockup.idle(); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
-        pin("wrong")
+        fun enter() {
+            all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
+            val until = System.currentTimeMillis() + 10_000
+            // The panel's clock runs with it: a long wait here would be over before its picture.
+            do { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
+        }
+        enter(); pin("wrong")
+        repeat(PinLock.FREE_TRIES - 1) { type("1111"); enter() }
+        pin("wait")
         lock.clear()
         o.hide(); Mockup.idle()
         o.show(fine())
