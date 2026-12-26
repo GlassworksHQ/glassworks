@@ -8,6 +8,7 @@ import android.app.Application
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
@@ -36,7 +37,7 @@ class CanvasTextsTest {
         override fun onDraw(canvas: Canvas) = draw(canvas)
     }.apply { contentDescription = description; layout(0, 0, 300, 200) }
 
-    private fun one(draw: (Canvas) -> Unit) = CanvasTexts.read(view(draw = draw)).single()
+    private fun one(draw: (Canvas) -> Unit) = CanvasTexts.read(view(draw = draw)).texts.single()
 
     @Test
     fun aTextIsReadWhereItsDrawn() {
@@ -74,7 +75,7 @@ class CanvasTextsTest {
             it.drawText("below", 40f, 400f, paint)
             it.clipRect(0, 0, 100, 100)
             it.drawText("clipped", 150f, 90f, paint)
-        }).map { it.text })
+        }).texts.map { it.text })
     }
 
     /** On a right-to-left line the leading space is at the right: the text itself starts where it's drawn. */
@@ -90,45 +91,72 @@ class CanvasTextsTest {
     @Test
     fun aLayoutsLinesAreReadOneByOne() {
         val layout = StaticLayout.Builder.obtain("one\ntwo", 0, 7, paint, 200).build()
-        assertEquals(listOf("one", "two"), CanvasTexts.read(view { layout.draw(it) }).map { it.text })
+        assertEquals(listOf("one", "two"), CanvasTexts.read(view { layout.draw(it) }).texts.map { it.text })
     }
 
     /** A picture's state badge reports its name and draws its value and unit besides: each is read once. */
     @Test
     fun whatAViewReportsItselfIsntReadTwice() {
-        class Badge : View(app), DrawnTextSource {
-            val name = StaticLayout.Builder.obtain("Black ink", 0, 9, paint, 200).build()
+        class Badge(said: String) : View(app), DrawnTextSource {
+            val name = StaticLayout.Builder.obtain(said, 0, said.length, paint, 200).build()
             override fun onDraw(canvas: Canvas) {
-                canvas.drawText("74", 40f, 40f, paint)
+                canvas.drawText("21", 40f, 40f, paint)
                 canvas.translate(10f, 100f)
                 name.draw(canvas)
             }
             override fun drawnTexts() = listOf(EntityRowView.DrawnText(name.text, name, 10, 100, paint, 200, 60))
         }
-        val slot = FrameLayout(app)
-        slot.addView(Badge().apply { contentDescription = "Black ink: 74%" })
-        slot.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
-        slot.layout(0, 0, 300, 200)
-        val texts = JSONArray()
-        VitroDump.appendTextsAndDescribed(slot, 0, 2f, texts, JSONArray())
-        assertEquals(listOf("Black ink", "74"), (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") })
+        for (said in listOf("Black ink", "Sensor 21", "Black ink\nof the 21 printers")) {
+            val badge = Badge(said).apply { contentDescription = "$said: 21%" }
+            assertEquals(said, listOf(said.replace("\n", " "), "21") to emptyList<String>(), dump(slot(badge)).let { (t, d) -> t.map { it.getString("visible") } to d })
+        }
     }
 
-    /** A dial's decimals start on the px its number ends on: that px is theirs. One on another line changes nothing. */
+    private fun slot(vararg views: View) = FrameLayout(app).apply {
+        views.forEach(::addView)
+        measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+        layout(0, 0, 300, 200)
+    }
+
+    /** What the dump reads of [slot]: the texts it shows, and what's only described. */
+    private fun dump(slot: View, host: View? = null, over: Rect? = null): Pair<List<JSONObject>, List<String>> {
+        val texts = JSONArray()
+        val described = JSONArray()
+        VitroDump.appendTextsAndDescribed(slot, 0, 2f, texts, described, host, over)
+        return (0 until texts.length()).map(texts::getJSONObject) to (0 until described.length()).map { described.getJSONObject(it).getString("text") }
+    }
+
+    private fun shown(slot: View) = dump(slot).first.map { it.getString("visible") }
+
+    /** A long line in a small dial is cut by the dial's own clip: only the characters that show are read, as on the web. */
     @Test
-    fun aTextEndsWhereTheNextOneStarts() {
-        val end = 40.7f + paint.measureText("21")
-        fun right(nextBaseline: Float): Int {
-            val slot = FrameLayout(app)
-            slot.addView(view("21.0") { it.drawText("21", 40.7f, 90f, paint); it.drawText(".0", end - 0.3f, nextBaseline, paint) })
-            slot.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
-            slot.layout(0, 0, 300, 200)
-            val texts = JSONArray()
-            VitroDump.appendTextsAndDescribed(slot, 0, 2f, texts, JSONArray())
-            return texts.getJSONObject(0).getJSONObject("box").let { it.getInt("x") + it.getInt("w") }
-        }
-        assertEquals((end - 0.3f).toInt(), right(88f))
-        assertEquals(Math.round(end), right(150f))
+    fun aClippedTextIsReadAsFarAsItShows() {
+        val text = "Currently 21.5"
+        val cut = 40f + paint.measureText("Currently") + 1f
+        val dial = view("Dial") { it.save(); it.clipRect(0f, 0f, cut, 200f); it.drawText(text, 40f, 90f, paint); it.restore() }
+        val read = dump(slot(dial)).first.single()
+        assertEquals("Currently", read.getString("visible"))
+        assertEquals(text, read.getString("text"))
+        assertEquals(true, read.getJSONObject("box").let { it.getInt("x") + it.getInt("w") } <= cut + 1)
+        assertEquals("under a scale too", listOf("Currently"), shown(slot(view("Dial") {
+            it.scale(0.5f, 0.5f); it.clipRect(0f, 0f, cut, 200f); it.drawText(text, 40f, 90f, paint)
+        })))
+    }
+
+    /** Text behind an open menu or sheet isn't read, as the web probe leaves it out; the menu's own is. */
+    @Test
+    fun aTextBehindAnOpenMenuIsLeftOut() {
+        val dial = view("Dial") { it.drawText("21", 40f, 90f, paint); it.drawText("Heat", 40f, 180f, paint) }
+        val over = Rect(0, 60, 300, 110)
+        assertEquals(listOf("Heat"), dump(slot(dial), host = View(app), over = over).first.map { it.getString("visible") })
+        assertEquals(listOf("21", "Heat"), dump(slot(dial.also { (it.parent as FrameLayout).removeView(it) }), host = dial, over = over).first.map { it.getString("visible") })
+    }
+
+    /** A view whose text can't be read isn't excused by its description: what the web shows is then missing, and fails. */
+    @Test
+    fun aViewThatDrawsUnreadTextIsntDescribed() {
+        val turned = view("21 degrees") { it.rotate(30f); it.drawText("21", 100f, 50f, paint) }
+        assertEquals(emptyList<JSONObject>() to emptyList<String>(), dump(slot(turned)))
     }
 
     /** The dump gives a drawn text like any other, and the description only where nothing is drawn. */
