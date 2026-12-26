@@ -125,6 +125,10 @@ class SetupRestartRecreateTest {
     @Test fun anAddressSetInSettingsOrKilnThatDoesntAnswerIsNoDeadEnd() = leadsOutOf { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }
     @Test fun aHomePickedBeforeTheRestartThatDoesntAnswerIsNoDeadEnd() = leadsOutOf(waits = true) { it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home", chosen = true) }
 
+    /** The app keeps the Wi-Fi setup locked, so the page gets no list of networks, and says none. */
+    private fun GeckoPinHarness.showsNoNetworks() = org.robolectric.util.ReflectionHelpers.callInstanceMethod<Boolean>(dev.glassworks.MainActivity::class.java, activity, "wifiSetupLocked") &&
+        setup().model?.networks == null && "Which Wi-Fi is yours?" !in setupTexts()
+
     /** Behind a settings PIN an address that was set stays as it is, and so does the Wi-Fi: the arrow's page asks for the PIN before it shows a network. */
     @Test fun anAddressBehindThePinStays() = GeckoPinHarness(prefs = {
         online()
@@ -139,15 +143,15 @@ class SetupRestartRecreateTest {
             assertTrue("nothing of an arrow: ${h.setupTexts()}", "Home Assistant hasn't answered yet." in h.setupTexts())
             SetupEyes.button(h.setup(), "Back").performClick()
             h.advance(500)
-            assertTrue("only that it's online: ${h.setupTexts()}", "You're online" in h.setupTexts() && !h.setup().listsNetworks)
+            assertTrue("only that it's online: ${h.setupTexts()}", "You're online" in h.setupTexts() && h.showsNoNetworks())
             SetupEyes.button(h.setup(), "Use another network").performClick()
             h.advance(500)
             val menu = h.rootChildren().filterIsInstance<dev.glassworks.settings.KioskSettingsOverlay>().single()
             assertTrue("it asks for the PIN", menu.isShowing)
-            assertFalse("and shows no network: ${h.setupTexts()}", h.setup().listsNetworks || "Which Wi-Fi is yours?" in h.setupTexts())
+            assertTrue("and shows no network: ${h.setupTexts()}", h.showsNoNetworks())
             menu.hide()
             h.advance(3_000)
-            assertFalse("nor without it", h.setup().listsNetworks)
+            assertTrue("nor without it: ${h.setupTexts()}", h.showsNoNetworks())
         } finally { h.app.glassworks.pinLock(h.app).clear() }
     }
 
