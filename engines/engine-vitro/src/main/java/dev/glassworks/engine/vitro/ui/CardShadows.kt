@@ -94,8 +94,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             return // what's on it keeps its own
         }
         val scrolls = v is ScrollView || v is HorizontalScrollView || v is SwipeCardView
-        // Only the view's own scroller: a shadow in another one ends at its edge.
-        if (v !is ViewGroup || scrolls && (v !is ScrollView || ground.parent is ScrollView)) return
+        // Only the view's own scroller: a shadow in another one ends at its edge. A view's footer is pinned over the cards, shadow and all.
+        if (v !is ViewGroup || v is ViewFooterLayout || scrolls && (v !is ScrollView || ground.parent is ScrollView)) return
         val on = if (v !is CardSurface && v.groundBackground.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) v else ground
         for (i in 0 until v.childCount) v.getChildAt(i).let { walk(it, if (v is ScrollView) it else on, into) }
     }
@@ -133,6 +133,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** Drawn by the ground now, and where it would be without a [matrix]. */
         val straight: Boolean get() = surface != null && shown && matrix == null
 
+        /** Where the card is seen: [box], moved as [matrix] says. */
+        val seenAt: RectF get() = matrix?.let { m -> RectF(0f, 0f, box.width(), box.height()).also(m::mapRect) } ?: box
+
         /** Where the card is on [ground] and whether its shadow is drawn there: what of it changed. Runs before every frame: it makes nothing. */
         fun follow(ground: View): Change {
             before.set(box)
@@ -157,8 +160,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             // Not as it's first seen here, or laid out elsewhere.
             moves = if (looks) moves || !placed else moves && now - movedAt < STILL_MS
             return when {
-                placed -> Change.PLACE
-                moves != moved || looks && !moves -> Change.LOOK
+                // As it starts or stops moving, it may come to lie on another card, or leave it.
+                placed || moves != moved -> Change.PLACE
+                looks && !moves -> Change.LOOK
                 looks -> Change.MOVE
                 else -> Change.NONE
             }
@@ -249,7 +253,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             earlier = Array(pieces.size) { NONE }
             tinted = Array(pieces.size) { NONE }
             for ((i, p) in pieces.withIndex()) {
-                p.overlaps = p.shown && (0 until i).any { pieces[it].let { o -> o.shown && RectF.intersects(p.box, o.box) } }
+                // One that's on its way isn't looked at till it stands.
+                if (!p.moves) p.overlaps = p.shown && p.seenAt.let { at -> (0 until i).any { k -> pieces[k].shown && RectF.intersects(at, pieces[k].seenAt) } }
                 if (p.overlaps) p.giveBack()
                 val shadows = p.surface?.boxShadows ?: continue
                 if (!p.shown) continue

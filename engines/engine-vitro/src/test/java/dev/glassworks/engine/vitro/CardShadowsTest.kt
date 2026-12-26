@@ -346,6 +346,16 @@ class CardShadowsTest {
         assertOnGround(2)
     }
 
+    /** A card shifted onto the one before it, by a style of its own, draws its own shadow there, over that one. */
+    @Test fun aCardShiftedOntoAnotherDrawsItsOwn() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""")
+        cards[1].translationY = -30f
+        view.viewTreeObserver.dispatchOnPreDraw()
+        ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        repeat(3) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertEquals(listOf(false, true), cards.map { it.drawsShadow })
+    }
+
     /** Below Android 9, where a wide shadow isn't shown, a card in a theme that has one gets its layer all the same. */
     @Test @Config(sdk = [27]) fun aLayerWhereTheShadowIsNotShown() {
         show("""{"type":"masonry","cards":[$stacked]}""", shadow = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)")
