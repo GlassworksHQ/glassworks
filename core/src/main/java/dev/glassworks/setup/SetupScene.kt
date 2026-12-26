@@ -1,0 +1,31 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.setup
+
+import android.view.View
+
+/**
+ * The setup screen's words and buttons, for a part of setup that draws one scene of its own at a time ([WifiHere],
+ * [HomeSearch]). What a draw doesn't set isn't there. Main thread.
+ */
+internal interface SetupScene {
+    fun title(text: String)
+    fun body(text: String)
+
+    /** The line under it all: what went wrong ([bad]), or just news. */
+    fun line(text: String, bad: Boolean)
+    fun content(view: View)
+
+    /** The one white button. */
+    fun go(text: String, tap: () -> Unit)
+
+    /** Buttons that are only their words: the first, and one more after it. */
+    fun quiet(text: String, tap: () -> Unit)
+    fun quieter(text: String, tap: () -> Unit)
+    fun more(title: String, items: List<SetupMore.Item>)
+
+    /** Draws the step again: something changed here, and nothing new came from outside. */
+    fun again()
+}

@@ -1,0 +1,174 @@
+package dev.glassworks.setup
+
+import android.app.Application
+import android.view.ViewGroup
+import android.widget.EditText
+import dev.glassworks.discovery.HaDiscovery.Found
+import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.setup.SetupEyes.can
+import dev.glassworks.setup.SetupEyes.sees
+import dev.glassworks.setup.SetupEyes.tap
+import dev.glassworks.setup.SetupEyes.texts
+import dev.glassworks.ui.Mockup
+import java.time.Duration
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
+
+/** Finding Home Assistant: the panel looks first, and asks for an address only when nothing turned up. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HomeSearchScreenTest {
+    private val house = Found("Harbour House", "http://192.0.2.10:8123")
+    private val boat = Found("Boat House", "http://192.0.2.40:8123")
+    private val looked = mutableListOf<Unit>()
+    private val typed = mutableListOf<String>()
+    private val picked = mutableListOf<Found>()
+    private var settings = 0
+    private lateinit var s: SetupOverlay
+
+    @Before fun ready() {
+        Mockup.interFromSources()
+        val a = Mockup.activity()
+        s = SetupOverlay(a, TestFrames.s1()).apply {
+            onLookForHome = { looked += Unit }
+            onManualUrl = { typed += it }
+            onPickHome = { picked += it }
+            onChooseNetwork = { settings++ }
+        }
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        render(model())
+    }
+
+    private fun model(url: String? = null, homes: List<Found> = emptyList()) = SetupOverlay.Model(
+        step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"),
+        haUrl = url, haSource = "mdns", panelIp = "192.0.2.20", signedIn = false, homes = homes,
+    )
+
+    private fun render(m: SetupOverlay.Model) { s.render(m); Mockup.idle(); Mockup.layout(s) }
+    private fun after(ms: Long) { ShadowSystemClock.advanceBy(Duration.ofMillis(ms)); render(s.model!!) }
+    private val field get() = SetupEyes.views(s).filterIsInstance<EditText>().firstOrNull { it.isShown }
+
+    @Test fun itLooksBeforeItAsksForAnything() {
+        assertTrue(texts(s).toString(), sees(s, "Looking for your home"))
+        assertNull("no field to fill", field)
+        assertEquals(1, looked.size)
+        after(SetupTimes.FIND_STILL_MS)
+        assertTrue(texts(s).toString(), sees(s, "Still looking"))
+        after(SetupTimes.FIND_NOTHING_MS - SetupTimes.FIND_STILL_MS)
+        assertTrue(texts(s).toString(), sees(s, "Where's your home?") && texts(s).any { it.startsWith("There's no Home Assistant on Harbour.") })
+        assertTrue("it still looks meanwhile", s.looksForHome)
+        assertEquals("one look so far", 1, looked.size)
+        tap(s, "Look again")
+        assertTrue(texts(s).toString(), sees(s, "Looking for your home"))
+        assertEquals(2, looked.size)
+    }
+
+    @Test fun aHomeThatAnswersLateIsFoundAllTheSame() {
+        after(SetupTimes.FIND_NOTHING_MS)
+        render(model(house.url, listOf(house)))
+        assertTrue(texts(s).toString(), sees(s, "There it is") && sees(s, "Harbour House") && sees(s, "192.0.2.10:8123"))
+        tap(s, "That's my home")
+        assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
+        assertEquals("the panel has it already", 0, picked.size)
+    }
+
+    @Test fun anAddressCanBeTypedAtOnceAndTheArrowGoesBackToLooking() {
+        tap(s, "Type the address instead")
+        assertTrue(field != null)
+        assertTrue(s.back())
+        assertTrue(texts(s).toString(), sees(s, "Looking for your home"))
+        assertFalse("nothing before that in this step", s.back())
+    }
+
+    @Test fun aTypedAddressIsAskedAndSaysWhatWasWrong() {
+        tap(s, "Type the address instead")
+        tap(s, "Connect")
+        assertEquals("nothing typed", 0, typed.size)
+        field!!.setText("192.0.2.99")
+        tap(s, "Connect")
+        assertEquals(listOf("192.0.2.99"), typed)
+        assertTrue(texts(s).toString(), sees(s, "Connecting to 192.0.2.99"))
+        s.manualResult("Home Assistant didn't answer there. Check the address and try again.")
+        assertTrue(texts(s).toString(), texts(s).any { it.startsWith("Home Assistant didn't answer there.") })
+        assertEquals("there to correct", "192.0.2.99", field!!.text.toString())
+        field!!.setText("192.0.2.10")
+        tap(s, "Connect")
+        s.manualResult(null)
+        render(model(house.url))
+        assertTrue("whoever typed it isn't asked whose it is: ${texts(s)}", sees(s, "Scan to sign in"))
+    }
+
+    @Test fun aHomeFoundWhileSomebodyTypesWaits() {
+        tap(s, "Type the address instead")
+        field!!.setText("192.0")
+        render(model(house.url, listOf(house)))
+        assertEquals(texts(s).toString(), "192.0", field?.text?.toString())
+        s.back()
+        render(s.model!!)
+        assertTrue(texts(s).toString(), sees(s, "There it is"))
+    }
+
+    @Test fun anEmptyFieldGivesWayToAHomeThatWasFound() {
+        tap(s, "Type the address instead")
+        render(model(house.url, listOf(house)))
+        assertTrue(texts(s).toString(), sees(s, "There it is"))
+    }
+
+    @Test fun ofSeveralSomebodyPicksTheirs() {
+        render(model(house.url, listOf(house)))
+        assertTrue(texts(s).toString(), sees(s, "There it is"))
+        render(model(house.url, listOf(house, boat)))
+        assertTrue(texts(s).toString(), sees(s, "Which one is yours?") && can(s, "Harbour House") && can(s, "Boat House"))
+        assertFalse("no answer is the white one", can(s, "That's my home"))
+        tap(s, "Boat House")
+        assertEquals(listOf(boat), picked)
+        assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
+    }
+
+    @Test fun aDifferentOneCanBeTypedFromThereItIs() {
+        render(model(house.url, listOf(house)))
+        tap(s, "Use a different one")
+        assertTrue(field != null)
+        assertTrue(s.back())
+        assertTrue(texts(s).toString(), sees(s, "There it is"))
+    }
+
+    @Test fun aHomeSomebodyChoseIsntAskedAboutAgain() {
+        render(model(house.url, listOf(house, boat)).copy(homeChosen = true))
+        assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
+    }
+
+    @Test fun wifiCanBeChangedFromNothingFound() {
+        after(SetupTimes.FIND_NOTHING_MS)
+        tap(s, "Change Wi-Fi")
+        assertTrue(texts(s).toString(), sees(s, "You're online"))
+        render(s.model!!.copy(networks = Networks(listOf(WifiNetwork("Lighthouse", -40, true, "WPA2")))))
+        tap(s, "Use another network")
+        assertTrue(texts(s).toString(), sees(s, "Lighthouse"))
+    }
+
+    @Test fun aNetworkThatWentStartsTheLookAnew() {
+        after(SetupTimes.FIND_NOTHING_MS)
+        render(model().copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
+        assertFalse(s.looksForHome)
+        render(model())
+        assertTrue(texts(s).toString(), sees(s, "Looking for your home"))
+        assertEquals(2, looked.size)
+    }
+
+    @Test fun theHomesNameIsThereWhileItConnects() {
+        s.page = { SetupOverlay.PageState.LOADING }
+        render(model(house.url, listOf(house)).copy(signinChecking = true, homeChosen = true))
+        assertTrue(texts(s).toString(), sees(s, "Connecting to Harbour House"))
+    }
+}

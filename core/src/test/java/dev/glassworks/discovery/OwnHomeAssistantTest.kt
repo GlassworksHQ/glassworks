@@ -94,6 +94,74 @@ class OwnHomeAssistantTest {
         assertNull(d.other)
     }
 
+    /** Whoever sets the panel up picks: the last one to answer used to win. */
+    @Test fun beforeSigningInTheFirstStaysAndBothAreThereToPick() {
+        var told = 0
+        d.onHomes = { told++ }
+        d.onService(home)
+        d.onService(test)
+        assertEquals(HOME, prefs.haUrl)
+        assertEquals(listOf(HaDiscovery.Found("Brightside", HOME), HaDiscovery.Found("Test bench", TEST)), d.homes)
+        assertEquals("only the first one moved the dashboard", listOf(HOME), used.toList())
+        assertEquals(2, told)
+        d.onService(home)
+        assertEquals("the same one again is no news", 2, told)
+        val saved = LinkedBlockingQueue<Boolean>()
+        d.use(d.homes[1]) { saved += it }
+        assertEquals(true, saved.poll(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertEquals(TEST, prefs.haUrl)
+        assertEquals("id-test", prefs.haUrlId)
+        assertTrue("nobody asks whose it is again", prefs.haUrlChosen)
+        assertEquals(TEST, used.last())
+        d.onService(home)
+        assertEquals("and it stays picked", TEST, prefs.haUrl)
+    }
+
+    @Test fun beforeSigningInASecondOneIsTakenOnceTheFirstIsSilent() {
+        d.onService(home)
+        up -= HOME
+        d.onService(test)
+        assertEquals(TEST, prefs.haUrl)
+    }
+
+    @Test fun oneThatMovedIsStillOneHome() {
+        up += MOVED
+        d.onService(home)
+        d.onService(moved)
+        assertEquals(listOf(MOVED), d.homes.map { it.url })
+        assertEquals("before a sign-in it's followed at once", MOVED, prefs.haUrl)
+    }
+
+    /** One that says no id is told by its address. */
+    @Test fun twoWithoutAnIdAreTwo() {
+        d.onService(home.copy(id = null))
+        d.onService(test.copy(id = null))
+        assertEquals(HOME, prefs.haUrl)
+        assertEquals(2, d.homes.size)
+    }
+
+    @Test fun aSignedInPanelListsNobody() {
+        settled()
+        val before = d.homes
+        d.onService(test)
+        assertEquals(before, d.homes)
+    }
+
+    private fun type(raw: String): Pair<HaDiscovery.Typed, String?> {
+        val q = LinkedBlockingQueue<Pair<HaDiscovery.Typed, String?>>()
+        d.type(raw) { how, url -> q += how to url }
+        return q.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
+    }
+
+    @Test fun aTypedAddressSaysWhatWasWrongWithIt() {
+        assertEquals(HaDiscovery.Typed.NOT_ONE to null, type("http://"))
+        assertEquals(HaDiscovery.Typed.SILENT to null, type("192.0.2.99"))
+        assertEquals("", prefs.haUrl)
+        assertEquals(HaDiscovery.Typed.FOUND to TEST, type(TEST))
+        assertEquals(TEST, prefs.haUrl)
+        assertEquals(HaDiscovery.SOURCE_MANUAL, prefs.haUrlSource)
+    }
+
     @Test fun signedInAnotherOneIsOnlyOffered() {
         settled()
         d.onService(test)

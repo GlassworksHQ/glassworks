@@ -1,0 +1,143 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.setup
+
+import android.content.Context
+import android.os.SystemClock
+import android.widget.EditText
+import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.i18n.Catalog
+import dev.glassworks.pocket.setup.TypedAddress
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.LineIcon
+
+private val T = Catalog("onboarding")
+
+/**
+ * Finding Home Assistant on the setup screen: the panel looks for it first, and asks for an address only when nothing turned
+ * up or somebody wants to type one. Found, it says whose home it is, or asks which one of several. It draws one scene at a
+ * time into [scene]; the looking itself is [HaDiscovery]'s. Main thread.
+ */
+internal class HomeSearch(context: Context, private val address: EditText, private val scene: SetupScene, private val now: () -> Long = SystemClock::elapsedRealtime) {
+    var onAddress: ((String) -> Unit)? = null
+
+    /** Look anew, as on a network the panel has just come to. */
+    var onLookAgain: (() -> Unit)? = null
+    var onChangeWifi: (() -> Unit)? = null
+
+    /** "That's my home", or one of several. */
+    var onPick: ((HaDiscovery.Found) -> Unit)? = null
+
+    private val list = SetupList(context)
+
+    /** When this look began; null while nobody looks. */
+    private var since: Long? = null
+    private var asksAddress = false
+
+    /** The address that's being asked, and why the last one wasn't it. */
+    private var checking: String? = null
+    private var problem: String? = null
+
+    /** Somebody types an address, or it's being asked: a home that is found meanwhile waits its turn. */
+    val typing: Boolean get() = asksAddress && (checking != null || address.text.isNotBlank())
+
+    /** The address was asked for, not only offered: the arrow leads back from it. */
+    val canGoBack: Boolean get() = asksAddress && checking == null
+
+    fun back(): Boolean {
+        if (!canGoBack) return false
+        asksAddress = false
+        problem = null
+        scene.again()
+        return true
+    }
+
+    /** Nobody looks any more: the home is known, or the network went. What was typed stays for the next time. */
+    fun rest() { since = null; asksAddress = false; checking = null; problem = null }
+
+    /** The screen is gone. */
+    fun forget() { rest(); if (address.length() > 0) address.text.clear() }
+
+    /** The one who types [v] wants to go on. */
+    fun submit() {
+        val v = address.text.toString().trim()
+        if (v.isEmpty() || checking != null) return
+        checking = v
+        problem = null
+        scene.again()
+        onAddress?.invoke(v)
+    }
+
+    /** How that went: [why] not, or null when Home Assistant is there. */
+    fun answered(why: String?) {
+        checking = null
+        problem = why
+        asksAddress = why != null
+        if (why == null) address.text.clear()
+        scene.again()
+    }
+
+    /** No home yet, or an address is asked for. [network]: its name, where Android says it. */
+    fun bind(network: String?) {
+        val at = checking
+        when {
+            at != null -> scene.title(T("onboarding.connecting", "home" to TypedAddress.shown(TypedAddress.candidates(at).firstOrNull() ?: at)))
+            asksAddress -> bindAddress()
+            else -> bindLooking(network)
+        }
+    }
+
+    private fun bindLooking(network: String?) {
+        if (since == null) { since = now(); onLookAgain?.invoke() }
+        val looked = now() - since!!
+        if (looked >= SetupTimes.FIND_NOTHING_MS) {
+            scene.title(T("onboarding.find.nothing.title"))
+            scene.body(if (network != null) T("onboarding.find.nothing.body", "network" to network) else T("onboarding.find.nothing.body_no_name"))
+            scene.go(T("onboarding.find.again")) { since = null; scene.again() }
+            scene.quiet(T("onboarding.find.type")) { ask() }
+            scene.quieter(T("onboarding.find.wifi")) { onChangeWifi?.invoke() }
+            return
+        }
+        val slow = looked >= SetupTimes.FIND_STILL_MS
+        scene.title(if (slow) T("onboarding.find.still.title") else T("onboarding.find.title"))
+        scene.body(if (slow) T("onboarding.find.still.body") else T("onboarding.find.body"))
+        scene.quiet(T("onboarding.find.type_instead")) { ask() }
+    }
+
+    fun ask() { asksAddress = true; scene.again() }
+
+    private fun bindAddress() {
+        scene.title(T("onboarding.find.nothing.title"))
+        scene.body(T("onboarding.find.address"))
+        scene.content(address)
+        problem?.let { scene.line(it, bad = true) }
+        scene.go(T("onboarding.find.connect")) { submit() }
+    }
+
+    /** One or more answered. [url]: the one the panel would use. */
+    fun bindFound(url: String, homes: List<HaDiscovery.Found>) {
+        if (asksAddress) return bind(null)
+        if (homes.size > 1) {
+            scene.title(T("onboarding.find.which.title"))
+            scene.body(T("onboarding.find.which.body"))
+            list.rows(homes.map { h -> SetupList.Row(LineIcon.HOME, name(h), line = host(h.url), sign = LineIcon.NEXT) { onPick?.invoke(h) } })
+            scene.content(list)
+            scene.quiet(T("onboarding.find.type_instead")) { ask() }
+            return
+        }
+        val h = homes.firstOrNull { it.url == url } ?: HaDiscovery.Found("", url)
+        scene.title(T("onboarding.found.title"))
+        scene.body(T("onboarding.found.body"))
+        list.rows(listOf(SetupList.Row(LineIcon.HOME, name(h), line = host(url), tone = Glass.GREEN)))
+        scene.content(list)
+        scene.go(T("onboarding.found.go")) { onPick?.invoke(h) }
+        scene.quiet(T("onboarding.found.other")) { ask() }
+    }
+
+    companion object {
+        fun name(h: HaDiscovery.Found) = h.name.ifEmpty { "Home Assistant" }
+        private fun host(url: String) = url.substringAfter("://").substringBefore('/')
+    }
+}
