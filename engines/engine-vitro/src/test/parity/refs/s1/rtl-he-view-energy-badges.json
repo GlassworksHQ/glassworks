@@ -2,7 +2,7 @@
  "case": "rtl-he-view-energy-badges",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6b16a9a032bce25a58043d99185a9e949164c4afa3072c6deae49b5691c56556",
+ "pngSha256": "233dc053d57edfbf9cb68c19d5755c3c3f1ab3a212f2e6aed1ac694e6477a0ff",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -31,6 +31,58 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 615.09,
+   "y": 24,
+   "w": 84.36,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 504.52,
+   "y": 24,
+   "w": 102.58,
+   "h": 36,
+   "type": "hui-power-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 385.28,
+   "y": 24,
+   "w": 111.23,
+   "h": 36,
+   "type": "hui-gas-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 260.56,
+   "y": 24,
+   "w": 116.72,
+   "h": 36,
+   "type": "hui-water-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -57,6 +109,110 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Outdoor",
+   "x": 12.66,
+   "y": 4.8,
+   "w": 37.05,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 16.72,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "צריכת חשמל",
+   "x": 12.66,
+   "y": 4.8,
+   "w": 55.27,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "1.08 kW",
+   "x": 23.58,
+   "y": 15.8,
+   "w": 44.34,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "קצב זרימת הגז",
+   "x": 12.66,
+   "y": 4.8,
+   "w": 63.92,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "1.2 m³/h",
+   "x": 29.48,
+   "y": 15.8,
+   "w": 47.09,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "קצב ספיקת מים",
+   "x": 12.66,
+   "y": 4.8,
+   "w": 69.41,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "30.4 L/min",
+   "x": 22.83,
+   "y": 15.8,
+   "w": 59.23,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

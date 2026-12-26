@@ -99,7 +99,7 @@ internal object EntityRowSupport {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
-        EntityRowConfig.SLIDER_ROW -> RowMode.PLAIN_STATE
+        EntityRowConfig.SLIDER_ROW, EntityRowConfig.MULTI_ROW -> RowMode.PLAIN_STATE
         else -> when (rowCfg.entity.substringBefore('.')) {
             in STATIC_TOGGLE_DOMAINS -> RowMode.STATIC_TOGGLE
             in DYNAMIC_TOGGLE_DOMAINS -> RowMode.DYNAMIC_TOGGLE

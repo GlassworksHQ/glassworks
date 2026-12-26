@@ -247,6 +247,10 @@ carry it.
   `custom:slider-entity-row`). MIT, Copyright (c) 2019 Thomas Lovén. Ported from
   https://github.com/thomasloven/lovelace-slider-entity-row at tag `v17.5.0` in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SliderRowModel.kt`, which stays under MIT.
+- **multiple-entity-row** (what each of its values, headers and formats says, for Vitro's native
+  `custom:multiple-entity-row`). MIT, Copyright (c) 2019 Ben Tomlin. Ported from
+  https://github.com/benct/lovelace-multiple-entity-row at tag `v4.13.1` in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/MultiEntityRowModel.kt`, which stays under MIT.
 - **swipe-card** and the **Swiper** pagination it shows (the pager's sizing and its bullets, for Vitro's native
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
