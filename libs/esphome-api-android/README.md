@@ -49,7 +49,8 @@ server.onKeyActivated = { mdns.stop(); mdns.start(identity, server) }
 ```
 
 It publishes `<name>._esphomelib._tcp` with the TXT records ESPHome uses: `friendly_name`,
-`version`, `mac`, `network`, optionally `board`, and the encryption records. Those are
+`version`, `mac`, `network`, optionally `board`, `project_name` and `project_version` when the
+identity has a project, and the encryption records. Those are
 `api_encryption` when a key is set, or `api_encryption_supported` plus `api_provisioning=zero-psk`
 while HA can still provision one.
 

@@ -189,25 +189,26 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val accessToken: () -> String? get() = session.accessToken
     val haConfig: () -> JSONObject get() = session.haConfig
     val callService: (domain: String, service: String, data: JSONObject?, target: JSONObject?) -> Unit
-        get() = if (scope.lookOnly) { _, _, _, _ -> } else session.callService
+        get() = if (scope.lookOnly) { domain, service, data, target -> if (scope.sends(domain, data, target, store)) session.callService(domain, service, data, target) }
+        else session.callService
 
     /**
      * [VitroSession.callServiceThen], whose answer comes on the socket's thread: [done] hears it on the main one, on a
      * later turn. The card may be gone or have asked for something else by then, which is [done]'s to check.
      */
     fun callServiceThen(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (Boolean) -> Unit) =
-        if (scope.lookOnly) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
+        if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(false) }; Unit } else session.callServiceThen(domain, service, data, target) { ok -> main.post { done(ok) } }
 
     /** [VitroSession.callServiceWithOutcome] the same way. */
     internal fun callServiceWithOutcome(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
-        if (scope.lookOnly) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
+        if (scope.lookOnly && !scope.sends(domain, data, target, store)) { main.post { done(ServiceCallOutcome.REFUSED) }; Unit } else session.callServiceWithOutcome(domain, service, data, target) { outcome -> main.post { done(outcome) } }
 
     /** Answers on the socket's thread, where a large answer is read: a card posts to [main] before it touches a view. */
     val callWs: (msg: JSONObject, done: (success: Boolean, result: Any?, error: JSONObject?) -> Unit) -> Unit get() = session.callWs
     val connection: () -> Any? get() = session.connection
-    val navigate: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigate)
-    val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.openMoreInfo)
-    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.MORE_INFO, session.replaceMoreInfo)
+    val navigate: (path: String) -> Unit get() = if (scope.lookOnly) scope.wakes else scope.telling(CardScope.Opens.ADDRESS, session.navigate)
+    val openMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) scope.wakes else scope.telling(CardScope.Opens.MORE_INFO, session.openMoreInfo)
+    val replaceMoreInfo: (entityId: String) -> Unit get() = if (scope.lookOnly) scope.wakes else scope.telling(CardScope.Opens.MORE_INFO, session.replaceMoreInfo)
     val fetchHistory: (entityIds: List<String>, hours: Int, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistory
     val fetchHistoryUntil: (entityIds: List<String>, hours: Int, endMs: Long, done: (Map<String, List<HistoryPoint>>) -> Unit) -> Unit get() = session.fetchHistoryUntil
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit get() = session.fetchStateHistory
@@ -244,7 +245,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     val watchConfig: (onChange: (JSONObject) -> Unit) -> () -> Unit get() = session.watchConfig
     val pageStorage: () -> JSONObject? get() = session.pageStorage
     val showToast: (HaToast) -> Unit get() = session.showToast
-    val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) { _ -> } else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
+    val navigateReplace: (path: String) -> Unit get() = if (scope.lookOnly) scope.wakes else scope.telling(CardScope.Opens.ADDRESS, session.navigateReplace)
     /** The main thread, for the card's own updates: one that throws is logged and dropped ([GuardedHandler]). */
     val main: Handler get() = session.main
 
@@ -281,7 +282,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      * a `confirmation` the signed-in user isn't exempt from, HA's confirmation dialog asks first
      * ([dev.glassworks.engine.vitro.cards.HaConfirmDialog]) and the action only runs on its OK.
      */
-    fun performAction(action: ActionConfig, defaultEntityId: String?) = guarded { if (!scope.lookOnly) performActionNow(action, defaultEntityId) }
+    fun performAction(action: ActionConfig, defaultEntityId: String?) = guarded {
+        val asks = action.action != "none" && asks(action.confirmation)
+        if (!scope.lookOnly || scope.taps != null && !asks && action.action != "assist") performActionNow(action, defaultEntityId)
+        else if (asks || action.action == "assist") scope.taps?.wake()
+    }
 
     /**
      * Runs an action. A tap and a dialog's button run in their own messages, outside the card's guards: a throw here is
@@ -427,13 +432,14 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
      *
      * With an [owner], the picture is fetched once the view shows, and again when Home Assistant is back if nothing answered
      * ([PictureAsk]): [done] then runs a second time, with the picture. A card checks there that it still wants this one.
+     * [refused] runs before it when there's no such picture ([LoadedPicture.refused]).
      */
     fun loadImage(
         rawUrl: String, owner: View? = null, public: Boolean = false, fullColor: Boolean = false, maxDim: Int = MAX_IMAGE_DIM,
-        done: (Bitmap?) -> Unit,
+        refused: () -> Unit = {}, done: (Bitmap?) -> Unit,
     ) {
         val fetch = { got: (LoadedPicture) -> Unit -> fetchImage(rawUrl, public, fullColor, got, maxDim = maxDim) }
-        if (owner == null) fetch { done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done).start()
+        if (owner == null) fetch { if (it.refused) refused(); done(it.bitmap) } else PictureAsk(rawUrl, owner, session.picturesAgain, main, fetch, done, refused).start()
     }
 
     /** Runs [action] at the first frame that shows [view], or [dropped] when it leaves the page before that. */
@@ -475,7 +481,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor, snapshot = snapshot, done = done)
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
-        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null)) }; return }
+        val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null, refused = true)) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
         // going to HA's frontend, nothing to fetch.
         if (SvgFallback.reason(fullUrl) != null) {
@@ -519,8 +525,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             }
         }
         var answered = true
-        val finish = { got: Bitmap? ->
-            val end = LoadedPicture(got, answered)
+        val finish = { got: Bitmap?, refused: Boolean ->
+            val end = LoadedPicture(got, answered, refused)
             if (cacheable) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
                 // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
@@ -545,7 +551,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // its waiters waiting on for that load, or gives up at its deadline (#1826).
                 requeued = true
                 val until = deadline ?: (System.nanoTime() + ImageBody.SPOOL_WAIT_MS * 1_000_000L)
-                ImageBody.whenSpoolFree(until, giveUp = { finish(null) }, snapshot = snapshot) { fetch(until) }
+                ImageBody.whenSpoolFree(until, giveUp = { finish(null, false) }, snapshot = snapshot) { fetch(until) }
             } finally {
                 // A waiter's turn ends with its retry, whatever came of it: the next one's starts.
                 if (deadline != null) ImageBody.endTurn()
@@ -553,13 +559,13 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 val draw = svg
                 when {
                     requeued -> Unit
-                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, finish) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
-                    else -> finish(bmp)
+                    bmp == null && draw != null -> SvgPicture.draw(fullUrl, draw, { finish(it, false) }) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                    else -> finish(bmp, bmp == null && answered && SvgFallback.reason(fullUrl) == null)
                 }
             }
         }
         if (snapshot == null) IMAGE_POOL.execute { fetch(null) }
-        else snapshot.enqueue(onDrop = { finish(null) }) { fetch(null) }
+        else snapshot.enqueue(onDrop = { finish(null, false) }) { fetch(null) }
     }
 
     /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
@@ -567,7 +573,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val load = ImageLoads.start("data image", uri)
         val generation = VitroImageCache.generation
         DataImageLoader.load(uri, fullColor, IMAGE_POOL, main, context, maxDim) { bmp ->
-            try { done(LoadedPicture(bmp?.takeIf { generation == VitroImageCache.generation })) } finally { ImageLoads.end(load) }
+            try { (generation == VitroImageCache.generation).let { done(LoadedPicture(bmp?.takeIf { _ -> it }, refused = it && bmp == null)) } } finally { ImageLoads.end(load) }
         }
     }
 

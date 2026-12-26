@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
@@ -306,7 +307,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 val joinIcon = if (narrow && !veryNarrow) 28f else 24f
                 val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, joinIcon).apply {
                     contentDescription = HaText.ui("ui.card.media_player.join")
-                    setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
+                    setGuardedClickListener { eid?.let { if (ctx.scope.lookOnly) ctx.openMoreInfo(it) else GroupSpeakersDialog.show(ctx, it) } }
                 }
                 val members = (s.attributes["group_members"] as? List<*>)?.size ?: 0
                 if (members > 1) join.addView(groupBadge(members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))
@@ -543,7 +544,9 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
      * `ha-slider` with its thumb hidden: an 8 px rounded track, filled in the foreground color. With a [duration]
      * (a player that can seek) a drag or tap seeks where it's let go, in whole seconds (`step="1"`).
      */
-    private inner class MediaProgressBar : View(ctx.context) {
+    private inner class MediaProgressBar : View(ctx.context), DragControl {
+        override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { duration > 0.0 }
+
         var fraction = 0f
             set(v) { if (field != v) { field = v; invalidate() } }
         var indicator = 0

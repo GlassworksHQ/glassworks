@@ -3194,8 +3194,88 @@ class VitroRestoreFails(unittest.TestCase):
         proc, state, out, commands, rep = vitro_run(tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use",
                                                     "--skip-reference", FAKE_VITRO="false", FAKE_VITRO_NO_RESTORE="1")
         self.assertEqual(proc.returncode, 3, proc.stderr[-3000:])
-        self.assertIn("COULD NOT put Vitro back", proc.stderr)
-        self.assertIn("--ez vitro false", proc.stderr)
+        self.assertIn("COULD NOT put Vitro back in 3 tries, the last one: the kiosk didn't switch to web "
+                      "(it says Vitro 0.0.1 (experimental), Vitro setting on)", proc.stderr)
+        self.assertIn("send it yourself: adb shell am start -n sh.edm.s1kiosk/.MainActivity --ez vitro false", proc.stderr)
+        with open(os.path.join(state, "intents.json")) as f:
+            self.assertEqual([i["vitro"] for i in json.load(f) if "vitro" in i], ["true"] + ["false"] * 3)
+
+
+class VitroRestoreTakesTwoTries(unittest.TestCase):
+    """#1062, the S1: on exit the app didn't answer, or didn't switch, the first time. It does the second time, so the run
+    puts the setting back itself and ends with 0."""
+
+    def goes_back(self, first_try, **env):
+        tmp = tempfile.mkdtemp()
+        proc, state, out, commands, rep = vitro_run(tmp, "--engine", "vitro", "--skip-synthetic", "--skip-real-use",
+                                                    "--skip-reference", FAKE_VITRO="false", **env)
+        self.assertEqual(proc.returncode, 0, proc.stderr[-3000:])
+        self.assertIn(f"Vitro isn't back yet (1/3): {first_try}", proc.stderr)
+        self.assertNotIn("COULD NOT", proc.stderr)
+        with open(os.path.join(state, "settings.json")) as f:
+            self.assertEqual(json.load(f)["vitro"], "false")
+
+    def test_an_app_that_answers_late(self):
+        self.goes_back("sh.edm.s1kiosk didn't say within 20 s which engine draws its page", FAKE_VITRO_SILENT="1")
+
+    def test_an_app_that_switches_late(self):
+        self.goes_back("the kiosk didn't switch to web (it says Vitro 0.0.1 (experimental), Vitro setting on)", FAKE_VITRO_LATE="1")
+
+    def test_profile_sh_tries_again_too(self):
+        tmp = tempfile.mkdtemp()
+        p, out, commands = profile_sh(tmp, "--engine", "vitro", FAKE_VITRO="false", FAKE_VITRO_LATE="1")
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+        self.assertIn("Vitro isn't back yet (1/3): the kiosk didn't switch to web", p.stderr)
+        self.assertEqual(len([c for c in commands if "--ez vitro false" in c]), 2)
+
+
+class TestDashboardLost(unittest.TestCase):
+    """#1609: in graded run 1's restart the app loses the test hold and the test dashboard (a crash loop), and it doesn't
+    take them before run 2 either. Run 3 is shown the test dashboard again and measured, and the report says all of it."""
+
+    def test_the_next_runs_go_on(self):
+        tmp = tempfile.mkdtemp()
+        env, state = fake_env(tmp, FAKE_HA_URL=f"http://127.0.0.1:{port(97)}", GW_PERF_COLD_SETTLE="0", GW_PERF_RUN_GAP="0",
+                              GW_PERF_BETWEEN_QUIET="0.3", FAKE_HOLD_LOST="1", FAKE_HOLD_LOST_REFUSES="1")
+        out = os.path.join(tmp, "out")
+        p = subprocess.run([RUN, "--frame", "test-frame", "--runs", "3", "--out", out, "--port", port(97), "--taps", "0",
+                            "--skip-synthetic", "--skip-real-use"], env=env, capture_output=True, text=True, timeout=300)
+        self.assertEqual(p.returncode, 0, p.stderr[-3000:])
+
+        def restarted(k):
+            """Run k came back to the reference dashboard: on its own one, the panel never says it is usable."""
+            with open(os.path.join(out, f"refstart-{k}.json")) as f:
+                return json.load(f).get("restart_page") is not None
+        self.assertFalse(restarted(1))
+        self.assertIn("graded run 2 failed: the app didn't take the test dashboard again before it", p.stderr)
+        self.assertFalse(os.path.exists(os.path.join(out, "refstart-2.json")))
+        self.assertTrue(restarted(3))
+        with open(os.path.join(out, "report.json")) as f:
+            rep = json.load(f)
+        self.assertEqual(rep["test_dashboard"], {"again": [3], "refused": [2]})
+        self.assertTrue(rep["grade"]["provisional"])
+        with open(os.path.join(out, "report.md")) as f:
+            md = f.read()
+        self.assertIn("**The app lost the test dashboard** before graded run 3, so it crashed or was restarted", md)
+        self.assertIn("**The app didn't take the test dashboard again** before graded run 2: not measured", md)
+        self.assertIn("1 of 3 graded runs failed or are missing", md)
+
+        # The folder grades again from its raw files: the run left out is written down, not lost.
+        def regrade():
+            return subprocess.run([sys.executable, os.path.join(os.path.dirname(HERE), "regrade.py"), out, "--allow-provisional",
+                                   "--dry-run"], capture_output=True, text=True, timeout=60)
+        again = regrade()
+        self.assertEqual(again.returncode, 0, again.stderr)
+        journal = os.path.join(out, "testdash.jsonl")
+        with open(journal) as f:
+            lines = f.readlines()
+        self.assertEqual(len(lines), 2)
+        with open(journal, "w") as f:
+            f.write(lines[0])                       # run 2's: run 3's is gone, which only the stored report still says
+        self.assertIn("some of testdash.jsonl", regrade().stderr)
+        with open(journal, "w") as f:
+            f.write(lines[1])
+        self.assertIn("some are missing", regrade().stderr)
 
 
 class EngineNotSaid(unittest.TestCase):

@@ -6053,11 +6053,13 @@
           },
           "show_color_temp_control": {
             "values": [
+              true,
               false
             ]
           },
           "show_color_control": {
             "values": [
+              true,
               false
             ]
           },
@@ -6138,11 +6140,13 @@
           },
           "show_oscillate_control": {
             "values": [
+              true,
               false
             ]
           },
           "show_direction_control": {
             "values": [
+              true,
               false
             ]
           },

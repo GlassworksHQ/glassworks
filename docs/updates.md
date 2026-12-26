@@ -37,6 +37,14 @@ While an update is running, the **Update status** diagnostic sensor shows whethe
 >
 > **Panels on v0.4.4 showing no root helper or an "unknown apps" dialog:** S1 Plus panels installed with Kiln right before `0.9.0` received the newer Glassworks boot software alongside the `0.4.4` app, which only recognizes the older service names. Update once over USB with Kiln's [Finish setting up](https://kiln.glassworks.dev/aqara-s1-plus/set-up) or `adb install -r s1-kiosk-<version>.apk` (the 32-bit APK, not `arm64-v8a`)—your settings stay intact, no boot reflash is needed, and future updates install silently from Home Assistant.
 
+## Shard updates
+
+[Shards](design/shards/README.md) from Glassworks, such as Photos and Intercom, update separately from the app. Each one you've installed has its own entity in Home Assistant, such as **Photos update**, and shows up under **Settings → Updates** when there's a new version. Click **Install** there, or update it under **Shards** on the panel or the Manage page. If the shard is on, Glassworks restarts.
+
+Sometimes a new version uses something the installed one doesn't, such as the microphone. Home Assistant then tells you, and you install it under **Shards** instead.
+
+Shards from other authors update on the Manage page. In the Google Play version, shards come with the app and update with it.
+
 ## Frame updates (boot software and system images)
 
 In addition to the Glassworks app itself, dedicated frames like the **Aqara S1 Plus** and **lululemon Studio Mirror** have a **Frame update** entity in Home Assistant (and a **Frame version** row on the panel's Device page and Manage page). This tracks the Glassworks-managed system layer—such as the S1 Plus boot-side helper scripts and boot animation, or the Mirror's patched system image.

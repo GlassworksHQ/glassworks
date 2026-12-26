@@ -1114,6 +1114,8 @@
   "recovery.uart.vcc": "Leave the adapter’s VCC disconnected.",
   "recovery.uart.title": "{label} · {voltage, number} V USB-TTL only",
   "recovery.uart.label": "{label}. {voltage, number} V USB-TTL. {what}",
+  "recovery.pinout.label": "{orientation}. Bridge {a} and {b}.",
+  "recovery.pinout.resistor": "{orientation}. Bridge {a} and {b} with a {resistor} resistor.",
   "report.cutCopy": "GitHub's form can't fit all your answers. You can copy the full report from the preview.",
   "report.next.updates": "We'll post questions and updates under the issue. With a GitHub account, press Subscribe there to get them by email.",
   "report.next.done": "When we mark it done, it's resolved. The last comment says what to do next on your side.",

@@ -39,6 +39,7 @@ import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebResponse
 import java.io.File
 import java.lang.ref.WeakReference
+import java.util.concurrent.TimeoutException
 
 /**
  * [Engine] on GeckoView. This package is the only code that imports GeckoView
@@ -95,7 +96,51 @@ class GeckoEngine(
             runtime = it
             guard?.attach(it)
             GeckoVariant.runtimeStarted(logTag)
+            runCatching { GeckoVariant.secureHosts(logTag)?.clearSaved() }
         }
+    }
+
+    /** The last [readdress], while Gecko hasn't answered it. */
+    private var readdressing: Any? = null
+
+    override var addressOpen = false
+        private set
+
+    /**
+     * The hosts Gecko treats as secure contexts change while it runs, and the prefs file with them, as a restart would
+     * write it. A page keeps what it loaded with, so the app loads the dashboard after [done].
+     */
+    override fun readdress(context: Context, done: (Boolean) -> Unit) {
+        val was = started
+        if (runtime == null || was == null) return done(true) // the first page reads the settings as they are then
+        val hosts = GeckoVariant.secureHosts(logTag)
+        if (hosts == null || guard != null) return done(false)
+        val app = context.applicationContext
+        val s = settings(app).let { was.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) }
+        val main = Handler(Looper.getMainLooper())
+        val turn = Any()
+        val from = SystemClock.elapsedRealtime()
+        readdressing = turn
+        addressOpen = true
+        fun answered(problem: Throwable?) {
+            if (readdressing !== turn) return // answered already, or another address since
+            readdressing = null
+            val took = SystemClock.elapsedRealtime() - from
+            if (problem == null) {
+                started = s
+                addressOpen = false
+                grantsChecked = false // what a page of the old address was allowed goes with the next page
+                Log.i(logTag, "New dashboard address: Gecko took it on in $took ms, no restart")
+            } else {
+                Log.w(logTag, "New dashboard address: Gecko didn't take it on after $took ms", problem)
+            }
+            done(problem == null)
+        }
+        main.postDelayed({ answered(TimeoutException("no answer")) }, READDRESS_MAX_MS)
+        runCatching {
+            writeConfig(app, s) // what the next start reads anyway, also if this process ends before it can say so
+            hosts.allow(SecureHosts.listOf(s)) { problem -> main.post { answered(problem) } }
+        }.onFailure(::answered)
     }
 
     @Volatile private var grantsChecked = false
@@ -180,7 +225,7 @@ class GeckoEngine(
         }
         val f = File(context.filesDir, "geckoview-config.yaml")
         f.writeText(yaml)
-        Log.i(logTag, "Gecko config:\n$yaml")
+        Log.i(logTag, "Gecko config:\n${if (s.quiet) yaml.lines().filterNot { l -> s.secureHosts.any { it in l } }.joinToString("\n") else yaml}")
         return f
     }
 
@@ -456,7 +501,7 @@ class GeckoEngine(
             // target=_blank / window.open: keep it in the single kiosk session.
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
                 if (guard?.allows(PageGuard.Load.WINDOW, uri) == false) return null
-                if (!host.allowsLoad(uri)) return null
+                if (host.opensWindow(uri) || !host.allowsLoad(uri)) return null
                 session.loadUri(uri)
                 return null
             }
@@ -527,6 +572,9 @@ class GeckoEngine(
         /** The longest a restart waits for Gecko, whatever it does (a helper that never answers). */
         const val RESTART_WAIT_MAX_MS = 5_000L
 
+        /** Gecko takes milliseconds to take on an address: after this the app restarts instead. */
+        const val READDRESS_MAX_MS = 2_000L
+
         /**
          * Sets [saved] grants that [host] doesn't trust back to asking: the page's, or the frame's of another site a
          * storage-access grant names. Gecko answers such a grant itself, without asking the delegate. Holds nothing of
@@ -582,7 +630,7 @@ internal fun geckoPrefs(
     val p = linkedMapOf<String, Any>(
         // HA is usually plain http on the LAN. Treat its host as a secure context so
         // navigator.mediaDevices / getUserMedia / AudioWorklet are exposed.
-        "dom.securecontext.allowlist" to s.secureHosts.joinToString(","),
+        SecureHosts.PREF to SecureHosts.listOf(s),
         // Belt and braces for the same thing via the legacy insecure-media prefs.
         "media.devices.insecure.enabled" to true,
         "media.getusermedia.insecure.enabled" to true,

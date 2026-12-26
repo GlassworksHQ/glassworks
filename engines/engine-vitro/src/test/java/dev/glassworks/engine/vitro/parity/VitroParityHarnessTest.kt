@@ -97,7 +97,7 @@ open class VitroParityHarnessTest {
                     // Each case in an activity of its own, which ends with it (#1943's follow-up): one activity for a
                     // frame's whole corpus held native drawing memory for every case it drew.
                     for (case in runs) mine += ParityActivity.use(frame) { activity ->
-                        ParityHarnessCase.run(label, root, frame, case, ParityRenderer(activity, frame, root, shared)::render, baseline, open, outDir, wanted)
+                        ParityHarnessCase.run(label, root, frame, case, ParityRenderer(activity, frame, root, shared)::renderForHarness, baseline, open, outDir, wanted)
                     }
                 }
                 if (ParityFiles.collect) writeWanted(label, wanted)

@@ -41,6 +41,9 @@ object PocketMode {
      */
     fun on(context: Context): Boolean = KioskPrefs(context).pocket
 
+    /** The app is Pocket, or is being set up as it. People send its log with a question: that names no home and no address then. */
+    fun keepsQuiet(context: Context): Boolean = on(context) || FirstRun.pocketPicked(context)
+
     /**
      * Makes the app Pocket, or a wall panel again, from its next start: the caller restarts it, because the engine is
      * picked once per process. False when nothing changed: it already is, this app has no Pocket (the frames' own apps,

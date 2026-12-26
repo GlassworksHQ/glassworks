@@ -636,6 +636,11 @@ class KioskPrefs(
         get() = sp.getInt(SCREENSAVER_SEC, 60)
         set(v) = sp.edit().putInt(SCREENSAVER_SEC, v).apply()
 
+    /** Only with a screensaver picked: without one there's nothing to keep. */
+    override var approachKeepsSaver: Boolean
+        get() = sp.getBoolean("screensaver_stays_on_approach", false) && screensaver.isNotEmpty()
+        set(v) = sp.edit().putBoolean("screensaver_stays_on_approach", v).apply()
+
     /** The dashboard whose view shows over the screensaver ([dev.glassworks.screen.SaverView]): its `url_path`, or empty for none. */
     var saverDashboard: String
         get() = sp.getString("screensaver_dashboard", "").orEmpty()
@@ -810,14 +815,14 @@ class KioskPrefs(
 
     /**
      * What the web engine starts with that the dashboard address can change: the secure-context hosts, and the
-     * dashboard's origin (the legacy engine holds every page to it, #198). The engine reads both once per process,
-     * so when this differs from before a change, the process must restart.
+     * dashboard's origin (the legacy engine holds every page to it, #198). When this isn't what the engine has, it has to
+     * take it on ([dev.glassworks.engine.Engine.readdress]), or the process must restart.
      */
     fun engineStart(): List<String> = engineStart(secureHosts(), url)
 
     /**
-     * [secureHosts] for the web engine to start with, which it reads once per process: in Pocket every home's host, and the
-     * one the app reaches it at ([Homes.reach], #449), so opening another home needs no restart. Which page is trusted with
+     * [secureHosts] for the web engine: in Pocket every home's host, and the
+     * one the app reaches it at ([Homes.reach], #449), so opening another home changes nothing. Which page is trusted with
      * the microphone stays with [secureHosts].
      */
     fun engineHosts(): List<String> = homes?.let { h ->

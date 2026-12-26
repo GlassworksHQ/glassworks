@@ -386,6 +386,7 @@ class AreaControlsTest {
     @Test
     @Config(qualifiers = "hdpi")
     fun pictureHeightInAStackUsesInnerWidthAndBothTileMargins() {
+        HaDisplay.reset() // with another test's areas in, this one's isn't found
         ctx.cardLayout = null
         val card = AreaCardView(ctx, config(""""display_type":"picture","features_position":"inline""""))
         card.measure(View.MeasureSpec.makeMeasureSpec(369, View.MeasureSpec.EXACTLY),

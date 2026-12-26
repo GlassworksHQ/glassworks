@@ -615,14 +615,15 @@ jobs:
           results=$esphome_api/build/test-results/test
           reports="$results/TEST-dev.glassworks.esphome.EspHomeKeepaliveTest.xml $results/TEST-dev.glassworks.esphome.EspHomeActionsCameraTest.xml
             $results/TEST-dev.glassworks.esphome.EspHomeHaEventTest.xml $results/TEST-dev.glassworks.esphome.EspHomeCapsTimeTest.xml
-            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml
+            $results/TEST-dev.glassworks.esphome.EspHomeBluetoothConnectionsTest.xml $results/TEST-dev.glassworks.esphome.EspHomeTimesTest.xml
             $bluetooth_proxy/build/test-results/testDebugUnitTest/TEST-dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest.xml"
           # --rerun: Gradle doesn't see ESPHOME_PYTHON, and the build cache holds these tests' results from a run without it.
           # On a failure, the report's message holds the Python client's output.
           ESPHOME_PYTHON="$RUNNER_TEMP/esphome-venv/bin/python" ./gradlew --continue \
             :esphome-api:test --tests dev.glassworks.esphome.EspHomeKeepaliveTest \
             --tests dev.glassworks.esphome.EspHomeActionsCameraTest --tests dev.glassworks.esphome.EspHomeHaEventTest \
-            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest --rerun \
+            --tests dev.glassworks.esphome.EspHomeCapsTimeTest --tests dev.glassworks.esphome.EspHomeBluetoothConnectionsTest \
+            --tests dev.glassworks.esphome.EspHomeTimesTest --rerun \
             :bluetooth-proxy:testDebugUnitTest --tests dev.glassworks.esphome.bluetoothproxy.BluetoothProxyHomeAssistantTest --rerun \
             || { cat $reports; exit 1; }
           for report in $reports; do
@@ -1687,7 +1688,7 @@ jobs:
       fail-fast: false
       matrix:
         # Emergency full run only if the planner itself failed. Derive the denominator from the matrix too.
-        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43]') }}
+        shard: ${{ fromJSON(needs.vitro-parity-select.outputs.shards || '[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47]') }}
     name: vitro-parity (${{ matrix.shard }} of ${{ strategy.job-total }})
     env: &draw-env
       SHARDS: ${{ strategy.job-total }}

@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.BubbleSlider
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
@@ -53,7 +54,7 @@ internal class BubbleSliderFrame(
     private val label: () -> CharSequence?,
     /** Its number always shows (a media player's volume), not only while a finger is on it. */
     private val steady: Boolean = false,
-) : FrameLayout(ctx.context) {
+) : FrameLayout(ctx.context), DragControl {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
     internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f) {
@@ -170,6 +171,8 @@ internal class BubbleSliderFrame(
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean = follow(event) || pressed || moved || super.onTouchEvent(event)
 
+    override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { taps && isEnabled && !slider.readOnly && !holdsAt(x, y) }
+
     /** True once the touch is the slider's. */
     private fun follow(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -178,7 +181,8 @@ internal class BubbleSliderFrame(
                 finger = ev.getPointerId(0)
                 held = holdsAt(ev.x, ev.y)
                 moved = false
-                pressed = isEnabled && !slider.readOnly && !fromEdge(ev) && !held
+                // Over the screensaver nothing slides: a tap is the card's or its button's ([fingerAt]).
+                pressed = isEnabled && !slider.readOnly && !fromEdge(ev) && !held && !ctx.scope.lookOnly
                 downX = ev.x; downY = ev.y
                 if (pressed) if (taps) start(ev.x, ev.y) else postDelayed(hold, HOLD_MS)
             }
