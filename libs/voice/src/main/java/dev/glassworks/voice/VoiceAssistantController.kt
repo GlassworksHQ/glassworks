@@ -83,6 +83,7 @@ public class VoiceAssistantController(
         private const val CONVERSATION_TIMEOUT_MS = 300_000L // esphome conversation_timeout default
         private const val MAX_PREROLL_CHUNKS = 25 // 2 s of 80 ms chunks
         private val IGNORED_ERRORS = setOf("wake-word-timeout", "wake_word_detection_aborted", "no_wake_word")
+        private val ERROR_CODE = Regex("[a-z0-9_-]{1,64}")
     }
 
     /** A voice timer, as Home Assistant reports it. */
@@ -141,7 +142,9 @@ public class VoiceAssistantController(
     private fun locked(block: MutableList<() -> Unit>.() -> Unit) {
         val fx = ArrayList<() -> Unit>()
         synchronized(lock) { fx.block() }
-        for (f in fx) try { f() } catch (t: Throwable) { VoiceLog.w("voice effect failed (${t.javaClass.simpleName})") }
+        for (f in fx) try { f() } catch (t: Throwable) {
+            VoiceLog.w("voice effect failed (${t.javaClass.simpleName}) ${t.stackTrace.take(3).joinToString()}")
+        }
     }
 
     // ------------------------------------------------------------------ device side
@@ -370,7 +373,7 @@ public class VoiceAssistantController(
                     val code = data["code"].orEmpty()
                     if (code in IGNORED_ERRORS) return@locked
                     val message = data["message"].orEmpty()
-                    VoiceLog.w("voice: pipeline error")
+                    VoiceLog.w("voice: pipeline error ${code.takeIf(ERROR_CODE::matches) ?: "unknown"}")
                     if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) {
                         if (state != State.AWAITING) send(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter()) // start=false
                         setState(State.IDLE)

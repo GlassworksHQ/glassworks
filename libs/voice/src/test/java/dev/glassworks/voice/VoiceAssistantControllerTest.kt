@@ -30,6 +30,7 @@ class VoiceAssistantControllerTest {
             override fun setActive(ids: List<String>) {}
         },
         emit = { events += it },
+        onTimerFinished = { name -> throw IllegalStateException(name, IllegalArgumentException("private-cause")) },
         clock = { now },
     )
 
@@ -256,7 +257,10 @@ class VoiceAssistantControllerTest {
             pendingDone!!(true)
             controller.onAnnounce(message, "private-announcement", chime, startConversation = false)
             controller.onTimer(TimerEventType.STARTED, "private-id", "private-timer", 30, 30, true)
-            controller.onEvent(VoiceEventType.ERROR, mapOf("message" to "cannot play $message"))
+            controller.onTimer(TimerEventType.FINISHED, "private-id", "private-timer", 30, 0, false)
+            controller.onEvent(VoiceEventType.ERROR, mapOf("code" to "stt_failed-2", "message" to "cannot play $message"))
+            controller.onEvent(VoiceEventType.ERROR, mapOf("code" to message))
+            controller.onEvent(VoiceEventType.ERROR, mapOf("code" to "private-" + "a".repeat(60)))
         } finally {
             System.setOut(previous)
         }
@@ -264,6 +268,9 @@ class VoiceAssistantControllerTest {
         assertTrue(VoiceEvent.Reply("private-announcement", announcement = true) in events)
         val log = output.toString()
         assertTrue(log.contains("Glassworks.Voice"))
+        assertTrue(log.contains("stt_failed-2"))
+        assertTrue(log.contains("IllegalStateException"))
+        assertTrue(log.contains("VoiceAssistantControllerTest"))
         assertFalse(log.contains("private-"))
         assertFalse(log.contains("homeassistant.local"))
     }

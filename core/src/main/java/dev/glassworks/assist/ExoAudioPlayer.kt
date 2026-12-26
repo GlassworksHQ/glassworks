@@ -153,6 +153,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         setState(playing = false, paused = false)
         val cb = onDone
         onDone = null
-        try { cb?.invoke(ok) } catch (e: Exception) { VoiceLog.w("onDone failed (${e.javaClass.simpleName})") }
+        try { cb?.invoke(ok) } catch (e: Exception) {
+            VoiceLog.w("onDone failed (${e.javaClass.simpleName}) ${e.stackTrace.take(3).joinToString()}")
+        }
     }
 }

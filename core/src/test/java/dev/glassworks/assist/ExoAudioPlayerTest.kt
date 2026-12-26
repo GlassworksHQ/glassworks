@@ -48,13 +48,18 @@ class ExoAudioPlayerTest {
         val previous = System.out
         try {
             System.setOut(PrintStream(output))
-            player.play(listOf("file:///private-announcement.mp3?example=private-value")) {}
+            player.play(listOf("file:///private-announcement.mp3?example=private-value")) {
+                throw IllegalStateException("private-message", IllegalArgumentException("private-cause"))
+            }
             player.releaseAndWait()
         } finally {
             System.setOut(previous)
         }
         assertTrue(player.built)
-        assertFalse(output.toString().contains("private-"))
+        val log = output.toString()
+        assertTrue(log.contains("IllegalStateException"))
+        assertTrue(log.contains("ExoAudioPlayerTest"))
+        assertFalse(log.contains("private-"))
     }
 
     @Test fun nothingQueuedBehindTheReleaseBuildsIt() {
