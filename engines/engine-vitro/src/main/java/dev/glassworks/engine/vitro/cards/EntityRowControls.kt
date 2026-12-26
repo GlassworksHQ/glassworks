@@ -155,8 +155,8 @@ internal object EntityRowControls {
     /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
     private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
 
-    /** A field's floating label: 60 % white on dark, 60 % black on light. */
-    private fun labelText(ctx: VitroCardContext) = if (ctx.theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
+    /** A dropdown's label over its value (`ha-combo-box-item`'s overline): by default 60 % white on dark, 60 % black on light. */
+    private fun labelText(ctx: VitroCardContext) = ctx.theme.color("mdc-select-label-ink-color")
 
     /** `--disabled-color`: an `ha-slider`'s track. */
     internal fun sliderTrack(ctx: VitroCardContext) =

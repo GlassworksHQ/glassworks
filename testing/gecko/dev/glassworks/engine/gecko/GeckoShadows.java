@@ -30,6 +30,7 @@ public final class GeckoShadows {
     public static final List<String> events = new ArrayList<>();
     public static final List<GeckoSession> sessions = new ArrayList<>();
     public static GeckoRuntimeSettings runtimeSettings;
+    /** The newest session's, or null until the app has set it: what a page says before that reaches nobody, and not the last page. */
     public static WebExtension.MessageDelegate messageDelegate;
     /** The content permissions Gecko has saved, for {@link ShadowStorageController}. */
     public static final List<GeckoSession.PermissionDelegate.ContentPermission> savedPermissions = new ArrayList<>();
@@ -241,6 +242,7 @@ public final class GeckoShadows {
         @Implementation
         protected void open(GeckoRuntime r) {
             sessions.add(real);
+            messageDelegate = null;
             open = true;
             events.add(name(real) + ".open");
         }
