@@ -1542,11 +1542,13 @@ class VitroFallbackReturnTest {
         val ha = fb.fallbackOpen().host
         val target = fp.loads.single()
         val commands = mutableListOf<String>()
+        var visit = 0
         fun document(address: String, top: Boolean = true) = object : PagePort {
             override val topLevel = top
             override val url = address
             override fun post(message: JSONObject) {
                 commands.add(message.getString("type"))
+                if (message.has("visit")) visit = message.getInt("visit")
                 // The production helper answers the final recorder read before the web surface is hidden.
                 if (message.optString("type") == "readRecorder") {
                     ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", "{}"))
@@ -1565,7 +1567,7 @@ class VitroFallbackReturnTest {
         // Gecko coalesced the temporary bare location. History restores the identical query.
         ha.onLocationChange(target)
         ha.onLocationChange(living)
-        val close = JSONObject().put("type", "moreInfoClosed")
+        val close = JSONObject().put("type", "moreInfoClosed").put("visit", visit).put("to", JSONObject.NULL)
         ha.onPortMessage(frame, close)
         ha.onPortMessage(other, close)
         ha.onPortMessage(doc, JSONObject().put("type", "ready"))
@@ -1581,6 +1583,7 @@ class VitroFallbackReturnTest {
     @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
+        vitroView(page).header.hideSidebar = false // without it, the dashboard comes back (#4302)
         vitroView(page).openMoreInfo("person.alex")
         val fp = fb.fallbackPage()
         val ha = fb.fallbackOpen().host

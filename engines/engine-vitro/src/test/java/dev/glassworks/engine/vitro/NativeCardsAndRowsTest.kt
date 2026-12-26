@@ -136,6 +136,18 @@ class NativeCardsAndRowsTest {
 
     private fun entities(vararg rows: String) = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [${rows.joinToString(",")}]}"""))
 
+    /** `text-align: end` moves only a text that fits: a cut one begins at its box's own start (`entities-special-rows`, #4482). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aCutTextOfATextRowBeginsWhereItsBoxDoes() {
+        val row = entities("""{"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"}""")
+        val value = all(row).filterIsInstance<TextView>().single { it.text.toString() == "Garden" }
+        fun left(wDp: Int): Float { layout(row, wDp); return value.layout.getLineLeft(0) }
+        assertTrue("it fits: at the end", left(400) > 10f)
+        assertEquals("cut", 0f, left(130), 1f)
+        assertTrue("and back", left(400) > 10f)
+    }
+
     @Test fun aButtonRowRunsItsActionFromItsButtonOnly() {
         put("light.desk", "off", "friendly_name" to "Desk")
         val c = entities("""{"type": "button", "entity": "light.desk"}""", """{"type": "button", "name": "Bed time", "action_name": "Go", "icon": "mdi:bed", "tap_action": {"action": "navigate", "navigation_path": "/lovelace/night"}}""")

@@ -260,6 +260,8 @@ class KotlinTest(unittest.TestCase):
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        # The media card's button with the speakers opens it, as More Info's does (#4416).
+        ("GroupSpeakersDialog.kt", "GroupSpeakersDialog"): {"MediaControlCard.kt:MediaControlCardView"},
         # A row's tap opens its entry's detail, its card closes it when it goes, and the engine when the page does (#3989).
         ("LogbookDetailDialog.kt", "LogbookDetailDialog"): {"VitroEngine.kt:VitroEngine"},
         ("LogbookDetailDialog.kt", "LogbookDetails"): {"LogbookCard.kt:LogbookCardView", "LogbookRows.kt:LogbookRows"},

@@ -1123,6 +1123,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         IslandSpill.treeChanged()
+        // A card that comes into a stack later, with a shadow from before it was in it: the stack's layer would cut that.
+        if ((drawsShadow || elevation > 0f) && generateSequence(parent) { it.parent }.any { it is View && it.layerType == LAYER_TYPE_HARDWARE }) layerHostSpillChanged()
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.

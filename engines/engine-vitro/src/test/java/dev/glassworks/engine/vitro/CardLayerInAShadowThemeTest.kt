@@ -10,6 +10,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Path
 import android.view.View
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -50,7 +52,10 @@ class CardLayerInAShadowThemeTest {
         override fun clipPath(path: Path): Boolean { paths++; return super.clipPath(path) }
     }
 
-    private fun cards(fill: String): List<CardSurface> {
+    private val three = """{"type":"masonry","cards":[{"type":"tile","entity":"light.a"},
+        {"type":"markdown","content":"Bins"},{"type":"picture","image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}"""
+
+    private fun cards(fill: String, shown: String = three): List<CardSurface> {
         val shadow = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)"
         val theme = mapOf("ha-card-background" to fill, "ha-card-box-shadow" to shadow, "ha-card-border-width" to "1px", "ha-card-border-color" to "rgba(234,235,238,0.22)", "ha-card-border-radius" to "18px")
         view = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
@@ -59,16 +64,21 @@ class CardLayerInAShadowThemeTest {
             layerPool.cardLayers = LayerPool.CardLayers.ALL
             setThemes(ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(theme))))
             // The picture reaches the card's corners.
-            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"type":"masonry","cards":[{"type":"tile","entity":"light.a"},
-                {"type":"markdown","content":"Bins"},{"type":"picture","image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}]}""")), null)
+            setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$shown]}""")), null)
         }
         controller.get().setContentView(view)
+        settle()
+        return tiles().also { if (shown == three) assertEquals(3, it.size) }
+    }
+
+    private fun tiles() = ParityViews.all(view).filterIsInstance<CardSurface>().toList()
+
+    private fun settle() {
         repeat(4) {
             view.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, 960, 1200)
             ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
-        return ParityViews.all(view).filterIsInstance<CardSurface>().toList().also { assertEquals(3, it.size) }
     }
 
     @Test fun aSeeThroughCardHasItsLayerAndNoPathToClipTo() {
@@ -89,6 +99,24 @@ class CardLayerInAShadowThemeTest {
             assertEquals(0f, card.elevation, 0f)
             assertEquals("and its layer again", View.LAYER_TYPE_HARDWARE, card.layerType)
         }
+    }
+
+    /**
+     * A stack of a set height isn't laid out anew for a card that's made later, as auto-entities does for a new match: the card says itself
+     * that its shadow is past the edges.
+     */
+    @Test fun aFilledCardThatComesLaterTakesTheStacksLayerOff() {
+        val first = cards("transparent", """{"type":"sections","sections":[{"cards":[{"type":"vertical-stack","grid_options":{"rows":6},"cards":[{"type":"tile","entity":"light.a"}]}]}]}""").single()
+        fun layers() = generateSequence(first as View) { it.parent as? View }.takeWhile { it !== view }.count { it.layerType == View.LAYER_TYPE_HARDWARE }
+        assertEquals("the stack's layer", 1, layers())
+        val filled = LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card { background: rgb(30, 44, 66); }"}}"""))
+        val late = TileCardView(testContext(controller.get(), store = store, theme = first.cardScope.theme), filled).apply { applyCardMod(filled) }
+        assertTrue("Android's shadow, before it's anywhere", late.elevation > 0f)
+        (first.parent as ViewGroup).addView(late)
+        settle()
+        assertEquals("none that cuts the new card's shadow", 0, layers())
+        late.applyStyleCss("ha-card { background: transparent; }")
+        assertEquals("and again once it has none", 1, layers())
     }
 
     /** From Android 9 the shadow shows: a layer or the outline would cut it, so the card has neither, and only the content that reaches the corners is clipped. */

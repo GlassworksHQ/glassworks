@@ -2,8 +2,9 @@
  "case": "view-string-badges",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "fd0fc196a3fe8889ec65392aa58aa4b9227331556bc3bdb138a5c7c634ff95c2",
- "captureEnv": 3,
+ "pngSha256": "f87ad5c48a64da0c0c6a210fa83e1fb6f594ffa6b35d4d066352b388e21d3584",
+ "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -30,6 +31,32 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 504.52,
+   "y": 24,
+   "w": 137.27,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 649.78,
+   "y": 24,
+   "w": 125.7,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -39,7 +66,7 @@
    "text": "Fridge Temperature",
    "x": 56,
    "y": 12.61,
-   "w": 128.81,
+   "w": 124.25,
    "h": 16,
    "size": 14,
    "weight": 500,
@@ -52,10 +79,62 @@
    "text": "3.4 °C",
    "x": 56,
    "y": 32,
-   "w": 34.41,
+   "w": 34.31,
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Fridge Temperature",
+   "x": 35,
+   "y": 4.8,
+   "w": 89.27,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "3.4 °C",
+   "x": 35,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Movie night",
+   "x": 35,
+   "y": 4.8,
+   "w": 53.5,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "2 minutes ago",
+   "x": 35,
+   "y": 15.8,
+   "w": 77.7,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

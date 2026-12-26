@@ -314,7 +314,7 @@ class DeviceParityReportTest {
             val wd = web.getJSONObject("dump"); val vd = vit.getJSONObject("dump")
             val dpr = wd.optDouble("dpr", density.toDouble())
             val vx = wd.optInt("viewX", 0); val vy = wd.optInt("viewY", 0)
-            fun webPx(o: JSONObject) = intArrayOf((o.getDouble("x") * dpr).roundToInt() + vx, (o.getDouble("y") * dpr).roundToInt() + vy, (o.getDouble("w") * dpr).roundToInt(), (o.getDouble("h") * dpr).roundToInt())
+            fun webPx(o: JSONObject) = intArrayOf(WebPx.of(o.getDouble("x"), dpr) + vx, WebPx.of(o.getDouble("y"), dpr) + vy, WebPx.of(o.getDouble("w"), dpr), WebPx.of(o.getDouble("h"), dpr))
             fun vitroPx(o: JSONObject) = intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
             val ws = wd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -400,11 +400,12 @@ class DeviceParityReportTest {
                 }
                 islandFrames = IslandFrames.line(vIdx.map { vs[it] }, islandStates, density)
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
-                val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
+                val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}"
+                    else CssRect.cornersOnOneSide(wIdx.map { CssRect.cornersOf(ws[it]) }, vIdx.map { CssRect.cornersOf(vs[it]) })
                 // A masonry view's columns (each side's slot `column`, in slot order): slots pair up in order, column by
                 // column, so a card in another column pairs every card after it with another card, and the gates would
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
-                val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
+                val columnFinding = masonryColumns(ws, wIdx.filter { !ws[it].optBoolean("badge") }, vs, vIdx.filter { !vs[it].optBoolean("badge") })
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
                     // A More Info dialog, action dialog, toast or pop-up neither side showed: nothing compared, which the run can't let pass.
                     if (dialog) cards += card(null, null, notes, when {
@@ -571,7 +572,10 @@ class DeviceParityReportTest {
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
-                    val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
+                    // A badge's corners count as its size (#2225): a pill's and a square one's look alike on a dark theme's border.
+                    val corners = CssRect.cornersOff(CssRect.cornersOf(ws[wi]), CssRect.cornersOf(vs[vi]))
+                    if (corners > 2.0) notes += "corners ${vs[vi].opt("corners")} px, the web's ${ws[wi].opt("corners")}"
+                    val size = max(max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble(), corners)
                     val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast || popup) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,
@@ -1505,7 +1509,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("phone", "narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 
