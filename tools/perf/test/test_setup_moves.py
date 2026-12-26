@@ -41,6 +41,12 @@ class SetupMovesTest(unittest.TestCase):
         self.assertEqual(['4 frames over 34 ms'], moves.judge(done + [done[-1] + (i + 1) * 40_000_000 for i in range(4)] + every(16.67, 40, done[-1] + 180_000_000))[1])
         self.assertEqual(['33.3 ms in the middle'], moves.judge(every(33.34, 50))[1])
 
+    def test_the_end_of_a_spread_is_counted_on_its_own(self):
+        done = every(10, 101)  # a second, a frame every 10 ms
+        done[90] += 5_000_000
+        self.assertEqual({'frames': 11, 'worst': 15.0}, moves.late(done, 0, 1_000_000_000))
+        self.assertEqual({'frames': 0, 'worst': 0.0}, moves.late([], 0, 1_000_000_000))
+
     def test_a_run_is_allowed_what_comes_before_it(self):
         names = [n for part in moves.RUNS.values() for n, *_ in part]
         self.assertEqual(len(names), len(set(names)))

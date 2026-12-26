@@ -74,6 +74,13 @@ def judge(done):
     return at, over
 
 
+def late(done, began, ended):
+    """The frames between 85 and 95 percent of a spread, where the light draws one more picture: how many, and the longest wait."""
+    a, b = began + (ended - began) * .85, began + (ended - began) * .95
+    apart = [(y - x) / 1e6 for x, y in zip(done, done[1:]) if a <= y <= b]
+    return {'frames': len(apart), 'worst': round(max(apart), 1)} if apart else {'frames': 0, 'worst': 0.0}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('serial')
@@ -108,12 +115,17 @@ def main():
             m = re.search(r'from (\d+) to (\d+)$', line)
             if not m:
                 sys.exit(f'{name}: {line}')
-            at, over = judge(frames(stats, int(m[1]), int(m[2])))
+            done = frames(stats, int(m[1]), int(m[2]))
+            at, over = judge(done)
             at['over'] = over
+            if ms:
+                at['late'] = late(done, int(m[1]), int(m[2]))
             found[name] = at
             bad = bad or bool(over)
             numbers = (f"{at['frames']} frames, {at['middle']} ms in the middle, {at['high']} at the 95th, {at['far']} over {FAR:.0f}, longest {at['worst']}"
                        if 'middle' in at else f"{at['frames']} frames")
+            if ms:
+                numbers += f"; near its end {at['late']['frames']} frames, longest {at['late']['worst']}"
             print(f"{name:34} {numbers}   {'OVER: ' + ', '.join(over) if over else 'ok'}")
     finally:
         # Also after a timeout or Ctrl-C: the panel never keeps a preview.
