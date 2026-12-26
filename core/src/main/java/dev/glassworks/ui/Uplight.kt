@@ -163,9 +163,10 @@ class Uplight(context: Context) : View(context) {
     var cellsTop = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
-    /** The light drifts from side to side, slowly enough to miss (the brand's "alive"). */
-    var drifting = false
-        set(v) { if (field != v) { field = v; sync() } }
+    private val drift = SlowBeat(this)
+
+    /** The light drifts from side to side, slowly enough to miss (the brand's "alive"): about a pixel a step, for hours on end. */
+    var drifting by drift::on
 
     /** The lamps' colors. New ones are baked while the old light stays. */
     var color = LampLight.GLASSWORKS
@@ -177,6 +178,8 @@ class Uplight(context: Context) : View(context) {
     private var light: Bitmap? = null
     private var lightIs: Key? = null
     private var baking: Key? = null
+    /** There was no memory for the light being baked: the slits alone, until [retry]. */
+    private var failed = false
 
     private val dp = resources.displayMetrics.density
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -214,12 +217,21 @@ class Uplight(context: Context) : View(context) {
 
     fun turn(index: Int, on: Boolean, animate: Boolean = true) { lamps.getOrNull(index)?.turn(on, animate) }
 
+    /** The panel woke: one more try for a light there was no memory for. */
+    fun retry() {
+        if (!failed) return
+        failed = false
+        baking = null
+        invalidate()
+    }
+
     /** Lets go of the picture: nothing shows it for now. */
     fun release() {
         lamps.forEach { it.stop() }
         light = null
         lightIs = null
         baking = null
+        failed = false
     }
 
     // ------------------------------------------------------------------ the picture
@@ -242,6 +254,7 @@ class Uplight(context: Context) : View(context) {
         val before = light?.takeIf { it.width == w && it.height == h }
         if (baking == key) return before
         baking = key
+        failed = false
         bakeOn(Runnable {
             val bmp = try {
                 picture(w, h, UplightMath(key.color).bake(w, h))
@@ -249,7 +262,12 @@ class Uplight(context: Context) : View(context) {
                 Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then
                 null
             }
-            val done = Runnable { if (baking == key && bmp != null) { light = bmp; lightIs = key; baking = null; invalidate() } }
+            val done = Runnable {
+                if (baking != key) return@Runnable
+                if (bmp == null) { failed = true; return@Runnable }
+                light = bmp; lightIs = key; baking = null
+                invalidate()
+            }
             if (Looper.myLooper() == main.looper) done.run() else main.post(done)
         })
         return if (lightIs == key) light else before // the first: baked in place
@@ -278,11 +296,16 @@ class Uplight(context: Context) : View(context) {
         c.drawBitmap(bmp, null, box, smooth)
     }
 
+    private var hairline: LinearGradient? = null
+    private var hairlineIs = 0 to 0
+
     /** Hairlines between the cells, fading out at both ends. */
     private fun lines(c: Canvas) {
         if (lamps.size < 2) return
         val top = cellsTop.toFloat()
-        paint.shader = LinearGradient(0f, top, 0f, height.toFloat(), intArrayOf(Color.TRANSPARENT, Glass.BD, Color.TRANSPARENT), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+        val span = cellsTop to height
+        if (hairlineIs != span) { hairline = null; hairlineIs = span }
+        paint.shader = hairline ?: LinearGradient(0f, top, 0f, height.toFloat(), intArrayOf(Color.TRANSPARENT, Glass.BD, Color.TRANSPARENT), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP).also { hairline = it }
         for (i in 1 until lamps.size) c.drawRect(cellWidth() * i, top, cellWidth() * i + dp.coerceAtLeast(1f), height.toFloat(), paint)
         paint.shader = null
     }
@@ -318,26 +341,13 @@ class Uplight(context: Context) : View(context) {
         c.drawRect(x - rx, y - ry, x + rx, y + ry, halo)
     }
 
-    // ------------------------------------------------------------------ the drift
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); drift.sync() }
 
-    /** Ten steps a second: the light moves about a pixel each, for hours on end. */
-    private val step = object : Runnable {
-        override fun run() {
-            if (isShown) invalidate()
-            postDelayed(this, STEP_MS)
-        }
-    }
-
-    private fun sync() {
-        removeCallbacks(step)
-        if (drifting && isAttachedToWindow && Motion.animatorsOn(context)) postDelayed(step, STEP_MS)
-    }
-
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); sync() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); drift.sync() }
 
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
-        removeCallbacks(step)
+        drift.stop()
         release()
     }
 
@@ -353,7 +363,6 @@ class Uplight(context: Context) : View(context) {
         private val main = Handler(Looper.getMainLooper())
         private const val RISE_MS = 950L
         private const val FALL_MS = 500L
-        private const val STEP_MS = 100L
         private const val DRIFT_MS = 18_000L
         /** How far the light drifts either way, as a share of its width. */
         private const val DRIFT = 0.016f

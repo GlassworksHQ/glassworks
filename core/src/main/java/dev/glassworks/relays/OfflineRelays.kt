@@ -93,7 +93,7 @@ class OfflineRelays(
             // A lost network counts at once: a check still waiting on it (a name lookup has no timeout) can't hold that up.
             if (!hasNetwork) reach.checked(false) else if (!checking) check(base)
         }
-        if (!screenOn && added) screen.front()
+        if (added) { if (!screenOn) screen.front(); screen.awake(screenOn) }
         sync(switchers, relays)
     }
 

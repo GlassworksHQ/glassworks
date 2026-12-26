@@ -127,10 +127,8 @@ class OfflineRelayScreen(
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         setPadding(px(24f), 0, px(24f), 0)
-        addView(View(context), LinearLayout.LayoutParams(1, 0, 0.6f))
         addView(bigTime, LinearLayout.LayoutParams(-1, -2))
         addView(returns, LinearLayout.LayoutParams(-1, -2))
-        addView(View(context), LinearLayout.LayoutParams(1, 0, 1.7f))
     }
     private val content = FrameLayout(context).apply {
         setBackgroundColor(Glass.BG)
@@ -198,6 +196,12 @@ class OfflineRelayScreen(
             if (bigTime.textSize != size) {
                 bigTime.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
                 bigTime.typeface = Inter.typeface(context, DISPLAY, 32f)
+                // The time stands high and the text close under it, so that reads above the light's bright part in every
+                // theme (OfflineClockContrastTest). Digits leave the top and the foot of their line empty.
+                val empty = (size * 0.13f).toInt()
+                val room = (h * CLOCK_ENDS).toInt() - px(HEADER_DP) - (size * 0.95f).toInt() - px(28f)
+                (bigTime.layoutParams as LinearLayout.LayoutParams).topMargin = room.coerceAtLeast(0) - empty
+                (returns.layoutParams as LinearLayout.LayoutParams).topMargin = -empty
             }
             return
         }
@@ -262,9 +266,25 @@ class OfflineRelayScreen(
         cards = emptyList()
         filled = false
         deck.removeAllViews()
-        dot.beating = false
-        light.drifting = false
+        move()
         light.release()
+    }
+
+    /** The screen is lit. Dark, nothing on it moves, so an outage overnight costs nothing. */
+    fun awake(on: Boolean) {
+        if (awake == on) return
+        awake = on
+        move()
+        if (on) light.retry()
+    }
+
+    private var awake = true
+
+    /** What moves for as long as the panel is offline: the status dot, and the light under the time. */
+    private fun move() {
+        val moves = filled && awake && !aside
+        dot.beating = moves
+        light.drifting = moves && relays.isEmpty()
     }
 
     /** On its way out it takes no more taps, and lets none through to a dashboard that isn't in view yet. */
@@ -308,6 +328,7 @@ class OfflineRelayScreen(
         aside = to
         content.visibility = if (to) GONE else VISIBLE
         comeBack.visibility = if (to) VISIBLE else GONE
+        move()
     }
 
     // ------------------------------------------------------------------ what it says
@@ -348,8 +369,7 @@ class OfflineRelayScreen(
         filled = true
         deck.visibility = if (relays.isEmpty()) GONE else VISIBLE
         clockFace.visibility = if (relays.isEmpty()) VISIBLE else GONE
-        dot.beating = true
-        light.drifting = relays.isEmpty()
+        move()
         arrange()
         requestLayout()
     }
@@ -550,8 +570,10 @@ class OfflineRelayScreen(
         private const val DISPLAY = 200
         private val NAME_SP = floatArrayOf(53f, 46f, 40f, 34f, 29f, 25f)
         private const val TWO_LINES_SP = 40f
+        /** Where the time and the text under it end, down the screen, if they fit above that. */
+        private const val CLOCK_ENDS = 0.57f
         private val CARD = Color.parseColor("#16171c")
-        /** The line under the time: it lies on the light. */
-        private val SOFT = Color.parseColor("#d4d4d8")
+        /** The line under the time: it lies on the light's soft upper part. */
+        private val SOFT = Color.parseColor("#e4e4e7")
     }
 }

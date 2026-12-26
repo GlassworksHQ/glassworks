@@ -459,6 +459,27 @@ class OfflineRelaysTest {
         assertNull(screen())
     }
 
+    @Test fun nothingMovesWhileTheScreenIsOff() {
+        fun light() = views().filterIsInstance<dev.glassworks.ui.Uplight>().single()
+        fun dot() = views().filterIsInstance<Pulse>().single()
+        withoutRelays()
+        run(90)
+        assertTrue(light().drifting && dot().beating)
+        run(2, screenOn = false)
+        assertFalse(light().drifting || dot().beating)
+        run(20, screenOn = false)
+        assertFalse(light().drifting || dot().beating)
+        run(2)
+        assertTrue(light().drifting && dot().beating)
+    }
+
+    @Test fun overRelaysOnlyTheDotMoves() {
+        up = false
+        run(30)
+        assertFalse(views().filterIsInstance<dev.glassworks.ui.Uplight>().single().drifting)
+        assertTrue(views().filterIsInstance<Pulse>().single().beating)
+    }
+
     @Test fun aFailedDashboardBringsNoTimeAnySooner() {
         withoutRelays()
         run(4)

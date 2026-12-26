@@ -14,6 +14,7 @@ import android.os.SystemClock
 import android.view.View
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Motion
+import dev.glassworks.ui.SlowBeat
 import kotlin.math.PI
 import kotlin.math.cos
 
@@ -22,8 +23,9 @@ internal class Pulse(context: Context) : View(context) {
     var color = Glass.AMBER
         set(v) { if (field != v) { field = v; light = null; invalidate() } }
 
-    var beating = false
-        set(v) { if (field != v) { field = v; sync() } }
+    private val beat = SlowBeat(this)
+
+    var beating by beat::on
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var light: RadialGradient? = null
@@ -48,26 +50,14 @@ internal class Pulse(context: Context) : View(context) {
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) { light = null }
 
-    /** Ten steps a second, not every frame: it beats for as long as the panel is offline. */
-    private val step = object : Runnable {
-        override fun run() {
-            if (isShown) invalidate()
-            postDelayed(this, STEP_MS)
-        }
-    }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); beat.sync() }
 
-    private fun sync() {
-        removeCallbacks(step)
-        if (beating && isAttachedToWindow && Motion.animatorsOn(context)) postDelayed(step, STEP_MS)
-    }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); beat.sync() }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); sync() }
-
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); removeCallbacks(step) }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); beat.stop() }
 
     companion object {
         const val DOT_DP = 7.5f
         private const val CYCLE_MS = 2_000L
-        private const val STEP_MS = 100L
     }
 }

@@ -66,7 +66,7 @@ class OfflineRelaysMockups {
             }
         }, FrameLayout.LayoutParams(-1, -1))
         val status = when (under) {
-            Under.CONNECTING -> OfflineStatus(action = OfflineStatus.Action("Try now"))
+            Under.CONNECTING -> OfflineStatus(action = OfflineStatus.Action(dev.glassworks.i18n.Catalog("panel")("panel.relays.retry")))
             Under.WIFI -> OfflineStatus(action = OfflineStatus.Action("Set up Wi-Fi", aside = true))
             Under.DASHBOARD -> OfflineStatus(action = OfflineStatus.Action("Dashboard", aside = true))
             Under.JOINING -> OfflineStatus()
@@ -94,6 +94,7 @@ class OfflineRelaysMockups {
         for (t in Themes.ALL.drop(1)) shot("s1-theme-${t.id}", Under.JOINING, 3, w = Mockup.W, h = Mockup.H, names = ROOMS, theme = t)
         shot("s1-wifi-off", Under.WIFI_OFF, 3, w = Mockup.W, h = Mockup.H, names = ROOMS)
         shot("s1-clock", Under.JOINING, 0, w = Mockup.W, h = Mockup.H)
+        for (t in listOf(Themes.GRAPHITE, Themes.DUNE)) shot("s1-clock-${t.id}", Under.JOINING, 0, w = Mockup.W, h = Mockup.H, theme = t)
         shot("s1-clock-dashboard", Under.DASHBOARD, 0, w = Mockup.W, h = Mockup.H)
         shot("s1-failed", Under.CONNECTING, 3, failed = true, w = Mockup.W, h = Mockup.H)
         shot("s1-wifi", Under.WIFI, 3, w = Mockup.W, h = Mockup.H)
@@ -103,7 +104,18 @@ class OfflineRelaysMockups {
 
     @Test fun s1German() {
         dev.glassworks.i18n.Language.setProfile("de")
-        try { shot("s1-german", Under.CONNECTING, 3, failed = true, w = Mockup.W, h = Mockup.H) } finally { dev.glassworks.i18n.Language.setProfile(null) }
+        try {
+            shot("s1-german", Under.CONNECTING, 3, failed = true, w = Mockup.W, h = Mockup.H)
+            shot("s1-german-clock", Under.CONNECTING, 0, w = Mockup.W, h = Mockup.H)
+        } finally { dev.glassworks.i18n.Language.setProfile(null) }
+    }
+
+    @Test fun s1LargeText() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            shot("s1-large-clock", Under.CONNECTING, 0, w = Mockup.W, h = Mockup.H)
+            shot("s1-large-named", Under.CONNECTING, 3, w = Mockup.W, h = Mockup.H, names = listOf("Kitchen", "Hallway", "Garden lights by the shed"))
+        } finally { org.robolectric.RuntimeEnvironment.setFontScale(1f) }
     }
 
     @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
