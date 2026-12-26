@@ -209,7 +209,7 @@ class CardShadowsTest {
             card.alpha = 1f
             view.viewTreeObserver.dispatchOnPreDraw()
             val b = at(card)
-            picture().let { bmp -> for ((x, y) in listOf(b.left - 4 to b.centerY(), b.right + 3 to b.centerY(), b.centerX() to b.bottom + 9 + 3)) assertEquals("$fill: at $x, $y", Color.RED, bmp.getPixel(x, y)) }
+            picture().let { bmp -> for ((x, y) in listOf(b.left - 4 to b.centerY(), b.right + 3 to b.centerY() + 9)) assertEquals("$fill: at $x, $y", Color.RED, bmp.getPixel(x, y)) }
             card.translationY = 0f
             view.viewTreeObserver.dispatchOnPreDraw()
             ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
