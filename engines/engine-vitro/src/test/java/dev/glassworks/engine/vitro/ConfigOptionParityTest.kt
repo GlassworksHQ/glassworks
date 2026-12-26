@@ -52,6 +52,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Config options HA's cards honor that Vitro misread (the branch sweep's `s-*` cases): an empty `name`, the shortcut's
@@ -392,7 +393,7 @@ class ConfigOptionParityTest {
         assertEquals(a.cardBoxHeight, a.background.bounds.height())
     }
 
-    @Test
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun anAlertsUnevenClipEndsAtTheCardEvenInATallerCell() {
         val a = AlertCardView(ctx(), card("""{"type":"alert","entity":"binary_sensor.back_door","vertical":true}"""))
         a.applyStyleCss("ha-card { border-radius: 0 0 0 25% / 0 0 0 50%; }")
