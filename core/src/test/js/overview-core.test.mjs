@@ -124,6 +124,7 @@ test('a gap on the network shows the drawing, not an old picture, and a long one
   await p.tick();
   assert.equal(p.said, 'lost');
   assert.equal(p.state, 'off');
+  assert.equal(p.asked.at(-1), 'stop', 'the panel is told, in case it still hears it');
   assert.equal(p.timers.length, 0);
 });
 

@@ -582,7 +582,6 @@ class ManageServer(
         return HttpResponse.html(200, pages.panels(status, viewer, ha, session, if (v6) IPV6_HA else null, haSignIn), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to csp))
     }
 
-    /** This panel's screen, and touching it ([ManageRemote]): a script of its own, which talks to this panel only. */
     /** The Overview. Its script, for the live screen, is there only for someone who may watch: any other time the page has none. */
     private fun overviewPage(status: PanelStatus, viewer: ManagePages.Viewer, req: HttpRequest): HttpResponse {
         val screen = when {
@@ -594,6 +593,7 @@ class ManageServer(
         return if (screen == ManageOverview.Screen.LIVE) HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP)) else html(200, body)
     }
 
+    /** This panel's screen, and touching it ([ManageRemote]): a script of its own, which talks to this panel only. */
     private fun remotePage(status: PanelStatus, viewer: ManagePages.Viewer): HttpResponse {
         val body = pages.remote(status, viewer, shown = host.screen != null, allowed = host.remoteControl.allowed)
         return HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP))

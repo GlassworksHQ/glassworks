@@ -31,6 +31,14 @@ class ManageLiveScreenTest {
     private fun start(from: ManageFixture.Browser = b, token: String = csrf) = send(ManageRemote.START, from = from, token = token)
     private fun picture(from: ManageFixture.Browser = b, token: String = csrf) = send(ManageRemote.PICTURE, from = from, token = token)
     private fun HttpResponse.isPicture() = headers["Content-Type"] == "image/jpeg"
+
+    /** An answer without a picture, which no browser keeps either. */
+    private fun HttpResponse.isNo(why: String, code: Int) {
+        assertEquals(why, code, status)
+        assertEquals("$why: kept nowhere", "no-store", headers["Cache-Control"])
+        assertFalse(why, isPicture())
+    }
+
     private fun codeBrowser() = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create(null, SignedInWith.PANEL_CODE, "Safari on Mac", false, f.haBase).first }
     private fun sam(): Pair<ManageFixture.Browser, String> {
         f.user = HaUser("Sam", isAdmin = true)
@@ -40,7 +48,7 @@ class ManageLiveScreenTest {
     private fun over(why: String) {
         assertNull("$why: the panel no longer says so", f.watcher)
         val before = f.asked.size
-        assertEquals(why, 410, picture().status)
+        picture().isNo(why, 410)
         assertEquals("$why: nothing is drawn for it", before, f.asked.size)
     }
 
@@ -80,8 +88,8 @@ class ManageLiveScreenTest {
     @Test fun thePanelsCodeAloneGetsNoPicture() {
         val code = codeBrowser()
         val token = code.csrf()
-        assertEquals(403, start(code, token).status)
-        assertEquals(403, picture(code, token).status)
+        start(code, token).isNo("to start", 403)
+        picture(code, token).isNo("a picture", 403)
         assertTrue(f.asked.isEmpty() && f.watcher == null)
     }
 
@@ -167,9 +175,9 @@ class ManageLiveScreenTest {
     @Test fun aDarkOrPrivateScreenIsNotShownAndItGoesOn() {
         start()
         f.shot = PanelScreen.Shot.Picture(byteArrayOf(-1, -40, 7), 640, 320, asleep = true)
-        picture().let { assertEquals(409, it.status); assertTrue(it.problem().contains("dark")) }
+        picture().let { it.isNo("dark", 409); assertTrue(it.problem().contains("dark")) }
         f.shot = PanelScreen.Shot.Private
-        assertEquals(409, picture().status)
+        picture().isNo("private", 409)
         assertEquals("Alex", f.watcher)
         f.shot = PanelScreen.Shot.Picture(byteArrayOf(-1, -40, 7), 640, 320, asleep = false)
         assertTrue(picture().isPicture())
@@ -181,7 +189,14 @@ class ManageLiveScreenTest {
 
     @Test fun stopAtThePanelEndsIt() { start(); f.stopAtPanel(); over("Stop at the panel") }
 
-    @Test fun turningItOffInSecurityEndsItAtOnce() { start(); f.remoteAllowed = false; over("turned off") }
+    /** The next picture sees it, before anything is drawn. */
+    @Test fun turningItOffInSecurityEndsItAtOnce() {
+        start()
+        f.remoteAllowed = false
+        picture().isNo("turned off", 410)
+        over("turned off")
+        assertTrue("no picture since", f.asked.isEmpty())
+    }
 
     @Test fun signingOutEndsIt() {
         start()
