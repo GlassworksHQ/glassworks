@@ -448,4 +448,36 @@ class BoxShadowsTest {
         assertTrue(tile("ha-card { background: #202020; box-shadow: 0 0 60px #03a9f4; }").elevation > 0f)
         assertEquals(0f, tile("ha-card { background: #202020; box-shadow: 0 0 12px #03a9f4; }").elevation, 0f)
     }
+
+    /** Below Android 10 a kept shadow is drawn in one step: to the px as in its copies, for cards of any size, cut by others, and pale. */
+    @Test fun onePatchLooksLikeItsCopies() {
+        val patches = BoxShadows.patches
+        try {
+            for (css in listOf("0 2px 6px rgba(0,0,0,0.45)", "0 0 8px 1px red, 1px 2px 4px blue", "-3px 4px 5px #0f0")) for (dp in listOf(1f, 1.33f, 1.5f)) {
+                val layers = BoxShadows.parse(css, Color.BLACK)!!
+                for (box in listOf(RectF(40f, 40f, 440f, 160f), RectF(40f, 40f, 71f, 63f), RectF(40f, 40f, 300f, 58f))) {
+                    val cuts = listOf(emptyList(), listOf(RectF(30f, 20f, 90f, 37f)), listOf(RectF(10f, 50f, 38f, 90f), RectF(200f, 100f, 500f, 300f)))
+                    for (except in cuts) for (only in listOf(null, RectF(20f, 20f, 120f, 45f))) for (alpha in listOf(1f, 0.4f)) {
+                        val (patch, copies) = listOf(true, false).map { one ->
+                            BoxShadows.patches = one
+                            Bitmap.createBitmap(500, 220, Bitmap.Config.ARGB_8888).also { bmp ->
+                                bmp.eraseColor(Color.WHITE)
+                                BoxShadows(layers, dp, 12f * dp).draw(Canvas(bmp), box, FloatArray(8) { 12f * dp }, only, except, alpha)
+                            }
+                        }
+                        var most = 0
+                        for (y in 0 until 220) for (x in 0 until 500) {
+                            val (p, q) = patch.getPixel(x, y) to copies.getPixel(x, y)
+                            if (p != q) most = maxOf(most, abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+                        }
+                        // Pale ones are rounded another way.
+                        assertTrue("$css at $dp round $box, but $except, in $only, $alpha: off by $most of 255", most <= if (alpha < 1f) 1 else 0)
+                        if (only == null) assertTrue("$css: there's something", (0 until 220).any { y -> patch.getPixel(box.centerX().toInt(), y) != Color.WHITE })
+                    }
+                }
+            }
+        } finally {
+            BoxShadows.patches = patches
+        }
+    }
 }
