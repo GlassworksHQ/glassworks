@@ -1,0 +1,97 @@
+{
+ "title": "Pictures that can't be loaded: hui-image's gray box with a broken picture, under the card's bar",
+ "frames": [],
+ "device_viewports": [
+  "wide",
+  "narrow"
+ ],
+ "view_config": {
+  "title": "Pictures",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "picture-entity",
+    "entity": "light.desk",
+    "image": "/local/missing.jpg"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.shelf",
+    "image": "/local/missing.jpg",
+    "show_state": false
+   },
+   {
+    "type": "picture-glance",
+    "title": "Kitchen",
+    "image": "/local/missing.jpg",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.desk",
+    "image": "/local/missing.jpg",
+    "aspect_ratio": "1:1",
+    "show_name": false,
+    "show_state": false
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.desk",
+    "state_image": {
+     "on": "/local/missing.jpg"
+    }
+   },
+   {
+    "type": "picture-elements",
+    "image": "/local/missing.jpg",
+    "elements": [
+     {
+      "type": "state-icon",
+      "entity": "light.desk",
+      "style": {
+       "left": "30%",
+       "top": "40%"
+      }
+     },
+     {
+      "type": "image",
+      "image": "/local/missing-too.jpg",
+      "style": {
+       "left": "70%",
+       "top": "40%",
+       "width": "30%"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

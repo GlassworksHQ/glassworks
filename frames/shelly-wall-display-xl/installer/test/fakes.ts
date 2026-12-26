@@ -139,12 +139,21 @@ export class FakeXlAndroid implements PanelShell {
   vendorDeviceOwner = false;
   /** Stargate ran with `stargateKillsAdb`: it turned USB debugging off, so adb never answers again. */
   adbOff = false;
+  loaderRebootQueued = false;
   constructor(private readonly o: { updates?: boolean; homeIgnored?: boolean; deviceOwnerFails?: string; activeAdminFails?: string; vendorOwnerFails?: string; stargateKillsAdb?: boolean; otherHome?: string } = {}) {}
 
   async push(): Promise<void> {}
 
   async run(cmd: string): Promise<{ out: string; code: number }> {
     if (this.adbOff) return new Promise(() => {});
+    if (cmd.startsWith('pm enable cloud.shelly.stargate && (nohup sh -c')) {
+      this.cmds.push(cmd);
+      this.disabled.delete('cloud.shelly.stargate');
+      if (cmd.includes('svc power reboot loader')) this.loaderRebootQueued = true;
+      if (cmd.includes(VENDOR_ADMIN) && !this.o.vendorOwnerFails) this.vendorDeviceOwner = true;
+      if (this.o.stargateKillsAdb) this.adbOff = true;
+      return { out: 'Package cloud.shelly.stargate new state: enabled\n', code: 0 };
+    }
     if (cmd.includes('; ')) {
       // one shell line: each part runs in turn, the answer is all of their output (or none, once adb is off)
       let out = '';
@@ -152,12 +161,21 @@ export class FakeXlAndroid implements PanelShell {
       return { out, code: 0 };
     }
     this.cmds.push(cmd);
-    if (cmd === 'pm enable cloud.shelly.stargate' && this.o.stargateKillsAdb) { this.disabled.delete('cloud.shelly.stargate'); this.adbOff = true; }
+    if (cmd === 'pm enable cloud.shelly.stargate' && this.o.stargateKillsAdb) {
+      this.disabled.delete('cloud.shelly.stargate');
+      this.adbOff = true;
+      return { out: 'Package cloud.shelly.stargate new state: enabled\n', code: 0 };
+    }
     const ok = (out = '') => ({ out, code: 0 });
     let m: RegExpExecArray | null;
     if (/^pm install /.test(cmd)) { this.installed.add(PKG); return ok('Success\n'); }
+    if ((m = /^pm path (\S+)$/.exec(cmd))) return this.installed.has(m[1]!) ? ok(`package:/data/app/${m[1]}/base.apk\n`) : { out: '', code: 1 };
     if ((m = /^pm list packages -d (\S+)$/.exec(cmd))) return ok(this.disabled.has(m[1]!) ? `package:${m[1]}\n` : '');
-    if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) { this.disabled.add(m[1]!); return ok(`Package ${m[1]} new state: disabled-user\n`); }
+    if ((m = /^pm disable-user --user 0 (\S+)$/.exec(cmd))) {
+      if (!this.installed.has(m[1]!)) return { out: `Error: Unknown package: ${m[1]}\n`, code: 1 };
+      this.disabled.add(m[1]!);
+      return ok(`Package ${m[1]} new state: disabled-user\n`);
+    }
     if ((m = /^pm enable (\S+)$/.exec(cmd))) { this.disabled.delete(m[1]!); return ok(`Package ${m[1]} new state: enabled\n`); }
     if ((m = /^pm uninstall (\S+)$/.exec(cmd))) { const had = this.installed.delete(m[1]!); if (m[1] === PKG) this.home = undefined; return ok(had ? 'Success\n' : 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n'); }
     if ((m = /^cmd package set-home-activity (\S+)$/.exec(cmd))) { if (!this.o.homeIgnored) this.home = m[1]; return ok('Success\n'); }

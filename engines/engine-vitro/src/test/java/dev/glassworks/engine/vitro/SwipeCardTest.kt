@@ -5,10 +5,14 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -459,6 +463,23 @@ class SwipeCardTest {
     @Test fun theSpaceCanBeAShareOfThePager() {
         val v = pager(3, """{"spaceBetween":"10%"}""")
         assertEquals(listOf(0, 330, 660), lefts(v))
+    }
+
+    /** `.swiper-container { overflow: hidden }`: the pages beside the shown one don't draw over the section next to it, which clips nothing. */
+    @Test fun thePagesBesideTheShownOneAreCut() {
+        for ((parameters, dragged) in listOf("{}" to 0, """{"spaceBetween":20}""" to -40, """{"loop":true}""" to 40)) {
+            val v = pager(3, parameters)
+            for (i in 0 until v.childCount) v.getChildAt(i).setBackgroundColor(Color.RED)
+            (v.parent as ViewGroup).removeView(v)
+            val section = FrameLayout(activity).apply { clipChildren = false; clipToPadding = false; addView(v, FrameLayout.LayoutParams(300, 100).apply { leftMargin = 100; topMargin = 20 }) }
+            activity.setContentView(section, ViewGroup.LayoutParams(500, 140))
+            idle(32)
+            if (dragged != 0) drag(v, 150f, 150f + dragged, 100, up = false)
+            val drawn = Bitmap.createBitmap(500, 140, Bitmap.Config.ARGB_8888).also { section.draw(Canvas(it)) }
+            val red = (0 until 140).flatMap { y -> (0 until 500).filter { x -> drawn.getPixel(x, y) == Color.RED }.map { it to y } }
+            assertTrue("$parameters: its own page shows", (250 to 70) in red)
+            assertEquals("$parameters: past its edge", emptyList<Pair<Int, Int>>(), red.filter { (x, y) -> x !in 100 until 400 || y !in 20 until 120 }.take(3))
+        }
     }
 
     private companion object {

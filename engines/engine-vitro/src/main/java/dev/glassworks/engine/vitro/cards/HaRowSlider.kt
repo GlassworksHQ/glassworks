@@ -14,6 +14,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -36,7 +37,7 @@ internal class HaRowSlider(
     /** Its steps count from 0 whatever its minimum, as Web Awesome's do (`clampAndRoundToStep`): 7, 10, 15 from 7 by 5. */
     private val stepsFromZero: Boolean = false,
     private val onCommit: (Double) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rect = RectF()

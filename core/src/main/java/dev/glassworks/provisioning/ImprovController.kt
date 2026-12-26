@@ -71,6 +71,8 @@ object ImprovController {
     /** The log's name for [ImprovSelfAuth]'s authorization. */
     private const val NO_TOUCH_WINDOW = "no-touch window (5 min)"
     private const val WINDOW_EXPIRED = "window expired"
+    /** The log's name for a start from the setup screen, which [lockSetup] goes by. */
+    private const val SETUP_SCREEN = "setup screen"
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -158,8 +160,14 @@ object ImprovController {
      * gets discovered, and a restart would cut the Improv connection before the result arrives.
      */
     val busy: Boolean
-        get() = installerJoining || session?.state == ImprovState.PROVISIONING ||
+        get() = installerJoining || settingsJoining || session?.state == ImprovState.PROVISIONING ||
             SystemClock.elapsedRealtime() < settleUntil
+    /** A Wi-Fi change from the settings (#660) is joining or going back: as [installerJoining], no restart then. */
+    private var settingsJoining = false
+
+    /** Counts settings joins and ways back: only the latest one's answer clears [settingsJoining]. */
+    private var settingsSeq = 0
+
     /** Installer requests in this process; an outcome only updates [installerWifi] if it's the latest. */
     private var installerSeq = 0
     private var notifying = false
@@ -196,6 +204,8 @@ object ImprovController {
     fun shutdown() {
         if (!initialized) return
         stop("service destroyed")
+        // Its change is picked up from what it saved at the next start, which would run beside this join.
+        if (settingsJoining) wifi.cancel()
         main.removeCallbacks(bootCheck)
         app.glassworks.screen.removeListener(proximityListener)
         (app as? Application)?.unregisterActivityLifecycleCallbacks(activityTracker)
@@ -221,6 +231,20 @@ object ImprovController {
     }
 
     fun startOnDemand(why: String) = start(why, isAuto = false)
+
+    /** Started by a tap on the setup screen. */
+    fun startFromSetup() = startOnDemand(SETUP_SCREEN)
+
+    /**
+     * Wi-Fi setup is behind the settings PIN: ends a session that the setup screen started, or that started by itself.
+     * One that Home Assistant or adb started goes on, and so do a join under way (this is called again when it ends) and
+     * the word that it worked.
+     */
+    fun lockSetup() {
+        val state = session?.state ?: return
+        if (!auto && reason != SETUP_SCREEN) return
+        if (state == ImprovState.AUTHORIZATION_REQUIRED || state == ImprovState.AUTHORIZED) stop("setup-closed")
+    }
 
     fun start(why: String, isAuto: Boolean) {
         if (!initialized) return
@@ -316,8 +340,71 @@ object ImprovController {
         app.glassworks.screen.wake("installer wifi")
         app.glassworks.setupHotspot?.configured() // off first: on most devices the radio can't join while it runs (#197)
         refreshOverlay()
-        wifi.connect(ssid, psk, hidden) { outcome -> main.post { onInstallerOutcome(seq, ssid, via, outcome); done?.invoke(outcome) } }
+        join(ssid, psk, hidden) { outcome -> onInstallerOutcome(seq, ssid, via, outcome); done?.invoke(outcome) }
         return true
+    }
+
+    /** Counts [join]s: only the latest one's end is the settings' Wi-Fi change's to hear. */
+    private var joinSeq = 0
+
+    /**
+     * A join from Bluetooth, Kiln or the setup page. It is newer than a Wi-Fi change from the settings that is under way,
+     * so the change is told before it starts and how it ended ([dev.glassworks.net.WifiChange.otherJoinStarted]): the
+     * change must not take the panel off this network. [done] on the main thread.
+     */
+    private fun join(ssid: String, psk: String, hidden: Boolean? = null, done: (WifiProvisioner.Outcome) -> Unit) {
+        val seq = ++joinSeq
+        app.glassworks.wifiChange?.otherJoinStarted(ssid)
+        wifi.connect(ssid, psk, hidden) { o ->
+            main.post {
+                done(o)
+                if (seq == joinSeq) app.glassworks.wifiChange?.otherJoinEnded(o is WifiProvisioner.Outcome.Connected)
+            }
+        }
+    }
+
+    // ---- Wi-Fi changes from the settings (#660), on the same provisioner as every other join
+
+    /** The provisioner, once the controller is up: the settings' Wi-Fi change reads and joins through it. */
+    val provisioner: WifiProvisioner? get() = if (initialized) wifi else null
+
+    /**
+     * Joins [ssid] for a Wi-Fi change from the settings ([dev.glassworks.net.WifiChange]), on the same provisioner as
+     * Bluetooth and the installer: a newer join from either supersedes this one, and this one supersedes theirs. The
+     * setup screen's Wi-Fi step doesn't show it. [psk] is never logged. False if the controller isn't up yet.
+     */
+    fun joinFromSettings(ssid: String, psk: String, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
+        if (!initialized) return false
+        Log.i(TAG, "settings Wi-Fi change: joining the chosen network")
+        val seq = ++settingsSeq
+        settingsJoining = true
+        wifi.connect(ssid, psk) { o -> main.post { settingsDone(seq); done(o) } }
+        return true
+    }
+
+    /** [WifiProvisioner.useSaved] for a Wi-Fi change from the settings; false if the controller isn't up yet. */
+    fun useSavedFromSettings(to: WifiProvisioner.OnNetwork, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
+        if (!initialized) return false
+        val seq = ++settingsSeq
+        settingsJoining = true
+        wifi.useSaved(to) { o -> main.post { settingsDone(seq); done(o) } }
+        return true
+    }
+
+    /** [WifiProvisioner.goBack] for a Wi-Fi change from the settings; false if the controller isn't up yet. */
+    fun goBackFromSettings(to: WifiProvisioner.OnNetwork, before: WifiProvisioner.Before, done: (WifiProvisioner.Outcome) -> Unit): Boolean {
+        if (!initialized) return false
+        val seq = ++settingsSeq
+        settingsJoining = true
+        wifi.goBack(to, before) { o -> main.post { settingsDone(seq); done(o) } }
+        return true
+    }
+
+    /** A settings join or way back answered: busy ends only with the latest one's answer, a superseded one's changes nothing. */
+    private fun settingsDone(seq: Int) {
+        if (seq != settingsSeq) return
+        settingsJoining = false
+        settleUntil = SystemClock.elapsedRealtime() + SETTLE_MS
     }
 
     /**
@@ -425,7 +512,7 @@ object ImprovController {
             installerJoining = false
             app.glassworks.setupHotspot?.configured()
             refreshOverlay()
-            wifi.connect(ssid, password) { outcome -> main.post { onWifiOutcome(outcome) } }
+            join(ssid, password) { outcome -> onWifiOutcome(outcome) }
         }
 
         override fun scanNetworks(): List<ScannedNetwork> = wifi.scan()
@@ -513,6 +600,10 @@ object ImprovController {
 
     private val bootCheck = Runnable {
         if (!hasNetwork() && prefs.improvAuto) {
+            if (app.glassworks.pinLock(app).locksWifiSetup(input)) {
+                Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start, but a settings PIN is set: not starting Improv automatically")
+                return@Runnable
+            }
             Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start: starting Improv")
             start("no network after boot", isAuto = true)
         } else {

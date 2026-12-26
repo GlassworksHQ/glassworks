@@ -241,7 +241,7 @@ glue `frames/aqara-s1-plus/android/…/improv/ImprovSerialServer.kt`). [Improv S
   SSID keeping the strongest, strongest first; one RPC result `[ssid, rssi, YES|NO]` each, then an
   empty result.
 - A malformed packet (bad checksum or version, bad lengths, wrong strings) gets error 0x01, an
-  unknown command 0x02. Passwords are never logged (only their length, by `WifiProvisioner`).
+  unknown command 0x02. Neither passwords nor network names are ever logged, nor how long they are.
 
 While the installer's join runs, the panel's setup screen shows it in its Wi-Fi step like any join
 from the computer (`ImprovController.installerWifi`: connecting to <SSID> with WifiProvisioner's
@@ -266,8 +266,8 @@ line, both ways:
   (root helper installed) and `radio.answered` (the panel's radio step is answered; an app that doesn't
   send `answered` restarts the radio on a same-mode request). Unknown optional fields are left out.
 - `ha.set_url` (first name `set_ha`, which still works) with `url` (http/https only): applied on the main thread exactly as the `url` intent extra
-  (dashboard URL setting saved, then the dashboard reloads, or the process restarts when the
-  secure-context hosts or the dashboard's origin (scheme, host or port) change, after the reply). The panel's setup screen moves on by itself.
+  (dashboard URL setting saved, then the dashboard loads, after the reply. The app only restarts for it
+  with Vitro on or on the legacy engine, when the dashboard's host or origin changes). The panel's setup screen moves on by itself.
 - `ha.set_dashboard` with `dashboard` (a label from `ha.dashboards`): resolves the Lovelace dashboard URL on the panel's existing Home Assistant host, saves it, and reloads the dashboard in place. An optional `engine` changes the display mode. Older clients leave the current mode alone.
 - `shards.install` takes an array of official catalog `ids` over USB. The panel verifies each package before installing and enabling it. Engine changes and newly enabled shards share one app restart after the channel closes.
 - `radio.set_mode` (first name `set_radio`) with `mode`: through `RadioController.request`, like the
@@ -366,17 +366,41 @@ Every candidate is confirmed with `GET <url>/manifest.json` (the frontend's PWA 
 "Home Assistant") before it is stored (`ha_url`, `ha_url_source`). A manual entry is never
 overwritten. ESPHome exposes the URL the panel uses as the text_sensor **Home Assistant URL**.
 
+**Once the panel is signed in, it stays with its Home Assistant** (`discovery/HaChoice.kt`). A second one on the
+network, such as a test instance, no longer takes the panel over:
+- The panel remembers the mDNS `uuid` of the one it uses (`ha_url_id`). It learns it from an announcement that
+  gives the address the panel is signed in at, while that address answers.
+- It keeps its address for as long as that answers (asked twice, 2 s apart). When it doesn't, and the same `uuid`
+  is announced at another address that answers, the panel uses that one and asks to sign in again (below).
+- Any other Home Assistant shows as **Another Home Assistant on your network** under **Settings → Home Assistant &
+  dashboard**, on the panel and on Manage, and changes nothing until somebody selects **Use it**. If the panel's own
+  doesn't answer meanwhile, the *Can't reach Home Assistant* screen mentions it. So does a panel whose own moved
+  before its `uuid` was learned: the two can't be told apart.
+- A Home Assistant that announces no `uuid` (a very old one, or one behind a relay that drops it) is neither
+  followed nor offered. If it moves, type its new address.
+- An ESPHome client at another address counts only while the panel's API is encrypted, since that client has the
+  panel's key, and only once the panel's own address is silent.
+
 A dashboard URL set by hand on a `.local` host (`http://homeassistant.local:8123/…`) loads through
 the address discovery stored, on Android 6 to 11, whose resolver can't look up `.local` names (#449).
 The setting keeps the name; the engine's secure-context host, the sign-in base and relative media URLs
 use the address. A failed load browses for Home Assistant again, in case DHCP moved it, and a new
-address restarts the app onto it. `https://` URLs keep the name, since the certificate is for it.
+address is loaded like any new one (below). `https://` URLs keep the name, since the certificate is for it.
 Android 12 and later load the URL as set.
 
-Finding Home Assistant restarts the app: Gecko reads the Home Assistant host into its secure-context
-allowlist only at startup, and the legacy engine holds every page to the origin it starts with. When the
-setup screen is up at that restart, the new process puts it up again at once (`setup_up_at_restart`, read
-once), and for its first 20 s the Sign in step says *Connecting to Home Assistant…* until the page shows
+Finding Home Assistant doesn't restart the app on GeckoView. Its host has to be on Gecko's list of secure
+contexts (the microphone over plain http), and Gecko takes a new list while it runs (`GeckoEngine.readdress`,
+`SecureHosts`): `dom.securecontext.allowlist`, on the **default** branch only. A value on the user branch is
+saved in Gecko's profile and would count for more than the app's own list at every later start. The same list
+goes into the prefs file. The page loads once Gecko has confirmed it, and if it doesn't within 2 seconds the
+app restarts as before. How Gecko behaves was tried in a small app of its own around GeckoView 159, not in this
+one: [gecko-live-secure-hosts.md](research/gecko-live-secure-hosts.md).
+
+It does restart the app on a panel with Vitro, for now, and on the legacy engine, which holds every page to the
+origin it starts with. When the setup screen is up at that restart, the new process puts it up
+again at once (`setup_up_at_restart`, read once).
+
+Either way, for the first 20 s the Sign in step says *Connecting to Home Assistant…* until the page shows
 whether a sign-in is needed: Home Assistant's login page asks for one, and a session the page already has
 goes on. So Home Assistant's page never shows between the Wi-Fi step and the sign-in (a Mirror run,
 2026-11-20). On a frame without touch, the screen stays on for as long as the setup screen is up.
@@ -433,16 +457,17 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
 - **Home Assistant moves (#467).** The sign-in is for the origin it was issued at (`ha_base`). When the
   dashboard's Home Assistant has another origin (DHCP moved it and discovery found the new address, or https
   was turned on at the same host), the panel asks to sign in again: the Sign-in step shows instead of HA's
-  login page, with "Home Assistant moved to a new address. Sign in again.", and its QR code works on a frame
+  login page, with "Home Assistant moved to a new address. Sign in again." (or, when somebody chose another
+  Home Assistant with **Use it**, a line that says so), and its QR code works on a frame
   without touch. On a screen nothing else can wake, the step wakes it and keeps it on. The phone's setup page
   and Manage say the dashboard isn't signed in and offer the sign-in, HA's *Signed in* sensor says `no`, and
   the settings menu drops its Dashboard sign-in row, as with no sign-in.
 - The token goes to no address other than the one the sign-in is for. While the dashboard is elsewhere it
   goes nowhere: no refresh, no cached token, no revoke. Signing in again stores a new sign-in. The old refresh
   token stays in the old Home Assistant, under your profile, Security, Refresh tokens, where you can delete it.
-- The panel never follows a move by itself, because discovery can't prove which device answers at the new
+- The sign-in never follows a move by itself, because discovery can't prove which device answers at the new
   address. HA's mDNS `uuid` is public, and anything on the LAN can advertise it with its own `internal_url`
-  and a copy of `/manifest.json`.
+  and a copy of `/manifest.json`. That's also why the panel looks at a new address only once its own is silent.
 
 The original design notes:
 

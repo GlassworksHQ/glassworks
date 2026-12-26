@@ -27,6 +27,7 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +83,10 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
+    /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
+    fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
+        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
+
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
         PageShell.document(name, "", """<meta http-equiv="refresh" content="0;url=${esc(to)}"><noscript></noscript>""").inPanelLanguage()
@@ -98,7 +103,7 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
         return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
-<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
+<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
             (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
@@ -233,6 +238,13 @@ ${foot(viewer)}"""
          * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back.
          */
         class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String) : Dialog
+
+        /**
+         * The Wi-Fi sheet for [key] (#660): a network nearby or a typed one, its password, and, when [code], the code the
+         * panel shows now. [answer]: the one-shot token the form sends back. [typed]: the name sent last time, shown
+         * again; the password never is.
+         */
+        class Wifi(override val key: String, val answer: String, val code: Boolean, val problem: String? = null, val typed: String? = null) : Dialog
     }
 
     private fun fields(v: Viewer, section: String, key: String) =
@@ -253,7 +265,7 @@ ${foot(viewer)}"""
         val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
-                dot?.let { """<i class="dot" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
+                dot?.let { """<i class="ink" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
                 """${esc(value)}</span></div><i class="chev" aria-hidden="true">›</i></a>"""
         when (item) {
             is SettingsItem.Text -> if (SettingsChange.canChange(item)) {
@@ -273,6 +285,13 @@ ${foot(viewer)}"""
             is SettingsItem.Choice -> item.swatch?.let { sw -> themes(v, section, key, item, sw) }
                 ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
+            // As the panel: its line (amber when the last change didn't work) and Change, which opens the sheet behind the
+            // panel's code (ManageServer); no button while a change is under way.
+            is SettingsItem.Wifi -> {
+                val line = WIFI.fill(if (runCatching { item.problem() }.getOrDefault(false)) "fix" else "line", "text" to safe { item.detail() })
+                if (!runCatching { item.open() }.getOrDefault(false)) WIFI.fill("static", "id" to anchor(key), "title" to item.title, "line_html" to line)
+                else WIFI.fill("row", "id" to anchor(key), "fields_html" to fields(v, section, key), "title" to item.title, "line_html" to line, "label" to item.label)
+            }
             // As the panel: a line that says what's missing and can be set is amber (fixable).
             // About's star line: the panel shows GitHub's address; here the row links to it, in a new tab (the address on its own line, as there).
             is SettingsItem.Info -> if (safe { item.title() } == CoreSettings.STAR_TITLE) {
@@ -440,6 +459,7 @@ ${foot(viewer)}"""
             """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
         } + "</div>"
         return when (d) {
+            is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d, ::sheet) }.orEmpty()
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
                 """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">""", d.ask.action, null)
             is Dialog.Edit -> when (item) {
@@ -460,7 +480,11 @@ ${foot(viewer)}"""
                     sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
-                is SettingsItem.SignIn -> {
+                is SettingsItem.SignIn -> if (item.digits != null) {
+                    val set = runCatching { item.isSet() }.getOrDefault(false)
+                    sheet(item.title, manageText("manage.pin.about"), ManagePin.fields(set, askCurrent = set && !v.homeAssistant), manageText("manage.edit.save"), d.problem,
+                        more = if (set) ManagePin.off() else "")
+                } else {
                     val set = runCatching { item.isSet() }.getOrDefault(false)
                     // A secret alone (an API key) has no user name field, and its password field takes the focus.
                     val user = if (!item.askUser) "" else
@@ -483,6 +507,26 @@ ${foot(viewer)}"""
                 else -> ""
             }
         }
+    }
+
+    /**
+     * The Wi-Fi sheet's fields: the networks nearby in a `<select>` (the page has no scripts), a name typed instead,
+     * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and the
+     * panel's code as the code dialog asks for it.
+     */
+    private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String?, String?, String) -> String): String {
+        val near = runCatching { item.nearby() }.getOrDefault(emptyList())
+        val typed = d.typed.orEmpty()
+        val nearby = manageText("manage.wifi.nearby")
+        val pick = if (near.isEmpty()) "" else WIFI.fill("pick", "label" to nearby, "options_html" to near.joinToString("") { n ->
+            WIFI.fill("option", "name" to n, "selected" to if (n == typed) " selected" else "") })
+        val body = WIFI.fill(
+            "fields", "answer" to d.answer, "pick_html" to pick, "network" to if (typed in near) "" else typed, "label" to SettingsChange.WIFI_NAME,
+            "hint" to if (near.isEmpty()) SettingsChange.WIFI_NAME else manageText("manage.wifi.other"),
+            "password" to manageText("manage.edit.password"), "passwordHint" to SettingsChange.WIFI_PASSWORD, "plain" to manageText("manage.wifi.plain"),
+        )
+        val code = if (d.code) WIFI.fill("code", "text" to manageText("manage.wifi.code"), "label" to manageText("manage.code.label")) else ""
+        return sheet(item.title, item.hint, body + code, SettingsChange.WIFI_JOIN, d.problem, "")
     }
 
     /**
@@ -576,6 +620,9 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
     }
 
+    /** Backup, its cards made by [ManageBackup]. */
+    fun backup(s: PanelStatus, v: Viewer, main: String): String = frame(s, "/$BACKUP", manageText("manage.nav.backup"), v, main)
+
     /**
      * All panels (#466): every panel in Home Assistant, each with Manage, and Copy settings. The browser fills
      * both in ([PANELS_SCRIPT]) with its own Home Assistant sign-in at [ha], this panel's local Home Assistant
@@ -598,6 +645,22 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         return frame(s, PANELS, manageText("manage.nav.panels"), v, main, css = PANELS_CSS)
     }
 
+    /**
+     * This panel's screen ([ManageRemote]): a picture on request, and control of it where Security allows that. [shown]:
+     * the app has a screen to show. Only for a browser signed in with Home Assistant; the rest get the reason.
+     */
+    fun remote(s: PanelStatus, v: Viewer, shown: Boolean, allowed: Boolean): String {
+        val lead = REMOTE.fill("head", "title" to manageText("manage.nav.remote"), "intro" to manageText("manage.remote.intro"))
+        val body = when {
+            !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
+            !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script")) +
+                if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
+                    "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))
+        }
+        return frame(s, ManageRemote.PATH, manageText("manage.nav.remote"), v, lead + body + REMOTE.fill("style"))
+    }
+
     fun notFound(s: PanelStatus, v: Viewer): String =
         frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
@@ -615,6 +678,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     private fun day(ms: Long) = fmt("d MMM").format(Date(ms))
 
+    /** A day with its year, as the panel's language writes it. */
+    fun date(ms: Long): String =
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }.format(Date(ms))
+
     private fun ago(ms: Long): String {
         val m = (clock() - ms).coerceAtLeast(0) / 60_000
         return when {
@@ -628,11 +695,19 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     }
 
     companion object {
+        private val REMOTE = Fragments("/dev/glassworks/manage/remote.html")
+
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
-        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
+        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), BACKUP to manageText("manage.nav.backup"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
+
+        /** The Wi-Fi row's and sheet's markup (#660). */
+        private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
+
+        /** Backup's id: the settings as a file, only on this page ([ManageBackup]). */
+        const val BACKUP = "backup"
 
         /** All panels (#466), after the Overview in the nav. */
         const val PANELS = "/panels"
@@ -646,15 +721,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         val FINDING: String get() = manageText("manage.panels.find")
         val NEEDS_SCRIPT: String get() = manageText("manage.panels.script")
 
-        /** All panels' own: the copy card's pickers and rows. */
-        val PANELS_CSS = """
-.lh .lk{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lh .lk:hover{color:var(--fg)}.row .pill{white-space:nowrap}.pill.sm:disabled{opacity:.45;cursor:not-allowed}
-.cph{display:flex;align-items:flex-end;gap:16px;padding:16px 0;border-bottom:1px solid var(--edge)}.cph label{flex:1;display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px}
-.cph .arrow{color:var(--faint);font-size:22px;padding-bottom:12px}.cph select.fld{font-size:16px;padding:11px 14px}
-label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:var(--sky);flex:none}.row.cp.bad span{color:var(--rose)}
-.cpa{margin:14px 0;padding:14px 18px;border-radius:16px;border:1px solid rgba(251,113,133,.45)}.cpa b{font-weight:500}.cpa p{color:var(--muted);margin:6px 0;font-size:15px}
-.cpf{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0 12px;color:var(--muted);font-size:15px}
-@media (max-width:900px){.cph{flex-direction:column;align-items:stretch}.cph .arrow{display:none}.cpf{flex-direction:column;align-items:stretch}}"""
+        /** All panels' own styles, in a file among the app's resources. Read on first use. */
+        val PANELS_CSS: String by lazy {
+            ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/panels.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
+        }
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
@@ -789,7 +859,7 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .search input{width:100%;padding:11px 18px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}
 .logs{padding:18px 24px;font:14px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 130px 1fr;gap:20px;padding:5px 4px}
 .lr time{color:var(--faint);white-space:nowrap}.lr b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr b.w{color:var(--amber)}.lr b.e{color:var(--rose)}.lr span{color:var(--muted);overflow-wrap:anywhere}
-.empty{color:var(--muted);font-family:system-ui,-apple-system,sans-serif;margin:8px 4px}
+.empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 4px}
 @media (prefers-color-scheme:light){.lr b.w{color:var(--work-ink)}.lr b.e{color:#be123c}}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
 .top{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--edge);font-size:17px;position:relative}.top .m{width:26px;height:26px}.top>span{flex:1}
@@ -814,7 +884,7 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
 .pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.row .dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}

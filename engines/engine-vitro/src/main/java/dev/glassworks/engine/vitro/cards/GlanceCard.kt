@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.content.Context
 import android.graphics.Rect
 import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
@@ -32,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.DrawsInBox
 import dev.glassworks.engine.vitro.ui.haWarningColor
@@ -55,17 +57,24 @@ import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.StateDraws
 
 private const val GRID_BOTTOM_CSS = 4f
+
+/** `.entity`'s `margin-bottom`. */
+private const val ITEM_BOTTOM_CSS = 12f
 private const val TITLE_SIZE_CSS = 24f
 private const val TITLE_TOP_CSS = 20f
 private const val TITLE_LINE_HEIGHT = 1.2f
 
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
 class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutFromOriginY {
+    private val root = Content(ctx.context)
     private val grid: GlanceGrid
     private val titleText = config.title
     private val header: TextView?
     private var titleBaselineAu = 0
     private var wrappedOffsetAu = 0
+
+    /** What the card's items do past its edge ([layoutCard]). */
+    private val spill by lazy(LazyThreadSafetyMode.NONE) { CardSpill(grid) }
 
     override val exactHeightPx: Float
         get() = paddingTop + grid.rowsEnd + GRID_BOTTOM_CSS * ctx.dp + paddingBottom
@@ -82,7 +91,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
      * the state (as HA formats it, no tile extras) on 22.4 px. [GlanceGrid] puts each edge where the browser does.
      */
     init {
-        val root = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        root.orientation = LinearLayout.VERTICAL
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
         header = titleText?.let {
             cssBlockText(ctx.headerText(), TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
@@ -106,7 +115,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         grid = GlanceGrid(ctx, showName, showIcon, showState) {
             if (header == null) 16f * ctx.dp else {
                 val line = TITLE_SIZE_CSS * TITLE_LINE_HEIGHT * ctx.theme.fontScale
-                (TITLE_TOP_CSS + 24f + line * header.lineCount.coerceAtLeast(1)) * ctx.dp
+                (TITLE_TOP_CSS + 24f + if (titleText.orEmpty().collapses()) 0f else line * header.lineCount.coerceAtLeast(1)) * ctx.dp
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
@@ -160,7 +169,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     listOfNotNull(name.text, state.text.takeIf { showState && !e.hidesState }).filter { it.isNotBlank() }.joinToString(", ")
                 })
                 cell.bindDoubleTapAction(ctx, e.doubleTapAction, e.entity)
-                val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(12f) }
+                val cellLp = LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { bottomMargin = ctx.px(ITEM_BOTTOM_CSS) }
                 val glanceCell = GlanceGrid.Cell(cellLp, name.takeIf { showName }, icon.takeIf { showIcon }, state.takeIf { showState }, !e.hidesState)
                 if (e.hidesState) state.visibility = View.GONE
                 grid.cells += glanceCell
@@ -193,6 +202,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         cornerRadius = 4f * ctx.dp
                         setColor(withAlpha(haWarningColor(ctx), 0.12f))
                     } else cellRipple
+                    // `.warning::before` is positioned: it lies over the texts too (#4408).
+                    val textColor = ctx.theme.primaryTextColor.let { if (missing) ButtonCardColors.mixColors(it, haWarningColor(ctx), 12f) else it }
+                    name.setTextColor(textColor)
+                    state.setTextColor(textColor)
                     if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
                     cellLp.rightMargin = cellLp.leftMargin
@@ -240,9 +253,19 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         addView(root, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
+    /** The title and the items, each as tall as it is by itself, also in a card with less room (a section's `rows`). */
+    private class Content(context: Context) : LinearLayout(context) {
+        override fun measureChildWithMargins(child: View, parentWidthMeasureSpec: Int, widthUsed: Int, parentHeightMeasureSpec: Int, heightUsed: Int) =
+            super.measureChildWithMargins(child, parentWidthMeasureSpec, widthUsed, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), heightUsed)
+    }
+
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         snapTitle()
+        // `ha-card` has no `overflow: hidden`: in a card lower than its title and items they run on past its edge, under
+        // the card after it (#4235). Only then: a card that spills has no layer of its own to scroll with.
+        val drawn = root.top + grid.bottom - ctx.px(GRID_BOTTOM_CSS) - ctx.px(ITEM_BOTTOM_CSS)
+        if (drawn > height - paddingBottom) spill.spill() else spill.unspill()
     }
 
     /** The title reads the fraction as well as the items: a stack's new one can move it with nothing else changed. */
@@ -252,7 +275,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }
 
     private fun snapTitle() {
-        val title = header ?: return
+        val title = header?.takeUnless { titleText.orEmpty().collapses() } ?: return
         val dp = ctx.dp
         val start = GeckoSnap.au(ExactOrigin.ofY(this) + TITLE_TOP_CSS * dp, dp)
         if (title.lineCount == 1) {

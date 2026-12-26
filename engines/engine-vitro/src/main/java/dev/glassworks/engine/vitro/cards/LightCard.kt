@@ -27,12 +27,14 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOr
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -60,14 +62,25 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
  * while unavailable or unknown, and the name, 16.8 px, pulled up 56 px over the controls. The light button runs
  * `tap_action` (toggle by default) and `hold_action` (more-info); the name has none.
  */
-class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, CssMinContent {
+    /** `hui-light-card`: `#controls` (16 px padding) around `#slider` (`min-width: 100px`, `max-width: 200px`), or the name if wider. */
+    override fun minContentWidthPx(): Int {
+        if (col.visibility == GONE) return 0
+        val nameMin = if (nameView.visibility == GONE) 0 else kotlin.math.ceil(PlantReadingsRow.minContent(nameView)).toInt() + ctx.px(32f)
+        return maxOf(ctx.px(132f), nameMin) + paddingLeft + paddingRight
+    }
+
+    override fun maxContentWidthPx(): Int {
+        if (col.visibility == GONE) return 0
+        val nameMax = if (nameView.visibility == GONE) 0 else kotlin.math.ceil(nameView.paint.measureText(nameText.toString())).toInt() + ctx.px(32f)
+        return maxOf(ctx.px(232f), nameMax) + paddingLeft + paddingRight
+    }
     // Both lines sit on HA's 1.6 line height (26.9 px). HA's name is a plain text node in a centered block: a long one
     // wraps where CSS breaks a line, between words only ([fitName]).
     private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
-        breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-        hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+        cssWrap()
     }
     private val labels: LinearLayout
     private val col = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -91,7 +104,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         gravity = Gravity.CENTER
         minHeight = ctx.px(26.9f)
     }
-    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.disabledTextColor, ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
+    // `--control-circular-slider-background: var(--slider-track-color)` (hui-light-card.ts), which is `--scrollbar-thumb-color`
+    // where a theme doesn't say otherwise.
+    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
         minSide = ctx.px(100f)
         maxSide = ctx.px(200f)
     }
@@ -182,7 +197,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private fun render(s: EntityState?) {
-        val name = config.name(s) ?: s?.displayName ?: config.entity.orEmpty()
+        val name = (config.name(s) ?: s?.displayName ?: config.entity.orEmpty()).orNoLine()
         if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
@@ -190,7 +205,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             nameText = nameView.text
             nameBox = -1
         }
-        // `name: ""`: #info holds the brightness alone, no line for the name.
+        // `name: ""` (or `" "`): #info holds the brightness alone, no line for the name.
         val nameShown = if (name.isEmpty()) GONE else VISIBLE
         if (nameView.visibility != nameShown) nameView.visibility = nameShown
         val on = s?.state == "on"
@@ -333,10 +348,17 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 internal class BrightnessDialView(
     context: Context,
     private val activeColor: Int,
-    private val trackColor: Int,
+    internal val trackColor: Int,
     private val offIconColor: Int,
     private val handleRingColor: Int,
-) : View(context) {
+) : View(context), DragControl {
+    /** The button in the middle turns the light on and off ([onTouchEvent]). */
+    override fun fingerAt(x: Float, y: Float) = when {
+        !enabled -> null
+        hypot(x - width / 2f, y - height / 2f) <= 0.3f * size -> DragControl.Finger.TAPS
+        else -> DragControl.Finger.SLIDES
+    }
+
     private val dp = resources.displayMetrics.density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -408,6 +430,7 @@ internal class BrightnessDialView(
         on = isOn
         fraction = frac.coerceIn(0f, 1f)
         basePath = MdiIcons.pathFor(iconName)
+        if (basePath.isEmpty) IconSets.await(this, iconName)
         tint = iconColor
         dims = dimmable
         if (!enabled && touchMode != TOUCH_NONE) {

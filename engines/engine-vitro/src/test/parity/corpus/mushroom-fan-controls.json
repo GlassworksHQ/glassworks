@@ -1,0 +1,34 @@
+{
+ "title": "Mushroom fan card: percentage slider with oscillate and direction buttons",
+ "frames": [
+  "s1"
+ ],
+ "expect": {
+  "fan.bedroom": "on"
+ },
+ "card": {
+  "type": "custom:mushroom-fan-card",
+  "entity": "fan.bedroom",
+  "show_percentage_control": true,
+  "show_oscillate_control": true,
+  "show_direction_control": true
+ },
+ "fixture": {
+  "states": {
+   "fan.bedroom": {
+    "state": "on",
+    "last_changed": "-25m",
+    "attributes": {
+     "percentage": 67,
+     "percentage_step": 33.333333333333336,
+     "oscillating": true,
+     "direction": "reverse",
+     "supported_features": 7,
+     "friendly_name": "Bedroom Fan"
+    }
+   }
+  },
+  "entities": [],
+  "devices": []
+ }
+}

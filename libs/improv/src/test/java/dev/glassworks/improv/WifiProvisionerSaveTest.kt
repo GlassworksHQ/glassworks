@@ -98,6 +98,46 @@ class WifiProvisionerSaveTest {
         assertTrue("the joined network is saved", shadowOf(wm).wasConfigurationSaved())
     }
 
+    /** The join saved the new network and the old one as switched off: without a save the next restart is on the new one. */
+    @Suppress("DEPRECATION")
+    @Test fun goingBackSavesTheOldNetworksReturn() {
+        locationOn()
+        fun add(name: String) = wm.addNetwork(android.net.wifi.WifiConfiguration().apply { SSID = "\"$name\"" })
+        val home = add("Example Home")
+        val shed = add("Example Shed")
+        joined(shed, "Example Shed")
+        assertFalse("nothing saved yet", shadowOf(wm).wasConfigurationSaved())
+        WifiProvisioner(app, main).goBack(WifiProvisioner.OnNetwork("Example Home", home), WifiProvisioner.Before("Example Shed")) { outcomes += it }
+        assertEquals(home, shadowOf(wm).lastEnabledNetwork.first)
+        assertFalse("the new one is off", shadowOf(wm).isNetworkEnabled(shed))
+        assertTrue("saved like that", shadowOf(wm).wasConfigurationSaved())
+    }
+
+    /** The way back keeps a joined network, switched off. Its credential is tested, so it holds no save, and it can stay after all. */
+    @Test fun aWayBackThatKeepsTheNewNetworkStillSaves() {
+        locationOn()
+        @Suppress("DEPRECATION")
+        val home = wm.addNetwork(android.net.wifi.WifiConfiguration().apply { SSID = "\"Example Home\"" })
+        val p = WifiProvisioner(app, main)
+        val shed = p.start("Example Shed")
+        assertFalse("untested until it connects", SaveGate.of(app).maySave(null))
+        joined(shed, "Example Shed")
+        idle(2)
+        val before = WifiProvisioner.Before("Example Shed")
+        p.goBack(WifiProvisioner.OnNetwork("Example Home", home), before) { outcomes += it }
+        @Suppress("DEPRECATION")
+        assertTrue("kept", wm.configuredNetworks.any { it.networkId == shed })
+        assertTrue("nothing holds the save on the way back", SaveGate.of(app).maySave(null))
+        off()
+        p.useSaved(WifiProvisioner.OnNetwork("Example Shed", -1)) { outcomes += it }
+        joined(shed, "Example Shed")
+        idle(1)
+        assertTrue("kept after all, and saved", p.settle(before, stays = true))
+        joined(home, "Example Home")
+        assertTrue("and forgotten without a trace when it isn't", p.settle(before, stays = false))
+        assertTrue(SaveGate.of(app).maySave(null))
+    }
+
     @Test fun aJoinThatTimesOutDoesntSave() {
         val p = WifiProvisioner(app, main)
         p.start("Example Wi-Fi")

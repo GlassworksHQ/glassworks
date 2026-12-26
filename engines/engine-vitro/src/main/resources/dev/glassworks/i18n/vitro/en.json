@@ -1,4 +1,7 @@
 {
+  "vitro.cast.requires_https": "Cast requires HTTPS",
+  "vitro.cast.unavailable": "Cast API unavailable",
+  "vitro.error.unknown_rule": "Unknown rule \"{rule}\" in {list} filter {index}",
   "vitro.error.unknown_type": "Unknown type encountered: {type}",
   "vitro.fallback.analogFaceBackground": "a gradient or image on the analog clock face",
   "vitro.fallback.attributeValue": "an attribute that holds an object",

@@ -492,7 +492,7 @@ class LayoutCardExactHeightTest {
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","grid_options":{"rows":2},"layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a"}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","height":"114px"},"cards":[{"type":"tile","entity":"light.a"}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","height":"100%"},"cards":[{"type":"tile","entity":"light.a"}]}""",
-            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-rows":"80px"},"cards":[{"type":"tile","entity":"light.a"}]}""",
+            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-rows":"50%"},"cards":[{"type":"tile","entity":"light.a"}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-auto-rows":"56px"},"cards":[{"type":"tile","entity":"light.a"}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","padding":"10% 0"},"cards":[{"type":"tile","entity":"light.a"}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"card_mod":{"style":"ha-card { height: 114px; }"},"cards":[{"type":"tile","entity":"light.a"}]}""",
@@ -612,7 +612,7 @@ class LayoutCardExactHeightTest {
     fun unmodelledViewLayoutKeysReportNaN() {
         val builder = stubBuilder(mapOf("light.a" to (38 to 38.4f), "light.b" to (38 to 38.4f)))
         val cases = listOf(
-            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"1 / 1 / 2 / 2"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"1 / 1 / 2 / 2"}}]}""",
+            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row":"1 / 3"}}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row-start":"1"}}]}""",
             """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr"},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-row-end":"2"}}]}""",
         )

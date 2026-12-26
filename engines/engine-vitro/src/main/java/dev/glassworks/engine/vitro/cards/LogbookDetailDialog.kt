@@ -15,6 +15,7 @@ import android.view.Window
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.lang.ref.WeakReference
 
@@ -27,11 +28,12 @@ import java.lang.ref.WeakReference
  * opened the detail closes it when they go ([close]): nothing is read for it after that.
  */
 internal class LogbookDetailDialog(
-    private val ctx: VitroCardContext,
+    ctx: VitroCardContext,
     private val entry: LogbookEntry,
     private val users: HaLogbook.Users,
     private val leaving: () -> Unit = {},
 ) {
+    private val ctx = ctx.forDialog()
     private var dialog: Dialog? = null
     private var snapshot: (() -> Unit)? = null
     private val load = LogbookDetailLoad(ctx, entry, users) { render() }
@@ -54,6 +56,7 @@ internal class LogbookDetailDialog(
     internal val isReading: Boolean get() = load.chain == null || !load.stateSettled
 
     fun show() {
+        if (!OpenWindows.canOpen(ctx.context)) return
         val shown = runCatching {
             val d = Dialog(ctx.context, android.R.style.Theme_Translucent_NoTitleBar)
             val v = LogbookDetailView(ctx, entry, users = { users }, onClose = ::close, onEntity = ::openEntity, onTrace = ::openTrace, picture = ::picture)
@@ -73,6 +76,7 @@ internal class LogbookDetailDialog(
             if (entry.contextEventType == "call_service") entry.contextDomain?.let(::nameActions)
             render()
             d.show()
+            OpenWindows.add(OpenWindows.Window(ctx.context, dialog = d, close = ::gone))
             v.playEnter()
         }
         shown.exceptionOrNull()?.let { e ->
@@ -169,7 +173,7 @@ internal class LogbookDetailDialog(
         /** The detail that is open now (parity captures). */
         internal val open: LogbookDetailDialog? get() = shown?.get()?.takeIf { it.isOpen }
 
-        /** The page of [context] is going away (`dispose`): its detail goes at once, one on its way out too. Main thread. */
+        /** The page of [context] is going away (`close`): its detail goes at once, one on its way out too. Main thread. */
         fun closeFor(context: Context) {
             val d = shown?.get() ?: return
             var c: Context? = d.ctx.context

@@ -25,6 +25,8 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.paintsPastEdges
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * What a card that runs past its edges paints onto an island, handed to the island's page to paint under its card.
@@ -149,7 +151,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
 
     /** The most pixels this island's spill may hold: its screen's ([maxSpillPixels]), read when a render needs it. */
     private val maxPixels: Long
-        get() = island.resources.displayMetrics.let { maxSpillPixels(it.widthPixels, it.heightPixels) }
+        get() = island.resources.let { maxSpillPixels(it.displayWidthPx, it.displayHeightPx) }
 
     /** The page was told it has a spill, which a [render] with nothing to draw takes away. */
     private var pageHasSpill = false

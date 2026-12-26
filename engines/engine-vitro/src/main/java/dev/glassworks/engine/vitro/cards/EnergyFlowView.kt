@@ -69,11 +69,6 @@ internal class EnergyFlowView(private val ctx: VitroCardContext, paused: () -> B
         if (still.measuredWidth > measuredWidth) spill.spill() else spill.unspill()
     }
 
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
-
     /** Shows [d] as [w] says it. */
     fun show(d: EnergyDistribution, w: EnergyFlowStill.Words, theme: ResolvedTheme) {
         still.show(d, w, theme)

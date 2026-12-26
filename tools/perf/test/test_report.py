@@ -2782,6 +2782,17 @@ class TestNetwork(unittest.TestCase):
         os.remove(os.path.join(self.dir, "ha_transport.json"))
         self.assertIsNone(R.build(self.dir)["test_network"])
 
+    def test_a_test_dashboard_sent_again_is_in_the_report(self):
+        """#1609: run.sh writes testdash.jsonl only when the app had lost the test dashboard."""
+        self.assertNotIn("test_dashboard", self.rep)
+        self.assertNotIn("test dashboard", R.markdown(self.rep))
+        self.write("testdash.jsonl", {"run": 2, "taken": True})
+        rep = R.build(self.dir)
+        os.remove(os.path.join(self.dir, "testdash.jsonl"))
+        self.assertEqual(rep["test_dashboard"], {"again": [2], "refused": []})
+        self.assertIn("**The app lost the test dashboard** before graded run 2, so it crashed or was restarted", R.markdown(rep))
+        self.assertEqual(rep["grade"], self.rep["grade"])            # said, not graded
+
     def test_without_the_lan_the_summary_says_nothing_of_it(self):
         self.assertNotIn("ha_transport", self.rep)
         self.assertNotIn("ha_transport", S.measurements(self.rep))

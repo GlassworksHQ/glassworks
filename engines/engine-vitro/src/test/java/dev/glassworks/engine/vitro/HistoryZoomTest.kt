@@ -17,6 +17,7 @@ import android.widget.FrameLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.ChartZoom
+import dev.glassworks.engine.vitro.cards.ChartZoomSlider
 import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -24,7 +25,6 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.panels.ChartZoomBar
-import dev.glassworks.engine.vitro.panels.ChartZoomSlider
 import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.HistoryZoom
@@ -185,6 +185,39 @@ class HistoryZoomTest {
         val wide = Panel("2026.11.0", wide = true)
         assertEquals(40, wide.zoomer.height - wide.bar!!.bottom)
         assertEquals(56 + 40 + 16, wide.bottomRoom())
+    }
+
+    /** The audio tab, 200 x 56 px in the middle of the bottom edge (#3996). */
+    @Test fun theControlsMoveUpFromUnderTheAudioTab() {
+        fun tab(p: Panel, center: Int = p.view.width / 2) {
+            val at = IntArray(2).also(p.view::getLocationInWindow)
+            p.view.applyBottomCover(android.graphics.Rect(at[0] + center - 100, at[1] + p.view.height - 56, at[0] + center + 100, at[1] + p.view.height))
+            p.settle()
+        }
+        fun over(p: Panel, v: View) = p.zoomer.height - v.bottom - v.translationY.toInt()
+        val narrow = Panel("2026.11.0", width = 400)
+        val room = narrow.bottomRoom()
+        val end = narrow.scroll.getChildAt(0).height
+        tab(narrow)
+        assertEquals("right over the tab", 56, over(narrow, narrow.bar!!))
+        assertEquals("the last chart scrolls clear of both", 56, narrow.scroll.paddingBottom)
+        assertEquals("the charts keep their size", room to end, narrow.bottomRoom() to narrow.scroll.getChildAt(0).height)
+        narrow.view.applyBottomCover(null)
+        narrow.settle()
+        assertEquals(8 to 0, over(narrow, narrow.bar!!) to narrow.scroll.paddingBottom)
+
+        val wide = Panel("2026.11.0", wide = true)
+        tab(wide)
+        assertEquals("40 px up, and still under it", 56, over(wide, wide.bar!!))
+
+        val old = Panel("2026.10.3")
+        old.pinch()
+        old.lift()
+        old.settle()
+        tab(old)
+        assertEquals("a button in the corner stays", 24, over(old, old.button!!))
+        tab(old, center = old.view.width - 100)
+        assertEquals("the tab stands aside of a timer, over it", 56, over(old, old.button!!))
     }
 
     @Test fun aPinchZoomsEveryChartAndResetShowsAllAgain() {

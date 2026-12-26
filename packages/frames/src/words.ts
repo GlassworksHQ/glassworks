@@ -54,7 +54,7 @@ export function overlay<T>(english: T, patch: unknown): T {
 
 // As in tools/i18n/check.py, word files can never supply data, even from a stale translation.
 const data = new Set(['$comment', 'why', 'pick', 'picks', 'felPick', 'listed', 'help', 'undoCli', 'follow', 'route',
-  'id', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3', 'apk', 'recipe',
+  'id', 'action', 'guide', 'line', 'abi', 'board', 'assets', 'storage', 'tone', 'level3', 'apk', 'recipe',
   'appId', 'apps', 'appFlow', 'releases', 'legacy', 'timings', 'credits', 'recovery', 'photo', 'channels']);
 
 function applyWords<T>(english: T, patch: unknown, titlesOnly: boolean): T {

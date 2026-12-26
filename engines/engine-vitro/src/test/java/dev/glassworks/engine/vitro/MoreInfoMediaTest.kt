@@ -16,6 +16,7 @@ import android.view.ViewGroup
 import android.widget.SeekBar
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MediaCover
+import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
@@ -678,15 +679,18 @@ class MoreInfoMediaTest {
         assertFalse("Sound mode" in labels())
     }
 
-    @Test fun browseAndJoinOpenHasDialogWithAReasonEvenForUnknownState() {
+    @Test fun browseOpensHasDialogWithAReasonEvenForUnknownState() {
         show("unknown", 131072 or 524288, "group_members" to listOf(ID, "media_player.study"))
         assertTrue("2" in texts())
         button("Browse media").performClick()
+        assertTrue(web.single().startsWith("$ID/info/"))
+        assertTrue(web.single().contains("browse", ignoreCase = true))
+        // Joining is Vitro's own dialog (GroupSpeakersDialogTest).
         button("Join").performClick()
-        assertEquals(2, web.size)
-        assertTrue(web.all { it.startsWith("$ID/info/") })
-        assertTrue(web.first().contains("browse", ignoreCase = true))
-        assertTrue(web.last().contains("join", ignoreCase = true))
+        ShadowLooper.idleMainLooper()
+        assertTrue(GroupSpeakersDialog.lastShown!!.isShowing)
+        GroupSpeakersDialog.lastShown!!.dismiss()
+        assertEquals(1, web.size)
         assertTrue(calls.isEmpty())
     }
 

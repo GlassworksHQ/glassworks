@@ -336,7 +336,8 @@ public data class DateData(public val year: Int, public val month: Int, public v
  * from 1 through 12, and valid days (including leap-year rules) are accepted. Invalid values from
  * [get] are reported as missing; invalid commands are dropped.
  * @param get The date now, or null for unknown.
- * @param set Called with a valid date.
+ * @param set Called with a valid date. Home Assistant shows it once [get] returns it and the state is
+ *   published ([ApiServer.onCommand]).
  */
 public class DateEntity(
     objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
@@ -372,6 +373,93 @@ public class DateEntity(
             else -> 31
         }
         return day <= daysInMonth
+    }
+}
+
+/**
+ * A time of day with named fields, so hour, minute, and second cannot be swapped accidentally.
+ *
+ * @property hour The hour, 0 through 23.
+ * @property minute The minute, 0 through 59.
+ * @property second The second, 0 through 59.
+ */
+public data class TimeData(public val hour: Int, public val minute: Int, public val second: Int)
+
+/**
+ * A time (`time`): a time of day Home Assistant reads and sets, such as an alarm. It has no date and no time zone.
+ *
+ * The common parameters are [ApiEntity]'s. Only 00:00:00 through 23:59:59 is accepted. Invalid values
+ * from [get] are reported as missing; invalid commands are dropped.
+ * @param get The time now, or null for unknown.
+ * @param set Called with a valid time. Home Assistant shows it once [get] returns it and the state is
+ *   published ([ApiServer.onCommand]).
+ */
+public class TimeEntity(
+    objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
+    disabledByDefault: Boolean = false,
+    private val get: () -> TimeData?,
+    private val set: (TimeData) -> Unit,
+) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
+    override val listType: Int = Msg.LIST_ENTITIES_TIME
+    override val stateType: Int = Msg.TIME_STATE
+    override val commandType: Int = Msg.TIME_COMMAND
+    override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
+    override fun state(): ProtoWriter {
+        val t = get()?.takeIf(::isRealTime)
+        return ProtoWriter().fixed32(1, key, true).bool(2, t == null)
+            .uint32(3, t?.hour ?: 0).uint32(4, t?.minute ?: 0).uint32(5, t?.second ?: 0)
+    }
+    override fun command(msg: ProtoMessage) {
+        val t = TimeData(msg.uint32(2), msg.uint32(3), msg.uint32(4))
+        if (isRealTime(t)) set(t)
+    }
+    override fun shownState(): String? = get()?.takeIf(::isRealTime)?.let {
+        String.format(java.util.Locale.ROOT, "%02d:%02d:%02d", it.hour, it.minute, it.second)
+    }
+
+    private fun isRealTime(t: TimeData) = t.hour in 0..23 && t.minute in 0..59 && t.second in 0..59
+}
+
+/**
+ * A date and time (`datetime`): a moment Home Assistant reads and sets, such as the next backup.
+ *
+ * The common parameters are [ApiEntity]'s. The value is in seconds since 1970-01-01 00:00 UTC (epoch
+ * seconds). ESPHome sends it as an unsigned 32-bit number, so only 0 through 4294967295 (2106-02-07) is
+ * accepted: other values from [get] are reported as missing. [shownState] is in the device's time zone.
+ * @param get The moment now in epoch seconds, or null for unknown.
+ * @param set Called with the moment in epoch seconds. Home Assistant shows it once [get] returns it and
+ *   the state is published ([ApiServer.onCommand]).
+ */
+public class DateTimeEntity(
+    objectId: String, name: String, icon: String = "", category: EntityCategory = EntityCategory.CONFIG,
+    disabledByDefault: Boolean = false,
+    private val get: () -> Long?,
+    private val set: (Long) -> Unit,
+) : ApiEntity(objectId, name, icon, category, disabledByDefault) {
+    override val listType: Int = Msg.LIST_ENTITIES_DATETIME
+    override val stateType: Int = Msg.DATETIME_STATE
+    override val commandType: Int = Msg.DATETIME_COMMAND
+    override fun info(): ProtoWriter = base().string(5, icon).bool(6, disabledByDefault).uint32(7, category.value)
+    override fun state(): ProtoWriter {
+        val at = get()?.takeIf { it in EPOCH }
+        return ProtoWriter().fixed32(1, key, true).bool(2, at == null).fixed32(3, (at ?: 0L).toInt())
+    }
+    // Unsigned: read as signed, a moment after 2038-01-19 would come out before 1970.
+    override fun command(msg: ProtoMessage): Unit = set(msg.fixed32(2).toLong() and EPOCH.last)
+    override fun shownState(): String? = get()?.takeIf { it in EPOCH }?.let {
+        // The zone is asked for each time: the device's can change while it runs.
+        val at = java.util.GregorianCalendar(java.util.TimeZone.getDefault(), java.util.Locale.ROOT)
+        at.timeInMillis = it * 1_000
+        String.format(
+            java.util.Locale.ROOT, "%04d-%02d-%02d %02d:%02d:%02d",
+            at.get(java.util.Calendar.YEAR), at.get(java.util.Calendar.MONTH) + 1, at.get(java.util.Calendar.DAY_OF_MONTH),
+            at.get(java.util.Calendar.HOUR_OF_DAY), at.get(java.util.Calendar.MINUTE), at.get(java.util.Calendar.SECOND),
+        )
+    }
+
+    private companion object {
+        /** What a `fixed32` holds. */
+        val EPOCH = 0L..0xFFFF_FFFFL
     }
 }
 

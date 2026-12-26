@@ -227,7 +227,9 @@ object GeckoUnderline {
             val x0 = layout.getPrimaryHorizontal(a)
             val x1 = when {
                 ellipsized -> layout.getPrimaryHorizontal(ellipsisAt) + p.measureText("…")
-                b < text.length && layout.getLineForOffset(b) != line -> layout.getLineLeft(line) + layout.getLineMax(line)
+                // It goes on in the next line: up to this one's end, the left in a right-to-left paragraph.
+                b < text.length && layout.getLineForOffset(b) != line ->
+                    layout.getLineLeft(line) + if (layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT) 0f else layout.getLineMax(line)
                 else -> layout.getPrimaryHorizontal(b)
             }
             val left = min(x0, x1)

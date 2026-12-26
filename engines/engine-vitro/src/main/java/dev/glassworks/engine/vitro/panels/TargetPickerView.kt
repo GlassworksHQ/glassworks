@@ -23,6 +23,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
+import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.vitro.cards.DialogCorners
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
@@ -38,6 +40,7 @@ import dev.glassworks.engine.vitro.ui.PageHorizontalScrollView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.plainCardColor
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -70,7 +73,7 @@ internal class TargetPickerView(
     /** `wa-popover` uses `--ha-box-shadow-m`, drawn behind [surface] on software and hardware canvases alike. */
     private val popoverShadow = if (!sheet) {
         dev.glassworks.engine.vitro.cards.DialogShadow(
-            theme.dark, ctx.dp, 8f * ctx.dp, color("card-background-color", theme.cardBackgroundColor), medium = true,
+            theme.dark, ctx.dp, DialogCorners.menu(theme) * ctx.dp, color("card-background-color", theme.plainCardColor), medium = true,
         )
     } else null
     private var handleViewRef: View? = null
@@ -94,11 +97,16 @@ internal class TargetPickerView(
         override fun getCount() = rows.size
         override fun getItem(position: Int) = rows[position]
         override fun getItemId(position: Int) = position.toLong()
-        override fun getViewTypeCount() = 2
-        override fun getItemViewType(position: Int) = if (rows[position] is TargetPickerItems.Row.Title) 0 else 1
+        override fun getViewTypeCount() = 3
+        override fun getItemViewType(position: Int) = when (rows[position]) {
+            is TargetPickerItems.Row.Title -> 0
+            is TargetPickerItems.Row.Item -> 1
+            is TargetPickerItems.Row.Nothing -> 2
+        }
         override fun isEnabled(position: Int) = rows[position] is TargetPickerItems.Row.Item
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View = when (val r = rows[position]) {
             is TargetPickerItems.Row.Title -> titleView(r.text)
+            is TargetPickerItems.Row.Nothing -> nothingView(r.term)
             is TargetPickerItems.Row.Item -> itemView(r, highlighted = position == firstItem())
         }
     }
@@ -115,10 +123,10 @@ internal class TargetPickerView(
         if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
         surface.background = GradientDrawable().apply {
-            setColor(color("card-background-color", theme.cardBackgroundColor))
-            if (sheet) cornerRadii = floatArrayOf(20f, 20f, 20f, 20f, 0f, 0f, 0f, 0f).map { it * ctx.dp }.toFloatArray()
+            setColor(color("card-background-color", theme.plainCardColor))
+            if (sheet) cornerRadii = FloatArray(8) { if (it < 4) DialogCorners.sheet(theme) * ctx.dp else 0f }
             else {
-                cornerRadius = 8f * ctx.dp
+                cornerRadius = DialogCorners.menu(theme) * ctx.dp
                 // HA 20261125.1 wa.globals.ts:62–63 maps the popover border to the quiet neutral.
                 setStroke(ctx.px(1f).coerceAtLeast(1), color("wa-color-surface-border", borderNeutralQuiet(ctx)))
             }
@@ -162,7 +170,7 @@ internal class TargetPickerView(
                 topMargin = (fieldHeight - iconSize) % 2
                 marginEnd = ctx.px(4f)
             })
-        search = EditText(ctx.context).apply {
+        search = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
             hint = HaText.ui("ui.common.search").ifEmpty { "Search" }
@@ -328,6 +336,9 @@ internal class TargetPickerView(
     }
 
     companion object {
+        /** Stands for the search in Home Assistant's sentence, to find where it goes. */
+        private const val TERM = "\uE000"
+
         /**
          * Where `wa-popover` puts the picker for an anchor from [top] to [bottom] in a window [h] tall (`placement`
          * bottom-start, `flip`, `auto-size="vertical"` with [pad], 16 px): its body is as tall as its cap (`max-height:
@@ -409,6 +420,37 @@ internal class TargetPickerView(
         setPadding(ctx.px(16f), ctx.px(4f), ctx.px(16f), ctx.px(4f))
         setBackgroundColor(theme.color("ha-color-fill-neutral-quiet-resting"))
         layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+    }
+
+    /** `_renderRow` of nothing to pick: a row like the others that takes no tap, with "No target found for" and the search in bold (`_noTargetFoundLabel`). */
+    private fun nothingView(term: String): View = MirrorLinearLayout(ctx.context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPaddingRelative(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(12f))
+        minimumHeight = ctx.px(48f)
+        layoutParams = android.widget.AbsListView.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
+        val icon = MdiIconView(ctx.context).apply { setIcon(if (term.isEmpty()) "mdi:minus-box-outline" else "mdi:magnify", theme.secondaryTextColor) }
+        // In a box of its own, as [itemView]'s.
+        addView(FrameLayout(ctx.context).apply { addView(icon, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER)) },
+            LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(16f) })
+        val words = if (term.isEmpty()) HaText.ui("ui.components.target-picker.no_targets") else notFound(term)
+        contentDescription = words.toString()
+        addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
+            text = words
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            lineBox(ctx, this, 14f, 1.6f)
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
+    private fun notFound(term: String): CharSequence {
+        val words = HaText.ui("ui.components.target-picker.no_target_found", "term" to TERM)
+        val at = words.indexOf(TERM)
+        if (at < 0) return words
+        val quoted = "\u2018$term\u2019"
+        return android.text.SpannableString(words.replaceRange(at, at + TERM.length, quoted)).apply {
+            setSpan(dev.glassworks.engine.vitro.cards.MdTypefaceSpan(dev.glassworks.engine.vitro.ui.VitroFonts.typeface(ctx.context, 700, 14f)), at, at + quoted.length, 0)
+        }
     }
 
     /**

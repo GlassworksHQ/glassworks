@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.Log
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
  * A `border-radius` a theme sets: one to four lengths, from the top left clockwise. A percentage is of the box's width
@@ -114,6 +115,15 @@ internal class CssCorners private constructor(
             )
         }
     }
+}
+
+/**
+ * The one radius, in CSS px, this theme's variable [name] gives all four corners. Null where the theme doesn't set it, and
+ * for corners that differ or a percentage, which the log says once.
+ */
+internal fun ResolvedTheme.evenCorners(name: String): Float? {
+    val value = vars[name] ?: return null
+    return CssCorners.parse(value, CssLength.HA_ROOT_FONT_PX * fontScale)?.even.also { if (it == null) UnreadCss.note(name, value) }
 }
 
 /** The values of a theme's variables that a browser reads and Vitro doesn't, each told to the log once: which ones to add. */

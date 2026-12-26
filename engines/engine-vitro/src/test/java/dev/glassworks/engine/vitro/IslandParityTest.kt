@@ -23,6 +23,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -149,6 +150,34 @@ class IslandParityTest {
         } finally {
             IslandCardSizes.clear()
             cache.deleteRecursively()
+        }
+    }
+
+    /** In Pocket: two homes at one address, each with its own place on disk, and one process for both. */
+    @Test fun anotherHomeAtTheSameAddressStartsWithItsOwnSizes() {
+        val (first, second) = List(2) { java.nio.file.Files.createTempDirectory("vitro-card-sizes").toFile() }
+        try {
+            IslandCardSizes.useStore(first, home)
+            IslandCardSizes.record(islandsView[1].raw, 3.0)
+            IslandCardSizes.recordGrid(islandsView[1].raw, JSONObject("""{"rows": 4}"""))
+            assertEquals("placed before its island says", 1.0, HaCardSize.of(islandsView[2]), 0.0)
+            IslandCardSizes.awaitIo()
+
+            IslandCardSizes.useStore(second, home)
+            assertEquals("the last home's answer", 1.0, HaCardSize.of(islandsView[1]), 0.0)
+            assertNull(IslandCardSizes.gridOptions(islandsView[1].raw))
+            IslandCardSizes.record(islandsView[1].raw, 5.0)
+            IslandCardSizes.awaitIo()
+
+            IslandCardSizes.useStore(first, home)
+            IslandCardSizes.awaitIo()
+            assertEquals("and back, as it was kept", 3.0, HaCardSize.of(islandsView[1]), 0.0)
+            assertTrue("the same home again changes nothing", IslandCardSizes.recordGrid(islandsView[1].raw, JSONObject("""{"rows": 2}""")))
+            IslandCardSizes.useStore(first, home)
+            assertEquals(2, IslandCardSizes.gridOptions(islandsView[1].raw)?.optInt("rows"))
+        } finally {
+            IslandCardSizes.clear()
+            first.deleteRecursively(); second.deleteRecursively()
         }
     }
 

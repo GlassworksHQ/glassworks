@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.pinnedLayoutParams
 import dev.glassworks.engine.vitro.ui.orientationFor
 import org.json.JSONObject
 import org.junit.After

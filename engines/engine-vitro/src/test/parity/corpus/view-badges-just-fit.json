@@ -1,0 +1,105 @@
+{
+ "title": "Badges that just fit on one row of a sections view's single column",
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "climate.hall"
+   },
+   {
+    "type": "entity",
+    "entity": "light.desk"
+   },
+   {
+    "type": "entity",
+    "entity": "lock.front",
+    "show_name": true,
+    "show_state": false
+   },
+   {
+    "type": "entity",
+    "entity": "switch.fan",
+    "show_state": false
+   },
+   {
+    "type": "entity",
+    "entity": "event.doorbell",
+    "show_icon": false
+   }
+  ],
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "switch.fan"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "supported_features": 1,
+     "friendly_name": "Hall"
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "rgb_color": [
+      255,
+      152,
+      9
+     ],
+     "color_mode": "rgb",
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "friendly_name": "Desk"
+    }
+   },
+   "lock.front": {
+    "state": "unlocked",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Front door B"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "event.doorbell": {
+    "state": "2026-11-12T15:28:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   }
+  }
+ }
+}

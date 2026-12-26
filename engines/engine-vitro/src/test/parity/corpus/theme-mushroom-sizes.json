@@ -1,0 +1,91 @@
+{
+ "title": "A theme with larger Mushroom spacing, icon, typography, control, and badge sizes (#3802)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "mush-spacing": "16px",
+  "mush-icon-size": "46px",
+  "mush-icon-symbol-size": "0.55em",
+  "mush-icon-border-radius": "10px",
+  "mush-card-primary-font-size": "17px",
+  "mush-card-primary-font-weight": "700",
+  "mush-card-primary-line-height": "24px",
+  "mush-card-primary-color": "#e0f2fe",
+  "mush-card-primary-letter-spacing": "0.5px",
+  "mush-card-secondary-font-size": "14px",
+  "mush-card-secondary-font-weight": "500",
+  "mush-card-secondary-line-height": "20px",
+  "mush-card-secondary-color": "#93c5fd",
+  "mush-card-secondary-letter-spacing": "0.6px",
+  "mush-control-height": "52px",
+  "mush-control-border-radius": "4px",
+  "mush-control-button-ratio": "1.4",
+  "mush-control-icon-size": "0.55em",
+  "mush-control-spacing": "16px",
+  "mush-badge-size": "20px",
+  "mush-badge-icon-size": "0.6em",
+  "mush-badge-border-radius": "4px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:mushroom-light-card",
+    "entity": "light.desk",
+    "layout": "horizontal",
+    "show_brightness_control": true
+   },
+   {
+    "type": "custom:mushroom-entity-card",
+    "entity": "light.porch",
+    "layout": "vertical"
+   },
+   {
+    "type": "custom:mushroom-climate-card",
+    "entity": "climate.hall",
+    "show_temperature_control": true
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "brightness": 180,
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness"
+    }
+   },
+   "light.porch": {
+    "state": "unavailable",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Porch Light"
+    }
+   },
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-30m",
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 20.0,
+     "temperature": 21.5,
+     "supported_features": 385
+    }
+   }
+  }
+ }
+}

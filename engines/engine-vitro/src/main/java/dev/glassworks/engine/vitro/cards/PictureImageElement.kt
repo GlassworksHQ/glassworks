@@ -89,9 +89,13 @@ internal class PictureImageElement(
     private var loadingUrl: String? = null
     private var imageRequest = 0
     private val filtered = CssFilteredImage(imageView)
+    private val broken = BrokenPicture(ctx, this) { imageView }
     private var appliedFilterCss: String? = null
     private var natWidth = 0
     private var natHeight = 0
+
+    /** How tall the last picture was drawn (`_lastImageHeight`), px: as tall is the box of one that isn't there. */
+    private var lastHeight = 0
     private var windowVisible = false
     private val visibleRect = Rect()
     private val onScrolled = ViewTreeObserver.OnScrollChangedListener { followOnScreen() }
@@ -191,6 +195,7 @@ internal class PictureImageElement(
             if (resolvedSource != null) loadImage(resolvedSource) else {
                 ++imageRequest
                 loadingUrl = null
+                broken.asked(null)
                 clearShownImage()
             }
         }
@@ -237,12 +242,13 @@ internal class PictureImageElement(
     private fun loadImage(url: String) {
         if (url == loadingUrl) return
         val request = ++imageRequest
+        broken.asked(url)
         if (url == shownUrl) {
             loadingUrl = null
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
+        ctx.loadImage(url, this, refused = { if (request == imageRequest) broken.show(url) }) { bmp ->
             if (request != imageRequest) return@loadImage
             loadingUrl = null
             if (bmp == null) {
@@ -256,6 +262,7 @@ internal class PictureImageElement(
 
     private fun showBitmap(bmp: Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
+        broken.hide()
         filtered.show(bmp)
         val (natW, natH) = VitroImageCache.naturalSize(bmp) ?: (bmp.width to bmp.height)
         takeNaturalSize(natW, natH)
@@ -288,7 +295,8 @@ internal class PictureImageElement(
         val contentH = when {
             hostW <= 0 -> 0
             aspectRatio != null -> (hostW / aspectRatio).roundToInt().coerceAtLeast(1)
-            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1)
+            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
+            broken.shown && lastHeight > 0 -> lastHeight
             else -> (hostW * 9f / 16f).roundToInt().coerceAtLeast(1)
         }
         val cw = MeasureSpec.makeMeasureSpec(hostW, MeasureSpec.EXACTLY)
@@ -355,7 +363,7 @@ internal class PictureImageElement(
         val f = feed ?: return
         if (!isAttachedToWindow) return
         val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        runGuarded("camera") { f.setOnScreen(on) }
+        runGuarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
     }
 
     private fun followShown() {

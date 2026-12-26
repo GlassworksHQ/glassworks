@@ -270,6 +270,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [ci-emulator-api34.md](ci-emulator-api34.md) | Why `conformance (API 34)` died mid-test: qemu segfaults under `swiftshader_indirect`, and the permission dialog paused MainActivity. Core dumps, the dead ends (memory, rotation) and the pass rates before and after |
 | [lineageos-frame-updates.md](lineageos-frame-updates.md) | A frame on official LineageOS: finding its OS updates from LineageOS's own server, showing and installing them from Home Assistant (device owner), and keeping our boot animation through `addon.d`. Read from LineageOS 22.2 source, untested |
 | [art-start-path.md](art-start-path.md) | Why the S1 interpreted the app and verified 136 of its classes again at every cold start: Kotlin's interface-default bridges and newer APIs that Android 10's verifier soft-fails, the baseline profile of the start path, and how each install path gets it compiled (ProfileInstaller, a `.dm`, root), verified on an API 29 emulator and the S1; the root update service compiles after every update, verified on the S1 through the service (the off switch through it and a voice reply during a compile untested) |
+| [gecko-live-secure-hosts.md](gecko-live-secure-hosts.md) | Gecko takes a new `dom.securecontext.allowlist` while it runs, for pages loaded after it: no restart for a new Home Assistant address. On the user branch it stays in the profile and outranks the prefs file at every later start; on the default branch nothing stays (GeckoView 159, emulator, #1878) |
 | [gecko-hidden-tab-memory.md](gecko-hidden-tab-memory.md) | Why the S1's page process grew to 1.4 GB behind another app: GeckoView hides a backgrounded page itself, but a page reopened in the background stayed shown (fixed); the page still grows while hidden, and the panel plan to find where (read from the S1's log, GeckoView 159/144 and HA's frontend, #829) |
 | [airplay2.md](airplay2.md) | AirPlay 2 audio without FairPlay code or GPL: the receiver's steps, the licence map, why `/fp-setup` still needs replies from a real FairPlay server, our attempt to record them from receivers on the LAN (blocked so far: every one needs a one-time pairing or has no fp-setup), PTP on UDP 319/320, and the build plan |
 | [airplay-dacp.md](airplay-dacp.md) | Pausing and skipping an AirPlay 1 sender from the panel (DACP): the `DACP-ID` and `Active-Remote` headers (verified against pyatv), the `_dacp._tcp` lookup and the `/ctrl-int/1/` commands (verified with an iPhone on the Shelly XL), why the token goes only to the sender's own address (as in shairport-sync), why `pause` and `play` by name beat the toggle |
@@ -297,6 +298,7 @@ This page is the index of every note. Notes about one device live with its frame
 | [rcp-firmware.md](../../frames/aqara-s1-plus/research/rcp-firmware.md) | Could a newer multiprotocol RCP be built for this MG21? CPC protocol, tooling, board config |
 | [framework-restart.md](../../frames/aqara-s1-plus/research/framework-restart.md) | Android 10's ActivityManager breaking during fast kiosk restarts, and `system_server` restarting; the likely (untested) cause of the panel "dropping off USB" |
 | [boot-animation.md](../../frames/aqara-s1-plus/research/boot-animation.md) | What Android 10's boot animation and the 32 MiB boot image allow: texture caching, trim, the size budget, and what was cut from the #63 design |
+| [wlan-page.md](../../frames/aqara-s1-plus/research/wlan-page.md) | Aqara's WLAN page forgets every saved Wi-Fi network but the connected one as it opens |
 | [idle-cpu.md](../../frames/aqara-s1-plus/research/idle-cpu.md) | Why the kiosk uses ~40% of a core at idle: the wake word's embedding model, per-thread numbers, and the options (#105) |
 | [webrtc-camera.md](../../frames/aqara-s1-plus/research/webrtc-camera.md) | A real camera over WebRTC in GeckoView on the S1: it plays, very likely with software decoding (Gecko's FFmpeg) where HLS gets the hardware decoder (#202) |
 | [bluetooth.md](../../frames/aqara-s1-plus/research/bluetooth.md) | The panel's Bluetooth (RTL8821CS, shared with Wi-Fi), Android 10's scan rules from AOSP, and what HA needs from an ESPHome Bluetooth proxy (#121) |
@@ -338,6 +340,12 @@ This page is the index of every note. Notes about one device live with its frame
 | [hardware.md](../../frames/lululemon-mirror-1.1/research/hardware.md) | Verified `A53_UART` (1.8 V) stock U-Boot entry, full eMMC/`boot0`/`boot1` backups, locked WebUSB fastboot RAM staging, and live RAM-only Magisk v31.1 (`arm64-v8a`, `u:r:magisk:s0`) + stock `vendor.keymaster-3-0-software` + authorized WebUSB ADB boot (`sys.boot_completed=1`, SELinux Enforcing, `/dev/block/ram0` `/data` leaving `mmcblk2p9` untouched) plus full live hardware recon (verified, 2026-12-12) |
 | [stock-android.md](../../frames/lululemon-mirror-1.1/research/stock-android.md) | Offline `super.img` recon: slot parity (`product_b` missing `AVBf` footer), `co.mirror.elevator` + `com.mirror.services` (`KioskController`) kiosk enforcer, unmodified AOSP `adbd`/`AdbDebuggingManager`, and `/product/media/bootanimation.zip` + `framework-res` RRO branding targets (read, 2026-12-12) |
 
+### Apolosign Digital Calendar ([`frames/apolosign-calendar/`](../../frames/apolosign-calendar/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/apolosign-calendar/research/hardware.md) | Phase 0 hardware research for the Apolosign 15.6", 21.5", and 27" Digital Calendar family (`FA1569T`/`FA158AT`/`WF1589T`, `FA2169T`/`WF2189T`, `FA2769T`/`FA2769T4K`): RK3576, 4 GB RAM, 64 GB storage, Google EDLA-certified Android 15–16, zero-collision Play Console device codenames, live 21.5" owner logs (no camera, no battery, ambient light sensor, RK3576 mic HAL noise gate, `com.elclcd.screensaver` overlay), and Day-1 verification checklist (read, untested) |
+
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 
 | Note | Question |
@@ -365,6 +373,12 @@ This page is the index of every note. Notes about one device live with its frame
 | File | What's in it |
 |---|---|
 | [hardware.md](../../frames/shelly-wall-display-x1i/research/hardware.md) | Day-1 bench bring-up on the RK3326-based Shelly Wall Display X1i (`SAWD-6A1XX10EU0`, codename `Cally`): rear pinhole RockUSB Loader (`2207:330d`), unsigned dual-copy legacy `LOADER` U-Boot with 32 MiB read wall lifted by `@glassworks/rockusb`, verified full stock backup + restore, Stargate 2.7.1 Device Owner guard, and hardware interface inventory (active-high `/sys/class/strelay/relay1..2`, inverted proximity, `event5` `KEY_F11`/`KEY_F12`, `/dev/ttyS5`, upright 720×720 RSCE splash, FBE `/data`) (verified, 2026-12-20) |
+
+### Shelly Wall Display X2i ([`frames/shelly-wall-display-x2i/`](../../frames/shelly-wall-display-x2i/README.md#research-notes))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/shelly-wall-display-x2i/research/hardware.md) | Day-1 bench bring-up on the RK3326-S Shelly Wall Display X2i (`SAWD-5A1XX10EU0`, codename `Jenna`): bottom pinhole `G` = hardware `nRESET` dead end, `adb reboot loader` entry (while `adb reboot bootloader` enters locked U-Boot Fastboot), unsigned dual-copy legacy `LOADER` U-Boot with 32 MiB read wall lifted by `@glassworks/rockusb` + `autoLoader`, verified stock backup + U-Boot restore, U-Boot disassembly of the predicted (cold-boot untested) `DOWN` pin (`SARADC CH1`, 1420–1520 mV → `rockusb 0 mmc 0`) Loader path, 4-orientation `RSCE` boot logos, `Jenna-Security` `/odm` OTA audit, and hardware inventory (2 GB RAM + 1 GB zram, 1440×720 + `gs_msa311` accelerometer, active-high dual relays, inverted STK3A5x proximity) (verified, 2026-12-25) |
 
 ### Shelly Wall Display XL ([`frames/shelly-wall-display-xl/`](../../frames/shelly-wall-display-xl/))
 

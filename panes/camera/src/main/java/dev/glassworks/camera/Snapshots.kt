@@ -38,6 +38,9 @@ data class CameraPolicy(
 /** A JPEG of what the camera sees now, or null when there is none. Blocks for at most a second or so. */
 fun interface StillCamera {
     fun jpeg(): ByteArray?
+
+    /** [jpeg], unless [allowed] says no at the moment the camera takes the request: privacy may go on between the ask and that. */
+    fun jpeg(allowed: () -> Boolean): ByteArray? = if (allowed()) jpeg() else null
 }
 
 /**
@@ -123,7 +126,7 @@ fun snapshotCamera(still: StillCamera, policy: () -> CameraPolicy, egress: Frame
 /** What [snapshotCamera] answers Home Assistant with: a still when [policy] allows one, else nothing. */
 fun stillGate(still: StillCamera, policy: () -> CameraPolicy, egress: FrameEgress): () -> ByteArray? = {
     // Asked again after the capture: privacy turned on while the camera worked must still win.
-    if (!policy().stillsMayLeave) null else still.jpeg()?.takeIf { policy().stillsMayLeave }?.also { egress.still() }
+    if (!policy().stillsMayLeave) null else still.jpeg { policy().stillsMayLeave }?.takeIf { policy().stillsMayLeave }?.also { egress.still() }
 }
 
 /** The more-info dialog's stream: enough to see who is there, not video. */

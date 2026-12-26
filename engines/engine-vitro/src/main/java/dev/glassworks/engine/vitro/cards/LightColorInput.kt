@@ -9,17 +9,18 @@ import android.graphics.Color
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
 
 /** The Android chooser behind light-color-rgb-picker's input[type=color]. Keep edits local until OK. */
 internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (Int) -> Unit): AlertDialog {
     val title = HaText.ui("ui.dialogs.more_info_control.light.color")
-    val field = EditText(ctx.context).apply {
+    val field = TypingField(ctx.context).apply {
         setSingleLine()
         setSelectAllOnFocus(true)
         hint = "#RRGGBB"
@@ -47,7 +48,7 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         .setTitle(title)
         .setView(ScrollView(ctx.context).apply { addView(body) })
         .setNegativeButton(android.R.string.cancel, null)
-        .setPositiveButton(android.R.string.ok) { _, _ -> selected()?.let(apply) }
+        .setPositiveButton(android.R.string.ok) { d, _ -> if ((d as AlertDialog).isShowing) selected()?.let(apply) }
         .show()
     dialog.window?.asksForInput(ctx.context)
     field.addTextChangedListener(object : TextWatcher {
@@ -60,5 +61,6 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         }
     })
     display(initial)
+    OpenWindows.add(OpenWindows.Window(ctx.context, input = true, dialog = dialog, close = {}))
     return dialog
 }

@@ -1,0 +1,192 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import dev.glassworks.pane.PaneState
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.copyKey
+import dev.glassworks.settings.ShardCatalogRows
+import dev.glassworks.web.HttpRequest
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * What All panels asks of one panel beyond its settings: how it's doing, a picture of its screen, to show which one it is,
+ * its settings as a backup file, and the actions its own Overview has. [ManageApi] checks the sign-in first, with this
+ * panel's own Home Assistant: administrators only.
+ *
+ * Anything that needs someone at the panel stays off this list (a reboot, a reset, setup over the network): those ask for
+ * the code the panel shows, on its own Manage page.
+ */
+class ManageFleet(
+    private val host: ManageHost,
+    /** The Log. */
+    private val log: (String) -> Unit,
+    /** One change, as the settings pages make it: null, why not, or [pending] while it still runs. */
+    private val apply: (SettingsItem, String) -> String? = { _, _ -> null },
+    private val pending: String = "",
+    private val now: () -> Long = System::currentTimeMillis,
+    private val pictureMs: Long = PanelScreen.WAIT_MS,
+    private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
+) {
+    /** An answer: JSON, or bytes of [type]. */
+    class Answer(val status: Int, val json: JSONObject? = null, val bytes: ByteArray? = null, val type: String = "", val headers: Map<String, String> = emptyMap())
+
+    /**
+     * The picture being drawn, and since when; one at a time. A second browser, or a page asked twice, gets
+     * "busy" rather than a queue on a slow panel, also after the first one gave up waiting: the panel is still at it.
+     */
+    private class Drawing(val sinceMs: Long)
+
+    private val drawing = AtomicReference<Drawing?>()
+
+    private fun startDrawing(): Drawing? {
+        val now = Drawing(monoMs())
+        val before = drawing.get()
+        // One that never ended (the app's window went meanwhile) doesn't hold the next one off for good.
+        if (before != null && now.sinceMs - before.sinceMs < LOST_MS) return null
+        return now.takeIf { drawing.compareAndSet(before, it) }
+    }
+
+    fun takes(path: String) = path in PATHS
+
+    fun handle(req: HttpRequest, who: String): Answer = when {
+        req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status()))
+        req.path == BACKUP && req.method == "GET" -> backup(who)
+        req.path == SCREEN && req.method == "POST" -> picture(if (req.form["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
+        req.path == IDENTIFY && req.method == "POST" -> identify(req.form["name"].orEmpty(), who)
+        req.path == ACTION && req.method == "POST" -> action(req.form["action"].orEmpty(), who)
+        req.path == SHARDS && req.method == "POST" -> shard(req.form["id"].orEmpty(), req.form["offer"].orEmpty(), req.form["uses"].orEmpty(), who)
+        else -> problem(405, manageText("manage.error.notAllowed"))
+    }
+
+    // ------------------------------------------------------------------ how it's doing
+
+    private fun health(s: PanelStatus): JSONObject {
+        fun tone(t: Tile.Tone?) = when (t) {
+            Tile.Tone.OK -> "ok"
+            Tile.Tone.WORKING -> "work"
+            Tile.Tone.PROBLEM -> "bad"
+            Tile.Tone.OFF, null -> "off"
+        }
+        val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
+        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.detail).put("tone", tone(it.tone)) }))
+        o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
+        o.put("screen", host.screen != null).put("backup", true)
+        host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
+        o.put("shards", JSONArray(offered(s).map(::shard)))
+        return o.put("actions", JSONArray(ACTIONS.filter { it != INSTALL || host.actions.canInstallUpdate }))
+    }
+
+    // ------------------------------------------------------------------ the screen
+
+    /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageScreen]). */
+    fun picture(maxSide: Int, who: String?): Answer {
+        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
+        val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
+        val shot = AtomicReference<PanelScreen.Shot>()
+        val drawn = CountDownLatch(1)
+        screen.picture(maxSide) {
+            shot.compareAndSet(null, it)
+            drawing.compareAndSet(mine, null)
+            drawn.countDown()
+        }
+        drawn.await(pictureMs, TimeUnit.MILLISECONDS)
+        return when (val s = shot.get()) {
+            is PanelScreen.Shot.Picture -> {
+                who?.let { log("$it looked at the panel's screen") }
+                Answer(200, bytes = s.jpeg, type = "image/jpeg", headers = mapOf(ASLEEP to if (s.asleep) "1" else "0"))
+            }
+            PanelScreen.Shot.Private -> problem(409, manageText("manage.screen.private"))
+            PanelScreen.Shot.Nothing -> problem(409, manageText("manage.screen.nothing"))
+            null -> problem(503, manageText("manage.screen.slow"))
+        }
+    }
+
+    private fun identify(name: String, who: String): Answer {
+        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
+        // Drawn as text on the panel: one line, no control characters, never longer than it can show.
+        val shown = name.filter { !it.isISOControl() }.trim().take(PanelScreen.MAX_NAME).ifEmpty { host.name }
+        val why = screen.identify(shown)
+        log(if (why == null) "$who had the panel show which one it is" else "$who asked the panel to show which one it is: $why")
+        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
+    }
+
+    // ------------------------------------------------------------------ its settings as a file, and its actions
+
+    private fun backup(who: String): Answer {
+        log("$who downloaded a backup of the settings")
+        return Answer(200, SettingsBackup.of(host.status(), now()).json())
+    }
+
+    private fun action(name: String, who: String): Answer {
+        val run = OverviewAction.entries.firstOrNull { it.key == name }?.run ?: PanelActions::installUpdate.takeIf { name == INSTALL }
+            ?: return problem(404, manageText("manage.error.notFound"))
+        val why = run(host.actions)
+        log(if (why == null) "$who ran $name" else "$who couldn't run $name: $why")
+        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
+    }
+
+    // ------------------------------------------------------------------ official shards
+
+    /** The official shards this panel's Shards page lists ("Add a shard"); none where it takes no packages. */
+    private fun offered(s: PanelStatus): List<ShardCatalogRows.Card> =
+        if (refusesShardPost("/$SHARDS_PAGE")) emptyList()
+        else (s.sections.firstOrNull { it.id == SHARDS_PAGE }?.items as? ShardCatalogRows)?.cards.orEmpty()
+
+    /** What [card]'s button does now: install it, or update it; null when there's nothing to do, or it can't run here. */
+    private fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
+
+    private fun shard(card: ShardCatalogRows.Card): JSONObject {
+        val offer = offer(card)
+        return JSONObject().put("id", card.id).put("name", card.name).put("about", card.description.text()).put("uses", card.usesLine)
+            .put("status", card.status().orEmpty()).put("working", card.working())
+            .put("can", offer?.copyKey.orEmpty()).put("offer", offer?.title.orEmpty()).put("ask", offer?.confirm?.detail.orEmpty())
+    }
+
+    /**
+     * Installs or updates the official shard [id], as its button on the Shards page does: only a catalog entry, which the
+     * panel fetches itself and checks against the catalog's SHA-256 and Glassworks' key. An upload or a link can't come
+     * this way. [title] is the offer the person saw, with its version, and [uses] what it said the shard uses:
+     * another one now is asked about again.
+     */
+    private fun shard(id: String, title: String, uses: String, who: String): Answer {
+        val card = offered(host.status()).firstOrNull { it.id == id }
+        val offer = card?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"))
+        if (offer.title != title || card.usesLine != uses) return problem(409, manageText("manage.shards.changed"))
+        return when (val why = apply(offer, SettingsItem.Action.RUN)) {
+            null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true)) }
+            pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true)) }
+            else -> { log("$who: $title failed: $why"); problem(409, why) }
+        }
+    }
+
+    private fun problem(status: Int, why: String, headers: Map<String, String> = emptyMap()) = Answer(status, JSONObject().put("problem", why), headers = headers)
+
+    companion object {
+        const val HEALTH = "/manage/api/health"
+        const val SCREEN = "/manage/api/screen"
+        const val IDENTIFY = "/manage/api/identify"
+        const val ACTION = "/manage/api/action"
+        const val BACKUP = "/manage/api/backup"
+        const val SHARDS = "${ManageApi.PREFIX}$SHARDS_PAGE"
+        private val PATHS = setOf(HEALTH, SCREEN, IDENTIFY, ACTION, BACKUP, SHARDS)
+
+        /** The Shards page's own copy keys for an official shard's button. */
+        private val OFFERS = setOf("install", "update")
+
+        /** Says that the screen is dark now: the picture is what it shows once it wakes. */
+        const val ASLEEP = "X-Glassworks-Asleep"
+
+        /** Installs the update the panel found; the others are [OverviewAction]'s. */
+        const val INSTALL = "install"
+        private val ACTIONS = OverviewAction.entries.map { it.key } + INSTALL
+
+        private const val LOST_MS = 60_000L
+    }
+}

@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@glassworks/apolosign-calendar-installer": "0.0.0",
     "@glassworks/aqara-s1-plus-installer": "0.0.0",
     "@glassworks/frame-card": "0.0.0",
     "@glassworks/generic-android-installer": "0.0.0",
@@ -23,6 +24,7 @@
     "@glassworks/lululemon-mirror-installer": "0.0.0",
     "@glassworks/lululemon-mirror-1.1-installer": "0.0.0",
     "@glassworks/shelly-wall-display-x1i-installer": "0.0.0",
+    "@glassworks/shelly-wall-display-x2i-installer": "0.0.0",
     "@glassworks/shelly-wall-display-xl-installer": "0.0.0",
     "@glassworks/sonoff-nspanel-pro-120-installer": "0.0.0",
     "@glassworks/sonoff-nspanel-pro-gen2-installer": "0.0.0"

@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
-import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.HaText
@@ -47,8 +46,12 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
     return widths to colors
 }
 
-/** The color of `--card-background-color` itself, which a `--ha-card-background` set on a card leaves alone: a gauge's needle, a chart's tooltip. */
-internal val ResolvedTheme.plainCardColor: Int get() = if (cardShape.isEmpty()) cardBackgroundColor else color("card-background-color")
+/**
+ * The color of `--card-background-color` itself: what Home Assistant gives a menu, a chart's tooltip or a gauge's needle.
+ * [ResolvedTheme.cardBackgroundColor] is `--ha-card-background`, a card's own surface, which a theme can make see-through,
+ * and a card_mod can set for one card.
+ */
+internal val ResolvedTheme.plainCardColor: Int get() = solidCardColor ?: color("card-background-color")
 
 /** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
@@ -125,6 +128,14 @@ internal fun buildSeamlessSurface(
     )
 }
 
+/** What draws the card's border: its surface, or, over gradients, the last of its layers ([buildCardModSurface]). */
+internal val CardSurface.borderSurface: HaCardDrawable?
+    get() = when (val d = background) {
+        is HaCardDrawable -> d
+        is LayerDrawable -> d.getDrawable(d.numberOfLayers - 1) as? HaCardDrawable
+        else -> null
+    }
+
 /** Outer wrapper holding a card's `card_mod` `margin` inset while exposing [inner] for panel/island routing. */
 internal open class MarginCardFrame(context: android.content.Context, val inner: View) : FrameLayout(context)
 
@@ -149,7 +160,8 @@ internal class StackMarginFrame(context: android.content.Context, inner: View, p
 internal fun marginFrame(context: android.content.Context, card: dev.glassworks.engine.vitro.model.CardConfig, inner: View, mod: CardModStyle, ctx: VitroCardContext): MarginCardFrame {
     if (ctx.cardLayout != "grid" || card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid") return MarginCardFrame(context, inner)
     val pad = mod.paddingInsets?.let { ctx.px(it.top) + ctx.px(it.bottom) } ?: 0
-    return StackMarginFrame(context, inner, pad + 2 * CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp))
+    val border = stackBorders(mod, ctx)
+    return StackMarginFrame(context, inner, pad + border[1] + border[3])
 }
 
 /**
@@ -157,14 +169,25 @@ internal fun marginFrame(context: android.content.Context, card: dev.glassworks.
  * has none of its own, whatever the theme gives a card.
  */
 internal fun applyStackBox(v: android.view.View, mod: CardModStyle, ctx: VitroCardContext) {
-    val border = CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp)
-    if (mod.backgroundColor != null || mod.backgroundLayers != null || border > 0) {
-        val own = mod.copy(backgroundColor = mod.backgroundColor ?: Color.TRANSPARENT, borderRadiusDp = mod.borderRadiusDp ?: 0f, borderWidthDp = mod.borderWidthDp ?: 0f, borderSides = null)
+    val border = stackBorders(mod, ctx)
+    val bordered = border.any { it > 0 }
+    if (mod.backgroundColor != null || mod.backgroundLayers != null || bordered) {
+        val own = mod.copy(backgroundColor = mod.backgroundColor ?: Color.TRANSPARENT, borderRadiusDp = mod.borderRadiusDp ?: 0f, borderWidthDp = mod.borderWidthDp ?: 0f, borderSides = ownSidesOnly(mod))
         v.background = buildCardModSurface(own, ctx.theme, ctx.dp, cardModSurfaceOnly = false, stripRadius = false).background
     }
     val p = mod.paddingInsets
-    if (p != null || border > 0) v.setPadding(border + ctx.px(p?.left ?: 0f), border + ctx.px(p?.top ?: 0f), border + ctx.px(p?.right ?: 0f), border + ctx.px(p?.bottom ?: 0f))
+    if (p != null || bordered) v.setPadding(border[0] + ctx.px(p?.left ?: 0f), border[1] + ctx.px(p?.top ?: 0f), border[2] + ctx.px(p?.right ?: 0f), border[3] + ctx.px(p?.bottom ?: 0f))
 }
+
+/** [mod]'s sides for a stack: one no declaration sets has no border, where a card's has the theme's. */
+private fun ownSidesOnly(mod: CardModStyle): CardModBorderSides? = mod.borderSides?.let { b ->
+    val (top, right, bottom, left) = b.sides.map { it.copy(style = it.style ?: "none") }
+    CardModBorderSides(top, right, bottom, left)
+}
+
+/** A stack's own borders from its card_mod, device px: left, top, right, bottom. A declaration with a missing variable has none. */
+private fun stackBorders(mod: CardModStyle, ctx: VitroCardContext): IntArray =
+    sideBorders(mod.copy(borderSides = ownSidesOnly(mod)), ctx.theme, ctx.dp)?.first ?: CardSurface.borderPx(mod.borderWidthDp ?: 0f, ctx.dp).let { w -> IntArray(4) { w } }
 
 /** CSS gradient angle (0 = to top, clockwise) → the nearest of [GradientDrawable]'s eight orientations. */
 internal fun orientationFor(angleDeg: Float): GradientDrawable.Orientation {
@@ -215,7 +238,9 @@ internal fun buildCardModSurface(
         Color.alpha(mod.backgroundColor ?: theme.cardBackgroundColor) == 0xFF)
     val gradient = mod.backgroundGradient?.takeIf { frameFill }
     val layers = (mod.backgroundLayers ?: shapeLayers)?.takeIf { frameFill }
-    val fillColor = if (frameFill) mod.backgroundColor ?: theme.cardBackgroundColor else Color.TRANSPARENT
+    // A gradient without a color of its own (`linear-gradient(…)` alone) has nothing under it.
+    val themeColor = theme.cardBackgroundLayers?.let { it.color ?: Color.TRANSPARENT } ?: theme.cardBackgroundColor
+    val fillColor = if (frameFill) mod.backgroundColor ?: themeColor else Color.TRANSPARENT
     val invisibleSurface = gradient == null && layers == null && Color.alpha(fillColor) == 0 && !anyBorder
     if (invisibleSurface) {
         // Transparent, borderless card (`background: transparent; border: none;`): drop the rounded
@@ -247,26 +272,11 @@ internal fun buildCardModSurface(
 
 /**
  * HA's `hui-warning` for a card whose entity doesn't exist: hui-error-card as a warning, "Entity not found" for an
- * administrator and the icon alone for anyone else ([errorCardContent]). The card is `height: 100%` of its slot with
- * its 56 px header at the top (a block box), so a slot taller than the header (a tile with features, a card a sections
- * grid sizes) shows the header at the top and the wash below it. The card's background fills it, covering the card's
- * border, with the wash over it.
+ * administrator and the icon alone for anyone else ([filledErrorCard]). The card's background fills it, covering the
+ * card's border, with the wash over it.
  */
-internal fun entityNotFoundWarning(ctx: VitroCardContext, said: String = HaText.ui("ui.card.common.entity_not_found")): View {
-    val header = errorCardContent(ctx, HaErrorSeverity.WARNING, said, over = ctx.theme.cardBackgroundColor)
-    return FrameLayout(ctx.context).apply {
-        // The fill and the wash (`ha-card::after`, over the title and the icon) cover the whole slot, not the header.
-        background = header.background
-        header.background = null
-        foreground = header.foreground
-        header.foreground = null
-        // TalkBack reads the warning once, as the card: the title to an administrator, the generic name to anyone else.
-        contentDescription = header.contentDescription
-        header.contentDescription = null
-        header.descriptionHost = this
-        addView(header, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP))
-    }
-}
+internal fun entityNotFoundWarning(ctx: VitroCardContext, said: String = HaText.ui("ui.card.common.entity_not_found")): View =
+    filledErrorCard(ctx, HaErrorSeverity.WARNING, said, over = ctx.theme.cardBackgroundColor)
 
 /** HA's `--warning-color` in [ctx]'s theme (#ffa600 by default): hui-warning's and hui-warning-element's. */
 internal fun haWarningColor(ctx: VitroCardContext): Int = ctx.theme.color(HaErrorSeverity.WARNING.colorVar)
