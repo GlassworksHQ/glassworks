@@ -8,8 +8,11 @@ import dev.glassworks.dock.DockRow
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.GLASSWORKS_SITE
+import dev.glassworks.settings.LampDial
 import dev.glassworks.settings.LampRows
+import dev.glassworks.settings.LampSays
 import dev.glassworks.settings.LampThemes
+import dev.glassworks.settings.OverLamp
 import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
@@ -145,13 +148,6 @@ ${foot(viewer)}"""
 
     private fun tone(state: PaneState) = when (state.chipTone) { ChipTone.OK -> "ok"; ChipTone.PROBLEM -> "bad"; ChipTone.QUIET -> "off" }
 
-    /** The pane's chip: its word ([statusWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
-    private fun chip(state: PaneState): String {
-        val label = state.statusWord ?: return ""
-        val tone = tone(state)
-        return """<span class="chip" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"><i class="dot $tone"></i>${esc(label)}</span>"""
-    }
-
     // ------------------------------------------------------------------ pages
 
     /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
@@ -168,9 +164,9 @@ ${foot(viewer)}"""
     }
 
     /**
-     * A settings page, drawn as the panel's menu draws it (#242): the heading with "Panes ›" for a pane,
+     * A settings page, drawn as the panel's menu draws it (#242): the heading, what stands over its lamp,
      * its on/off at top right, why it can't run, then its items, each changeable here as on the panel.
-     * A pane's [state] puts its chip after the heading on a phone, where the nav is folded away.
+     * A pane's [state] is its lamp's ([ManageStage]).
      * [dialog]: an item's edit or a question over the page. [problem]: what went wrong with the last change, a
      * link to the item at [problemSee] when it says where to fix it ([SettingsItem.Switch.see]).
      * [restart]: a change waits for the app to start again. [lead] and [cards]: a surface's own cards before and
@@ -182,8 +178,7 @@ ${foot(viewer)}"""
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
-        val head = """<div class="phr">${if (state != null) """<span class="crumb">${esc(manageText("manage.nav.panes"))} ›</span>""" else ""}<h1 class="ph">${esc(heading)}</h1>""" +
-            """${state?.let { """<span class="pchip">${chip(it)}</span>""" }.orEmpty()}$master</div>"""
+        val head = """<div class="phr"><h1 class="ph">${esc(heading)}</h1>$master</div>"""
         // A page whose rows change by themselves (the dock row) reloads itself: the page has no scripts. Never under a
         // dialog, and the person can pause it (WCAG 2.2.1: a reload restarts a screen reader).
         val follows = when {
@@ -201,9 +196,18 @@ ${foot(viewer)}"""
             problem?.let { """<p class="err" role="alert">${see(it, problemSee)}</p>""" },
             if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
-        // The themes stand over the page, a lamp each, as on the panel; what's left of their row is light or dark.
-        val lamps = (sec?.items as? LampRows)?.over as? LampThemes
-        val stage = lamps?.let { l -> keyOf(sec.id, sec.items, l.choice)?.let { ManageAppearance.stage(l, "${anchor(it)}-lamps", fields(v, sec.id, it)) } }.orEmpty()
+        // What stands over the page's lamp, as on the panel: the themes, a number, a word, or the pane's icon.
+        val over = (sec?.items as? LampRows)?.over
+        fun form(item: SettingsItem) = keyOf(sec!!.id, sec.items, item)?.let { it to fields(v, sec.id, it) }
+        val themes = (over as? LampThemes)?.let { l -> form(l.choice)?.let { (key, f) -> ManageAppearance.stage(l, "${anchor(key)}-lamps", f) } }
+        val stage = when {
+            over is LampThemes -> null
+            // While the room sets it, the number has no row and nothing to set it with here.
+            over is LampDial -> ManageStage.dial(over, form(over.slider)?.second)
+            over is LampSays -> ManageStage.says(over)
+            state != null -> ManageStage.icon(path.removePrefix("/"), state, stopped = state.kind == PaneState.Kind.CANT_RUN && why == null && sec?.master?.let { runCatching(it.value).getOrDefault(false) } == true)
+            else -> null
+        }
         val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(manageText("manage.section.notRunning"))}</span></div></section>"""
             else {
                 val catalog = sec.items as? ShardCatalogRows
@@ -212,14 +216,17 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items, lamps = lamps)}</section>"""
+                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items, over = over)}</section>"""
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
         val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
-        return frame(s, path, title, v, head + lines + stage + lead + card + more + cards, notice, overlay, reload, if (lamps == null) "" else ManageAppearance.CSS)
+        val body = lines + themes.orEmpty() + lead + card + more + cards
+        // Read in this order on a phone too: the name, the lamp, the rows.
+        return if (stage == null) frame(s, path, title, v, head + body, notice, overlay, reload, if (themes == null) "" else ManageAppearance.CSS)
+        else frame(s, path, title, v, """<div class="set">$head$stage<div class="sb">$body</div></div>""", notice, overlay, reload, ManageStage.CSS)
     }
 
     /** A question or an item's edit over a settings page, as the panel's sheet ([Dialog]). */
@@ -263,7 +270,7 @@ ${foot(viewer)}"""
      * section's stable name for its title ([ManageApi.keyFallback]). A form posts this key, so a page made before a change
      * of language still names the item it showed.
      */
-    private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = "", lamps: LampThemes? = null): String = items.joinToString("") { item ->
+    private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = "", over: OverLamp? = null): String = items.filterNot { over is LampDial && it === over.slider }.joinToString("") { item ->
         val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
@@ -285,8 +292,8 @@ ${foot(viewer)}"""
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.Choice -> when {
-                lamps != null && item === lamps.choice -> ManageAppearance.variants(lamps, anchor(key), fields(v, section, key))
-                lamps != null && ManageAppearance.isTwo(item) -> ManageAppearance.choice(item, anchor(key), fields(v, section, key))
+                over is LampThemes && item === over.choice -> ManageAppearance.variants(over, anchor(key), fields(v, section, key))
+                over is LampThemes && ManageAppearance.isTwo(item) -> ManageAppearance.choice(item, anchor(key), fields(v, section, key))
                 else -> item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             }
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
@@ -311,7 +318,7 @@ ${foot(viewer)}"""
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
             } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())
-            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix, lamps)
+            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix, over)
             // A view only the panel draws: its typed twin's rows here (#269).
             is SettingsItem.Native -> items(v, path, section, SettingsChange.twinOf(item), prefix)
             // A button on its row; one that asks first on the panel asks here too (ManageServer).
@@ -348,10 +355,10 @@ ${foot(viewer)}"""
     }
 
     /** [list] under [title], [owner]'s rows, their keys under its step too ([SettingsChange.keyed]). */
-    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String, lamps: LampThemes? = null): String {
+    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String, over: OverLamp? = null): String {
         // The themes' lamps, each with its name, stand in place of their heading, as on the panel.
-        val heading = if (lamps != null && list.any { it === lamps.choice }) "" else """<div class="gl">${esc(title)}</div>"""
-        return """<div class="grp">$heading${items(v, path, section, list, "$prefix${step(section, owner, title)}/", lamps)}</div>"""
+        val heading = if (over is LampThemes && list.any { it === over.choice }) "" else """<div class="gl">${esc(title)}</div>"""
+        return """<div class="grp">$heading${items(v, path, section, list, "$prefix${step(section, owner, title)}/", over)}</div>"""
     }
 
     /** The key a form posts for [target], somewhere in [items]. */
@@ -806,7 +813,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:500}
 details.off summary::-webkit-details-marker{display:none}details.off summary::after{content:"›";font-size:18px;letter-spacing:0;transition:transform .15s}details.off[open] summary::after{transform:rotate(90deg)}
 .phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
-.crumb{color:var(--faint);font-size:24px;font-weight:300;white-space:nowrap}.pchip{display:none}.pg{margin-top:14px}.phr{max-width:860px}
+.pg{margin-top:14px}.phr{max-width:860px}
 .tgf{margin:0;flex:none}.tg{position:relative;display:block;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;border:1px solid var(--edge);background:var(--field);cursor:pointer;padding:0}
 .tg i{position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
 .tg.on{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
@@ -852,7 +859,7 @@ a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-
 .drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
 .menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
 .lg{display:flex;width:max-content;margin:6px 0 0}
-.crumb{font-size:20px}.pchip{display:inline-flex}.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
+.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
 .ucg{grid-template-columns:1fr}.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
 .ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}

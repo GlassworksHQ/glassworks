@@ -1,0 +1,9 @@
+<!-- What stands over a settings page's lamp on the Manage page (ManageStage, #4449). Each fragment starts at its @name line; {{key}}
+     takes an escaped value, {{key_html}} markup. No words here: every text comes from the catalogs. -->
+<!--@stage--><div class="stage{{kind}}"><div class="lamp{{off}}" style="--h:{{level}}"></div>{{over_html}}</div>
+<!--@icon--><div class="art{{off}}"{{word_html}}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{icon}}"/></svg></div>
+<!--@named--> role="img" aria-label="{{word}}"
+<!--@big--><div class="art{{off}}"><div class="big{{long}}">{{text}}</div><div class="lb">{{label}}</div></div>
+<!--@steps--><form class="steps" method="post" action="/settings" role="group" aria-label="{{title}}">{{fields_html}}{{steps_html}}</form>
+<!--@step--><button type="submit" name="value" value="{{value}}" data-n="{{number}}" aria-label="{{shown}}"></button>
+<!--@turn--><form class="stp" method="post" action="/settings" role="group" aria-label="{{title}}">{{fields_html}}<button type="submit" name="value" value="{{lower}}" aria-label="{{lower_label}}"{{least_html}}>−</button><button type="submit" name="value" value="{{higher}}" aria-label="{{higher_label}}"{{most_html}}>+</button></form>
