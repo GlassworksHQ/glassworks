@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import java.io.DataInputStream
 import java.io.File
@@ -233,6 +234,23 @@ internal object ImageBody {
         }
     }
 
+    /** A JPEG larger than this is read strip by strip to be dithered, px: whole at 32 bits it takes 4 MB for a moment. */
+    private const val WHOLE_PX = 1L shl 20
+
+    /** A picture that has no more px than this itself is kept in full color, 0.25 MB more at most: stretched over a card, its pattern would be too. */
+    private const val FEW_PX = 128 * 1024
+
+    /**
+     * How a picture is read: in [full] color, or in 16 bits a pixel, dithered ([PictureColors]) unless it's a camera's, which changes too
+     * often to spend time on ([still] false). [parts] opens it to read strip by strip, which one that comes [inPasses] isn't.
+     */
+    private class Read(val full: Boolean, val still: Boolean, val parts: () -> BitmapRegionDecoder?, val inPasses: () -> Boolean) {
+        /** 32 bits, to begin with at least. */
+        val deep get() = full || still
+
+        fun finish(bitmap: Bitmap?): Bitmap? = if (full || !still || bitmap == null) bitmap else PictureColors.lighter(bitmap)
+    }
+
     /**
      * [decode] with [options]. Android shrinks a JPEG by averaging, but a PNG or a WebP by skipping pixels, which leaves edges
      * ragged. One asked for at a small size ([maxDim]) takes its last half by averaging instead: decoded twice as large first,
@@ -260,10 +278,13 @@ internal object ImageBody {
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
+        still: Boolean = true,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
-        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, fullColor, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        @Suppress("DEPRECATION") // the other one is API 31
+        val parts = { BitmapRegionDecoder.newInstance(bytes, 0, length, true) }
+        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, Read(fullColor || box?.small == true, still, parts) { PictureColors.inPasses(bytes, length) }, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
     }
 
     /**
@@ -272,26 +293,41 @@ internal object ImageBody {
      * reads anyway, and where that takes more memory than there is: the usual way is left then.
      */
     private fun decodeFitting(
-        bounds: BitmapFactory.Options, turned: PhotoTurn, fullColor: Boolean, box: PictureBox, usual: Int, decode: (BitmapFactory.Options) -> Bitmap?,
+        bounds: BitmapFactory.Options, turned: PhotoTurn, read: Read, box: PictureBox, usual: Int, decode: (BitmapFactory.Options) -> Bitmap?,
     ): Bitmap? {
         val longest = max(bounds.outWidth, bounds.outHeight)
         val target = if (turned.quarter) box.longSide(bounds.outHeight, bounds.outWidth) else box.longSide(bounds.outWidth, bounds.outHeight)
         if (target <= longest / sampleOf(longest, usual)) return null
-        val opts = options(bounds, fullColor, longest) ?: return null
+        val opts = options(bounds, read.full, longest) ?: return null
         while (longest / (opts.inSampleSize * 2) >= target) opts.inSampleSize *= 2
         return synchronized(largeLock) {
             try {
+                val dither = read.still && !read.full
+                val px = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
+                val jpeg = bounds.outMimeType == "image/jpeg"
+                if (dither && jpeg && turned === PhotoTurn.NONE && px > WHOLE_PX && !read.inPasses()) {
+                    val regions = runCatching { read.parts() }.getOrNull()
+                    try {
+                        regions?.let { PictureColors.inStrips(it, bounds.outWidth, bounds.outHeight, opts.inSampleSize, target) }?.let { return it }
+                    } finally {
+                        regions?.recycle()
+                    }
+                }
                 // Android shrinks a PNG or a WebP by skipping pixels ([smoothly]): its last half is averaged. Not where that would read more
-                // than [largestRead], such as a 4K one on a small panel: a ragged edge is better than no memory left.
-                val twice = opts.inSampleSize / 2L
-                val halved = twice > 0 && bounds.outMimeType != "image/jpeg" &&
-                    (bounds.outWidth / twice) * (bounds.outHeight / twice) * (if (fullColor) 4 else 2) <= largestRead
+                // than [largestRead], such as a 4K one on a small panel: a ragged edge is better than no memory left. Nor is one dithered there.
+                val skips = opts.inSampleSize > 1 && !jpeg
+                val deep = dither && px * (if (skips) 4 else 1) * 4 <= largestRead
+                if (deep) opts.inPreferredConfig = Bitmap.Config.ARGB_8888
+                val halved = skips && px * 4 * (if (read.full || deep) 4 else 2) <= largestRead
                 if (halved) opts.inSampleSize /= 2
-                val read = decode(opts) ?: return null
-                val stored = if (halved) half(read) else read
+                val large = decode(opts) ?: return null
+                val stored = if (halved) half(large) else large
                 val scale = min(1f, target.toFloat() / max(stored.width, stored.height))
+                if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale)?.let { return it }
                 // Its own copy back means there was no memory for the one asked for.
-                turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) } ?: run { stored.recycle(); null }
+                turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
+                    ?.let { if (deep) PictureColors.lighter(it) else it }
+                    ?: run { stored.recycle(); null }
             } catch (_: OutOfMemoryError) {
                 null
             }
@@ -300,14 +336,19 @@ internal object ImageBody {
 
     /** What [decode] gives of the image [bounds] measured, at the size [box] needs or else downsampled, [turn]ed if it's a JPEG, and its size kept. */
     private fun decodeTurned(
-        bounds: BitmapFactory.Options, turn: () -> PhotoTurn, fullColor: Boolean, maxDim: Int, naturalSizeOut: IntArray?, box: PictureBox?, decode: (BitmapFactory.Options) -> Bitmap?,
+        bounds: BitmapFactory.Options, turn: () -> PhotoTurn, read: Read, maxDim: Int, naturalSizeOut: IntArray?, box: PictureBox?, decode: (BitmapFactory.Options) -> Bitmap?,
     ): Bitmap? {
-        val opts = options(bounds, fullColor, maxDim) ?: return null
         val turned = if (bounds.outMimeType == "image/jpeg") turn() else PhotoTurn.NONE
-        val fitting = box?.let { decodeFitting(bounds, turned, fullColor, it, maxDim, decode) }
-        val stored = if (fitting == null) smoothly(bounds, opts, maxDim, decode) else null
-        val shown = fitting ?: stored?.let { turned.apply(it) }
-        val swapped = if (fitting != null) turned.quarter else turned.swappedSides(stored, shown)
+        val small = box?.takeIf { it.small && bounds.outWidth > 0 && bounds.outHeight > 0 }
+        val opts = options(bounds, read.deep, maxDim) ?: return null
+        val part = small?.let { if (turned.quarter) it.part(bounds.outHeight, bounds.outWidth) else it.part(bounds.outWidth, bounds.outHeight) }
+        if (part != null) opts.inSampleSize = part
+        val fitting = box?.takeIf { !it.small }?.let { decodeFitting(bounds, turned, read, it, maxDim, decode) }
+        val stored = if (fitting == null) smoothly(bounds, opts, if (part != null) 1 else maxDim, decode) else null
+        val upright = stored?.let { turned.apply(it) }
+        val few = bounds.outWidth.toLong() * bounds.outHeight <= FEW_PX
+        val shown = fitting ?: if (few) upright else read.finish(upright)
+        val swapped = if (fitting != null) turned.quarter else turned.swappedSides(stored, upright)
         val (width, height) = if (swapped) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
         if (naturalSizeOut != null && naturalSizeOut.size >= 2) {
             naturalSizeOut[0] = width
@@ -323,15 +364,17 @@ internal object ImageBody {
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
+        still: Boolean = true,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
-        fun turn(): PhotoTurn {
-            val head = ByteArray(minOf(file.length(), PhotoTurn.HEAD_BYTES.toLong()).toInt())
-            file.inputStream().use { DataInputStream(it).readFully(head) }
-            return PhotoTurn.of(head)
+        val head by lazy(LazyThreadSafetyMode.NONE) {
+            ByteArray(minOf(file.length(), PhotoTurn.HEAD_BYTES.toLong()).toInt()).also { h -> file.inputStream().use { DataInputStream(it).readFully(h) } }
         }
-        return decodeTurned(bounds, ::turn, fullColor, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
+        fun turn(): PhotoTurn = PhotoTurn.of(head)
+        @Suppress("DEPRECATION") // the other one is API 31
+        val parts = { BitmapRegionDecoder.newInstance(file.path, true) }
+        return decodeTurned(bounds, ::turn, Read(fullColor || box?.small == true, still, parts) { PictureColors.inPasses(head) }, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
     }
 
     /**
@@ -352,6 +395,7 @@ internal object ImageBody {
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
+        still: Boolean = true,
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
@@ -363,7 +407,7 @@ internal object ImageBody {
         }
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
-            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
+            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -376,7 +420,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.invoke(head, len, len.toLong())
+                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -421,7 +465,7 @@ internal object ImageBody {
                     }
                 }
                 // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
-                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.let { f ->
+                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still) ?: svg?.let { f ->
                     val start = ByteArray(4096)
                     val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
                     f(start, n, written)

@@ -619,10 +619,17 @@ internal class ThermostatDialView(
      */
     private fun modeColor(m: String?): Int? {
         if (m == null || m in IDLE_MODES) return null
+        return stateColor(m, active = true)
+    }
+
+    private fun stateColor(m: String, active: Boolean): Int? {
         val domain = if (humidifier) "humidifier" else if (waterHeater) "water_heater" else "climate"
         // A humidifier's device class, when it has one, comes first in HA's list of names.
-        return modeColors.getOrPut("$domain $deviceClass $m") { HaStateColor.of(ctx, domain, deviceClass, m, active = true) }
+        return modeColors.getOrPut("$domain $deviceClass $m") { HaStateColor.of(ctx, domain, deviceClass, m, active) }
     }
+
+    /** A thumb's color while nothing runs: `--state-climate-off-color`, `--state-climate-inactive-color`, `--state-inactive-color`. */
+    private fun idleColor(state: String): Int = stateColor(state, active = false) ?: ctx.theme.stateInactiveColor
 
     /** `--low-color` and `--high-color` while the thermostat is on, for the arcs and the buttons under the dial. */
     private fun rangeColor(handle: ClimateHandle): Int =
@@ -739,7 +746,7 @@ internal class ThermostatDialView(
                 }
                 if (cur != null && cur in min..max && (showActive || sm == SliderMode.FULL)) onArcMarker(canvas, cur)
             }
-            drawThumb(canvas, tgt, color ?: ctx.theme.stateInactiveColor, isFocused)
+            drawThumb(canvas, tgt, color ?: idleColor(mode), isFocused)
         }
         drawGlow(canvas, actionTint)
 
@@ -857,7 +864,7 @@ internal class ThermostatDialView(
             }
         }
         // `--low-color` and `--high-color`: both the off state's color while the thermostat is off.
-        val off = ctx.theme.stateInactiveColor
+        val off = idleColor("off")
         drawThumb(canvas, lo, if (isActive) handleColor(ClimateHandle.LOW) else off, isFocused && selected == ClimateHandle.LOW)
         drawThumb(canvas, hi, if (isActive) handleColor(ClimateHandle.HIGH) else off, isFocused && selected == ClimateHandle.HIGH)
         drawGlow(canvas, actionTint)

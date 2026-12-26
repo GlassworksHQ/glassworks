@@ -28,6 +28,8 @@ internal object CssColorMix {
     class Mixed(val r: Double, val g: Double, val b: Double, val a: Double) {
         /** Gecko clips what lies outside sRGB. */
         fun argb(): Int = (byte(a) shl 24) or (byte(r) shl 16) or (byte(g) shl 8) or byte(b)
+        /** Numbers of 300 digits can leave none behind, and then there's nothing to draw. */
+        val isColor: Boolean get() = r.isFinite() && g.isFinite() && b.isFinite() && a.isFinite()
         private fun byte(v: Double) = (v.coerceIn(0.0, 1.0) * 255.0).roundToInt()
     }
 
@@ -72,21 +74,24 @@ internal object CssColorMix {
     /** [s], trimmed and in lower case, as ARGB, or null. */
     fun parse(s: String): Int? {
         known[s]?.let { return it }
-        val argb = read(s, 0)?.argb() ?: return null
+        val argb = read(s, 0, made = false)?.argb() ?: return null
         if (known.size >= KEPT) known.clear()
         known[s] = argb
         return argb
     }
 
-    private fun read(s: String, depth: Int): Mixed? {
-        if (!s.startsWith(START)) return CssColors.parse(s)?.let(::of)
+    /** A theme's color [s], trimmed and in lower case, on its way: not clipped yet. It can be, or have in it, one made from another ([CssColorFrom]). */
+    fun unclipped(s: String): Mixed? = read(s, 0, made = true)?.takeIf { it.isColor }
+
+    private fun read(s: String, depth: Int, made: Boolean): Mixed? {
+        if (!s.startsWith(START)) return (if (made) CssColorFrom.unclipped(s) else null) ?: CssColors.parse(s)?.let(::of)
         if (depth > DEEPEST || !s.endsWith(')')) return null
         val parts = commas(s.substring(START.length, s.length - 1)) ?: return null
         if (parts.size != 3) return null
         val how = how(parts[0]) ?: return null
         val (one, first) = share(parts[1]) ?: return null
         val (two, second) = share(parts[2]) ?: return null
-        return mix(how, read(one, depth + 1) ?: return null, first, read(two, depth + 1) ?: return null, second)
+        return mix(how, read(one, depth + 1, made) ?: return null, first, read(two, depth + 1, made) ?: return null, second)
     }
 
     fun of(argb: Int) = Mixed((argb shr 16 and 255) / 255.0, (argb shr 8 and 255) / 255.0, (argb and 255) / 255.0, (argb ushr 24) / 255.0)
@@ -170,7 +175,8 @@ internal object CssColorMix {
         val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
         val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
         return doubleArrayOf(
-            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            // No lighter than white, whatever a color made from another is.
+            (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s).coerceIn(0.0, 1.0),
             1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
             0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
         )

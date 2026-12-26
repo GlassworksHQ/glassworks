@@ -95,7 +95,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             space = where
         }
         pane.picture = picture
-        if (where.background !== pane) where.background = pane
+        if (where.groundBackground !== pane) where.groundBackground = pane
         if (!listening) { listening = true; host.viewTreeObserver.addOnPreDrawListener(this) }
         return scrolling != null
     }
@@ -136,7 +136,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         dropPicture()
         pieces.clear()
         seen = -1
-        space?.let { if (it.background === pane) it.background = null }
+        space?.let { if (it.groundBackground === pane) it.groundBackground = null }
         space = null
         pane.picture = null
     }
@@ -160,16 +160,21 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         return true
     }
 
+    /** What the picture of [into]'s background is made of now, or null without glass. */
+    private fun key(into: View): Key? = Key(of ?: return null, into.width, into.height, (filter ?: return null).blurPx * host.dp, fill)
+
+    /** Whether the page has another size or background than the picture there is, or none yet: the next frames change how it looks (tests). */
+    internal val late: Boolean get() = space?.let(::key).let { it != null && it != made && it != failed }
+
     private fun make(into: View) {
         val make = fresh ?: return
         val filter = filter ?: return
-        val of = of ?: return
-        val key = Key(of, into.width, into.height, filter.blurPx * host.dp, fill)
+        val key = key(into) ?: return
         if (key.w == 0 || key.h == 0 || key == made || key == failed) return
         // One at a time: a page that's still growing asks again once this one is here.
-        if (making.let { it == key || it != null && it.of == of }) return
+        if (making.let { it == key || it != null && it.of == key.of }) return
         // Another size of the same background: the picture there is does until the new one is here.
-        if (made != null && made?.of != of) dropPicture()
+        if (made != null && made?.of != key.of) dropPicture()
         making = key
         val under = under
         worker.execute {
@@ -274,8 +279,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             val color = s?.glassFill
             val place = if (s == null || color == null) Place.ELSEWHERE else place(s, space)
             if (s == null || color == null || place == Place.ELSEWHERE) return off()
-            fill = color
+            fill = if (s.fillsItself) Color.TRANSPARENT else color
             if (surface !== s && place != Place.HIDDEN) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
+            if (surface === s) s.fillElsewhere = !s.fillsItself
             val was = on
             on = place == Place.SEEN
             return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha)
@@ -301,7 +307,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 box.offset(x, y)
                 clip.offset(x, y)
                 // Another card, a section with a color: Home Assistant blurs that too, this picture doesn't have it.
-                if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
+                if (parent !== space && parent.groundBackground.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
                 v = parent
             }
             radius = s.glassRadius * (box.width() / card.width)
