@@ -174,16 +174,42 @@ class TrendGraphOriginYTest {
         drawn(l).forEach { assertEquals(0f, it, 0.001f) }
     }
 
+    private fun baselines(tile: TileCardView) = listOf(tile.titleView, tile.stateView).map { text ->
+        generateSequence(text as View) { it.parent as? View }.takeWhile { it !== tile }.sumOf { it.top } +
+            text.baseline + text.translationY.toInt()
+    }
+
     @Test
     fun theNameFollowsTheTilesExactTopAndTheStateStays() {
+        // The graph and gap leave 66 CSS px for the info. At 1.5x the baselines are 45.7 and 72.3 px.
         // The device run's w498 tile at 5799.7: GeckoView's name a px higher than at a whole 5800, its state where it was.
-        fun texts(l: Laid) = all(l.tile).filterIsInstance<android.widget.TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
-        val whole = texts(laid(5800f))
-        val fractional = texts(laid(5799.7f))
-        assertEquals(2, fractional.size)
-        whole.forEach { assertEquals("${it.text} at a whole top", 0f, it.translationY, 0.001f) }
-        assertEquals("the name, a px up", -1f, fractional[0].translationY, 0.001f)
-        assertEquals("the state, where it was", 0f, fractional[1].translationY, 0.001f)
+        assertEquals(listOf(46, 72), baselines(laid(5800f).tile))
+        assertEquals(listOf(45, 72), baselines(laid(5799.7f).tile))
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(60.0 / 45, 6.5, 5.5)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun fixedRowsUseGeckosScaleForTheLineCenters() = fixedRows(60.0 / 23, 12.5, 11.0)
+
+    private fun fixedRows(scale: Double, nameOffset: Double, stateOffset: Double) {
+        // #4565. ha-tile-info centers 22.4 + 14.4 CSS px in 56. In 120, ha-tile-container
+        // centers 36 + 2 + 32 + 2 + 14.4, with the name centered in its 32 px reservation.
+        // GeckoView uses 45 or 23 app units to a device px. Roboto's baseline offsets are already in device px.
+        for (vertical in listOf(false, true)) {
+            val card = """{"type":"tile","entity":"sensor.lounge","vertical":$vertical}"""
+            val centers = if (vertical) listOf(70.8, 96.0) else listOf(20.8, 39.2)
+            for (f in listOf(0f, -0.375f, 0.35f)) {
+                val tile = laid(120f + f, card, if (vertical) 2 else 1, cardLayout = "grid").tile
+                val expected = centers.zip(listOf(nameOffset, stateOffset)) { center, offset ->
+                    floor(f + center * scale + offset + 0.5).toInt()
+                }
+                assertEquals("vertical=$vertical at $f", expected, baselines(tile))
+            }
+        }
     }
 
     @Test
