@@ -1051,9 +1051,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         showPicture(false)
         // The icon stays for a picture not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
-        // One skipped just below may still be on its way: Home Assistant didn't answer, and is asked again once it's back.
         if (url == null) return smallPicture.clear()
-        if (PictureFallback.skip(url)) { pictureUrl = null; return }
+        if (PictureFallback.skip(url)) { pictureUrl = null; return smallPicture.clearUnless(url) }
         val gen = PictureFallback.started()
         smallPicture.load(url) { bmp ->
             PictureFallback.ended(url, gen, bmp)

@@ -44,6 +44,9 @@ internal class SmallPicture(
         owner.removeOnLayoutChangeListener(this)
     }
 
+    /** Lets go of another picture than [url]. One of [url] may still come: Home Assistant didn't answer, and is asked again once it's back. */
+    fun clearUnless(url: String) { if (this.url != url) clear() }
+
     private fun size(): Pair<Int, Int> = drawn().takeIf { it.first > 0 && it.second > 0 } ?: ctx.px(usual).let { it to it }
 
     private fun ask(at: Pair<Int, Int>) {
