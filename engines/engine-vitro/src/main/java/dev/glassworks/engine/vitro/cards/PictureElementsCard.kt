@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -57,8 +58,11 @@ import dev.glassworks.engine.vitro.ui.displayLongerPx
  * `camera_image` entity's picture.
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
-    private val floorplan = FloorplanLayout(ctx.context) { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } }
     private val headerView: View? = config.title?.takeIf { it.isNotEmpty() }?.let { haCardHeader(ctx, it) }
+    private val floorplan = FloorplanLayout(
+        ctx.context,
+        exactWidthHost = { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } },
+    )
     private val headerColumn: ExactStackColumn? = if (headerView != null) object : ExactStackColumn(ctx.context) {
         private var toFloorplan = false
 
@@ -88,6 +92,40 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return super.dispatchTouchEvent(ev)
         }
     } else null
+
+    /**
+     * Clips the card's content to the *inner* edge of `ha-card`'s border (`R - border`, corners included, #4570).
+     * Sized to the card's own padding box (`MATCH_PARENT` × `MATCH_PARENT`), so both short fixed-row cards (where
+     * [floorplan] overflows vertically) and tall cards (where [floorplan] ends above the bottom edge) clip at the
+     * card's real inner corners.
+     */
+    private val innerClipFrame: FrameLayout = object : FrameLayout(ctx.context) {
+        private val roundClip = RoundClip(this)
+
+        override fun dispatchDraw(canvas: Canvas) {
+            val r = innerCornerRadiusPx()
+            if (r > 0f) {
+                val saved = canvas.save()
+                roundClip.clip(canvas, r)
+                try { super.dispatchDraw(canvas) } finally { canvas.restoreToCount(saved) }
+            } else {
+                roundClip.off()
+                super.dispatchDraw(canvas)
+            }
+        }
+    }
+
+    private fun innerCornerRadiusPx(): Float {
+        val b = drawnBorderPx
+        if (b <= 0) return 0f
+        val sides = drawnBorderSides
+        if (sides[0] != b || sides[1] != b || sides[2] != b || sides[3] != b) return 0f
+        // When `card_mod` adds CSS padding on top of the border inset, the content frame sits inside the padding box
+        // rather than flush against the border ring; leave the card's own outline clip to handle it.
+        if (paddingLeft != b || paddingTop != b || paddingRight != b || paddingBottom != b) return 0f
+        val outerR = (background as? HaCardDrawable)?.evenRadius ?: return 0f
+        return (outerR - b).coerceAtLeast(0f)
+    }
     private val imageView: ImageView = PhotoView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         // FloorplanLayout and ExactStackColumn set clipChildren=false so elements can spill past their boxes;
@@ -119,6 +157,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         val extra = bottom - top - measuredHeight
+        innerClipFrame.reachDown(extra)
         headerColumn?.reachDown(extra)
         floorplan.reachDown(extra)
     }
@@ -182,10 +221,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (col != null && hdr != null) {
             col.addView(hdr, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             col.addView(floorplan, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            innerClipFrame.addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
-            addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            innerClipFrame.addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
+        addView(innerClipFrame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         val image = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         val camera = config.raw.text("camera_image")

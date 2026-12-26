@@ -147,10 +147,11 @@ class PictureElementsStateIconAndImageSizeTest {
         haVersion: String = "2026.12.2",
         dark: Boolean = true,
         themeVars: Map<String, String> = emptyMap(),
+        theme: dev.glassworks.engine.vitro.theme.ResolvedTheme? = null,
     ): PictureElementsCardView {
-        val theme = testTheme(dark = dark).let { it.copy(vars = it.vars + themeVars) }
+        val resolved = theme ?: testTheme(dark = dark).let { it.copy(vars = it.vars + themeVars) }
         val card = PictureElementsCardView(
-            testContext(activity, store, theme = theme, session = session(store, haVersion)),
+            testContext(activity, store, theme = resolved, session = session(store, haVersion)),
             LovelaceParser.parseCard(JSONObject(cardJson)),
         )
         activity.setContentView(card)
@@ -399,5 +400,76 @@ class PictureElementsStateIconAndImageSizeTest {
             // 1920x1080 covering a 600x600 square: scale = 600/1080 = 0.5556 -> longSide = 1920 * 0.5556 = 1067 -> step 1088.
             assertEquals("aspect_ratio CENTER_CROP cover box reads sharp (1088), not width-only 640", 1088, maxOf(b.width, b.height))
         }
+    }
+
+    @Test
+    fun pictureElementsClipsFloorplanInsideBorderAtRoundedCorners() {
+        // #4570: `ha-card` has `overflow: hidden`, so the border runs all the way around rounded corners instead of
+        // being covered by the opaque floorplan image. Use the issue's Outline theme (20px radius, 1px bright border).
+        files["/dark.png"] = solidPng(200, 100, Color.rgb(0, 0, 0))
+        val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(
+            JSONObject(
+                """{"default_theme":"Outline","themes":{"Outline":{
+                    "ha-card-background":"#101010",
+                    "ha-card-border-width":"1px",
+                    "ha-card-border-color":"#ffffff",
+                    "ha-card-border-radius":"20px"
+                }}}""",
+            ),
+        )
+        val outlineTheme = dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(catalog, dark = true, "Outline")
+        val store = EntityStore()
+        fun checkCard(tag: String, titleJson: String, fixedHeightPx: Int? = null, expectFloorBottomSquare: Boolean = false) {
+            Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+                val card = PictureElementsCardView(
+                    testContext(a.get(), store, theme = outlineTheme, session = session(store)),
+                    LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements",$titleJson"image":"/dark.png","aspect_ratio":"2:1","elements":[]}""")),
+                )
+                a.get().setContentView(card, ViewGroup.LayoutParams(200, fixedHeightPx ?: ViewGroup.LayoutParams.WRAP_CONTENT))
+                val hSpec = if (fixedHeightPx != null) {
+                    MeasureSpec.makeMeasureSpec(fixedHeightPx, MeasureSpec.EXACTLY)
+                } else {
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                }
+                fun layoutCardNow() {
+                    card.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), hSpec)
+                    card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+                }
+                layoutCardNow()
+                val bgIv = all(card).filterIsInstance<ImageView>().first()
+                waitUntil { bgIv.drawable is BitmapDrawable }
+                layoutCardNow()
+                val bmp = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+                bmp.eraseColor(Color.rgb(0, 0, 0))
+                card.draw(Canvas(bmp))
+                // Top-left 20px corner at 45°: outer arc passes through (20 - 20/sqrt(2), 20 - 20/sqrt(2)) ≈ (5.86, 5.86).
+                // Bottom-left 20px corner at 45°: (5.86, h - 5.86). With the inner clip, the white 1px border ring stays
+                // bright (> 120) on BOTH top and bottom corners instead of being overwritten by black /dark.png!
+                fun maxLumaAround(cx: Int, cy: Int): Int {
+                    var best = 0
+                    for (dy in -1..1) for (dx in -1..1) {
+                        val c = bmp.getPixel(cx + dx, cy + dy)
+                        best = maxOf(best, Color.red(c))
+                    }
+                    return best
+                }
+                assertTrue("$tag top-left rounded corner keeps bright border", maxLumaAround(6, 6) > 120)
+                assertTrue("$tag bottom-left rounded corner keeps bright border", maxLumaAround(6, card.height - 7) > 120)
+                // And inside the floorplan body, the black picture itself is drawn (not white).
+                val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" }
+                val floorTopInCard = card.paddingTop + if (titleJson.isNotEmpty()) floor.top else 0
+                val midColor = bmp.getPixel(card.width / 2, floorTopInCard + minOf(floor.height, card.height - floorTopInCard - 2) / 2)
+                assertEquals("$tag floorplan interior draws dark picture", Color.rgb(0, 0, 0), midColor)
+                if (expectFloorBottomSquare) {
+                    // When the card is taller than the floorplan, the image's bottom corners in the middle of the card
+                    // must stay square (black picture, not rounded away to show the #101010 card background).
+                    assertEquals("$tag tall card keeps floorplan bottom-left square", Color.rgb(0, 0, 0), bmp.getPixel(2, floorTopInCard + floor.height - 2))
+                }
+            }
+        }
+        checkCard("untitled", "")
+        checkCard("titled", """"title": "Outline", """)
+        checkCard("short-fixed", "", fixedHeightPx = 70)
+        checkCard("tall-fixed", "", fixedHeightPx = 160, expectFloorBottomSquare = true)
     }
 }
