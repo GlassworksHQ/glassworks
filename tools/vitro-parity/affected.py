@@ -778,6 +778,8 @@ def untraced_resource_reads(modules):
 class Corpus(Mapping):
     """Index names once. Only selections that inspect every card need every JSON body."""
 
+    # The scripts job runs test_fakehome.py on every change. Its Corpus.cases()
+    # parses every JSON file, including cases the device selector never opens.
     def __init__(self, root):
         directory = os.path.join(root, PARITY, "corpus")
         self.paths = {f[:-5]: os.path.join(directory, f)
