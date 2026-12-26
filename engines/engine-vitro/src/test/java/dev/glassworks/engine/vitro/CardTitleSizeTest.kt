@@ -69,6 +69,17 @@ class CardTitleSizeTest {
         }
         val view = case.getJSONObject("view_config")
         view.getJSONArray("sections").getJSONObject(0).getJSONArray("cards").put(JSONObject("""{"type":"calendar","title":"Family","entities":["calendar.family"]}"""))
+        // A card that throws shows an error card instead.
+        val caught = ArrayList<String>()
+        VitroFailures.listener = { where, type, e -> caught += "$where $type $e" }
+        try {
+            draw(view, caught)
+        } finally {
+            VitroFailures.listener = null
+        }
+    }
+
+    private fun draw(view: JSONObject, caught: List<String>) {
         for (size in listOf("0", "0px", "-5px", "0.01px", "100000px", "1e30px", "calc(1px * 0)")) {
             val vv = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession(haBase = "http://homeassistant.local:8123"); holdFirstBuildForStatesMs = 0 }
             vv.setThemes(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(mapOf("ha-card-header-font-size" to size)))).put("default_theme", "T").put("default_dark_theme", "T")))
@@ -80,6 +91,7 @@ class CardTitleSizeTest {
                 org.robolectric.shadows.ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
             }
             vv.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(1000, 1500, android.graphics.Bitmap.Config.ARGB_8888)))
+            assertEquals(size, emptyList<String>(), caught)
             val cards = views(vv).filterIsInstance<CardSurface>()
             assertEquals("$size: ${cards.map { it.cardType }}", true, cards.size >= 8)
             for (c in cards) assertEquals("$size: ${c.cardType} is ${c.height} px high", true, c.height in 1..3000)
