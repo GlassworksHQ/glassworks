@@ -38,6 +38,9 @@ internal object ExactOrigin {
      */
     interface CarrierY {
         var originFractionY: Float
+
+        /** The exact height its parent stretches the child to, device px; NaN when it doesn't, or can't tell. */
+        val exactHeightPx: Float get() = Float.NaN
     }
 
     /**
@@ -90,6 +93,16 @@ internal object ExactOrigin {
         var v: View? = view
         while (v != null && v !is VitroView) {
             (v.layoutParams as? CarrierY)?.let { return it.originFractionY }
+            v = v.parent as? View
+        }
+        return 0f
+    }
+
+    /** What [view]'s whole px lack of the exact height it's stretched to ([CarrierY.exactHeightPx]), device px: 0 when nobody tells. */
+    private fun lostHeightPx(view: View): Float {
+        var v: View? = view
+        while (v != null && v !is VitroView && v.height == view.height) {
+            (v.layoutParams as? CarrierY)?.let { return if (it.exactHeightPx.isNaN()) 0f else it.exactHeightPx - view.height }
             v = v.parent as? View
         }
         return 0f
@@ -275,6 +288,8 @@ internal object ExactOrigin {
         val dp = ctx.dp
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
         val contentTop = containerShiftPx + rowTop + row.paddingTop
+        // Centred in a stretched card's exact height: 112.6 px, laid out as 112, has its lines 0.3 px further down (#3493).
+        var down = lostHeightPx(card) / 2.0
         val frameExact = 36.0 * dp
         val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
 
@@ -294,6 +309,7 @@ internal object ExactOrigin {
                 (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
                 (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
             unstretchedVertical = !stretched
+            if (!stretched) down = 0.0
             if (stretched) {
                 contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
             } else {
@@ -306,7 +322,7 @@ internal object ExactOrigin {
             val wrap = glyph.parent as? View
             if (wrap != null) {
                 val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
-                val exact = shapeTop + insetPx
+                val exact = shapeTop + down + insetPx
                 val snapped = snap(f, exact)
                 val at = snapped - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
@@ -345,7 +361,7 @@ internal object ExactOrigin {
             if (unstretchedVertical && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
                 return (snap(f, base) - (rowTop + column.top + view.top + view.baseline)).toFloat()
             }
-            return (snap(f, base) - snap(0f, base)).toFloat()
+            return (snap(f, base + down) - snap(0f, base)).toFloat()
         }
         title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
         state.translationY = if (showsState) shift(state, secondaryTop, secondary) else 0f

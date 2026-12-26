@@ -57,9 +57,10 @@ internal class LayoutCardAreaGrid(
         private set
     override var fractionOnly = false
 
-    /** A card's params: they carry the fraction of its own exact top ([ExactOrigin.ofY]), as a grid card's cells do. */
+    /** A card's params: they carry the fraction of its own exact top ([ExactOrigin.ofY]), as a grid card's cells do, and its cell's exact height. */
     private class CellParams : LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT), ExactOrigin.CarrierY {
         override var originFractionY = 0f
+        override var exactHeightPx = Float.NaN
     }
 
     override fun checkLayoutParams(p: LayoutParams?) = p is CellParams
@@ -69,12 +70,15 @@ internal class LayoutCardAreaGrid(
     /** The cards given a new fraction without a measure: [onLayout] lays their readers out again. */
     private val layOutAgain = ArrayList<View>(0)
 
-    /** Gives [v] the exact-top fraction [f]. True when it has to be measured again for it. */
-    private fun aim(v: View, f: Float): Boolean {
+    /** Gives [v] the exact-top fraction [f] and its cell's exact height [tall]. True when it has to be measured again for it. */
+    private fun aim(v: View, f: Float, tall: Float): Boolean {
         val lp = v.layoutParams as CellParams
-        if (lp.originFractionY == f) return false
+        val moved = lp.originFractionY != f
+        if (!moved && lp.exactHeightPx.compareTo(tall) == 0) return false
         lp.originFractionY = f
+        lp.exactHeightPx = tall
         if (readsFractionInMeasure(v)) {
+            if (!moved) return false
             ExactOrigin.remeasureY(v)
             return true
         }
@@ -225,7 +229,12 @@ internal class LayoutCardAreaGrid(
                 if (r + 1 < placement.totalRows) yExact += rowGapPx
             }
             var again = false
-            for (idx in visible.indices) if (aim(visible[idx].view, ExactOrigin.fraction(fy + edge(rTop[placement.rects[idx].r0], cardMargin[0])))) again = true
+            for (idx in visible.indices) {
+                val rect = placement.rects[idx]
+                val top = edge(rTop[rect.r0], cardMargin[0])
+                val tall = if (allExact) (edge(rBot[rect.r1 - 1], -cardMargin[2]) - top).toFloat() else Float.NaN
+                if (aim(visible[idx].view, ExactOrigin.fraction(fy + top), tall)) again = true
+            }
             if (!again) break
         }
         cellTopPx = IntArray(visible.size) { ExactOrigin.snap(fy, edge(rTop[placement.rects[it].r0], cardMargin[0])) }

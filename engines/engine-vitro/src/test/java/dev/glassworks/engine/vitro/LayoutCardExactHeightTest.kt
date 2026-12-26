@@ -1056,6 +1056,33 @@ class LayoutCardExactHeightTest {
         assertEquals(ExactOrigin.fraction(113.7), card.lastFractionY, 1e-3f)
     }
 
+    /**
+     * Two tiles beside a card over both rows, 255.2 px high: each is 112.6 px, laid out as 113 and 112, and its state is centred in the 112.6.
+     * GeckoView's baseline is 79.1 px under each tile's exact top at 1.5x; the second was drawn a px high (`view-layout-grid-areas`).
+     */
+    @Test
+    fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeight() {
+        for (id in listOf("light.a", "light.b")) ctx.store.putLocal(EntityState(id, "on", mapOf("friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))))
+        for (tenth in 0..20) {
+            val side = 254.4f + tenth / 10f
+            val tiles = ArrayList<TileCardView>()
+            val lc = LayoutCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr","grid-gap":"8px","grid-template-areas":"\"side a\" \"side b\""},
+                    "cards":[{"type":"button","view_layout":{"grid-area":"side"}},{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"b"}}]}""")),
+                { c -> if (c.type == "tile") TileCardView(ctx, c).also { tiles += it } else StubExactCard(ctx.context, side.roundToInt(), side) }, widthDp = 800)
+            lc.measure(MeasureSpec.makeMeasureSpec(1200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            lc.layout(0, 0, lc.measuredWidth, lc.measuredHeight)
+            assertEquals(2, tiles.size)
+            // Less the 4 and 8 px margins and the 8 px gap of the two rows, 30 px at 1.5x.
+            val tall = (side - 30.0) / 2
+            for ((i, tile) in tiles.withIndex()) {
+                val at = generateSequence(tile.stateView as View) { it.parent as View }.takeWhile { it !== tile }.sumOf { it.top }
+                val exact = (tall - 55.2) / 2 + 33.6 + 16.8
+                assertEquals("side $side, tile $i of ${tile.height}", ExactOrigin.snap(ExactOrigin.ofY(tile), exact), (at + tile.stateView.baseline + tile.stateView.translationY).roundToInt())
+            }
+        }
+    }
+
     /** A grid of named areas under a card that ends at 100.4 px: each card rounds from its own exact top, and is measured once. */
     @Test
     fun aNamedAreaGridBetweenPixelsRoundsEachCardOnce() {
