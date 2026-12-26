@@ -68,7 +68,12 @@ class SetupScenesMockups {
             Mockup.layout(s, w, h); Mockup.idle()
         }.all()
         RuntimeEnvironment.setFontScale(2f)
-        SetupScenes(w, h, frame) { name, s -> if (name.substringBefore('-') in listOf("05", "07", "12", "13")) Mockup.save("$prefix-large-$name", s, w, h) }.all()
+        SetupScenes(w, h, frame) { name, s ->
+            if (name.substringBefore('-') !in listOf("05", "07", "12", "13")) return@SetupScenes
+            // The test's window has other proportions than this screen, and what it held up in there is on its way out.
+            SetupEyes.stage(s).previewAfter(1_500f)
+            Mockup.save("$prefix-large-$name", s, w, h)
+        }.all()
     }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun arrow480() = arrow(480, 480, 240, "480x480") { TestFrames.tablet(it) }
     @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun arrow408() = arrow(480, 408, 200, "480x408") { TestFrames.tablet(it) }
