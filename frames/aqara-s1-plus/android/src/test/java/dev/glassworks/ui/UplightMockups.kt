@@ -98,7 +98,8 @@ class UplightMockups {
         val view = light()
         val dp = view.resources.displayMetrics.density
         val w = 980f * dp
-        val h = (440f + 240f) * dp
+        // The gradients use the mock-up's box. Extending the fade below the slit doesn't stretch them.
+        val h = (440f + 44f) * dp
         val colors = LampLight.GLASSWORKS
         val wash = UplightMath.Wash(w, 440f * dp, 240f * dp, listOf(
             Layer(.04f * w, 0f, .50f * w, .98f * h, .38f, colors.b),
