@@ -66,7 +66,7 @@ while [ $# -gt 0 ]; do
     --cases-file) cases_file=$2; pass+=("$1" "$2"); shift 2 ;;
     --shard) shard_arg=$2; pass+=("$1" "$2"); shift 2 ;;
     --max-cards|--max-islands|--max-island-area|--timeout) pass+=("$1" "$2"); shift 2 ;;
-    -h|--help) sed -n '2,36p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^set -euo/{/^set -euo/!p}' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
