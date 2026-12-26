@@ -15,7 +15,6 @@ import dev.glassworks.shard.format.ShardPackageWriter
 import dev.glassworks.shard.format.ShardSigningKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -174,7 +173,6 @@ class ShardsPageTest {
         for (code in listOf(ShardSentinel.PAUSE_CRASH, ShardSentinel.PAUSE_NATIVE, ShardSentinel.PAUSE_ANR, ShardSentinel.PAUSE_START)) {
             val line = ShardsPage.offLine(code)
             assertFalse(code, line.contains("{why}"))
-            assertNotNull(line)
         }
         assertTrue(ShardsPage.offLine(ShardSentinel.PAUSE_NATIVE).contains("native code"))
     }

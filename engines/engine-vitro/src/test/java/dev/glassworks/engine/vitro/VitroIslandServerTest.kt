@@ -1066,7 +1066,6 @@ class VitroIslandServerTest {
         }
         // It can start again (on a new port), with no slots left.
         val again = island.ensureStarted()
-        assertNotNull(again)
         assertFalse(get("$again/__vitro/island/$id").code == 200)
     }
 

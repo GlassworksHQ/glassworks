@@ -94,7 +94,6 @@ class TextSidewaysTest {
     /** A centered row of names, each a fraction of a px wide: as much room before the first toggle as after the last name. */
     @Test fun aLegendsRowIsCenteredByItsNamesOwnWidths() = inBothDirections { rtl ->
         val ctx = testContext(activity, EntityStore())
-        assertTrue(ctx.touch)
         val legend = ChartLegendView(ctx)
         val names = listOf("Battery charge", "Low tariff", "Solar", "Battery discharge")
         legend.setItems(names.map { LegendItem(it, it, 0xFF4269D0.toInt(), null) })

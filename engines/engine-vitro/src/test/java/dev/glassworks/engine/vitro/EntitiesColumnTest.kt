@@ -275,7 +275,6 @@ class EntitiesColumnTest {
         val c = card("""{"type": "entities", "entities": [${ids.joinToString(",") { """{"entity": "$it", "secondary_info": "entity-id"}""" }}]}""")
         layout(c, 324)
         val rows = stack(c)
-        assertEquals((0 until 7).map { Math.round(24 + it * 79.2f) }, rows.map { it.first })
         assertEquals(listOf(24, 103, 182, 262, 341, 420, 499), rows.map { it.first })
     }
 
