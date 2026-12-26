@@ -25,6 +25,7 @@ import dev.glassworks.radio.ui.RadioFollowUp.Request
 import dev.glassworks.radio.ui.RadioSectionView
 import dev.glassworks.radio.ui.RadioSetupScreen
 import dev.glassworks.auth.ThreadKnown
+import dev.glassworks.s1.radio.RadioHelper
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Mockup
 
@@ -118,6 +119,36 @@ class RadioSetupScreenTest {
                 screen.bind(card, entered = false)
             }
             assertEquals(if (picks) "Connect new devices here" else "Join the network you have", card.lit())
+        }
+    }
+
+    /** "Join the network you have" asks Home Assistant for it by itself only when the radio has said that it has none: one it has is never replaced. */
+    @Test
+    fun onlyARadioWithoutANetworkJoinsByItself() {
+        for ((stored, asks) in listOf(true to 0, null to 0, false to 1)) {
+            init.props[RadioHelper.PROP_SVC_STATE] = "running"; init.props[RadioHelper.PROP_VERSION] = "4"
+            init.props[RadioHelper.PROP_MODE] = RadioMode.THREAD_ROUTER.id
+            init.props[RadioHelper.PROP_STATUS] = "ok thread_router: ready to join: waiting for a Thread dataset"
+            val c = RadioController(S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = true, log = {}, filesDir = tmp.root)
+            val readout = object : RadioReadout by TestReadout(c, prefs) {
+                override fun facts() = RadioFollowUp.Facts(RadioMode.THREAD_ROUTER, "ok thread_router: ready to join", HelperFacts(true, 4), ZigbeeStack.AQARA, stored, null, "http://homeassistant.local:8123", "192.0.2.10")
+            }
+            var asked = 0
+            val join = dev.glassworks.auth.ThreadJoin(dev.glassworks.auth.HaThreadClient { error("not reached") }, dev.glassworks.auth.HaTokenClient(dev.glassworks.auth.UrlConnectionPoster()),
+                haBase = { "http://homeassistant.local:8123" }, panelToken = { asked++ }, exec = { })
+            val d = RadioDefinition(panePrefs.radio, { false }, readout, RunningRadio(), threadJoin = { join }, signedIn = { true }, askThread = { it(ThreadKnown.THERE) })
+            val screen = RadioSetupScreen(Mockup.activity(), host(false), d)
+            val card = Card()
+            screen.tick(current = false)
+            Mockup.idle()
+            screen.bind(card, entered = true)
+            assertEquals("Join the network you have", card.lit())
+            card.primary!!()
+            val end = System.nanoTime() + 10_000_000_000L
+            while (!d.followUpOpen && System.nanoTime() < end) { Thread.sleep(10); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250)) }
+            assertTrue("applied: ${c.statusText()}", d.followUpOpen)
+            repeat(3) { screen.bind(card, entered = false) }
+            assertEquals("a network is stored: $stored", asks, asked)
         }
     }
 

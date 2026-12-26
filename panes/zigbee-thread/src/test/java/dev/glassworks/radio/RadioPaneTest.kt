@@ -28,8 +28,16 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.ProtoMessage
 import dev.glassworks.esphome.ProtoWriter
 import dev.glassworks.auth.HaAuth
+import dev.glassworks.auth.HaSocket
+import dev.glassworks.auth.HaThreadClient
+import dev.glassworks.auth.HaTokenClient
+import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.ThreadFetch
+import dev.glassworks.auth.ThreadJoin
+import dev.glassworks.radio.ui.RadioFollowUp
 import java.net.InetAddress
+import org.json.JSONObject
+import org.junit.Assert.assertFalse
 
 /** A panel with a v4 root helper; `setprop` is stored, nothing runs. Documentation addresses only (RFC 5737). */
 private class HelperProps : SysProps {
@@ -204,5 +212,86 @@ class RadioPaneTest {
         } finally {
             HaAuth.threadJoin.deliver = null
         }
+    }
+
+    /** As setup and Kiln have it: the join they begin, over this pane's radio. The network work runs when the test says so. */
+    private val queued = ArrayList<Runnable>()
+    private val join = ThreadJoin(
+        client = HaThreadClient { object : HaSocket {
+            private val inbox = ArrayDeque(listOf("""{"type":"auth_required"}"""))
+            override fun send(text: String) {
+                val m = JSONObject(text)
+                val id = m.optInt("id")
+                inbox += when (m.getString("type")) {
+                    "auth" -> """{"type":"auth_ok"}"""
+                    "thread/list_datasets" -> """{"id":$id,"type":"result","success":true,"result":{"datasets":[{"dataset_id":"B","network_name":"Example-Thread","channel":15,"preferred":true}]}}"""
+                    else -> """{"id":$id,"type":"result","success":true,"result":{"tlv":"$TLV"}}"""
+                }
+            }
+            override fun receive(): String? = inbox.removeFirstOrNull()
+            override fun close() {}
+        } },
+        tokens = HaTokenClient(object : HttpPoster {
+            override fun postForm(url: String, body: String) = error("no token calls")
+            override fun get(url: String, maxBytes: Int) = error("no GET")
+        }),
+        haBase = { "http://homeassistant.local:8123" }, panelToken = { done -> done("PANEL-TOKEN") }, exec = { queued += it },
+    )
+
+    private fun definition() = RadioDefinition(RadioPrefs(app.getSharedPreferences("radio-test", Context.MODE_PRIVATE)), { false }, object : RadioReadout {
+        override fun controller() = pane.radio
+        override fun mode() = pane.radio.mode
+        override fun facts(): RadioFollowUp.Facts? = null
+        override fun haBase() = "http://homeassistant.local:8123"
+        override fun panelIp() = "192.0.2.10"
+    }, running, threadJoin = { join }, signedIn = { true })
+
+    private val dataset get() = java.io.File(tmp.root, RadioHelper.DATASET_FILE)
+
+    @Test fun aJoinThatIsStillWantedReachesTheRadio() {
+        pane.start()
+        join.deliver = HaAuth.threadJoin.deliver
+        assertNull(definition().joinThread())
+        queued.forEach(Runnable::run)
+        assertEquals(TLV, dataset.readText())
+        assertTrue(join.state is ThreadJoin.State.Joined)
+    }
+
+    /** Home Assistant takes a while to answer. A mode that somebody picked meanwhile stays, and so does the network the radio has. */
+    @Test fun aLateAnswerUndoesNoNewerChoice() {
+        pane.start()
+        join.deliver = HaAuth.threadJoin.deliver
+        val d = definition()
+        for ((who, picks) in listOf<Pair<String, () -> Unit>>(
+            "here or in Kiln" to { d.run(RadioFollowUp.Request.Mode(RadioMode.OFF), "test", {}, {}) },
+            "in Home Assistant" to { command("radio_mode", RadioMode.OFF.label); Unit },
+            "and back again" to { d.run(RadioFollowUp.Request.Mode(RadioMode.OFF), "test", {}, {}); command("radio_mode", RadioMode.THREAD_ROUTER.label); Unit },
+        )) {
+            command("radio_mode", RadioMode.THREAD_ROUTER.label)
+            assertNull(d.joinThread())
+            picks()
+            val mode = pane.radio.mode
+            queued.forEach(Runnable::run)
+            queued.clear()
+            assertFalse(who, dataset.exists())
+            assertEquals(who, mode, pane.radio.mode)
+            assertTrue("$who, and nothing failed: ${join.state}", join.state is ThreadJoin.State.Idle)
+        }
+    }
+
+    /** Home Assistant's own button takes the radio to Thread router from any mode, whatever setup asked for before. */
+    @Test fun homeAssistantsButtonJoinsFromAnyMode() {
+        pane.start()
+        running.joinWanted = { false }
+        entity("thread_join_ha").command(ProtoMessage(ByteArray(0)))
+        assertNull(running.joinWanted)
+        command("radio_mode", RadioMode.OFF.label)
+        assertNull(HaAuth.threadJoin.deliver!!(ThreadFetch.Ok(TLV, "Example-Thread", 15)))
+        assertEquals(RadioMode.THREAD_ROUTER, pane.radio.mode)
+    }
+
+    private companion object {
+        /** A made-up dataset: a channel and a timestamp, no keys. */
+        const val TLV = "0e080000000000010000000300000f"
     }
 }

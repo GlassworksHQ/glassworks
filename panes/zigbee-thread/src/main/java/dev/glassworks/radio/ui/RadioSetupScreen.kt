@@ -41,8 +41,8 @@ class RadioSetupScreen(
     /** Somebody picked an answer: what's learned about Home Assistant's network no longer changes it. */
     private var touched = false
 
-    /** "Join the network you have" was just applied, and nobody has asked Home Assistant for it yet. */
-    private var joinDue = false
+    /** The choice ([RadioDefinition.choice]) that was "Join the network you have", while nobody has asked Home Assistant for it yet. */
+    private var joinDue: Int? = null
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
     val section = RadioSectionView(context, def.supportedModes).apply {
         onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, SOURCE, done) { host.redraw() } }
@@ -113,12 +113,15 @@ class RadioSetupScreen(
 
     /**
      * "Join the network you have" was the answer, so nobody has to ask for it again: the card's own "Get it from Home
-     * Assistant" is pressed for them, once, as soon as the card offers it.
+     * Assistant" is pressed for them, once. Only when the radio has said that it has no network: one it has is never
+     * replaced by itself, and while nobody knows yet, nothing happens. The button is there for whoever wants it.
      */
     private fun joinOnce(f: RadioFollowUp.Facts) {
-        if (!joinDue || host.preview || f.mode != RadioMode.THREAD_ROUTER || !def.followUpOpen) return
+        if (joinDue == null || host.preview || !def.followUpOpen) return
+        if (joinDue != def.choice || f.threadStored == true) { joinDue = null; return }
+        if (f.mode != RadioMode.THREAD_ROUTER || f.threadStored != false) return
         if (RadioFollowUp.Action.THREAD_JOIN_HA !in RadioFollowUp.card(f, RadioFollowUp.Place.SETUP).actions) return
-        joinDue = false
+        joinDue = null
         def.run(RadioFollowUp.Request.Act(RadioFollowUp.Action.THREAD_JOIN_HA), SOURCE, {}) { host.redraw() }
     }
 
@@ -163,7 +166,7 @@ class RadioSetupScreen(
                 worker.isAlive -> { problem = DIDNT_ANSWER; touched = true; phase = Phase.CHOOSE; host.redraw() }
                 result.get() != null -> { problem = result.get(); touched = true; phase = Phase.CHOOSE; host.redraw() }
                 mode == RadioMode.OFF -> finish()
-                else -> { joinDue = mode == RadioMode.THREAD_ROUTER; def.followUpOpen = true; phase = Phase.FOLLOW_UP; host.redraw() }
+                else -> { joinDue = def.choice.takeIf { mode == RadioMode.THREAD_ROUTER }; def.followUpOpen = true; phase = Phase.FOLLOW_UP; host.redraw() }
             }
         }
         main.postDelayed(::check, 250)

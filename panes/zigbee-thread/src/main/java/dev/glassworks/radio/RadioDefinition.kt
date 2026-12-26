@@ -41,6 +41,13 @@ import dev.glassworks.radio.ui.RadioStep
 /** The controller of the running [RadioPane], null while none runs: the app's [RadioDefinition] reads it. */
 class RunningRadio {
     @Volatile var controller: RadioController? = null
+
+    /**
+     * Whether the Thread join under way is still wanted: one that setup, Kiln or the settings began belongs to the choice of
+     * mode it was begun for ([RadioDefinition]). Null for Home Assistant's own button, which takes the radio to Thread
+     * router from any mode.
+     */
+    @Volatile internal var joinWanted: (() -> Boolean)? = null
 }
 
 /**
@@ -153,6 +160,10 @@ class RadioDefinition(
      * role is picked (#63 round 2). Cleared once a mode is on, or the switch goes off.
      */
     @Volatile var choosing = false
+
+    /** Counts each mode that somebody asked for, here or in Kiln: what belongs to an earlier one is over. */
+    private val choices = java.util.concurrent.atomic.AtomicInteger()
+    internal val choice: Int get() = choices.get()
 
     /** The Manage page's radio requests, one at a time as on the panel's card (#269). */
     internal val twinGuard = RadioTwin.Guard()
@@ -288,6 +299,7 @@ class RadioDefinition(
         val accepted = AtomicBoolean(false)
         val handled = CountDownLatch(1)
         Log.i(TAG, "radio mode ${mode.label} from $source")
+        choices.incrementAndGet()
         r.request(mode.label, "installer") { ok -> accepted.set(ok); handled.countDown() }
         if (!handled.await(RADIO_ACCEPT_MS, TimeUnit.MILLISECONDS)) return if (panel) radioText("radio.late") else "The radio didn't answer in time."
         if (!accepted.get()) return r.statusText()
@@ -343,6 +355,10 @@ class RadioDefinition(
 
     private fun startThreadJoin(source: String) {
         Log.i(MAIN_TAG, "Join Home Assistant's Thread network ($source)")
+        val mine = choice
+        // The answer may take a while. By then somebody may have picked another mode, here, in Kiln or in Home Assistant.
+        if (threadJoin().state !is ThreadJoin.State.Working)
+            running.joinWanted = { choice == mine && readout.mode() == RadioMode.THREAD_ROUTER && readout.controller()?.modeChangePending != true }
         threadJoin().start()
     }
 
@@ -359,8 +375,9 @@ class RadioDefinition(
         val r = readout.controller() ?: run { done(NOT_RUNNING); return }
         Log.i(MAIN_TAG, "$source: radio request $req")
         when (req) {
-            is RadioFollowUp.Request.Mode -> r.request(req.mode.label, source, req.cancelBackupFor) { ok ->
-                val st = r.statusText(); main.post { done(if (ok) null else st); refresh() }
+            is RadioFollowUp.Request.Mode -> {
+                choices.incrementAndGet()
+                r.request(req.mode.label, source, req.cancelBackupFor) { ok -> val st = r.statusText(); main.post { done(if (ok) null else st); refresh() } }
             }
             // Only the switch the agent holds now: confirmBackup checks the mode and the agent's status again.
             is RadioFollowUp.Request.Backup -> r.confirmBackup(req.to) { why -> main.post { done(why); refresh() } }
