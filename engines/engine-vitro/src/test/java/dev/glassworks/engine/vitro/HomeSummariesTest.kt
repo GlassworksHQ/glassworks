@@ -153,6 +153,11 @@ class HomeSummariesTest {
 
     @Test fun parseFloatReadsTheNumberAtTheStartAsJavaScriptDoes() {
         assertEquals(21.5, HomeSummaries.jsParseFloat(" 21.5 °C"), 0.0)
+        assertEquals(21.5, HomeSummaries.jsParseFloat("\uFEFF21.5 °C"), 0.0)
+        assertTrue(HomeSummaries.jsParseFloat("\u001C21.5").isNaN())
+        assertEquals(Double.POSITIVE_INFINITY, HomeSummaries.jsParseFloat("Infinity"), 0.0)
+        assertEquals(Double.NEGATIVE_INFINITY, HomeSummaries.jsParseFloat("-Infinity ms"), 0.0)
+        assertEquals(12.0, HomeSummaries.jsParseFloat("12\u0661"), 0.0)
         assertEquals(19.0, HomeSummaries.jsParseFloat("19"), 0.0)
         assertTrue(HomeSummaries.jsParseFloat("unknown").isNaN())
         assertEquals(-3.0, HomeSummaries.jsParseFloat("-3e0x"), 0.0)

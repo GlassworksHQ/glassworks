@@ -148,12 +148,16 @@ class EnergyChartsTest {
     @After
     fun home() {
         held.forEach { it.countDown() }
-        idle()
-        ChartTips.close()
-        EnergyTip.close()
-        HaLocale.set(FrontendLocale(), notify = false)
-        java.util.TimeZone.setDefault(zone)
-        HaLocale.deviceZoneChanged(null)
+        try {
+            idle()
+        } finally {
+            // Also when a graph never comes back: the zone and the language are the whole process's.
+            ChartTips.close()
+            EnergyTip.close()
+            HaLocale.set(FrontendLocale(), notify = false)
+            java.util.TimeZone.setDefault(zone)
+            HaLocale.deviceZoneChanged(null)
+        }
     }
 
     private fun put(id: String, name: String, state: String = "1", unit: String = "kWh") =
@@ -167,12 +171,11 @@ class EnergyChartsTest {
         return kinds[type]?.let { EnergyGraphCardView(ctx, config, it) } ?: EnergyDevicesGraphCardView(ctx, config)
     }
 
+    private val left = graphWorkLeft()
+
     /** The power chart is made on the graph thread and comes back here. */
     private fun idle() {
-        do {
-            shadowOf(Looper.getMainLooper()).idle()
-            if (GraphWork.pending.get() > 0) Thread.sleep(2)
-        } while (GraphWork.pending.get() > 0)
+        awaitGraphWork(left)
         repeat(4) { shadowOf(Looper.getMainLooper()).idle() }
     }
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
