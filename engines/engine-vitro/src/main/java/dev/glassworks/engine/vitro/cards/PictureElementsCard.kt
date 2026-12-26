@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -13,13 +14,17 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ConditionsError
+import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.SizedPicture
@@ -401,9 +406,16 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
         // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
-        // behind it. A bigger icon reaches past the badge, centred on it.
+        // behind it — or the entity's picture covering the 40 px box when no `icon` override is set (state-badge.ts, #4517).
         val side = iconPx(el, 24f)
-        val halo = FrameLayout(ctx.context).apply {
+        var picture: EntityRowSupport.RowBadgePicture? = null
+        val badgePx = ctx.px(40f)
+        val halo = object : FrameLayout(ctx.context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                picture?.draw(canvas, 0, 0, badgePx)
+            }
+        }.apply {
             clipChildren = false
             addView(icon, LayoutParams(side, side, Gravity.CENTER))
         }
@@ -411,11 +423,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // way an unavailable one is `--state-unavailable-color`: state-badge stamps `data-state` on its icon, which
         // iconColorCSS colors whatever `state_color` says (state-badge.ts:96-106, 216-218).
         val stateColor = if (el.raw.opt("state_color") != false) RowStateColor.STATE else RowStateColor.NONE
-        halo.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
+        halo.layoutParams = LayoutParams(badgePx, badgePx)
         // hui-state-icon-element: more-info on a tap, whatever the domain (it never toggles by default).
         if (bindOwnActions) bindActions(halo, el, "more-info")
         val eid = el.entity
         if (eid != null) {
+            val picCfg = EntityRowConfig(entity = eid, icon = el.icon)
+            val corners = stateIconPictureCorners(eid)
             observe(eid) { s ->
                 // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: an
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
@@ -423,11 +437,45 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 val missing = warnsMissing(eid, s)
                 val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { rowBadgeTint(ctx, s) }
                 icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
+                val picUrl = if (missing) null else EntityRowSupport.rowPictureUrl(picCfg, s)
+                if (picUrl != null || picture != null) {
+                    halo.setWillNotDraw(false)
+                    (picture ?: EntityRowSupport.RowBadgePicture(halo) {
+                        val hides = picture?.hidesIcon == true
+                        icon.visibility = if (hides) INVISIBLE else VISIBLE
+                        // When state-badge hides its icon (`icon = false`), it is an empty `inline-flex` box whose
+                        // baseline is its bottom edge, so hui-state-icon-element's 14 px / 1.6 strut adds ~6.7 CSS px
+                        // under the 40 px picture and `translate(-50%, -50%)` shifts the picture up by ~3.3 CSS px.
+                        val targetH = if (hides) iconLineHeightPx(badgePx) else badgePx
+                        val lp = halo.layoutParams
+                        if (lp != null && lp.height != targetH) {
+                            lp.height = targetH
+                            halo.requestLayout()
+                        }
+                    }.also { picture = it }).bind(ctx, picUrl, corners)
+                }
             }
         } else {
             icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
         }
         return halo
+    }
+
+    /** `state-badge.ts` `getClass` + styles: 0 px for `update`, 8% (3.2 px) for `media_player`, `--ha-picture-border-radius` (12 px since 2026.11, circle before) for the rest. */
+    private fun stateIconPictureCorners(entityId: String): Float {
+        fun radius(varName: String): Float? {
+            val raw = ctx.cssVar(varName)?.trim() ?: return null
+            if (raw.endsWith("%")) return raw.dropLast(1).trim().toFloatOrNull()?.let { (40f * it / 100f).coerceIn(0f, 20f) }
+            return ThemeResolver.parseDimensionDp(raw, Float.NaN).takeIf { !it.isNaN() }?.coerceIn(0f, 20f)
+        }
+        return when (entityId.substringBefore('.')) {
+            "update" -> 0f
+            "media_player" -> radius("state-badge-with-media-image-border-radius") ?: EntityRowSupport.badgeCorners(entityId)
+            else -> radius("state-badge-with-image-border-radius")
+                ?: if (HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())) {
+                    radius("ha-picture-border-radius") ?: EntityRowSupport.badgeCorners(entityId)
+                } else 20f
+        }
     }
 
     private fun stateLabel(el: PictureElement, textStyle: ElementTextStyle, bindOwnActions: Boolean = true): View {
@@ -482,17 +530,24 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
      * -50%) centres that box, not the icon: a 40 px icon sits about 3.3 CSS px above its `top`. The box is also what a
      * tap hits, as HA's hit test takes the host's rect.
      */
-    private fun iconLine(icon: View, side: Int): View {
+    private fun iconLineMetrics(side: Int): Pair<Float, Int> {
         val probe = extLabel(ctx, 14f, 0)
         val fm = probe.paint.fontMetrics
         val size = probe.textSize
         val line = size * 1.6f
         val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, line, probe.typeface)
         val top = maxOf(side.toFloat(), above)
+        return top to (top + line - above).roundToInt()
+    }
+
+    private fun iconLineHeightPx(side: Int): Int = iconLineMetrics(side).second
+
+    private fun iconLine(icon: View, side: Int): View {
+        val (top, totalH) = iconLineMetrics(side)
         return FrameLayout(ctx.context).apply {
             clipChildren = false
             addView(icon, LayoutParams(side, side).apply { topMargin = (top - side).roundToInt() })
-            layoutParams = LayoutParams(side, (top + line - above).roundToInt())
+            layoutParams = LayoutParams(side, totalH)
         }
     }
 

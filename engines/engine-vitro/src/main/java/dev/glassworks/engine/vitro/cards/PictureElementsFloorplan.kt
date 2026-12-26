@@ -163,12 +163,12 @@ internal class FloorplanLayout(
                 val r = tr.resolve(c.measuredWidth, c.measuredHeight, dp)
                 val l = (cx + r.dx).roundToInt()
                 val t = ExactOrigin.snap(originY, (cy + r.dy).toDouble())
-                c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
                 c.pivotX = c.measuredWidth / 2f
                 c.pivotY = c.measuredHeight / 2f
                 c.rotation = r.rotationDeg
                 c.scaleX = r.scaleX
                 c.scaleY = r.scaleY
+                c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
             }
         }
     }
