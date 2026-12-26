@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.annotation.SuppressLint
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.BaseInputConnection
@@ -12,9 +13,16 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.model.CardConfig
+
+/** Somebody typed in the focused field in the last [ms]. A field can keep the focus for days with nobody there. */
+internal fun VitroView.typedWithin(ms: Long): Boolean {
+    val at = (findFocus() as? TypingField)?.typedAt ?: return false
+    return at > 0 && SystemClock.uptimeMillis() - at < ms
+}
 
 /** A view in a card with a field somebody types in: what's in it goes over to the same card built again ([TypedFields]). */
 internal interface TypedField {
@@ -36,9 +44,9 @@ internal interface TypedField {
 
 /**
  * What somebody typed in a field: [texts], one for each of its inputs and then what else it holds (a time's half of the
- * day), or null when nothing in it is unsent; which input has the focus ([focused], or -1); and its selection. A [secret] is a code. No data class: a `toString` would tell the text.
+ * day), or null when nothing in it is unsent; which input has the focus ([focused], or -1); and its selection, and when somebody last typed [at] it. A [secret] is a code. No data class: a `toString` would tell the text.
  */
-class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: Int = -1, private val from: Int = 0, private val to: Int = 0) {
+class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: Int = -1, private val from: Int = 0, private val to: Int = 0, private val at: Long = 0L) {
     /** Into [inputs], each text by [set], then the focus and the cursor. */
     fun putIn(inputs: List<EditText>, set: (EditText, String) -> Unit) {
         texts?.takeIf { it.size >= inputs.size }?.let { all -> inputs.zip(all).forEach { (input, text) -> set(input, text) } }
@@ -46,10 +54,11 @@ class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: 
         if (!input.requestFocus()) return
         val end = input.length()
         input.setSelection(from.coerceIn(0, end), to.coerceIn(0, end))
+        (input as? TypingField)?.typedAt = at
     }
 
     /** The same but for its [texts]. */
-    fun with(texts: List<String>?) = Typed(texts, secret, focused, from, to)
+    fun with(texts: List<String>?) = Typed(texts, secret, focused, from, to, at)
 
     /** Without the focus: its keyboard has closed by now. */
     fun textOnly(): Typed? = if (secret || texts == null) null else Typed(texts)
@@ -68,6 +77,7 @@ class Typed(val texts: List<String>?, val secret: Boolean = false, val focused: 
                 if (unsent) inputs.map { it.text.toString() } else null, secret, focused,
                 from = if (composed >= 0) composed else input?.selectionStart ?: 0,
                 to = if (composed >= 0) composed else input?.selectionEnd ?: 0,
+                at = (input as? TypingField)?.typedAt ?: 0L,
             )
         }
     }
@@ -105,19 +115,23 @@ private fun View.takesKeyboard() {
     context.getSystemService(InputMethodManager::class.java)?.isActive(this)
 }
 
+/** The same card of the dashboard, maybe built from another answer to an `@media` in it. */
+private infix fun CardConfig.isAgain(other: CardConfig) = source === other.source
+
 /**
  * Home Assistant's page keeps a card's elements, and what's typed in them, as states, the theme or the width change.
  * Vitro builds the view on screen again for some of those: what was typed goes over to the new cards (#4061), with the
  * cursor and the focus. The keyboard stays open: [KeyboardHold] has the focus until the new field takes it.
  *
- * A text goes to the same card's same field: the card of the same config object, or, in a dashboard read again, the only
- * one with an equal config. A card that's gone or changed takes its text along. So do a pop-up, which is made again only
- * once its view is whole, frames later ([PopUpHost.shown]), and another dashboard, server or sign-in ([ViewCache.forgetViewState]). A code goes over within one turn of the main thread or not at all. Main thread.
+ * A text goes to the same card's same field: the card of the same map in the dashboard (an `@media` in it gives it another
+ * config for each answer, [ViewMedia]), or, in a dashboard read again, the only one with an equal one. A card that's gone or
+ * changed takes its text along. So do a pop-up, which is made again only once its view is whole, frames later ([PopUpHost.shown]), and another dashboard, server or sign-in ([ViewCache.forgetViewState]). A code goes over within one turn of the main thread or not at all. Main thread.
  */
 internal class TypedFields(private val owner: VitroView) {
     private class Found(val card: CardConfig, val name: String, val field: TypedField) {
-        val json by lazy(LazyThreadSafetyMode.NONE) { card.raw.toString() }
+        val json by lazy(LazyThreadSafetyMode.NONE) { card.source.toString() }
         fun equal(other: Found) = name == other.name && json == other.json
+        fun same(other: Found) = name == other.name && card isAgain other.card
     }
 
     /** [only]: its view was whole, and no other field in it was like it. */
@@ -164,7 +178,7 @@ internal class TypedFields(private val owner: VitroView) {
         val noted = found.mapNotNull { f -> f.field.typed()?.let { Kept(f, only = whole && found.count(f::equal) == 1, typed = it) } }
         noted.forEach { if (it.typed.focused >= 0) it.at.field.handOver() }
         // A build cut short by the next one: what it hadn't come to yet still waits.
-        kept = noted + if (view == current) kept.filter { k -> found.none { it.card === k.at.card && it.name == k.at.name } } else emptyList()
+        kept = noted + if (view == current) kept.filter { k -> found.none(k.at::same) } else emptyList()
         view = current
         if (hold == null) (owner.findFocus() as? EditText)?.takeIf { waiting }?.let { field ->
             hold = KeyboardHold(field).also { owner.addView(it, 1, 1); if (it.requestFocus()) it.takesKeyboard() }
@@ -179,7 +193,7 @@ internal class TypedFields(private val owner: VitroView) {
         if (keyOf(index) != view) return forget()
         val found = fieldsIn(index)
         val rest = kept.filter { k ->
-            val to = found.firstOrNull { it.card === k.at.card && it.name == k.at.name }
+            val to = found.firstOrNull(k.at::same)
                 ?: if (all && k.only) found.filter(k.at::equal).singleOrNull() else null
             to?.field?.putBack(k.typed)
             to == null
@@ -192,14 +206,14 @@ internal class TypedFields(private val owner: VitroView) {
     /** Whether a card still to come is, or has in it, the one the focus waits for: a dashboard read again has none. */
     fun awaits(cards: List<CardConfig>): Boolean {
         val card = kept.firstOrNull { it.typed.focused >= 0 }?.at?.card ?: return false
-        fun has(c: CardConfig): Boolean = c === card || c.childCards.any(::has)
+        fun has(c: CardConfig): Boolean = c isAgain card || c.childCards.any(::has)
         return cards.any(::has)
     }
 
     /** Whether [made], a card just built, is the one the focus waits for. */
     fun isAwaited(made: View): Boolean {
         val found = fieldsIn(made)
-        return kept.any { k -> k.typed.focused >= 0 && found.any { it.card === k.at.card && it.name == k.at.name } }
+        return kept.any { k -> k.typed.focused >= 0 && found.any(k.at::same) }
     }
 
     fun forget() {

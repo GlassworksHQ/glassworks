@@ -27,6 +27,7 @@ import dev.glassworks.theme.Themes
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import dev.glassworks.web.PageShell.esc
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +83,10 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
+    /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
+    fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
+        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
+
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
         PageShell.document(name, "", """<meta http-equiv="refresh" content="0;url=${esc(to)}"><noscript></noscript>""").inPanelLanguage()
@@ -98,7 +103,7 @@ ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
         val panes = n.panes.joinToString("") { pane(it) } + if (n.off.isEmpty()) "" else
             """<details class="off"${if (n.off.any { "/" + it.id == current }) " open" else ""}><summary>${esc(manageText("manage.nav.off", "count" to n.off.size))}</summary>${n.off.joinToString("") { pane(it) }}</details>"""
         return """<div class="brand">${PageShell.mark(Look.DONE, "bm")}<div><b>${esc(s.name)}</b><small>${esc(if (s.name == "Glassworks Panel") s.frame else "Glassworks Panel · ${s.frame}")}</small></div></div>
-<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}""" +
+<nav>${item("/", manageText("manage.nav.overview"))}${item(PANELS, manageText("manage.nav.panels"))}${item(ManageRemote.PATH, manageText("manage.nav.remote"))}""" +
             (if (n.panel.isNotEmpty()) """<h3>${esc(manageText("manage.nav.panel"))}</h3>${n.panel.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
             (if (n.panes.isNotEmpty() || n.off.isNotEmpty()) "<h3>${esc(manageText("manage.nav.panes"))}</h3>$panes" else "") +
             (if (n.shards.isNotEmpty()) """<h3>${esc(SettingsNav.shardsTitle)}</h3>${n.shards.joinToString("") { item("/" + it.id, it.title) }}""" else "") +
@@ -260,7 +265,7 @@ ${foot(viewer)}"""
         val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
-                dot?.let { """<i class="dot" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
+                dot?.let { """<i class="ink" style="background:${css(it)}" aria-hidden="true"></i>""" }.orEmpty() +
                 """${esc(value)}</span></div><i class="chev" aria-hidden="true">›</i></a>"""
         when (item) {
             is SettingsItem.Text -> if (SettingsChange.canChange(item)) {
@@ -475,7 +480,11 @@ ${foot(viewer)}"""
                     sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
-                is SettingsItem.SignIn -> {
+                is SettingsItem.SignIn -> if (item.digits != null) {
+                    val set = runCatching { item.isSet() }.getOrDefault(false)
+                    sheet(item.title, manageText("manage.pin.about"), ManagePin.fields(set, askCurrent = set && !v.homeAssistant), manageText("manage.edit.save"), d.problem,
+                        more = if (set) ManagePin.off() else "")
+                } else {
                     val set = runCatching { item.isSet() }.getOrDefault(false)
                     // A secret alone (an API key) has no user name field, and its password field takes the focus.
                     val user = if (!item.askUser) "" else
@@ -611,6 +620,9 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         return frame(s, "/about", manageText("manage.nav.about"), v, main)
     }
 
+    /** Backup, its cards made by [ManageBackup]. */
+    fun backup(s: PanelStatus, v: Viewer, main: String): String = frame(s, "/$BACKUP", manageText("manage.nav.backup"), v, main)
+
     /**
      * All panels (#466): every panel in Home Assistant, each with Manage, and Copy settings. The browser fills
      * both in ([PANELS_SCRIPT]) with its own Home Assistant sign-in at [ha], this panel's local Home Assistant
@@ -633,6 +645,22 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         return frame(s, PANELS, manageText("manage.nav.panels"), v, main, css = PANELS_CSS)
     }
 
+    /**
+     * This panel's screen ([ManageRemote]): a picture on request, and control of it where Security allows that. [shown]:
+     * the app has a screen to show. Only for a browser signed in with Home Assistant; the rest get the reason.
+     */
+    fun remote(s: PanelStatus, v: Viewer, shown: Boolean, allowed: Boolean): String {
+        val lead = REMOTE.fill("head", "title" to manageText("manage.nav.remote"), "intro" to manageText("manage.remote.intro"))
+        val body = when {
+            !v.homeAssistant -> REMOTE.fill("why", "text" to manageText("manage.remote.admin"))
+            !shown -> REMOTE.fill("why", "text" to manageText("manage.screen.none"))
+            else -> REMOTE.fill("screen", "csrf" to v.csrf, "allowed" to if (allowed) "1" else "", "words" to remoteWords().toString(), "script" to manageText("manage.remote.script")) +
+                if (allowed) "" else REMOTE.fill("allow", "title" to manageText("manage.remote.off"), "text" to manageText("manage.remote.offText"),
+                    "href" to "/$SECURITY", "label" to manageText("manage.nav.security"))
+        }
+        return frame(s, ManageRemote.PATH, manageText("manage.nav.remote"), v, lead + body + REMOTE.fill("style"))
+    }
+
     fun notFound(s: PanelStatus, v: Viewer): String =
         frame(s, "", manageText("manage.missing.title"), v, """<h1 class="ph">${esc(manageText("manage.missing.title"))}</h1><p class="sub">${esc(manageText("manage.missing.text"))} <a href="/">${esc(manageText("manage.missing.home"))}</a>.</p>""")
 
@@ -650,6 +678,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     private fun day(ms: Long) = fmt("d MMM").format(Date(ms))
 
+    /** A day with its year, as the panel's language writes it. */
+    fun date(ms: Long): String =
+        DateFormat.getDateInstance(DateFormat.MEDIUM, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }.format(Date(ms))
+
     private fun ago(ms: Long): String {
         val m = (clock() - ms).coerceAtLeast(0) / 60_000
         return when {
@@ -663,14 +695,19 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
     }
 
     companion object {
+        private val REMOTE = Fragments("/dev/glassworks/manage/remote.html")
+
         /** Sections drawn on a page of their own under "System" in the nav, not under "Panel". */
-        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
+        val OWN_PAGES get() = mapOf("log" to manageText("manage.nav.log"), BACKUP to manageText("manage.nav.backup"), "security" to manageText("manage.nav.security"), "about" to manageText("manage.nav.about"))
 
         /** The Wi-Fi row's and sheet's markup (#660). */
         private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
+
+        /** Backup's id: the settings as a file, only on this page ([ManageBackup]). */
+        const val BACKUP = "backup"
 
         /** All panels (#466), after the Overview in the nav. */
         const val PANELS = "/panels"
@@ -684,15 +721,10 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         val FINDING: String get() = manageText("manage.panels.find")
         val NEEDS_SCRIPT: String get() = manageText("manage.panels.script")
 
-        /** All panels' own: the copy card's pickers and rows. */
-        val PANELS_CSS = """
-.lh .lk{background:none;border:0;padding:0;font:inherit;color:var(--muted);text-decoration:underline;text-underline-offset:3px;cursor:pointer}.lh .lk:hover{color:var(--fg)}.row .pill{white-space:nowrap}.pill.sm:disabled{opacity:.45;cursor:not-allowed}
-.cph{display:flex;align-items:flex-end;gap:16px;padding:16px 0;border-bottom:1px solid var(--edge)}.cph label{flex:1;display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:14px}
-.cph .arrow{color:var(--faint);font-size:22px;padding-bottom:12px}.cph select.fld{font-size:16px;padding:11px 14px}
-label.row.cp{cursor:pointer}.row.cp input{width:20px;height:20px;accent-color:var(--sky);flex:none}.row.cp.bad span{color:var(--rose)}
-.cpa{margin:14px 0;padding:14px 18px;border-radius:16px;border:1px solid rgba(251,113,133,.45)}.cpa b{font-weight:500}.cpa p{color:var(--muted);margin:6px 0;font-size:15px}
-.cpf{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0 12px;color:var(--muted);font-size:15px}
-@media (max-width:900px){.cph{flex-direction:column;align-items:stretch}.cph .arrow{display:none}.cpf{flex-direction:column;align-items:stretch}}"""
+        /** All panels' own styles, in a file among the app's resources. Read on first use. */
+        val PANELS_CSS: String by lazy {
+            ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/panels.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
+        }
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
@@ -773,7 +805,7 @@ a.tile{text-decoration:none}a.tile:hover{background:var(--hover)}.tile small{col
 .lgm{position:relative}.lg{display:inline-flex;vertical-align:middle;margin-left:10px}.lg .chip{font-family:inherit;cursor:help}
 .lg .chip:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
 .lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal;box-shadow:0 20px 40px rgba(0,0,0,.35)}
-.ni .nt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ni .dot{margin-left:10px}
+.ni .nt{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere}.ni .dot{margin-left:10px}
 details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
 details.off summary::-webkit-details-marker{display:none}details.off summary::after{content:"›";font-size:18px;letter-spacing:0;transition:transform .15s}details.off[open] summary::after{transform:rotate(90deg)}
 .phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -827,8 +859,9 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .search input{width:100%;padding:11px 18px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}
 .logs{padding:18px 24px;font:14px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 130px 1fr;gap:20px;padding:5px 4px}
 .lr time{color:var(--faint);white-space:nowrap}.lr b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr b.w{color:var(--amber)}.lr b.e{color:var(--rose)}.lr span{color:var(--muted);overflow-wrap:anywhere}
-.empty{color:var(--muted);font-family:system-ui,-apple-system,sans-serif;margin:8px 4px}
+.empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 4px}
 @media (prefers-color-scheme:light){.lr b.w{color:var(--work-ink)}.lr b.e{color:#be123c}}
+@media (max-width:1200px){.tiles{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
 .top{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--edge);font-size:17px;position:relative}.top .m{width:26px;height:26px}.top>span{flex:1}
 .menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
@@ -852,7 +885,7 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
 .pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.row .dot{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}

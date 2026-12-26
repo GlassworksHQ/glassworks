@@ -11,7 +11,7 @@ import dev.glassworks.secrets.SecretStore
 
 /**
  * The app's settings files that hold secrets, and the one way to open them ([open]), so every reader
- * of a secret goes through the store: KioskPrefs (`kiosk`, `auth`), PanePrefs (`kiosk`, which holds the
+ * of a secret goes through the store: KioskPrefs (`kiosk`, `auth`), Pocket's homes (`homes`), PanePrefs (`kiosk`, which holds the
  * panes' settings) and the Sendspin store (`sendspin`). Opening one of these files any other way reads
  * sealed text (`SecretFilesConfinementTest` fails the build). Panels keep these names: never rename one.
  */
@@ -21,6 +21,7 @@ object SecretFiles {
         "kiosk" to setOf("api_key", "camera_stream_password"),
         "auth" to setOf("refresh_token", "pending_signins"),
         "sendspin" to setOf("identity", "pairing_psk", "records"),
+        "homes" to setOf("sign_ins"),
     )
 
     /** The file [name] with its secrets sealed by [store]. Only for a file in [SECRETS]. */

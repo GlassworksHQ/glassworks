@@ -47,6 +47,12 @@ describe('the frames registry', () => {
     expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: '', packages: [] })).toBeUndefined();
   });
 
+  it('recognizes a stock Shelly Wall Display X2i from ro.hardware + ro.product.version before generic install', () => {
+    expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: 'shelly_x2_1.0.0', packages: [] }))
+      .toEqual({ id: 'shelly-wall-display-x2i', name: 'Shelly Wall Display X2i', route: '/shelly-wall-display-x2i', hasGlassworks: false });
+    expect(detectFrameFromIdentity({ hardware: 'mt6580', productVersion: 'shelly_x2_1.0.0', packages: [] })).toBeUndefined();
+  });
+
   it('recognizes a stock SONOFF NSPanel Pro (Gen 2) from ro.product.version before generic install', () => {
     expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: 'ns_relay_4.7.0', packages: [] }))
       .toEqual({ id: 'sonoff-nspanel-pro-gen2', name: 'SONOFF NSPanel Pro (Gen 2)', route: '/sonoff-nspanel-pro-gen2', hasGlassworks: false });

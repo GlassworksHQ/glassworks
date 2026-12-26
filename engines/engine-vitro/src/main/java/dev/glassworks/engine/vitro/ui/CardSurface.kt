@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.subscribeCardModTemplate
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.HaMotion
 import dev.glassworks.engine.vitro.cards.IslandSpill
+import dev.glassworks.engine.vitro.cards.NestedOutline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -121,8 +122,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * ([ScrollPath.contentClip]).
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
-    private var outlineClip: Boolean = false
-        set(v) {
+    internal var outlineClip: Boolean = false
+        private set(v) {
             field = v
             applyOutlineClip()
         }
@@ -625,6 +626,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** Fills the card with [color] from a cascade that knows its content, keeping its radius and border. */
     protected fun fillFromCascade(color: Int) {
+        borderSurface?.let { if (it !== background) background = it } // a color takes the place of gradients, under the border
         (background as? GradientDrawable)?.let { (it.mutate() as GradientDrawable).setColor(color) }
     }
 
@@ -811,9 +813,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         setBorderInsets(surface.borderWidths, surface.ownSides)
     }
 
-    /** Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. */
+    /**
+     * Applies stack-in-card's transparent surface ([buildSeamlessSurface]), keeping radius when [stripRadius] is false. An error
+     * card has no border to keep (hui-error-card's `border-width: 0`).
+     */
     private fun applySeamlessSurface(mod: CardModStyle) {
-        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped, keepRadius = !stripRadius))
+        applyAppearance(buildSeamlessSurface(mod, cardTheme, ctx.dp, surfaceDropped || errorTileShown, keepRadius = !stripRadius))
     }
 
     /** The card's own `card_mod` as last applied (re-rendered live for templated styles). Empty when none. */
@@ -871,6 +876,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
         if (theme !== cardTheme) requestLayout()
+        NestedOutline.restyled(this)
         cardTheme = theme
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
             mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null || shaped
@@ -1117,6 +1123,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         IslandSpill.treeChanged()
+        // A card that comes into a stack later, with a shadow from before it was in it: the stack's layer would cut that.
+        if ((drawsShadow || elevation > 0f) && generateSequence(parent) { it.parent }.any { it is View && it.layerType == LAYER_TYPE_HARDWARE }) layerHostSpillChanged()
         if (!subscriptionsDropped) return
         subscriptionsDropped = false
         // A cached card back on screen: what it subscribed to in its setup follows again, from the current state.

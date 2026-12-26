@@ -49,6 +49,12 @@ class CardsCacheTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
+    def test_pin_knows_every_pinned_card(self):
+        # `pin` writes the file anew from CARDS: a card only cards.json has would be gone after the next one.
+        def kept(c, tag):
+            return (c["name"], c["repo"], c[tag], c["license"], c["main"], bool(c.get("on_demand")))
+        self.assertEqual([kept(c, "version") for c in cards.load()], [kept(c, "tag") for c in cards.CARDS])
+
     def test_corrupt_cached_card_is_deleted_and_redownloaded(self):
         os.makedirs(os.path.dirname(self.dest), exist_ok=True)
         with open(self.dest, "wb") as f:
@@ -80,6 +86,35 @@ class CardsCacheTests(unittest.TestCase):
         self.assertEqual(calls[0], 2)
         self.assertEqual(cards._sha256(got), self.sha)
         self.assertEqual(os.listdir(os.path.dirname(self.dest)), ["demo.js"])
+
+    def fails_with(self, *codes):
+        """path() for a file whose download fails with [codes] and then works: its result, and what it waited."""
+        answers = [urllib.error.HTTPError("https://example.invalid/demo.js", code, "Backend.max_conn reached", {}, None) for code in codes]
+
+        def download(url, tmp):
+            if answers:
+                raise answers.pop(0)
+            with open(tmp, "wb") as f:
+                f.write(self.body)
+        with mock.patch.object(cards, "CACHE", self.cache), mock.patch.object(cards, "_download_to", side_effect=download), mock.patch("time.sleep") as sleep, \
+             mock.patch.object(cards.secrets, "randbelow", return_value=20):
+            try:
+                got = cards.path("demo-card", "demo.js", self.pins)
+            except RuntimeError as e:
+                got = e
+        return got, [round(c.args[0]) for c in sleep.call_args_list]
+
+    def test_a_busy_server_gets_two_minutes_and_anything_else_a_few_seconds(self):
+        got, waited = self.fails_with(503, 429, 502, 503)
+        self.assertTrue(os.path.exists(got))
+        self.assertEqual(waited, [6, 18, 36, 72])
+        os.remove(got)
+        got, waited = self.fails_with(*[503] * 5)
+        self.assertEqual(str(got), "demo-card/demo.js: HTTP Error 503: Backend.max_conn reached; not cached")
+        self.assertEqual(waited, [6, 18, 36, 72])
+        got, waited = self.fails_with(404, 404, 404)
+        self.assertIn("404", str(got))
+        self.assertEqual(waited, [2, 4])
 
     def test_persistent_hash_mismatch_fails_and_leaves_no_file(self):
         bad = b"wrong-card"

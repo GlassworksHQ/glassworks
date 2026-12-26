@@ -57,6 +57,17 @@ internal class LayerPool(context: Context) {
     }
 
     /**
+     * [card] is drawn anew in every frame for now ([moves]), or not any more: a layer would only add a detour, as all of it is
+     * drawn into it each time (#4221). It keeps its share of the budget meanwhile. False when it's no card of this view's.
+     */
+    fun moves(card: View, moves: Boolean): Boolean {
+        if (!moves) return again(card)
+        layerChecks[card]?.get() ?: return false
+        if (card.layerType == View.LAYER_TYPE_HARDWARE) card.setLayerType(View.LAYER_TYPE_NONE, null)
+        return true
+    }
+
+    /**
      * The view under [root] (its tree, or its pinned cards) is seen again, or isn't any more: another view is shown, the
      * screensaver covers it or the screen is off ([updateCardsHidden]). A hidden panel view holds no layer ([PanelLayers]);
      * those that had one get it back first. The other views keep theirs: giving them back made a masonry view's slowest
@@ -79,7 +90,7 @@ internal class LayerPool(context: Context) {
      * fill the cache as in #960.
      */
     fun budgetBytes(): Long =
-        resources.displayMetrics.let { cardLayerBudgetBytes(cardLayers, it.widthPixels.toLong() * it.heightPixels) }
+        resources.let { cardLayerBudgetBytes(cardLayers, it.displayWidthPx.toLong() * it.displayHeightPx) }
 
     /** Which cards a view draws through their own hardware layer ([cacheCardAsLayer]). */
     enum class CardLayers {
@@ -206,7 +217,8 @@ internal class LayerPool(context: Context) {
          * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills.
          */
         fun spillsPastCard(v: View): Boolean =
-            (v as? CardSurface)?.paintsPastEdges == true ||
+            // Its shadow too, drawn by itself or, with an elevation, by Android.
+            (v as? CardSurface)?.let { it.paintsPastEdges || !cardLayerWanted(0f, it.elevation) } == true ||
                 // layout-card's grid and columns are `overflow: visible` boxes: a `1fr` track at its card's min-content, or
                 // a column wider than the card, paints past it (HA: layout-card at 150 px holding a 254 px tile).
                 v is SpillsPastEdges ||

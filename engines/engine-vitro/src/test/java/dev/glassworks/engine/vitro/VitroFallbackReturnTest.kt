@@ -96,9 +96,12 @@ class VitroFallbackReturnTest {
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
     /** To where the veil has only just begun to come up. Not a set time: each frame of anything else that moves (a toast) takes 15 ms of it. */
-    private fun veilComesUp(page: Page) = repeat(40) {
-        if ((page.view as ViewGroup).run { (0 until childCount).any { getChildAt(it) is HandoffVeil } }) return
-        after(HandoffCurtain.FRAME_MS)
+    private fun veilComesUp(page: Page) {
+        repeat(40) {
+            if ((page.view as ViewGroup).run { (0 until childCount).any { getChildAt(it) is HandoffVeil } }) return
+            after(HandoffCurtain.FRAME_MS)
+        }
+        throw AssertionError("no veil came up")
     }
     /** To where the veil hides the native view whole. */
     private fun solidVeil() = after(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
@@ -566,6 +569,8 @@ class VitroFallbackReturnTest {
         idle()
         assertFallback(page, fp)
         assertFalse("the fallback is a browser", page.keepsPageThroughLoad)
+        fb.fallbackOpen().host.onTyped()
+        assertEquals("somebody types in it (#4190)", 1, host.typed)
         assertEquals("painted: its picture", fp.picture, capture(page))
 
         // Back on the native view, it keeps the page itself again.
@@ -1537,11 +1542,13 @@ class VitroFallbackReturnTest {
         val ha = fb.fallbackOpen().host
         val target = fp.loads.single()
         val commands = mutableListOf<String>()
+        var visit = 0
         fun document(address: String, top: Boolean = true) = object : PagePort {
             override val topLevel = top
             override val url = address
             override fun post(message: JSONObject) {
                 commands.add(message.getString("type"))
+                if (message.has("visit")) visit = message.getInt("visit")
                 // The production helper answers the final recorder read before the web surface is hidden.
                 if (message.optString("type") == "readRecorder") {
                     ha.onPortMessage(this, JSONObject().put("type", "recorder").put("seq", message.getInt("seq")).put("json", "{}"))
@@ -1560,7 +1567,7 @@ class VitroFallbackReturnTest {
         // Gecko coalesced the temporary bare location. History restores the identical query.
         ha.onLocationChange(target)
         ha.onLocationChange(living)
-        val close = JSONObject().put("type", "moreInfoClosed")
+        val close = JSONObject().put("type", "moreInfoClosed").put("visit", visit).put("to", JSONObject.NULL)
         ha.onPortMessage(frame, close)
         ha.onPortMessage(other, close)
         ha.onPortMessage(doc, JSONObject().put("type", "ready"))
@@ -1576,6 +1583,7 @@ class VitroFallbackReturnTest {
     @Test fun leavingAnOpeningDialogForAnotherFrontendPagePreservesThatPageOnBack() {
         val fb = RecordingEngine()
         val page = readyPage(fb)
+        vitroView(page).header.hideSidebar = false // without it, the dashboard comes back (#4302)
         vitroView(page).openMoreInfo("person.alex")
         val fp = fb.fallbackPage()
         val ha = fb.fallbackOpen().host
@@ -1774,7 +1782,7 @@ class VitroFallbackReturnTest {
         vv.openMoreInfo("sensor.outdoor_temperature")
         idle()
         assertNotNull(vv.openSheet)
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        page.close()
         idle()
         assertEquals("no sheet left on a disposed page", null, vv.openSheet)
     }

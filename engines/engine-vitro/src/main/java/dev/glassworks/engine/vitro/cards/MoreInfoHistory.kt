@@ -375,7 +375,7 @@ internal class MoreInfoHistoryView(
                 charts.addView(host, LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
             }
             val host = shown.single()
-            host.draw(height) { z, cw, ch -> HaLineChart.scene(out.spec(height, z), cw, ctx, ch) }
+            host.draw(height) { z, cw, ch, pan -> HaLineChart.scene(out.spec(height, z).moved(pan), cw, ctx, ch) }
             host.says(taps, "statistics") { z -> StatisticsWords(ctx, out, z) }
             taps.done()
             onGraph(host.chart)
@@ -472,9 +472,9 @@ internal class MoreInfoHistoryView(
             shown[0].says(taps, "timeline") { TimelineWords(ctx, rows, bars, showNames = false) }
         }
         for ((i, spec) in specs.withIndex()) {
-            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
+            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
-            host.draw(padded.heightCss) { z, w, h -> HaLineChart.scene(padded.at(z), w, ctx, h) }
+            host.draw(padded.heightCss) { z, w, h, pan -> HaLineChart.scene(padded.at(z, pan = pan), w, ctx, h) }
             host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }
         }
         taps.done()

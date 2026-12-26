@@ -27,9 +27,11 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSpill
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import kotlin.math.ceil
 import kotlin.math.max
@@ -52,8 +54,8 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
     private val legend = ChartLegendView(ctx)
     private val glyph = MdiIconView(ctx.context)
     private var data: EnergyData? = null
-    private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
-    override val noticeSpot get() = column
+    private val column = CssColumn(ctx.context)
+    override val noticeSpot: LinearLayout get() = column
 
     /** How many devices the legend, shown or not, counts for the chart's height. */
     private var entries = 0
@@ -95,10 +97,9 @@ class EnergyDevicesGraphCardView internal constructor(ctx: VitroCardContext, pri
                 addView(glyph, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                 rotation = 90f
             }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        column.addView(LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(16f), if (title == null) ctx.px(16f) else 0, ctx.px(16f), ctx.px(16f))
+        }, ctx.cssRow(MATCH_PARENT, inside = if (modes.size > 1) listOf(20f, 48f) else listOf(20f)))
+        column.addView(CssColumn(ctx.context).apply {
+            cssPadding(ctx, ctx.px(16f), if (title == null) 16f else 0f, ctx.px(16f), 16f)
             addView(chart, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(legendBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -286,10 +287,5 @@ private class Header(ctx: VitroCardContext, private val title: String?) : Mirror
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         if (paddingLeft + word + button > width) spill.spill() else spill.unspill()
-    }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
     }
 }

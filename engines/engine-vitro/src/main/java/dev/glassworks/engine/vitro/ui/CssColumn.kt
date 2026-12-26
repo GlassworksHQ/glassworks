@@ -1,0 +1,152 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.content.Context
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.endAt
+
+/**
+ * A column inside a card, whose rows, gaps and paddings are CSS sizes (#3493). Cut to whole device px one by one, as
+ * [VitroCardContext.px] does, each loses a fraction at a density like 1.33 or 2.625, and a column of ten rows is several px short of
+ * GeckoView's. This one adds the sizes up uncut ([cssRow], [cssPadding]) and draws each row between its own edges, rounded where they
+ * fall, as GeckoView does. A row that ends a px lower for it is laid out to there, so its fill and its touches reach that far.
+ *
+ * What has no CSS size of its own here (a text, a row as tall as its content) counts as the whole px it measured. Where no size has a
+ * fraction it's a plain [LinearLayout]: at 1x, 2x and 3x for every whole size, at 1.5x for every even one. The edges are rounded from the column's own
+ * top, wherever its card stands: a card that moves by a part of a px is never measured again for it, unlike a column of cards
+ * ([ExactStackColumn]).
+ */
+internal open class CssColumn(context: Context) : LinearLayout(context), ExactHeight {
+    /** A row's params: Android's whole px, and what they were before they were cut. */
+    class RowParams(width: Int, height: Int) : LayoutParams(width, height) {
+        /** What the margin above and the one below it lost to whole px. */
+        internal var lostAbovePx = 0f
+        internal var lostBelowPx = 0f
+
+        /** The height it's set to, or its least, before it's cut. NaN: as its content. */
+        internal var heightPx = Float.NaN
+
+        /** What sizes inside it that are always part of its height lost to whole px. */
+        internal var lostInsidePx = 0f
+
+        /** Where it starts before that's rounded, px from where it's drawn: for what's rounded inside it. Set as it's laid out. */
+        internal var startsPx = 0f
+
+        /** Whether it has a height of its own that isn't whole px. */
+        internal val isCut: Boolean get() = !heightPx.isNaN() && heightPx != heightPx.toInt().toFloat()
+    }
+
+    private var lostTopPx = 0f
+    protected var lostBottomPx = 0f
+    private var lostAroundPx = 0f
+    private var shiftPx = 0f
+    private var stretched = false
+
+    final override var exactHeightPx = Float.NaN
+        private set
+    final override var exactAtPx = -1
+        private set
+
+    init { orientation = VERTICAL }
+
+    /** The paddings above and below in CSS px; the sides are whole, as everywhere. */
+    fun cssPadding(ctx: VitroCardContext, left: Int, topCss: Float, right: Int, bottomCss: Float) {
+        lostTopPx = topCss * ctx.dp - ctx.px(topCss)
+        lostBottomPx = bottomCss * ctx.dp - ctx.px(bottomCss)
+        setPadding(left, ctx.px(topCss), right, ctx.px(bottomCss))
+    }
+
+    /** Its paddings above and below before they're cut, device px. */
+    val uncutPaddingsPx: Float get() = paddingTop + paddingBottom + lostTopPx + lostBottomPx
+
+    /**
+     * What the margins that hold this column in its card lost to whole px: a tile's reaches [over] px past the card at both ends, and is
+     * placed at [near] and [far]. Without it the column would round up on its own, and the card be a px too tall.
+     */
+    fun around(over: Float, near: Int, far: Int) {
+        val px = 2 * over - near - far
+        shiftPx = over - near
+        if (px == lostAroundPx) return
+        lostAroundPx = px
+        requestLayout()
+    }
+
+    /** [c]'s exact height: its own, or the whole px it measured. */
+    protected open fun exactOf(c: View): Double {
+        val lp = c.layoutParams as? RowParams
+        // The one that takes the room the others leave takes it uncut: they end where the column does.
+        if (stretched && c.takesTheRest()) return c.measuredHeight - lostPx(except = c)
+        // Its least height only while it's that: a taller content has its own.
+        if (lp != null && !lp.heightPx.isNaN() && c.measuredHeight == lp.heightPx.toInt()) return lp.heightPx.toDouble()
+        return (ExactHeight.of(c, c.measuredHeight).takeUnless(Double::isNaN) ?: c.measuredHeight.toDouble()) + (lp?.lostInsidePx ?: 0f)
+    }
+
+    private fun View.takesTheRest() = (layoutParams as LayoutParams).weight > 0f
+
+    /** What all of the column's sizes lost to whole px, less [except]'s height. */
+    private fun lostPx(except: View? = null): Double {
+        var px = (lostTopPx + lostBottomPx + lostAroundPx).toDouble()
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            (c.layoutParams as? RowParams)?.let { px += it.lostAbovePx + it.lostBelowPx }
+            if (c !== except) px += exactOf(c) - c.measuredHeight
+        }
+        return px
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        stretched = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        exactAtPx = -1
+        exactHeightPx = measuredHeight.toFloat()
+        if (stretched) return
+        val lost = lostPx()
+        if (lost == 0.0) return
+        exactHeightPx = (measuredHeight + lost).toFloat()
+        setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
+        exactAtPx = measuredHeight
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        // From where the column really starts, when its margins in the card lost a part of a px ([around]).
+        val from = if (lostAroundPx != 0f) shiftPx else 0f
+        var lost = lostTopPx.toDouble()
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c.visibility == View.GONE) continue
+            val lp = c.layoutParams as? RowParams
+            lost += lp?.lostAbovePx ?: 0f
+            val top = c.top
+            val exact = exactOf(c)
+            if (lost + from != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost + from) - top)
+            lp?.startsPx = (top + lost + shiftPx - c.top).toFloat()
+            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + from + exact))
+            lost += exact - c.measuredHeight + (lp?.lostBelowPx ?: 0f)
+        }
+    }
+}
+
+/**
+ * A row of a [CssColumn], [height] CSS px high (null: as its content), with [top] and [bottom] CSS px of margin: the whole px of today for
+ * Android, and what they lost beside them. [least]: the row may be higher, and [height] is its `min-height`. [inside]: the CSS sizes in a
+ * row as high as its content that are always part of it, such as its paddings.
+ */
+internal fun VitroCardContext.cssRow(
+    width: Int, height: Float? = null, top: Float = 0f, bottom: Float = 0f, least: Boolean = false, inside: List<Float> = emptyList(),
+) =
+    CssColumn.RowParams(width, if (height == null || least) WRAP_CONTENT else px(height)).apply {
+        topMargin = px(top)
+        bottomMargin = px(bottom)
+        lostAbovePx = top * dp - topMargin
+        lostBelowPx = bottom * dp - bottomMargin
+        if (height != null) heightPx = height * dp
+        for (css in inside) lostInsidePx += css * dp - px(css)
+    }

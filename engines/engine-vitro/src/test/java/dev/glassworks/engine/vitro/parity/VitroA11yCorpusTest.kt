@@ -41,11 +41,14 @@ import java.util.Locale
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class VitroA11yCorpusTest {
+open class VitroA11yCorpusTest {
+    /** The shard of the selected cases this class walks (ParityShards.kt). Null: all of them. */
+    protected open val shard: Int? = null
+
     @Test
     fun everyControlInTheCorpusHasANameAndTakesFocus() {
         val (root, shared, frame) = A11yWalk.setUp()
-        val cases = A11yWalk.corpus(root, frame)
+        val cases = A11yWalk.corpus(root, frame).filter { ParityFiles.inShard(it.id, shard) }
         val problems = LinkedHashSet<String>()
         val missing = ArrayList<String>()
         val locale = Locale.getDefault()
@@ -136,7 +139,9 @@ internal object A11yWalk {
             shadowOf(activity.getSystemService(AccessibilityManager::class.java)).setEnabled(true)
             val found = ArrayList<String>()
             val ref = ParityReference.find(root, frame, case)
-            val render = renderer.render(case, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
+            // Without one (a case only the device run compares), its fixture's own states: its cards would say their entity isn't there.
+            val given = if (ref == null) case.withFixture(root) else case
+            val render = renderer.render(given, ref, drawBitmap = false, drawIslands = false, probeDisabledTaps = false, keepServing = true)
             val v = render.root as VitroView
             view = v
             found += problems(v).map { "${case.id}: $it" }

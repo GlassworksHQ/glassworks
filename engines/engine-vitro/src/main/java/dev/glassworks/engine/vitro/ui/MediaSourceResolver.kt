@@ -187,6 +187,7 @@ internal object MediaSourceResolver {
         mediaId: String,
         fullColor: Boolean = false,
         snapshot: SnapshotFetch? = null,
+        box: PictureBox? = null,
         done: (LoadedPicture) -> Unit,
     ) {
         if (SvgFallback.reason(mediaId) != null) {
@@ -195,7 +196,7 @@ internal object MediaSourceResolver {
         }
         val epoch = ctx.haConnectionEpoch()
         val cacheable = snapshot == null
-        val cacheKey = buildString {
+        val plainKey = buildString {
             append(MEDIA_SOURCE_PREFIX)
             append(ctx.session.id)
             append(':')
@@ -204,6 +205,7 @@ internal object MediaSourceResolver {
             append(mediaId)
             if (fullColor) append("#argb8888")
         }
+        val cacheKey = plainKey + VitroImageCache.boxKey(plainKey, box)
         val load = ImageLoads.start("image", mediaId)
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
@@ -233,14 +235,15 @@ internal object MediaSourceResolver {
             }
         }
         var answered = true
-        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }) { decoded ->
+        var refused = false
+        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }, refused = { refused = true }, box = box) { decoded ->
             val got = decoded?.bitmap
             // Resolving its address takes the connection, so without one nothing answered.
-            val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected())
+            val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected(), refused = refused && answered)
             if (cacheable) {
                 val waiters = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                     if (got != null && ctx.haConnectionEpoch() == epoch) {
-                        VitroImageCache.putBitmap(cacheKey, got, generation, trimEpoch)
+                        VitroImageCache.putBitmap(plainKey + VitroImageCache.boxKey(plainKey, box, got), got, generation, trimEpoch)
                     }
                     VitroCardContext.IMAGES_IN_FLIGHT.finish(key)
                 }
@@ -263,14 +266,18 @@ internal object MediaSourceResolver {
         fullColor: Boolean = true,
         kind: String = "backdrop",
         noAnswer: () -> Unit = {},
+        refused: () -> Unit = {},
+        box: PictureBox? = null,
         done: (DecodedBitmap?) -> Unit,
     ) {
         if (!isMediaSource(rawImage)) {
-            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, done = done)
+            fetchDirect(ctx, rawImage, diagnosticLabel = rawImage, maxDim = maxDim, fullColor = fullColor, kind = kind, onAuthFailure = null, noAnswer = noAnswer, refused = refused, box = box, done = done)
             return
         }
         val eid = imageEntityId(rawImage)
         fun attempt(forceRefresh: Boolean) {
+            // This try's alone: after a 401 for an address that ran out, what the next one says is what counts.
+            var silent = false
             val resolvedFromStore = eid != null && ctx.store[eid] != null
             resolve(ctx, rawImage, forceRefresh = forceRefresh) { resolvedUrl ->
                 if (resolvedUrl == null) {
@@ -293,8 +300,13 @@ internal object MediaSourceResolver {
                     fullColor = fullColor,
                     kind = kind,
                     onAuthFailure = retryOnAuth,
-                    noAnswer = noAnswer,
-                    done = done,
+                    noAnswer = { silent = true },
+                    refused = refused,
+                    box = box,
+                    done = {
+                        if (silent) noAnswer()
+                        done(it)
+                    },
                 )
             }
         }
@@ -310,6 +322,8 @@ internal object MediaSourceResolver {
         kind: String,
         onAuthFailure: (() -> Unit)?,
         noAnswer: () -> Unit,
+        refused: () -> Unit,
+        box: PictureBox?,
         done: (DecodedBitmap?) -> Unit,
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
@@ -317,7 +331,7 @@ internal object MediaSourceResolver {
             val load = ImageLoads.start(kind, diagnosticLabel)
             val generation = VitroImageCache.generation
             val natural = IntArray(2)
-            DataImageLoader.load(trimmed, fullColor, ImagePool.executor, ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural) { bmp ->
+            DataImageLoader.load(trimmed, fullColor, ImagePool.forBox(box), ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural, box = box) { bmp ->
                 try {
                     if (bmp == null || generation != VitroImageCache.generation) {
                         done(null)
@@ -368,6 +382,7 @@ internal object MediaSourceResolver {
                     diagnosticUrl = diagnosticLabel,
                     onHttpStatus = { code -> if (code == 401 || code == 403) authFailed = true },
                     noAnswer = noAnswer,
+                    box = box,
                 ) { svg = it }
             } catch (_: ImageBody.SpoolBusy) {
                 requeued = true
@@ -391,6 +406,7 @@ internal object MediaSourceResolver {
                     ) { url, why -> ctx.main.post { ctx.session.svgNeedsFrontend(url, why) } }
                     else -> {
                         val got = bmp
+                        if (got == null && SvgFallback.reason(diagnosticLabel) == null) refused()
                         val natW = if (natural[0] > 0) natural[0] else got?.width ?: 0
                         val natH = if (natural[1] > 0) natural[1] else got?.height ?: 0
                         deliver(got?.let { DecodedBitmap(it, natW, natH) })
@@ -398,6 +414,6 @@ internal object MediaSourceResolver {
                 }
             }
         }
-        ImagePool.executor.execute { runFetch(null) }
+        ImagePool.forBox(box).execute { runFetch(null) }
     }
 }

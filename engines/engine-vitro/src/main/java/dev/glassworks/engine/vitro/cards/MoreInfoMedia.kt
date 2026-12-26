@@ -25,11 +25,12 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayHeightPx
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
 
-/** HA's more-info-media_player (frontend 20261125.1). Browse and Join open separate dialogs in HA. */
+/** HA's more-info-media_player (frontend 20261125.1). Browse opens HA's own dialog, Join [GroupSpeakersDialog]. */
 internal object MoreInfoMediaPresenter : MoreInfoPresenter {
     override val domains = setOf("media_player")
     override val padding = MoreInfoPadding.CONTENT
@@ -300,7 +301,7 @@ private class MediaDialog(private val host: MoreInfoHost, private val id: String
             // The grouping button slots its own ha-svg-icon, which `.controls-row ha-svg-icon` colors
             // `--ha-color-on-neutral-quiet`; the others' icons sit in ha-icon-button's shadow root, in its color.
             val join = add("mdi:speaker-multiple", "join", theme.color("ha-color-on-neutral-quiet")) {
-                host.inFrontend(id, "info", "More Info: join media players in Home Assistant")
+                GroupSpeakersDialog.show(ctx, id)
             }
             if (controls.members > 1) join.addView(badge(controls.members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
                 topMargin = ctx.px(2f)
@@ -429,7 +430,7 @@ internal class MediaCover(
         ctx.loadImage(url, view, fullColor = true, done = done)
     },
 ) : FrameLayout(ctx.context) {
-    private val small = resources.displayMetrics.heightPixels / ctx.dp <= 750f
+    private val small = resources.displayHeightPx / ctx.dp <= 750f
     val boxHeight = ctx.px(if (small) 120f else 320f)
     private val resting = ctx.px(if (small) 100f else 240f)
     private val radius = ctx.px(4f).toFloat()

@@ -1071,6 +1071,9 @@ class WebFallbackTest {
         val i = fallback.opens.indexOfFirst { it.background == Color.TRANSPARENT }
         val islandHost = fallback.opens[i].host
         val islandUrl = fallback.pages[i].loads.single()
+        islandHost.onTyped()
+        assertEquals("somebody types in the card (#4190)", 1, host.typed)
+        assertFalse("the dashboard keeps its size for the keyboard, with the card in it (#4204)", islandHost.clearsKeyboard)
         assertTrue("its own page loads", islandHost.allowsLoad(islandUrl))
         assertTrue(islandHost.allowsLoad("about:blank"))
         // The island page is under the island server's capability (`/<cap>/__vitro/island/<id>`).
@@ -1556,25 +1559,24 @@ class WebFallbackTest {
 
     // ---- entities rows Vitro doesn't draw ----
 
-    @Test fun aViewWithACastRowShowsInHomeAssistantsFrontend() {
-        // Cast rows still need HA's frontend (not drawn natively).
-        server.dashboardConfig = views("""{"title": "Cast", "path": "cast", "cards": [{"type": "entities", "entities": [
-            {"type": "cast", "view": "0"}]}]}""")
-        page().load("$base/wall-test/cast")
+    @Test fun aViewWithACustomRowShowsInHomeAssistantsFrontend() {
+        server.dashboardConfig = views("""{"title": "Banner", "path": "banner", "cards": [{"type": "entities", "entities": [
+            {"type": "custom:banner-row", "view": "0"}]}]}""")
+        page().load("$base/wall-test/banner")
         awaitMain("fallback") { pageFallback() != null }
-        assertEquals(listOf("$base/wall-test/cast"), pageFallback()!!.loads)
+        assertEquals(listOf("$base/wall-test/banner"), pageFallback()!!.loads)
     }
 
     @Test fun everySpecialRowVitroDoesntDrawCountsAndTheOnesItDrawsDont() {
         fun reason(row: String) = WebFallback.viewReason(LovelaceParser.parseView(0, JSONObject(
             """{"cards": [{"type": "entities", "entities": ["light.a", $row]}]}""",
         )))
-        for (t in listOf("cast", "climate-entity", "custom:multiple-entity-row")) {
+        for (t in listOf("climate-entity", "custom:template-entity-row")) {
             assertTrue(t, reason("""{"type": "$t", "name": "x", "entity": "light.b"}""")!!.startsWith("`entities` `entities[1].type: $t` isn't drawn natively"))
         }
         // In a conditional row too.
-        assertEquals("`entities` `entities[1].row.type: cast` isn't drawn natively: a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)", reason(
-            """{"type": "conditional", "conditions": [], "row": {"type": "cast", "view": "0"}}""",
+        assertEquals("`entities` `entities[1].row.type: custom:banner-row` isn't drawn natively: a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row)", reason(
+            """{"type": "conditional", "conditions": [], "row": {"type": "custom:banner-row", "view": "0"}}""",
         ))
         // The rows Vitro draws natively.
         for (domain in listOf(
@@ -1594,6 +1596,7 @@ class WebFallbackTest {
             """{"type": "call-service", "name": "Ring", "action": "script.ring"}""",
             """{"type": "text", "name": "Wi-Fi", "text": "Guest"}""",
             """{"type": "weblink", "url": "https://example.com/"}""",
+            """{"type": "cast", "view": "tv", "dashboard": "lovelace", "hide_if_unavailable": true}""",
             """{"type": "buttons", "entities": ["light.a", "light.b"]}""",
             """{"type": "conditional", "conditions": [{"condition": "state", "entity": "light.a", "state": "on"}], "row": {"type": "text", "name": "a", "text": "b"}}""",
         )) {

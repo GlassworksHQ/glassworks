@@ -14,16 +14,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -108,13 +110,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         return kotlin.math.floor(20f * ctx.dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, p.textSize, 1.2f * p.textSize) + 0.5f).toInt()
     }
 
-    private val keypad = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f))
-    }
+    private val keypad = CssColumn(ctx.context).apply { cssPadding(ctx, ctx.px(12f), 12f, ctx.px(12f), 12f) }
 
     /** HA's masked text field, for an alarm whose `code_format` is `text` (the keypad is for `number` codes). */
-    private val textCode = EditText(ctx.context).apply {
+    private val textCode = TypingField(ctx.context).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         setSingleLine(true)
         takesOneLine()
@@ -147,18 +146,26 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private fun shownArmStates(s: EntityState?): List<String> =
         if (config.raw.optJSONArray("states") != null) armStates else DEFAULT_STATES.filter { supports(s, it) }
 
-    private val col = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
+    private val col = object : CssColumn(ctx.context) {
+        /** The chip decides how high the header is, unless the name wraps: 32 CSS px of it. */
+        override fun exactOf(c: View): Double =
+            super.exactOf(c) + if (c === header && chip.visibility != GONE && c.measuredHeight == c.paddingTop + c.paddingBottom + ctx.px(32f)) 32.0 * ctx.dp - ctx.px(32f) else 0.0
+    }.apply {
         gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(0, 0, 0, ctx.px(16f))
+        cssPadding(ctx, 0, 0f, 0, 16f)
     }
+
+    private lateinit var header: AlarmHeader
 
     /** The name's lines are 28.8 CSS px each (#3469); the chip beside it and everything under it are whole px at 1.5x. */
     override val exactHeightPx: Float
-        get() = paddingTop + paddingBottom + col.exactColumnPx { c ->
-            if (c !is AlarmHeader || titleView.visibility == GONE) return@exactColumnPx null
+        get() {
+            val content = paddingTop + paddingBottom + col.exactHeightPx
+            if (titleView.visibility == GONE) return content
             val name = titleView.exactTextPx(1.2f * titleView.textSize)
-            c.paddingTop + c.paddingBottom + maxOf(name, if (chip.visibility == GONE) 0f else chip.measuredHeight.toFloat())
+            val within = header.measuredHeight - header.paddingTop - header.paddingBottom
+            // The chip's own height is in the column's already.
+            return if (chip.visibility != GONE && within == ctx.px(32f)) content else content - within + maxOf(name, if (chip.visibility == GONE) 0f else chip.measuredHeight.toFloat())
         }
 
     init {
@@ -173,7 +180,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         col.clipChildren = false
         col.clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
-        val header = AlarmHeader(titleView, chip, chipLabel, this).apply {
+        header = AlarmHeader(titleView, chip, chipLabel, this).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
             // The chip runs past the header's 16 px of padding (`h1.card-header` has no overflow): drawn up to the card's
@@ -181,15 +188,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             clipToPadding = false
         }
         chip.layoutParams = MarginLayoutParams(WRAP_CONTENT, ctx.px(32f))
-        col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        col.addView(header, ctx.cssRow(MATCH_PARENT, inside = listOf(20f, 24f)))
         col.addView(actionsRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        col.addView(codeField, LinearLayout.LayoutParams(ctx.px(CODE_FIELD_CSS), ctx.px(56f)).apply { topMargin = ctx.px(8f) })
-        col.addView(textCode, LinearLayout.LayoutParams(ctx.px(200f), WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
+        col.addView(codeField, ctx.cssRow(ctx.px(CODE_FIELD_CSS), 56f, top = 8f))
+        col.addView(textCode, ctx.cssRow(ctx.px(200f), top = 8f))
         buildKeypad()
         // `.keypad`: a grid of three 56 px columns 16 px apart in 12 px of padding, as wide as that whatever the card's
         // width, centered by the card's `align-items: center`: in a 150 px card it runs past both edges.
         val keypadWidth = 3 * ctx.px(56f) + 2 * ctx.px(16f) + 2 * ctx.px(12f)
-        col.addView(keypad, LinearLayout.LayoutParams(keypadWidth, WRAP_CONTENT).apply { topMargin = ctx.px(8f) })
+        col.addView(keypad, ctx.cssRow(keypadWidth, top = 8f))
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         val eid = config.entity
@@ -226,9 +233,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                     b.setGuardedClickListener { onKey(key) }
                     applyHaRipple(b, 28f * ctx.dp, ctx.theme.dark)
                 }
-                r.addView(b, LinearLayout.LayoutParams(ctx.px(56f), ctx.px(56f)).apply { if (cIdx > 0) marginStart = ctx.px(16f) })
+                r.addView(b, LinearLayout.LayoutParams(ctx.px(56f), LinearLayout.LayoutParams.MATCH_PARENT).apply { if (cIdx > 0) marginStart = ctx.px(16f) })
             }
-            keypad.addView(r, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { if (rIdx > 0) topMargin = ctx.px(16f) })
+            keypad.addView(r, ctx.cssRow(WRAP_CONTENT, 56f, top = if (rIdx > 0) 16f else 0f))
         }
     }
 
@@ -353,10 +360,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private class CenteredWrapRow(
         context: android.content.Context,
         private val card: View,
-    ) : android.view.ViewGroup(context) {
+    ) : android.view.ViewGroup(context), ExactHeight {
         private val lineOf = ArrayList<Int>()
         private val lineWidths = ArrayList<Double>()
-        private val lineHeights = ArrayList<Int>()
+        private val lineHeights = ArrayList<Double>()
         private var exactWidths = DoubleArray(0)
 
         override fun generateDefaultLayoutParams() = MarginLayoutParams(WRAP_CONTENT, WRAP_CONTENT)
@@ -376,6 +383,15 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         private fun exactSideMargin(c: View, lpMargin: Int, per: Int): Double =
             if (c is TextView) 240.0 / per else lpMargin.toDouble()
 
+        private val dp = resources.displayMetrics.density.toDouble()
+
+        /** A pill with its margins: 32 CSS px between two of 4. */
+        private fun exactHeight(c: View, lp: MarginLayoutParams): Double =
+            if (c is TextView) 40 * dp else (c.measuredHeight + lp.topMargin + lp.bottomMargin).toDouble()
+
+        override var exactHeightPx = Float.NaN
+            private set
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
             val bounded = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED
@@ -385,7 +401,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             lineOf.clear(); lineWidths.clear(); lineHeights.clear()
             if (exactWidths.size != childCount) exactWidths = DoubleArray(childCount)
             var lineW = 0.0
-            var lineH = 0
+            var lineH = 0.0
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 if (c.visibility == GONE) { lineOf += -1; exactWidths[i] = 0.0; continue }
@@ -397,10 +413,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 val cw = exactChildPillWidth(c, per, density)
                 exactWidths[i] = cw
                 val outerW = cw + exactSideMargin(c, lp.leftMargin, per) + exactSideMargin(c, lp.rightMargin, per)
-                val ch = c.measuredHeight + lp.topMargin + lp.bottomMargin
+                val ch = exactHeight(c, lp)
                 if (lineW > 0.0 && lineW + outerW > avail) {
                     lineWidths += lineW; lineHeights += lineH
-                    lineW = 0.0; lineH = 0
+                    lineW = 0.0; lineH = 0.0
                 }
                 lineOf += lineWidths.size
                 lineW += outerW
@@ -413,7 +429,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                 MeasureSpec.AT_MOST -> minOf(width, contentW)
                 else -> contentW
             }
-            setMeasuredDimension(w, paddingTop + lineHeights.sum() + paddingBottom)
+            exactHeightPx = (paddingTop + lineHeights.sum() + paddingBottom).toFloat()
+            setMeasuredDimension(w, ExactOrigin.roundHalfUp(exactHeightPx.toDouble()))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -425,7 +442,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val origin = ExactOrigin.of(this)
             var line = -1
             var x = 0.0
-            var y = paddingTop
+            var y = paddingTop.toDouble()
             for (i in 0 until childCount) {
                 val c = getChildAt(i)
                 val at = lineOf.getOrElse(i) { -1 }
@@ -436,14 +453,19 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
                     x = paddingLeft + (inner - lineWidths[at]) / 2.0
                 }
                 val lp = c.layoutParams as MarginLayoutParams
-                val top = y + (lineHeights[at] - c.measuredHeight - lp.topMargin - lp.bottomMargin) / 2 + lp.topMargin
+                val margin = if (c is TextView) 4 * dp else lp.topMargin.toDouble()
+                val top = y + (lineHeights[at] - exactHeight(c, lp)) / 2 + margin
                 val cw = exactWidths[i]
                 val startM = exactSideMargin(c, lp.leftMargin, per)
                 val endM = exactSideMargin(c, lp.rightMargin, per)
                 val start = x + startM
                 val from = if (rtl) exactW - start - cw else start
                 val left = ExactOrigin.snap(origin, from)
-                c.layout(left, top, ExactOrigin.snap(origin, from + cw), top + c.measuredHeight)
+                val upper = ExactOrigin.roundHalfUp(top)
+                val lower = ExactOrigin.roundHalfUp(top + exactHeight(c, lp) - 2 * margin)
+                if (lower - upper != c.measuredHeight)
+                    c.measure(MeasureSpec.makeMeasureSpec(c.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(lower - upper, MeasureSpec.EXACTLY))
+                c.layout(left, upper, ExactOrigin.snap(origin, from + cw), lower)
                 (c as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
                 x += cw + startM + endM
             }
@@ -512,7 +534,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     private fun render(s: EntityState?) {
         // HA's hui-alarm-panel-card: formatEntityName, the device and entity names when no `name` is set.
-        val title = config.name(s) ?: s?.displayName ?: "Alarm"
+        val title = (config.name(s) ?: s?.displayName ?: "Alarm").orNoLine()
         if (titleView.text.toString() != title) {
             titleView.text = title
             if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)

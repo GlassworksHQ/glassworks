@@ -27,6 +27,7 @@ internal object ErrorCardSpec : CardSpec(
 
 internal object SectionCardSpec : CardSpec(
     type = "section",
+    configError = { SmallCardConfigs.SECTION_CARD_ERROR },
     build = { HaErrorCardView(ctx, SmallCardConfigs.SECTION_CARD_ERROR) },
     masonry = MasonrySize.Static { 1 },
     // hui-error-card (a `section` card, a config HA rejects): 6 columns, 1 row, and never less.

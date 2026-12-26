@@ -10,12 +10,14 @@ import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.theme.CssMedia
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -128,6 +130,9 @@ data class ViewConfig(
     /** Object-form `background` (`{ image, size, alignment, repeat, opacity, attachment }`, #3360), or null. */
     val backgroundObject: JSONObject? = null,
 ) {
+    /** Whether a card in it has an `@media` ([dev.glassworks.engine.vitro.ui.ViewMedia]): asked once per config, so a view without one pays nothing more. */
+    internal val asksMedia: Boolean by lazy { (CardRouter.viewRoots(this).map { it.card } + badges).any { CssMedia.asks(it.raw) } }
+
     /**
      * Drawn as HA's sections view ([CardRouter.viewRoots], VitroView's `buildViewTree`): sections, a sidebar, a header
      * card, a footer card, or badges (which HA's sections view draws in its header, laid out by `header` and checked
@@ -157,6 +162,12 @@ data class ViewConfig(
             c.type == "custom:auto-entities" || CardRouter.producedCards(c, perEntity = false).any { walk(it.value) }
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
+
+    @Volatile private var iconsNamed: Pair<IslandScripts, Set<String>>? = null
+
+    /** The icons of other sets than MDI its native cards name themselves, by their keys (`phu:ard`): see [NamedIcons]. Kept for the last [scripts]. */
+    internal fun namedIcons(scripts: IslandScripts): Set<String> =
+        (iconsNamed?.takeIf { it.first == scripts } ?: (scripts to NamedIcons.of(this, scripts)).also { iconsNamed = it }).second
 
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
@@ -1026,8 +1037,8 @@ object HaCardSize {
      * feature below, or the ones after the inline feature (a vertical card's are never inline) in up to two columns.
      */
     private fun mushroomTemplateSize(raw: JSONObject): Int {
-        // JavaScript truthiness: a string with only spaces counts, an empty one doesn't.
-        fun has(k: String) = raw.optString(k).isNotEmpty()
+        // JavaScript truthiness: a string with only spaces counts, an empty one or JSON null doesn't.
+        fun has(k: String) = !raw.isNull(k) && raw.optString(k).isNotEmpty()
         val vertical = if (raw.has("vertical") && !raw.isNull("vertical")) raw.optBoolean("vertical", false) else raw.optString("layout") == "vertical"
         val features = raw.optJSONArray("features")?.length() ?: 0
         val inline = !vertical && raw.optString("features_position") == "inline"

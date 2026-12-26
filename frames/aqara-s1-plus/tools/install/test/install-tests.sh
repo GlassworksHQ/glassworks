@@ -138,6 +138,10 @@ case "$cmd" in
   *"--ez remove_admin true") put admin 0; [ "$(st down-after-admin)" = 1 ] && put socket-down 1 ;;
   "dumpsys device_policy") [ "$(st admin)" = 1 ] && echo "Admin sh.edm.s1kiosk/.AdminReceiver" || echo "no admins" ;;
   "dpm set-active-admin sh.edm.s1kiosk/.AdminReceiver") put admin 1 ;;
+  # overlay=refused: Android keeps it off and reports no error
+  "appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow") [ "$(st overlay)" = refused ] || put overlay allow ;;
+  "appops get sh.edm.s1kiosk SYSTEM_ALERT_WINDOW") [ -n "$(st overlay-uid)" ] && echo "Uid mode: SYSTEM_ALERT_WINDOW: $(st overlay-uid)"
+    case "$(st overlay)" in allow) echo "SYSTEM_ALERT_WINDOW: allow; time=+10s824ms ago; rejectTime=+676ms ago; duration=+4ms" ;; *) [ -n "$(st overlay-uid)" ] && echo "SYSTEM_ALERT_WINDOW: ignore" || echo "No operations." ;; esac ;;
   "pm disable-user --user 0 sh.edm.s1kiosk")
     [ "$(st disable)" = fail ] && { echo "Error: java.lang.SecurityException"; exit 255; }
     [ "$(st installed)" = none ] && { echo "Error: java.lang.IllegalArgumentException: Unknown package: sh.edm.s1kiosk"; exit 255; }
@@ -222,7 +226,7 @@ APK="$T/kiosk-release.apk"; echo apk > "$APK"
 
 # A debug build with its data, as HOME + device admin, on Wi-Fi it saved.
 panel() { # [wifi fixture]
-  rm -rf "$T/panel" "$T"/{adb.log,root-cmds,root.log,violations,unkeyed,fw.iptables,fw.ip6tables,fw-fail,stop-after,main.pid,improv.got,installed,disabled,root,admin,home,new-install,uninstall,restore,disable,old-install,list,chooser,handover.log,old-carries,down-after-admin,socket-down,handover.passing,downgrade} "$T"/app.* "$T"/copy.*
+  rm -rf "${T:?}/panel" "${T:?}"/{adb.log,root-cmds,root.log,violations,unkeyed,fw.iptables,fw.ip6tables,fw-fail,stop-after,main.pid,improv.got,installed,disabled,root,admin,home,new-install,uninstall,restore,disable,old-install,list,chooser,handover.log,old-carries,down-after-admin,socket-down,handover.passing,downgrade,overlay,overlay-uid} "$T"/app.* "$T"/copy.*
   mkdir -p "$T/panel"
   cp "$FIX/WifiConfigStore.xml" "$T/WifiConfigStore.xml"
   fresh_data 10071 debug
@@ -418,6 +422,19 @@ check "says how to send the Wi-Fi again" has "$out" "forgot its Wi-Fi \"Home & G
 check "settings reset, said so" has "$out" "settings were reset"
 check "no secrets read without root (#584)" test ! -e "$T/handover.log"
 check "ends enabled, release" test "$(cat "$T/installed") $(cat "$T/disabled")" = "release 0"
+check "drawing over other apps allowed, so no warning" bash -c '[ "$(cat "$1")" = allow ] && ! grep -q "draw over other apps" <<<"$2"' _ "$T/overlay" "$out"
+
+echo "== install.sh: Android doesn't allow drawing over other apps"
+panel; printf 0 > "$T/root"; printf refused > "$T/overlay"
+out=$(inst --switch); rc=$?
+check "exit 0: the rest is still set up" test $rc -eq 0
+check "says so" has "$out" "WARNING: Android doesn't let Glassworks draw over other apps"
+check "...and how to try again" has "$out" "adb shell appops set sh.edm.s1kiosk SYSTEM_ALERT_WINDOW allow"
+check "ends as the home app with its admin" test "$(cat "$T/installed") $(cat "$T/disabled") $(cat "$T/admin")" = "release 0 1"
+panel; printf 0 > "$T/root"; printf ignore > "$T/overlay-uid"
+check "allowed for the package, refused for its uid, which wins: says so" has "$(inst --switch)" "WARNING: Android doesn't let Glassworks draw over other apps"
+panel; printf 0 > "$T/root"; printf refused > "$T/overlay"; printf allow > "$T/overlay-uid"
+check "the other way round: allowed, so no warning" hasnt "$(inst --switch)" "draw over other apps"
 
 echo "== install.sh: from an app of #574, which hands over only the key (#584)"
 panel; printf key > "$T/old-carries"

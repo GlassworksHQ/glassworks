@@ -32,6 +32,9 @@ internal object ThemeDefaults {
         "history-unknown-color" to ("#606060" to "#606060"),
         "disabled-color" to ("#bdbdbd" to "#464646"),
         "divider-color" to ("#0000001f" to "#e1e1e11f"),
+        // A light's ring: `var(--scrollbar-thumb-color)`.
+        "slider-track-color" to ("#c2c2c2" to "#6e6e6e"),
+        "scrollbar-thumb-color" to ("#c2c2c2" to "#6e6e6e"),
         "table-header-background-color" to ("#f5f5f5" to "#ffffff0d"),
         "light-primary-color" to ("#b3e5fc" to "#b3e5fc"),
         "error-color" to ("#db4437" to "#db4437"),
@@ -64,6 +67,7 @@ internal object ThemeDefaults {
         "state-fan-active-color" to ("#00bcd4" to "#00bcd4"),
         "state-cover-active-color" to ("#2196f3" to "#2196f3"),
         "state-person-home-color" to ("#4caf50" to "#4caf50"),
+        "mdc-select-label-ink-color" to ("#00000099" to "#ffffff99"),
         "state-climate-heat-color" to ("#ff6f22" to "#ff6f22"),
         "state-climate-cool-color" to ("#2196f3" to "#2196f3"),
         "state-climate-dry-color" to ("#ff9800" to "#ff9800"),
@@ -134,12 +138,21 @@ internal object ThemeDefaults {
         "rgb-card-background-color" to ("255, 255, 255" to "28,28,28"),
     )
 
-    /** Names HA's page doesn't declare: the card's own CSS defaults, and the active color of a sensor. */
+    /**
+     * Names HA's page doesn't declare: the card's own CSS defaults, and the active color of a sensor. And its YAML editor's, of
+     * which it declares the dark ones alone (color.globals.ts; [HaRootVars] leaves them out): light has codemirror.ts's own.
+     */
     private val OWN: Map<String, Pair<String, String>> = linkedMapOf(
         "ha-card-background" to ("var(--card-background-color)" to "var(--card-background-color)"),
         "ha-card-border-width" to ("1px" to "1px"),
         "ha-card-border-radius" to ("12px" to "12px"),
         "state-sensor-active-color" to ("#2196f3" to "#2196f3"),
+        "codemirror-property" to ("#990055" to "#c792ea"),
+        "codemirror-def" to ("#8da6ce" to "#82aaff"),
+        "codemirror-string" to ("#0077aa" to "#c3e88d"),
+        "codemirror-number" to ("#ca7841" to "#ff5370"),
+        "codemirror-atom" to ("#ff9900" to "#f78c6c"),
+        "codemirror-operator" to ("#cda869" to "#89ddff"),
     )
 
     /** [OWN]'s names, for the test that HA's page declares none of them. */

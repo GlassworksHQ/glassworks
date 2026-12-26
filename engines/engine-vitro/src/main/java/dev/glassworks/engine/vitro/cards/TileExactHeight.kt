@@ -61,7 +61,9 @@ internal fun maxHeightCaps(mod: CardModStyle, cardCss: Double): Boolean {
  * exceed the height.
  */
 internal fun TileCardView.tileHeightSpec(heightMeasureSpec: Int): Int {
-    if (!isTile) return heightMeasureSpec
+    if (!isTile) {
+        return if (mushroomCardFillsContainer) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+    }
     val mod = activeCardMod
     if (mod.positionFixed) return heightMeasureSpec
     if (mod.fixedHeight == "auto") {
@@ -104,7 +106,13 @@ private fun TileCardView.tileContentCssAndLaid(
         if (row.measuredHeight != padPx + iconPx + linesPx) return null
         10f + 36f + 10f + 10f + tileLinesExactPx(ctx, true, false, title, state) / dp
     }
-    var laidPx = row.measuredHeight
+    val (featuresCss, featuresPx) = featuresCssAndLaid(ctx, container) ?: return null
+    return (infoCss + featuresCss) to row.measuredHeight + featuresPx
+}
+
+/** The features under the info in [container], CSS px, and as laid out in whole px. Null when one isn't 42 px over a 12 px gap. */
+internal fun featuresCssAndLaid(ctx: VitroCardContext, container: LinearLayout): Pair<Float, Int>? {
+    var laidPx = 0
     var featuresCss = 0f
     if (container.childCount > 1) {
         val featH = ctx.px(FEATURE_HEIGHT_CSS)
@@ -127,10 +135,13 @@ private fun TileCardView.tileContentCssAndLaid(
         if (container.paddingBottom != gaps) return null
         laidPx += gaps
     }
-    return (infoCss + featuresCss) to laidPx
+    return featuresCss to laidPx
 }
 
-private fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float {
+/** Whether a card_mod `height:` leaves the card its content's: none, `auto`, or a percentage under a parent of auto height. */
+internal fun autoHeight(height: String?): Boolean = height == null || height == "auto" || PERCENT_HEIGHT.matches(height)
+
+internal fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float {
     val modTop = mod.paddingInsets?.top ?: mod.paddingDp
     val padTopCss = if (modTop != null && cardContext.px(modTop) == paddingTop) modTop else paddingTop / dp
     val modBot = mod.paddingInsets?.bottom ?: mod.paddingDp
@@ -143,7 +154,7 @@ private fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float
  * own height (in a stack, masonry column, `rows: auto`, or panel — with or without bottom features) or with an in-flow
  * literal card_mod `height: Npx`. Percentage heights act as `auto` under an auto-height parent; `min-height` skips only
  * when non-literal or exceeding the card's CSS height; `max-height` skips only when non-literal or below it. NaN
- * otherwise and for Mushroom cards.
+ * otherwise. A Mushroom card's: [mushroomExactHeightPx].
  */
 internal fun TileCardView.tileExactHeightPx(
     ctx: VitroCardContext,
@@ -153,13 +164,13 @@ internal fun TileCardView.tileExactHeightPx(
     title: View,
     state: View,
 ): Float {
-    if (!isTile || missingWarning?.visibility == View.VISIBLE) return Float.NaN
+    if (missingWarning?.visibility == View.VISIBLE) return Float.NaN
+    if (!isTile) return mushroomExactHeightPx()
     val mod = activeCardMod
     if (mod.positionFixed) return Float.NaN
     val dp = resources.displayMetrics.density
     tileModHeightCss(mod)?.let { h -> return if (minHeightExceeds(mod, h.toDouble())) Float.NaN else h * dp }
-    val fixed = mod.fixedHeight
-    if (fixed != null && fixed != "auto" && !PERCENT_HEIGHT.matches(fixed)) return Float.NaN
+    if (!autoHeight(mod.fixedHeight)) return Float.NaN
     val (contentCss, _) = tileContentCssAndLaid(ctx, container, vertical, fixedInfo, title, state) ?: return Float.NaN
     val padCss = verticalPaddingCss(mod, dp)
     val cardCss = (padCss + contentCss).toDouble()
@@ -280,4 +291,70 @@ internal fun TileCardView.alignTileOriginY(
         vertical = vertical, fixedInfo = fixedInfo,
         lines = tileLinePx(ctx, infoStyle), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
     )
+}
+
+/**
+ * CSS `max-content` width for sidebar flex sizing (`hui-sidebar-view` `#main` / `#sidebar`, `flex-basis: auto`, #4360).
+ * A horizontal tile or Mushroom card puts its info column in a `LinearLayout` with `width = 0, weight = 1f`, which
+ * Android measures at 0 under `AT_MOST`, losing the label text's width; this measures the info row's unwrapped width
+ * plus the card's borders and padding directly.
+ */
+internal fun TileCardView.tilePreferredWidthPx(minWidthPx: Int): Int {
+    fun ViewGroup.MarginLayoutParams.horizontalMargins(): Int =
+        if (isMarginRelative) marginStart + marginEnd else leftMargin + rightMargin
+
+    // Measure unwrapped text directly without calling TextView.measure(UNSPECIFIED), so GeckoCutText's cut state and
+    // memoization are not disturbed during SidebarColumnsLayout's AT_MOST sizing pass (#4360).
+    fun unwrappedWidth(view: View): Int {
+        val tv = view as? android.widget.TextView ?: return 0
+        val raw = tv.text
+        if (raw.isNullOrEmpty()) return tv.compoundPaddingLeft + tv.compoundPaddingRight
+        val method = tv.transformationMethod
+        val inner = if (dev.glassworks.engine.vitro.ui.GeckoCutTransforms.isCut(method)) {
+            dev.glassworks.engine.vitro.ui.GeckoCutTransforms.cutInner(method)
+        } else {
+            method
+        }
+        val whole = inner?.getTransformation(raw, tv) ?: raw
+        return kotlin.math.ceil(android.text.Layout.getDesiredWidth(whole, tv.paint).toDouble()).toInt() +
+            tv.compoundPaddingLeft + tv.compoundPaddingRight
+    }
+
+    val row: LinearLayout
+    val iconView: View?
+    val labelsView: View
+    val primary: View
+    val secondary: View
+    val outer: View
+    val m = mushroom
+    if (m != null) {
+        row = m.row
+        iconView = row.getChildAt(0)
+        labelsView = row.getChildAt(1)
+        primary = m.primary
+        secondary = m.secondary
+        outer = if (row.parent === this) row else row.parent as View
+    } else {
+        labelsView = titleView.parent as? View ?: return minWidthPx
+        row = labelsView.parent as? LinearLayout ?: return minWidthPx
+        iconView = iconFrame
+        primary = titleView
+        secondary = stateView
+        outer = (tileContainer ?: mushroomColumn) ?: return minWidthPx
+    }
+    val linesW = listOf(primary, secondary).filter { it.visibility != View.GONE }.maxOfOrNull(::unwrappedWidth) ?: 0
+    val iconW = iconView?.takeIf { it.visibility != View.GONE }?.let { v ->
+        val lp = v.layoutParams as ViewGroup.MarginLayoutParams
+        lp.width.coerceAtLeast(0) + lp.horizontalMargins()
+    } ?: 0
+    val labelsMargins = (labelsView.layoutParams as? ViewGroup.MarginLayoutParams)?.horizontalMargins() ?: 0
+    val inlineW = if (inlineFeatures?.visibility == View.VISIBLE) surfaceContext.px(12f) else 0
+    val innerW = if (row.orientation == LinearLayout.VERTICAL) {
+        maxOf(iconW, linesW)
+    } else {
+        iconW + labelsMargins + linesW + inlineW
+    }
+    val rowW = row.paddingStart + row.paddingEnd + innerW
+    val outerMargins = (outer.layoutParams as? ViewGroup.MarginLayoutParams)?.horizontalMargins() ?: 0
+    return maxOf(minWidthPx, paddingLeft + paddingRight + outerMargins + rowW)
 }

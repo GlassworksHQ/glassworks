@@ -36,7 +36,10 @@ import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
  * Native HA `thermostat` (`hui-thermostat-card`), and through [HumidifierCardView] `humidifier`
  * (`hui-humidifier-card`, laid out the same): a 270° dial, and HA's card features under it ([CardFeaturesBox]).
  */
-open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
+open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY, CssMinContent {
+    /** `ha-state-control-climate-temperature` sizes its circular slider to 320 px + 2x8 px container padding (338 px with 1 px ha-card borders). */
+    override fun minContentWidthPx(): Int = if (header.visibility == GONE) 0 else ctx.px(336f) + paddingLeft + paddingRight
+    override fun minContentExactPx(): Float = if (header.visibility == GONE) 0f else 336f * ctx.dp + paddingLeft + paddingRight
     /** A humidifier's card: HA's humidity control in the dial, humidifier.set_humidity. */
     private val humid = config.entity?.startsWith("humidifier.") == true
     // The thermostat's and humidifier's `.title`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap`
@@ -347,7 +350,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         val state = s?.state ?: "unavailable"
         fun num(key: String) = (attrs[key] as? Number)?.toDouble()
         val target = num("humidity")?.takeIf { state != "unavailable" }
-        dial.dehumidifier = attrs["device_class"] == "dehumidifier"
+        dial.deviceClass = s?.deviceClass
         dial.label = actionLabel(s, "action")
         dial.bind(
             min = num("min_humidity") ?: 0.0,

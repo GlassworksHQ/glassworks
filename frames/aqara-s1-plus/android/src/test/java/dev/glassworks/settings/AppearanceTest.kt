@@ -199,7 +199,7 @@ class AppearanceTest {
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains(CoreSettings.CUSTOM_NOTE))
-        assertTrue("each color row shows its color", page.contains("""<i class="dot" style="background:#38bdf8" aria-hidden="true"></i>#38bdf8"""))
+        assertTrue("each color row shows its color", page.contains("""<i class="ink" style="background:#38bdf8" aria-hidden="true"></i>#38bdf8"""))
         val key = "${CoreSettings.CUSTOM_DARK_TITLE}/${CoreSettings.CUSTOM_LIGHT_A}"
         val sheet = b.get("/${CoreSettings.APPEARANCE}?edit=${java.net.URLEncoder.encode(key, "UTF-8")}").text()
         assertTrue(sheet.contains("""<input type="color" name="value" value="#38bdf8" list="cpk-s""""))

@@ -42,6 +42,28 @@ class ManageCssTest {
         }
     }
 
+    /** A chip's dot is [Tokens.Chip.DOT] with only the chip's gap beside it, in the stylesheet the signed-in pages carry. */
+    @Test
+    fun chipDotKeepsItsSizeInEveryRow() {
+        val dot = listOf(El("span", "chip"), El("i", "dot", "ok"))
+        val places = mapOf(
+            "Overview pane row" to listOf(El("section", "card", "list"), El("a", "row")) + dot,
+            "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act")) + dot,
+            "pane heading" to listOf(El("div", "phr"), El("span", "pchip")) + dot,
+        )
+        val all = rules(ManagePages.MANAGE_CSS + ManagePages.DIALOG_CSS)
+        for (phone in listOf(false, true)) {
+            val rules = all.filter { phone || it.media?.contains("max-width") != true }
+            for ((place, path) in places) {
+                val at = "$place, ${if (phone) "phone" else "desktop"}"
+                assertEquals("$at: width", "${Tokens.Chip.DOT}px", computed(rules, path, "width"))
+                assertEquals("$at: height", "${Tokens.Chip.DOT}px", computed(rules, path, "height"))
+                assertEquals("$at: margin", null, computed(rules, path, "margin-right"))
+                assertEquals("$at: border", null, computed(rules, path, "border"))
+            }
+        }
+    }
+
     /**
      * The phone's menu button styles its own summary only (2026-11-15): `.menu summary` also hit the nav's
      * "Off · 1" group inside the dropdown, squashing it into a 28 px column. Nothing in the dropdown takes a
@@ -78,6 +100,14 @@ class ManageCssTest {
             assertEquals("absolute", computed(rules, tip, "position"))
         }
         assertEquals("relative", computed(all, listOf(El("p", "meta", "lgm")), "position"))
+    }
+
+    /** "Home Assistant & Dashboard" is wider than the sidebar in some languages: it takes a second line, as on the panel. */
+    @Test
+    fun longNamesInTheMenuWrapInsteadOfBeingCut() {
+        val name = listOf(El("nav"), El("a", "ni"), El("span", "nt"))
+        val rules = rules(ManagePages.MANAGE_CSS + ManagePages.DIALOG_CSS)
+        for (prop in listOf("white-space", "text-overflow", "overflow")) assertEquals(prop, null, computed(rules, name, prop))
     }
 
     /** The cascade keeps up with the stylesheet: a row's text still gets its own look. */

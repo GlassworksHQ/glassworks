@@ -26,6 +26,9 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -44,6 +47,8 @@ import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
@@ -52,9 +57,12 @@ import kotlin.math.roundToInt
  * to HA's `translate(-50%, -50%)`), plus `conditional` elements' children. The background image is `image`, else the
  * `camera_image` entity's picture.
  */
-class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight {
+class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
     private val floorplan = FloorplanLayout(ctx.context)
-    private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val imageView: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val sized = SizedPicture(ctx, imageView) {
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
+    }
 
     /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
@@ -70,6 +78,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
+    private val broken = BrokenPicture(ctx, floorplan, { FloorplanLayout.Params(fill = true, takesTouch = false) }) { imageView }
 
     /** Conditional elements' children whose conditions read the clock or the user: checked each second, and as the card resumes. */
     private val timedChecks = ArrayList<() -> Unit>()
@@ -80,6 +89,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun checkScreen() {
         if (screenChecks.isNotEmpty()) runGuarded("resize") { screenChecks.forEach { it() } }
     }
+
+    override fun viewportChanged() = checkScreen()
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
@@ -147,6 +158,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         ++imageRequest
         loadingUrl = null
         shownUrl = null
+        sized.clear()
+        broken.asked(null)
         imageView.setImageDrawable(null)
     }
 
@@ -155,15 +168,18 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // Every request after this one (or a return to the picture on screen) takes ownership from it: only the newest
         // call may clear [loadingUrl] or show its picture.
         val request = ++imageRequest
+        broken.asked(url)
         if (url == shownUrl) {
             loadingUrl = null
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this) { bmp ->
-            if (request != imageRequest) return@loadImage
+        sized.load(url, refused = { if (request == imageRequest) { clearImage(); broken.show(url) } }) { bmp ->
+            // Again, sharper, for the same request ([SizedPicture]).
+            if (request != imageRequest) return@load
             loadingUrl = null
-            if (bmp == null) return@loadImage
+            if (bmp == null) return@load
+            broken.hide()
             shownUrl = url
             imageView.setImageBitmap(bmp)
             if (fixedRatio == null && bmp.width > 0) {
@@ -335,8 +351,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
     }
 
-    private fun overlayColor(alpha: Float) = CardSurface.withAlpha(ctx.theme.cardBackgroundColor, alpha)
-
     private fun tintFor(s: EntityState?): Int = s?.lightTintColor() ?: iconColorFor(ctx, s)
 
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
@@ -465,18 +479,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
 
         /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
-        fun parseAspectRatio(v: String?): Float? {
-            val t = v?.trim().orEmpty()
-            if (t.isEmpty()) return null
-            if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.takeIf { it > 0f }?.div(100f)
-            val parts = t.split(':', 'x', 'X')
-            if (parts.size == 2) {
-                val w = parts[0].trim().toFloatOrNull() ?: return null
-                val h = parts[1].trim().toFloatOrNull() ?: return null
-                return if (w > 0f && h > 0f) h / w else null
-            }
-            return t.toFloatOrNull()?.takeIf { it > 0f }?.let { 1f / it }
-        }
+        fun parseAspectRatio(v: String?): Float? = PictureAspect.heightOverWidth(v)
 
         /** The drawable `elements[]` of a card, in order, each with its fractional position. */
         fun parseElements(arr: JSONArray?): List<PictureElement> {

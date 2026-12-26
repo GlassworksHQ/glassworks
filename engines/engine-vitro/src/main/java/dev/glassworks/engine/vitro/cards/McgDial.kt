@@ -11,6 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import android.view.animation.PathInterpolator
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -115,7 +116,7 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
     private var textScale = 1f
     private var mainWidth = 0f
     private var spaceWidth = 0f
-    private var unitXHalf = 0f
+    private var unitMiddle = 0f
     private var mainXHalf = 0f
 
     /** A gauge with a numeric state: the arc, its color, the state and unit (null text: `show_state: false`), the icon. */
@@ -161,6 +162,7 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
 
     private fun setIcon(name: String?, center: Boolean, color: Int) {
         icon = name?.let { MdiIcons.pathFor(it) }
+        if (icon?.isEmpty == true) IconSets.await(this, name.orEmpty())
         iconCenter = center
         iconPaint.color = color
     }
@@ -264,7 +266,7 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
         canvas.drawText(t, x0, cy + mainXHalf, valuePaint)
         if (unit.isNotEmpty()) {
             val ux = x0 + mainWidth + spaceWidth - DX * k * s
-            canvas.drawText(unit, ux, cy + unitXHalf - 0.8f * UNIT_EM * shape.statePx * k * s, unitPaint)
+            canvas.drawText(unit, ux, cy + unitMiddle - 0.8f * UNIT_EM * shape.statePx * k * s, unitPaint)
         }
     }
 
@@ -279,7 +281,11 @@ internal class McgDialView(private val ctx: VitroCardContext, private val shape:
         unitPaint.textSize = size * UNIT_EM
         unitPaint.cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, size * UNIT_EM / ctx.dp)
         unitPaint.alpha = (0.6f * 255).toInt()
-        unitXHalf = GeckoMiddleIcon.xHeight(unitPaint) / 2f
+        // GeckoView centers the raised `<tspan>` by its whole ascent and descent, not by its x-height as the value: measured on
+        // its page at eight sizes, from 13 to 37 px, within a tenth of a px (#4455). The source doesn't say so.
+        val fm = unitPaint.fontMetrics
+        val (up, down) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, unitPaint.textSize)
+        unitMiddle = (up - down) / 2f
         unitWidth = if (unit.isEmpty()) 0f else unitPaint.measureText(unit)
     }
 

@@ -16,6 +16,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.pocket.PocketParts
 import dev.glassworks.screen.PresenceRelay
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.auth.HaTokenClient
@@ -163,6 +164,9 @@ interface Glassworks {
     /** The code the panel shows for the Manage page (sign-in without HA, dangerous actions). KioskService draws it. */
     val panelCode: PanelCode
 
+    /** The optional PIN in front of the settings menu and the code sign-in: one for the app, so its count of wrong tries is too. */
+    fun pinLock(context: Context): dev.glassworks.settings.PinLock
+
     /** Last voice assistant state, exposed to the page via MainActivity.stateJson(). */
     var voiceState: String
 
@@ -188,6 +192,13 @@ interface Glassworks {
 /** The app's Application: it owns the runtime. */
 interface GlassworksApp {
     val glassworks: Glassworks
+
+    /**
+     * Glassworks Pocket's activity and launcher entries, in an app that can be it: a fresh install of one may ask which it
+     * is (dev.glassworks.pocket.FirstRun). Asked before [glassworks] is made, so it must not make it. Null for every app
+     * that is only a wall panel.
+     */
+    val pocket: PocketParts? get() = null
 }
 
 val Context.glassworks: Glassworks get() = (applicationContext as GlassworksApp).glassworks

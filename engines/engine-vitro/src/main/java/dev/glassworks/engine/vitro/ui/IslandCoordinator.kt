@@ -334,7 +334,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
         if (IslandCardSizes.size(card.raw) == size) return
         val v = view
         val cfg = v.dashboard
-        val width = (v.resources.displayMetrics.widthPixels / v.dp).toInt()
+        val width = v.viewport.widthDp
         fun holds(c: ViewConfig) = c.cards.any { root -> v.holdsCard(root, card.raw.toString()) }
         val masonry = cfg?.views?.withIndex()?.filter { (i, c) -> v.viewCache[i] != null && v.isMasonry(c) && holds(c) }.orEmpty()
         // A read-only look at the states: this probe isn't a build, and mustn't note guesses for one in progress.
@@ -345,7 +345,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
             val after = HaMasonry.place(c.cards, width, states, v.sidebar.docked).let { (p, n) -> p.toList() to n }
             if (after == before[i]) continue
             Log.i(TAG, "View '${i + 1}': ${logCardType(card.type)} weighs $size (its getCardSize): its masonry columns are placed again")
-            if (i == v.currentViewIndex && v.webViewIndex == null) v.renderView(i, forceRebuild = true, pushHistory = false) else v.viewCache.staleViews += i
+            if (i == v.currentViewIndex && v.webViewIndex == null) v.renderView(i, forceRebuild = true, pushHistory = false, inPlace = true) else v.viewCache.staleViews += i
         }
     }
 

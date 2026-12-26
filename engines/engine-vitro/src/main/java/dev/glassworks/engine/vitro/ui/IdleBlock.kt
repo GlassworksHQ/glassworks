@@ -75,6 +75,9 @@ internal class IdleBlock(
     /** For a view people use: what its cards open on the page. */
     private val opens = block.use?.let { BlockOpens(page, it, inFrontend) }
 
+    /** For a view over the screensaver: what a tap on it may do. */
+    private val taps = block.taps?.let { SaverTaps(page.mainHandler, it) }
+
     /** The page's theme or language changed: what shows is built again, though the view is the same. */
     private var stale = false
 
@@ -244,9 +247,12 @@ internal class IdleBlock(
         val h = VitroView(own, page.store, Color.TRANSPARENT)
         own.view = WeakReference(h)
         h.removeAllViews() // the header, sidebar and toasts: only the cards go in
+        h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
+        page.viewport.roots += h
         h.session = session
-        // Setting it said that sheets open over the block: they open over the page.
+        // Setting it said that sheets open over the block, and that its builds share their frames with the graphs: the page's do.
         session.stateDraws.sheetOpen = { page.sheetOpen }
+        session.graphTurns.frames = page.scheduler
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
@@ -261,7 +267,7 @@ internal class IdleBlock(
             val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
             val theme = if (block.clearCards) resolved.withoutCardSurface(block.ink) else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
-                .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(block.ink.takeIf { block.clearCards }, opens?.let { o -> o::opens }))) }.withFontFamily(VitroFonts.familyFor(theme))
+                .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(block.ink.takeIf { block.clearCards }, opens?.let { o -> o::opens }, taps))) }.withFontFamily(VitroFonts.familyFor(theme))
             val cards = h.layOut(view, ctx)
             cards.layoutDirection = page.layoutDirection
             h.addView(cards, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -278,11 +284,13 @@ internal class IdleBlock(
             OpenWindows.use(h, page)
             return h // as tall as its cards: whoever placed it scrolls what doesn't fit
         }
-        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null })
+        taps?.let { OpenWindows.tapped(h, it) }
+        return IdleBlockFrame(h, h.px(INSET_DP.toFloat()), shaded = block.clearCards, about = view.title.ifEmpty { null }, taps)
     }
 
     /** [VitroView.buildViewTree]'s layouts, for a block [ViewBlock.widthDp] wide that doesn't scroll. */
-    private fun VitroView.layOut(view: ViewConfig, ctx: VitroCardContext): View {
+    private fun VitroView.layOut(config: ViewConfig, ctx: VitroCardContext): View {
+        val view = ViewMedia(viewport).of(config)
         fun card(card: CardConfig, on: VitroCardContext = ctx) = wrapVisibility(card, buildCard(card, on, fillViewport = false), ctx)
         val only = view.cards.firstOrNull()
         return when {
@@ -316,9 +324,12 @@ internal class IdleBlock(
     }
 
     private fun release(it: Shown) {
+        taps?.waits()
+        ActionGestures.clear(it.host) // a tap that waits for a second one goes with its card
         OpenWindows.letGo(it.host)
         it.cards.forEach(::releaseBuildListeners)
         releaseBuildListeners(it.host)
+        page.viewport.roots -= it.host
         it.host.cancelPendingBuilds()
         WebFonts.removeListener(it.host.fontListener)
         it.host.session = null
@@ -328,6 +339,7 @@ internal class IdleBlock(
     override fun close() {
         if (closed) return
         closed = true
+        taps?.close()
         page.mainHandler.removeCallbacks(away)
         page.mainHandler.removeCallbacks(readAgain)
         endings.forEach { it() }
@@ -367,11 +379,13 @@ internal fun ResolvedTheme.withoutCardSurface(ink: ViewBlock.Ink = ViewBlock.Ink
         "secondary-text-color" to css(ink.quiet),
     ) + ink.ground?.let { mapOf("card-background-color" to css(it)) }.orEmpty(),
     cardBackgroundColor = ink.ground ?: Color.TRANSPARENT,
+    cardBackgroundLayers = null,
     cardBorderColor = Color.TRANSPARENT,
     cardBorderWidthDp = 0f,
     cardElevationDp = 0f,
     primaryTextColor = ink.text,
     secondaryTextColor = ink.quiet,
+    solidCardColor = ink.ground ?: Color.TRANSPARENT,
 )
 
 private fun css(color: Int) = "#%06x".format(java.util.Locale.ROOT, color and 0xFFFFFF)

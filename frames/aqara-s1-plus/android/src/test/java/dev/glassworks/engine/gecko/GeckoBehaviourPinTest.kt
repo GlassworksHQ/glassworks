@@ -4,6 +4,10 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.MotionEvent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -40,7 +44,7 @@ import dev.glassworks.s1.BuildConfig
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
-        GeckoShadows.ShadowStorageController::class,
+        GeckoShadows.ShadowStorageController::class, GeckoShadows.ShadowPreferences::class,
     ],
 )
 class GeckoBehaviourPinTest {
@@ -85,7 +89,7 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("GeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }
@@ -112,6 +116,7 @@ class GeckoBehaviourPinTest {
               media.autoplay.block-webaudio: false
               browser.tabs.warnOnClose: false
               dom.disable_beforeunload: true
+              dom.interactive_widget_default_resizes_visual: false
 
             """.trimIndent(),
             f.readText(),
@@ -153,12 +158,140 @@ class GeckoBehaviourPinTest {
     }
 
     @Test
-    fun `url on a new host is saved, loaded, then restarts the process for the secure-context list`() = harness().use { h ->
+    fun `url on a new host is saved, and loads once Gecko treats that host as a secure context`() = harness().use { h ->
         val other = "http://192.0.2.30:8123/lovelace/0"
-        assertEquals(listOf("s1.load $other"), h.eventsDuring { h.newIntent(Intent().putExtra("url", other)) })
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", other)) }
+        assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.30", "s2.load $other"), ev.filter { it.startsWith("pref ") || ".load " in it })
         assertEquals(other, KioskPrefs(h.app).urlSetting)
-        assertTrue(h.logs("Glassworks").contains("restart deferred: Wi-Fi setup in progress"))
+        assertTrue("the next start's list is the same", "  dom.securecontext.allowlist: \"192.0.2.30\"" in File(h.app.filesDir, "geckoview-config.yaml").readLines())
+        assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
+        assertEquals("known by now", listOf("s2.load $other/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/1")) })
     }
+
+    @Test
+    fun `leaving an address a page was shown from starts a new session, so nothing leads back to it`() = harness().use { h ->
+        h.at("$dash?external_auth=1")
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/lovelace/0")) }
+        assertEquals("pref dom.securecontext.allowlist=192.0.2.30", ev.first())
+        assertEquals(ev.toString(), "s2.load http://192.0.2.30:8123/lovelace/0", ev.last { ".load " in it })
+        assertTrue(ev.toString(), "s1.close" in ev)
+        assertTrue("what the old address's page was allowed is looked at again: $ev", "permissions.read" in ev)
+    }
+
+    /**
+     * The second address was taken on and its page asked for, but isn't there yet, and the first one comes back: on GeckoView
+     * the second one's page came through in the end, off the list, while both were loads of one session.
+     */
+    @Test
+    fun `back at the first address before the second one's page has come starts a session of its own`() = harness().use { h ->
+        h.at("$dash?external_auth=1")
+        h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/"))
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", dash)) }
+        assertTrue(ev.toString(), "s2.close" in ev)
+        assertEquals(listOf("s3.load $dash"), ev.filter { ".load " in it })
+    }
+
+    /** On a page of the next one already, by `open`: the last one's dashboard is still a step back. */
+    @Test
+    fun `an address whose page is on screen before it's set starts a new session too`() = harness().use { h ->
+        val other = "http://192.0.2.30:8123"
+        h.newIntent(Intent().putExtra("open", "$other/map"))
+        h.at("$other/map")
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/lovelace/0")) }
+        assertTrue(ev.toString(), "s1.close" in ev)
+        assertEquals(listOf("s2.load $other/lovelace/0"), ev.filter { ".load " in it })
+        h.at("$other/lovelace/0")
+        assertEquals("another path stays in it", listOf("s2.load $other/lovelace/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$other/lovelace/1")) })
+    }
+
+    /** Kiln sends one address and, before the panel has gone there, another of the same home: the last one stays. */
+    @Test
+    fun `two addresses in a row over the setup channel end at the second`() = harness().use { h ->
+        val other = "http://192.0.2.30:8123"
+        val sent = listOf("one", "two").mapIndexed { i, path -> """{"id":$i,"op":"ha.set_url","url":"$other/$path"}""" }.joinToString("\n", postfix = "\n")
+        val said = java.io.ByteArrayOutputStream()
+        dev.glassworks.setup.SetupChannelServer.lan(h.app, h.app.glassworks)(sent.byteInputStream(), said) { true }
+        assertEquals(said.toString(), 2, said.toString().lines().count { "\"ok\":true" in it })
+        h.advance(1_000)
+        assertEquals("$other/two", KioskPrefs(h.app).urlSetting)
+        assertEquals("$other/two", h.events.last { ".load " in it }.substringAfter(".load "))
+    }
+
+    /** Away and back before Gecko has answered: neither the page nor the list stays with the one in between. */
+    @Test
+    fun `back at the first address before Gecko answered the second, only the first is on the list`() = harness().use { h ->
+        h.at("$dash?external_auth=1")
+        GeckoShadows.prefAnswer = "never"
+        assertEquals("nothing loads yet", emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/")) }.filter { ".load " in it })
+        GeckoShadows.prefAnswer = "ok"
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", dash)) }
+        assertEquals("said again, though it had it", listOf("pref dom.securecontext.allowlist=192.0.2.10", "s1.load $dash"), ev)
+        assertEquals("192.0.2.10", GeckoShadows.secureHosts)
+        assertEquals(listOf("192.0.2.10"), h.app.glassworks.engine.started!!.secureHosts)
+        h.advance(3_000)
+        assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
+        assertEquals("settled: a path needs nothing", listOf("s1.load $base/lovelace/1"), h.eventsDuring { h.newIntent(Intent().putExtra("url", "$base/lovelace/1")) })
+    }
+
+    /** The settings changed without a page (the address typed in Settings): the next activity in this process sees to it. */
+    @Test
+    fun `an activity that starts in a running engine loads once the engine has the address`() = harness().use { h ->
+        val other = "http://192.0.2.30:8123/lovelace/0"
+        KioskPrefs(h.app).urlSetting = other
+        val ev = h.eventsDuring { h.controller.recreate() }
+        assertTrue(ev.toString(), ev.indexOf("pref dom.securecontext.allowlist=192.0.2.30") in 0 until ev.indexOfLast { it.endsWith(".load $other") })
+        assertEquals("one load", 1, ev.count { ".load " in it })
+    }
+
+    /** What the list always is: the hosts a start would write, the extra ones too, and none that went. */
+    @Test
+    fun `the running list is the one a restart would write`() = harness(prefs = { configured(it); it.extraSecureHosts = "panel.example, 192.0.2.20" }).use { h ->
+        fun file() = File(h.app.filesDir, "geckoview-config.yaml").readLines().single { "dom.securecontext.allowlist" in it }
+        for (url in listOf("http://192.0.2.30:8123/", "https://ha.example/", "http://192.0.2.20:8123/")) {
+            h.newIntent(Intent().putExtra("url", url))
+            assertEquals("  dom.securecontext.allowlist: \"${GeckoShadows.secureHosts}\"", file())
+            assertEquals("what the engine says it has", GeckoShadows.secureHosts, h.app.glassworks.engine.started!!.secureHosts.joinToString(","))
+        }
+        assertEquals("the last one is on it once", "192.0.2.20,panel.example", GeckoShadows.secureHosts)
+        h.newIntent(Intent().putExtra("url", KioskPrefs.AUTO))
+        assertEquals("no Home Assistant yet: only the extra ones", "panel.example,192.0.2.20", GeckoShadows.secureHosts)
+    }
+
+    @Test
+    fun `a Gecko that refuses the new host, or never answers, restarts the process and loads nothing before`() {
+        val other = "http://192.0.2.30:8123/lovelace/0"
+        for (answer in listOf("fail", "never")) harness().use { h ->
+            GeckoShadows.prefAnswer = answer
+            val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", other)); h.advance(1_500) }
+            fun restarts() = h.logs("Glassworks").contains("restart deferred: Wi-Fi setup in progress")
+            assertEquals(answer, answer == "fail", restarts())
+            h.advance(1_000)
+            assertTrue(answer, restarts())
+            assertEquals(answer, listOf("pref dom.securecontext.allowlist=192.0.2.30"), ev)
+        }
+    }
+
+    @Test
+    fun `only the newest of two addresses in a row is loaded`() = harness().use { h ->
+        GeckoShadows.prefAnswer = "never"
+        h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/"))
+        GeckoShadows.prefAnswer = "ok"
+        val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.31:8123/")) }
+        assertEquals(listOf("s2.load http://192.0.2.31:8123/"), ev.filter { ".load " in it })
+        assertEquals("the first one's deadline is nobody's any more", emptyList<String>(), h.eventsDuring { h.advance(3_000) })
+        assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
+    }
+
+    /** Somebody's own, from about:config: it would count for more than the app's at every start. */
+    @Test
+    fun `secure hosts saved in Gecko's profile are cleared, at the start and with a new address`() =
+        GeckoPinHarness(null, ::configured) { GeckoShadows.secureHostsInProfile = "192.0.2.99" }.use { h ->
+            assertTrue(h.events.toString(), "pref.clear dom.securecontext.allowlist" in h.events)
+            assertEquals(null, GeckoShadows.secureHostsInProfile)
+            GeckoShadows.secureHostsInProfile = "192.0.2.30" // the very host that comes: it would stay for good
+            val ev = h.eventsDuring { h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/")) }
+            assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.30", "pref.clear dom.securecontext.allowlist", "s2.load http://192.0.2.30:8123/"), ev.filter { it.startsWith("pref") || ".load " in it })
+        }
 
     @Test
     fun `open navigates once and keeps the saved URL`() = harness().use { h ->
@@ -354,10 +487,33 @@ class GeckoBehaviourPinTest {
     }
 
     @Test
-    fun `a newly discovered Home Assistant host restarts the process for the secure-context list`() = harness(prefs = {}).use { h ->
+    fun `a newly discovered Home Assistant loads without a restart, once Gecko treats its host as a secure context`() = harness(prefs = {}).use { h ->
         KioskPrefs(h.app).setHaUrl(base, "mdns")
-        assertEquals(emptyList<String>(), h.eventsDuring { h.newIntent(Intent().putExtra("ha_discovered", base)) })
-        assertTrue(h.logs("Glassworks").contains("restart deferred: Wi-Fi setup in progress"))
+        assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.10", "s1.load $base/"), h.eventsDuring { h.newIntent(Intent().putExtra("ha_discovered", base)) })
+        assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
+    }
+
+    /** The restart this used to take held the Sign in step until the page said whether one is needed: it still does. */
+    @Test
+    fun `setup holds the sign-in step while Home Assistant's first page loads`() = harness(prefs = { online() }).use { h ->
+        h.advance(60_000) // looking for a while already
+        KioskPrefs(h.app).setHaUrl(base, "mdns")
+        h.newIntent(Intent().putExtra("ha_discovered", base))
+        fun checks() = h.logs("Glassworks").count { "(checking the sign-in)" in it }
+        h.advance(2_500)
+        assertEquals(h.logs("Glassworks").toString(), 1, checks())
+        h.controller.recreate()
+        h.advance(2_500)
+        assertEquals("also in an activity made anew: ${h.logs("Glassworks")}", 2, checks())
+    }
+
+    /** Wi-Fi with a way out: setup goes on to finding Home Assistant. */
+    private fun online() {
+        val cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     }
 
     @Test
@@ -914,7 +1070,9 @@ class GeckoBehaviourPinTest {
             listOf("""{"success":false,"type":"reply","id":4}"""),
             h.send(port, org.json.JSONObject().put("type", "getExternalAuth").put("id", 4)).map { it.toString() },
         )
-        assertTrue(h.logs("Glassworks").contains("getExternalAuth from $dash refused (not the signed-in Home Assistant)"))
+        val refused = h.logs("Glassworks").single { it.startsWith("getExternalAuth from") }
+        assertEquals("getExternalAuth from $base refused (not the signed-in Home Assistant)", refused)
+        assertTrue("the page's path isn't in the log", dash.removePrefix(base).let { it.length > 1 && it !in refused })
         assertEquals(
             listOf("""{"success":false,"type":"reply","id":5}"""),
             h.send(port, org.json.JSONObject().put("type", "revokeExternalAuth").put("id", 5)).map { it.toString() },

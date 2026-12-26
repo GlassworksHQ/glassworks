@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ShowsInkPastLine
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.cssNoOptionalLigatures
 import dev.glassworks.engine.vitro.ui.directionMark
 import dev.glassworks.engine.vitro.ui.drawText
 import dev.glassworks.engine.vitro.ui.hebrewLine
@@ -42,40 +43,81 @@ internal fun cssText(
     setTextColor(color)
     cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
     includeFontPadding = false
+    // A panel's own style can space every text's lines out, on top of the height they're given (the Aqara S1's by 1.1).
+    setLineSpacing(0f, 1f)
 }
+
+/**
+ * Whether a block of this text alone has no line in the browser: spaces, tabs and line feeds collapse to nothing, so a
+ * `title: " "` is truthy, and has its header, with no line in it. A no-break space keeps its line.
+ */
+internal fun CharSequence.collapses(): Boolean = all { it == ' ' || it == '\t' || it == '\n' }
+
+/**
+ * [collapses] for the text this view shows, which on a right-to-left page can start with the mark that [CssBlockText] puts
+ * before it. An empty one has no line either.
+ */
+internal val TextView.hasNoLine: Boolean
+    get() = text.let { t -> (if (t.startsWith('\u200F') || t.startsWith('\u200E')) t.subSequence(1, t.length) else t).collapses() }
+
+/** This name, or an empty one where the browser shows none ([collapses]). */
+internal fun String.orNoLine(): String = if (collapses()) "" else this
 
 /**
  * Makes [tv]'s text (set before) one CSS line box [lineHeight] times its font size, its leading split as Blink does. With
  * [cumulative] a text of several lines stacks them as GeckoView does, unrounded ([CssLineBoxSpan]). With [gecko] too,
  * each line's baseline goes where GeckoView snaps it: the device px nearest its exact top plus GeckoView's split
- * ([CssLineBoxSpan.geckoAbove]).
+ * ([CssLineBoxSpan.geckoAbove]). A text that [collapses] has none: the view is as tall as its paddings.
  */
 internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false) {
     val fm = tv.paint.fontMetrics
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
     val baseline = if (gecko) CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, total) else Float.NaN
-    val text = android.text.SpannableString(tv.text)
-    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    val none = tv.text.isNotEmpty() && tv.hasNoLine
+    // One line of no height: Android starts another at a line feed.
+    val text = android.text.SpannableString(if (none) " " else tv.text)
+    val box = if (none) CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, 0f, 0f))
+        else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline)
+    text.setSpan(box, 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }
 
 /**
  * [tv] takes the page's direction and sits on GeckoView’s normal line box, its baseline too (#4007): a taller one (#4103)
- * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]).
+ * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]). [exact]: another font's
+ * ascent and descent are each rounded up to a px, as GeckoView's are, where Android rounds them: a "▸" at 21 px is 23 over the
+ * baseline and 7 under it, not 22 and 6.
  */
-internal fun normalLineBox(tv: TextView) {
-    val fm = tv.paint.fontMetrics
-    val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
-    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text))
-    val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
-    val line = (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt()
+internal fun normalLineBox(tv: TextView, exact: Boolean = false) {
+    val (line, above) = normalLineOf(tv, exact)
     if (tv.minHeight != line) tv.minHeight = line
     // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
     tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
     if (tv !is GeckoCutText) return
     tv.pageParagraph = true
     tv.setNormalLineBox(line, above.roundToInt())
+}
+
+/**
+ * The `line-height: normal` line of what [tv] says, px, every font it draws with counted, and how much of it is over the
+ * baseline. [exact]: as [normalLineBox]'s.
+ */
+internal fun normalLineOf(tv: TextView, exact: Boolean = false): Pair<Int, Float> {
+    val fm = tv.paint.fontMetrics
+    val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text), if (exact) otherFontsLine(tv) else null)
+    val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
+    return (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt() to above
+}
+
+/** How far the fonts of [tv]'s text reach over and under its baseline, px, when one of them isn't its own; else null. */
+private fun otherFontsLine(tv: TextView): IntArray? {
+    val em = 1_000f
+    val line = HaControlSelectMenu.fallbackLine(android.text.TextPaint(tv.paint).apply { textSize = em }, tv.text)
+    val own = android.text.TextPaint(tv.paint).apply { textSize = em }.fontMetrics
+    if (line[0] <= -own.ascent + 1 && line[1] <= own.descent + 1) return null
+    return IntArray(2) { kotlin.math.ceil(line[it] * tv.textSize / em - 1f / 64f).toInt() }
 }
 
 /** [lineBox] for a text on a tight line that no box clips: its letters show past the line, above and below ([INK_FREE]). */
@@ -107,6 +149,8 @@ internal fun normalLines(tv: TextView, line: Float, above: Float) {
 internal fun TextView.cssWrap() {
     breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
     hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+    // Its lines are as wide as GeckoView's, which keeps "fi" and "fl" apart (#3509).
+    if (this is dev.glassworks.engine.vitro.ui.PicksLigatures) cssNoOptionalLigatures()
 }
 
 /**
@@ -284,13 +328,13 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
         if (l >= ((parent as? ViewGroup)?.paddingLeft ?: 0) + margin) offsetLeftAndRight(-pastStart)
     }
 
-    /** Lets a line past the card run on unclipped ([CardSpill]); [onDetachedFromWindow] lets the card go. */
+    /** Lets a line past the card run on unclipped ([CardSpill]). */
     private val spill = CardSpill(this)
     private var overflows = false
 
     private fun updateSpill() = if (overflows && inCard()) spill.spill() else spill.unspill()
 
-    // A cached view comes back at the same size, with nothing in it measured again.
+    // [inCard]: measured before it was in one, it knew none.
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         updateSpill()
@@ -307,16 +351,6 @@ internal open class CssBlockText(context: Context) : TextView(context), dev.glas
             p = p.parent
         }
         return false
-    }
-
-    /**
-     * A title that leaves the window no longer spills: its card keeps a list of the views that do, and a card rebuilt
-     * around a new one would stay a spilling card, with no layer, for a title nobody holds. Back in a window, it
-     * spills again ([onAttachedToWindow]).
-     */
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
     }
 
     /** Lays [whole] out in a [box] px wide: whole while every word fits, else on GeckoView's lines. */

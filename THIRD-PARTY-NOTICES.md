@@ -247,6 +247,10 @@ carry it.
   `custom:slider-entity-row`). MIT, Copyright (c) 2019 Thomas Lovén. Ported from
   https://github.com/thomasloven/lovelace-slider-entity-row at tag `v17.5.0` in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SliderRowModel.kt`, which stays under MIT.
+- **multiple-entity-row** (what each of its values, headers and formats says, for Vitro's native
+  `custom:multiple-entity-row`). MIT, Copyright (c) 2019 Ben Tomlin. Ported from
+  https://github.com/benct/lovelace-multiple-entity-row at tag `v4.13.1` in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/MultiEntityRowModel.kt`, which stays under MIT.
 - **swipe-card** and the **Swiper** pagination it shows (the pager's sizing and its bullets, for Vitro's native
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
@@ -261,6 +265,13 @@ carry it.
   Apache-2.0 and says what it leaves out (extended and token search, string lists, match indices). Fuse.js ships no
   NOTICE file. `tools/vitro-parity/fuse-oracle.mjs` runs the original on the real Fuse.js to check the port; Fuse.js is
   a development dependency of that tool, not in the APK.
+- **js-yaml** (how it writes YAML: which strings it quotes, how it folds long ones, numbers, lists and maps, for an entity's
+  details in More Info). MIT (`LICENSES/MIT.txt`), Copyright (C) 2011-2015 by Vitaly Puzrin. Ported from js-yaml 5.5.0
+  (https://github.com/nodeca/js-yaml, the version Home Assistant's frontend 20261028.8 and 20261125.5 pin; 5.4.2 in
+  20260930.5 writes the same) to Kotlin in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/data/HaYaml.kt`, which stays under MIT and leaves out
+  what JSON can't hold (tags, anchors, flow style). js-yaml itself isn't in the app: `tools/vitro-parity/yaml-cases.mjs`
+  runs the original to write the texts the port is tested against.
 - **Apache ECharts** (how the charts of Vitro's native history, statistics and energy cards are laid out: their axes and
   ticks, the labels that make way for others, step and smooth lines, bars, a donut and its labels, clipping and
   sampling). Apache-2.0 (`LICENSES/Apache-2.0.txt`). Ported from https://github.com/apache/echarts tag `6.1.0`, the
@@ -387,6 +398,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
     `e1d6480102fed30739fead0faee463101f892c8f` (SHA-256
     `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`)
   - Used by the app's own screens: voice overlay, timers, settings menu, setup and loading screens.
+- `assets/manage/inter.woff2`: a subset of the same **Inter** (Latin letters, figures and signs; both axes; no hinting), made
+  from `res/font/inter.ttf` by `tools/branding/subset-inter.py`. The panel's Manage page and QR-code pages load it. OFL-1.1,
+  the same copyright, which stays in the file.
 - `assets/setup/`: the setup page the panel serves at `/setup` (#34), a build of Kiln's setup steps
   (`kiln/apps/kiln/lan/`). This project's code is MIT. It bundles:
   - **React** and **React DOM** 19.3.0, **scheduler** 0.28.0: MIT, "Copyright (c) Meta Platforms, Inc.

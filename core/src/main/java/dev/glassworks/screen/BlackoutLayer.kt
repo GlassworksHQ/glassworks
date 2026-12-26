@@ -19,9 +19,14 @@ import android.widget.FrameLayout
  * the page. A window of the page's own (a dialog) would lie over it and take that touch instead, so the page hears of the
  * dark first ([onDark]), and of the light only once the finger that woke the panel is up: nothing comes back under it, and
  * until then a second finger reaches nothing either.
+ *
+ * [onBlack] hears true once the black lies over the page and false right before it clears, whatever woke the panel and with the
+ * finger still down or not, so the page can be up to date by the time anyone sees it.
  * Main thread.
  */
-internal class BlackoutLayer(context: Context, private val wake: () -> Unit, private val onDark: (Boolean) -> Unit) {
+internal class BlackoutLayer(
+    context: Context, private val wake: () -> Unit, private val onBlack: (Boolean) -> Unit, private val onDark: (Boolean) -> Unit,
+) {
     private var on = false
     private var touched = false
 
@@ -40,6 +45,9 @@ internal class BlackoutLayer(context: Context, private val wake: () -> Unit, pri
         }
     }
 
+    /** The view itself once it has joined the window: a picture of the screen leaves it out ([dev.glassworks.manage.ScreenPicture]). */
+    fun cover(): View? = view.takeIf { it.parent != null }
+
     /**
      * Shows or hides it in [root]. It joins the window, on top, only at the first blackout, so a frame that never has one
      * (every SleepMode.LOCK frame) keeps its layers exactly as they were.
@@ -49,9 +57,11 @@ internal class BlackoutLayer(context: Context, private val wake: () -> Unit, pri
         this.on = on
         if (on) onDark(true)
         if (on && view.parent == null) root.addView(view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        if (was && !on) onBlack(false)
         view.setBackgroundColor(if (on) Color.BLACK else Color.TRANSPARENT)
         // Awake with the finger still down: it stays there, clear, or a second finger would reach the page.
         view.visibility = if (on || touched) View.VISIBLE else View.GONE
+        if (on && !was) onBlack(true)
         if (was && !on && !touched) onDark(false)
     }
 

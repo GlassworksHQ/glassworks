@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -29,7 +30,7 @@ class ChartScene {
      * graphics driver took 0.3 s (#3954).
      */
     class Lines(val points: FloatArray, val color: Int, val width: Float) {
-        internal fun draw(canvas: android.graphics.Canvas, paint: Paint) {
+        internal fun draw(canvas: Canvas, paint: Paint) {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = width
             paint.strokeCap = Paint.Cap.BUTT
@@ -67,12 +68,21 @@ class ChartScene {
     fun timeAt(x: Float): Double = plot?.let { if (it.width() > 0f) from + (x - it.left) / it.width() * span else from } ?: Double.NaN
     fun xOf(time: Double): Float = plot?.let { (it.left + (time - from) / span * it.width()).toFloat() } ?: Float.NaN
 
-    /** Over another scene ([ChartView.over]): the lines of these colors are drawn brighter there, as ECharts' touched ones are. */
+    /** Over another scene ([ChartView.over]): the lines of these colors and the areas under them are drawn brighter there, as ECharts' touched ones are (`_changePolyState`). */
     var lit: Set<Int> = emptySet()
 
-    /** [color] as a line of it is drawn under this ([lit]), whatever it's faded to: `liftColor`, a tenth more of each part. */
-    fun lift(color: Int): Int {
-        if (lit.none { it and 0xFFFFFF == color and 0xFFFFFF }) return color
+    /** The one bar of that scene that's touched: brighter, too. */
+    var litBar: Rect? = null
+
+    /** [color] as a line of it is drawn under this ([lit]), whatever it's faded to. */
+    fun lift(color: Int): Int = if (lit.none { it and 0xFFFFFF == color and 0xFFFFFF }) color else lifted(color)
+
+    /** What [scene] draws, with this over it: the lines that are touched above its others, as ECharts has them (`Z2_EMPHASIS_LIFT`). */
+    fun over(scene: ChartScene): List<Any> =
+        (if (lit.isEmpty()) scene.order else scene.order.sortedBy { it is Stroke && it.dash == null && lift(it.color) != it.color }) + order
+
+    /** `liftColor`: a tenth more of each part. */
+    private fun lifted(color: Int): Int {
         fun more(shift: Int) = minOf(255, ((color shr shift and 0xFF) * 1.1).toInt()) shl shift
         return color and (0xFF shl 24) or more(16) or more(8) or more(0)
     }
@@ -81,6 +91,8 @@ class ChartScene {
     val fills = ArrayList<Fill>()
     val rects = ArrayList<Rect>()
     val texts = ArrayList<Text>()
+    /** Its lines, areas and bars when they're drawn apart ([ChartStretch]), not in [order]. */
+    val series = ArrayList<Any>()
     /** Draw order: fills, rects and strokes interleaved as added. */
     val order = ArrayList<Any>()
 
@@ -92,4 +104,43 @@ class ChartScene {
 
     /** [t]'s own words behind it in a border, over what it's on: drawn, but not one of the chart's texts. */
     fun halo(t: Text) { order += t }
+
+    internal companion object {
+        /** Draws an [item] of a scene that isn't a text; a touched line's color, its area's and a touched bar's are brighter under [over]. */
+        fun paint(canvas: Canvas, item: Any, paint: Paint, over: ChartScene? = null) {
+            when (item) {
+                is Fill -> {
+                    paint.style = Paint.Style.FILL
+                    paint.color = over?.lift(item.color) ?: item.color
+                    paint.shader = item.gradient
+                    clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
+                    paint.shader = null
+                }
+                is Rect -> {
+                    paint.style = Paint.Style.FILL
+                    paint.color = if (over != null && over.litBar === item) over.lifted(item.color) else item.color
+                    canvas.drawRect(item.rect, paint)
+                }
+                is Stroke -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = item.width
+                    paint.strokeJoin = if (item.miter) Paint.Join.MITER else Paint.Join.BEVEL
+                    paint.strokeCap = Paint.Cap.BUTT
+                    paint.color = over?.lift(item.color) ?: item.color
+                    paint.pathEffect = item.effect
+                    clipped(canvas, item.clip) { canvas.drawPath(item.path, paint) }
+                    paint.pathEffect = null
+                }
+                is Lines -> item.draw(canvas, paint)
+            }
+        }
+
+        private inline fun clipped(canvas: Canvas, clip: RectF?, draw: () -> Unit) {
+            if (clip == null) return draw()
+            canvas.save()
+            canvas.clipRect(clip)
+            draw()
+            canvas.restore()
+        }
+    }
 }

@@ -197,7 +197,7 @@ class VitroEngineTest {
         assertFalse("not over the next", gap.isShowing)
         val last = date()
         page.setDark(true)
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page); idle()
+        page.close(); idle()
         assertTrue("dismissed with the page, hidden as it was", shadowOf(last).hasBeenDismissed())
     }
 
@@ -361,6 +361,26 @@ class VitroEngineTest {
         assertSame(settings, engine.started)
         assertEquals("the content-process question is still the fallback's", true, engine.isContentProcess("x:tab"))
         assertTrue("it never opened the fallback", fallback.opens.isEmpty())
+    }
+
+    /** Vitro reads the dashboard's address as it goes; the browser under it has to be told, and [started] is what that one has. */
+    @Test
+    fun aNewAddressIsTheBrowsersToTakeOn() {
+        val engine = vitro()
+        openPage(engine)
+        val first = settings
+        settings = settings.copy(secureHosts = listOf("192.0.2.77"), dashboard = "http://192.0.2.77:8123/lovelace/0")
+        openPage(engine)
+        assertEquals("another page tells the browser nothing", first.secureHosts, engine.started!!.secureHosts)
+        val said = mutableListOf<Boolean>()
+        fallback.takesAddress = false
+        engine.readdress(activity) { said += it }
+        assertEquals(first.secureHosts, engine.started!!.secureHosts)
+        fallback.takesAddress = true
+        engine.readdress(activity) { said += it }
+        assertEquals(listOf(false, true), said)
+        assertEquals(2, fallback.readdressed)
+        assertEquals(settings.secureHosts to settings.dashboard, engine.started!!.run { secureHosts to dashboard })
     }
 
     @Test
@@ -1357,7 +1377,7 @@ class VitroEngineTest {
         val dialog = dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown!!
         assertTrue(dialog.isShowing)
 
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        page.close()
         idle()
         assertEquals("no surface kept", 0, hidden.count)
         assertFalse("the code dialog went with the page", dialog.isShowing)
@@ -1396,7 +1416,7 @@ class VitroEngineTest {
     @Test
     fun aNavigationQueuedBeforeTheActivityWentAwayStartsNothing() {
         val page = openPage(vitro())
-        page.javaClass.getDeclaredMethod("dispose").apply { isAccessible = true }.invoke(page)
+        page.close()
         page.load("$base/wall-test/living")
         idle()
         assertTrue("no connection for a disposed page", server.connectUrls.isEmpty())
@@ -1697,9 +1717,13 @@ class VitroEngineTest {
     @Test
     fun restartReconnectsToTheCurrentAddress() {
         val page = readyPage()
+        val session = vitroView(page).session!!
+        val before = session.connection()
+        assertTrue("the same while it lasts", before != null && before == session.connection())
         page.restart()
         awaitMain("second connection") { server.commands("auth").size == 2 }
         assertEquals(2, server.connectUrls.size)
+        assertTrue("another one for whoever asked on the first", session.connection() != before)
     }
 
     @Test

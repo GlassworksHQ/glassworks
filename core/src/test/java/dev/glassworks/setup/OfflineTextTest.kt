@@ -17,6 +17,17 @@ class OfflineTextTest {
     private val grace = ImprovController.BOOT_GRACE_MS
     private val boot = OfflineText.Facts(wifiEnabled = true, savedNetwork = null, joining = false, wasOnlineBefore = true, offlineForMs = 3_000)
 
+    /** A new router, no computer, and Bluetooth that won't start: the screen names what's left, and what it costs. */
+    @Test fun withoutBluetoothItSaysWhatElseThereIs() {
+        val hint = OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings")
+        val stuck = OfflineText.Facts(wifiEnabled = true, savedNetwork = null, joining = false, wasOnlineBefore = true, offlineForMs = grace + 1)
+        val t = OfflineText.decide(stuck, grace, Input.TOUCH, hint)
+        assertEquals(hint, t.detail)
+        for (part in listOf("Bluetooth didn't start.", "Kiln on a computer", "Aqara settings", "forgets the saved networks")) assertTrue(part, part in t.detail)
+        assertEquals("still a button: Bluetooth may start the next time", OfflineText.SETUP_ACTION, t.action)
+        assertEquals("not while it's only joining", OfflineText.CONNECTING_DETAIL, OfflineText.decide(stuck.copy(offlineForMs = 0), grace, Input.TOUCH, hint).detail)
+    }
+
     private fun text(f: OfflineText.Facts, input: Input = Input.TOUCH) = OfflineText.decide(f, grace, input)
 
     @Test
@@ -114,5 +125,21 @@ class OfflineTextTest {
         assertNull(text(stuck, Input.NONE).action)
         assertNull(text(stuck.copy(wifiEnabled = false), Input.NONE).action)
         assertNull("connecting has no button", text(boot).action)
+    }
+
+    @Test
+    fun lockedStaysNeutralWithNoSetupButtonOrHint() {
+        val longOffline = boot.copy(offlineForMs = grace * 20)
+        val reconnecting = OfflineText.decide(longOffline, grace, Input.TOUCH, locked = true)
+        assertTrue(reconnecting.connecting)
+        assertEquals(OfflineText.CONNECTING_TITLE, reconnecting.title)
+        assertEquals(OfflineText.CONNECTING_DETAIL, reconnecting.detail)
+        assertNull(reconnecting.action)
+
+        val wifiOff = OfflineText.decide(longOffline.copy(wifiEnabled = false), grace, Input.TOUCH, locked = true)
+        assertFalse(wifiOff.connecting)
+        assertEquals(OfflineText.WIFI_OFF_TITLE, wifiOff.title)
+        assertEquals("", wifiOff.detail)
+        assertNull(wifiOff.action)
     }
 }

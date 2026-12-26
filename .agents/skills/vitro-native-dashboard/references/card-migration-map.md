@@ -87,7 +87,7 @@ Two cases need extra care.
 
 **Plain row domains** — any domain
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `conditional`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:multiple-entity-row`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -273,25 +273,25 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `custom:mini-media-player` — `artwork: default | none | cover | full-cover | full-cover-fit`, `artwork_border`, `background`, `entity`, `group: true | false`, `hide`, `icon`, `idle_view`, `info: default | short`, `jump_amount`, `max_volume`, `min_volume`, `name`, `replace_mute: play | play_pause | stop | play_stop | next`, `scale`, `shortcuts`, `show_progress`, `show_source`, `source: default | icon | full`, `speaker_group`, `tap_action`, `toggle_power: true | false`, `tts`, `volume_stateless: true | false`, `volume_step`
 - `custom:mod-card` — `card`, `report_size`
 - `custom:modern-circular-gauge` — `decimals`, `double_tap_action`, `entity`, `gauge_type: standard | half | full`, `header_position: bottom`, `hold_action`, `icon`, `max`, `min`, `name`, `needle: false`, `rotate_gauge: true | false`, `segments`, `show_header: true | false`, `show_icon: true | false`, `show_seconds: true | false`, `show_state: true | false`, `show_unit: true | false`, `smooth_segments: false`, `start_from_zero: true | false`, `tap_action`, `time_format: digital | compact | minutes`, `unit`
-- `custom:mushroom-alarm-control-panel-card` — `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `states`, `tap_action`
+- `custom:mushroom-alarm-control-panel-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `states`, `tap_action`
 - `custom:mushroom-chips-card` — `alignment`, `chips`
 - `custom:mushroom-climate-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `hvac_modes`, `icon`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `show_temperature_control: true | false`, `tap_action`
-- `custom:mushroom-cover-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_buttons_control: true | false`, `show_position_control: true | false`, `show_tilt_position_control: true | false`, `tap_action`
-- `custom:mushroom-cover-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_buttons_control: false`, `show_position_control: false`, `show_tilt_position_control: false`, `tap_action`
+- `custom:mushroom-cover-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_buttons_control: true | false`, `show_position_control: true | false`, `show_tilt_position_control: true | false`, `tap_action`
+- `custom:mushroom-cover-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_buttons_control: false`, `show_position_control: false`, `show_tilt_position_control: false`, `tap_action`
 - `custom:mushroom-empty-card` — no additional keys
-- `custom:mushroom-entity-card` — `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal | vertical`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`, `use_entity_picture: false`, `vertical: true | false`
-- `custom:mushroom-fan-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: true | false`, `tap_action`
-- `custom:mushroom-fan-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: false`, `tap_action`
+- `custom:mushroom-entity-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout: default | horizontal | vertical`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`, `use_entity_picture: false`, `vertical: true | false`
+- `custom:mushroom-fan-card` when `layout: default | horizontal` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: true | false`, `show_oscillate_control: true | false`, `show_percentage_control: true | false`, `tap_action`
+- `custom:mushroom-fan-card` when `layout: vertical` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: false`, `hide_name: false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `name`, `primary_info: name`, `secondary_info: state`, `show_direction_control: false`, `show_oscillate_control: false`, `show_percentage_control: false`, `tap_action`
 - `custom:mushroom-humidifier-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `show_target_humidity_control: true | false`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
-- `custom:mushroom-light-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout`, `name`, `primary_info: name`, `secondary_info: state`, `show_brightness_control: true | false`, `show_color_control: false`, `show_color_temp_control: false`, `tap_action`, `use_light_color: true | false`
+- `custom:mushroom-light-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon`, `layout`, `name`, `primary_info: name`, `secondary_info: state`, `show_brightness_control: true | false`, `show_color_control: true | false`, `show_color_temp_control: true | false`, `tap_action`, `use_light_color: true | false`
 - `custom:mushroom-lock-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-media-player-card` — `collapsible_controls: true | false`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `media_controls`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `show_volume_level: true | false`, `tap_action`, `use_entity_picture: true | false`, `use_media_info: true | false`, `vertical: true | false`, `volume_controls`
-- `custom:mushroom-number-card` — `display_mode: slider`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
+- `custom:mushroom-number-card` — `display_mode: slider`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
 - `custom:mushroom-person-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-select-card` — `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_color`, `icon_type: icon | entity-picture | none`, `layout: default | horizontal | vertical`, `name`, `primary_info: name | state | last-changed | last-updated | none`, `secondary_info: name | state | last-changed | last-updated | none`, `tap_action`, `use_entity_picture: true | false`, `vertical: true | false`
 - `custom:mushroom-template-card` — `area`, `badge_color`, `badge_icon`, `badge_text`, `color`, `double_tap_action`, `entity`, `entity_id`, `features`, `features_position: bottom | inline`, `fill_container: true | false`, `hold_action`, `icon`, `icon_color`, `icon_double_tap_action`, `icon_hold_action`, `icon_tap_action`, `layout`, `multiline_secondary: true | false`, `picture`, `primary`, `secondary`, `tap_action`, `vertical: true | false`
 - `custom:mushroom-title-card` — `alignment: start | end | center | justify`, `subtitle`, `subtitle_tap_action`, `title`, `title_tap_action`
-- `custom:mushroom-vacuum-card` — `commands`, `double_tap_action`, `entity`, `fill_container: false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
+- `custom:mushroom-vacuum-card` — `commands`, `double_tap_action`, `entity`, `fill_container: true | false`, `hide_icon: true | false`, `hide_name: true | false`, `hide_state: true | false`, `hold_action`, `icon`, `icon_animation: false`, `icon_type: icon`, `layout: default | horizontal`, `name`, `primary_info: name`, `secondary_info: state`, `tap_action`
 - `custom:stack-in-card` — `cards`, `keep`, `mode: vertical | horizontal`, `title`
 - `custom:swipe-card` — `cards`, `parameters`, `reset_after`, `start_card`
 - `custom:vertical-stack-in-card` when `horizontal: false` — `cards`, `title`
@@ -386,13 +386,28 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.conditionEntityText.why` | an entity named by its registry ID is one only Home Assistant can look up |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
-| `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowCardMod.why` | a row's card_mod Vitro doesn't draw |
-| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row) |
+| `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row) |
 | `defs.sliderRow.keys.entity.why` | slider-entity-row takes no other domain |
 | `defs.sliderRow.keys.attribute.why` | an attribute slider-entity-row doesn't slide |
+| `defs.multiText.why` | a template |
+| `defs.multiFormat.why` | a format multiple-entity-row doesn't have |
+| `defs.multiStyles.why` | one of multiple-entity-row's `styles` Vitro doesn't draw |
+| `defs.multiSwitchTap.why` | a switch that asks before it switches |
+| `defs.multiValue.cases.false.keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiValue.cases.false.keys.state_color.why` | a map of colors |
+| `defs.multiValue.cases.true.keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiValue.cases.true.keys.state_color.why` | a map of colors |
+| `defs.multiRow.cases.true.keys.state_color.why` | a map of colors |
+| `defs.multiRow.cases.true.keys.entities.why` | the card throws on entities that aren't a list |
+| `defs.multiRowPlain.keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiRowPlain.keys.state_color.why` | a map of colors |
+| `defs.multiRowPlain.keys.entities.why` | the card throws on entities that aren't a list |
+| `defs.multiInfo.anyOf[1].keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiInfo.why` | a second line that is a template |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |
@@ -402,8 +417,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), HA color var(), none, or empty |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px, em, rem, % and 0 |
 | `defs.buttonCard.why` | show_state takes true or false |
-| `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.buttonCard.cases.false.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
+| `defs.buttonCard.cases.true.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.stateContent.why` | an empty state_content entry |
 | `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
 | `defs.humidifierFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
@@ -431,7 +446,6 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.tileFeature.cases.media-player-source.keys.sources.why` | HA's filterModes throws on sources that aren't a list |
 | `defs.tileFeature.cases.media-player-sound-mode.keys.sound_modes.why` | HA's filterModes throws on sound_modes that aren't a list |
 | `defs.tileFeature.cases.timer-actions.keys.actions.why` | HA filters its actions as a list and cannot filter anything else |
-| `defs.tileFeature.cases.update-actions.keys.backup.why` | HA asks about the backup in a dialog of its own |
 | `defs.tileFeature.cases.vacuum-fan-speed.keys.fan_speeds.why` | HA's filterModes throws on fan_speeds that aren't a list |
 | `defs.filterCondition.why` | only state, numeric_state and logical conditions are drawn in entity-filter |
 | `defs.stateFilter.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn |
@@ -474,7 +488,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
-| `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.bubbleIcon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
 | `defs.bubbleRows.why` | a row size Vitro doesn't lay out |
 | `defs.bubbleGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
@@ -530,10 +544,15 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-start.gap` | a place in the grid Vitro doesn't draw |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-row-end.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.gap` | a place in the grid Vitro doesn't draw |
+| `defs.layoutCardCells.list.keys.view_layout.keys.grid-area.why` | an area name or positive grid line numbers |
 | `defs.layoutCardCells.list.keys.view_layout.keys.place-self.gap` | a place in the grid Vitro doesn't draw |
-| `defs.layoutCardGrid.keys.grid-template-columns.why` | tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat() |
-| `defs.layoutCardGrid.keys.grid-gap.why` | one px value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardAreas.why` | quoted rows of area names and `.` cells, or `none` |
+| `defs.layoutCardRowTracks.why` | row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat() |
+| `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat() |
+| `defs.layoutCardGap.why` | one px or em value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
+| `defs.layoutCardAutoCard.gap` | an `auto` column with a card whose width Vitro doesn't measure |
+| `defs.layoutCardUnknownAreaCard.gap` | an unknown `grid-area` with a card whose width Vitro doesn't measure |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |
 | `defs.layoutCardColumns.keys.min_height.why` | a whole number of card-size units (0 is layout-card's default, 5) |
@@ -550,9 +569,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.calendar.keys.entities.list.why` | a calendar, by its id or as `entity` |
 | `cards.logbook.keys.target.why` | a target Vitro doesn't resolve to entities as Home Assistant does |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
-| `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `cards.empty-state.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
-| `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `cards.empty-state.keys.buttons.list.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |

@@ -55,12 +55,12 @@ class MushroomSideBorderTest {
     }
     private val theme = ThemeResolver.resolve(ThemeCatalog(), true)
 
-    private fun card(type: String, css: String, extra: String = "", height: Int = 0): CardSurface {
+    private fun card(type: String, css: String, extra: String = "", height: Int = 0, grid: Boolean = height > 0): CardSurface {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
             fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        )
+        ).apply { if (grid) cardLayout = "grid" }
         val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-$type-card", "entity": "light.a", "primary": "Kitchen", "secondary": "On", "icon": "mdi:lamp"$extra}""")
             .put("card_mod", JSONObject().put("style", css)))
         val v: CardSurface = if (type == "light") MushroomLightCardView(ctx, config) else TileCardView(ctx, config)
@@ -232,12 +232,12 @@ class MushroomSideBorderTest {
         for (css in listOf("", "ha-card { border-right: 3px solid red; }")) for (type in listOf("template", "entity")) assertEquals("$type $css", 83, card(type, css).height)
     }
 
-    /** A stack inside a grid cell: measured at a free height first, then at the cell's. */
+    /** A card in a sections grid cell: measured at a free height first, then at the cell's. */
     @Test @Config(qualifiers = "hdpi") fun aCardGivenAHeightLaterKeepsItsContentWhereItWas() {
         for (layout in listOf("horizontal", "vertical")) {
             val extra = """, "layout": "$layout""""
             val given = card("entity", "", extra, height = 150)
-            val later = card("entity", "", extra)
+            val later = card("entity", "", extra, grid = true)
             later.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(150, MeasureSpec.EXACTLY))
             later.layout(0, 0, 300, later.measuredHeight)
             assertEquals(layout, 150, later.height)

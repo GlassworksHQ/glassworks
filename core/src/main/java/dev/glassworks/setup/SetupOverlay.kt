@@ -26,7 +26,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -39,6 +38,7 @@ import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.auth.OAuth
+import dev.glassworks.engine.TypingField
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.GroupedRail
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -119,10 +119,14 @@ class SetupOverlay(
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
+        /** With [signinMoved]: it is another Home Assistant, which somebody chose, not the same one moved. */
+        val signinChosen: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
         val signinChecking: Boolean = false,
+        /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
+        val closable: Boolean = false,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
@@ -132,6 +136,8 @@ class SetupOverlay(
     /** Manual URL submitted; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
+    var onClose: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
@@ -678,7 +684,7 @@ class SetupOverlay(
         addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
         addView(spotWaitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    private val urlField = EditText(context).apply {
+    private val urlField = TypingField(context).apply {
         textSize = 18f
         typeface = Inter.typeface(context, Inter.REGULAR, 18f)
         setTextColor(TX)
@@ -812,6 +818,14 @@ class SetupOverlay(
         animate().alpha(0f).setDuration(300).withEndAction { if (!isShowing) visibility = View.GONE }.start()
     }
 
+    /** Hides at once without a fade (screen off while Wi-Fi setup was unlocked behind the settings PIN). */
+    fun hideNow() {
+        hide()
+        animate().cancel()
+        alpha = 0f
+        visibility = View.GONE
+    }
+
     private fun cancelFinish() {
         finishing?.let { removeCallbacks(it) }
         finishing = null
@@ -859,7 +873,14 @@ class SetupOverlay(
         val current = flow.indexOf(m.step).coerceAtLeast(0)
         val set = if (flow.size < 2) 3 else 3 * current / (flow.size - 1)
         railStack.looks = List(3) { plate -> if (2 - plate < set) Look.OUTLINE else Look.GHOST }
-        previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
+        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
+        if (m.preview) {
+            previewChip.text = T("onboarding.preview.close")
+            previewChip.setOnClickListener { onClosePreview?.invoke() }
+        } else if (m.closable) {
+            previewChip.text = T("onboarding.wifi.close")
+            previewChip.setOnClickListener { onClose?.invoke() }
+        }
     }
 
     /** The step the card was last drawn for: another one clears what that step left (its status line). */
@@ -1234,7 +1255,11 @@ class SetupOverlay(
         }
         qrGlow.visibility = View.VISIBLE
         cardTitle.text = T("onboarding.signin.title")
-        cardBody.text = if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body")
+        cardBody.text = when {
+            !m.signinMoved -> T("onboarding.signin.body")
+            m.signinChosen -> T("onboarding.signin.chosen")
+            else -> T("onboarding.signin.moved")
+        }
         plainLeft.text = T("onboarding.signin.on_panel")
         plainLeft.visibility = View.VISIBLE
         plainLeft.setOnClickListener { onUsePanel?.invoke() }

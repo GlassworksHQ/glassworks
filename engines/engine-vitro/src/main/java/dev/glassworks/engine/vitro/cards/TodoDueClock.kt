@@ -16,7 +16,7 @@ import kotlin.math.abs
  * for 2026.10 too, where a line would stay wrong until the list changes. No due line, no timer.
  */
 internal class TodoDueClock(private val ctx: VitroCardContext, private val rows: TodoRows, private val active: () -> Boolean) {
-    private val tick = Runnable { restart() }
+    internal val tick = Runnable { restart() }
 
     /** Brings the lines up to date and waits for the next change. */
     fun restart() {

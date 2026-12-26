@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
 import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.vitro.energy.EnergyRanges
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -21,7 +20,7 @@ import org.json.JSONObject
  * change at ([HaPageStorage.changedAt], #3595, #4057).
  */
 internal class EnergyChoices(private val ctx: VitroCardContext, private val clock: () -> Long = System::currentTimeMillis) {
-    private val prefs by lazy { ctx.context.getSharedPreferences(HaPageData.ENERGY_PREFS, Context.MODE_PRIVATE) }
+    private val prefs by lazy { HaPageData.prefs(ctx.context, HaPageData.ENERGY_PREFS) }
 
     /** The preset a collection's period starts from, by HA's key. */
     fun period(collection: String): String? = read("period/$collection", periodKey(collection), ::preset)

@@ -22,8 +22,32 @@ import android.widget.LinearLayout
  * whole shares the card's exact width (a 497.8 CSS px card is 746.7 device px at 1.5x, not its whole 747: GeckoView's
  * second card there starts at 379, not 380).
  */
-internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight {
+internal class HorizontalStackRow(context: android.content.Context, private val gap: Int) : LinearLayout(context), ExactHeight, dev.glassworks.engine.vitro.cards.CssMinContent, HaStack, DrawsInBox {
+    override var heightIsDefinite = false
+
     init { orientation = HORIZONTAL }
+
+    override fun wantMinContent() {
+        for (i in 0 until childCount) dev.glassworks.engine.vitro.cards.CssMinContent.find(getChildAt(i))?.wantMinContent()
+    }
+
+    override fun minContentWidthPx(): Int = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.widthPx(it).toFloat() }.toInt()
+
+    override fun minContentExactPx(): Float = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.exactWidthPx(it) }
+
+    override fun maxContentWidthPx(): Int = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.maxWidthPx(it).toFloat() }.toInt()
+
+    private fun sumIntrinsic(widthOf: (View) -> Float): Float {
+        var total = 0f
+        var shown = 0
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (v.visibility == GONE) continue
+            total += widthOf(v)
+            shown++
+        }
+        return if (shown == 0) 0f else total + gap * (shown - 1) + paddingLeft + paddingRight
+    }
 
     /** Its tallest card's exact height (#3503), read before the row stretches its cards; NaN while one that reports none could be it. */
     override var exactHeightPx = Float.NaN
@@ -138,6 +162,10 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         private fun px(num: Long, den: Long): Int = Math.floorDiv(2 * num + den, 2 * den).toInt()
     }
 
+    /** The titles it draws over its cards' cells, which it only does while one spills. */
+    override val drawnBox: android.graphics.Rect?
+        get() = if (clipChildren) null else android.graphics.Rect(0, 0, width, height)
+
     override fun dispatchDraw(canvas: android.graphics.Canvas) {
         if (!clipChildren) drawTitles(canvas, this)
         super.dispatchDraw(canvas)
@@ -199,7 +227,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
 
     /**
      * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
-     * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
+     * the share of the horizontal stack it's a card of ([ExactOrigin.WidthCarrier.exactWidthPx]), less
      * the whole-px paddings and margins between them, when the row spans that card whole (they add up to the card's
      * rounded width); else its own whole px.
      */
@@ -219,8 +247,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 innerKnown = inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()
                 return if (innerKnown) exact - insets * UNIT else whole
             }
-            // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
-            if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
+            // A horizontal stack's card (a stack nested in a stack's card, #2921 review) or a layout-card's: the outer row's exact share.
+            if (lp is ExactOrigin.WidthCarrier && !lp.exactWidthPx.isNaN()) {
                 val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
                 // From both its edges where they fall on the page, as a section cell's above.
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)

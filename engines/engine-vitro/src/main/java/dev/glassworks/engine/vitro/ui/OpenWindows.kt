@@ -9,6 +9,7 @@ import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.View
+import dev.glassworks.engine.hideKeyboard
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
@@ -57,6 +58,8 @@ internal object OpenWindows {
         internal fun hide(hide: Boolean) {
             if (hidden == hide || gone) return
             hidden = hide
+            // Its keyboard is a window of its own, over the photos and the black.
+            if (hide) dialog?.window?.decorView?.hideKeyboard()
             dialog?.run { if (hide) hide() else show() }
         }
     }
@@ -67,6 +70,7 @@ internal object OpenWindows {
     private val visits = WeakHashMap<VitroView, Int>()
     /** The views in use beside a page, with that page. */
     private val inUse = WeakHashMap<VitroView, WeakReference<VitroView>>()
+    private val overSaver = WeakHashMap<VitroView, WeakReference<SaverTaps>>()
 
     fun add(window: Window) {
         open.removeAll { it.gone }
@@ -100,10 +104,14 @@ internal object OpenWindows {
     /** People use [view], beside [page] and made on a [BesideContext], until [letGo]. */
     fun use(view: VitroView, page: VitroView) { inUse[view] = WeakReference(page) }
 
+    /** [view] is over the screensaver, until [letGo]: a card that wants to open a window there closes that instead. */
+    fun tapped(view: VitroView, taps: SaverTaps) { overSaver[view] = WeakReference(taps) }
+
     /** [view], beside a page, goes: its windows do too, and one that was still looking something up never opens. */
     fun letGo(view: VitroView) {
         endAll(view)
         inUse.remove(view)
+        overSaver.remove(view)
     }
 
     /** New cards now would take something of [owner]'s away from somebody: a menu that's open, or text that waits hidden. */
@@ -113,7 +121,10 @@ internal object OpenWindows {
     fun canOpen(context: Context, anchor: View? = null): Boolean {
         if (anchor != null && !shows(anchor)) return false
         val owner = ownerOf(context, anchor) ?: return true
-        val page = if (isPage(owner)) owner else inUse[owner]?.get() ?: return false
+        val page = if (isPage(owner)) owner else inUse[owner]?.get() ?: run {
+            overSaver[owner]?.get()?.wake()
+            return false
+        }
         return inSight(owner) && page.activityShown && !page.cover.covered && !page.cover.dark
     }
 

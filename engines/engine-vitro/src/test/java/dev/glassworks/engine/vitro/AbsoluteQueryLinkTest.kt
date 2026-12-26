@@ -146,6 +146,79 @@ class AbsoluteQueryLinkTest {
         idle()
     }
 
+    /** A link in Home Assistant's own dialog, on a panel with its sidebar: the page stays, as any page of its does (#4302). */
+    @Test fun aLinkInHomeAssistantsDialogStaysOpenWithItsSidebarAndTheUsualWaysLeadBack() {
+        val device = "$base/config/devices/device/a"
+        for (way in listOf("Back", "the idle return")) {
+            host.portMessages.clear()
+            val fb = RecordingEngine()
+            val page = readyPage(fb, start)
+            vitroView(page).header.hideSidebar = false
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+            awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+            val fp = fb.fallbackPage()
+            val fpHost = fb.fallbackOpen().host
+            val dialog = "$living?more-info-entity-id=person.alex&more-info-view=info"
+            fpHost.onLocationChange(dialog)
+            connectHelper(fpHost, dialog)
+            fpHost.onLocationChange(living)
+            fpHost.onLocationChange(dialog)
+            idle()
+            fpHost.onLocationChange(living)
+            fpHost.onLocationChange(device)
+            after(3_000)
+            assertFallback(page, fp)
+            assertEquals(way, device, host.locations.last())
+            if (way == "Back") page.goBack() else page.loadHome(start)
+            idle()
+            assertNative(page, fp)
+            // Back: the dashboard under the dialog. The idle return: the one it's told to.
+            assertEquals(way, if (way == "Back") living else start, host.locations.last())
+        }
+    }
+
+    @Test fun aLinkInHomeAssistantsDialogBringsTheDashboardBackWithoutItsSidebar() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+        awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+        val fp = fb.fallbackPage()
+        val fpHost = fb.fallbackOpen().host
+        fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
+        idle()
+        // Without the page's own address in between: the order that let people out.
+        fpHost.onLocationChange("$base/config/devices/device/a")
+        awaitMain("the dashboard") { vitroView(page).visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals(living, host.locations.last())
+        assertFalse("the host never hears of that page", host.locations.any { it != null && "/config" in it })
+    }
+
+    /** The panel's owner has a panel at a path like a dashboard's, and someone may go elsewhere just as the dashboard comes back (#4302). */
+    @Test fun aPanelIsAWayOutTooAndANewNavigationGoesFirst() {
+        server.otherPanels = mapOf("office-tools" to "iframe")
+        for (elsewhere in listOf(false, true)) {
+            val fb = RecordingEngine()
+            val page = readyPage(fb, start)
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=person.alex")
+            awaitMain("Home Assistant's dialog") { fb.opens.any { it.background == Color.BLACK } }
+            val fp = fb.fallbackPage()
+            val fpHost = fb.fallbackOpen().host
+            fpHost.onLocationChange("$living?more-info-entity-id=person.alex&more-info-view=info")
+            idle()
+            fpHost.onLocationChange("$base/office-tools")
+            if (!elsewhere) {
+                awaitMain("the dashboard") { vitroView(page).visibility == View.VISIBLE }
+                assertNative(page, fp)
+                continue
+            }
+            page.load("$base/energy")
+            after(3_000)
+            assertFallback(page, fp)
+            assertEquals("$base/energy", fp.loads.last())
+        }
+    }
+
     @Test fun moreInfoQueryLinkOpensNativeSheetWhenSupportedAndKeepsCleanHistory() {
         val fb = RecordingEngine()
         val page = readyPage(fb, start)
@@ -174,6 +247,53 @@ class AbsoluteQueryLinkTest {
         idle()
         assertNull(vv.openSheet)
         assertFalse("no duplicate history entry on same view", page.canGoBack)
+    }
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
+
+    /** `more-info-view=details` is Vitro's for every entity and everybody. Its arrow leads to the entity's dialog, Home Assistant's own for a person. */
+    @Test fun aLinkToAnEntitysDetailsStaysNative() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        val vv = vitroView(page)
+        for (entity in listOf("light.lounge_lamp", "person.alex")) {
+            tapNavigate(page, "/wall-test/living?more-info-entity-id=$entity&more-info-view=details")
+            awaitMain("$entity's details opened") { vv.openSheet != null }
+            assertTrue("no page of Home Assistant's", fb.opens.none { it.background == Color.BLACK })
+            assertTrue("private", dev.glassworks.engine.ShowsPrivate.on(vv.openSheet))
+            val arrow = all(vv.openSheet!!).single { it.isClickable && it.contentDescription == dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.back_to_info") }
+            arrow.performClick()
+            if (entity == "person.alex") break
+            idle()
+            assertNotNull("the dialog itself", vv.openSheet)
+            assertFalse(dev.glassworks.engine.ShowsPrivate.on(vv.openSheet))
+            page.goBack()
+            idle()
+            assertNull(vv.openSheet)
+        }
+        awaitMain("a person's dialog is Home Assistant's") { fb.opens.any { it.background == Color.BLACK } }
+        assertEquals("$living?more-info-entity-id=person.alex", fb.fallbackPage().loads.last())
+    }
+
+    /** A tapped address can carry a signature (an attribute's, #2473): the log has none of it, nor when it can't be opened. */
+    @Test fun aTappedAddressIsInNoLogLine() {
+        val fb = RecordingEngine()
+        val page = readyPage(fb, start)
+        val ctx = vitroView(page).let { it.cardContext(ThemeResolver.resolve(it.themeCatalog, true), it.currentViewIndex)!! }
+        val secret = "not-to-be-seen"
+        val home = start.substringBefore("/wall-test")
+        org.robolectric.shadows.ShadowLog.clear()
+        for (address in listOf(
+            "https://pictures.example/a.jpg?sig=$secret", "https://user:$secret@pictures.example/$secret#$secret", "$home/api/image/$secret?authSig=$secret",
+            "$home/wall-test/living?authSig=$secret", "https://no such place/$secret", "http://[$secret", "https://%$secret",
+        )) {
+            ctx.performAction(ActionConfig("url", urlPath = address), null)
+            idle()
+            fb.opens.lastOrNull { it.background == Color.BLACK }?.host?.let { h -> h.onPageStart(address); h.onLocationChange(address); h.onPageStop(false) }
+            idle()
+        }
+        assertTrue("one of them opened", fb.pages.any { p -> p.loads.any { secret in it } })
+        for (l in org.robolectric.shadows.ShadowLog.getLogs()) assertFalse("${l.tag}: ${l.msg}", secret in l.msg.orEmpty() || secret in l.throwable?.toString().orEmpty())
     }
 
     @Test fun moreInfoQueryLinkFallsBackViaDashboardHandBackForHaOnlyEntityAndNonInfoView() {

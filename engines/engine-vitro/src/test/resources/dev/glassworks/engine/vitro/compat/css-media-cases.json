@@ -1,0 +1,120 @@
+{
+  "about": "card_mod sheets with @media (#4016): `out` is the sheet once the queries in `holds` hold. Read by CssMediaTest, vitroCssSheet.test.ts and test_audit_vitro_dashboard.py.",
+  "cases": [
+    {
+      "what": "a query that holds gives its rules in place",
+      "css": "a { b: c } @media (min-width: 1px) { d { e: f } } g { h: i }",
+      "holds": [
+        "(min-width: 1px)"
+      ],
+      "out": "a { b: c }  d { e: f }  g { h: i }"
+    },
+    {
+      "what": "one that doesn't stays, for the readers to skip",
+      "css": "@media (min-width: 9px) { d { e: f } } g { h: i }",
+      "holds": [],
+      "out": "@media (min-width: 9px) { d { e: f } } g { h: i }"
+    },
+    {
+      "what": "no space before the query, and capitals",
+      "css": "@MEDIA(min-width: 1px){d{e:f}}",
+      "holds": [
+        "(min-width: 1px)"
+      ],
+      "out": "d{e:f}"
+    },
+    {
+      "what": "a query in a query",
+      "css": "@media (a) { x{y:z} @media (b) { d{e:f} } @media (c) { g{h:i} } }",
+      "holds": [
+        "(a)",
+        "(c)"
+      ],
+      "out": " x{y:z} @media (b) { d{e:f} }  g{h:i}  "
+    },
+    {
+      "what": "a query in one that doesn't hold isn't asked",
+      "css": "@media (a) { @media (b) { d{e:f} } }",
+      "holds": [
+        "(b)"
+      ],
+      "out": "@media (a) { @media (b) { d{e:f} } }"
+    },
+    {
+      "what": "an empty query always holds",
+      "css": "@media { d{e:f} }",
+      "holds": [],
+      "out": " d{e:f} "
+    },
+    {
+      "what": "templates keep their braces",
+      "css": "@media (a) { d { color: {{ '}' if x else 'red' }}; {% if y %}e: f{% endif %} } }",
+      "holds": [
+        "(a)"
+      ],
+      "out": " d { color: {{ '}' if x else 'red' }}; {% if y %}e: f{% endif %} } "
+    },
+    {
+      "what": "a template around it",
+      "css": "{% if x %}@media (a) { d{e:f} }{% endif %}",
+      "holds": [
+        "(a)"
+      ],
+      "out": "{% if x %} d{e:f} {% endif %}"
+    },
+    {
+      "what": "a templated query is one nobody can read",
+      "css": "@media (min-width: {{ w }}px) { d{e:f} }",
+      "holds": [],
+      "out": "@media (min-width: {{ w }}px) { d{e:f} }"
+    },
+    {
+      "what": "braces and the word itself in strings and comments",
+      "css": "/* @media (a) { */ d { content: '} @media (a) {'; } @media (a) { g { content: \"}\" } }",
+      "holds": [
+        "(a)"
+      ],
+      "out": "/* @media (a) { */ d { content: '} @media (a) {'; }  g { content: \"}\" } "
+    },
+    {
+      "what": "a comment before it",
+      "css": "/* narrow */ @media (a) { d{e:f} }",
+      "holds": [
+        "(a)"
+      ],
+      "out": "/* narrow */  d{e:f} "
+    },
+    {
+      "what": "inside a rule, or in a selector, it isn't one",
+      "css": "d { @media (a) { e: f } } [x=\"@media\"] { g: h }",
+      "holds": [
+        "(a)"
+      ],
+      "out": "d { @media (a) { e: f } } [x=\"@media\"] { g: h }"
+    },
+    {
+      "what": "another at-rule",
+      "css": "@media-x (a) { d{e:f} } @supports (a) { @media (a) { d{e:f} } }",
+      "holds": [
+        "(a)"
+      ],
+      "out": "@media-x (a) { d{e:f} } @supports (a) { @media (a) { d{e:f} } }"
+    },
+    {
+      "what": "never closed",
+      "css": "@media (a) { d { e: f }",
+      "holds": [
+        "(a)"
+      ],
+      "out": "@media (a) { d { e: f }"
+    },
+    {
+      "what": "without a block",
+      "css": "@media (a); d{e:f}",
+      "holds": [
+        "(a)"
+      ],
+      "out": "@media (a); d{e:f}"
+    }
+  ]
+}

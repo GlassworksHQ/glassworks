@@ -9,10 +9,14 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.util.Log
 import dev.glassworks.esphome.ApiServer
+import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HttpPoster
+import dev.glassworks.pocket.setup.TypedAddress
 import java.net.InetAddress
+import java.net.URI
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
 /**
@@ -25,19 +29,47 @@ import java.util.concurrent.TimeUnit
  *
  * Every candidate is confirmed with `GET <url>/manifest.json` before it is stored in
  * [KioskPrefs.haUrl]. A manually entered URL is never overwritten; an mDNS result replaces one
- * learnt from the ESPHome connection.
+ * learnt from the ESPHome connection. Once the panel is signed in, its address changes by itself only to
+ * follow its own Home Assistant ([HaChoice]); another one is kept as [other], for a person to choose.
  */
 class HaDiscovery(
     context: Context,
     private val http: HttpPoster,
+    /** Between the two asks before the panel's own address counts as silent. */
+    private val againMs: Long = 2_000L,
+    /**
+     * Gets every Home Assistant that answers, by its own name, on this object's thread, and nothing is stored: for a
+     * screen where someone picks theirs (dev.glassworks.pocket.setup). Null, the panel's: [HaChoice] decides.
+     */
+    private val found: ((Found) -> Unit)? = null,
+    /** Gets every Home Assistant that's announced, as it says it itself, on this object's thread. Nobody is asked, and nothing is stored. */
+    private val heard: ((HaService) -> Unit)? = null,
     private val onChanged: (url: String, source: String) -> Unit,
 ) {
+    /** One Home Assistant on this network: the name someone gave their home, "" when it has none, and where it answers. */
+    data class Found(val name: String, val url: String)
+
+    /** Another Home Assistant that answered at [url], called [name] ("" when it says none). */
+    class Other internal constructor(internal val service: HaService, val url: String) {
+        val name: String get() = service.name
+    }
+
     companion object {
         private const val TAG = "Glassworks.Discovery"
         const val SOURCE_MDNS = "mdns"
         const val SOURCE_ESPHOME = "esphome"
         const val SOURCE_MANUAL = "manual"
-        private const val BROWSE_MS = 60_000L
+        /** How long it looks. */
+        const val BROWSE_MS = 60_000L
+        /** After [useOther]: the answer to who chose it gets out before the app may restart. */
+        private const val ANSWER_MS = 1_500L
+
+        /**
+         * One Home Assistant's addresses in the order to try: [known], which the panel uses, first while it is one of them. Its
+         * name may not resolve for a moment, and another address for the same one counts as another Home Assistant for a
+         * settings PIN ([dev.glassworks.settings.PinLock.trustsHome]).
+         */
+        internal fun inOrder(found: List<String>, known: String?): List<String> = found.sortedBy { it != known }
     }
 
     private val ctx = context.applicationContext
@@ -70,6 +102,17 @@ class HaDiscovery(
         exec.shutdown()
     }
 
+    /**
+     * Runs [work] on this object's thread, after [delayMs]. Nothing once it's stopped: Android's discovery still calls back
+     * for a while then, on a thread of its own, where the executor's refusal would end the app.
+     */
+    private fun later(delayMs: Long = 0, work: () -> Unit) {
+        try { exec.schedule(work, delayMs, TimeUnit.MILLISECONDS) } catch (_: RejectedExecutionException) { }
+    }
+
+    /** What the log says of a home's name or address: nothing on someone's phone ([found]), only that there was one. */
+    private fun said(what: Any?) = if (found == null && heard == null) "$what" else "one"
+
     /** From the ESPHome API server (any thread). */
     fun onApiHello(clientInfo: String, remote: InetAddress?) {
         if (!ApiServer.isHomeAssistant(clientInfo) || remote == null || esphomeTried) return
@@ -77,7 +120,10 @@ class HaDiscovery(
         exec.execute {
             if (prefs.haUrlSource == SOURCE_MANUAL || prefs.haUrlSource == SOURCE_MDNS) return@execute
             val url = HaUrls.fromAddress(remote) ?: return@execute
-            if (probe(url)) store(url, SOURCE_ESPHOME)
+            // Signed in, the panel follows only the Home Assistant that has its key, and only once its own address is silent.
+            val known = prefs.haUrl
+            if (known.isNotEmpty() && known != url && prefs.signedInAt != null && (!prefs.apiEncryption || answers(known))) return@execute
+            if (probe(url)) found(url, SOURCE_ESPHOME, prefs.haUrlId.takeIf { known == url })
             else Log.i(TAG, "ESPHome client $remote is Home Assistant but $url/manifest.json didn't answer")
         }
     }
@@ -93,19 +139,62 @@ class HaDiscovery(
         }
     }
 
+    /** The first of [urls] where Home Assistant answers, or null, on this object's thread. Nothing is stored. */
+    fun check(urls: List<String>, done: (String?) -> Unit) {
+        if (!exec.isShutdown) runCatching { exec.execute { done(urls.firstOrNull(::probe)) } }
+    }
+
     private fun probe(url: String): Boolean {
         val (status, body) = http.get("$url/manifest.json", 32 * 1024)
         val ok = HaUrls.looksLikeHaManifest(status, body)
-        Log.i(TAG, "probe $url/manifest.json -> $status ${if (ok) "(Home Assistant)" else ""}")
+        Log.i(TAG, "probe ${if (found == null) "$url/manifest.json " else ""}-> $status ${if (ok) "(Home Assistant)" else ""}")
         return ok
     }
 
-    private fun store(url: String, source: String) {
+    /** As [probe], asked again after a moment: one miss doesn't move the panel. */
+    private fun answers(url: String): Boolean {
+        if (probe(url)) return true
+        runCatching { Thread.sleep(againMs) }
+        return probe(url)
+    }
+
+    /** False when nothing changed but, at most, the id. */
+    private fun store(url: String, source: String, id: String? = null, chosen: Boolean = false, also: (SharedPreferences.Editor) -> Unit = {}): Boolean {
         val changed = prefs.haUrl != url || prefs.haUrlSource != source
-        if (!changed) return
-        Log.i(TAG, "Home Assistant at $url (via $source)")
-        prefs.setHaUrl(url, source)
-        onChanged(url, source)
+        if (changed || prefs.haUrlId != id) prefs.setHaUrl(url, source, id, chosen || url == prefs.haUrl && prefs.haUrlChosen, also)
+        if (other?.service?.id == id || other?.url == url) other = null
+        if (changed) Log.i(TAG, "Home Assistant at $url (via $source)")
+        return changed
+    }
+
+    private fun found(url: String, source: String, id: String? = null) {
+        if (store(url, source, id)) onChanged(url, source)
+    }
+
+    /** Another Home Assistant than the panel's, found since the app started; null without one. */
+    @Volatile var other: Other? = null
+        private set
+
+    /**
+     * The person chose [other]: the panel uses it from now on, and asks to sign in there. [allowed] may refuse its address,
+     * in words; [also] is saved in the same step as the address. [done] gets null once it is saved, else why not. Both on this class's thread; the dashboard follows a
+     * moment later.
+     */
+    fun useOther(chosen: Other, allowed: (url: String) -> String?, also: (url: String) -> (SharedPreferences.Editor) -> Unit, gone: () -> String, done: (String?) -> Unit) {
+        val ran = runCatching {
+            exec.execute {
+                val url = if (other === chosen && prefs.haUrlSource != SOURCE_MANUAL) (listOf(chosen.url) + chosen.service.urls).distinct().firstOrNull { prefs.wouldUse(it) && probe(it) } else null
+                if (url == null) {
+                    if (other === chosen) other = null
+                    return@execute done(gone())
+                }
+                allowed(url)?.let { return@execute done(it) }
+                val changed = store(url, SOURCE_MDNS, chosen.service.id, chosen = true, also = also(url))
+                done(null)
+                if (changed) exec.schedule({ onChanged(url, SOURCE_MDNS) }, ANSWER_MS, TimeUnit.MILLISECONDS)
+            }
+        }
+        if (ran.isFailure) done(gone())
     }
 
     private fun startBrowse() {
@@ -115,13 +204,13 @@ class HaDiscovery(
             override fun onDiscoveryStopped(serviceType: String) { Log.i(TAG, "browse stopped") }
             override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
                 Log.w(TAG, "browse failed ($errorCode)")
-                exec.execute { browse = null }
+                later { browse = null }
             }
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
             override fun onServiceLost(info: NsdServiceInfo) = Unit
             override fun onServiceFound(info: NsdServiceInfo) {
-                Log.i(TAG, "found ${info.serviceName}")
-                exec.execute { resolve(info, 0) }
+                Log.i(TAG, "found ${said(info.serviceName)}")
+                later { resolve(info, 0) }
             }
         }
         val nsd = nsd
@@ -150,12 +239,12 @@ class HaDiscovery(
             nsd.resolveService(info, object : NsdManager.ResolveListener {
                 override fun onResolveFailed(si: NsdServiceInfo, errorCode: Int) {
                     // Only one resolve may run at a time on Android 10 (FAILURE_ALREADY_ACTIVE = 3).
-                    if (attempt < 5) exec.schedule({ resolve(info, attempt + 1) }, 1, TimeUnit.SECONDS)
-                    else Log.w(TAG, "resolve ${si.serviceName} failed ($errorCode)")
+                    if (attempt < 5) later(1_000) { resolve(info, attempt + 1) }
+                    else Log.w(TAG, "resolve ${said(si.serviceName)} failed ($errorCode)")
                 }
 
                 override fun onServiceResolved(si: NsdServiceInfo) {
-                    exec.execute { onResolved(si) }
+                    later { onResolved(si) }
                 }
             })
         } catch (e: Exception) {
@@ -164,11 +253,42 @@ class HaDiscovery(
     }
 
     private fun onResolved(si: NsdServiceInfo) {
-        if (prefs.haUrlSource == SOURCE_MANUAL) return
-        val cands = HaUrls.candidates(si.attributes ?: emptyMap(), si.host, si.port)
-        Log.i(TAG, "resolved ${si.serviceName}: candidates $cands")
-        for (c in cands) {
-            if (probe(c)) { store(c, SOURCE_MDNS); return }
+        val s = HaUrls.service(si.attributes ?: emptyMap(), si.host, si.port)
+        if (heard != null) { if (!exec.isShutdown) heard.invoke(s); return }
+        if (found != null) {
+            if (exec.isShutdown) return // nobody is choosing any more
+            Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")
+            // Home Assistant may announce its address on the internet. Over plain http that takes someone typing it.
+            s.urls.filter { !it.startsWith("http://") || TypedAddress.atHome(URI(it).host.orEmpty()) }.firstOrNull(::probe)?.let { found.invoke(Found(s.name.ifEmpty { si.serviceName.orEmpty().trim() }, it)) }
+            return
         }
+        if (prefs.haUrlSource == SOURCE_MANUAL) return
+        Log.i(TAG, "resolved ${si.serviceName}: candidates $s")
+        onService(s)
+    }
+
+    /** One Home Assistant on the network. Asks addresses: on [exec]'s thread, but for tests. */
+    fun onService(s: HaService) {
+        if (prefs.haUrlSource == SOURCE_MANUAL) return
+        val known = prefs.haUrl
+        when (val step = HaChoice.of(s, known, prefs.haUrlId, prefs.signedInAt, fromMdns = prefs.haUrlSource == SOURCE_MDNS)) {
+            is HaChoice.Step.Take -> step.urls.firstOrNull(::probe)?.let { found(it, SOURCE_MDNS, s.id) }
+            is HaChoice.Step.Own ->
+                if (!answers(known)) step.urls.filter { it != known }.firstOrNull(::probe)?.let {
+                    Log.i(TAG, "the panel's Home Assistant moved")
+                    found(it, SOURCE_MDNS, s.id)
+                }
+            HaChoice.Step.Here -> if (answers(known)) store(known, prefs.haUrlSource, s.id) else offer(s)
+            HaChoice.Step.Other -> offer(s)
+            HaChoice.Step.Nothing -> {}
+        }
+    }
+
+    private fun offer(s: HaService) {
+        if (other?.service == s) return
+        val url = s.urls.firstOrNull { it != prefs.haUrl && probe(it) } ?: return
+        // The first one found stays the one offered, unless it is that one with another address.
+        if (other == null || other?.service?.id == s.id) other = Other(s, url)
+        Log.i(TAG, "another Home Assistant at $url: not used unless somebody chooses it")
     }
 }

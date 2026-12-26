@@ -13,7 +13,9 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.PanelSignIn
-import dev.glassworks.auth.UrlConnectionPoster
+import dev.glassworks.pocket.HomeNetwork
+import dev.glassworks.pocket.Where
+import dev.glassworks.web.LocalName
 import org.json.JSONObject
 
 /**
@@ -44,18 +46,50 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         fun signInFailed(loginPage: String?)
     }
 
+    /**
+     * Pocket's home the page was opened for ([KioskPrefs.homeId]), null on a wall panel: whose tokens it gets, and whose a
+     * sign-in on it is. The activity says when it opens a page ([pageOpened]).
+     */
+    @Volatile var home: String? = null
+        private set
+
+    /** A new page, for the home that's open now. */
+    fun pageOpened() { home = prefs.homeId; movedTo = null }
+
+    /** The page's home is still the open one: what it says may be kept. */
+    val current: Boolean get() = home == null || home == prefs.homeId
+
+    /** The page of [asked] is still the one that's up. Another home is open a moment before its page is ([pageOpened]). */
+    fun stillUp(asked: String?) = asked == home && current
+
     /** Breaks `/auth/authorize` → `external_auth=1` bounce loops when HA rejects auth without revoking the token. */
     val redirectGuard = AuthRedirectGuard(clock = SystemClock::elapsedRealtime)
 
     /** Home Assistant's login page in the app's own page, for a refresh token of the app's own (#633). */
-    private val signIn by lazy { PanelSignIn(HaTokenClient(UrlConnectionPoster())) }
+    private val signIn by lazy { PanelSignIn(HaTokenClient(HaAuth.http)) }
 
     /** [url] with `external_auth=1` when it's on the signed-in Home Assistant, else as it is. */
     fun externalize(url: String): String =
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
+    /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
+    private class Moved(val url: String, val where: Where, val plain: Boolean, val on: HomeNetwork?)
+    @Volatile private var movedTo: Moved? = null
+
+    /** The Home Assistant whose login page may be up. */
+    val loginBase: String? get() = movedTo?.url ?: prefs.haBase
+
+    /** The network [loginPage] came up on, in Pocket. */
+    @Volatile private var loginOn: HomeNetwork? = null
+
     /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
-    fun loginPage(): String? = prefs.haBase?.let(signIn::start)
+    fun loginPage(): String? { loginOn = HaAuth.here(); return loginBase?.let(signIn::start) }
+
+    /** [loginPage] at [url], [where], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
+    fun loginPageAt(url: String, where: Where, plain: Boolean): String { movedTo = Moved(url, where, plain, HaAuth.here()); return signIn.start(url) }
+
+    /** The login page is at a plain http address, and the phone has left the network it came up on: whoever has that address here must not get the password. */
+    val lostLogin: Boolean get() = loginBase?.startsWith("http://") == true && !HaAuth.stillOn(movedTo?.on ?: loginOn)
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
@@ -63,7 +97,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      */
     fun redirect(url: String): String? {
         // Home Assistant sending the app's own sign-in back: the app takes the code, the page never loads it.
-        if (signIn.isCallback(url, prefs.haBase)) {
+        if (signIn.isCallback(url, loginBase)) {
             finish(url)
             return "about:blank"
         }
@@ -91,27 +125,40 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      * Called from [redirect], whose `about:blank` the engine queues on the main looper once it returns. The worker
      * starts from a later message, so its outcome always lands after that load and the dashboard is last.
      */
-    private fun finish(url: String) = host.post {
-        if (!host.alive) return@post
+    private fun finish(url: String) {
+        val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
+        val movedTo = movedTo
+        val on = HaAuth.here()
+        host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo, on) }
+    }
+
+    /** The sign-in is [home]'s, whichever is open by the time it's there. The page came back [on] that network, and its code goes out on no other. */
+    private fun trade(url: String, home: String?, movedTo: Moved?, on: HomeNetwork?) {
         host.signInFinishing(url)
         Thread({
-            val failed = when (val o = signIn.finish(url)) {
+            val failed = if (url.startsWith("http://") && !HaAuth.stillOn(on)) "another_network" else when (val o = signIn.finish(url)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
-                    prefs.auth = o.auth
-                    null
+                    val homes = prefs.homes
+                    when {
+                        homes == null || home == null -> { prefs.auth = o.auth; null }
+                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase, on); null }
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on) -> null
+                        else -> "address_not_saved"
+                    }
                 } catch (e: SignInNotStored) {
                     e.message
                 }
             }
             if (failed == null) {
                 Log.i(TAG, "Signed in on this panel (refresh token stored)")
+                if (home != null && home != prefs.homeId) return@Thread // kept for when that home opens
                 // Drops any access token cached for an earlier sign-in, and tells every screen.
                 HaAuth.signInStored("Signed in on this panel")
                 return@Thread
             }
             Log.w(TAG, "Sign-in on this panel failed: $failed")
-            host.post { if (host.alive) host.signInFailed(loginPage()) }
+            host.post { if (host.alive && stillUp(home)) host.signInFailed(loginPage()) }
         }, "panel-signin").apply { isDaemon = true }.start()
     }
 
@@ -125,22 +172,26 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
      */
     fun accessToken(url: String?, topLevel: Boolean, force: Boolean, reply: (JSONObject) -> Unit) {
         if (!allowed(url, topLevel)) {
-            Log.w(TAG, "getExternalAuth from $url refused (not the signed-in Home Assistant)")
+            Log.w(TAG, "getExternalAuth${if (prefs.pocket) "" else " from ${url?.let(LocalName::forLog) ?: "no page"}"} refused (not the signed-in Home Assistant)")
             if (topLevel) host.post { host.stopWaiting("external auth refused") }
             reply(JSONObject().put("success", false))
             return
         }
-        HaAuth.accessToken(force) { a ->
-            val r = when (a) {
+        val asked = home
+        HaAuth.accessToken(force, asked) { a ->
+            // The page asked at [url]: a token that was given out for the home's other address isn't for whoever is there now.
+            val given = if (a is HaAuth.Access.Ok && !HaAuth.stillFor(a, url, asked)) HaAuth.Access.Failed("not_at_home", signedOut = false) else a
+            val r = when (given) {
                 is HaAuth.Access.Ok -> JSONObject().put("success", true)
-                    .put("access_token", a.accessToken)
+                    .put("access_token", given.accessToken)
                     // GeckoView native-message replies go through GeckoBundle, which has no Long:
                     // a Long here fails with "Invalid event data for callback" and the page never hears back.
-                    .put("expires_in", a.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+                    .put("expires_in", given.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
                 is HaAuth.Access.Failed -> {
-                    Log.w(TAG, "getExternalAuth failed: ${a.reason}")
-                    redirectGuard.onExternalAuthFailed()
-                    host.post { host.stopWaiting("external auth failed: ${a.reason}") }
+                    Log.w(TAG, "getExternalAuth failed: ${given.reason}")
+                    // Not over the next home's page, which is on its way: this one is closed.
+                    if (stillUp(asked)) redirectGuard.onExternalAuthFailed()
+                    host.post { if (stillUp(asked)) host.stopWaiting("external auth failed: ${given.reason}") }
                     JSONObject().put("success", false)
                 }
             }

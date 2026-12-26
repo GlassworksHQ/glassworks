@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import dev.glassworks.platform.Platform
 
 /**
@@ -215,10 +216,35 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
-    /** Whether this draws [boxShadows], round its box. */
+    private val again = Runnable { invalidateSelf() }
+
+    /** The shadow was drawn for a size the card may be passing through: drawn once more when it hasn't changed for a while. */
+    private fun shadowAgain() {
+        unscheduleSelf(again)
+        scheduleSelf(again, SystemClock.uptimeMillis() + BoxShadows.SETTLED_MS)
+    }
+
+    /** The fill is drawn behind the card, in its glass ([CardGlass]): not here too. */
+    internal var fillElsewhere = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidateSelf()
+        }
+
+    /** The see-through color a piece of glass takes over, or null for a surface that has none or isn't one color with even corners. */
+    internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && radii == null && Color.alpha(it) < 255 }
+    internal val glassRadius: Float get() = radius
+
+    /** Whether this draws [boxShadows], round its box: not where the panel can't show them, which would cost the card its layer for nothing. */
     internal val drawsShadow: Boolean
-        get() = boxShadows != null && solidFill && rectangle &&
-            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
+        get() = boxShadows?.shows == true && solidFill && rectangle && (Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
+
+    /** Nothing fills the card, so an elevation, which is as strong as the fill, would show nothing. */
+    internal val seeThrough: Boolean get() = solidFill && rectangle && Color.alpha(fill) == 0
+
+    /** The radius of all four corners as drawn, px, or null when they differ. */
+    internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
 
     /** Keeps what [canvas] draws next inside the border box's corners. */
     internal fun clip(canvas: Canvas) {
@@ -229,22 +255,23 @@ class HaCardDrawable : GradientDrawable {
     override fun draw(canvas: Canvas) {
         if (drawsShadow && !bounds.isEmpty) {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-            boxShadows?.draw(canvas, ringOuter, ringOuterRadii)
+            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, ::shadowAgain)
         }
         if (sided && !borderHidden) {
             drawSided(canvas)
             return
         }
         if (!css) {
-            super.draw(canvas)
+            if (!fillElsewhere) super.draw(canvas)
             return
         }
         val b = bounds
         if (b.isEmpty) return
         if (pathsDirty || b != pathBounds) buildPaths(b)
+        if (!Platform.hasDoubleRoundRect && drawRounds(canvas)) return
         val a = alpha
         val filter = colorFilter
-        if (Color.alpha(fill) > 0) {
+        if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
@@ -254,6 +281,31 @@ class HaCardDrawable : GradientDrawable {
             ringPaint.colorFilter = filter
             drawRing(canvas)
         }
+    }
+
+    /**
+     * Below Android 10, the plain case without a path: an opaque card with one radius all round is a round rect in the
+     * border's color, and the fill as a smaller one on it. HWUI keeps each path as a mask in a cache of a few MB, and
+     * tiles scrolling by overran it, so masks were made anew in every frame (#2800). Over an opaque fill a see-through
+     * border is one mixed color. False, with nothing drawn, for a card this can't draw the same.
+     */
+    private fun drawRounds(canvas: Canvas): Boolean {
+        if (Color.alpha(fill) < 255 || alpha < 255 || colorFilter != null) return false
+        val radius = ringOuterRadii[0]
+        if (ringOuterRadii.any { it != radius }) return false
+        val bordered = Color.alpha(stroke) > 0 && !borderHidden
+        if (bordered && ringInner.isEmpty) return false
+        fillPaint.color = fill
+        fillPaint.colorFilter = null
+        if (!bordered) {
+            canvas.drawRoundRect(ringOuter, radius, radius, fillPaint)
+            return true
+        }
+        ringPaint.color = over(stroke, fill)
+        ringPaint.colorFilter = null
+        canvas.drawRoundRect(ringOuter, radius, radius, ringPaint)
+        canvas.drawRoundRect(ringInner, ringInnerRadii[0], ringInnerRadii[0], fillPaint)
+        return true
     }
 
     /**
@@ -296,7 +348,7 @@ class HaCardDrawable : GradientDrawable {
         val filter = colorFilter
         if (!solidFill) {
             super.draw(canvas)
-        } else if (Color.alpha(fill) > 0) {
+        } else if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
@@ -409,6 +461,13 @@ class HaCardDrawable : GradientDrawable {
         limit(box.height(), r[3], r[5])
         if (f < 1f) for (i in r.indices) r[i] *= f
         return r
+    }
+
+    /** [top] painted on the opaque [under]. */
+    private fun over(top: Int, under: Int): Int {
+        val k = Color.alpha(top) / 255f
+        fun mix(a: Int, b: Int) = Math.round(a * k + b * (1f - k))
+        return Color.rgb(mix(Color.red(top), Color.red(under)), mix(Color.green(top), Color.green(under)), mix(Color.blue(top), Color.blue(under)))
     }
 
     private fun modulate(color: Int, alpha: Int): Int =

@@ -78,6 +78,8 @@ class WifiProvisionerGoBackTest {
     private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Before fun setUp() {
+        SavedByAnother.refuses = false
+        SavedByAnother.suggested.clear()
         SaveGate.shared = null // the sandbox keeps the process-wide gate from one test to the next
         ctx.getSharedPreferences("glassworks_improv_save_gate", Context.MODE_PRIVATE).edit().clear().commit()
         @Suppress("DEPRECATION") wm.setWifiEnabled(true)
@@ -99,10 +101,15 @@ class WifiProvisionerGoBackTest {
     @Test fun itMaySwitchOnlyWithTheLegacyCallsAndLocation() {
         assertNull(p.switchBlock())
         ShadowSettings.setCanDrawOverlays(false)
-        assertEquals("a suggestion can't move it off a network that works", WifiProvisioner.SwitchBlock.SUGGESTIONS_ONLY, p.switchBlock())
+        assertEquals("drawing over other apps is what's missing", WifiProvisioner.SwitchBlock.NO_OVERLAY, p.switchBlock())
         ShadowSettings.setCanDrawOverlays(true)
         shadowOf(ctx.getSystemService(LocationManager::class.java)).setLocationEnabled(false)
         assertEquals(WifiProvisioner.SwitchBlock.NO_LOCATION, p.switchBlock())
+    }
+
+    @Config(sdk = [30])
+    @Test fun fromAndroid11DrawingOverOtherAppsIsNotEnough() {
+        assertEquals("a suggestion can't move it off a network that works", WifiProvisioner.SwitchBlock.SUGGESTIONS_ONLY, p.switchBlock())
     }
 
     private fun location(on: Boolean) {
@@ -188,6 +195,45 @@ class WifiProvisionerGoBackTest {
         on("Brightside Home", home)
         assertTrue(p.settle(known("Garden Shed", "PSK"), stays = false))
         assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    /** The panel's own setup saved it, not this app: Android refuses the password sent, but selects the network. */
+    @Config(sdk = [29], shadows = [SavedByAnother::class])
+    @Test fun aNetworkAnotherAppSavedIsJoinedWithThePasswordItHas() {
+        SavedByAnother.refuses = true
+        on("Brightside Home", home)
+        var got: WifiProvisioner.Outcome? = null
+        p.connect("Garden Shed", "correct horse") { got = it }
+        assertEquals("selected", shed, shadowOf(wm).lastEnabledNetwork.first)
+        on("Garden Shed", shed)
+        idle(2_000)
+        assertEquals("saved", (got as WifiProvisioner.Outcome.Connected).method)
+        assertTrue("no suggestion left behind", SavedByAnother.suggested.isEmpty())
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Config(sdk = [29], shadows = [SavedByAnother::class])
+    @Test fun itSaysWhyWhenThatPasswordDoesntWork() {
+        SavedByAnother.refuses = true
+        on("Brightside Home", home)
+        var got: WifiProvisioner.Outcome? = null
+        p.connect("Garden Shed", "a new password") { got = it }
+        on(null, -1) // off the old one, and never up on the new one
+        idle(60_000)
+        assertEquals(WifiProvisioner.KEPT_PASSWORD, (got as WifiProvisioner.Outcome.Failed).reason)
+        assertEquals("on the way back", home, shadowOf(wm).lastEnabledNetwork.first)
+        assertEquals("the person's own stays", listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    /** Offline nothing is lost by a suggestion, and the new password may be the one that works. */
+    @Config(sdk = [29], shadows = [SavedByAnother::class])
+    @Test fun offlineTheNewPasswordIsSuggestedInstead() {
+        SavedByAnother.refuses = true
+        val cm = ctx.getSystemService(ConnectivityManager::class.java)
+        shadowOf(cm).clearAllNetworks()
+        on(null, -1)
+        p.connect("Garden Shed", "a new password") {}
+        assertEquals(1, SavedByAnother.suggested.size)
     }
 
     /**
@@ -359,6 +405,62 @@ class WifiProvisionerGoBackTest {
         assertTrue(enabled(attic))
         assertFalse("it was off before", enabled(cellar))
     }
+
+    @Test fun itForgetsASavedNetworkItIsntOn() {
+        assertEquals("never the one it is on", listOf("Brightside Home"), p.savedElsewhere())
+        assertEquals(WifiProvisioner.Forgot.DONE, p.forget("Brightside Home"))
+        assertEquals(listOf("Garden Shed"), saved())
+        assertTrue(p.savedElsewhere().isEmpty())
+        assertEquals("gone already", WifiProvisioner.Forgot.DONE, p.forget("Brightside Home"))
+        if (Compat.mustSaveNetworks) assertTrue("past a restart too", shadowOf(wm).wasConfigurationSaved())
+    }
+
+    @Test fun oneNameWithTwoKindsOfSecurityIsListedOnceAndForgottenWhole() {
+        save("Attic"); save("Attic", open = true)
+        assertEquals(listOf("Attic", "Brightside Home"), p.savedElsewhere().sorted())
+        assertEquals(WifiProvisioner.Forgot.DONE, p.forget("Attic"))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Test fun itNeverForgetsTheNetworkItIsOnNorAnyWhileItCantTell() {
+        assertEquals(WifiProvisioner.Forgot.IN_USE, p.forget("Garden Shed"))
+        on(null, -1)
+        assertTrue(p.savedElsewhere().isEmpty())
+        assertEquals("on none now", WifiProvisioner.Forgot.UNKNOWN, p.forget("Brightside Home"))
+        on("Garden Shed", 77)
+        assertEquals("the list isn't all of it", WifiProvisioner.Forgot.UNKNOWN, p.forget("Brightside Home"))
+        on("Garden Shed", shed)
+        location(false)
+        assertEquals("Android hides which it is on", WifiProvisioner.Forgot.UNKNOWN, p.forget("Brightside Home"))
+        location(true)
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Test fun nothingIsForgottenWhileItSelectsANetwork() {
+        p.useSaved(WifiProvisioner.OnNetwork("Brightside Home", home)) {}
+        assertEquals(WifiProvisioner.Forgot.BUSY, p.forget("Brightside Home"))
+        p.cancel()
+        assertEquals(2, saved().size)
+    }
+
+    @Config(shadows = [KeptByAndroid::class])
+    @Test fun aNetworkAnotherAppSavedIsRefused() {
+        assertEquals(WifiProvisioner.Forgot.REFUSED, p.forget("Brightside Home"))
+        assertEquals(listOf("Brightside Home", "Garden Shed"), saved().sorted())
+    }
+
+    @Config(sdk = [23])
+    @Test fun aForgetThatCantBeSavedSaysTheNetworkMayBeBack() {
+        SaveGate.of(ctx).unconfirmed(99)
+        assertEquals(WifiProvisioner.Forgot.UNTIL_RESTART, p.forget("Brightside Home"))
+    }
+}
+
+/** A network another app saved: Android doesn't let this one forget it. */
+@Implements(WifiManager::class)
+class KeptByAndroid : ShadowWifiManager() {
+    @Implementation
+    override fun removeNetwork(netId: Int): Boolean = false
 }
 
 /** Networks another app saved: Android lets this one select them, not switch them on or off. */
@@ -369,6 +471,27 @@ class OthersNetworks : ShadowWifiManager() {
 
     @Implementation
     override fun disableNetwork(netId: Int): Boolean = false
+}
+
+/** Android 10's answers for networks another app saved: none is changed, and selecting one works though it says false. */
+@Implements(WifiManager::class)
+class SavedByAnother : ShadowWifiManager() {
+    @Implementation
+    override fun addNetwork(config: WifiConfiguration?): Int = if (refuses) -1 else super.addNetwork(config)
+
+    @Implementation
+    override fun enableNetwork(netId: Int, attemptConnect: Boolean): Boolean = super.enableNetwork(netId, attemptConnect) && !refuses
+
+    @Implementation
+    override fun addNetworkSuggestions(networkSuggestions: List<android.net.wifi.WifiNetworkSuggestion>): Int {
+        suggested += networkSuggestions
+        return WifiManager.STATUS_NETWORK_SUGGESTIONS_SUCCESS
+    }
+
+    companion object {
+        var refuses = false
+        val suggested = ArrayList<android.net.wifi.WifiNetworkSuggestion>()
+    }
 }
 
 /** Writes down which networks were switched on and off, in order. */

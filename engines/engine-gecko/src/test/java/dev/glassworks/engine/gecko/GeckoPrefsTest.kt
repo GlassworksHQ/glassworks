@@ -21,6 +21,7 @@ class GeckoPrefsTest {
         assertFalse(p.containsKey("layout.css.devPixelsPerPx"))
         // The apps leave GeckoView's canvas as it comes: only a test turns its acceleration off.
         assertFalse(p.containsKey("gfx.canvas.accelerated"))
+        assertEquals("a page is laid out above the keyboard (#4204)", false, p["dom.interactive_widget_default_resizes_visual"])
     }
 
     @Test
@@ -37,6 +38,13 @@ class GeckoPrefsTest {
         // Written in that order to the YAML: a new key of the test's after the guard's.
         val keys = p.keys.toList()
         assertEquals(true, keys.indexOf("gfx.canvas.accelerated") > keys.indexOf("network.proxy.type"))
+    }
+
+    /** Vitro draws beside these pages at an Android density, whole 160ths (#4239). */
+    @Test
+    fun aZoomBetweenTwoDensitiesIsTheNearest() {
+        assertEquals("1.33125", geckoPrefs(settings.copy(zoom = 1.33f), null, emptyMap())["layout.css.devPixelsPerPx"])
+        assertFalse(geckoPrefs(settings.copy(zoom = 0.001f), null, emptyMap()).containsKey("layout.css.devPixelsPerPx"))
     }
 
     @Test

@@ -17,6 +17,7 @@ import hashlib
 import http.client
 import json
 import os
+import secrets
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,9 @@ PINS = os.path.join(HERE, "cards.json")
 CACHE = os.path.join(os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expanduser("~"), ".cache", "glassworks-perf"), "cards")
 ATTEMPTS = 3
 RETRY_DELAY_S = 2.0
+# What a server that is too busy (429 or 5xx) gets to recover, in seconds, each up to a fifth longer so that shards which
+# started together don't come back together: "HTTP Error 503: Backend.max_conn reached" outlasted three tries in 6 s.
+BUSY_DELAYS_S = (5.0, 15.0, 30.0, 60.0)
 
 _LOCKS_GUARD = threading.Lock()
 _PATH_LOCKS = {}
@@ -114,6 +118,10 @@ CARDS = [
      "main": "layout-card.js", "raw": ["layout-card.js"]},
     {"name": "lovelace-auto-entities", "repo": "thomasloven/lovelace-auto-entities", "tag": "v1.16.1", "license": "MIT",
      "main": "auto-entities.js", "raw": ["auto-entities.js"]},
+    {"name": "slider-entity-row", "repo": "thomasloven/lovelace-slider-entity-row", "tag": "v17.5.0", "license": "MIT",
+     "main": "slider-entity-row.js", "raw": ["slider-entity-row.js"]},
+    {"name": "multiple-entity-row", "repo": "benct/lovelace-multiple-entity-row", "tag": "v4.13.1", "license": "MIT",
+     "main": "multiple-entity-row.js", "assets": ["multiple-entity-row.js"]},
     {"name": "mini-graph-card", "repo": "kalkih/mini-graph-card", "tag": "v0.13.0", "license": "MIT",
      "main": "mini-graph-card-bundle.js", "assets": ["mini-graph-card-bundle.js"]},
     {"name": "mini-media-player", "repo": "kalkih/mini-media-player", "tag": "v1.16.12", "license": "MIT",
@@ -240,9 +248,9 @@ def path(name, file, pins=None, *, attempts=ATTEMPTS, retry_delay=RETRY_DELAY_S)
                 os.remove(dest)
             except FileNotFoundError:
                 pass
-        last_err = None
-        tries = max(1, attempts)
-        for attempt in range(1, tries + 1):
+        attempt = waits = 0
+        while True:
+            attempt += 1
             tmp = _new_part_file(dest)
             try:
                 _download_to(pin["url"], tmp)
@@ -252,16 +260,20 @@ def path(name, file, pins=None, *, attempts=ATTEMPTS, retry_delay=RETRY_DELAY_S)
                 os.replace(tmp, dest)
                 return dest
             except (urllib.error.URLError, http.client.HTTPException, subprocess.CalledProcessError, OSError, ValueError) as e:
-                last_err = e
                 try:
                     os.remove(tmp)
                 except FileNotFoundError:
                     pass
-                if attempt < tries:
-                    print(f"{name}/{file}: attempt {attempt}/{tries} failed ({e}); retrying", file=sys.stderr)
-                    if retry_delay > 0:
-                        time.sleep(retry_delay * attempt)
-        raise RuntimeError(f"{name}/{file}: {last_err}; not cached")
+                busy = isinstance(e, urllib.error.HTTPError) and (e.code == 429 or e.code >= 500)
+                if busy and attempts > 1 and waits < len(BUSY_DELAYS_S):
+                    delay = BUSY_DELAYS_S[waits] * (1 + secrets.randbelow(21) / 100)
+                    waits += 1
+                elif not busy and attempt - waits < attempts:
+                    delay = retry_delay * (attempt - waits)
+                else:
+                    raise RuntimeError(f"{name}/{file}: {e}; not cached") from e
+                print(f"{name}/{file}: attempt {attempt} failed ({e}); trying again in {delay:.0f} s", file=sys.stderr)
+                time.sleep(delay)
 
 
 def _release_assets(repo, tag):

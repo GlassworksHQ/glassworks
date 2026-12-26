@@ -41,8 +41,8 @@ import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
-import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
+import { EDITOR_ONLY, probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
 import { screenCompare } from './lib/casekeys.mjs';
@@ -424,6 +424,8 @@ async function main() {
   // after two, the next /next ends the app start ([restartPending]) and a fresh one draws them (lib/redraw.mjs frameStall).
   const frameState = frameStall.start();
   let restartPending = false;
+  /** The app's Zoom this app start draws at: the next screen's as it started (`zoom`, #4239). */
+  let startZoom = 0;
   /**
    * The halvings each original screen may spend finding the card that hands it to HA's frontend when Vitro's log names
    * none (lib/culprits.mjs). Past it, the part's cards are reported unsettled (not judged), and the shard goes on.
@@ -437,6 +439,8 @@ async function main() {
    * broken one fails the run once the summary is written ([brokenHoldFailure]).
    */
   const configHolds = {};
+  /** The screens drawn once more because Vitro left them empty: id -> { cases, again } (lib/redraw.mjs, emptiedNote). */
+  const emptied = {};
   /**
    * Draws [b] again in front of the queue: in halves for a card HA's frontend draws (a quick screen each), card by card
    * after a crash or a hang (each one costs minutes, and can take the emulator with it: one more finds the culprit).
@@ -527,7 +531,8 @@ async function main() {
       // What the test app does, never what a page left open keeps polling. /next counts once it hands out a screen.
       if (APP_STEPS.has(u.pathname)) hang.saw(`${current?.id ?? 'no screen'}, ${stage ?? 'no'} side: ${u.pathname}`);
       if (req.method === 'GET' && u.pathname === '/plan') {
-        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness' });
+        startZoom = (waiting || queue[0])?.zoom || 0;
+        const { status, body } = heap.plan(u, { origin: fake.origin, dashboard: 'vitro-harness', zoom: startZoom });
         return send(res, status, body);
       }
       // Inter for HA's page (the parity extension adds it as a FontFace), as the host capture gives it to Chromium.
@@ -545,7 +550,7 @@ async function main() {
         const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
-          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
+          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab, ...(current.more_info_tab === 'details-yaml' ? { editorOnly: EDITOR_ONLY } : {}) } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.
@@ -615,6 +620,12 @@ async function main() {
         // driver's loop starts a fresh one for the screens still queued (a screen waiting for its release's fake waits on).
         if (restartPending) {
           restartPending = false;
+          current = null;
+          return send(res, 200, { done: true });
+        }
+        // GeckoView takes the zoom once, as its process starts: a screen of another one is the next app start's.
+        const next = waiting || queue[0];
+        if (next && (next.zoom || 0) !== startZoom) {
           current = null;
           return send(res, 200, { done: true });
         }
@@ -962,9 +973,14 @@ async function main() {
             batch.redrawn = why;
             queue.unshift(batch);
             console.warn(`  ${redrawNote(r.batch, why, r, counts)}`);
+            if (why === 'empty') {
+              emptied[r.batch] = { cases: batch.cases, again: true };
+              console.warn(`::warning title=Vitro device parity::${emptiedNote(r.batch, emptied[r.batch])}`);
+            }
             current = null;
             return send(res, 200, {});
           };
+          if (emptied[batch.id] && r.ready && r.dump?.slots?.length) emptied[batch.id].again = false;
           if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
@@ -1022,7 +1038,7 @@ async function main() {
             current = null;
             return send(res, 200, {});
           }
-          if (step === 'islands' || step === 'unsettled') return redraw(step);
+          if (step === 'empty' || step === 'islands' || step === 'unsettled') return redraw(step);
           if (!batch.redrawn && reuse?.wantsAnother(batch.id)) return redraw('reuse');
           batchManifestPath(out, batch.id);
           writeFileSync(join(dir, 'batch.json'), JSON.stringify({
@@ -1261,6 +1277,7 @@ async function main() {
     skipped, failures, frontend, unsettled, screenMs: done,
     ...(heapFailure ? { heapError: heapFailure.message } : {}),
     ...(Object.keys(configHolds).length ? { configHolds } : {}),
+    ...(Object.keys(emptied).length ? { emptied: Object.entries(emptied).map(([id, e]) => emptiedNote(id, e, true)) } : {}),
     // The screens drawn again because adb's connection dropped while they drew (#1691), and any that never drew without.
     ...(Object.keys(adbScreens).length ? { adb: adbScreens } : {}),
     ...(webCacheDir ? { webCache: { mode: webCacheMode, ...webCacheStats } } : {}),

@@ -5,12 +5,13 @@
 package dev.glassworks.engine
 
 import android.app.Activity
+import android.content.Context
 import android.view.View
 import org.json.JSONObject
 
 /**
  * The web engine that shows the dashboard. One per process: it reads its [EngineSettings] once, at
- * the first [open], so the process must restart to change them.
+ * the first [open], so the process must restart to change them, but for the dashboard's address ([readdress]).
  *
  * It is a kiosk engine, with no prompts. A page the app trusts ([PageHost.trusts]: Home Assistant and the
  * secure-context hosts) gets every permission it asks for and the microphone and the camera for
@@ -19,7 +20,7 @@ import org.json.JSONObject
  * for them.
  */
 interface Engine {
-    /** What the engine started with, or null before the first [open]. */
+    /** What the engine started with, and the address it took on since ([readdress]); null before the first [open]. */
     val started: EngineSettings?
 
     /**
@@ -69,6 +70,20 @@ interface Engine {
      * saves some of its profile a moment after a change, and a kill before then leaves it broken for good (#1890).
      */
     fun beforeRestart(done: () -> Unit) = done()
+
+    /**
+     * The dashboard moved, and the app's settings have its new address: the engine takes on what they say now of
+     * [EngineSettings.secureHosts] and [EngineSettings.dashboard], without a restart. [done] runs on the main thread: true
+     * once a page loaded from then on is what it would be after one, false where only a restart can do it, as in most
+     * engines, or where it failed. A call before the last one's answer takes its place, and only its [done] runs.
+     */
+    fun readdress(context: Context, done: (Boolean) -> Unit) = done(false)
+
+    /**
+     * An address was asked for ([readdress]) and the engine hasn't confirmed it, or couldn't. [started] may not be what it
+     * goes by then, so also a dashboard back at the address [started] has needs a [readdress].
+     */
+    val addressOpen: Boolean get() = false
 }
 
 /** What an engine starts with. */
@@ -92,7 +107,12 @@ data class EngineSettings(
      * [dashboard].
      */
     val localOrigin: String? = null,
-)
+    /** The log leaves out [secureHosts]: someone's phone, not a panel (dev.glassworks.pocket.PocketMode.keepsQuiet). */
+    val quiet: Boolean = false,
+) {
+    /** [zoom] as Android's `densityDpi`, 0 for the screen's own: every engine draws at this one, so their pages match. */
+    val densityDpi: Int get() = if (zoom > 0f) Math.round(zoom * 160f) else 0
+}
 
 /** A page in one activity. Call it on the main thread. */
 interface Page {
@@ -157,8 +177,8 @@ interface Page {
     fun setActive(active: Boolean) {}
 
     /**
-     * Something opaque of the panel's own, its screensaver, covers the whole page ([covered] true), or is about to go
-     * (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
+     * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
+     * ([covered] true), or is about to go (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
      * time the call with false returns. Unlike [setActive], the page stays in use: what makes a sound and a call go on,
      * but no window of its own (a dialog, a menu) may lie over what covers it. Does nothing by default, and after [close].
      */
@@ -171,6 +191,13 @@ interface Page {
      * nothing by default, and after [close].
      */
     fun setDark(dark: Boolean) {}
+
+    /**
+     * The panel draws a control of its own over the page's bottom edge and takes the touches there: the audio tab, while
+     * music plays (#3996). [area]: where, in the window's px; null once it's gone. An engine may keep its page's controls
+     * and its last row clear of it. Does nothing by default, and after [close].
+     */
+    fun setBottomCover(area: android.graphics.Rect?) {}
 
     /**
      * Makes [block] beside the page, on the page's own connection, and gives [done] the view to place, or null and why
@@ -256,6 +283,9 @@ interface PageHost {
     /** True when the panel handled an Assist action. Otherwise the engine opens HA's own dialog. */
     fun openAssist(startListening: Boolean, typeInstead: () -> Unit): Boolean = false
 
+    /** Somebody typed in the page: never what, and not what its own scripts write ([countTyping]). Main thread. */
+    fun onTyped() {}
+
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
@@ -270,6 +300,18 @@ interface PageHost {
      * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
      */
     fun allowsLoad(url: String): Boolean = true
+
+    /**
+     * The page wants [url] in a window of its own (a link's `target`, `window.open`). True when the host opened it
+     * somewhere else, and the page stays where it is. False, as a panel has it: it loads in this page ([allowsLoad]).
+     */
+    fun opensWindow(url: String): Boolean = false
+
+    /**
+     * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in
+     * a frame of the dashboard (a Vitro island) says no: the dashboard keeps its size for the keyboard, with all that's in it.
+     */
+    val clearsKeyboard: Boolean get() = true
 
     /** The content process crashed, or the system [killed] it. The page shows nothing until [Page.restart]. */
     fun onContentGone(killed: Boolean)

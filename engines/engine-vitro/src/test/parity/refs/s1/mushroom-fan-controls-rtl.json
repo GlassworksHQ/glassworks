@@ -1,0 +1,156 @@
+{
+ "case": "mushroom-fan-controls-rtl",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "5064a9c11e87fcda945c53d2743ab22f693746599d4779ead1c11ac15e904b36",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 476,
+  "y": 16,
+  "width": 262,
+  "height": 136
+ },
+ "docSize": {
+  "width": 960,
+  "height": 480
+ },
+ "slots": [
+  {
+   "x": 484,
+   "y": 24,
+   "w": 246,
+   "h": 120,
+   "type": "mushroom-fan-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "מאוורר חדר שינה",
+   "x": 88.67,
+   "y": 17,
+   "w": 101.33,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "67%",
+   "x": 166.53,
+   "y": 36,
+   "w": 23.47,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "fan.bedroom": {
+   "s": "on",
+   "a": {
+    "percentage": 67,
+    "percentage_step": 33.333333333333336,
+    "oscillating": true,
+    "direction": "forward",
+    "supported_features": 7,
+    "friendly_name": "מאוורר חדר שינה"
+   },
+   "lc": 1794498180,
+   "lu": 1794498180
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "fan"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "fan": {
+     "_": {
+      "default": "mdi:fan",
+      "state": {
+       "off": "mdi:fan-off"
+      },
+      "state_attributes": {
+       "direction": {
+        "default": "mdi:rotate-right",
+        "state": {
+         "reverse": "mdi:rotate-left"
+        }
+       },
+       "preset_mode": {
+        "default": "mdi:circle-medium",
+        "state": {}
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.fan.entity_component._.state.off": "כבוי",
+    "component.fan.entity_component._.state.on": "מופעל",
+    "component.fan.entity_component._.state_attributes.direction.name": "כיוון",
+    "component.fan.entity_component._.state_attributes.direction.state.forward": "קדימה",
+    "component.fan.entity_component._.state_attributes.direction.state.reverse": "הפוך",
+    "component.fan.entity_component._.state_attributes.oscillating.name": "נדנוד",
+    "component.fan.entity_component._.state_attributes.oscillating.state.false": "לא",
+    "component.fan.entity_component._.state_attributes.oscillating.state.true": "כן",
+    "component.fan.entity_component._.state_attributes.percentage.name": "מהירות",
+    "component.fan.entity_component._.state_attributes.percentage_step.name": "שלב מהירות",
+    "component.fan.entity_component._.state_attributes.preset_mode.name": "מצב מוגדר מראש",
+    "component.fan.entity_component._.state_attributes.preset_modes.name": "מצבים מוגדרים מראש זמינים"
+   },
+   "entity": {}
+  }
+ },
+ "locale": {
+  "language": "he",
+  "number_format": "language",
+  "time_format": "24"
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  }
+ ]
+}

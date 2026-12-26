@@ -52,24 +52,19 @@ object ParityFiles {
 
     /**
      * Whether -PvitroParityCases selects [id]: every case without it, else an entry that names it or a glob that matches
-     * it (`s-tile-*`, a subset of a generated sweep). With -PvitroParityShard, only if [id] is in that shard too.
+     * it (`s-tile-*`, a subset of a generated sweep).
      */
-    fun selects(id: String): Boolean =
-        (onlyCases?.any { matches(it, id) } ?: true) && skipCases.none { matches(it, id) } && inShard(id, shard)
+    fun asked(id: String): Boolean = onlyCases?.any { matches(it, id) } ?: true
+
+    /** Whether the harness and the TalkBack walk draw [id]: [asked] for, and not left out ([skipCases]). */
+    fun selects(id: String): Boolean = asked(id) && skipCases.none { matches(it, id) }
 
     /**
-     * -PvitroParityShard=i/n (0 <= i < n): this run takes shard i of n of the cases it selects. CI's
-     * vitro-parity-generated job runs the generated cases in n shards side by side, one runner each.
+     * How many shards CI's vitro-parity-generated draws the generated cases in, each a test class of its own
+     * (ParityShards.kt), so that Gradle's test processes draw them side by side. One process a shard: maxParallelForks
+     * on a 4-core runner.
      */
-    val shard: Pair<Int, Int>? get() = System.getProperty("vitro.parity.shard")?.takeIf { it.isNotBlank() }?.let(::parseShard)
-
-    fun parseShard(s: String): Pair<Int, Int> {
-        val parts = s.trim().split('/')
-        val i = parts.getOrNull(0)?.trim()?.toIntOrNull()
-        val n = parts.getOrNull(1)?.trim()?.toIntOrNull()
-        require(parts.size == 2 && i != null && n != null && n >= 1 && i in 0 until n) { "-PvitroParityShard=$s: i/n with 0 <= i < n" }
-        return i to n
-    }
+    const val SHARDS = 3
 
     /**
      * The shard of n a case falls in: the CRC-32 of its id's UTF-8 bytes, mod n (Python's `zlib.crc32(id.encode()) % n`).
@@ -80,8 +75,8 @@ object ParityFiles {
         return (CRC32().apply { update(id.toByteArray(Charsets.UTF_8)) }.value % n).toInt()
     }
 
-    /** Whether [id] is in [shard] (i of n). Without a shard ([shard] null), every case is. */
-    fun inShard(id: String, shard: Pair<Int, Int>?): Boolean = shard == null || shardOf(id, shard.second) == shard.first
+    /** Whether [id] is in [shard] of [SHARDS]. Without a shard (null), every case is. */
+    fun inShard(id: String, shard: Int?): Boolean = shard == null || shardOf(id, SHARDS) == shard
 
     /**
      * -PvitroParitySkip=s-*,x-*: cases left out of this run (globs too). CI's app-tests leaves the generated cases to a job
@@ -148,13 +143,34 @@ data class Threshold(val bounds: Double = 3.0, val font: Double = 1.0, val missi
     }
 }
 
-/** A rectangle in CSS px. */
-data class CssRect(val x: Double, val y: Double, val w: Double, val h: Double) {
+/** A rectangle in CSS px. [corners]: their radii from the top left clockwise, read for a view's badges only. */
+data class CssRect(val x: Double, val y: Double, val w: Double, val h: Double, val corners: List<Double>? = null) {
     val right get() = x + w
     val bottom get() = y + h
 
+    /** The largest difference of a corner's radius to [other]'s; 0 where a side says none, which [cornersOnOneSide] is for. */
+    fun cornersOff(other: CssRect): Double = cornersOff(corners, other.corners)
+
     companion object {
-        fun of(o: JSONObject) = CssRect(o.optDouble("x"), o.optDouble("y"), o.optDouble("w", o.optDouble("width")), o.optDouble("h", o.optDouble("height")))
+        /** A slot's `corners`, as the page or the dump says them. */
+        fun cornersOf(slot: JSONObject): List<Double>? = slot.optJSONArray("corners")?.let { a -> List(a.length()) { a.getDouble(it) } }
+
+        fun cornersOff(a: List<Double>?, b: List<Double>?): Double =
+            if (a == null || b == null) 0.0 else a.zip(b) { x, y -> kotlin.math.abs(x - y) }.max()
+
+        /**
+         * Which slots' corners one side alone says, in words; null for none. A card's nobody says. A badge's both do, unless
+         * a reader lost them: the page's finds them by HA's own names (`ha-badge`, `.badge`), which a release can change (#2225).
+         */
+        fun cornersOnOneSide(ha: List<List<Double>?>, vitro: List<List<Double>?>): String? {
+            fun missing(a: List<List<Double>?>, b: List<List<Double>?>) = a.zip(b).count { (x, y) -> x != null && y == null }
+            return listOfNotNull(
+                missing(ha, vitro).takeIf { it > 0 }?.let { "only HA says the corners of $it slot(s)" },
+                missing(vitro, ha).takeIf { it > 0 }?.let { "only Vitro says the corners of $it slot(s): the page's reader didn't find HA's" },
+            ).joinToString("; ").ifEmpty { null }
+        }
+
+        fun of(o: JSONObject) = CssRect(o.optDouble("x"), o.optDouble("y"), o.optDouble("w", o.optDouble("width")), o.optDouble("h", o.optDouble("height")), cornersOf(o))
 
         /**
          * [of] for a reference's rectangles, read inside the per-case handler: a missing coordinate (NaN) would pass
@@ -190,7 +206,7 @@ data class ParityCase(
      */
     val masks: List<Pair<CssRect, String>>,
     /**
-     * Lovelace resources the case's page loads (`type: css` only), each a file of the corpus's `fixtures/` folder at
+     * Lovelace resources the case's page loads (`type: css`, and `module` in a case for the device alone), each a file of the corpus's `fixtures/` folder at
      * [FIXTURE_PREFIX]: HA's page gets them from the capture (it never writes a resource to HA), Vitro from the
      * fixture server.
      */
@@ -297,6 +313,11 @@ data class ParityCase(
      */
     val themeVars: JSONObject? = null,
 ) {
+    /** This case with its own fixture's states and display data to draw from, for a render without a reference ([frontendFixture]). */
+    fun withFixture(root: File): ParityCase = if (frontendFixture != null) this else copy(
+        frontendFixture = File(root, "corpus/$id.json").takeIf(File::isFile)?.let { JSONObject(it.readText()).optJSONObject("fixture") },
+    )
+
     /** The theme the case's view names: its own when it has [themeVars] (lib/batches.mjs viewThemeOf), else [theme]. */
     val viewTheme: String? get() = if (themeVars != null) "$CASE_THEME_PREFIX$id" else theme
 
@@ -474,10 +495,13 @@ data class ParityCase(
                         val url = r.getString("url")
                         val rest = url.removePrefix(FIXTURE_PREFIX)
                         val plain = rest.isNotEmpty() && '%' !in rest && '\\' !in rest && rest.split('/').none { it.isEmpty() || it == "." || it == ".." }
-                        require(r.optString("type") == "css" && url.startsWith(FIXTURE_PREFIX) && plain) {
-                            "$id: a resource is a `type: css` file under $FIXTURE_PREFIX (corpus fixtures/), not $url"
+                        // The device's run alone loads a script: its page is the fake HA's.
+                        val type = r.optString("type")
+                        val module = type == "module" && url.endsWith(".js") && o.optJSONArray("frames")?.length() == 0
+                        require((type == "css" || module) && url.startsWith(FIXTURE_PREFIX) && plain) {
+                            "$id: a resource is a `type: css` file, or with no frames a `type: module` script, under $FIXTURE_PREFIX (corpus fixtures/), not $url"
                         }
-                        LovelaceResource(url = url, type = "css")
+                        LovelaceResource(url = url, type = type)
                     }
                 }.orEmpty(),
             )

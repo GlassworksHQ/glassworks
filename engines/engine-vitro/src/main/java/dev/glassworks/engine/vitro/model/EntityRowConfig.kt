@@ -9,8 +9,11 @@ import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaEntityName
 import dev.glassworks.engine.vitro.data.HaTimestamp
+import dev.glassworks.i18n.Catalog
 import org.json.JSONArray
 import org.json.JSONObject
+
+private val T = Catalog("vitro")
 
 /**
  * Resolved `color` / `state_color` mode for an entities card or row (`entity-color-config.ts` + `state-badge.ts`):
@@ -37,7 +40,7 @@ data class EntityRowConfig(
     val doubleTapAction: ActionConfig? = null,
     /**
      * `entity` for an entity row; HA's special rows by their `type` otherwise: `divider`, `section`, `button` (also
-     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `buttons` and `conditional`; and
+     * `call-service` and `perform-action`, as HA builds them), `text`, `weblink`, `cast`, `buttons` and `conditional`; and
      * [ERROR_ROW] for a row HA can't make, its message in [name].
      */
     val rowType: String = "entity",
@@ -80,7 +83,7 @@ data class EntityRowConfig(
     val lastChanged: Boolean = false,
 ) {
     val isEntity: Boolean
-        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isSlider
+        get() = rowType == "entity" || rowType == "simple-entity" || rowType == "toggle-entity" || rowType == "attribute" || isCustom
 
     /**
      * The card this row is ([CARD_ROWS]), with its config as written: the entities card adds no color to a custom row, and
@@ -91,6 +94,12 @@ data class EntityRowConfig(
 
     /** A `custom:slider-entity-row`. */
     val isSlider: Boolean get() = rowType == SLIDER_ROW
+
+    /** A `custom:multiple-entity-row`. */
+    val isMulti: Boolean get() = rowType == MULTI_ROW
+
+    /** A custom row Vitro draws as one of HA's with an end of its own: HA leaves its config as it is. */
+    val isCustom: Boolean get() = isSlider || isMulti
 
     /**
      * The row's name for its [entity], whose state is [s]: [name], or [nameSpec] as HA's `formatEntityName` joins it.
@@ -103,7 +112,7 @@ data class EntityRowConfig(
     fun withDefaultStateColor(color: RowStateColor): EntityRowConfig = when {
         rowType == "conditional" && inner != null -> copy(inner = inner.withDefaultStateColor(stateColor ?: color))
         // HA leaves a custom row's config as it is.
-        stateColor == null && !isSlider -> copy(stateColor = color)
+        stateColor == null && !isCustom -> copy(stateColor = color)
         else -> this
     }
 
@@ -112,6 +121,11 @@ data class EntityRowConfig(
         if (entity.isNotEmpty()) out += entity
         conditions.forEach { it.referencedEntities(out) }
         inner?.referencedEntities(out)
+        if (isMulti) {
+            val own = raw?.optJSONArray("entities")
+            for (i in 0 until (own?.length() ?: 0)) (own?.opt(i) as? String ?: own?.optJSONObject(i)?.str("entity"))?.takeIf { it.isNotEmpty() }?.let { out += it }
+            raw?.optJSONObject("secondary_info")?.str("entity")?.let { out += it }
+        }
         buttons.forEach { b -> b.optString("entity", "").takeIf { it.isNotEmpty() }?.let { out += it } }
     }
 
@@ -119,6 +133,8 @@ data class EntityRowConfig(
         /** [rowType] of a row HA can't make (`hui-error-card` as the row). */
         const val ERROR_ROW = "error"
         const val SLIDER_ROW = "custom:slider-entity-row"
+        const val MULTI_ROW = "custom:multiple-entity-row"
+        private val MULTI_TIMES = setOf("relative", "total", "date", "time", "datetime")
 
         /** Custom cards Vitro draws as a row: HA makes the card itself the row (`createRowElement` takes any custom element). */
         val CARD_ROWS = setOf("custom:mushroom-template-card")
@@ -228,6 +244,12 @@ data class EntityRowConfig(
                     EntityRowConfig(entity = "", name = if (noName) "" else name ?: url, icon = if (noIcon) null else icon ?: "mdi:link",
                         rowType = "weblink", raw = item)
                 }
+                "cast" -> {
+                    // hui-cast-row: `{icon: "mdi:television", name: "Home Assistant Cast", view: 0, ...config}`, as the weblink's.
+                    val noIcon = item.has("icon") && icon == null
+                    EntityRowConfig(entity = "", name = if (item.has("name")) name.orEmpty() else "Home Assistant Cast",
+                        icon = if (noIcon) null else icon ?: "mdi:television", rowType = "cast", raw = item)
+                }
                 "buttons" -> {
                     // hui-buttons-row's setConfig is `processConfigEntities(config.entities)`, which throws without a
                     // list or on an entry it refuses, and HA draws its error card as the row (s-row-buttons-entities-unset).
@@ -269,6 +291,11 @@ data class EntityRowConfig(
                     // On a row of its own the card draws the badge itself, with `state_color` alone.
                     ?.let { if (item.optBoolean("full_row", false)) it.copy(stateColor = explicitStateColor(JSONObject(item.toString()).apply { remove("color") })) else it }
                     ?: noEntity(item)
+                // Its setConfig throws without an entity, and HA draws its error card as the row.
+                MULTI_ROW -> if (item.optJSONArray("entities")?.let { a -> (0 until a.length()).any(a::isNull) } == true) errorRow(T("vitro.error.row_entity"), item) else item.str("entity")?.let { entityRowConfig(it, item, if (item.opt("name") == false) "" else name, nameSpec, icon, type) }
+                    // A `time_format` that is the card's own `format`, renamed by HA's editor, isn't the second line's.
+                    // With no color option it asks for the state's color (`resolveColor`), a blank `state_color` included.
+                    ?.let { it.copy(timeFormat = it.timeFormat?.takeIf(MULTI_TIMES::contains), stateColor = if (item.opt("state_color") == false) RowStateColor.NONE else RowStateColor.STATE) } ?: errorRow(T("vitro.error.main_entity"), item)
                 "simple-entity", "toggle-entity" -> {
                     // hui-simple-entity-row / hui-toggle-entity-row don't throw on missing `entity`;
                     // `hass.states[config.entity]` is undefined -> `<hui-warning>Entity not found</hui-warning>`.

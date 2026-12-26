@@ -9,7 +9,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.ScrollView
 
 /** A card somebody types in: its view isn't dropped by time while it has text that wasn't sent ([KeptViews]). */
@@ -56,9 +55,6 @@ internal class KeptViews(private val owner: VitroView) {
     /** The time a slice goes by (tests). */
     internal var clock: () -> Long = SystemClock::uptimeMillis
 
-    /** A hash of what the focused field said at the last [look], never the text, which may be a code: while it changes, somebody is typing. */
-    private var typed: Int? = null
-
     /** View [index] is the one on screen from now on. */
     fun shown(index: Int) {
         if (index == current) return
@@ -78,6 +74,7 @@ internal class KeptViews(private val owner: VitroView) {
         val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true
+        owner.backdropController.glass.lowMemory()
         look()
     }
 
@@ -193,14 +190,7 @@ internal class KeptViews(private val owner: VitroView) {
             v is ViewGroup && (0 until v.childCount).any { holds(v.getChildAt(it)) }
 
     private fun busy(): Boolean = owner.session?.stateDraws?.fingerOn == true || owner.sheetOpen ||
-        owner.scheduler.building != null || !low && typing()
-
-    /** Whether the focused field changed since the last time. A field can keep the focus for days with nobody there. */
-    private fun typing(): Boolean {
-        val before = typed
-        typed = (owner.findFocus() as? EditText)?.text?.toString()?.hashCode()
-        return typed != null && typed != before
-    }
+        owner.scheduler.building != null || !low && owner.typedWithin(BUSY_MS)
 
     private fun scrollOf(tree: View?): ScrollView? = when (tree) {
         is ScrollView -> tree

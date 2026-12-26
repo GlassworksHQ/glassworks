@@ -68,7 +68,7 @@ class IdleViewTest {
         prefs.saverViewAt = SaverView.At.BOTTOM_LEFT
         prefs.saverViewWidth = SaverView.Width.SMALL
         val open = open()!!
-        assertEquals(ViewBlock("panels", "idle", 280, clearCards = true), page.asked.single())
+        assertEquals(ViewBlock("panels", "idle", 280, clearCards = true), page.asked.single().copy(taps = null))
         val view = View(app)
         page.answer(view, null)
         assertTrue("on top", layer.getChildAt(1) === view)
@@ -84,7 +84,7 @@ class IdleViewTest {
         prefs.saverDashboard = SaverView.DEFAULT_DASHBOARD
         prefs.saverViewAt = SaverView.At.FULL
         open()
-        assertEquals(ViewBlock(null, null, 720, clearCards = true), page.asked.single())
+        assertEquals(ViewBlock(null, null, 720, clearCards = true), page.asked.single().copy(taps = null))
         page.answer(View(app), null)
         assertEquals(-1, layer.getChildAt(1).layoutParams.width)
     }
@@ -139,6 +139,46 @@ class IdleViewTest {
             assertEquals("and none asked for", asked + 1, page.asked.size)
             assertEquals("each one closed", page.asked.size, page.closes)
         }
+    }
+
+    @Test fun `a button of the view keeps its tap, and what the view can't do closes the screensaver`() {
+        prefs.saverDashboard = "panels"
+        class Cards : View(app), ViewBlock.TapTarget {
+            override fun takesTap(x: Float, y: Float) = x < 50
+        }
+        var woken = 0
+        layer.setOnClickListener { woken++ }
+        val view = IdleView(prefs, page)
+        assertFalse("nothing yet", view.takesTap(10f, 10f))
+        val open = view.open(layer)!!
+        page.answer(Cards(), null)
+        assertTrue(view.takesTap(10f, 10f))
+        assertFalse(view.takesTap(60f, 10f))
+        page.asked.single().taps!!.wake()
+        assertEquals(1, woken)
+        page.answer(null, ViewProblem.OFFLINE)
+        assertFalse("gone", view.takesTap(10f, 10f))
+        page.answer(Cards(), null)
+        open.close()
+        assertFalse("closed", view.takesTap(10f, 10f))
+    }
+
+    @Test fun `TalkBack leaves the card it stood on for the screensaver`() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        shadowOf(activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)).apply { setEnabled(true); setTouchExplorationEnabled(true) }
+        val card = View(activity).apply { isFocusable = true }
+        val root = FrameLayout(activity).apply { addView(card, 720, 360) }
+        activity.setContentView(root)
+        shadowOf(Looper.getMainLooper()).idle()
+        card.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
+        assertTrue(card.isAccessibilityFocused)
+        val host = IdleHost("photos", "Photos", false, { true }, { it() })
+        host.register(object : Screensaver {
+            override fun create(context: android.content.Context, media: HomeAssistantMedia) = View(context)
+        })
+        host.show(root)
+        assertTrue("on the screensaver", root.getChildAt(1).isAccessibilityFocused)
+        assertFalse("and off the card", card.isAccessibilityFocused)
     }
 
     /** A badge or a running timer sits above the screensaver's layer (#3551), and so above the view. */

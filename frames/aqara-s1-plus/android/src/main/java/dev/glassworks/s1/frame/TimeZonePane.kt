@@ -8,6 +8,7 @@ import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.EntityCategory
 import dev.glassworks.esphome.TextEntity
 import dev.glassworks.esphome.TextSensorEntity
+import java.time.Instant
 
 /**
  * The S1's `Time zone` and `Time zone status` entities (frames/aqara-s1-plus/docs/install.md "Time zone"), backed by [TimeZoneKeeper].
@@ -18,6 +19,8 @@ class TimeZonePane(
     private val ctx: PaneContext,
     private val prefs: TimeZonePrefs,
     private val keeper: TimeZoneKeeper = TimeZoneKeeper(onChange = ctx.publishStates),
+    /** The time its page and the page's twin on Manage show ("01:05 now"). */
+    internal val now: () -> Instant = Instant::now,
 ) : Pane {
     override val id = "time-zone"
 

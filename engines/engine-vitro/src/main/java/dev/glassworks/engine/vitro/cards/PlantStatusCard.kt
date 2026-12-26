@@ -154,9 +154,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         val hasPicture = s.entityPicture != null
         val banner = FrameLayout(ctx.context)
         // `.header` holds the name alone, and wraps (no `white-space` rule): each line a `--ha-line-height-normal`
-        // (1.6) box at 24 px, or 16 px lines on a picture. An empty one (`name: ""`) leaves no line box, only the
+        // (1.6) box at 24 px, or 16 px lines on a picture. An empty one (`name: ""`, `" "`) leaves no line box, only the
         // header's padding.
-        val name = config.name(s) ?: s.displayName
+        val name = (config.name(s) ?: s.displayName).orNoLine()
         val headerSize = if (hasPicture) 16f else 24f
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
         val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
@@ -288,8 +288,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 private fun TextView.wraps() {
     maxLines = Int.MAX_VALUE
     ellipsize = null
-    breakStrategy = android.text.Layout.BREAK_STRATEGY_SIMPLE
-    hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
+    cssWrap()
 }
 
 /**
@@ -315,17 +314,6 @@ internal class PlantReadingsRow(context: android.content.Context, private val li
     }
 
     private fun updateSpill() = if (overflows) spill.spill() else spill.unspill()
-
-    // A cached view comes back at the same size, with nothing in it measured again.
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateSpill()
-    }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
-    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -440,10 +428,8 @@ internal object HaDisplayValue {
 
 internal object PlantStatusCardSpec : CardSpec(
     type = "plant-status",
-    build = {
-        if (card.entity?.substringBefore('.') == "plant") PlantStatusCardView(ctx, card)
-            else HaErrorCardView(ctx, "Specify an entity from within the plant domain")
-    },
+    configError = { if (entity?.substringBefore('.') == "plant") null else "Specify an entity from within the plant domain" },
+    build = { PlantStatusCardView(ctx, card) },
     masonry = MasonrySize.Static { 3 },
     fullHeight = true,
 )

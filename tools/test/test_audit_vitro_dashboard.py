@@ -95,6 +95,24 @@ class AuditVitroDashboardTest(unittest.TestCase):
         _, out, _ = run_audit(view({"opacity": " 0.25 "}))
         self.assertIn("-> NATIVE", out)
 
+    def test_icons_of_other_sets_are_noted_where_the_engine_draws_them(self):
+        def noted(dashboard):
+            out = run_audit(dashboard)[1]
+            return [line.split("WARN  ")[1].split(":")[0] for line in out.splitlines() if "WARN" in line and "icon set" in line]
+        tile = {"type": "tile", "entity": "light.a", "icon": "mdi:lamp"}
+        badge = {"type": "entity", "entity": "light.a", "icon": "phu:ard"}
+        cards = [{**tile, "icon": "MDI:lamp"}, {**tile, "icon": "Hass:lamp"}, {**tile, "icon": " PHU:Ard "}]
+        self.assertEqual(noted({"views": [{"cards": cards}]}), ["view_0/card[2]"])
+        sent = {"action": "perform-action", "perform_action": "script.a", "data": {"variables": {"icon": "phu:ard"}}}
+        self.assertEqual(noted({"views": [{"cards": [{**tile, "tap_action": sent}]}]}), [])
+        self.assertEqual(noted({"views": [{"type": "sections", "badges": ["light.b", badge]}]}), ["view_0/badge[1]"])
+        self.assertEqual(noted({"views": [{"type": "panel", "cards": [tile], "badges": [badge]}]}), [])
+        button = {"type": "custom:button-card", "entity": "light.a", "template": "room"}
+        templates = {"room": {"icon": "phu:ard"}}
+        self.assertEqual(noted({"button_card_templates": templates, "views": [{"cards": [button, {**button, "icon": "mdi:lamp"}]}]}), ["view_0/card[0]"])
+        pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#a", "icon": "phu:ard", "cards": [{**tile, "icon": "phu:ard"}]}
+        self.assertEqual(noted({"views": [{"cards": [pop_up]}]}), [])
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)
@@ -231,6 +249,12 @@ class AuditVitroDashboardTest(unittest.TestCase):
             self.assertEqual((read, read), (auditor.css_paint(case["css"], "mix"), auditor._is_plain_css_color(case["css"])), case["css"])
         self.assertTrue(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "color"))
         self.assertFalse(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "mix"), "a card's config has no theme behind it")
+
+    def test_media_queries_in_a_sheet_are_read_as_the_engine_does(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-media-cases.json"
+        for case in json.loads(cases_path.read_text(encoding="utf-8"))["cases"]:
+            with self.subTest(what=case["what"]):
+                self.assertEqual(auditor.resolve_media(case["css"], case["holds"].__contains__), case["out"])
 
     def test_color_cases_match_engine_shared_cases(self):
         # #3425: the shared HA color and bar-card color rules, value for value with the panel and the site.
@@ -373,7 +397,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ('ha-card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%) }', False),
             ('ha-card { position: fixed; left: 50%; transform: translateX(-50%) translateX(-50%) }', True),
             ('ha-card { position: fixed; left: 50%; width: 40% !important } :host { width: auto; transform: translateX(-50%) }', False),
-            ('ha-card { position: absolute; left: 0; right: 0 }', True),
+            ('ha-card { position: absolute; left: 0; right: 0 }', False),
+            ('ha-card { position: absolute; top: 0; bottom: 0 }', True),
             ('ha-card { position: fixed; transform: translateX(-50%) }', True),
         ):
             with self.subTest(css=css):

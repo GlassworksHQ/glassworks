@@ -58,6 +58,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.FollowsViewport
 
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
@@ -308,12 +309,15 @@ internal class HeadingRow(ctx: VitroCardContext) : ViewGroup(ctx.context) {
 }
 
 /** Native HA `heading` card (`custom:mushroom-title-card` is [MushroomTitleCardView]). */
-class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight {
+class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : LinearLayout(ctx.context), ExactHeight, FollowsViewport {
     private val unsubs = ArrayList<() -> Unit>()
 
     private var rowCss = 0f
     private var minCss = 24f
     private var rowView: View? = null
+
+    /** ha-heading-badge's text, and an icon with no color of its own: `var(--ha-heading-badge-text-color, var(--secondary-text-color))`, as this card has them (#4408). */
+    private val badgeColor: Int
 
     /**
      * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
@@ -378,10 +382,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
         val own = if (isSubtitle) "ha-heading-card-subtitle" else "ha-heading-card-title"
-        val textColor = ctx.cssVarColor("$own-color") ?: (cardModVar(config.raw, vars, textVar) ?: ctx.cardVars[textVar])
+        fun colorVar(name: String): Int? = (cardModVar(config.raw, vars, name) ?: ctx.cardVars[name])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
-            ?: ctx.cssVarColor(textVar)
+            ?: ctx.cssVarColor(name)
+        val textColor = ctx.cssVarColor("$own-color") ?: colorVar(textVar)
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
+        badgeColor = colorVar("ha-heading-badge-text-color") ?: colorVar("secondary-text-color") ?: ctx.theme.secondaryTextColor
 
         // `--ha-heading-card-title-font-size` takes the line with it: 1.6 times the size, a subtitle's 1.2, unless a theme
         // sets the line too.
@@ -493,7 +499,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     /**
      * One right-side heading badge, HA's `hui-entity-heading-badge` (frontend 20261125.1): the entity's 16 px icon
      * (`show_icon`), 3 px, then its `<state-display dash-unavailable>` (`show_state`, `state_content`), 14 px / 400 in
-     * the secondary text color with 0.1 px letter spacing on a 20 px row, badges 8 px apart. The icon takes `color`
+     * [badgeColor] with 0.1 px letter spacing on a 20 px row, badges 8 px apart. The icon takes `color`
      * (`state`: the state color, a light's own; a theme or CSS color while active; none by default). It acts only on
      * its own `tap_action` and `hold_action` (none by default). An entity HA doesn't have is a red alert icon and "-".
      */
@@ -512,7 +518,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         val doubleTap = ActionConfig.doubleTap(cfg)
         val icon = MdiIconView(ctx.context)
         // HA's badge sets no `direction`: its state takes the page's, "C° 21.4" on a Hebrew page (#3027).
-        val state = textView(ctx, 14f, ctx.theme.secondaryTextColor).apply {
+        val state = textView(ctx, 14f, badgeColor).apply {
             maxLines = 1
             setCssLetterSpacing(ctx.spacingEm(0.1f, 14f))
             transformationMethod = dev.glassworks.engine.vitro.ui.PageParagraph
@@ -563,7 +569,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             // flex `gap: 3px` between the two, only when both show. Set through setLayoutParams, which resolves a start
             // margin into the left one: changed in place, an update (the entity found again) would keep the old gap.
             state.layoutParams = (state.layoutParams as LayoutParams).apply { marginStart = if (showIcon && showState) ctx.px(3f) else 0 }
-            icon.setIcon(MdiIcons.resolveIconName(explicitIcon, s), s?.let(::iconColor) ?: ctx.theme.secondaryTextColor)
+            icon.setIcon(MdiIcons.resolveIconName(explicitIcon, s), s?.let(::iconColor) ?: badgeColor)
             if (s == null) { ctx.showRelativeOr(state, null, "…", ticking); return }
             val name = nameOf(s)
             item.contentDescription = name
@@ -662,9 +668,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     }
 
     /** A resize the activity isn't recreated for (a split screen): a badge's `screen` condition reads the new width. */
+    override fun viewportChanged() = refreshers.forEach { it() }
+
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration?) {
         super.onConfigurationChanged(newConfig)
-        refreshers.forEach { it() }
+        viewportChanged()
     }
 
     companion object {

@@ -13,6 +13,7 @@ import java.io.InputStream
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * A picture's URL and body as [VitroCardContext.loadImage] reads them: the URL as the browser parses an `img`'s `src`,
@@ -219,6 +220,19 @@ internal object ImageBody {
 
     private val largeLock = Any()
 
+    /** The most bytes a PNG or a WebP is read at to have its last half averaged ([decodeFitting]): 12 MB on a panel with 1 GB ([BigPictures.largestRead]). */
+    @Volatile internal var largestRead = 12L * 1024 * 1024
+
+    /** [read] at half its size, by averaging; [read] is freed, also when there's no memory for it. */
+    private fun half(read: Bitmap): Bitmap {
+        var out: Bitmap? = null
+        try {
+            return Bitmap.createScaledBitmap(read, max(1, read.width / 2), max(1, read.height / 2), true).also { out = it }
+        } finally {
+            if (out !== read) read.recycle()
+        }
+    }
+
     /**
      * [decode] with [options]. Android shrinks a JPEG by averaging, but a PNG or a WebP by skipping pixels, which leaves edges
      * ragged. One asked for at a small size ([maxDim]) takes its last half by averaging instead: decoded twice as large first,
@@ -230,7 +244,7 @@ internal object ImageBody {
         options.inSampleSize = sample / 2
         return synchronized(largeLock) {
             val large = decode(options) ?: return null
-            Bitmap.createScaledBitmap(large, max(1, large.width / 2), max(1, large.height / 2), true).also { if (it !== large) large.recycle() }
+            half(large)
         }
     }
 
@@ -245,21 +259,56 @@ internal object ImageBody {
         length: Int = bytes.size,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
-        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, fullColor, maxDim, naturalSizeOut) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, fullColor, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
     }
 
-    /** What [decode] gives of the image [bounds] measured, downsampled, [turn]ed if it's a JPEG, and its size kept. */
+    /**
+     * The image [bounds] measured at the size [box] shows it at, and turned: read at the half, quarter, … that's just larger, then
+     * scaled and turned in one step. One at a time, as both copies are held meanwhile. Null when it's no larger than what [usual]
+     * reads anyway, and where that takes more memory than there is: the usual way is left then.
+     */
+    private fun decodeFitting(
+        bounds: BitmapFactory.Options, turned: PhotoTurn, fullColor: Boolean, box: PictureBox, usual: Int, decode: (BitmapFactory.Options) -> Bitmap?,
+    ): Bitmap? {
+        val longest = max(bounds.outWidth, bounds.outHeight)
+        val target = if (turned.quarter) box.longSide(bounds.outHeight, bounds.outWidth) else box.longSide(bounds.outWidth, bounds.outHeight)
+        if (target <= longest / sampleOf(longest, usual)) return null
+        val opts = options(bounds, fullColor, longest) ?: return null
+        while (longest / (opts.inSampleSize * 2) >= target) opts.inSampleSize *= 2
+        return synchronized(largeLock) {
+            try {
+                // Android shrinks a PNG or a WebP by skipping pixels ([smoothly]): its last half is averaged. Not where that would read more
+                // than [largestRead], such as a 4K one on a small panel: a ragged edge is better than no memory left.
+                val twice = opts.inSampleSize / 2L
+                val halved = twice > 0 && bounds.outMimeType != "image/jpeg" &&
+                    (bounds.outWidth / twice) * (bounds.outHeight / twice) * (if (fullColor) 4 else 2) <= largestRead
+                if (halved) opts.inSampleSize /= 2
+                val read = decode(opts) ?: return null
+                val stored = if (halved) half(read) else read
+                val scale = min(1f, target.toFloat() / max(stored.width, stored.height))
+                // Its own copy back means there was no memory for the one asked for.
+                turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) } ?: run { stored.recycle(); null }
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+        }
+    }
+
+    /** What [decode] gives of the image [bounds] measured, at the size [box] needs or else downsampled, [turn]ed if it's a JPEG, and its size kept. */
     private fun decodeTurned(
-        bounds: BitmapFactory.Options, turn: () -> PhotoTurn, fullColor: Boolean, maxDim: Int, naturalSizeOut: IntArray?, decode: (BitmapFactory.Options) -> Bitmap?,
+        bounds: BitmapFactory.Options, turn: () -> PhotoTurn, fullColor: Boolean, maxDim: Int, naturalSizeOut: IntArray?, box: PictureBox?, decode: (BitmapFactory.Options) -> Bitmap?,
     ): Bitmap? {
         val opts = options(bounds, fullColor, maxDim) ?: return null
         val turned = if (bounds.outMimeType == "image/jpeg") turn() else PhotoTurn.NONE
-        val stored = smoothly(bounds, opts, maxDim, decode)
-        val shown = stored?.let(turned::apply)
-        val (width, height) = if (turned.swappedSides(stored, shown)) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
+        val fitting = box?.let { decodeFitting(bounds, turned, fullColor, it, maxDim, decode) }
+        val stored = if (fitting == null) smoothly(bounds, opts, maxDim, decode) else null
+        val shown = fitting ?: stored?.let { turned.apply(it) }
+        val swapped = if (fitting != null) turned.quarter else turned.swappedSides(stored, shown)
+        val (width, height) = if (swapped) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
         if (naturalSizeOut != null && naturalSizeOut.size >= 2) {
             naturalSizeOut[0] = width
             naturalSizeOut[1] = height
@@ -273,6 +322,7 @@ internal object ImageBody {
         fullColor: Boolean,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -281,7 +331,7 @@ internal object ImageBody {
             file.inputStream().use { DataInputStream(it).readFully(head) }
             return PhotoTurn.of(head)
         }
-        return decodeTurned(bounds, ::turn, fullColor, maxDim, naturalSizeOut) { BitmapFactory.decodeFile(file.path, it) }
+        return decodeTurned(bounds, ::turn, fullColor, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
     }
 
     /**
@@ -301,6 +351,7 @@ internal object ImageBody {
         reserve: Long = SPOOL_RESERVE_BYTES,
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
+        box: PictureBox? = null,
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
@@ -312,7 +363,7 @@ internal object ImageBody {
         }
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
-            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
+            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -325,7 +376,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.invoke(head, len, len.toLong())
+                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -370,7 +421,7 @@ internal object ImageBody {
                     }
                 }
                 // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
-                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut) ?: svg?.let { f ->
+                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box) ?: svg?.let { f ->
                     val start = ByteArray(4096)
                     val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
                     f(start, n, written)

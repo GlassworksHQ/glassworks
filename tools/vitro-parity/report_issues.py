@@ -546,7 +546,7 @@ def device_entries(known, findings):
             continue
         raw = known.get(f.key) or {}
         e = {c: v for c, v in raw.items() if c not in DEVICE_KNOWN_META}
-        # A check that names no issue yet ("pending", "") links nothing: an entry with it would read as an issue that
+        # A check that names no issue yet ("") links nothing: an entry with it would read as an issue that
         # tracks the case, with no number to compare the case's measures against, and a case that got worse (or is
         # new) would never be news.
         n = (e.get(f.primary) if issue_number(e.get(f.primary)) else
@@ -560,8 +560,7 @@ def device_entries(known, findings):
                 if any(c not in excused or is_clear_check(c, v, f.weight_tol) for c, v in f.checks.items()):
                     entry["escalated"] = True
             elif level in (None, "scoped"):
-                # "pending" is excused in the run too (DeviceKnown.judge).
-                excused = {c for c, v in e.items() if issue_number(v) or v == "pending"}
+                excused = {c for c, v in e.items() if issue_number(v)}
                 if any(c not in excused for c in f.checks):
                     entry["escalated"] = True
             out[f.key] = entry
@@ -921,12 +920,12 @@ NO_DEVICE_RUN = "no device report for this frame in the run"
 # The device run draws no panel's frame since it draws every card at a spread of widths: its reports (`source:
 # device`) and manifests (with `widths`) are one run, this, and its cases are keyed by width (`w324/<case>`, `view/…`).
 DEVICE_RUN = "device"
-WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|phone|narrow|compact|wide)$")
+WIDTH_KEY_RE = re.compile(r"^(w\d+|view|dialog|handset|phone|square|narrow|compact|wide)$")
 
 
 def run_of(prefix):
     """The run a case key's first part belongs to: the device run for a width or viewport (`w324`, `view`, `dialog`,
-    `phone`, `narrow`, `compact`, `wide`), else that frame."""
+    `handset`, `phone`, `square`, `narrow`, `compact`, `wide`), else that frame."""
     return DEVICE_RUN if WIDTH_KEY_RE.match(prefix) else prefix
 
 
@@ -1811,12 +1810,12 @@ def write_device_known(path, known):
 
 
 def unlinked(v):
-    """A device-known.json check that names no issue yet: "" (from --update-known) or "pending" (the list's first build)."""
-    return not v or v == "pending"
+    """A device-known.json check that names no issue yet: "" (from --update-known)."""
+    return not v
 
 
 def link_device_known(path, actions, issues=None, corpus_dir=PARITY):
-    """Gives each device-known.json check without an issue ("", or "pending" from the list's first build) the issue that
+    """Gives each device-known.json check without an issue ("") the issue that
     tracks it, and keeps the file's one-line-per-card layout. Returns how many checks it linked.
 
     First the families this run found: the one `--apply` filed or the one the run linked. A card type's family takes the

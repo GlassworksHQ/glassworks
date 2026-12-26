@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.hasNoLine
 
 /**
  * A vertical stack that keeps its cards' exact heights (#2475): HA's vertical stack (`hui-stack-card`'s `#root`, and
@@ -25,7 +26,9 @@ import android.widget.TextView
  * from them at every measure. Stretched to a height (a sections cell as tall as its row), it holds the same cards, so it
  * reports the same exact height: a parent compares it with the stack's own height ([ExactHeight.of]).
  */
-open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY {
+open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeight, HandsOnOriginY, HaStack {
+    override var heightIsDefinite = false
+
     /** A card's params: they carry its exact-top fraction ([ExactOrigin.ofY]) and optional exact CSS vertical margins. */
     class CardParams : LinearLayout.LayoutParams, ExactOrigin.CarrierY {
         override var originFractionY = 0f
@@ -66,6 +69,9 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     private var settlingY = false
     private var exactEnabled = true
 
+    /** What the gap between two shown cards (the middle divider) lost to whole px. */
+    internal var gapLostPx = 0f
+
     /** Extra CSS px above the first shown child compared to [paddingTop] (fractional padding). */
     protected open fun paddingTopDeltaPx(): Double = 0.0
 
@@ -76,8 +82,14 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     protected open fun reportsExactHeight(): Boolean = true
 
     private fun topDelta(child: View): Double {
-        val lp = child.layoutParams as? CardParams ?: return 0.0
-        return if (lp.exactTopMarginPx.isNaN()) 0.0 else lp.exactTopMarginPx.toDouble() - lp.topMargin
+        val gap = if (gapLostPx == 0f || child === firstShown()) 0.0 else gapLostPx.toDouble()
+        val lp = child.layoutParams as? CardParams ?: return gap
+        return gap + if (lp.exactTopMarginPx.isNaN()) 0.0 else lp.exactTopMarginPx.toDouble() - lp.topMargin
+    }
+
+    private fun firstShown(): View? {
+        for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != View.GONE) return it }
+        return null
     }
 
     private fun bottomDelta(child: View): Double {
@@ -300,7 +312,7 @@ open class ExactRow(
     context: Context,
     private val stretchToTallest: Boolean = false,
 ) : LinearLayout(context), ExactHeight, HandsOnOriginY {
-    class RowParams : LinearLayout.LayoutParams {
+    open class RowParams : LinearLayout.LayoutParams {
         internal var naturalWidth = -1
         internal var naturalHeight = -1
         internal var naturalMainHeight = -1
@@ -628,8 +640,12 @@ internal fun TextView.startLinesAt(px: Float) {
     forceLayout()
 }
 
-/** A text's exact height, device px: [linePx] for each of its lines. NaN when it's GONE or has no lines. */
+/** A text's exact height, device px: [linePx] for each of its lines, none for one that [hasNoLine]. NaN when it's GONE or has no lines. */
 internal fun exactLinesPx(text: TextView, linePx: Float): Float {
     val lines = text.lineCount
-    return if (text.visibility == View.GONE || lines <= 0) Float.NaN else lines * linePx
+    return when {
+        text.visibility == View.GONE || lines <= 0 -> Float.NaN
+        text.text.isNotEmpty() && text.hasNoLine -> 0f
+        else -> lines * linePx
+    }
 }

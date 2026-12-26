@@ -10,6 +10,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -36,8 +37,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
@@ -45,6 +48,9 @@ class TileLightColorTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = mutableListOf<String>()
+
+    /** The calls' answers, oldest first. */
+    private val answers = ArrayList<(Boolean) -> Unit>()
     private val id = "light.desk"
 
     @After fun forget() {
@@ -64,7 +70,8 @@ class TileLightColorTest {
             context = activity, haBase = FakeHaServer.BASE, store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), dark), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
-            callService = { d, s, data, _ -> calls += "$d.$s " + data!!.getString("entity_id") + " " + data.getJSONArray("hs_color") },
+            callService = { _, _, _, _ -> },
+            callServiceThen = { d, s, data, _, done -> calls += "$d.$s " + data!!.getString("entity_id") + " " + data.getJSONArray("hs_color"); answers += done },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         val config = JSONObject("""{"type":"tile","entity":"$id","features":[{"type":"light-color"}]}""")
@@ -134,6 +141,94 @@ class TileLightColorTest {
         tile("hue", hs = null).getChildAt(0).tap(120)
         tile("hue", mode = "xy", hs = listOf(5.6, 50)).getChildAt(0).tap(180)
         assertEquals(listOf("[330,100]", "[5,100]", "[300,100]", "[6,50]").map { "light.turn_on light.desk $it" }, calls)
+    }
+
+    /** Home Assistant's [hs] for the light, as it reports a change. */
+    private fun report(hs: List<Number>) = store.applyCompressedEvent(JSONObject("""{"c": {"$id": {"+": {"a": {"hs_color": [${hs[0]}, ${hs[1]}]}}}}}"""))
+
+    /**
+     * A hue, a saturation and a hue again, one right after the other; [between] runs before the last, with the two sent so far.
+     * Home Assistant answers a call when told to ([answers]).
+     */
+    private fun quickEdits(saturated: Double = 63.5, between: (first: List<Double>, second: List<Double>) -> Unit): List<List<Double>> {
+        val row = tile("")
+        val (hue, saturation) = row.getChildAt(0) to row.getChildAt(1)
+        store.applyCompressedEvent(JSONObject("""{"a": {"$id": {"s": "on", "a": {"supported_color_modes": ["hs"], "color_mode": "hs", "hs_color": [330, $saturated]}}}}"""))
+        fun sent() = calls.map { it.substringAfter('[').substringBefore(']').split(',').map(String::toDouble) }
+        hue.tap(200)
+        saturation.performClick()
+        row.size()
+        saturation.tap(60)
+        between(sent()[0], sent()[1])
+        idle()
+        hue.performClick()
+        row.size()
+        hue.tap(240)
+        assertEquals(3, calls.size)
+        return sent()
+    }
+
+    private fun idle(ms: Long = 0) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+    private fun answer(ok: Boolean = true) { answers.removeAt(0)(ok); idle() }
+
+    /** #2263: the hue and the saturation picked last count for the next edit, whatever Home Assistant has reported by then. */
+    @Test fun quickEditsKeepTheOtherValueBeforeHomeAssistantAnswers() {
+        val (first, second, third) = quickEdits { _, _ -> }
+        assertEquals("the saturation it had", 63.5, first[1], 0.0)
+        assertEquals("the hue just picked", first[0], second[0], 0.0)
+        assertEquals("the saturation just picked", second[1], third[1], 0.0)
+    }
+
+    @Test fun aReportOfTheFirstEditDoesntBringItsSaturationBack() {
+        val (_, second, third) = quickEdits { first, _ -> report(first) }
+        assertEquals("the saturation just picked", second[1], third[1], 0.0)
+        forget()
+        calls.clear()
+        answers.clear()
+        val (_, again, last) = quickEdits { first, _ -> answer(); answer(); report(first) }
+        assertEquals("nor does a slow light's, after both answers", again[1], last[1], 0.0)
+    }
+
+    /** Someone else's color, another panel's or an automation's, after ours went out: that's what is edited now. */
+    @Test fun aColorFromSomewhereElseCounts() {
+        val (_, _, third) = quickEdits { _, second -> answer(); answer(); report(second); idle(); report(listOf(120, 80)) }
+        assertEquals("after ours was reported", 80.0, third[1], 0.0)
+        calls.clear()
+        answers.clear()
+        val (_, _, last) = quickEdits { _, _ -> answer(); answer(); report(listOf(120, 80)) }
+        assertEquals("instead of ours", 80.0, last[1], 0.0)
+        calls.clear()
+        answers.clear()
+        val (_, _, early) = quickEdits { _, _ -> report(listOf(120, 80)) }
+        assertEquals("before an answer too: it's what the tile shows", 80.0, early[1], 0.0)
+    }
+
+    /** A color picked in More Info: the tile shows it at once, and Home Assistant hasn't reported it yet. */
+    @Test fun aColorPickedElsewhereOnThePanelCountsToo() {
+        val (_, _, third) = quickEdits { _, _ ->
+            store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("hs_color" to listOf(120, 80))))
+        }
+        assertEquals(80.0, third[1], 0.0)
+    }
+
+    /** A light in xy: Home Assistant 2026.12.2 reports [25, 1] back as [40, 1.176] (color_hs_to_xy, color_xy_to_hs). */
+    @Test fun aPaleColorComesBackWithAnotherHue() {
+        val (first, second, third) = quickEdits(saturated = 1.0) { first, _ -> report(listOf(40, 1.176)).also { assertEquals(listOf(25.0, 1.0), first) } }
+        assertEquals("the first edit's report is still its own", second[1], third[1], 0.0)
+        assertEquals(25.0, first[0], 0.0)
+        calls.clear()
+        answers.clear()
+        val (_, _, last) = quickEdits(saturated = 1.0) { _, _ -> report(listOf(200, 10)) }
+        assertEquals("a pale color that's really another one", 10.0, last[1], 0.0)
+    }
+
+    @Test fun oneThatIsRefusedOrNeverReportedIsForgotten() {
+        val (_, _, third) = quickEdits { _, _ -> answer(); answer(ok = false) }
+        assertEquals("refused", 63.5, third[1], 0.0)
+        calls.clear()
+        answers.clear()
+        val (_, _, last) = quickEdits { _, _ -> answer(); answer(); idle(VitroCardContext.OPTIMISTIC_SETTLE_MS) }
+        assertEquals("taken, and never reported", 63.5, last[1], 0.0)
     }
 
     @Test fun saturationIsAbsoluteAndMirrorsInRtlEvenWhenOff() {

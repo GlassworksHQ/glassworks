@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { countKnown, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
+import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, redrawReason, splitBatch, unsettledCapture, unsettledWait, vitroStep, WIDTH_LOOP, widthLoopFailures, withoutScreens } from '../lib/redraw.mjs';
 import { planBatches } from '../lib/batches.mjs';
 
 test('an overflow retry keeps the other half out of an auto-entities glob (#2708)', () => {
@@ -162,9 +162,45 @@ test('a still screen, or one drawn once more already, is kept', () => {
   assert.equal(unsettledWait(undefined), false);
 });
 
-test("device.mjs redraws an unsettled screen as it does one with a missed island", () => {
+// #1612: a card that can't be judged fails the pull request it belongs to, so one bad capture gets a second try first.
+test("a screen of one card with no frame after its layout is drawn once more", () => {
+  const lone = (over = {}) => screen({ cases: ['a'], ...over });
+  const unframed = vitro({ framed: false });
+  assert.equal(vitroStep(lone(), unframed), 'unsettled');
+  assert.equal(redrawNote('b118', 'unsettled', unframed), "b118: Vitro's window drew no frame after its layout: drawing it once more");
+  assert.equal(vitroStep(lone({ redrawn: 'unsettled' }), unframed), 'keep', 'at most once');
+  assert.equal(vitroStep(screen(), unframed), 'unframed', 'more than one card: split, as before');
+  assert.equal(vitroStep(screen(), unframed, { unframedSpent: true }), 'keep', "nor past the shard's splits");
+  assert.equal(redrawReason({ cases: ['a'] }, { ...unframed, ready: false }), null);
+});
+
+test("a card that stops the frames by itself costs one app start, not all of the shard's", () => {
+  const batch = screen({ cases: ['a'] });
+  const unframed = { ...vitro({ framed: false }), engine: 'vitro' };
+  const stall = frameStall.start();
+  assert.equal(frameStall(stall, batch.id, unframed).restart, false);
+  assert.equal(vitroStep(batch, unframed), 'unsettled');
+  batch.redrawn = 'unsettled';
+  assert.equal(frameStall(stall, batch.id, unframed).restart, true);
+  freshDraw(batch);
+  frameStall.newStart(stall);
+  assert.equal(frameStall(stall, batch.id, unframed).restart, false);
+  assert.equal(vitroStep(batch, unframed), 'keep');
+  assert.equal(stall.restarts, 1);
+});
+
+test("a screen with a card still changing at the capture is drawn once more", () => {
+  const changing = vitro({ moving: [2, 5] });
+  assert.equal(vitroStep(screen(), changing), 'unsettled');
+  assert.equal(redrawNote('b007', 'unsettled', changing), 'b007: 2 card(s) still changed between its last two screenshots: drawing it once more');
+  assert.equal(vitroStep(screen({ redrawn: 'unsettled' }), changing), 'keep');
+  assert.equal(vitroStep(screen(), vitro({ moving: [] })), 'keep');
+  assert.equal(unsettledCapture(screen(), vitro()), null);
+});
+
+test("device.mjs redraws an unsettled screen, and one Vitro left empty, as it does one with a missed island", () => {
   const src = readFileSync(new URL('../device.mjs', import.meta.url), 'utf8');
-  assert.match(src, /if \(step === 'islands' \|\| step === 'unsettled'\) return redraw\(step\);/);
+  assert.match(src, /if \(step === 'empty' \|\| step === 'islands' \|\| step === 'unsettled'\) return redraw\(step\);/);
 });
 
 // #1840: an unsettled redraw costs a draw and keeps the second draw's result, so a width loop on the first draw only
@@ -362,6 +398,27 @@ test('a whole view taken early by its count is drawn again, with the full wait, 
   // Both waited the full time, or this is the second draw: a difference is the report's to tell.
   assert.equal(vitroStep(batch(4, false), r(5, false)), 'keep');
   assert.equal(vitroStep(batch(4, true, { redrawn: 'count' }), r(5, true)), 'keep');
+});
+
+test('a screen Vitro left empty where HA\'s page drew something is drawn once more, and kept if it stays empty', () => {
+  const r = (slots, more = {}) => ({ ready: true, framed: true, ...more, dump: { native: true, slots: Array(slots).fill({}), ...more.dump } });
+  const batch = (slots, more = {}) => ({ id: 'b129', cases: ['dialog-code-number-dark'], dialog: 'code-number', webDraw: { slots, byCount: false }, ...more });
+  assert.equal(vitroStep(batch(1), r(0)), 'empty');
+  assert.match(redrawNote('b129', 'empty', r(0)), /^b129: nothing of Vitro's was left on the screen at the capture, .*drawing it once more/);
+  assert.equal(vitroStep(batch(1, { redrawn: 'empty' }), r(0)), 'keep');
+  assert.equal(vitroStep(batch(1, { redrawn: 'blank' }), r(0)), 'keep');
+  // Something on it, nothing on HA's side either, HA's frontend, or a screen that never became ready: as before.
+  assert.equal(vitroStep(batch(1), r(1)), 'keep');
+  assert.equal(vitroStep(batch(0), r(0)), 'keep');
+  assert.equal(vitroStep(batch(1), r(0, { dump: { native: false } })), 'keep');
+  assert.equal(vitroStep(batch(1), r(0, { ready: false })), 'keep');
+  // Named in the job's summary, with what the second try showed.
+  const e = { cases: ['dialog-code-number-dark'], again: true };
+  assert.match(emptiedNote('b129', e), /^b129 \(dialog-code-number-dark\): nothing of Vitro's .*; drawing it once more$/);
+  assert.match(emptiedNote('b129', e, true), /; and again on the second try$/);
+  assert.match(emptiedNote('b129', { ...e, again: false }, true), /; the second try drew it$/);
+  const yml = readFileSync(new URL('../../../.github/workflows/pr.yml', import.meta.url), 'utf8');
+  assert.match(yml, /for note in d\.get\("emptied", \[\]\):\n +print\("- Drawn twice: %s\\n" % note\)\n/);
 });
 
 test('a known count of cards ends the wait on Vitro\'s side of any card screen, and on HA\'s only of a whole view', () => {

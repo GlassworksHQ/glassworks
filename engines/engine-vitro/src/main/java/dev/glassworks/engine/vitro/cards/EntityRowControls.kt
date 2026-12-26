@@ -14,9 +14,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
@@ -96,8 +96,8 @@ internal object EntityRowControls {
         val update: (EntityState?) -> Unit,
     )
 
-    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a slider-entity-row. */
-    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isSlider
+    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a custom row Vitro draws. */
+    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isCustom
 
     /**
      * The control for [row]'s domain, or null when it isn't one of [DOMAINS]. [name] is the row's name as HA's
@@ -106,7 +106,9 @@ internal object EntityRowControls {
      * its padding, which `hui-generic-entity-row`'s flex layout shares between the name and a slider.
      */
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
-        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth) else when (row.entity.substringBefore('.')) {
+        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth)
+        else if (row.isMulti) return MultiEntityRow.build(ctx, row, rowContentWidth)
+        else when (row.entity.substringBefore('.')) {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
             "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
             "script" -> scriptControl(ctx, row, name, rowContentWidth)
@@ -155,8 +157,8 @@ internal object EntityRowControls {
     /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
     private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
 
-    /** A field's floating label: 60 % white on dark, 60 % black on light. */
-    private fun labelText(ctx: VitroCardContext) = if (ctx.theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
+    /** A dropdown's label over its value (`ha-combo-box-item`'s overline): by default 60 % white on dark, 60 % black on light. */
+    private fun labelText(ctx: VitroCardContext) = ctx.theme.color("mdc-select-label-ink-color")
 
     /** `--disabled-color`: an `ha-slider`'s track. */
     internal fun sliderTrack(ctx: VitroCardContext) =
@@ -402,10 +404,12 @@ internal object EntityRowControls {
         val name = row.entity.substringAfter('.')
         val home = HaConfirmDialog.home
         val over = OpenWindows.spot(ctx.context)
+        ctx.scope.taps?.waits()
         ScriptServices.read(ctx, name) { services ->
+            ctx.scope.taps?.ended()
             val asks = services == null || ScriptServices.hasFields(ScriptServices.action(services, name))
-            val here = over == OpenWindows.spot(ctx.context) && OpenWindows.canOpen(ctx.context)
-            if (home != HaConfirmDialog.home || !here && (asks || row.confirmation?.let(ctx::asks) == true)) return@read
+            val opens = asks || row.confirmation?.let(ctx::asks) == true
+            if (home != HaConfirmDialog.home || opens && !(over == OpenWindows.spot(ctx.context) && OpenWindows.canOpen(ctx.context))) return@read
             if (asks) ctx.openMoreInfo(row.entity) else confirmed(ctx, row, row.actionName ?: HaText.ui("ui.card.script.run")) {
                 ctx.callService("script", "turn_on", JSONObject().put("entity_id", row.entity), null)
             }
@@ -739,7 +743,7 @@ internal object EntityRowControls {
         private val rowContentWidth: (() -> Int)? = null,
     ) : ViewGroup(ctx.context), TypedField, FlexItem {
         override val typedName get() = entityId
-        val input = EditText(ctx.context).apply {
+        val input = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
             val sp = ctx.scaledSp(14f)

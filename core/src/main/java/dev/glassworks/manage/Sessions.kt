@@ -35,13 +35,16 @@ data class Session(
     val csrf: String,
     /** The HA address the panel used at sign-in. A session dies when the panel's address changes. */
     val haBase: String?,
+    /** Signed in with the panel's code: the PIN it gave as well ([dev.glassworks.settings.PinLock.id]), null when none was set. */
+    val pin: String? = null,
 )
 
 /**
  * The Manage page's signed-in browsers. Sessions live [rememberMs] (30 days) when remembered, else
  * [shortMs] (12 h, and the cookie dies with the browser). Every session ends when the panel's HA address
  * changes: the first [lookup] or [list] that sees another address removes every session made for the old
- * one, so they don't come back if the address does. Persisted to [file] so a remembered browser survives
+ * one, so they don't come back if the address does. A session signed in with the panel's code also ends when a PIN is
+ * set that it didn't give ([pin]); one signed in with Home Assistant doesn't. Persisted to [file] so a remembered browser survives
  * an app restart or a reboot. Thread-safe.
  */
 class SessionStore(
@@ -52,6 +55,8 @@ class SessionStore(
     private val shortMs: Long = 12L * 3600 * 1000,
     /** The most browsers at once; the least recently used one goes first. */
     private val max: Int = 20,
+    /** The PIN set now ([dev.glassworks.settings.PinLock.id]), or null. */
+    private val pin: () -> String? = { null },
 ) {
     private val sessions = LinkedHashMap<String, Session>()
 
@@ -59,12 +64,12 @@ class SessionStore(
 
     /** A new session (never one the browser brought: no fixation). Returns the cookie's token and the session. */
     @Synchronized
-    fun create(user: String?, with: SignedInWith, browser: String, remember: Boolean, haBase: String?): Pair<String, Session> {
+    fun create(user: String?, with: SignedInWith, browser: String, remember: Boolean, haBase: String?, pin: String? = null): Pair<String, Session> {
         val token = randomToken(32)
         val now = clock()
         val s = Session(
             key = hash(token), id = randomToken(6), user = user, with = with, browser = browser, createdMs = now, lastUsedMs = now,
-            expiresMs = now + if (remember) rememberMs else shortMs, remember = remember, csrf = randomToken(24), haBase = haBase,
+            expiresMs = now + if (remember) rememberMs else shortMs, remember = remember, csrf = randomToken(24), haBase = haBase, pin = pin,
         )
         sessions[s.key] = s
         while (sessions.size > max) sessions.remove(sessions.values.minByOrNull { it.lastUsedMs }!!.key)
@@ -102,8 +107,19 @@ class SessionStore(
     @Synchronized
     fun liveIds(): Set<String> {
         val now = clock()
-        return sessions.values.filter { now < it.expiresMs }.mapTo(HashSet()) { it.id }
+        val pin = pin()
+        return sessions.values.filter { now < it.expiresMs && gave(it, pin) }.mapTo(HashSet()) { it.id }
     }
+
+    /** The browser [id] just gave or set the PIN [pin]: its session goes on with it. */
+    @Synchronized
+    fun gavePin(id: String, pin: String?) {
+        val s = sessions.values.firstOrNull { it.id == id } ?: return
+        sessions[s.key] = s.copy(pin = pin)
+        save()
+    }
+
+    private fun gave(s: Session, pin: String?) = pin == null || s.with != SignedInWith.PANEL_CODE || s.pin == pin
 
     /** What [revoke] did. */
     enum class Revoked { NONE, DONE, NOT_SAVED }
@@ -132,12 +148,12 @@ class SessionStore(
     }
 
     /**
-     * Ends every session made for another HA address than [haBase], on disk too, so none comes back after a
-     * restart ([saveOrDelete]).
+     * Ends every session made for another HA address than [haBase], or without the PIN set now, on disk too, so none
+     * comes back after a restart ([saveOrDelete]).
      */
     private fun endOthers(haBase: String?) {
-        if (sessions.values.none { it.haBase != haBase }) return
-        sessions.values.removeAll { it.haBase != haBase }
+        val pin = pin()
+        if (!sessions.values.removeAll { it.haBase != haBase || !gave(it, pin) }) return
         saveOrDelete()
     }
 
@@ -164,6 +180,7 @@ class SessionStore(
                     with = SignedInWith.valueOf(o.getString("with")), browser = o.optString("browser"),
                     createdMs = o.getLong("created"), lastUsedMs = o.getLong("used"), expiresMs = o.getLong("expires"),
                     remember = o.optBoolean("remember"), csrf = o.getString("csrf"), haBase = o.optString("ha").ifEmpty { null },
+                    pin = o.optString("pin").ifEmpty { null },
                 )
                 if (now < s.expiresMs) sessions[s.key] = s
             }
@@ -181,7 +198,7 @@ class SessionStore(
         for (s in sessions.values.filter { it.remember }) arr.put(
             JSONObject().put("key", s.key).put("id", s.id).put("user", s.user ?: "").put("with", s.with.name)
                 .put("browser", s.browser).put("created", s.createdMs).put("used", s.lastUsedMs).put("expires", s.expiresMs)
-                .put("remember", s.remember).put("csrf", s.csrf).put("ha", s.haBase ?: ""),
+                .put("remember", s.remember).put("csrf", s.csrf).put("ha", s.haBase ?: "").put("pin", s.pin ?: ""),
         )
         return try {
             f.parentFile?.mkdirs()

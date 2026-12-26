@@ -37,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.MAX_BACK_STACK
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.RESTORE_SCROLL_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.TAG
+import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -61,7 +62,7 @@ internal fun VitroView.rebuildForFonts() {
     // HA's page re-renders in place: the view stays where it was scrolled.
     val scrolledTo = currentScroll()?.scrollY ?: 0
     dropBuiltViews(keepIslands = true)
-    renderView(currentViewIndex, forceRebuild = true)
+    renderView(currentViewIndex, forceRebuild = true, inPlace = true)
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
 
@@ -76,7 +77,7 @@ internal fun VitroView.rebuildForTheme() {
     dropBuiltViews(keepIslands = true)
     // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
     if (webViewIndex != null) return closePooledIslands()
-    dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+    dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
 
@@ -165,7 +166,8 @@ internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
     return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
 }
 
-internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true) {
+/** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */
+internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
     val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
@@ -191,7 +193,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // Before anything is selected or built: the page leaves for HA's frontend, and this view stays as it was. No
     // build follows, so no island a rebuild gave up waits for one.
     onWebView?.let { show ->
-        fallbackDecision(viewCfg)?.let { decision ->
+        fallbackDecision(viewCfg, icons = !inPlace || webViewIndex != null)?.let { decision ->
             scheduler.cancelBuild(dropPartial = true)
             closePooledIslands()
             webViewIndex = index
@@ -222,7 +224,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     if (cached == null) session?.let {
-        WebFonts.configure(it.haBase, resourcesList, context.cacheDir)
+        WebFonts.configure(it.haBase, resourcesList, HaPageData.cacheDir(context))
         fontsFor = it.haBase to resourcesList
     }
     refreshHeader()
@@ -275,7 +277,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         val passFrom = split?.now() ?: 0L
         android.os.Trace.beginSection("Vitro first pass")
         val built = try {
-            buildViewTree(viewCfg, cardCtx)
+            buildViewForSize(viewCfg, cardCtx)
         } finally {
             android.os.Trace.endSection()
             if (split != null) split.firstPassNs += split.now() - passFrom
@@ -291,10 +293,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
         contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         if (pinned.isNotEmpty()) {
-            val frame = FrameLayout(context).apply {
-                clipChildren = false
-                clipToPadding = false
-            }
+            val frame = PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }
             pinned.forEach { (v, lp) -> frame.addView(v, lp) }
             layers.roots += frame
             viewCache.overlayFrames[index] = frame

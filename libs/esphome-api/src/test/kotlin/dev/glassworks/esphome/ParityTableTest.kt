@@ -29,6 +29,8 @@ class ParityTableTest {
         SelectEntity("f", "F", options = listOf("x"), get = { "x" }, set = {}),
         TextEntity("g", "G", get = { "x" }, set = {}),
         DateEntity("g2", "G2", get = { DateData(2026, 1, 1) }, set = {}),
+        TimeEntity("g3", "G3", get = { TimeData(7, 30, 0) }, set = {}),
+        DateTimeEntity("g4", "G4", get = { 0L }, set = {}),
         ButtonEntity("h", "H", press = {}),
         EventEntity("i", "I", eventTypes = listOf("x")),
         UpdateEntity("j", "J", get = { UpdateStateData(true, false, false, 0f, "", "", "", "", "") }, onCommand = {}),

@@ -141,8 +141,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         MushroomInputNumberLayout(ctx.context, ctx.px(20f)).apply {
             val pad = ctx.px(6f)
             setPadding(pad, pad, pad, pad)
-            background = GradientDrawable().apply {
-                cornerRadius = ctx.px(12f).toFloat()
+            background = CornerShape(ctx.dp) { sizes.controlCorners }.apply {
                 setColor(CardSurface.withAlpha(tint ?: ctx.theme.primaryTextColor, 0.05f))
             }
             // `.container { overflow: hidden }` with the control's radius.
@@ -155,7 +154,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 addView(MdiIconView(ctx.context).apply { setIcon(icon, tint ?: ctx.theme.primaryTextColor) },
                     FrameLayout.LayoutParams(controlIconPx, controlIconPx, Gravity.CENTER))
                 setGuardedClickListener { onStep(dir) }
-                applyHaRipple(this, ctx.px(12f).toFloat(), ctx.theme.dark)
+                applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark) { sizes.controlCorners }
             }
             addView(stepper("mdi:minus", minusLabel, -1))
             // The value's text runs past its box when it's wider, centered on it: never ellipsized.
@@ -189,7 +188,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
         fun press(v: Double) {
             value = v
             ctx.main.removeCallbacks(due)
-            val wait = mushroomInputWait(ctx, config.raw)
+            val wait = ctx.scope.pressWait(mushroomInputWait(ctx, config.raw))
             if (wait == 0L) flush() else ctx.main.postDelayed(due, wait)
             eid?.let { render(ctx.store[it]) }
         }
@@ -249,7 +248,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
                 eid?.let { render(ctx.store[it]) }
             }
             switchButtons[c] = b
-            row.addView(b, LinearLayout.LayoutParams(ctx.px(controlHeight), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) })
+            row.addView(b, LinearLayout.LayoutParams(ctx.px(controlButtonWidth), ctx.px(controlHeight)).apply { marginStart = ctx.px(controlGap) })
         }
         start()
     }

@@ -42,8 +42,17 @@ val sharedSources = tasks.register<SharedGeckoSources>("sharedGeckoSources") {
     from.set(shared.dir("java"))
     outputDir.set(layout.buildDirectory.dir("generated/shared-gecko"))
 }
+// The extension's manifest, as engine-gecko's build makes it.
+val helperManifest = tasks.register<HelperManifest>("helperManifest") {
+    manifest.set(shared.file("extension/manifest.json"))
+    files.set(shared.dir("assets/extension"))
+    outputDir.set(layout.buildDirectory.dir("generated/helper-manifest"))
+}
 androidComponents {
-    onVariants { v -> v.sources.kotlin?.addGeneratedSourceDirectory(sharedSources, SharedGeckoSources::outputDir) }
+    onVariants { v ->
+        v.sources.kotlin?.addGeneratedSourceDirectory(sharedSources, SharedGeckoSources::outputDir)
+        v.sources.assets?.addGeneratedSourceDirectory(helperManifest, HelperManifest::outputDir)
+    }
 }
 
 // The legacy test APK's ABI (root build.gradle.kts): arm64-v8a by default, the Mirror's.

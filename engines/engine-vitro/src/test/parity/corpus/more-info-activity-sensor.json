@@ -13,15 +13,6 @@
  "expect": {
   "sensor.washer_cycle": "idle"
  },
- "masks": [
-  {
-   "x": -108,
-   "y": 6,
-   "w": 108,
-   "h": 56,
-   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
-  }
- ],
  "fixture": {
   "states": {
    "sensor.washer_cycle": {
@@ -110,6 +101,7 @@
  },
  "device_viewports": [
   "narrow",
-  "compact"
+  "compact",
+  "handset"
  ]
 }

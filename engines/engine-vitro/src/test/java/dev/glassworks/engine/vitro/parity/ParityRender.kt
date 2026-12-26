@@ -40,6 +40,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -374,7 +375,10 @@ class VitroRender(
      * shrinks the date's box below its three lines, and read at the column's bounds the third line, which the box hides,
      * counted as shown (#3025).
      */
-    private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+    private fun ancestorClip(vt: VitroText, slot: View): RectF? {
+        // A badge's own row may scroll (`badges_wrap: scroll`): that is around the slot, and cuts it (#2225).
+        val row = if (slot is dev.glassworks.engine.vitro.ui.BadgePill) generateSequence(slot.parent) { it.parent }.firstOrNull { it is android.widget.HorizontalScrollView } as View? else null
+        val clipTo = row ?: slot
         if (isUnclippedRotatedLeaf(vt, clipTo)) return null
         var clip: RectF? = null
         fun cut(l: Float, t: Float, r: Float, b: Float) {
@@ -671,7 +675,9 @@ object ParityViews {
      * `hui-grid-section .container > .card`. Hidden cards (GONE) and a section's title are skipped; a pinned card
      * (in [pinned], VitroView's overlay, in order) takes its placeholder's place.
      */
-    fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> {
+    fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> = viewCards(viewRoot, pinned) + VitroDump.badges(viewRoot)
+
+    private fun viewCards(viewRoot: View, pinned: List<View>): List<View> {
         otherViewSlots(viewRoot)?.let { return it }
         val grids = all(viewRoot).filterIsInstance<HaGridLayout>().toList()
         val sectionsGrid = grids.firstOrNull() ?: return panelViewSlots(viewRoot)
@@ -870,9 +876,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    private fun hasStates(case: ParityCase): Boolean = File(root, "corpus/${case.id}.json").takeIf(File::isFile)
+        ?.let { JSONObject(it.readText()).optJSONObject("fixture")?.optJSONObject("states")?.length() ?: 0 } ?: 0 > 0
+
     /** Runs after each layout pass of the view, as a global layout listener does on the device. */
     internal var afterLayout: ((View) -> Unit)? = null
 
+    /** [render] for [ParityHarnessCase], which reports a case without a reference itself, and draws a new one to learn what to ask HA for. */
+    fun renderForHarness(case: ParityCase, ref: ParityReference?): VitroRender = render(case, ref, bare = ref == null)
+
+    /**
+     * [case] as Vitro draws it. Its entities' states come with [ref]: without them most cards say their entity isn't there, and two
+     * such drawings are alike whatever changed (#3493). So a case whose fixture has states needs its reference, unless the caller says [bare].
+     */
     fun render(
         case: ParityCase,
         ref: ParityReference?,
@@ -880,7 +896,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         drawIslands: Boolean = true,
         probeDisabledTaps: Boolean = true,
         keepServing: Boolean = false,
+        bare: Boolean = false,
     ): VitroRender {
+        check(bare || ref != null || case.frontendFixture != null || !hasStates(case)) { "${case.id}: its fixture has states, and without its reference none of them get here" }
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
         caseId = case.id
@@ -1219,6 +1237,12 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
                 try {
                     if (case.moreInfoHandoff) view.onMoreInfoInFrontend = { _, entity, reason, _ -> handedOff += entity to reason }
                     view.openMoreInfo(id)
+                    // HA's page has its sidebar, and an administrator so the gear and the menu (#2473). There's nowhere to go here.
+                    (0 until view.childCount).map(view::getChildAt).filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoSheet>().lastOrNull { it.inFrontend == null }?.let { sheet ->
+                        sheet.inFrontend = { _, _, _ -> }
+                        sheet.actions.sidebarInView = true
+                        sheet.actions.refresh()
+                    }
                     settle(view, ref, w, h)
                     // With a reference only: without one (collecting templates) the vacuum has no state, and its view
                     // asks for none.
@@ -1405,7 +1429,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val slotViews = ParityViews.cardSlots(content, pinned)
             val slots = slotViews.map { s ->
                 val (x, y) = ParityViews.offsetIn(view, s)
-                CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble())
+                CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble(), VitroDump.badgeCorners(s, frame.density))
             }
             // HA's card disables every control it has after the change (an entity gone unavailable): a tap on each of
             // Vitro's controls in it must call no service. Tapped after the shot, so the picture is the one HA drew.

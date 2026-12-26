@@ -62,12 +62,6 @@ class TransitionConsistencyTest {
         for (c in listOf("t-logbook-added-to-removed", "t-logbook-removed-to-added")) for (d in listOf("forward", "backward")) {
             put("$c $d", "HA's logbook keeps the dots of the entity as it was when the entries came")
         }
-        // hui-media-player-playback-card-feature measures its width once, on its first render: built with its card it
-        // reads 0 on the panel's GeckoView and drops previous and next; a player that appears in the laid-out card
-        // (where HA's not-found warning stood) measures the card's real width and keeps all four (device parity run
-        // 47549894283: HA shows four buttons after removed-to-added, two in every other playback case).
-        put("t-feature-media-player-playback-removed-to-added forward", "HA's playback feature measures its width on its first render")
-        put("t-feature-media-player-playback-added-to-removed backward", "HA's playback feature measures its width on its first render")
         // mini-media-player takes a new player only from an entity HA has (main.ts:43-53): one that goes away leaves the
         // card drawing its last state, and a card built without it draws nothing until it comes (main.ts:115-126). The
         // harness's reference for t-mini-media-player-added-to-removed shows HA keeping the card.
@@ -85,8 +79,8 @@ class TransitionConsistencyTest {
         Inter.load = { fontFile.readBytes() }
         val root = ParityFiles.committed
         val frame = ParityFrame.load().first { it.id == "s1" }
-        val cases = ParityCase.loadAll(root).filter { it.id.startsWith("t-") && ParityFiles.selects(it.id) && it.runsOn(frame) }
-        // A run that leaves the transitions out (-PvitroParitySkip=t-*) has nothing to check.
+        val cases = ParityCase.loadAll(root).filter { it.id.startsWith("t-") && ParityFiles.asked(it.id) && it.runsOn(frame) }
+        // A run of other cases (-PvitroParityCases) has nothing to check. What the harness skips (-PvitroParitySkip) says nothing here.
         assumeTrue("no transition cases selected", cases.isNotEmpty())
         val shared = ParityShared.load(root)
         val out = File(RepoFiles.root, "engines/engine-vitro/build/reports/vitro-transition-consistency").apply { mkdirs() }

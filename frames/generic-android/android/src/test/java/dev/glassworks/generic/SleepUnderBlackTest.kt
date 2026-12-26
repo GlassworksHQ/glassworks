@@ -8,9 +8,11 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import dev.glassworks.MainActivity
+import dev.glassworks.engine.Engine
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.engine.gecko.KeyDevices
 import dev.glassworks.glassworksRuntime
 import java.lang.invoke.MethodHandles
 import java.lang.reflect.Proxy
@@ -22,6 +24,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemProperties
 
@@ -39,6 +42,9 @@ import org.robolectric.shadows.ShadowSystemProperties
 class SleepUnderBlackTest {
     private val told = ArrayList<String>()
 
+    /** What it's told of being covered, each with whether the black still hides the page. */
+    private val covers = ArrayList<Pair<Boolean, Boolean>>()
+
     @Before fun mirror() {
         ShadowSystemProperties.override("ro.board.platform", "msm8916")
         ShadowSystemProperties.override("ro.bootimage.build.fingerprint", "mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR.S22Q401/2:user/test-keys")
@@ -49,11 +55,22 @@ class SleepUnderBlackTest {
     /** The activity's page, noting what it's told of the dark. */
     private fun listen(h: GeckoPinHarness) {
         val field = MainActivity::class.java.getDeclaredField("page").apply { isAccessible = true }
-        val real = field.get(h.activity) as Page
-        field.set(h.activity, Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Page::class.java)) { _, m, args ->
-            if (m.name == "setDark") { told += if (args[0] == true) "dark" else "light"; null } else MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
-        })
+        field.set(h.activity, listening(h, field.get(h.activity) as Page))
     }
+
+    private fun listening(h: GeckoPinHarness, real: Page): Page =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Page::class.java)) { _, m, args ->
+            if (m.name == "setCovered") covers += (args[0] == true) to h.black()
+            if (m.name == "setDark") { told += if (args[0] == true) "dark" else "light"; null } else MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
+        } as Page
+
+    private fun GeckoPinHarness.black() = rootView().let { r ->
+        (0 until r.childCount).map(r::getChildAt).any { v -> v.isShown && v.elevation == 40f * v.resources.displayMetrics.density && (v.background as? android.graphics.drawable.ColorDrawable)?.color == android.graphics.Color.BLACK }
+    }
+    private fun GeckoPinHarness.rootView() = MainActivity::class.java.getDeclaredField("root").apply { isAccessible = true }.get(activity) as android.widget.FrameLayout
+
+    private fun GeckoPinHarness.shardPage() = MainActivity::class.java.declaredFields.single { dev.glassworks.PanelExtensions.Page::class.java.isAssignableFrom(it.type) }
+        .apply { isAccessible = true }.get(activity) as dev.glassworks.PanelExtensions.Page
 
     private fun asleep(run: (GeckoPinHarness) -> Unit) = awake(20) { h ->
         listen(h)
@@ -85,7 +102,148 @@ class SleepUnderBlackTest {
         assertTrue("nobody there", screen.blackout)
     }
 
+    private fun GeckoPinHarness.keyboard(): android.view.inputmethod.InputConnection =
+        rootChildren().first().onCreateInputConnection(android.view.inputmethod.EditorInfo())
+
+    /** #4190: what somebody types in Home Assistant's own page reaches it past the panel's window, on Gecko's thread. */
+    @Test fun typingInThePageKeepsThePanelAwake() = awake(60) { h ->
+        val screen = h.app.glassworksRuntime.screen
+        repeat(4) {
+            Thread { h.keyboard().commitText("a", 1) }.apply { start(); join() }
+            h.advance(45_000)
+            assertFalse("awake after ${(it + 1) * 45} s", screen.blackout)
+        }
+        h.advance(25_000)
+        assertTrue("nobody there", screen.blackout)
+    }
+
+    /** All a keyboard does by itself while it's open, every second. */
+    @Test fun anOpenKeyboardThatNobodyTypesOnLetsThePanelSleep() = awake(60) { h ->
+        repeat(65) {
+            h.keyboard().run { beginBatchEdit(); getTextBeforeCursor(10, 0); setSelection(0, 0); finishComposingText(); endBatchEdit() }
+            h.advance(1_000)
+        }
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+    }
+
+    @Test fun aFieldOfOursAndARealKeyboardCountTheSame() = awake(60) { h ->
+        val screen = h.app.glassworksRuntime.screen
+        val keys = KeyDevices(h.activity)
+        val field = dev.glassworks.engine.TypingField(h.activity).also { h.activity.addContentView(it, android.view.ViewGroup.LayoutParams(200, 60)) }
+        val ways = listOf<Pair<String, () -> Unit>>(
+            "our own field" to { field.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.commitText("a", 1) },
+            "a key" to { for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(keys.keyboard(a, KeyEvent.KEYCODE_A)) },
+            "a key in a dialog" to { h.activity.takesDialogKey(keys.keyboard(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A)) },
+        )
+        for ((what, type) in ways) {
+            h.advance(45_000)
+            type()
+            h.advance(45_000)
+            assertFalse(what, screen.blackout)
+            type()
+        }
+        h.advance(45_000)
+        repeat(40) { h.activity.dispatchKeyEvent(keys.keyboard(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A, repeat = it + 1)) }
+        h.activity.dispatchKeyEvent(keys.keyboard(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
+        h.advance(25_000)
+        assertTrue("a key something lies on, and the system's own", screen.blackout)
+    }
+
+    /** The Shelly XL's radar sends F5 and F6, its buttons F1 to F4, its wall switch F11 and F12; a remote sends arrows. */
+    @Test fun theShellyXlsRadarF5AndF6AndOtherKeysOfAPanelsOwnDontKeepItAwake() = awake(60) { h ->
+        val keys = KeyDevices(h.activity)
+        repeat(55) {
+            for (code in listOf(KeyEvent.KEYCODE_F1, KeyEvent.KEYCODE_F5, KeyEvent.KEYCODE_F6, KeyEvent.KEYCODE_F11, KeyEvent.KEYCODE_DPAD_DOWN))
+                for (a in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) h.activity.dispatchKeyEvent(keys.parts(a, code))
+            h.activity.dispatchKeyEvent(keys.injected(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
+            h.activity.dispatchKeyEvent(keys.withoutDevice(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_A))
+            h.advance(1_000)
+        }
+        // Any key wakes a black screen, so none comes any more.
+        h.advance(10_000)
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+    }
+
+    /** #4190: the keyboard lies over everything of the panel's. It goes as the black or the photos come, and isn't back after. */
+    @Test fun theKeyboardGoesWithTheBlackAndThePhotos() = awake(20) { h ->
+        val field = dev.glassworks.engine.TypingField(h.activity).also { h.activity.addContentView(it, android.view.ViewGroup.LayoutParams(200, 60)) }
+        val input = h.activity.getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+        fun open() { field.requestFocus(); input.showSoftInput(field, 0); h.advance(100); assertTrue("open", shadowOf(input).isSoftInputVisible) }
+        open()
+        h.advance(25_000)
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+        assertFalse("the black", shadowOf(input).isSoftInputVisible)
+        h.app.glassworksRuntime.screen.wake("test")
+        h.advance(100)
+        assertFalse("awake again", shadowOf(input).isSoftInputVisible)
+
+        val page = MainActivity::class.java.declaredFields.single { dev.glassworks.PanelExtensions.Page::class.java.isAssignableFrom(it.type) }
+            .apply { isAccessible = true }.get(h.activity) as dev.glassworks.PanelExtensions.Page
+        open()
+        page.setCovered(false)
+        assertTrue("the photos go: one opened meanwhile stays", shadowOf(input).isSoftInputVisible)
+        page.setCovered(true)
+        assertFalse("the photos come", shadowOf(input).isSoftInputVisible)
+    }
+
     private fun GeckoPinHarness.touch(action: Int) = MotionEvent.obtain(0, 0, action, 200f, 200f, 0).let { activity.dispatchTouchEvent(it); it.recycle(); advance(10) }
+
+    /** #3986: it stops drawing under the black, and is up to date before the black clears, whatever wakes the panel. */
+    @Test fun thePageIsCoveredUnderTheBlackAndHearsBeforeItClears() = asleep { h ->
+        val screen = h.app.glassworksRuntime.screen
+        val wakes = listOf<Pair<String, () -> Unit>>(
+            "a finger, still down" to { h.touch(MotionEvent.ACTION_DOWN) },
+            "Home Assistant" to { screen.wake("ha") },
+            "somebody near" to { screen.wake("presence") },
+            "an alert or a doorbell" to { screen.hold("alert") },
+        )
+        for ((what, wake) in wakes) {
+            assertEquals("$what: asleep", listOf(true to true), covers)
+            wake()
+            assertTrue(what, screen.screenOn)
+            assertEquals(what, listOf(true to true, false to true), covers)
+            assertFalse(what, h.black())
+            covers.clear()
+            h.touch(MotionEvent.ACTION_UP)
+            screen.release("alert")
+            h.advance(25_000)
+        }
+    }
+
+    /** An activity started over in the dark opens a page of its own, which draws for nobody either. */
+    @Test fun aPageOpenedInTheDarkHearsOfItToo() = asleep { h ->
+        val field = h.app.glassworksRuntime.javaClass.declaredFields.single { it.type == Engine::class.java }.apply { isAccessible = true }
+        val real = field.get(h.app.glassworksRuntime) as Engine
+        field.set(h.app.glassworksRuntime, Proxy.newProxyInstance(javaClass.classLoader, arrayOf(Engine::class.java)) { _, m, args ->
+            val got = MethodHandles.publicLookup().unreflect(m).bindTo(real).invokeWithArguments(args.orEmpty().toList())
+            if (m.name == "open") listening(h, got as Page) else got
+        })
+        told.clear(); covers.clear()
+        h.controller.recreate(); h.idle()
+        assertTrue(h.app.glassworksRuntime.screen.blackout)
+        assertEquals(listOf("dark"), told)
+        assertEquals(listOf(true), covers.map { it.first })
+        h.app.glassworksRuntime.screen.wake("test")
+        assertEquals(listOf("dark", "light"), told)
+        assertEquals(listOf(true, false), covers.map { it.first })
+    }
+
+    @Test fun thePhotosAndTheBlackDontUndoEachOther() = asleep { h ->
+        val screen = h.app.glassworksRuntime.screen
+        h.shardPage().setCovered(true)
+        screen.wake("test")
+        assertEquals("the photos are still there", listOf(true to true), covers)
+        h.shardPage().setCovered(false)
+        assertEquals(listOf(true to true, false to false), covers)
+        covers.clear()
+        h.shardPage().setCovered(true)
+        h.advance(25_000)
+        assertTrue(screen.blackout)
+        h.shardPage().setCovered(false)
+        assertEquals("the black is still there", listOf(true to false), covers)
+        screen.wake("test")
+        assertEquals(listOf(true to false, false to true), covers)
+    }
 
     @Test fun thePageHearsOfTheLightOnceTheWakingFingerIsUp() = asleep { h ->
         h.touch(MotionEvent.ACTION_DOWN)

@@ -17,6 +17,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.audio.MasterVolume
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.discovery.HaUrls
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -69,8 +70,14 @@ class CoreSettings(
     /** Current screen brightness (0.01..1) for the manual Brightness slider. */
     private val brightnessLevel: () -> Float = { prefs.manualBrightness.takeIf { it > 0f } ?: 1f },
     private val screensavers: (() -> List<Pair<String, String>>)? = { emptyList() },
-    /** The Network page's Wi-Fi row ([WifiSettings.item]), or null to leave the page out. */
-    private val wifi: SettingsItem? = null,
+    /** The PIN in front of managing the panel; null leaves its row out. */
+    private val pin: PinLock? = null,
+    /** Why a Home Assistant address can't go with a set PIN ([PinLock.homeProblem]). */
+    private val homeProblem: (String?) -> String? = { PinLock.homeProblem(it) },
+    /** The Network page's rows ([WifiSettings.items]); without any the page is left out. */
+    private val wifi: List<SettingsItem> = emptyList(),
+    /** Home Assistant's discovery, for another one it found ([HaDiscovery.other]). */
+    private val discovery: () -> HaDiscovery? = { null },
 ) {
     class Live(
         /** Full screen: the page hides or shows HA's header and sidebar. */
@@ -106,17 +113,14 @@ class CoreSettings(
             ) { raw, done ->
                 val v = raw.trim()
                 if (v.isEmpty() || v.equals(KioskPrefs.AUTO, ignoreCase = true)) {
-                    prefs.urlSetting = KioskPrefs.AUTO
-                    done(null)
+                    pinned(KioskPrefs.AUTO, done)
                 } else {
                     val normalized = HaUrls.normalizeDashboardUrl(v)
                     if (normalized == null) done(HA_ADDRESS_ERROR)
-                    else {
-                        prefs.urlSetting = normalized
-                        done(null)
-                    }
+                    else pinned(normalized, done)
                 }
             },
+            otherHome(),
             dashboard(),
             account()?.let { SettingsItem.Info(title = { ACCOUNT_TITLE }, detail = { account().orEmpty() }) },
             vitroTurnedOff(),
@@ -157,11 +161,12 @@ class CoreSettings(
             assistLook(),
         )),
         // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
-        SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, listOfNotNull(wifi)),
+        SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, wifi),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
-        SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), listOfNotNull(
+        SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),
             if (prefs.lanSetupArmed) closeSetup() else null,
+            remoteControl(),
             live.factoryReset?.let(::factoryReset),
         )),
         // Keep the pane API's ordering slot. settingsOrder omits the page and its link when Vitro is off.
@@ -245,12 +250,27 @@ class CoreSettings(
                 prefs.screensaverSec = v
                 done(null)
             }.keyed("screensaver_after"),
+            if (selected().isEmpty() || !sensesApproach()) null else approach(),
             if (selected().isEmpty() || !offBeforeSaver()) null else SettingsItem.Info(
                 title = { settingsText("settings.screen.saverHidden") },
                 detail = { settingsText("settings.screen.saverHiddenHint") },
                 fixable = { true },
             ),
         ) + if (selected().isEmpty()) emptyList() else SaverViewRows(prefs, dashboards, drawing).items()
+    }
+
+    /** Whether someone walking up does anything to the screen here: what senses them is on, and the screen follows it. */
+    private fun sensesApproach() = prefs.approachWakes && hardware.sensesPresence
+
+    private fun approach(): SettingsItem {
+        val options = listOf("dashboard" to settingsText("settings.screen.approachDashboard"), "saver" to settingsText("settings.screen.approachSaver"))
+        return SettingsItem.Choice(
+            settingsText("settings.screen.approach"), value = { if (prefs.approachKeepsSaver) "saver" else "dashboard" }, options = { options },
+        ) { id, done ->
+            if (options.none { it.first == id }) return@Choice done(SettingsChange.PICK)
+            prefs.approachKeepsSaver = id == "saver"
+            done(null)
+        }.keyed("screensaver_approach")
     }
 
     /**
@@ -366,6 +386,80 @@ class CoreSettings(
     )
 
     /**
+     * The PIN ([PinLock]), and what it's for. Without touch there is no menu to open, so it only guards signing in to
+     * Manage with the code the panel shows. Its save runs off the main thread: the hash is slow on purpose.
+     */
+    private fun pinRows(lock: PinLock): List<SettingsItem> = listOf(
+        SettingsItem.SignIn(
+            settingsText("settings.pin.title"), isSet = { lock.isSet }, askUser = false, digits = PinLock.LENGTH,
+            shown = { if (it) settingsText("settings.edit.on") else settingsText("settings.status.off") },
+        ) { v, done ->
+            Thread({ done(if (v == null) lock.clear() else v.second?.let { lock.set(it) }) }, "gw-pin").start()
+        },
+        SettingsItem.Note {
+            when {
+                !lock.trustsHome() -> settingsText("settings.pin.moved")
+                hardware.touch -> settingsText("settings.pin.hint")
+                else -> settingsText("settings.pin.hintCode")
+            }
+        },
+    )
+
+    /**
+     * Saves [setting] as the Home Assistant address, unless a PIN is set and [homeProblem] has something against it: Manage
+     * takes no Home Assistant sign-in there then, and that is the way back for whoever forgets the PIN. What was looked at is
+     * what the PIN counts for, whatever the panel finds next. Off the main thread, since looking takes a moment.
+     */
+    private fun pinned(setting: String, done: (String?) -> Unit) {
+        if (pin?.isSet != true) {
+            prefs.urlSetting = setting
+            return done(null)
+        }
+        Thread({
+            val base = prefs.baseOf(setting)
+            val problem = homeProblem(base)
+            if (problem == null) {
+                prefs.urlSetting = setting
+                pin.trustHome(base)
+            }
+            done(problem)
+        }, "gw-pin-home").start()
+    }
+
+    /**
+     * Another Home Assistant on the network than the one the panel is signed in to. The panel never moves to it by itself:
+     * this row asks. Only while the panel would use the address it found; a typed one is changed by typing another.
+     */
+    private fun otherHome(): SettingsItem? {
+        val d = discovery() ?: return null
+        val o = d.other?.takeIf { prefs.wouldUse(it.url) } ?: return null
+        val host = hostOf(o.url, beside = prefs.haUrl)
+        return SettingsItem.Action(
+            title = settingsText("settings.dashboard.other"),
+            detail = { if (o.name.isEmpty()) host else "${o.name} · $host" },
+            label = settingsText("settings.dashboard.otherUse"),
+            confirm = SettingsItem.Confirm(settingsText("settings.dashboard.otherAsk", "host" to host),
+                settingsText("settings.dashboard.otherDetail", "current" to hostOf(prefs.haUrl, beside = o.url)), settingsText("settings.dashboard.otherSwitch")),
+        ) { done ->
+            // With a PIN, as [pinned]: only one its administrators can sign in through, which it then counts for.
+            d.useOther(o, allowed = { url -> if (pin?.isSet == true) homeProblem(url) else null }, also = { url -> pin?.homeEntry(url) ?: {} },
+                gone = { settingsText("settings.dashboard.otherGone") }, done = done)
+        }.keyed(OTHER_HOME)
+    }
+
+    /** [url]'s host, with its port when that isn't Home Assistant's usual one, or when it is what tells it from [beside]. */
+    private fun hostOf(url: String, beside: String? = null): String {
+        fun split(u: String): Pair<String, String> {
+            val a = u.substringAfter("://").substringBefore('/')
+            val host = if (a.startsWith("[")) a.substringBefore(']') + "]" else a.substringBefore(':')
+            return host to a.removePrefix(host).removePrefix(":").ifEmpty { if (u.startsWith("https:")) "443" else "80" }
+        }
+        val (host, port) = split(url)
+        val written = url.substringAfter("://").removePrefix(host).startsWith(":")
+        return if (written && port != "${HaUrls.DEFAULT_PORT}" || beside != null && split(beside).first == host) "$host:$port" else host
+    }
+
+    /**
      * "Allow setup over the network" (#34): pairing for the setup page at `/setup` is open until Home Assistant
      * adds the panel; after that this opens it for 30 minutes, as the Home Assistant button and Kiln over USB do.
      */
@@ -375,7 +469,7 @@ class CoreSettings(
             val page = panelIp()?.let { "http://$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}" }
             val until = prefs.lanSetupUntil
             when {
-                !prefs.haSeen -> if (page == null) settingsText("settings.security.first")
+                !prefs.lanSetupOver -> if (page == null) settingsText("settings.security.first")
                     else settingsText("settings.security.firstUrl", "url" to page)
                 now() < until -> if (page == null) settingsText("settings.security.until", "time" to setupTime(until))
                     else settingsText("settings.security.untilUrl", "time" to setupTime(until), "url" to page)
@@ -384,7 +478,7 @@ class CoreSettings(
         },
         label = settingsText("settings.security.allow"),
         needsCode = true,
-    ) { done -> prefs.armLanSetup(); done(null) }
+    ) { done -> prefs.armLanSetupFully(); done(null) }
 
     private fun setupTime(ms: Long) = java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(java.util.Date(ms))
 
@@ -399,6 +493,23 @@ class CoreSettings(
         live.closeSetup()
         done(null)
     }
+
+    /**
+     * Whether a Home Assistant administrator may control the panel from its Manage page ([dev.glassworks.manage.ManageRemote]).
+     * Allowing it takes someone at the panel; turning it off doesn't.
+     */
+    private fun remoteControl() = if (prefs.remoteControl) SettingsItem.Action(
+        title = REMOTE,
+        detail = { settingsText("settings.security.remoteOn") },
+        label = settingsText("settings.security.remoteStop"),
+    ) { done -> prefs.remoteControl = false; done(null) } else SettingsItem.Action(
+        title = REMOTE,
+        detail = { settingsText("settings.security.remoteOff") },
+        label = settingsText("settings.security.allow"),
+        confirm = SettingsItem.Confirm(settingsText("settings.security.remoteAsk"), settingsText("settings.security.remoteDetail"), settingsText("settings.security.allow")),
+        needsCode = true,
+        needsHomeAssistant = true,
+    ) { done -> prefs.remoteControl = true; done(null) }
 
     private fun factoryReset(reset: (done: (String?) -> Unit) -> Unit) = SettingsItem.Action(
         title = FactoryReset.TITLE,
@@ -429,7 +540,7 @@ class CoreSettings(
 
     /** Where the dashboard loads from when its address is automatic. */
     private fun found(): String = prefs.haBase?.let { b ->
-        settingsText("settings.dashboard.foundHost", "host" to b.substringAfter("://").substringBefore("/").substringBefore(":"))
+        settingsText("settings.dashboard.foundHost", "host" to hostOf(b, beside = discovery()?.other?.url?.takeIf { prefs.wouldUse(it) }))
     } ?: settingsText("settings.dashboard.found")
 
     /**
@@ -564,6 +675,8 @@ class CoreSettings(
         /** The dashboard's page: where Home Assistant is and how its dashboard shows. */
         val DASHBOARD_TITLE: String get() = settingsText("settings.dashboard.title")
         val DASHBOARD_ROW_TITLE: String get() = settingsText("settings.dashboard.picker")
+        /** The key of the row for another Home Assistant ([otherHome]): the diagnostics leave its address out. */
+        const val OTHER_HOME = "other_home"
         val HA_ADDRESS_HINT: String get() = settingsText("settings.dashboard.addressHint")
         val HA_ADDRESS_ERROR: String get() = settingsText("settings.dashboard.invalid")
         /** The Screen page's id, and its blueprints' `pane` in the app's blueprint list (core/src/main/java/dev/glassworks/screen/page.json). */
@@ -602,6 +715,7 @@ class CoreSettings(
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
         val ROTATION_TITLE: String get() = settingsText("settings.screen.rotation")
         val SETUP_OVER_NETWORK: String get() = settingsText("settings.security.allowSetup")
+        val REMOTE: String get() = settingsText("settings.security.remote")
         val CLOSE_SETUP: String get() = settingsText("settings.security.closeSetup")
         /** The Security page's id: a System page on both surfaces ([dev.glassworks.manage.SettingsNav.SYSTEM]). */
         const val SECURITY = "security"

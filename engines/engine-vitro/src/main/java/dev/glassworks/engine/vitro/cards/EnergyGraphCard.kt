@@ -252,7 +252,9 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
             showLegend()
             graph?.let { g -> data?.let { sayNoData(g, it) } }
         }
-        host.draw(chart.heightCss) { z, w, h -> scene(drawn, z, w, h) }
+        host.draw(chart.heightCss, aside(drawn).takeIf { kind == Kind.POWER }) { z, w, h, pan ->
+            if (kind == Kind.POWER && pan == null) scene(drawn, z, w, h) else moved(drawn, z, w, h, pan)
+        }
         // Once: a finger may be on it as it's drawn again.
         if (listens) return
         chart.setOnClickListener { guardedCallback("energy") { box(Float.NaN, Float.NaN, dragged = false) } }
@@ -274,7 +276,6 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
      * data before its place draws the first one at once, or it would open empty.
      */
     private fun scene(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float): ChartScene {
-        if (kind != Kind.POWER) return drawn.at(zoom).Layout(w, h).also { laidOut = it }.scene(ctx)
         val had = last ?: drawn.at(zoom).Layout(w, h).let { Drawn(drawn, it, it.scene(ctx)) }.also { last = it }
         if (had.of === drawn && had.layout.chart.zoom == zoom && had.layout.widthCss == w && had.layout.heightCss == h) {
             laidOut = had.layout
@@ -296,6 +297,29 @@ class EnergyGraphCardView internal constructor(ctx: VitroCardContext, private va
         // What shows, for the box too.
         laidOut = had.layout
         return had.scene
+    }
+
+    /** What fingers want of the power chart: its lines for a window from the graph thread, and all of it once they're gone. */
+    private fun aside(drawn: EnergyChart) = ChartAside({ z, w, h, pan ->
+        val now = drawn.at(z)
+        pan.axis = now.values
+        now.Layout(w, h).let { { it.scene(ctx, pan) } }
+    }) { z, w, h, done ->
+        val turn = lines.last
+        val layout = drawn.at(z).Layout(w, h)
+        GraphWork.run(ctx.main, { runCatching { layout.scene(ctx) } }) { made ->
+            guarded("energy") {
+                if (turn == lines.last && onChart === drawn) last = Drawn(drawn, layout, made.getOrThrow())
+                done()
+            }
+        }
+    }
+
+    /** [drawn] at [zoom], also while fingers move it ([ChartPan]). */
+    private fun moved(drawn: EnergyChart, zoom: ChartZoom, w: Float, h: Float, pan: ChartPan?): ChartScene {
+        val now = drawn.at(zoom, pan?.axis)
+        if (pan != null && pan.axis == null) pan.axis = now.values
+        return now.Layout(w, h).also { laidOut = it }.scene(ctx, pan)
     }
 
     /** The box for a tap at [x] and [y], or for a finger that takes it along. */
@@ -489,11 +513,6 @@ private class ChartHeader(ctx: VitroCardContext, private val title: TextView, pr
         chipsAt = paddingStart + max(room - chips.measuredWidth, fit[0]).roundToInt()
         setMeasuredDimension(width, top + max(title.measuredHeight, chips.measuredHeight))
         if (chipsAt + chips.measuredWidth > width) spill.spill() else spill.unspill()
-    }
-
-    override fun onDetachedFromWindow() {
-        spill.unspill()
-        super.onDetachedFromWindow()
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {

@@ -1129,6 +1129,69 @@
       ]
     },
     "defs": {
+      "serviceName": {
+        "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
+        "why": "a service as `domain.name`"
+      },
+      "miniMediaTtsTarget": {
+        "list": {
+          "pattern": "^(all|group|[a-z_]+\\.[a-z0-9_]+)$"
+        }
+      },
+      "miniMediaShortcuts": {
+        "array": true,
+        "list": {
+          "why": "a shortcut needs its `type` and `id`, a script or service as `domain.name`",
+          "anyOf": [
+            {
+              "keys": {
+                "type": {
+                  "values": [
+                    "script",
+                    "service"
+                  ]
+                },
+                "id": "@serviceName",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": {
+                  "keys": {},
+                  "others": "any"
+                }
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            },
+            {
+              "keys": {
+                "type": {
+                  "pattern": "^(?!(script|service)$)."
+                },
+                "id": "text",
+                "name": "text",
+                "icon": "@icon",
+                "image": "@imageUrl",
+                "cover": {
+                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
+                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
+                },
+                "data": "any"
+              },
+              "required": [
+                "type",
+                "id"
+              ]
+            }
+          ]
+        }
+      },
       "navigationPath": {
         "pattern": "^(?:#[^\\\\\\x00-\\x1f\\x7f]*|/(?!/)[^\\\\\\x00-\\x1f\\x7f]*|(?![A-Za-z][A-Za-z0-9+.-]*:|[/ ]|[^?]*//|.*[?&](?:edit|conversation|more-info-entity-id)=)[^#\\\\\\x00-\\x1f\\x7f]+)$",
         "why": "Vitro navigates within HA. A URL with an authority or scheme needs the frontend, and so does a relative path with // in it (it can resolve to one), a fragment after a relative path or a query its page acts on (Assist, More Info, the editor)"
@@ -1588,8 +1651,9 @@
         }
       },
       "icon": {
-        "pattern": "^\\s*(mdi|hass):[A-Za-z0-9-]+\\s*$",
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "pattern": "^\\s*((mdi|hass):[A-Za-z0-9-]+|(?!(mdi|hass|hassio|hademo):)[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+)\\s*$",
+        "why": "an icon is a set and a name, such as `mdi:lamp`",
+        "note": "Another set's icon is read out of the set's own files on Home Assistant (#3350, IconSets). A set Vitro can't find or read sends the view to HA's frontend when it opens (IconSets.unread), which a checker can't know. HA's own hassio: and hademo: aren't sets a dashboard names."
       },
       "rowEntity": {
         "entity": [
@@ -1702,7 +1766,7 @@
       "rowConfig": {
         "by": "type",
         "default": "(entity)",
-        "why": "a row type Vitro doesn't draw as HA does (cast, another domain's *-entity type or another custom row)",
+        "why": "a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row)",
         "own": {
           "alert": "toggle",
           "automation": "toggle",
@@ -1914,6 +1978,16 @@
               "download": "@bool"
             }
           },
+          "cast": {
+            "keys": {
+              "type": "any",
+              "name": "text",
+              "icon": "@icon",
+              "view": "any",
+              "dashboard": "any",
+              "hide_if_unavailable": "any"
+            }
+          },
           "buttons": {
             "keys": {
               "type": "any",
@@ -1931,7 +2005,8 @@
               "row": "@rowConfig"
             }
           },
-          "custom:slider-entity-row": "@sliderRow"
+          "custom:slider-entity-row": "@sliderRow",
+          "custom:multiple-entity-row": "@multiRow"
         }
       },
       "sliderRow": {
@@ -2228,6 +2303,15 @@
           }
         ]
       },
+      "glanceEntityMod": {
+        "keys": {
+          "style": {
+            "pattern": "^(\\s*ha-card\\s*\\{[^{}@]*\\})*\\s*$"
+          }
+        },
+        "why": "only a style for `ha-card`, which an entry of a glance doesn't have, so it does nothing",
+        "note": "card-mod 4.2.1 (src/patch/hui-glance-card.ts) gives each entry a shadow root of its own with its name, its state-badge and its state: `ha-card` finds nothing there."
+      },
       "buttonColor": {
         "anyOf": [
           "@cssColor",
@@ -2289,7 +2373,7 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "an icon is a set and a name, such as `mdi:lamp`"
               },
               "show_name": {
                 "values": [
@@ -2339,7 +2423,7 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "an icon is a set and a name, such as `mdi:lamp`"
               },
               "show_name": {
                 "values": [
@@ -2920,9 +3004,24 @@
               }
             }
           },
+          "light-color-favorites": {
+            "keys": {
+              "type": "any"
+            }
+          },
           "light-color-temp": {
             "keys": {
               "type": "any"
+            }
+          },
+          "light-effect": {
+            "keys": {
+              "type": "any",
+              "effects": {
+                "list": "text",
+                "array": true,
+                "why": "HA's filterModes throws on effects that aren't a list"
+              }
             }
           },
           "alarm-modes": {
@@ -2942,7 +3041,28 @@
               }
             }
           },
+          "lawn-mower-commands": {
+            "keys": {
+              "type": "any",
+              "commands": {
+                "list": {
+                  "values": [
+                    "start_pause",
+                    "stop",
+                    "dock"
+                  ]
+                },
+                "array": true,
+                "why": "HA looks each command up and cannot draw one it doesn't know"
+              }
+            }
+          },
           "lock-commands": {
+            "keys": {
+              "type": "any"
+            }
+          },
+          "lock-open-door": {
             "keys": {
               "type": "any"
             }
@@ -2964,6 +3084,82 @@
                 "array": true,
                 "why": "HA maps the controls array and cannot map a single string or object"
               }
+            }
+          },
+          "bar-gauge": {
+            "keys": {
+              "type": "any",
+              "min": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "max": {
+                "range": [
+                  null,
+                  null
+                ]
+              },
+              "severity": {
+                "keys": {
+                  "green": {
+                    "range": [
+                      null,
+                      null
+                    ]
+                  },
+                  "yellow": {
+                    "range": [
+                      null,
+                      null
+                    ]
+                  },
+                  "red": {
+                    "range": [
+                      null,
+                      null
+                    ]
+                  }
+                }
+              },
+              "segments": {
+                "list": {
+                  "keys": {
+                    "from": {
+                      "range": [
+                        null,
+                        null
+                      ]
+                    },
+                    "color": "@cssColor"
+                  }
+                },
+                "array": true,
+                "why": "HA filters its segments as a list and cannot filter anything else"
+              }
+            }
+          },
+          "button": {
+            "keys": {
+              "type": "any",
+              "action_name": "text",
+              "data": "any"
+            }
+          },
+          "counter-actions": {
+            "keys": {
+              "type": "any",
+              "actions": {
+                "list": "text",
+                "array": true,
+                "why": "HA filters its actions as a list and cannot filter anything else"
+              }
+            }
+          },
+          "date-set": {
+            "keys": {
+              "type": "any"
             }
           },
           "media-player-source": {
@@ -3048,59 +3244,6 @@
               }
             }
           },
-          "vacuum-commands": {
-            "keys": {
-              "type": "any",
-              "commands": {
-                "list": {
-                  "values": [
-                    "start_pause",
-                    "stop",
-                    "clean_spot",
-                    "locate",
-                    "return_home"
-                  ]
-                }
-              }
-            }
-          },
-          "light-color-favorites": {
-            "keys": {
-              "type": "any"
-            }
-          },
-          "light-effect": {
-            "keys": {
-              "type": "any",
-              "effects": {
-                "list": "text",
-                "array": true,
-                "why": "HA's filterModes throws on effects that aren't a list"
-              }
-            }
-          },
-          "button": {
-            "keys": {
-              "type": "any",
-              "action_name": "text",
-              "data": "any"
-            }
-          },
-          "counter-actions": {
-            "keys": {
-              "type": "any",
-              "actions": {
-                "list": "text",
-                "array": true,
-                "why": "HA filters its actions as a list and cannot filter anything else"
-              }
-            }
-          },
-          "date-set": {
-            "keys": {
-              "type": "any"
-            }
-          },
           "timer-actions": {
             "keys": {
               "type": "any",
@@ -3125,88 +3268,7 @@
           "update-actions": {
             "keys": {
               "type": "any",
-              "backup": {
-                "values": [
-                  "yes",
-                  "no"
-                ],
-                "why": "HA asks about the backup in a dialog of its own"
-              }
-            }
-          },
-          "lawn-mower-commands": {
-            "keys": {
-              "type": "any",
-              "commands": {
-                "list": {
-                  "values": [
-                    "start_pause",
-                    "stop",
-                    "dock"
-                  ]
-                },
-                "array": true,
-                "why": "HA looks each command up and cannot draw one it doesn't know"
-              }
-            }
-          },
-          "lock-open-door": {
-            "keys": {
-              "type": "any"
-            }
-          },
-          "bar-gauge": {
-            "keys": {
-              "type": "any",
-              "min": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "max": {
-                "range": [
-                  null,
-                  null
-                ]
-              },
-              "severity": {
-                "keys": {
-                  "green": {
-                    "range": [
-                      null,
-                      null
-                    ]
-                  },
-                  "yellow": {
-                    "range": [
-                      null,
-                      null
-                    ]
-                  },
-                  "red": {
-                    "range": [
-                      null,
-                      null
-                    ]
-                  }
-                }
-              },
-              "segments": {
-                "list": {
-                  "keys": {
-                    "from": {
-                      "range": [
-                        null,
-                        null
-                      ]
-                    },
-                    "color": "@cssColor"
-                  }
-                },
-                "array": true,
-                "why": "HA filters its segments as a list and cannot filter anything else"
-              }
+              "backup": "any"
             }
           },
           "vacuum-fan-speed": {
@@ -3216,6 +3278,22 @@
                 "list": "text",
                 "array": true,
                 "why": "HA's filterModes throws on fan_speeds that aren't a list"
+              }
+            }
+          },
+          "vacuum-commands": {
+            "keys": {
+              "type": "any",
+              "commands": {
+                "list": {
+                  "values": [
+                    "start_pause",
+                    "stop",
+                    "clean_spot",
+                    "locate",
+                    "return_home"
+                  ]
+                }
               }
             }
           }
@@ -4743,7 +4821,7 @@
             ]
           }
         ],
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "why": "an icon is a set and a name, such as `mdi:lamp`"
       },
       "bubbleLayout": {
         "values": [
@@ -5768,6 +5846,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -5779,11 +5858,13 @@
           },
           "show_color_temp_control": {
             "values": [
+              true,
               false
             ]
           },
           "show_color_control": {
             "values": [
+              true,
               false
             ]
           },
@@ -5847,6 +5928,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -5863,11 +5945,13 @@
           },
           "show_oscillate_control": {
             "values": [
+              true,
               false
             ]
           },
           "show_direction_control": {
             "values": [
+              true,
               false
             ]
           },
@@ -5925,6 +6009,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -6002,6 +6087,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -6077,6 +6163,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -6960,7 +7047,8 @@
                   "gap": "a place in the grid Vitro doesn't draw"
                 },
                 "grid-area": {
-                  "gap": "a place in the grid Vitro doesn't draw"
+                  "pattern": "^[ \\t\\r\\n\\f]*(?:(?!(?:span|inherit|initial|unset|revert|revert-layer)(?:[ \\t\\r\\n\\f]*$))(?:[A-Za-z_]|[^\\x00-\\x7f]|-(?:[A-Za-z_-]|[^\\x00-\\x7f]))(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])*|[1-9][0-9]*[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*[1-9][0-9]*(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto)(?:[ \\t\\r\\n\\f]*/[ \\t\\r\\n\\f]*(?:-1|[1-9][0-9]*|span[ \\t\\r\\n\\f]+[1-9][0-9]*|auto))?)?)[ \\t\\r\\n\\f]*$",
+                  "why": "an area name or positive grid line numbers"
                 },
                 "place-self": {
                   "gap": "a place in the grid Vitro doesn't draw"
@@ -6985,6 +7073,34 @@
           "others": "any"
         }
       },
+      "layoutCardAreas": {
+        "pattern": "^[ \\t\\r\\n\\f]*(?:none|(?:\"[ \\t\\r\\n\\f]*(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+)(?:[ \\t\\r\\n\\f]+(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+))*[ \\t\\r\\n\\f]*\"|'[ \\t\\r\\n\\f]*(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+)(?:[ \\t\\r\\n\\f]+(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+))*[ \\t\\r\\n\\f]*')(?:[ \\t\\r\\n\\f]+(?:\"[ \\t\\r\\n\\f]*(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+)(?:[ \\t\\r\\n\\f]+(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+))*[ \\t\\r\\n\\f]*\"|'[ \\t\\r\\n\\f]*(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+)(?:[ \\t\\r\\n\\f]+(?:\\.+|(?:[A-Za-z0-9_-]|[^\\x00-\\x7f])+))*[ \\t\\r\\n\\f]*'))*)[ \\t\\r\\n\\f]*$",
+        "why": "quoted rows of area names and `.` cells, or `none`"
+      },
+      "layoutCardRowTracks": {
+        "pattern": "^[ \\t\\r\\n\\f]*(?:(?:auto|0|0fr|[0-9]+(?:\\.[0-9]+)?(?:px|em)|fit-content\\([ \\t\\r\\n\\f]*100%[ \\t\\r\\n\\f]*\\))|repeat\\([ \\t\\r\\n\\f]*(?:[1-9]|1[0-9]|2[0-4])[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*(?:auto|0|0fr|[0-9]+(?:\\.[0-9]+)?(?:px|em)|fit-content\\([ \\t\\r\\n\\f]*100%[ \\t\\r\\n\\f]*\\))(?:[ \\t\\r\\n\\f]+(?:auto|0|0fr|[0-9]+(?:\\.[0-9]+)?(?:px|em)|fit-content\\([ \\t\\r\\n\\f]*100%[ \\t\\r\\n\\f]*\\)))*[ \\t\\r\\n\\f]*\\))(?:[ \\t\\r\\n\\f]+(?:(?:auto|0|0fr|[0-9]+(?:\\.[0-9]+)?(?:px|em)|fit-content\\([ \\t\\r\\n\\f]*100%[ \\t\\r\\n\\f]*\\))|repeat\\([ \\t\\r\\n\\f]*(?:[1-9]|1[0-9]|2[0-4])[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*(?:auto|0|0fr|[0-9]+(?:\\.[0-9]+)?(?:px|em)|fit-content\\([ \\t\\r\\n\\f]*100%[ \\t\\r\\n\\f]*\\))(?:[ \\t\\r\\n\\f]+(?:auto|0|0fr|[0-9]+(?:\\.[0-9]+)?(?:px|em)|fit-content\\([ \\t\\r\\n\\f]*100%[ \\t\\r\\n\\f]*\\)))*[ \\t\\r\\n\\f]*\\)))*[ \\t\\r\\n\\f]*$",
+        "why": "row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat()"
+      },
+      "layoutCardTracks": {
+        "pattern": "^[ \\t\\r\\n\\f]*(?:(?:auto|0|[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)|minmax\\([ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|%|em))[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)[ \\t\\r\\n\\f]*\\))|repeat\\([ \\t\\r\\n\\f]*(?:[1-9]|1[0-9]|2[0-4])[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*(?:auto|0|[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)|minmax\\([ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|%|em))[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)[ \\t\\r\\n\\f]*\\))(?:[ \\t\\r\\n\\f]+(?:auto|0|[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)|minmax\\([ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|%|em))[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)[ \\t\\r\\n\\f]*\\)))*[ \\t\\r\\n\\f]*\\))(?:[ \\t\\r\\n\\f]+(?:(?:auto|0|[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)|minmax\\([ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|%|em))[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)[ \\t\\r\\n\\f]*\\))|repeat\\([ \\t\\r\\n\\f]*(?:[1-9]|1[0-9]|2[0-4])[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*(?:auto|0|[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)|minmax\\([ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|%|em))[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)[ \\t\\r\\n\\f]*\\))(?:[ \\t\\r\\n\\f]+(?:auto|0|[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)|minmax\\([ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|%|em))[ \\t\\r\\n\\f]*,[ \\t\\r\\n\\f]*[0-9]+(?:\\.[0-9]+)?(?:fr|px|%|em)[ \\t\\r\\n\\f]*\\)))*[ \\t\\r\\n\\f]*\\)))*[ \\t\\r\\n\\f]*$",
+        "why": "tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat()",
+        "note": "fr/px/%/em/0/auto tracks, minmax(px|%|em|0, fr|px|%|em), repeat(<1 to 24>, …). Multi-column auto tracks also require every card in the grid to be one whose intrinsic width Vitro measures (autoGridWidthCards). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), min-content/max-content, calc, named lines, commas"
+      },
+      "layoutCardGap": {
+        "pattern": "^[ \\t\\r\\n\\f]*(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em))(?:[ \\t\\r\\n\\f]+(?:0|[0-9]+(?:\\.[0-9]+)?(?:px|em)))?[ \\t\\r\\n\\f]*$",
+        "why": "one px or em value, or two (the rows' gap, then the columns')"
+      },
+      "layoutCardQuery": {
+        "pattern": "^(?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*(?:, (?:screen and )?\\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\)(?: and \\((?:(?:min|max)-(?:width|height): (?:0|[1-9]\\d*)px|orientation: (?:portrait|landscape))\\))*)*$",
+        "why": "a width or a height in whole px and the orientation, written as the browser writes a media query",
+        "note": "layout-card looks a query's layout up by the text the browser gives back (`mediaquery[q.media]`, 2.4.7 src/layouts/grid.ts), so `(max-width:600px)` without the space finds none there and its script throws. Vitro reads the same queries as a `screen` condition does (evaluateMediaQuery)"
+      },
+      "layoutCardAutoCard": {
+        "gap": "an `auto` column with a card whose width Vitro doesn't measure"
+      },
+      "layoutCardUnknownAreaCard": {
+        "gap": "an unknown `grid-area` with a card whose width Vitro doesn't measure"
+      },
       "layoutCardGrid": {
         "keys": {
           "grid_columns": "any",
@@ -6993,14 +7109,24 @@
           "grid_max_columns": "any",
           "grid_min_rows": "any",
           "grid_max_rows": "any",
-          "grid-template-columns": {
-            "pattern": "^\\s*(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\))(?:\\s+(?:(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))|repeat\\(\\s*\\d+\\s*,\\s*(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\))(?:\\s+(?:\\d+(?:\\.\\d+)?(?:fr|px|%)|minmax\\(\\s*(?:0|\\d+(?:\\.\\d+)?(?:px|%))\\s*,\\s*\\d+(?:\\.\\d+)?(?:fr|px|%)\\s*\\)))*\\s*\\)))*\\s*$",
-            "why": "tracks Vitro lays out as CSS grid does: fr, px or %, minmax() and repeat()",
-            "note": "fr/px/% tracks, minmax(px|%|0, fr|px|%), repeat(<integer>, …). Left out: auto-fill/auto-fit (Vitro counts tracks against the display width, not the card's), auto and min-content (drawn as 1fr), em, calc, named lines, commas"
-          },
-          "grid-gap": {
-            "pattern": "^\\s*(?:0|\\d+(?:\\.\\d+)?px)(?:\\s+(?:0|\\d+(?:\\.\\d+)?px))?\\s*$",
-            "why": "one px value, or two (the rows' gap, then the columns')"
+          "grid-template-columns": "@layoutCardTracks",
+          "grid-template-rows": "@layoutCardRowTracks",
+          "grid-template-areas": "@layoutCardAreas",
+          "grid-gap": "@layoutCardGap",
+          "mediaquery": {
+            "keys": {},
+            "names": "@layoutCardQuery",
+            "others": {
+              "keys": {
+                "grid-template-columns": "@layoutCardTracks",
+                "grid-template-rows": "@layoutCardRowTracks",
+                "grid-template-areas": "@layoutCardAreas",
+                "grid-gap": "@layoutCardGap",
+                "margin": "any",
+                "padding": "any"
+              },
+              "note": "only `grid…`, `place-items` and `place-content` count under a query (`_setGridStyles`): a margin or padding there does nothing"
+            }
           },
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
@@ -7056,77 +7182,339 @@
           "padding": "@cssBox"
         }
       },
-      "serviceName": {
-        "pattern": "^[a-z0-9_]+\\.[a-z0-9_]+$",
-        "why": "a service as `domain.name`"
+      "multiText": {
+        "pattern": "^(?![\\s\\S]*\\{[{%#])",
+        "why": "a template"
       },
-      "miniMediaTtsTarget": {
-        "list": {
-          "pattern": "^(all|group|[a-z_]+\\.[a-z0-9_]+)$"
-        }
+      "multiFormat": {
+        "pattern": "^\\s*(relative|total|date|time|datetime|duration|duration-m|duration-h|upper|lower|capitalize|title|(precision[0-9]|((kilo|mega|milli)[0-9]?)|brightness|percent|invert|position|celsius_to_fahrenheit|fahrenheit_to_celsius)(\\s*,\\s*(precision[0-9]|((kilo|mega|milli)[0-9]?)|brightness|percent|invert|position|celsius_to_fahrenheit|fahrenheit_to_celsius))*)\\s*$",
+        "why": "a format multiple-entity-row doesn't have"
       },
-      "miniMediaShortcuts": {
-        "array": true,
-        "list": {
-          "why": "a shortcut needs its `type` and `id`, a script or service as `domain.name`",
-          "anyOf": [
-            {
-              "keys": {
-                "type": {
-                  "values": [
-                    "script",
-                    "service"
-                  ]
-                },
-                "id": "@serviceName",
-                "name": "text",
-                "icon": "@icon",
-                "image": "@imageUrl",
-                "cover": {
-                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
-                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
-                },
-                "data": {
-                  "keys": {},
-                  "others": "any"
-                }
-              },
-              "required": [
-                "type",
-                "id"
-              ]
-            },
-            {
-              "keys": {
-                "type": {
-                  "pattern": "^(?!(script|service)$)."
-                },
-                "id": "text",
-                "name": "text",
-                "icon": "@icon",
-                "image": "@imageUrl",
-                "cover": {
-                  "pattern": "^(/(?!/)|https?://)[^\\s'\"()\\\\]*$",
-                  "why": "the card writes it into `url(…)` without quotes: a path or an http address without spaces, quotes or parentheses"
-                },
-                "data": "any"
-              },
-              "required": [
-                "type",
-                "id"
-              ]
-            }
-          ]
-        }
-      },
-      "glanceEntityMod": {
+      "multiStyles": {
         "keys": {
-          "style": {
-            "pattern": "^(\\s*ha-card\\s*\\{[^{}@]*\\})*\\s*$"
+          "text-align": {
+            "values": [
+              "left",
+              "right",
+              "center",
+              "start",
+              "end"
+            ]
+          },
+          "font-weight": {
+            "values": [
+              "normal",
+              "bold",
+              400,
+              700,
+              "400",
+              "700"
+            ]
+          },
+          "font-size": "@cssPx",
+          "color": "@cssColorLiteral"
+        },
+        "why": "one of multiple-entity-row's `styles` Vitro doesn't draw"
+      },
+      "multiSwitchTap": {
+        "keys": {
+          "action": {
+            "values": [
+              "more-info",
+              "toggle",
+              "none"
+            ]
+          },
+          "entity": {
+            "entity": [
+              "*"
+            ]
           }
         },
-        "why": "only a style for `ha-card`, which an entry of a glance doesn't have, so it does nothing",
-        "note": "card-mod 4.2.1 (src/patch/hui-glance-card.ts) gives each entry a shadow root of its own with its name, its state-badge and its state: `ha-card` finds nothing there."
+        "required": [
+          "action"
+        ],
+        "why": "a switch that asks before it switches"
+      },
+      "multiValue": {
+        "by": "toggle",
+        "default": "false",
+        "cases": {
+          "false": {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "attribute": "@multiText",
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ],
+                "why": "a name that is a template or picked from its parts"
+              },
+              "unit": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "format": "@multiFormat",
+              "hide_unavailable": "@bool",
+              "toggle": "@bool",
+              "icon": {
+                "anyOf": [
+                  "@icon",
+                  {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  }
+                ]
+              },
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ],
+                "why": "a map of colors"
+              },
+              "styles": "@multiStyles",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
+              "tap_action": "@haAction"
+            }
+          },
+          "true": {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "attribute": "@multiText",
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ],
+                "why": "a name that is a template or picked from its parts"
+              },
+              "unit": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "format": "@multiFormat",
+              "hide_unavailable": "@bool",
+              "toggle": "@bool",
+              "icon": {
+                "anyOf": [
+                  "@icon",
+                  {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  }
+                ]
+              },
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ],
+                "why": "a map of colors"
+              },
+              "styles": "@multiStyles",
+              "hold_action": "@haAction",
+              "double_tap_action": "@multiSwitchTap",
+              "tap_action": "@multiSwitchTap"
+            }
+          }
+        }
+      },
+      "multiRow": {
+        "note": "multiple-entity-row 4.13.1 (MultiEntityRow). `hide_if`, `default`, templates, maps of colors and icons, `column`, `wrap`, `align`, `icon_color`, `color`, `image`, `name_gap` and `reserve_header` go to HA's frontend. A switch with a confirmation does too: the card asks before it switches. A switch's tap and double tap are native for more-info, toggle and none.",
+        "by": "toggle",
+        "default": "false",
+        "cases": {
+          "false": "@multiRowPlain",
+          "true": {
+            "keys": {
+              "type": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "icon": "@icon",
+              "toggle": "@bool",
+              "show_state": "@bool",
+              "state_header": "@multiText",
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ],
+                "why": "a map of colors"
+              },
+              "hide_unavailable": "@bool",
+              "secondary_info": "@multiInfo",
+              "entities": {
+                "list": {
+                  "anyOf": [
+                    {
+                      "entity": [
+                        "*"
+                      ]
+                    },
+                    "@multiValue"
+                  ]
+                },
+                "array": true,
+                "why": "the card throws on entities that aren't a list"
+              },
+              "tap_action": "@multiSwitchTap",
+              "hold_action": "@haAction",
+              "double_tap_action": "@multiSwitchTap"
+            }
+          }
+        }
+      },
+      "multiRowPlain": {
+        "keys": {
+          "type": "any",
+          "entity": {
+            "entity": [
+              "*"
+            ]
+          },
+          "attribute": "@multiText",
+          "name": {
+            "anyOf": [
+              "@multiText",
+              {
+                "values": [
+                  false
+                ]
+              }
+            ],
+            "why": "a name that is a template or picked from its parts"
+          },
+          "unit": {
+            "anyOf": [
+              "@multiText",
+              {
+                "values": [
+                  false
+                ]
+              }
+            ]
+          },
+          "format": "@multiFormat",
+          "time_format": "@multiFormat",
+          "hide_unavailable": "@bool",
+          "icon": "@icon",
+          "toggle": "@bool",
+          "show_state": "@bool",
+          "state_header": "@multiText",
+          "state_color": {
+            "values": [
+              true,
+              false
+            ],
+            "why": "a map of colors"
+          },
+          "styles": "@multiStyles",
+          "secondary_info": "@multiInfo",
+          "entities": {
+            "list": {
+              "anyOf": [
+                {
+                  "entity": [
+                    "*"
+                  ]
+                },
+                "@multiValue"
+              ]
+            },
+            "array": true,
+            "why": "the card throws on entities that aren't a list"
+          },
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
+        }
+      },
+      "multiInfo": {
+        "anyOf": [
+          "@multiText",
+          {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "attribute": "@multiText",
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ],
+                "why": "a name that is a template or picked from its parts"
+              },
+              "unit": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "format": "@multiFormat",
+              "hide_unavailable": "@bool"
+            }
+          }
+        ],
+        "why": "a second line that is a template"
       }
     },
     "common": {
@@ -7138,6 +7526,18 @@
       "layout_options": "any",
       "grid_options": "any"
     },
+    "autoGridWidthCards": [
+      "tile",
+      "thermostat",
+      "humidifier",
+      "light",
+      "entities",
+      "custom:auto-entities",
+      "horizontal-stack",
+      "custom:gap-card",
+      "custom:mushroom-empty-card",
+      "custom:layout-break"
+    ],
     "rowConfirmation": {
       "about": "The entities rows whose button asks for the row's own `confirmation` in HA (EntityRowControls.confirmed), and what the checkers say on any other row. `asksTypes` are the same rows by `type`. A custom row may ask on its own, so only those in `customThatDont` get the note.",
       "asks": [
@@ -7155,7 +7555,8 @@
         "script-entity"
       ],
       "customThatDont": [
-        "custom:slider-entity-row"
+        "custom:slider-entity-row",
+        "custom:multiple-entity-row"
       ],
       "note": "Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either. To be asked, use a `type: button` row with the confirmation in its `tap_action`."
     },
@@ -8692,7 +9093,7 @@
                 ]
               }
             ],
-            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+            "why": "an icon is a set and a name, such as `mdi:lamp`"
           },
           "icon_color": {
             "anyOf": [
@@ -8741,7 +9142,7 @@
                       ]
                     }
                   ],
-                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                  "why": "an icon is a set and a name, such as `mdi:lamp`"
                 },
                 "tap_action": "@haAction"
               }
@@ -9440,6 +9841,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -9449,7 +9851,7 @@
         }
       },
       "custom:mushroom-person-card": {
-        "note": "Mushroom 5.3.0's person-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the icon in mushroom-shape-icon's own colors while active, and the state badge (getStateIcon, getStateColor) from the zones Vitro follows (MushroomPersonCardView). A person or device tracker only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's person-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the icon in mushroom-shape-icon's own colors while active, and the state badge (getStateIcon, getStateColor) from the zones Vitro follows (MushroomPersonCardView). A person or device tracker only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -9733,7 +10135,7 @@
         }
       },
       "custom:mushroom-media-player-card": {
-        "note": "Mushroom 5.3.0's media-player-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView); utils.ts's name, state and icon with use_media_info, show_volume_level, computeMediaControls and handleMediaControlClick, one control at a time with a button for the other, and controls/media-player-volume-control.ts's slider, mute and volume buttons (MushroomMediaPlayerCardView). A media player only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's media-player-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView); utils.ts's name, state and icon with use_media_info, show_volume_level, computeMediaControls and handleMediaControlClick, one control at a time with a button for the other, and controls/media-player-volume-control.ts's slider, mute and volume buttons (MushroomMediaPlayerCardView). A media player only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -9855,7 +10257,7 @@
         }
       },
       "custom:mushroom-lock-card": {
-        "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's lock-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the lock colors and LOCK_BUTTONS of controls/lock-buttons-control.ts for each state (MushroomLockCardView). A lock only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -9987,6 +10389,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -10056,6 +10459,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -10083,7 +10487,7 @@
         }
       },
       "custom:mushroom-humidifier-card": {
-        "note": "Mushroom 5.3.0's humidifier-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the state and current humidity line, the action badge, the toggle tap and the target slider of controls/humidifier-humidity-control.ts (MushroomHumidifierCardView). A humidifier only; fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's humidifier-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), the state and current humidity line, the action badge, the toggle tap and the target slider of controls/humidifier-humidity-control.ts (MushroomHumidifierCardView). A humidifier only; fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": {
             "entity": [
@@ -10228,6 +10632,7 @@
           },
           "fill_container": {
             "values": [
+              true,
               false
             ]
           },
@@ -10243,7 +10648,7 @@
         }
       },
       "custom:mushroom-select-card": {
-        "note": "Mushroom 5.3.0's select-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), icon_color as computeRgbColor reads it (MushroomSelectCardView). An entity of another domain draws its `options` (none: an empty select), as Mushroom does; no entity draws nothing. fill_container only fills a slot taller than the card, as a card in Vitro's stacks and grids already does",
+        "note": "Mushroom 5.3.0's select-card.ts with its base card's computeAppearance: every layout, info and icon type (MushroomShellCardView), icon_color as computeRgbColor reads it (MushroomSelectCardView). An entity of another domain draws its `options` (none: an empty select), as Mushroom does; no entity draws nothing. fill_container fills a taller stack/grid slot while false keeps height: auto (sections layout=\"grid\" always fills)",
         "keys": {
           "entity": "text",
           "name": "@name",
@@ -11317,6 +11722,154 @@
               }
             ]
           },
+          "shortcuts": {
+            "keys": {
+              "buttons": "@miniMediaShortcuts",
+              "list": "@miniMediaShortcuts",
+              "hide_when_off": {
+                "values": [
+                  true,
+                  false
+                ]
+              },
+              "columns": {
+                "range": [
+                  1,
+                  6
+                ],
+                "integer": true
+              },
+              "column_height": {
+                "range": [
+                  0,
+                  1000
+                ]
+              },
+              "label": "text",
+              "attribute": "text",
+              "align_text": {
+                "values": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              }
+            }
+          },
+          "tts": {
+            "why": "a text field for one of the card's platforms, with a service it can send to",
+            "anyOf": [
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "alexa",
+                      "sonos",
+                      "ga"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "text",
+                  "volume": {
+                    "range": [
+                      null,
+                      null
+                    ],
+                    "numberOnly": true
+                  },
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "webos"
+                    ]
+                  },
+                  "entity_id": {
+                    "entity": [
+                      "*"
+                    ]
+                  },
+                  "language": "text",
+                  "type": "text",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "entity_id": {
+                        "entity": [
+                          "*"
+                        ]
+                      }
+                    },
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "values": [
+                      "service"
+                    ]
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {
+                      "service": "@serviceName",
+                      "message_field": {
+                        "pattern": "."
+                      },
+                      "service_data": {
+                        "keys": {},
+                        "others": "any"
+                      }
+                    },
+                    "others": "any",
+                    "required": [
+                      "service"
+                    ]
+                  }
+                },
+                "required": [
+                  "platform",
+                  "data"
+                ]
+              },
+              {
+                "keys": {
+                  "platform": {
+                    "pattern": "^(?!(alexa|sonos|ga|webos|service)$)[a-z0-9_]+$"
+                  },
+                  "entity_id": "@miniMediaTtsTarget",
+                  "language": "text",
+                  "type": "any",
+                  "volume": "any",
+                  "data": {
+                    "keys": {},
+                    "others": "any"
+                  }
+                },
+                "required": [
+                  "platform"
+                ]
+              }
+            ]
+          },
           "artwork": {
             "values": [
               "default",
@@ -11672,154 +12225,6 @@
               "text"
             ],
             "note": "not an option of mini-media-player 1.16.12 (it reads hide.artwork_border), which never reads it"
-          },
-          "shortcuts": {
-            "keys": {
-              "buttons": "@miniMediaShortcuts",
-              "list": "@miniMediaShortcuts",
-              "hide_when_off": {
-                "values": [
-                  true,
-                  false
-                ]
-              },
-              "columns": {
-                "range": [
-                  1,
-                  6
-                ],
-                "integer": true
-              },
-              "column_height": {
-                "range": [
-                  0,
-                  1000
-                ]
-              },
-              "label": "text",
-              "attribute": "text",
-              "align_text": {
-                "values": [
-                  "left",
-                  "center",
-                  "right"
-                ]
-              }
-            }
-          },
-          "tts": {
-            "why": "a text field for one of the card's platforms, with a service it can send to",
-            "anyOf": [
-              {
-                "keys": {
-                  "platform": {
-                    "values": [
-                      "alexa",
-                      "sonos",
-                      "ga"
-                    ]
-                  },
-                  "entity_id": "@miniMediaTtsTarget",
-                  "language": "text",
-                  "type": "text",
-                  "volume": {
-                    "range": [
-                      null,
-                      null
-                    ],
-                    "numberOnly": true
-                  },
-                  "data": {
-                    "keys": {},
-                    "others": "any"
-                  }
-                },
-                "required": [
-                  "platform"
-                ]
-              },
-              {
-                "keys": {
-                  "platform": {
-                    "values": [
-                      "webos"
-                    ]
-                  },
-                  "entity_id": {
-                    "entity": [
-                      "*"
-                    ]
-                  },
-                  "language": "text",
-                  "type": "text",
-                  "volume": "any",
-                  "data": {
-                    "keys": {
-                      "entity_id": {
-                        "entity": [
-                          "*"
-                        ]
-                      }
-                    },
-                    "others": "any"
-                  }
-                },
-                "required": [
-                  "platform"
-                ]
-              },
-              {
-                "keys": {
-                  "platform": {
-                    "values": [
-                      "service"
-                    ]
-                  },
-                  "entity_id": "@miniMediaTtsTarget",
-                  "language": "text",
-                  "type": "any",
-                  "volume": "any",
-                  "data": {
-                    "keys": {
-                      "service": "@serviceName",
-                      "message_field": {
-                        "pattern": "."
-                      },
-                      "service_data": {
-                        "keys": {},
-                        "others": "any"
-                      }
-                    },
-                    "others": "any",
-                    "required": [
-                      "service"
-                    ]
-                  }
-                },
-                "required": [
-                  "platform",
-                  "data"
-                ]
-              },
-              {
-                "keys": {
-                  "platform": {
-                    "pattern": "^(?!(alexa|sonos|ga|webos|service)$)[a-z0-9_]+$"
-                  },
-                  "entity_id": "@miniMediaTtsTarget",
-                  "language": "text",
-                  "type": "any",
-                  "volume": "any",
-                  "data": {
-                    "keys": {},
-                    "others": "any"
-                  }
-                },
-                "required": [
-                  "platform"
-                ]
-              }
-            ]
           }
         }
       },

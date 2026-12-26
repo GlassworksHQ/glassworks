@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Gestos na tela que avisam o Home Assistant, mudam de visualização ou iniciam o Assist.",
   "shards.add.description.intercom": "Transforma o painel num interfone: os painéis ligam uns para os outros sem servidor para configurar, e um porteiro SIP também pode chamar.",
   "shards.add.description.nowplaying": "Mostra em tela cheia o que um reprodutor de mídia está tocando, com capa, controles e letra.",
-  "shards.add.description.photos": "Um relógio em tela cheia sobre fotos de Minha mídia do Home Assistant ou de um álbum do Immich, como protetor de tela do painel.",
+  "shards.add.description.photos": "Suas fotos, e também vídeos do Immich, como protetor de tela do painel, com relógio e modo noturno, ou só um relógio grande.",
   "shards.add.failed": "Não foi possível instalar. Tente de novo.",
   "shards.add.fetch": "Não foi possível baixar. Confira a conexão com a internet do painel e tente de novo.",
   "shards.add.heading": "Adicionar um shard",
@@ -18,7 +18,7 @@
   "shards.add.installed": "Instalado",
   "shards.add.installedVersion": "Versão {version}",
   "shards.add.intro": "Recursos opcionais do Glassworks.",
-  "shards.add.mismatch": "O download não era a cópia que esta versão do Glassworks espera, então nada foi instalado.",
+  "shards.add.mismatch": "O download não era a cópia que o Glassworks espera, então nada foi instalado.",
   "shards.add.needsCamera": "Precisa de uma câmera, e este painel não tem.",
   "shards.add.needsMicrophone": "Precisa de um microfone, e este painel não tem.",
   "shards.add.needsSpeaker": "Precisa de um alto-falante, e este painel não tem.",
@@ -33,10 +33,12 @@
   "shards.add.unavailable": "Escolha um shard disponível que ainda não esteja instalado.",
   "shards.add.unverified": "{publisher} · não assinado pelo Glassworks",
   "shards.add.update": "Atualizar",
-  "shards.add.updateDetail": "O Glassworks baixa do GitHub e confere que é exatamente a cópia que esta versão espera. Se estiver ligado, o Glassworks reinicia.",
+  "shards.add.updateDetail": "O Glassworks baixa do GitHub e confere que é a cópia publicada pelo Glassworks. Se estiver ligado, o Glassworks reinicia.",
   "shards.add.updateHint": "A versão {version} está instalada agora.",
   "shards.add.updateRow": "Atualizar {name} para {version}",
   "shards.add.updateTitle": "Atualizar {name} para {version}?",
   "shards.add.uses": "Usa",
-  "shards.add.working": "Baixando e conferindo…"
+  "shards.add.working": "Baixando e conferindo…",
+  "shards.update.appBusy": "O Glassworks está instalando outra atualização. Tente de novo quando terminar.",
+  "shards.update.moreAccess": "Esta versão também usa: {uses}. Instale em Shards, no painel ou na página Gerenciar."
 }

@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -323,7 +324,10 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         }
     }
 
-    /** `.label span`: an inline-block pill whose bottom is the label's, 1em (10.5 px) under the badge's inside. */
+    /**
+     * `.label span`: an inline-block pill in the label's 1em line, whose bottom is 1em (10.5 px) under the badge's inside. With
+     * `overflow: hidden` its baseline is its bottom edge, which stands on the line's, the letters' descent above that (#4455).
+     */
     private fun drawLabel(canvas: Canvas, raw: String, cx: Float, color: Int) {
         val big = raw.length > 5
         val size = if (big) LABEL_FONT * 0.9f else LABEL_FONT
@@ -337,7 +341,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
         val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)
         val h = (LABEL_FONT + top + bottom) * dp
-        val bottomY = (RING + INNER + LABEL_FONT) * dp
+        val line = LABEL_FONT * dp
+        val bottomY = (RING + INNER) * dp + CssLineBoxSpan.geckoAbove(ASCENT * line, DESCENT * line, line, line)
         val box = RectF(cx - w / 2f, bottomY - h, cx + w / 2f, bottomY)
         fill.color = color
         val radius = min(RADIUS * dp, h / 2f)
@@ -350,7 +355,9 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private fun drawIcon(canvas: Canvas, name: String, cx: Float, cy: Float, color: Int) {
         val side = ICON * dp
         fill.color = color
-        canvas.drawPath(MdiIcons.placed(MdiIcons.pathFor(name), side / 24f, cx - side / 2f, cy - side / 2f), fill)
+        val glyph = MdiIcons.pathFor(name)
+        if (glyph.isEmpty) IconSets.await(this, name)
+        canvas.drawPath(MdiIcons.placed(glyph, side / 24f, cx - side / 2f, cy - side / 2f), fill)
     }
 
     override fun onDetachedFromWindow() {

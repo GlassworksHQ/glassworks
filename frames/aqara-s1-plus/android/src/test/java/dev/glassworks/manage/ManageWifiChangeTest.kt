@@ -39,6 +39,10 @@ class ManageWifiChangeTest {
         override fun nearby() = near
         override fun join(name: String, password: String, done: (WifiChange.Joined) -> Unit) { joins += name to password }
         override fun cancel() {}
+        val saved = arrayListOf("Attic", "Old Shed")
+        var forgot = WifiChange.Forgot.DONE
+        override fun saved(): List<String> = saved.toList()
+        override fun forget(name: String): WifiChange.Forgot { if (forgot == WifiChange.Forgot.DONE) saved -= name; return forgot }
         override fun goBack(p: WifiChange.Pending, done: (Boolean) -> Unit) { on = p.previous; done(true) }
         override fun reaches(done: (Boolean) -> Unit) = done(true)
         override fun armHotspot() {}
@@ -56,7 +60,7 @@ class ManageWifiChangeTest {
         override fun save(p: WifiChange.Pending?) = true
     }, clock = { 0L }, schedule = { ms, run -> val t = ms to run; timers += t; { timers.remove(t) } })
 
-    private fun section() = SettingsSection(CoreSettings.NETWORK, CoreSettings.NETWORK_TITLE, listOfNotNull(WifiSettings.item(change) { true }))
+    private fun section() = SettingsSection(CoreSettings.NETWORK, CoreSettings.NETWORK_TITLE, WifiSettings.items(change) { true })
 
     private val f = ManageFixture().also { f -> f.statusFn = { f.status.copy(sections = f.status.sections + section()) } }
     private val b = f.Browser().also { it.signInWithHa() }
@@ -189,6 +193,16 @@ class ManageWifiChangeTest {
         assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
     }
 
+    @Test fun aPanelThatMissesAPermissionSaysWhichAndHowToAllowIt() {
+        for ((block, needs) in listOf(WifiChange.Block.NO_OVERLAY to "draw over other apps", WifiChange.Block.NO_LOCATION to "location access")) {
+            radio.block = block
+            val page = b.get("/network").text()
+            assertTrue(needs, page.contains(needs) && page.contains("Finish setting up"))
+            assertFalse(page.contains(""">Change</button>"""))
+            assertTrue("nothing to change", SettingsChange.changeable(section()).isEmpty())
+        }
+    }
+
     @Test fun anotherPanelsPageCantChangeIt() {
         val listed = ManageApi.settings(f.statusFn!!()).toString()
         assertFalse("not in the settings API's list, so not in Copy settings", "Wi-Fi" in listed || "Brightside" in listed || "\"network\"" in listed)
@@ -197,6 +211,75 @@ class ManageWifiChangeTest {
         assertEquals("refused, whatever it sends", 422, r.status)
         assertTrue(r.text().contains("own Manage page"))
         assertTrue(change.state is WifiChange.State.Idle && radio.joins.isEmpty())
+    }
+
+    /** The key of [name]'s Forget, as its row posts it. */
+    private fun forgetKey(name: String) = SettingsChange.keyed(section()).first { SettingsChange.titleOf(it.item) == name }.key
+
+    private fun forget(key: String, extra: Map<String, String> = emptyMap()) = b.post("/settings", form(mapOf("key" to key, "value" to "run") + extra))
+
+    @Test fun forgetAsksThenTakesThePanelsCodeAndNamesNoNetworkInTheLog() {
+        val page = b.get("/network").text()
+        assertTrue(page.contains("Other saved networks") && page.contains("Old Shed") && page.contains(""">Forget</button>"""))
+        val key = forgetKey("Old Shed")
+        assertFalse("the key goes into the Log", "Old Shed" in key)
+        val asked = forget(key)
+        assertTrue(asked.text().contains("Forget Old Shed?") && asked.text().contains("The panel stays on Brightside Home."))
+        assertNull("no code before the question is answered", f.shown.lastOrNull())
+        val coded = forget(key, mapOf("answer" to asked.answer()!!))
+        assertTrue(coded.text().contains("Forgetting a saved network requires someone at the panel."))
+        assertEquals("Forget a saved Wi-Fi network", f.shown.last()!!.label)
+        val code = f.shown.last()!!.code
+        val missed = forget(key, mapOf("answer" to coded.answer()!!, "code" to wrong(code)))
+        assertEquals(401, missed.status)
+        assertEquals(listOf("Attic", "Old Shed"), radio.saved)
+        val r = forget(key, mapOf("answer" to missed.answer()!!, "code" to code))
+        assertEquals(303, r.status)
+        assertEquals(listOf("Attic"), radio.saved)
+        assertFalse(b.get("/network").text().contains("Old Shed"))
+        assertTrue(f.events.any { "ran Network › saved-networks › " in it })
+        assertTrue("no name in the Log", f.events.none { "Shed" in it || "Attic" in it || "Brightside" in it })
+    }
+
+    @Test fun theLastOtherNetworkSaysNothingIsLeftToGoBackTo() {
+        val left = "no network left to go back to"
+        assertFalse(left in forget(forgetKey("Attic")).text())
+        radio.saved -= "Old Shed"
+        assertTrue(left in forget(forgetKey("Attic")).text())
+    }
+
+    @Test fun forgetNeverRunsWithoutTheCode() {
+        val key = forgetKey("Attic")
+        forget(key, mapOf("answer" to forget(key).answer()!!))
+        for (extra in listOf(mapOf("code" to f.shown.last()!!.code), mapOf("answer" to "forged", "code" to f.shown.last()!!.code), emptyMap())) forget(key, extra)
+        assertEquals(listOf("Attic", "Old Shed"), radio.saved)
+    }
+
+    /** A page made before the list changed: its key still means the same network, or none. */
+    @Test fun aRowsKeyStaysItsNetworksOwn() {
+        val attic = forgetKey("Attic")
+        val shed = forgetKey("Old Shed")
+        radio.saved -= "Attic"
+        assertEquals(shed, forgetKey("Old Shed"))
+        assertEquals("/network?done=gone", forget(attic).headers["Location"])
+    }
+
+    @Test fun aNetworkAndroidKeepsSaysWhy() {
+        radio.forgot = WifiChange.Forgot.REFUSED
+        val key = forgetKey("Attic")
+        val coded = forget(key, mapOf("answer" to forget(key).answer()!!))
+        val r = forget(key, mapOf("answer" to coded.answer()!!, "code" to f.shown.last()!!.code))
+        assertEquals(422, r.status)
+        assertTrue(r.text().contains("this one was saved outside Glassworks"))
+        assertTrue(f.events.none { "Attic" in it })
+    }
+
+    @Test fun anotherPanelCantListOrForgetNetworks() {
+        assertFalse("Attic" in ManageApi.settings(f.statusFn!!()).toString())
+        val headers = mapOf("origin" to "http://192.0.2.41:8099", "authorization" to "Bearer ACCESS")
+        val r = f.Browser(remote = "192.0.2.77").post(ManageApi.SETTINGS, mapOf("section" to CoreSettings.NETWORK, "key" to forgetKey("Attic"), "value" to "run"), headers)
+        assertEquals(422, r.status)
+        assertEquals(2, radio.saved.size)
     }
 
     private companion object { const val KEY = "Wi-Fi" }

@@ -45,6 +45,8 @@ import org.json.JSONObject
 import java.util.Locale
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 
 /**
  * Native More-Info dialog matching Home Assistant's `ha-more-info-dialog` (frontend 20261125.1): `ha-adaptive-dialog`'s
@@ -64,7 +66,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var viewportDp = viewportDp(ctx.context, ctx.dp)
 
     // Seed before layout. GeckoView's vh then follows the page offer, including in split windows.
-    private var controlHeightDp = ctx.context.resources.displayMetrics.heightPixels / ctx.dp
+    private var controlHeightDp = ctx.context.resources.displayHeightPx / ctx.dp
 
     // ha-adaptive-dialog chooses once. More Info omits allow-mode-change, so a sheet stays a sheet.
     private val wide = viewportDp.first > SHEET_MAX_WIDTH_DP && viewportDp.second > SHEET_MAX_HEIGHT_DP
@@ -103,6 +105,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         },
         onHistory = { if (!showingHistory) openHistory() },
     )
+    internal val actions = MoreInfoActions(ctx, header, { inFrontend.takeIf { trace == null } }, ::dismiss) { entityId?.let { MoreInfoDetails.open(host, it) } }
 
     /** The sheet's surface: what a screenshot compares with HA's dialog (the parity harness, #885). */
     internal val surface: View get() = panel
@@ -189,7 +192,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.orientation = LinearLayout.VERTICAL
         panel.isClickable = true // swallows taps so only the scrim dismisses
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
-        panel.style(theme, wide, (if (wide) DIALOG_RADIUS else SHEET_RADIUS) * ctx.dp)
+        panel.style(theme, wide, (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp)
         panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
 
         val scroll = ScrollView(ctx.context).apply {
@@ -246,7 +249,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             viewportDp = w to h
             header.resize(wideHeader)
             if (!wide && lastWidth > 0) resetSheetMotion()
-            if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DIALOG_RADIUS * ctx.dp)
+            if (filled != fillWindow) panel.style(theme, wide, if (fillWindow) 0f else DialogCorners.dialog(theme) * ctx.dp)
             if (wide) panel.layoutParams = panelParams()
             (body.getChildAt(0) as? CameraViewport)?.resize()
             logbookView?.setHeightCap(!smallWindow)
@@ -262,13 +265,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Tests: runs once [show] has read the entity's state and built the body from it. */
     internal var afterBuildForTests: (() -> Unit)? = null
 
-    fun show(entityId: String) {
+    /** [details]: on Home Assistant's details view of [entityId], from which Back leads to its dialog. */
+    fun show(entityId: String, details: Boolean = false) {
         unsub?.invoke()
         this.entityId = entityId
         showingHistory = false
         leaveChild()
         showCloseHeader()
-        header.setCamera(entityId.takeIf { it.startsWith("camera.") })
+        actions.open(entityId)
         dismissed = false
         dismissReported = false
         // Followed before its state is read: a state that arrives or changes while the body is built is then told to
@@ -284,7 +288,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
         words.open(entityId) // asked for now, in the tap's frame, not once the entity is followed
         showHistoryButton(entityId)
-        buildBody()
+        if (details) MoreInfoDetails.open(host, entityId) else buildBody()
         afterBuildForTests?.invoke()
         // The user's record can arrive after the sheet opens (`auth/current_user` answers after the dashboard): the
         // breadcrumb's alignment and weight update then, rather than waiting for the entity's next state.
@@ -292,7 +296,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         unwatchUser = ctx.watchToken {
             ctx.main.post {
                 if (!dismissed) guarded("update") {
-                    header.applyBreadcrumbStyle()
+                    actions.refresh()
                     breadcrumbWeight = header.breadcrumbWeight
                 }
             }
@@ -328,7 +332,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * Keep mounted controls during an outage, then rebuild if the available shape changed (#1711).
      */
     private fun onState(id: String, s: EntityState?) {
-        header.updateCamera(s)
+        actions.refresh()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
@@ -510,7 +514,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DIALOG_RADIUS * ctx.dp, dialogSurface(theme)) }
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) }
 
     private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
 
@@ -538,7 +542,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
-        header.setCamera(null)
+        actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
         clockTick.cancel()
@@ -741,7 +745,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         c.footer?.let { host.setFooter(it) }
         header.setAction(c.headerAction)
         showBackHeader()
-        updater = { st -> setTitle(id, st); c.bind(st) }
+        updater = { st -> words.beforeBind(); setTitle(id, st); c.bind(st); words.afterBind() }
         setTitle(id, ctx.store[id])
         fadeIn(body)
     }
@@ -768,7 +772,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fadeIn(body)
     }
 
-    private fun handOffControls(id: String, state: EntityState): Boolean {
+    private fun handOffControls(id: String, state: EntityState?): Boolean {
         val handOff = inFrontend ?: return false
         if (trace != null) return false
         val talk = id.startsWith("camera.") && ctx.session.canTalk
@@ -794,7 +798,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** Back from a child view to the dialog, built again. */
     private fun closeChild() {
         val id = entityId ?: return
-        if (!leaveChild()) return
+        // A dialog that opened on its details may be one Vitro doesn't draw.
+        if (child == null || handOffControls(id, ctx.store[id]) || !leaveChild()) return
         showHistoryButton(id)
         buildBody()
         fadeIn(body)
@@ -1134,7 +1139,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         releasers += { pulse.cancel() }
         // `ha-control-button.disarm`: 60 px tall, 130 to 200 px wide, `--ha-border-radius-3xl`.
-        val disarm = text(14f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        // Its fill, a positioned `::before`, paints over the bare text too (#4408).
+        val disarm = text(14f, ButtonCardColors.mixColors(theme.primaryTextColor, disabledColor(), 20f), Inter.MEDIUM).apply {
             this.text = HaText.ui("ui.card.alarm_control_panel.disarm")
             gravity = Gravity.CENTER
             minWidth = ctx.px(130f)
@@ -1427,8 +1433,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val DIALOG_WIDTH = 580f
 
         const val DIALOG_MARGIN = 80f
-        const val DIALOG_RADIUS = 24f
-        const val SHEET_RADIUS = 20f
 
         /** The bottom sheet's top gap: `100vh - max(var(--safe-area-inset-top), 48px)`. */
         const val SHEET_TOP = 48f
@@ -1485,8 +1489,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                     return (b.width() / dp) to (b.height() / dp)
                 }
             }
-            val dm = context.resources.displayMetrics
-            return (dm.widthPixels / dp) to (dm.heightPixels / dp)
+            val r = context.resources
+            return (r.displayWidthPx / dp) to (r.displayHeightPx / dp)
         }
 
         /** `<ha-relative-time capitalize>` of the last change ("Now", "5 minutes ago"); empty without a timestamp. */

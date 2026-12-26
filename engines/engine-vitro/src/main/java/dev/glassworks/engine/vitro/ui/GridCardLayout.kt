@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import android.view.View
 import android.view.ViewGroup
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -21,6 +22,30 @@ import kotlin.math.roundToInt
 internal interface LaysOutInDefiniteHeight {
     /** Whether it would lay out differently, now that it has measured itself: false spares it a second measure. */
     val changesInDefiniteHeight: Boolean get() = true
+}
+
+/**
+ * One of HA's own stacks (`hui-vertical-stack-card`, `hui-horizontal-stack-card`), whose `height: 100%` is definite in a
+ * section and in a panel view: a card in it lays out in its own height as in one it's given, so a percentage of it counts
+ * (#4353). In masonry a stack's height is its cards'.
+ */
+internal interface HaStack {
+    var heightIsDefinite: Boolean
+
+    companion object {
+        /** Whether [v]'s nearest layout of cards is such a stack, with nothing but wrappers and a conditional card between them. */
+        fun holdsInDefiniteHeight(v: View): Boolean {
+            var parent = v.parent
+            while (parent is ViewGroup) {
+                when {
+                    parent is HaStack && parent.heightIsDefinite -> return true
+                    parent is CardSurface || parent is GridCardLayout -> return false
+                }
+                parent = parent.parent
+            }
+            return false
+        }
+    }
 }
 
 /**
@@ -72,6 +97,9 @@ class GridCardLayout(
     class CellParams(width: Int, height: Int) : ViewGroup.MarginLayoutParams(width, height), ExactOrigin.CarrierY {
         override var originFractionY = 0f
         internal val own = OwnHeight()
+
+        /** The height it's laid out at without a measure for it, a px more than its own; -1 for the one it measured. */
+        internal var laidHeight = -1
     }
 
     override fun checkLayoutParams(p: ViewGroup.LayoutParams?) = p is CellParams
@@ -167,6 +195,8 @@ class GridCardLayout(
         val available = MeasureSpec.getSize(heightMeasureSpec) - padY
         val heights = IntArray(rows)
         var content = 0
+        // Each row's exact height while none is stretched past it.
+        var rowExact: DoubleArray? = null
         var settled = false
         for (pass in 0..cards.size) {
             val exact = if (settled) break else exactRows(cards, n)
@@ -174,6 +204,7 @@ class GridCardLayout(
             exactHeightPx = (padY + total).toFloat()
             settled = true
             if (exact == null) {
+                rowExact = null
                 content = wholeRows(cards, n, heights)
                 if (heightMode == MeasureSpec.EXACTLY && rows > 0 && available > content) {
                     // The free height in equal shares, the remainder to the first rows so the rows fill it exactly.
@@ -186,6 +217,7 @@ class GridCardLayout(
             }
             // Stretched past its own height, each row gets the same share of what's free.
             val share = if (heightMode == MeasureSpec.EXACTLY && rows > 0 && available - total >= 1) (available - total) / rows else 0.0
+            rowExact = exact.takeIf { share == 0.0 }
             var top = 0.0
             for (r in 0 until rows) {
                 val f = ExactOrigin.fraction(fy + paddingTop + top)
@@ -200,6 +232,12 @@ class GridCardLayout(
             val c = i % n
             val w = colRight[c] - colLeft[c]
             val h = heights[i / n]
+            // One that sets its row's height, a px less than the cell only because the cell's edges are rounded, is laid out at
+            // the cell and not measured again for a px of its own, as in a section ([HaGridLayout], #3305).
+            val rounded = h == v.measuredHeight + 1 && v.measuredWidth == w && v is ExactHeight && rowExact?.let { abs(it[i / n] - own(v).exact) < 0.01 } == true &&
+                !readsFractionInMeasure(v) && !holdsDefiniteHeight(v)
+            (v.layoutParams as CellParams).laidHeight = if (rounded) h else -1
+            if (rounded) return@forEachIndexed
             // A card already at its cell's size is done, unless it lays out differently at a height that's given.
             if (v.measuredWidth != w || v.measuredHeight != h || holdsDefiniteHeight(v)) {
                 v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
@@ -235,7 +273,8 @@ class GridCardLayout(
             val c = i % n
             if (c == 0 && row > 0) top += rowHeight[row - 1] + gap
             val left = if (rtl) innerRight - colRight[c] else paddingLeft + colLeft[c]
-            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            val laid = (v.layoutParams as CellParams).laidHeight
+            v.layout(left, top, left + v.measuredWidth, top + if (laid >= 0) laid else v.measuredHeight)
         }
         for (v in layOutAgain) ExactOrigin.layOutReaders(v)
         layOutAgain.clear()

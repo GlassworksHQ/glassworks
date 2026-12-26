@@ -1826,6 +1826,99 @@ export function topLevelAtRules(css: string): string[] {
   return out;
 }
 
+/**
+ * A sheet with the rules of each `@media` block, nested ones too, whose query `holds`; any other block stays for the
+ * readers to skip (the engine's CssMedia.resolve, css-media-cases.json).
+ */
+export function resolveMedia(css: string, holds: (query: string) => boolean): string {
+  if (!/@media/i.test(css)) return css;
+  let out = "";
+  let from = 0;
+  let depth = 0;
+  let ruleStart = true;
+  for (let i = 0; i < css.length; ) {
+    const past = skipCssToken(css, i);
+    if (past > i) {
+      if (/["'\\]/.test(css[i]) || css.startsWith("{{", i)) ruleStart = false;
+      i = past;
+      continue;
+    }
+    const block = depth === 0 && ruleStart ? mediaBlock(css, i) : null;
+    if (block) {
+      const [open, close] = block;
+      const query = css.slice(i + 6, open).trim();
+      if (query === "" || holds(query)) {
+        out += css.slice(from, i) + resolveMedia(css.slice(open + 1, close), holds);
+        from = close + 1;
+      }
+      i = close + 1;
+      continue;
+    }
+    const c = css[i];
+    if (c === "{") depth++;
+    else if (c === "}" && depth > 0) depth--;
+    if (!/\s/.test(c)) ruleStart = c === "}" || c === ";";
+    i++;
+  }
+  return out + css.slice(from);
+}
+
+/** The `{` and the `}` of the `@media` block that starts at `at`, or null when none does or it isn't closed. */
+function mediaBlock(css: string, at: number): [number, number] | null {
+  if (!/^@media(?![\w-])[\s\S]/i.test(css.slice(at, at + 7))) return null;
+  let open = -1;
+  let depth = 0;
+  for (let i = at + 6; i < css.length; ) {
+    const past = skipCssToken(css, i);
+    if (past > i) {
+      i = past;
+      continue;
+    }
+    const c = css[i];
+    if (c === ";" && open < 0) return null;
+    if (c === "{") {
+      if (open < 0) open = i;
+      depth++;
+    } else if (c === "}" && --depth <= 0) return open < 0 ? null : [open, i];
+    i++;
+  }
+  return null;
+}
+
+/** Past the escape, comment, string or template that starts at `i`; `i` itself when none does. */
+function skipCssToken(css: string, i: number): number {
+  const past = (end: string) => {
+    const at = css.indexOf(end, i + 2);
+    return at < 0 ? css.length : at + end.length;
+  };
+  const c = css[i];
+  if (c === "\\") return Math.min(i + 2, css.length);
+  if (css.startsWith("/*", i)) return past("*/");
+  if (css.startsWith("{{", i)) return past("}}");
+  if (css.startsWith("{%", i)) return past("%}");
+  if (css.startsWith("{#", i)) return past("#}");
+  if (c !== '"' && c !== "'") return i;
+  let j = i + 1;
+  while (j < css.length && css[j] !== c && css[j] !== "\n") j += css[j] === "\\" ? 2 : 1;
+  return Math.min(j + 1, css.length);
+}
+
+/** One condition of a media query, in its brackets. */
+const MEDIA_CONDITION = /^\(\s*(?:(?:min|max)-(?:width|height)\s*:\s*\d+(?:\.\d+)?px|orientation\s*:\s*(?:portrait|landscape))\s*\)$/i;
+
+/**
+ * Whether Vitro reads the media query (`mediaQuery` in native-options.json, VisibilityCondition.evaluateMediaQuery): a
+ * list of conditions joined with `and`, after `screen` or `all` or on their own. One it can't read never applies its rules.
+ */
+function readsMediaQuery(query: string): boolean {
+  if (query === "") return true;
+  return query.split(",").every((one) => {
+    const parts = one.trim().split(/\s+and\s+/i);
+    const conditions = parts.length > 1 && /^(?:screen|all)$/i.test(parts[0]) ? parts.slice(1) : parts;
+    return conditions.every((c) => MEDIA_CONDITION.test(c));
+  });
+}
+
 type Sel =
   | { kind: "honored"; host: boolean }
   | { kind: "benign" }
@@ -2032,7 +2125,8 @@ function surfaceClasses(card: Obj, type: string, host: Set<string>): Set<string>
 
 function checkSheet(card: Obj, type: string, key: string, rawCss: string, sheet: Sheet, reasons: Set<string>, propertyReasons: Set<string>, notes: Set<string>) {
   // Template blocks go; expressions become a placeholder so the shape around them still parses.
-  const css = stripCssComments(rawCss).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
+  // The rules in an `@media` Vitro can read are drawn at some size of the page, so they're checked as any other.
+  const css = stripCssComments(resolveMedia(rawCss, readsMediaQuery)).replace(JINJA_BLOCK, " ").replace(JINJA_EXPR, TPL);
   for (const at of topLevelAtRules(css)) {
     if (!HARMLESS_AT_RULES.has(at)) reasons.add(`card_mod \`@${at}\` rules aren't evaluated natively`);
   }
@@ -2285,12 +2379,10 @@ function pinnedGeometryProblem(placement: Record<string, string>): string | null
   const right = inset("right");
   const top = inset("top");
   const bottom = inset("bottom");
-  const width = placement.width !== undefined && !UNSET.has(placement.width) ? placement.width : null;
   const [cx, cy] = (placement.transform !== undefined ? centeredAxes(placement.transform) : null) ?? [false, false];
   if ((cx && (left !== "50%" || right !== null)) || (cy && (top !== "50%" || bottom !== null))) {
     return "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)";
   }
-  if (left !== null && right !== null && width === null) return "`left` and `right` without a `width` stretch it between them, which the overlay doesn't draw";
   if (top !== null && bottom !== null) return "`top` and `bottom` stretch it between them, which the overlay doesn't draw";
   return null;
 }
@@ -2480,6 +2572,22 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
   return lower.includes("gradient(") && !isSupportedStrictGradient(last);
 }
 
+/** The engine's NamedIcons.NOTE: what a native card with an icon of another set than MDI is native on. */
+export const NAMED_ICON_NOTE =
+  "its icon comes from another icon set, which Vitro reads on the panel: a set it can't find or read opens the view in Home Assistant's frontend";
+const NAMED_ICON = /^\s*(?!(?:mdi|hass|hassio|hademo):)[a-z][a-z0-9_-]*:[a-z0-9_-]+\s*$/i;
+const SENT = new Set(["data", "service_data"]);
+
+/** NamedIcons.own: an `icon` in a card's own config, not in a card it holds or in what an action sends. */
+function namesIcon(o: Obj): boolean {
+  return Object.entries(o).some(([key, value]) => {
+    if (SENT.has(key) || key.endsWith("_action")) return false;
+    if (typeof value === "string") return (key === "icon" || key.endsWith("_icon")) && NAMED_ICON.test(value);
+    if (Array.isArray(value)) return key !== "cards" && value.some((v) => isObj(v) && namesIcon(v));
+    return key !== "card" && isObj(value) && namesIcon(value);
+  });
+}
+
 /** The checker sees the dashboard, not what's in a theme it names. */
 const THEME_CARD_MOD_NOTE = "card-mod styles from your theme: only the card's own are drawn (`card-mod-card`, or `.` in `card-mod-card-yaml`). Check on the panel";
 const namesTheme = (o: Obj) => typeof o.theme === "string" && !["", "default", "Backend-selected"].includes(o.theme.trim());
@@ -2503,6 +2611,9 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     view.triggers.push({ view: view.name, path: loc, type, reasons });
     return;
   }
+  // The engine expands a button-card's templates before it looks.
+  const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
+  if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
   if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
@@ -2672,6 +2783,12 @@ export function auditDashboard(input: string): VitroAuditResult {
       if (isObj(v.footer) && isObj(v.footer.card)) root(v.footer.card, `${name}/footer/card`);
     } else {
       each(cards, (ci) => `${name}/card[${ci}]`);
+    }
+    // NamedIcons.of: a panel view draws no badges, nor does a layout of layout-card's.
+    if (type !== "panel" && !type.startsWith("custom:")) {
+      (Array.isArray(v.badges) ? v.badges : []).forEach((badge, bi) => {
+        if (isObj(badge) && namesIcon(badge)) view.warnings.push(`${name}/badge[${bi}]: ${NAMED_ICON_NOTE}`);
+      });
     }
     // A `#…` link is Vitro's when a pop-up anywhere on the view answers it (WebFallback.viewDecision).
     const hashes = new Set(roots.flatMap(([card]) => popUpHashes(card)));

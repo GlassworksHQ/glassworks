@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
   MATCHED_ROWS_NOTE,
+  NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
@@ -439,7 +440,7 @@ views:
   });
 
   it("checks the geometry of the matching placement rule with highest specificity", () => {
-    const style = ":host(.hero) ha-card { position: fixed; left: 10px; right: 10px } :host { position: static }";
+    const style = ":host(.hero) ha-card { position: fixed; top: 10px; bottom: 10px } :host { position: static }";
     const check = (name: string) => auditDashboard(JSON.stringify({
       views: [{ cards: [{ type: "custom:button-card", card_mod: { class: name, style } }] }],
     })).triggers;
@@ -507,8 +508,9 @@ views:
     const map = (css: string) => auditDashboard(`views:\n  - cards:\n      - type: tile\n        card_mod:\n          style:\n            .: |\n              ${css}\n`);
     expect(map("ha-card:nth-child(1) { opacity: .5; }").warnings).toHaveLength(1);
     expect(map("ha-card.compact:focus-visible { opacity: .5; }").warnings).toHaveLength(0);
-    // A conditional at-rule isn't evaluated natively, even around the card's own rule.
-    expect(map("@media (min-width: 1px) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
+    // A media query Vitro reads is; another conditional at-rule isn't, even around the card's own rule.
+    expect(map("@media (min-width: 1px) { ha-card { opacity: .5; } }").warnings).toHaveLength(0);
+    expect(map("@media (hover: none) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
     expect(style("@supports (display: grid) { ha-card { opacity: .5; } }").warnings).toHaveLength(1);
     // An @ inside a quoted attribute value isn't an at-rule, in the engine's scan (CardCompat.topLevelAtRules) either.
     expect(map('ha-card[data-label="@media"] { opacity: .5; }').warnings).toHaveLength(0);
@@ -695,6 +697,33 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+  });
+
+  it("says what a native card with an icon of another set is native on, as the engine's report does", () => {
+    const view = (card: object) => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] }));
+    expect(view({ type: "tile", entity: "light.a", icon: "phu:ceiling" }).warnings).toContain(`view_0/card[0]: ${NAMED_ICON_NOTE}`);
+    expect(view({ type: "tile", entity: "light.a", icon: "mdi:lamp" }).warnings).toEqual([]);
+    const stack = view({ type: "vertical-stack", cards: [{ type: "entities", entities: [{ entity: "light.a", icon: "tst:b" }] }] });
+    expect(stack.warnings).toEqual([expect.stringMatching(/^view_0\/card\[0\]\.vertical-stack\[0\]: /)]);
+    const words = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/main/resources/dev/glassworks/i18n/vitro/en.json"), "utf8"));
+    expect(words["vitro.note.namedIcon"]).toBe(NAMED_ICON_NOTE);
+    expect(python.replace(/"\n\s+"/g, "")).toContain(`NAMED_ICON_NOTE = ("${NAMED_ICON_NOTE}")`);
+  });
+
+  it("looks for icons of other sets where the engine draws them", () => {
+    const noted = (dashboard: object) =>
+      auditDashboard(JSON.stringify(dashboard)).warnings.filter((w) => w.endsWith(NAMED_ICON_NOTE)).map((w) => w.split(":")[0]);
+    const tile = { type: "tile", entity: "light.a", icon: "mdi:lamp" };
+    const badge = { type: "entity", entity: "light.a", icon: "phu:ard" };
+    expect(noted({ views: [{ cards: [{ ...tile, icon: "MDI:lamp" }, { ...tile, icon: "Hass:lamp" }, { ...tile, icon: " PHU:Ard " }] }] })).toEqual(["view_0/card[2]"]);
+    expect(noted({ views: [{ cards: [{ ...tile, tap_action: { action: "perform-action", perform_action: "script.a", data: { variables: { icon: "phu:ard" } } } }] }] })).toEqual([]);
+    expect(noted({ views: [{ type: "sections", badges: ["light.b", badge] }] })).toEqual(["view_0/badge[1]"]);
+    expect(noted({ views: [{ type: "panel", cards: [tile], badges: [badge] }] })).toEqual([]);
+    const button = { type: "custom:button-card", entity: "light.a", template: "room" };
+    const templates = { button_card_templates: { room: { icon: "phu:ard" } } };
+    expect(noted({ ...templates, views: [{ cards: [button, { ...button, icon: "mdi:lamp" }] }] })).toEqual(["view_0/card[0]"]);
+    const popUp = { type: "custom:bubble-card", card_type: "pop-up", hash: "#a", icon: "phu:ard", cards: [{ ...tile, icon: "phu:ard" }] };
+    expect(noted({ views: [{ cards: [popUp] }] })).toEqual([]);
   });
 
   it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
@@ -954,7 +983,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   // CompatCheckerTest.aQuotedCommentOpenerDoesNotHideTheRulesAfterIt and ThemeResolverTest.aQuotedCommentOpenerIsTextNotAComment.
   it("doesn't let a quoted comment opener hide the rules after it", () => {
     const mushroom = (css: string) => ({ type: "custom:mushroom-template-card", primary: "x", card_mod: { style: css } });
-    island(mushroom('ha-card { --label: "/*"; } @media (max-width: 1px) { ha-card { padding: 0 } } /* note */'), "`@media`");
+    island(mushroom('ha-card { --label: "/*"; } @media (hover: none) { ha-card { padding: 0 } } /* note */'), "`@media`");
     island(mushroom("ha-card { --label: '/*'; } ha-card .content { font-size: 20px } /* note */"), "reaches inside the card");
     expect(native(mushroom("/* @media (max-width: 1px) { } */ ha-card { opacity: 0.5 }"))).toEqual([]);
     // Native, and the rule is read (its custom property is noted): the quoted brace doesn't swallow it.
@@ -973,7 +1002,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native(mushroom('ha-card[data-label="@media"] { opacity: 0.5 }'))).toEqual([]);
     expect(native(mushroom("ha-card[data-label='@supports'] { opacity: 0.5 }"))).toEqual([]);
     expect(native(mushroom("--art: url(/local/a@home.png); ha-card { opacity: 0.5 }"))).toEqual([]);
-    island(mushroom("@media (max-width: 1px) { ha-card { padding: 0 } }"), "`@media`");
+    island(mushroom("@media (hover: none) { ha-card { padding: 0 } }"), "`@media`");
     island(mushroom("ha-card { opacity: 0.5 }\n  @supports (display: grid) { ha-card { padding: 0 } }"), "`@supports`");
     island(mushroom('@charset "utf-8"; @layer base { ha-card { padding: 0 } }'), "`@layer`");
     expect(native(mushroom('@charset "utf-8"; ha-card { opacity: 0.5 }'))).toEqual([]);
@@ -1003,7 +1032,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { background: radial-gradient(circle, #fff, #000) }"), "only linear gradients");
     island(mushroom("ha-card { transform: scale(0.9) }"), "transform");
     island(mushroom("ha-card { animation: pulse 2s infinite } @keyframes pulse { 50% { opacity: 0.5 } }"), "animation");
-    island(mushroom("@media (max-width: 600px) { ha-card { padding: 0 } }"), "`@media`");
+    island(mushroom("@media (max-width: 600px) { ha-card { filter: grayscale(1) } }"), "filter");
+    island(mushroom("@media (pointer: coarse) { ha-card { padding: 0 } }"), "`@media`");
     island(mushroom("ha-card { filter: grayscale(1) }"), "filter");
     island(mushroom("ha-card { border: 2px dashed #fff }"), "only solid borders");
     island(mushroom("ha-card { height: 120px }"), "height");
@@ -1014,7 +1044,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { pointer-events: none }"), "pointer-events");
     island(mushroom("ha-card { contain: size }"), "contain");
     island(mushroom("ha-card { background: linear-gradient(red, blue), linear-gradient(blue, red) }"), "layered backgrounds");
-    island(mushroom("ha-card { position: fixed; left: 10px; right: 10px }"), "stretch it between them");
+    island(mushroom("ha-card { position: fixed; top: 10px; bottom: 10px }"), "stretch it between them");
+    native(mushroom("ha-card { position: fixed; left: 10px; right: 10px }"));
     // font-size is read on tile and Mushroom cards.
     native(mushroom("ha-card { font-size: 18px }"));
     // A pinned card needs a width above zero, as the engine reads it.
@@ -1056,8 +1087,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "custom:clock-feature" }] }, "`features[0].type: custom:clock-feature`");
-    frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
-    frontend({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] }, "`entities[0].type: cast`");
+    frontend({ type: "entities", entities: [{ type: "custom:template-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:template-entity-row`");
+    native({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] });
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     native({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png", style: { left: "50%", top: "50%", width: "25%", transform: "translate(-50%, -50%) rotate(-15deg)" } }] });
     frontend({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png", filter: "blur(4px)" }] }, "elements[0].filter");

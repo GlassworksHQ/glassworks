@@ -148,7 +148,7 @@ class WarmStartTest {
         awaitMain("first start ready") { host.messages("ready").size > before }
         settle(100)
         flushCache()
-        page.javaClass.getMethod("dispose").invoke(page)
+        page.close()
         closeClient(page)
         idle()
     }

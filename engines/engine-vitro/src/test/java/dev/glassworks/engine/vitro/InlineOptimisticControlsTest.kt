@@ -372,8 +372,16 @@ class InlineOptimisticControlsTest {
         put("light.desk", "on", "supported_color_modes" to listOf("color_temp"), "min_color_temp_kelvin" to 2000,
             "max_color_temp_kelvin" to 6500, "color_temp_kelvin" to 6500)
         val s = slider(MushroomLightCardView(ctx(), card("""{"type": "custom:mushroom-light-card", "entity": "light.desk", "show_color_temp_control": true}""")))
-        contract("Mushroom color temperature", "light.turn_on", 50, 25, 80, { drop(s, it.toDouble()) }, { shown(s) },
-            { ha("light.desk", "on", "color_temp_kelvin" to 2000 + 45 * it) }, percent)
+        fun kelvin(): Int {
+            val info = AccessibilityNodeInfo.obtain()
+            s.onInitializeAccessibilityNodeInfo(info)
+            val fromIndex = 2000 + info.rangeInfo.current.toInt()
+            val spoken = info.stateDescription.toString().filter(Char::isDigit).toInt()
+            assertEquals("TalkBack Kelvin matches slider step", fromIndex, spoken)
+            return spoken
+        }
+        contract("Mushroom color temperature", "light.turn_on", 4250, 3125, 5375, { drop(s, (it - 2000) / 45.0) }, ::kelvin,
+            { ha("light.desk", "on", "color_temp_kelvin" to it) }, { x, y -> abs(x - y) <= 2 })
     }
 
     @Test fun mushroomLightColor() {
