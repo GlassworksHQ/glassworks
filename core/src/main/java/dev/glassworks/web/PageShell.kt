@@ -62,16 +62,19 @@ svg.mk rect{stroke:var(--pl);stroke-width:2.4}.p0{stroke-opacity:.7}.p1{stroke-o
 .hd{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600}.hd .m{width:20px;height:20px}.hd .m rect{stroke-width:1.4}
 .hd .sp{flex:1}.hd a.to{font-weight:500;color:var(--muted);text-decoration:none}.hd a.to:hover{color:var(--fg)}"""
 
-    /** The stack as inline SVG: plates are isometric rounded squares (branding/boot/stack.py), top plate last. */
+    /**
+     * The stack as inline SVG: plates are isometric rounded squares (branding/boot/stack.py), top plate last. Its light is
+     * named after [cls]: a page has several stacks, and one drawn with the light of a hidden one (the sidebar's, on a phone) has none.
+     */
     fun mark(look: Look, cls: String): String {
         fun plate(i: Int, attrs: String) =
             """<rect width="60" height="60" rx="9" transform="matrix(.866 .5 -.866 .5 60 ${11 + i * 19})" vector-effect="non-scaling-stroke" $attrs/>"""
         val top = when (look) {
             Look.START -> plate(0, """fill="none" class="p0"""")
-            Look.DONE -> plate(0, """fill="url(#lit)" class="lit"""")
+            Look.DONE -> plate(0, """fill="url(#lit-$cls)" class="lit"""")
             Look.PROBLEM -> plate(0, """fill="none" class="bad"""")
         }
-        return """<svg class="mk $cls" viewBox="2 6 116 108" aria-hidden="true"><defs><linearGradient id="lit" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset=".55" stop-color="#818cf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>""" +
+        return """<svg class="mk $cls" viewBox="2 6 116 108" aria-hidden="true"><defs><linearGradient id="lit-$cls" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset=".55" stop-color="#818cf8"/><stop offset="1" stop-color="#a78bfa"/></linearGradient></defs>""" +
             plate(2, """fill="none" class="p2"""") + plate(1, """fill="none" class="p1"""") + top + "</svg>"
     }
 
