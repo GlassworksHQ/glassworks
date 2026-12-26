@@ -1,0 +1,14 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.platform
+
+import android.net.RouteInfo
+import android.os.Build
+
+/** What a VPN says of where it leads. */
+internal object VpnRoutes {
+    /** Whether what [route] is for goes through the VPN. From Android 13 one may also be for addresses it leaves out. */
+    fun leadsThrough(route: RouteInfo): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || route.type == RouteInfo.RTN_UNICAST
+}

@@ -9,11 +9,10 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.net.RouteInfo
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.platform.Platform
+import dev.glassworks.platform.VpnRoutes
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.security.MessageDigest
@@ -110,7 +109,7 @@ data class HomeNetwork(
                 HomeNetwork(
                     any = true, local = here != null, look = here?.let(cm::getLinkProperties)?.let(::lookOf)?.let { if (vpn) "$it$VPN" else it }, vpn = vpn,
                     portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true, which = whichOf(here?.networkHandle, active.networkHandle.takeIf { vpn || here == null }, Platform.bootCount(context) ?: 0),
-                    routes = if (vpn) cm.getLinkProperties(active)?.routes.orEmpty().filter { it.destination.address is Inet4Address }.map { Route(it.destination.address.hostAddress.orEmpty(), it.destination.prefixLength, Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || it.type == RouteInfo.RTN_UNICAST) } else emptyList(),
+                    routes = if (vpn) cm.getLinkProperties(active)?.routes.orEmpty().filter { it.destination.address is Inet4Address }.map { Route(it.destination.address.hostAddress.orEmpty(), it.destination.prefixLength, VpnRoutes.leadsThrough(it)) } else emptyList(),
                 )
             }.getOrDefault(HomeNetwork(any = false))
         }
