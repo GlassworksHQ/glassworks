@@ -950,6 +950,36 @@ Both installers do that for you, after asking, and keep the panel on its Wi-Fi. 
 kept only where adb has root; on a normal panel the switch **resets the app's settings** (sign-in,
 pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#switching-a-development-build-to-a-release).
 
+### Check an update
+
+Does a panel come out of an update as it went in? [`tools/release/update_check.py`](../tools/release/update_check.py)
+sets the last release up on an emulator, installs the new version over it and compares every stored value, what Home
+Assistant sees (names, entities, their values) and the screen. It signs in to a made-up Home Assistant and turns
+nearly every switch around first. Run it before a release, from the last release's tag to `main`.
+
+1. Build both as debug builds, on one computer so that they share a debug key. An emulator is x86_64, which the frame
+   doesn't list: add it to `abis` in `frames/generic-android/design/frame.json` for the build, and don't commit it.
+
+   ```sh
+   ./gradlew :generic-android:assembleDebug -Ps1Abi=x86_64 -PgenericVersion=1.2.0   # at the release's tag
+   ./gradlew :generic-android:assembleDebug -Ps1Abi=x86_64 -PgenericVersion=1.3.0   # at main
+   ```
+
+2. Start an emulator (API 30 with Google APIs, 1280x800 at 160 dpi is a wall tablet) and run it for each engine, and once
+   for a panel nobody set up:
+
+   ```sh
+   export ANDROID_SERIAL=emulator-5554
+   python3 tools/release/update_check.py --old old.apk --new new.apk --engine vitro --shard photos-1.1.0.gwp
+   python3 tools/release/update_check.py --old old.apk --new new.apk --engine web --wipe
+   python3 tools/release/update_check.py --old old.apk --new new.apk --fresh --wipe
+   ```
+
+It takes about 6 minutes a run, ends with 1 when something was lost or changed, and leaves pictures and logs in
+`build/update-check`. Look at the pictures: a setting can be kept and still show differently, as Vitro's zoom did after
+1.2.0. It runs on an emulator only. What it doesn't cover: release-signed APKs, rooted frames (radio, relays, the root
+agent), a real Wi-Fi change and Google Play's build.
+
 ## Libraries
 
 The libraries in `libs/` go to Maven Central as `dev.glassworks:<name>` (#153): `esphome-api` (a jar),
