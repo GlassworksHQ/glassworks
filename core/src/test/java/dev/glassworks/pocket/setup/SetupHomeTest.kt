@@ -14,6 +14,7 @@ import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
 import dev.glassworks.pocket.HomeNetwork
+import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.testing.FakeAndroidKeyStore
 import org.junit.After
@@ -298,6 +299,51 @@ class SetupHomeTest {
         HomeNetwork.read = { cafe }
         assertTrue("over https from anywhere", SetupHome.mayAsk(app, SetupHome("https://harbour.example", HaDiscovery.SOURCE_MANUAL, auth = auth(at))))
         assertTrue("and where someone typed http://", SetupHome.mayAsk(app, SetupHome("http://harbour.example:8123", HaDiscovery.SOURCE_MANUAL, auth = auth(at), plain = true)))
+    }
+
+    /** [app], whose disk takes the next [writes] writes to the homes' file and is full then. */
+    private class FullAfter(base: Context, var writes: Int) : ContextWrapper(base) {
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return if (name != "homes") real else object : SharedPreferences by real {
+                override fun edit(): SharedPreferences.Editor = real.edit().let { e -> object : SharedPreferences.Editor by e { override fun commit() = writes-- > 0 && e.commit() } }
+            }
+        }
+    }
+
+    /** The disk is full, or the app ended, right after the home was written: with a sign-in and no network it would take the next Wi-Fi for its own. */
+    @Test fun anotherHomeAndItsNetworkAreWrittenAtOnce() {
+        pocket()
+        HomeNetwork.read = { home }
+        val haAuths = HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }
+        haAuths.set(HaAuth, KioskPrefs(FullAfter(app, writes = 0))) // whatever it writes afterwards is too late
+        val added = try { SetupHome.add(FullAfter(app, writes = 1), SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other), on = home), null)!! } finally { haAuths.set(HaAuth, KioskPrefs(app)) }
+        val left = KioskPrefs(app).homes!!.get(added.id!!)!!
+        assertEquals(listOf("home"), left.networks)
+        assertEquals(home.which, left.sure)
+        assertFalse(HomeReach.mayCarry(left, other, cafe))
+    }
+
+    /** The same for the first one, at the moment the app becomes Pocket. */
+    @Test fun theFirstHomeAndItsNetworkAreWrittenAtOnce() {
+        HomeNetwork.read = { home }
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), on = home))
+        assertTrue(HomesMove.toPocket(prefs))
+        val left = KioskPrefs(app).homes!!.current!!
+        assertEquals(auth(base), KioskPrefs(app).auth)
+        assertEquals(listOf("home"), left.networks)
+        assertFalse(HomeReach.mayCarry(left, base, cafe))
+    }
+
+    /** Someone out in a café signs in to their home's address for outside: that says nothing of the café. */
+    @Test fun aHomeSignedInToFromOutsideLearnsNoNetwork() {
+        val away = "https://harbour.example"
+        SetupHome.save(app, SetupHome(away, HaDiscovery.SOURCE_MANUAL, auth = auth(away), on = cafe))
+        assertTrue(HomesMove.toPocket(prefs))
+        assertEquals(emptyList<String>(), prefs.homes!!.current!!.networks)
+        val added = SetupHome.add(app, SetupHome("https://cabin.example", HaDiscovery.SOURCE_MANUAL, auth = auth("https://cabin.example"), on = cafe), null)!!
+        assertEquals(emptyList<String>(), prefs.homes!!.get(added.id!!)!!.networks)
     }
 
     @Test fun aHomeThatIsGoneIsntOpened() {

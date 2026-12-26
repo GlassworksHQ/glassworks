@@ -7,6 +7,7 @@ package dev.glassworks.pocket
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
@@ -100,10 +101,18 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
     fun back(): Boolean = (changing != null).also { if (it) show(null) }
 
     /** Home Assistant said something of itself, or someone else changed the homes. The same as before stays, and TalkBack where it is. */
-    fun changed() { if (changing == null && says() != said) { body.removeAllViews(); both() } }
+    fun changed() {
+        if (changing != null || says() == said) return
+        redrawn = SystemClock.elapsedRealtime()
+        body.removeAllViews()
+        both()
+    }
+
+    /** When it was drawn anew with nobody asking for it: a tap that was on its way is about what was there before. */
+    private var redrawn = 0L
 
     /** What the first screen says, of what may change. */
-    private fun says() = home()?.let { listOf(it.where, it.base, it.address?.checked, it.other, actions.heard()) }
+    private fun says() = home()?.let { listOf(it.where, it.base, it.address?.checked, it.other, actions.heard(), actions.mayBeHere()?.which) }
 
     private fun show(where: Where?) {
         stop()
@@ -185,7 +194,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         }
         if (h.atHome != null) vpn(h.vpnHome)
-        actions.mayBeHere()?.let { on -> body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { if (!actions.here(on)) show(null) } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) }) }
+        actions.mayBeHere()?.let { on -> body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { if (SystemClock.elapsedRealtime() - redrawn > HomeWord.LATE_TAP_MS && !actions.here(on)) show(null) } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) }) }
     }
 
     /** Only someone who has a VPN into the house knows that it leads there. */
