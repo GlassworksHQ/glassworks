@@ -96,7 +96,7 @@ class SetupScenesMockups {
             val lamp = SetupLamp(a)
             val all = android.widget.FrameLayout(a).apply { lamp.into(this); addView(stage, ViewGroup.LayoutParams(-1, -1)) }
             a.setContentView(all)
-            lamp.glass(1440f, 720f, underStack = false)
+            lamp.glass(1440f, 720f, stage.shape)
             stage.lamp = lamp
             stage.turnTo(home); lamp.lamp(home)
             fun save(what: String, scene: SetupStage.Scene) {
@@ -129,7 +129,7 @@ class SetupScenesMockups {
         val lamp = SetupLamp(a)
         val all = android.widget.FrameLayout(a).apply { lamp.into(this); addView(stage, ViewGroup.LayoutParams(-1, -1)) }
         a.setContentView(all)
-        lamp.glass(1440f, 720f, underStack = false)
+        lamp.glass(1440f, 720f, stage.shape)
         stage.lamp = lamp
         Mockup.idle()
         fun save(name: String, ms: Int) {

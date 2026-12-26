@@ -118,19 +118,44 @@ class SetupStageTest {
         assertTrue("and lit", stage.litNow(1) > .99f)
     }
 
-    /** One cone from the plate to the card: nothing of it beside the card, no edge where it begins or ends. */
-    @Test fun theBeamIsAConeWithSoftSides() {
-        val b = StagePaint.Beam(x = 236f, half = 29.7f, foot = 396f, xTop = 236f, halfTop = 103f, top = 294f, u = 1.1f, dp = 1f)
-        val p = b.picture!!
-        fun at(x: Int, y: Int) = p.getPixel(x - b.left.toInt(), y - b.above.toInt()).ushr(24)
-        assertTrue("light inside, ${at(236, 340)}", at(236, 340) in 40..110)
-        assertTrue("none beside the card, ${at(236 - 125, 300)}", at(236 - 125, 300) < 3 && at(236 + 125, 300) < 3)
-        assertTrue("it narrows, ${at(236 - 90, 370)}", at(236 - 90, 370) < 3)
-        for (x in listOf(236, 260)) for (y in 285 until 415) assertTrue("no edge at $x, $y: ${at(x, y)}, ${at(x, y + 1)}", kotlin.math.abs(at(x, y) - at(x, y + 1)) < 24)
-        assertTrue("a thin bright line under the card", at(236, 299) > at(236, 318) + 20)
+    /** The lamp's light on its way up has no edge anywhere, and is weaker where it lands than halfway. */
+    @Test fun theLightOnItsWayUpHasNoEdges() {
+        val p = StagePaint.Shaft(193f, 228f).picture
+        fun at(x: Int, y: Int) = p.getPixel(x, y).ushr(24)
+        val mid = p.width / 2
+        assertTrue("light in the middle, ${at(mid, p.height / 2)}", at(mid, p.height / 2) in 50..110)
+        assertTrue("weaker where it lands, ${at(mid, 2)}", at(mid, 2) in 30 until at(mid, p.height / 2))
+        assertTrue("it begins softly at the line, ${at(mid, p.height - 1)}", at(mid, p.height - 1) < 8)
+        for (y in 0 until p.height) assertTrue("nothing at its sides, row $y", at(0, y) < 6 && at(p.width - 1, y) < 6)
+        for (y in 0 until p.height - 1) for (x in 0 until p.width - 1)
+            assertTrue("no edge at $x, $y", kotlin.math.abs(at(x, y) - at(x + 1, y)) < 14 && kotlin.math.abs(at(x, y) - at(x, y + 1)) < 14)
     }
 
-    /** The screen draws setup every other second, and at any news: the same scene is no news. */
+    /** On a square screen the lamp has the words on its way: its line goes out here and comes on there. The room's light stays. */
+    @Test fun whereItWouldPassTheWordsTheLineGoesOut() {
+        val lamp = SetupLamp(a)
+        stage.shape = StageShape.of(480f, 480f)
+        stage.lamp = lamp
+        stage.preview(SetupStage.Scene(plates = 1))
+        stage.previewAfter(3_000f)
+        assertEquals(1f, lamp.shows, 0f)
+        stage.preview(SetupStage.Scene(plates = 1, held = code))
+        stage.previewAfter(200f)
+        assertEquals("out before it's far, at ${lamp.y}", 0f, lamp.shows, 0f)
+        assertTrue("${lamp.y}", lamp.y < 180f)
+        stage.previewAfter(260f)
+        assertEquals("still out on its way, at ${lamp.y}", 0f, lamp.shows, 0f)
+        stage.previewAfter(1_500f)
+        assertEquals(1f, lamp.shows, 0f)
+        assertEquals(376f, lamp.y, 0f)
+        stage.preview(SetupStage.Scene(plates = 1, camera = SetupStage.Camera.KEYBOARD))
+        stage.previewAfter(1_500f)
+        assertEquals("nor is it there where somebody types", 0f, lamp.shows, 0f)
+        stage.preview(SetupStage.Scene(plates = 1))
+        stage.previewAfter(1_500f)
+        assertEquals(1f, lamp.shows, 0f)
+    }
+
     @Test fun theSameSceneAgainMovesNothing() {
         stage.show(SetupStage.Scene(plates = 1))
         stage.show(SetupStage.Scene(plates = 1, held = code))
@@ -185,7 +210,7 @@ class SetupStageTest {
         stage.lamp = lamp
         stage.preview(SetupStage.Scene(plates = 1, held = code))
         stage.previewAfter(3_000f)
-        assertEquals(236f to 480f, lamp.x to lamp.y)
+        assertEquals(236f to 463f, lamp.x to lamp.y)
         assertEquals(.5f, lamp.level, 0f)
         stage.preview(SetupStage.Scene(plates = 2))
         stage.previewAfter(600f)
@@ -196,7 +221,8 @@ class SetupStageTest {
         stage.previewAfter(500f)
         assertTrue("on its way, ${lamp.x}", lamp.x > 240f && lamp.x < 476f)
         stage.previewAfter(3_000f)
-        assertEquals(480f to 480f, lamp.x to lamp.y)
+        assertEquals(480f to 463f, lamp.x to lamp.y)
+        assertEquals("it lies low under the last words", .49f, lamp.flat, 0f)
     }
 
     /** After "Get started" the empty plates' glass comes up all the way over, not in the last moment. */

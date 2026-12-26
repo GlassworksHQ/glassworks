@@ -14,6 +14,7 @@ import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.SetupLight
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -37,12 +38,13 @@ class SetupShapesTest {
     @Before fun ready() = Mockup.interFromSources()
     @After fun reset() { RuntimeEnvironment.setFontScale(1f); SetupLight.now = SetupLight.BRAND }
 
-    private fun walk(w: Int, h: Int, letters: Float = 1f, frame: (Context) -> Frame = { TestFrames.tablet(it) }) {
+    private fun walk(w: Int, h: Int, letters: Float = 1f, allTilesFit: Boolean = false, frame: (Context) -> Frame = { TestFrames.tablet(it) }) {
         RuntimeEnvironment.setFontScale(letters)
         val seen = ArrayList<String>()
         val wrong = ArrayList<String>()
         SetupScenes(w, h, frame) { name, s ->
             seen += name
+            if (allTilesFit && name == "08-panes") assertFalse("all eight choices fit under the shard notice", SetupEyes.scroll(s).canScrollVertically(1))
             for (check in listOf(::whole, ::wayOn, ::spoken, ::nothingCut, ::wrongIsSeen, ::arrowIsFree, ::shardsAreExplained)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
         }.all()
         assertEquals(emptyList<String>(), wrong)
@@ -114,7 +116,7 @@ class SetupShapesTest {
         assertTrue("$at: '${title.text}' is read out", SetupEyes.up(title).any { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE })
     }
 
-    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1() = walk(1440, 720) { TestFrames.s1() }
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1() = walk(1440, 720, allTilesFit = true) { TestFrames.s1() }
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1WithLargeLetters() = walk(1440, 720, 2f) { TestFrames.s1() }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = walk(1280, 800)
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun smallTablet() = walk(1024, 600)

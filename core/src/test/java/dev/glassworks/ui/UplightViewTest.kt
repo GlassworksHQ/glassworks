@@ -22,6 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /** How the lamp glides, changes pictures and recovers when there is no memory for one. */
@@ -53,6 +54,52 @@ class UplightViewTest {
         view.lamp(home, 50f, 100f, 0f, revealMs = 1700)
         view.draw(c)
         assertEquals(home.color, view.colorNow)
+    }
+
+    /** On a 32-bit panel memory is short: a set of colors is under 3 MB, and the old one is let go once the new one is there. */
+    @Test fun theOldColorsPicturesAreLetGo() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val view = Uplight(activity)
+        activity.setContentView(view)
+        view.layout(0, 0, 1440, 720)
+        val c = Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888))
+        val lamp = UplightThrow(1440f * 1.12f, 720 * .96f, 28f, under = false, thick = 5f, light = LampLight.GLASSWORKS)
+        val ours = UplightMath.setup(1440f, 720f).copy(lamp = lamp)
+        val home = UplightMath.setup(1440f, 720f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt())).copy(lamp = lamp.copy(light = LampLight(0xffff0000.toInt(), 0xffaa0000.toInt())))
+        view.lamp(ours, 350f, 720f, 290f, line = 695f)
+        view.draw(c)
+        val one = view.keeps
+        assertTrue("$one bytes", one in 2_000_000..2_900_000)
+        view.prepare(home)
+        assertEquals("the next one is ready", (2 * one.toLong()).toDouble(), view.keeps.toDouble(), 20_000.0)
+        view.lamp(home, 350f, 720f, 290f, revealMs = 1700, line = 695f)
+        view.draw(c)
+        assertEquals("both, while they spread", (2 * one.toLong()).toDouble(), view.keeps.toDouble(), 20_000.0)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        view.draw(c)
+        assertEquals(home.color, view.colorNow)
+        assertEquals("then only the new one", (one.toLong()).toDouble(), view.keeps.toDouble(), 20_000.0)
+        view.lamp(ours, 350f, 720f, 290f, revealMs = 1700, line = 695f)
+        view.draw(c)
+        view.prepare(home)
+        assertTrue("another change during the reveal: ${view.keeps}", view.keeps <= 5_800_000)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLampLineBelongsOnlyToTheLampLayer() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 200, 100)
+        val lamp = UplightThrow(224f, 96f, 10f, under = false, thick = 4f, light = LampLight.GLASSWORKS)
+        view.lamp(UplightMath.setup(200f, 100f).copy(lamp = lamp), 50f, 100f, 60f, line = 90f)
+        fun alpha(layer: Uplight.Draws): Int {
+            view.draws = layer
+            val bitmap = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            return bitmap.getPixel(50, 90) ushr 24
+        }
+        assertTrue(alpha(Uplight.Draws.ROOM) < 200)
+        assertEquals(255, alpha(Uplight.Draws.LAMP))
+        assertEquals(255, alpha(Uplight.Draws.BOTH))
     }
 
     /** The panel's screen goes off while a home's colors spread: they're there, and in the dark new ones come without a way there. */

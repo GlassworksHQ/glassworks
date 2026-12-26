@@ -208,6 +208,6 @@ class SetupDoneTest {
         assertTrue("it has drawn a code", field(s!!, "code") != null)
         s!!.hideNow()
         for (name in listOf("code", "phone", "held")) assertEquals(name, null, field(s!!, name))
-        for (name in listOf("held", "beam", "before", "real")) assertEquals(name, null, field(SetupEyes.stage(s!!), name))
+        for (name in listOf("held", "shaft", "before", "real")) assertEquals(name, null, field(SetupEyes.stage(s!!), name))
     }
 }

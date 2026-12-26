@@ -108,12 +108,16 @@ class SetupStage(context: Context) : View(context) {
     private val floats = Num(0f)
     private val sparks = Num(0f)
 
-    /** The lamp under the stack: how far its light reaches (0 to 1), that it's on, and where it stands. Its light itself is [lamp]'s. */
+    /**
+     * The lamp under the stack: how far its light reaches (0 to 1), that it's on, where its line stands and how long that is;
+     * how much of the line there is, and how high its light climbs. Its light itself is [lamp]'s.
+     */
     private val level = Num(0f); private val lampOn = Num(1f); private val lampX = Num(0f); private val lampY = Num(0f)
+    private val lampLong = Num(0f); private val lampShows = Num(1f); private val lampFlat = Num(1f)
 
     /** The light behind all of it goes along with the scenes. */
     var lamp: SetupLamp? = null
-        set(v) { field = v; v?.level(level.goal); v?.place(lampX.now, lampY.now) }
+        set(v) { field = v; v?.level(level.goal); v?.let(::light) }
 
     /** How far the light reaches now, for whoever draws it. */
     val lampLevel: Float get() = level.now
@@ -293,11 +297,25 @@ class SetupStage(context: Context) : View(context) {
 
     /** The lamp to where [s] has it. */
     private fun light(s: Scene, ms: Float) {
-        val to = if (s.camera == Camera.END) shape.lampEnd else if (s.held != null) shape.lampHeld else shape.lamp
-        clock.to(lampX, to.x * dp, ms, IN_OUT)
-        clock.to(lampY, to.y * dp, ms, IN_OUT)
-        lamp?.place(lampX.now, lampY.now)
+        val end = s.camera == Camera.END
+        val to = if (end) shape.lampEnd else if (s.held != null) shape.lampHeld else shape.lamp
+        // Past the words: the line and its own light go out here and come on there, and the room's light slides along.
+        val passes = shape.over && !clock.still && lampOn.now > 0f && kotlin.math.abs(lampY.now - to.y * dp) > PASSES * dp
+        // Nor is it where somebody types: the field is there.
+        if (shape.over && s.camera == Camera.KEYBOARD) clock.to(lampShows, 0f, 180f, LINEAR)
+        else if (passes) clock.to(lampShows, 0f, 170f, LINEAR) { clock.to(lampShows, 1f, 480f, OUT3, 330f) }
+        else if (lampShows.goal < 1f) clock.to(lampShows, 1f, 480f, OUT3)
+        val takes = if (passes) 600f else ms
+        clock.to(lampX, to.x * dp, takes, IN_OUT)
+        clock.to(lampY, to.y * dp, takes, IN_OUT)
+        clock.to(lampLong, to.width * dp, takes, IN_OUT)
+        // Under the last words it lies low.
+        clock.to(lampFlat, if (end && !shape.over) FLAT else 1f, ms, IN_OUT)
+        lamp?.let(::light)
     }
+
+    /** As it is now, to whoever draws it. As the dashboard opens, the lamp goes out under it. */
+    private fun light(l: SetupLamp) = l.place(lampX.now, lampY.now, lampLong.now, lampShows.now * (1f - smooth(full.now * 2.2f)), lampFlat.now)
 
     /** The camera to where [s] has it. */
     private fun aim(s: Scene, ms: Float, delay: Float = 0f) {
@@ -427,24 +445,21 @@ class SetupStage(context: Context) : View(context) {
         clock.to(labels, 0f, 200f, LINEAR)
     }
 
-    private var beam: StagePaint.Beam? = null
+    private var shaft: StagePaint.Shaft? = null
 
-    /** The beam is made on this thread, for pictures and tests. */
+    /** The light on its way up is made on this thread, for pictures and tests. */
     var inPlace = false
 
-    /** The beam to [what], once it stands: made beside its way up, which it only comes at the end of. */
+    /** The lamp's light up to [what], once it stands: made beside its way up, which it only comes at the end of. */
     private fun shine(what: Held) {
-        val at = shape.hold ?: run { beam = null; return }
-        val (w, h) = sizeOf(what)
-        val u = at.unit * dp
-        val x = at.x * dp; val foot = at.y * dp - GAP * u + 12 * u
-        val xTop = shape.held.x * dp; val halfTop = w * dp * .45f; val top = (shape.held.y + h / 2) * dp - 4 * dp
-        if (beam?.fits(x, 27 * u, foot, xTop, halfTop, top) == true) return
-        beam = null
+        val wide = sizeOf(what).first
+        val long = shape.lampHeld.width
+        if (shaft?.fits(long, wide) == true) return
+        shaft = null
         val asked = shape
-        fun use(b: StagePaint.Beam) { if (shape === asked && held?.let { it::class } == what::class) { beam = b; invalidate() } }
-        if (rests || inPlace || !isAttachedToWindow) use(StagePaint.Beam(x, 27 * u, foot, xTop, halfTop, top, u, dp))
-        else Bakery.bake("setup's beam", { StagePaint.Beam(x, 27 * u, foot, xTop, halfTop, top, u, dp) }, ::use)
+        fun use(b: StagePaint.Shaft) { if (shape === asked && held?.let { it::class } == what::class) { shaft = b; invalidate() } }
+        if (rests || inPlace || !isAttachedToWindow) use(StagePaint.Shaft(long, wide))
+        else Bakery.bake("setup's light on its way up", { StagePaint.Shaft(long, wide) }, ::use)
     }
 
     /** What was held up lies down on its place, lit: it's what the panel has now. */
@@ -613,7 +628,7 @@ class SetupStage(context: Context) : View(context) {
         held = null
         before = null
         real = null
-        beam = null
+        shaft = null
         scene = scene?.copy(held = null)
     }
 
@@ -671,7 +686,7 @@ class SetupStage(context: Context) : View(context) {
         clock.advance(ms)
         stepping = false
         rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
-        lamp?.let { if (it.x != lampX.now || it.y != lampY.now) it.place(lampX.now, lampY.now); it.turn(lampOn.now) }
+        lamp?.let { light(it); it.turn(lampOn.now) }
         night?.invoke(1f - smooth((full.now - .45f) / .45f))
         invalidate()
     }
@@ -748,6 +763,7 @@ class SetupStage(context: Context) : View(context) {
         val u = camU.now
         val a = camA.now
         val t = clock.time
+        held?.let { shaft(canvas, it, u) }
         if (a > 0f) {
             val sum = plates.sumOf { it.lit.now.toDouble() }.toFloat()
             if (SetupMove.GLOW in can) paint.glow(canvas, camX.now, camY.now, 127f * u, 89f * u, a * (.05f + .075f * sum + .5f * glow.now), tones(1))
@@ -898,10 +914,8 @@ class SetupStage(context: Context) : View(context) {
         }
     }
 
-    private fun held(c: Canvas, what: Held, u: Float) {
-        val a = upA.now
-        if (a <= 0f) return
-        val tone = tones(from)
+    /** [what] on its way up or into the dashboard, as [pose]. */
+    private fun held(what: Held, u: Float) {
         plate(from, lying)
         val x = shape.held.x * dp; val y = shape.held.y * dp
         val (w, h, r) = sizeOf(what)
@@ -914,11 +928,28 @@ class SetupStage(context: Context) : View(context) {
             else -> { high.set(lying).grow(1.18f).lift(46 * u); pose.bend(lying, high, standing, e) }
         }
         if (turn.now < 1f && f <= 0f) pose.turn(turn.now)
+    }
+
+    /** The lamp's light goes up behind the stack and lands on the lower edge of what's held up. */
+    private fun shaft(c: Canvas, what: Held, u: Float) {
+        val b = shaft ?: return
+        val a = cone.now * smooth(up.now) * upA.now * lampOn.now * lampShows.now
+        if (a <= .004f || full.now > 0f) return
+        held(what, u)
+        paint.shaft(c, b, pose.midX, max(pose.v[5], pose.v[5] + pose.v[1]) + pose.v[3] - 3 * dp, kotlin.math.abs(pose.v[0]) + kotlin.math.abs(pose.v[2]) * .5f, lampY.now, lampLong.now, dp, a, tones(0))
+    }
+
+    private fun held(c: Canvas, what: Held, u: Float) {
+        val a = upA.now
+        if (a <= 0f) return
+        val tone = tones(from)
+        held(what, u)
+        val f = full.now
+        val e = up.now
         val st = smooth(if (f > 0f) f * 1.4f else e * 1.15f)
         val edge = mix(u, shape.rest.unit * dp, e)
         if (e > 0f && f <= 0f && camA.now > 0f) {
-            if (SetupMove.GLOW in can) paint.glow(c, pose.midX, pose.midY, max(pose.v[0], pose.v[3]) * .92f, max(pose.v[0], pose.v[3]) * .8f, .34f * e * a, tone)
-            beam?.let { paint.beam(c, it, camX.now, 27 * u, camY.now - gap.now * u + 12 * u, pose.midX, pose.v[0] * .45f, pose.v[5] + pose.v[3] - 4 * dp, cone.now * smooth(e) * a * camA.now, tone) }
+            if (SetupMove.GLOW in can) paint.glow(c, pose.midX, pose.midY, max(pose.v[0], pose.v[3]) * .80f, max(pose.v[0], pose.v[3]) * .7f, .10f * e * a, tone)
         }
         val shows = picture.now
         val open = f > 0f && real == null
@@ -941,7 +972,7 @@ class SetupStage(context: Context) : View(context) {
             is Held.Dashboard -> if (!open) paint.picture(c, pose, real ?: if (turn.now < .5f) before ?: what.picture else what.picture, shows * a)
         }
         paint.over(c, pose, upSweep.now, upFlash.now)
-        if (what !is Held.Code || e < 1f) paint.rim(c, pose, a * (1 - smooth((f - .45f) / .45f)) * mix(1f, if (what is Held.Code) 0f else .8f, shows * e), 1f, edge, .8f * lampOn.now, tone)
+        if (what !is Held.Code || e < 1f || opened.now > 0f) paint.rim(c, pose, a * (1 - smooth((f - .45f) / .45f)) * mix(1f, if (what is Held.Code) opened.now * .95f else .8f, shows * e), 1f, edge, .8f * lampOn.now, tone)
     }
 
     override fun hasOverlappingRendering() = false
@@ -960,6 +991,12 @@ class SetupStage(context: Context) : View(context) {
         /** How far the light reaches with nothing yet, your home, you, and all of it; and when something is wrong. */
         val LEVELS = floatArrayOf(.2f, .5f, .8f, 1f)
         const val LOW = .09f
+
+        /** How high the lamp's light climbs at the very end, beside [LEVELS]'s last: the words stand in it. */
+        private const val FLAT = .49f
+
+        /** Further than this up or down, the lamp has words on its way. In dp. */
+        private const val PASSES = 90f
         private const val LEVEL_MS = 550f
 
         /** The home's light comes in over this long, and a moment after your plate begins to land. */

@@ -1095,7 +1095,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             // One of setup's moves, played once so that its frames can be counted (tools/perf/setup_moves.py). Changes nothing.
             if (!setupPreview) startSetupPreview(SetupFlow.SIGNIN)
             val can = intent.getStringExtra("moves_can")?.let { SetupMove.named(it) } ?: SetupMove.ALL
-            if (!setupOverlay.measure(intent.getStringExtra("moves_play").orEmpty(), can, intent.getFloatExtra("moves_level", 1f), intent.getIntExtra("moves_ms", 1_700).toLong())) Log.e(TAG, "moves_play: no such move")
+            if (!setupOverlay.measure(intent.getStringExtra("moves_play").orEmpty(), can, intent.getFloatExtra("moves_level", 1f), intent.getIntExtra("moves_ms", 1_700).toLong(), intent.getStringExtra("moves_layer"))) Log.e(TAG, "moves_play: no such move")
             return
         }
         if (asked != null && step == null) Log.e(TAG, "setup_step '$asked' is not a step: ${previewFlow()}")
@@ -1953,6 +1953,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
+        cornerHint.light = setupOverlay.leftIn
         cornerHint.show(due, softly = true)
     }
 

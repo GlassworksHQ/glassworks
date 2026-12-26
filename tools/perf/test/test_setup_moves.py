@@ -51,7 +51,7 @@ class SetupMovesTest(unittest.TestCase):
         names = [n for part in moves.RUNS.values() for n, *_ in part]
         self.assertEqual(len(names), len(set(names)))
         for part in moves.RUNS.values():
-            for _, _, upto, _, _ in part:
+            for _, _, upto, *_ in part:
                 self.assertIn(upto, range(1, len(moves.UP_TO) + 1))
 
     def test_too_few_frames_are_no_result(self):

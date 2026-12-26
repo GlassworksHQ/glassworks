@@ -92,9 +92,12 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
     /**
      * A single lamp, independent of its cell. [width], [above] and [below] bound the picture at full size, in px.
      * Layers go over one another, bottom first. With a luminance [limit] they add instead, on night.
+     * With a [lamp] on it the room is drawn a little weaker ([Uplight]).
      */
     data class Wash(val width: Float, val above: Float, val below: Float, val layers: List<Layer>,
-                    val color: LampLight, val level: Level, val limit: Double? = null) {
+                    val color: LampLight, val level: Level, val limit: Double? = null,
+                    /** The lamp itself, baked and shown together with its room: one change of colors for both. */
+                    val lamp: UplightThrow? = null) {
         val height get() = above + below
 
         /** Premultiplied RGBA in 0..255, before the common gain and noise. */
@@ -243,6 +246,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
 
         private val falloff = FloatArray(STEPS + 1) { fall(it.toFloat() / STEPS) }
+        internal val falloffTable: FloatArray get() = falloff
 
         /** Keep the brightest channel where it is and pull the others towards black. */
         internal fun deepened(color: Int, power: Double): Int {
@@ -267,7 +271,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             return 0xff000000.toInt() or (lift(r) shl 16) or (lift(g) shl 8) or lift(b)
         }
 
-        private fun hue(color: Int): Float {
+        internal fun hue(color: Int): Float {
             val r = color shr 16 and 255
             val g = color shr 8 and 255
             val b = color and 255

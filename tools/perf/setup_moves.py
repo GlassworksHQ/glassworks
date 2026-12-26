@@ -12,7 +12,10 @@ It plays each move as a preview, so nothing on the panel changes, and reads the 
 - `moves`: a code stands up from the stack, alone and with new words coming in beside it; the dashboard lies down as the
   last plate, with the band of light and then with all there is at the end; and that plate opens into the dashboard.
 
-`settings` is a third one: the 0.7 s in which the settings change their light. Setup doesn't use it.
+`layers`: what each of the light's two layers costs, the room's and the lamp's own: one alone, then both, at the level where
+both are drawn weakest.
+
+`settings` is another one: the 0.7 s in which the settings change their light. Setup doesn't use it.
 
 Each move is played with what comes before it in the order they're given back in (`SetupMove`), so the first one that's
 over a limit is where a panel stops. The limits: 17 ms in the middle, 34 ms at the 95th of a hundred, at most 3 frames
@@ -34,6 +37,7 @@ RUNS = {
     'moves': (('a code stands up', 'stands', 2, 1.0, 0), ('and words come in beside it', 'speaks', 3, 1.0, 0),
               ('the end, with the band of light', 'ends', 4, 1.0, 0), ('the end, with every glow', 'ends', 5, 1.0, 0),
               ('the last plate opens', 'opens', 2, 1.0, 0)),
+    'layers': (('the room alone', 'light', 1, 0.8, 1700, 'room'), ('the lamp alone', 'light', 1, 0.8, 1700, 'lamp'), ('both', 'light', 1, 0.8, 1700)),
     'settings': (('0.7 s, full level', 'light', 1, 1.0, 700), ('0.7 s, level .8', 'light', 1, 0.8, 700)),
 }
 MIDDLE, HIGH, FAR, MOST_FAR, WORST = 17.0, 34.0, 34.0, 3, 100.0
@@ -86,7 +90,7 @@ def main():
     p.add_argument('serial')
     p.add_argument('--package', default='sh.edm.s1kiosk')
     p.add_argument('--activity', default='sh.edm.s1kiosk.MainActivity')
-    p.add_argument('--part', default='light,moves', help='light, moves, settings, or several with commas in between')
+    p.add_argument('--part', default='light,moves', help='light, moves, layers, settings, or several with commas in between')
     p.add_argument('--out', help='also write everything here, as JSON')
     a = p.parse_args()
 
@@ -101,10 +105,11 @@ def main():
 
     found, bad = {}, False
     try:
-        for name, play, upto, level, ms in (r for part in a.part.split(',') for r in RUNS[part.strip()]):
+        for name, play, upto, level, ms, *layer in (r for part in a.part.split(',') for r in RUNS[part.strip()]):
             before = len(said())
             shell(f'am start -n {a.package}/{a.activity} --ez show_setup true --es setup_step moves --es moves_play {play} '
-                  f'--es moves_can {",".join(UP_TO[:upto])} --ef moves_level {level} --ei moves_ms {ms}')
+                  f'--es moves_can {",".join(UP_TO[:upto])} --ef moves_level {level} --ei moves_ms {ms}'
+                  + (f' --es moves_layer {layer[0]}' if layer else ''))
             until = time.time() + 25
             while len(said()) == before:
                 if time.time() > until:

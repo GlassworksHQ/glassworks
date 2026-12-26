@@ -35,7 +35,7 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     private val words = Words(context)
     private val scroll = ScrollView(context).apply {
         isVerticalFadingEdgeEnabled = true
-        setFadingEdgeLength(px(28f))
+        setFadingEdgeLength(px(40f)) // what scrolls is gone before the button
         isVerticalScrollBarEnabled = false
         overScrollMode = View.OVER_SCROLL_NEVER
         clipChildren = false
@@ -100,7 +100,8 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         addView(foot)
     }
 
-    fun toTop() { reveals = null; scroll.scrollTo(0, 0) }
+    // A new heading starts at the top after ScrollView restores focus at its new height.
+    fun toTop() { reveal(rows) }
 
     /** What the next layout brings into view. */
     private var reveals: View? = null
@@ -111,6 +112,7 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     private fun reveal() {
         val v = reveals ?: return
         reveals = null
+        if (v === rows) { scroll.scrollTo(0, 0); return }
         if (!v.isShown || !scrolls) return
         val at = android.graphics.Rect(0, 0, v.width, v.height).also { scroll.offsetDescendantRectToMyCoords(v, it) }
         // Above what the edge fades. At the very end nothing does.
@@ -144,7 +146,10 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val under = if (footScrolls || !foot.shown()) 0 else foot.measuredHeight + gap
         val top = if (fromTop) 0 else ((b - t - scroll.measuredHeight - under) / 2).coerceAtLeast(0)
+        // Resizing scrolls the focused field into view. Finish here or its animation can scroll the next scene.
+        scroll.isSmoothScrollingEnabled = false
         scroll.layout(0, top, r - l, top + scroll.measuredHeight)
+        scroll.isSmoothScrollingEnabled = true
         // What scrolls ends at the buttons. What doesn't may go past its edges on its way in.
         clipChildren = words.measuredHeight > scroll.measuredHeight
         if (!footScrolls) (top + scroll.measuredHeight + gap).let { y -> foot.layout(0, y, r - l, y + foot.measuredHeight) }

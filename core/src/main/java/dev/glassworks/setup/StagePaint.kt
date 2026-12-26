@@ -5,7 +5,6 @@
 package dev.glassworks.setup
 
 import android.graphics.Bitmap
-import android.graphics.BlurMaskFilter
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -17,15 +16,19 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
+import dev.glassworks.ui.Dither
 import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.ui.UplightMath
+import dev.glassworks.ui.UplightThrow
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.max
 
 /**
- * How setup's stage draws glass: a clear plate, a lit one, a ring of light, the beam (#1878). It all takes its light from
+ * How setup's stage draws glass: a clear plate, a lit one, a ring of light, the lamp's light on its way up (#1878). It all takes its light from
  * below, in one [SetupLight]. What a frame needs is made once for a light and only moved after that; there's no blur.
  */
 internal class StagePaint {
@@ -92,13 +95,15 @@ internal class StagePaint {
 
     /** What's made for one light. A turn from one light to another makes a few of these on the way. */
     class Tones(val light: SetupLight) {
-        /** The light's first color, half white: the rims, the rings and the beam. */
+        /** The light's first color, half white: the rims and the rings. */
         val pale = SetupLight.mix(light.a, Color.WHITE, .55f)
         private val air = SetupLight.mix(light.a, Color.WHITE, .45f)
         private val nearWhite = SetupLight.mix(light.a, Color.WHITE, .82f)
         val chip = SetupLight.mix(light.middle, Color.WHITE, .80f)
-        /** As the light close to the lamp: the home's first color, never a mix with its second. */
-        val beam = SetupLight.mix(light.a, Color.WHITE, .38f)
+        /** The lamp's own light, on its way up ([Shaft]) and where it lands: the home's first color, never a mix with its second. */
+        private val lamp = if (light == SetupLight.BRAND) light.a else UplightThrow.colors(light.a, light.middle, light.b).a
+        val shaft = down(intArrayOf(SetupLight.mix(lamp, Color.WHITE, .30f), SetupLight.mix(lamp, Color.WHITE, .62f)))
+        val lands = SetupLight.mix(lamp, Color.WHITE, .30f).let { round(intArrayOf(fade(SetupLight.mix(lamp, Color.WHITE, .75f), .62f), fade(it, .22f), fade(it, 0f)), floatArrayOf(0f, .5f, 1f)) }
 
         private val three = intArrayOf(light.a, light.middle, light.b)
         val lying = LinearGradient(-.18f, .68f, 1.18f, .32f, three, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
@@ -310,65 +315,60 @@ internal class StagePaint {
     private val shaders = java.util.WeakHashMap<Bitmap, BitmapShader>()
 
     /**
-     * The light between the stack and what it holds: one cone, as wide as that at its top, down to the plate it comes from, its
-     * sides soft; and a thin bright line where it meets what's held. Drawn once for the place it has at rest, and only moved
-     * from there. All in pixels; [half]s are half its width.
+     * The lamp's light on its way up to what's held over it: widest and faintest where it lands, with no edges. One small
+     * picture of how much there is, for a lamp [long] and something [wide], stretched to its place. Off the main thread.
      */
-    class Beam(val x: Float, val half: Float, val foot: Float, val xTop: Float, val halfTop: Float, val top: Float, u: Float, dp: Float) {
-        private val soft = 4f * u
-        private val pad = ceil(3 * soft)
-        val left = floor(minOf(x - half, xTop - 1.25f * halfTop) - pad)
-        val above = floor(top - pad)
-        private val w = ceil(maxOf(x + half, xTop + 1.25f * halfTop) + pad - left).toInt()
-        private val h = ceil(foot + 7.5f * u + pad - above).toInt()
+    class Shaft(val long: Float, val wide: Float) {
+        /** Half the picture's width, as it was for those two. */
+        private val half = max(wide * .66f, long * .70f)
 
-        fun fits(x: Float, half: Float, foot: Float, xTop: Float, halfTop: Float, top: Float) =
-            floatArrayOf(this.x - x, this.half - half, this.foot - foot, this.xTop - xTop, this.halfTop - halfTop, this.top - top).all { kotlin.math.abs(it) < 1f }
+        fun fits(long: Float, wide: Float) = kotlin.math.abs(this.long - long) < 1f && kotlin.math.abs(this.wide - wide) < 1f
 
-        /** Only how much light there is: the color comes as it's drawn. Off the main thread. */
-        val picture: Bitmap? = if (w <= 0 || h <= 0 || foot <= top) null else Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8).also { b ->
-            val c = Canvas(b)
-            c.translate(-left, -above)
-            val cone = Path().apply {
-                moveTo(x - half, foot); lineTo(xTop - halfTop, top); lineTo(xTop + halfTop, top); lineTo(x + half, foot)
-                quadTo(x, foot + 15 * u, x - half, foot)
-                close()
+        val picture: Bitmap = Bitmap.createBitmap(COLUMNS, ROWS, Bitmap.Config.ALPHA_8).apply {
+            val row = IntArray(COLUMNS)
+            val fall = UplightMath.falloffTable
+            val d = Dither()
+            for (j in 0 until ROWS) {
+                val v = 1f - (j + .5f) / ROWS
+                val w = mix(long * .60f, wide * .64f, smooth(v))
+                val most = SHAFT * mix(1f, .52f, v) * smooth(v * 5f)
+                for (i in 0 until COLUMNS) {
+                    val r = kotlin.math.abs((i + .5f) / COLUMNS * 2f - 1f) * half / w
+                    row[i] = if (r < 1f) d.quantize(255f * most * fall[(r * (fall.size - 1)).toInt()]) shl 24 else 0
+                }
+                setPixels(row, 0, COLUMNS, 0, j, COLUMNS, 1)
             }
-            c.drawPath(cone, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = LinearGradient(0f, foot, 0f, top, intArrayOf(fade(Color.BLACK, .40f), fade(Color.BLACK, .30f), fade(Color.BLACK, .15f)), floatArrayOf(0f, .35f, 1f), Shader.TileMode.CLAMP)
-                maskFilter = BlurMaskFilter((soft / .577f).coerceAtLeast(1f), BlurMaskFilter.Blur.NORMAL)
-            })
-            c.save()
-            c.translate(xTop, top + 4 * dp)
-            c.scale(1.24f * halfTop, 15 * dp)
-            c.drawCircle(0f, 0f, 1f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(0f, 0f, 1f, intArrayOf(fade(Color.BLACK, .50f), fade(Color.BLACK, .14f), 0), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
-            })
-            c.restore()
         }
+
+        fun halfAt(long: Float, wide: Float) = max(wide * .66f, long * .70f)
+
+        private companion object { const val COLUMNS = 112; const val ROWS = 96; const val SHAFT = .42f }
     }
 
-    /** [b], from where it was drawn to where it is now. */
-    fun beam(c: Canvas, b: Beam, x: Float, half: Float, foot: Float, xTop: Float, halfTop: Float, top: Float, a: Float, t: Tones) {
-        val picture = b.picture ?: return
-        if (a <= .003f || foot <= top) return
-        corners(from, b.x, b.half, b.foot, b.xTop, b.halfTop, b.top)
-        for (i in from.indices) from[i] -= if (i % 2 == 0) b.left else b.above
-        corners(to, x, half, foot, xTop, halfTop, top)
-        if (!m.setPolyToPoly(from, 0, to, 0, 4)) return
-        beamInk.color = t.beam
-        beamInk.alpha = part(a)
-        c.drawBitmap(picture, m, beamInk)
+    /** [s], from a line [long] pixels long at [y] up to [bottom], the lower edge of something [wide] around [x]. */
+    fun shaft(c: Canvas, s: Shaft, x: Float, bottom: Float, wide: Float, y: Float, long: Float, dp: Float, a: Float, t: Tones) {
+        if (y - bottom < 20 * dp) return
+        val half = s.halfAt(long, wide)
+        m.setScale(1f, s.picture.height.toFloat())
+        t.shaft.setLocalMatrix(m)
+        shaftInk.shader = t.shaft
+        shaftInk.alpha = part(a)
+        c.save()
+        c.translate(x - half, bottom)
+        c.scale(2 * half / s.picture.width, (y - bottom) / s.picture.height)
+        c.drawBitmap(s.picture, 0f, 0f, shaftInk)
+        c.restore()
+        // It lands on the underside.
+        m.setScale(wide * .52f, 11 * dp)
+        m.postTranslate(x, bottom + dp)
+        t.lands.setLocalMatrix(m)
+        fill.shader = t.lands
+        fill.alpha = part(a)
+        c.drawRect(x - wide * .52f, bottom - 10 * dp, x + wide * .52f, bottom + 12 * dp, fill)
+        fill.shader = null
     }
 
-    private fun corners(out: FloatArray, x: Float, half: Float, foot: Float, xTop: Float, halfTop: Float, top: Float) {
-        out[0] = xTop - halfTop; out[1] = top; out[2] = xTop + halfTop; out[3] = top
-        out[4] = x + half; out[5] = foot; out[6] = x - half; out[7] = foot
-    }
-
-    private val from = FloatArray(8)
-    private val to = FloatArray(8)
-    private val beamInk = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val shaftInk = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
 
     /** A small tile on a plate: its shadow [thick] under it, and [icon] lying on it, drawn for a square of 24. */
     fun chip(c: Canvas, p: Pose, a: Float, u: Float, t: Tones, icon: LineIcon.Tinted) {

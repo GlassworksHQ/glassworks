@@ -13,6 +13,7 @@ import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.Uplight
 import dev.glassworks.ui.UplightMath
+import dev.glassworks.ui.UplightThrow
 
 /**
  * The one light behind setup's glass (#1878): [Uplight]'s lamp on plain night, with setup's own layers. [SetupStage] says where
@@ -23,7 +24,7 @@ class SetupLamp(context: Context) {
     private val light = Uplight(context)
     val night = View(context).apply { background = ColorDrawable(Glass.BG); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    /** Where it stands on the glass, in pixels. */
+    /** Where its line stands on the glass, in pixels. */
     var x = 0f
         private set
     var y = 0f
@@ -39,7 +40,11 @@ class SetupLamp(context: Context) {
 
     private var width = 0f
     private var height = 0f
-    private var underStack = false
+    private var shape = StageShape.of(960f, 480f)
+    private val underStack get() = shape.over
+    private val dp = context.resources.displayMetrics.density
+    /** How long the line is, in pixels. */
+    private var long = 0f
     private var shown = 1f
     private var on = 1f
     private var next: Runnable? = null
@@ -57,23 +62,33 @@ class SetupLamp(context: Context) {
 
     fun views(): List<View> = listOf(night, light)
 
-    /** The glass is [width] by [height] pixels. [underStack]: the lamp stands under the stack ([StageShape.over]), not at the foot of the glass. */
-    fun glass(width: Float, height: Float, underStack: Boolean) {
-        if (this.width == width && this.height == height && this.underStack == underStack) return
-        this.width = width; this.height = height; this.underStack = underStack
+    /** The glass is [width] by [height] pixels, with everything where [shape] has it: the lamp under the stack ([StageShape.over]), or at the foot of the glass. */
+    fun glass(width: Float, height: Float, shape: StageShape) {
+        if (this.width == width && this.height == height && this.shape === shape) return
+        this.width = width; this.height = height; this.shape = shape
+        if (long == 0f) long = shape.lamp.width * dp
         set(0)
         light.prepare(wash(colors)) // there when it's first seen, also under the welcome
     }
 
-    private fun wash(of: SetupLight): UplightMath.Wash =
-        if (of == SetupLight.BRAND) UplightMath.setup(width, height, underStack = underStack)
+    private fun wash(of: SetupLight): UplightMath.Wash {
+        val brand = of == SetupLight.BRAND
+        val room = if (brand) UplightMath.setup(width, height, underStack = underStack)
         else UplightMath.setup(width, height, home = LampLight(of.a, of.b), middle = of.middle, underStack = underStack)
+        val l = shape.lamp
+        return room.copy(lamp = UplightThrow(
+            width = if (underStack) l.width * dp * 5.2f else width * 1.12f, above = if (underStack) l.y * dp * 1.25f else height * .96f,
+            below = if (underStack) (if (shape.height > 1000f) 150f else 92f) * dp else height - (l.y - 2f) * dp, under = underStack,
+            thick = shape.lampThick * dp,
+            fallBelow = if (shape.height > 1000f) 5.2f else 4.6f,
+            light = if (brand) LampLight(of.a, of.b) else UplightThrow.colors(of.a, of.middle, of.b)))
+    }
 
     private fun set(revealMs: Long) {
         next?.let(light::removeCallbacks)
         next = null
         if (width <= 0f || height <= 0f) return
-        light.lamp(wash(colors), x, y, 0f, revealMs = revealMs)
+        light.lamp(wash(colors), x, foot, long, revealMs = revealMs, line = y)
         light.level(level)
     }
 
@@ -87,10 +102,21 @@ class SetupLamp(context: Context) {
         next = Runnable { set(revealMs) }.also { light.postDelayed(it, after) }
     }
 
-    fun place(x: Float, y: Float) {
+    /** The room's light comes from under the stack, or from the foot of a wide glass. */
+    private val foot get() = if (underStack) y else height
+
+    /**
+     * Its line's middle is at [x] and [y], and it's [long]. [shows]: how much of the line and its own light there is, 0 to 1.
+     * [flat]: how high that climbs, of what it could.
+     */
+    fun place(x: Float, y: Float, long: Float = this.long, shows: Float = light.lampShows, flat: Float = light.flat) {
+        if (x == this.x && y == this.y && long == this.long && shows == light.lampShows && flat == light.flat) return
         this.x = x
         this.y = y
-        light.place(x, y, 0f)
+        this.long = long
+        light.place(x, foot, long, line = y)
+        light.lampShows = shows
+        light.flat = flat
     }
 
     /** It reaches as far as [value] in [durationMs]. */
@@ -99,8 +125,16 @@ class SetupLamp(context: Context) {
     /** How much of setup is there: it fades in, and out to the dashboard. */
     fun show(v: Float) { shown = v; night.alpha = v; light.alpha = v * on }
 
+    /** How much of its line there is, how high its own light climbs, and how much of all of it is on ([place], [turn]). */
+    val shows: Float get() = light.lampShows
+    val flat: Float get() = light.flat
+    val lit: Float get() = on
+
     /** How much of the light is on, 0 to 1. The night stays. */
     fun turn(v: Float) { if (on != v) { on = v; light.alpha = shown * v } }
+
+    /** For measuring: one of its two layers alone. */
+    var draws by light::draws
 
     /** The panel's screen is on. Off, new colors are there at once, those on their way too. */
     var awake = true

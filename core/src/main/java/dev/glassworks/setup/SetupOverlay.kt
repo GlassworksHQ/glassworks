@@ -434,7 +434,7 @@ class SetupOverlay(
             shapedFor[0] = w.toFloat(); shapedFor[1] = h.toFloat(); shapedFor[2] = letters
             shape = StageShape.of(w / dp, h / dp, letters)
             stage.shape = shape
-            lamp.glass(w.toFloat(), h.toFloat(), shape.over)
+            lamp.glass(w.toFloat(), h.toFloat(), shape)
             stage.namesFit = letters < StageShape.LARGE_LETTERS
             // What the stack holds up may have no room on this one ([bare]).
             model?.let(::bindStage)
@@ -445,9 +445,11 @@ class SetupOverlay(
         words.under = shape.over || ends
         column.fromTop = ends || (shape.over && (at == shape.words || letters >= StageShape.LARGE_LETTERS))
         column.centered = ends
-        column.tight = keyboard || (shape.over && !column.fromTop)
+        // Keep four rows of choices above Continue when the shard notice takes a second line.
+        val notice = shown() == SetupFlow.PANES && fine.visibility == VISIBLE
+        column.tight = keyboard || notice || (shape.over && !column.fromTop)
         column.spare = spare ?: cardBody.takeIf { keyboard }
-        gap(slot, if (keyboard) 10f else SLOT_GAP)
+        gap(slot, if (keyboard || notice) 10f else SLOT_GAP)
         gap(status, if (keyboard) 6f else STATUS_GAP)
         // The arrow's corner is the arrow's: a heading that begins up there stands beside it.
         val aside = if ((keyboard || bare) && arrowOn && at.x < StageShape.BACK_ENDS) (StageShape.BACK_ENDS + 4f - at.x) / words.size else 0f
@@ -492,6 +494,8 @@ class SetupOverlay(
         val hello = moment == Moment.HELLO
         cardTitle.gravity = if (ends) Gravity.CENTER_HORIZONTAL else Gravity.START
         cardBody.gravity = cardTitle.gravity
+        // The last words stand in the light.
+        if (cardBody.currentTextColor != if (ends) LAST_WORDS else SetupPieces.SOFT) cardBody.setTextColor(if (ends) LAST_WORDS else SetupPieces.SOFT)
         if (ends) {
             size(cardTitle, shape.endLetters * 0.92f, 650)
             size(cardBody, maxOf(SetupPieces.BODY, shape.endLetters * 0.35f) * letters.coerceIn(1f, 1.7f), Inter.REGULAR)
@@ -1066,6 +1070,10 @@ class SetupOverlay(
         fade(0f, 300) { if (!isShowing) gone() }
     }
 
+    /** The light setup ended in, for what comes right after it. */
+    var leftIn = SetupLight.BRAND
+        private set
+
     /** When the dashboard last had the screen back from setup (uptimeMillis), or null. */
     var goneAt: Long? = null
         private set
@@ -1085,6 +1093,7 @@ class SetupOverlay(
         visibility = View.GONE
         stage.letGo()
         stage.fold()
+        if (SetupLight.now != SetupLight.BRAND) leftIn = SetupLight.now
         SetupLight.now = SetupLight.BRAND
         lamp.rest()
         stage.turnTo(SetupLight.BRAND)
@@ -1247,9 +1256,10 @@ class SetupOverlay(
     }) }
 
     /** Plays one of setup's moves for `tools/perf/setup_moves.py`, in a preview. False: there's none of that name. */
-    fun measure(name: String, can: Set<SetupMove>, level: Float, ms: Long): Boolean {
+    fun measure(name: String, can: Set<SetupMove>, level: Float, ms: Long, layer: String? = null): Boolean {
         val play = SetupMeasure.Play.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return false
-        measures.value.play(play, can, level, ms)
+        val draws = dev.glassworks.ui.Uplight.Draws.entries.firstOrNull { it.name.equals(layer, ignoreCase = true) } ?: dev.glassworks.ui.Uplight.Draws.BOTH
+        measures.value.play(play, can, level, ms, draws)
         return true
     }
 
@@ -1965,6 +1975,9 @@ class SetupOverlay(
 
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
         private val NO_TOUCH_IMPROV = setOf(WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
+
+        /** The line under "You're all set". */
+        private const val LAST_WORDS = 0xFFECECF1.toInt()
 
         /** [stepsById]'s pane index for the device's own steps: always wanted. */
         private const val OWN = -1

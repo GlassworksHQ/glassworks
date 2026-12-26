@@ -35,7 +35,7 @@ class SetupContrastTest {
 
     private fun reads(w: Int, h: Int, frame: (Context) -> Frame = { TestFrames.tablet(it) }) {
         val faint = ArrayList<String>()
-        for ((home, light) in listOf("pale" to PALE, "amber" to SetupLight.of("#fbbf6b", "#2dd4bf"))) {
+        for ((home, light) in listOf("pale" to PALE, "white" to SetupLight(Color.WHITE, Color.WHITE, Color.WHITE), "amber" to SetupLight.of("#fbbf6b", "#2dd4bf"))) {
             SetupScenes(w, h, frame, light) { name, s ->
                 // With the card behind "More" up, nobody reads what's under it. The white button has its own ground.
                 val on = SetupEyes.views(s).firstOrNull { it.isShown && it.javaClass.simpleName == "SetupMore" } ?: s

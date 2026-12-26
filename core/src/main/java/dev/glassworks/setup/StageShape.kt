@@ -17,6 +17,9 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     data class Box(val x: Float, val y: Float, val width: Float, val height: Float)
     data class Point(val x: Float, val y: Float)
 
+    /** The middle of the lamp's line, and how long that is. */
+    data class Lamp(val x: Float, val y: Float, val width: Float)
+
     private val kx = width / on.w
     private val ky = height / on.h
     private val k = min(kx, ky)
@@ -24,6 +27,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     private fun spot(s: Spot) = Spot(s.x * kx, s.y * ky, s.unit * k)
     private fun box(b: Box) = Box(b.x * kx, b.y * ky, b.width * kx, b.height * ky)
     private fun point(p: Point) = Point(p.x * kx, p.y * ky)
+    private fun lamp(l: Lamp) = Lamp(l.x * kx, l.y * ky, l.width * k)
 
     /** The words are under the stack, not beside it. */
     val over: Boolean = on.over
@@ -32,7 +36,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     val rest = spot(on.rest)
     val big = spot(on.big)
 
-    /** Null, with large letters on a small screen: what's held up takes the stack's place, and the stack isn't there meanwhile. */
+    /** On phones and square layouts, what's held up takes the stack's place. */
     val hold: Spot? = on.hold?.let(::spot)
 
     /** Where the welcome has its stack, and setup its last scene. */
@@ -57,14 +61,18 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     /** Everything on a large screen is a little larger. */
     val scale: Float = on.scale
 
-    val lamp = point(on.lamp)
-    val lampHeld = point(on.lampHeld ?: on.lamp)
-    val lampEnd = point(on.lampEnd)
+    /** The lamp stands right under the stack, or at the foot of a wide glass: never through a plate. */
+    val lamp = lamp(on.lamp)
+    val lampHeld = lamp(on.lampHeld ?: on.lamp)
+    val lampEnd = lamp(on.lampEnd)
+
+    /** How thick its line is: a large screen is looked at from further away. */
+    val lampThick: Float = 3.5f * if (width > 1000f || height > 1000f) 1.4f else if (over && width < 500f) .86f else 1f
 
     private class Laid(
         val w: Float, val h: Float, val rest: Spot, val big: Spot, val hold: Spot?, val held: Point, val code: Float, val phone: Point, val dash: Point,
-        val words: Box, val end: Spot, val endTitle: Float, val endLetters: Float, val lamp: Point, val lampEnd: Point,
-        val lampHeld: Point? = null, val wordsHeld: Box? = null, val scale: Float = 1f, val over: Boolean = false,
+        val words: Box, val end: Spot, val endTitle: Float, val endLetters: Float, val lamp: Lamp, val lampEnd: Lamp,
+        val lampHeld: Lamp? = null, val wordsHeld: Box? = null, val scale: Float = 1f, val over: Boolean = false,
     )
 
     companion object {
@@ -89,47 +97,47 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
 
         private val WALL = Laid(
             960f, 480f, Spot(236f, 240f, 1.9f), Spot(236f, 240f, 2.25f), Spot(236f, 404f, 1.1f), Point(236f, 184f), 228f, Point(150f, 268f), Point(372f, 186f),
-            Box(482f, 20f, 430f, 440f), Spot(480f, 158f, 1.86f), 312f, 52f, Point(236f, 480f), Point(480f, 480f),
+            Box(482f, 20f, 430f, 440f), Spot(480f, 158f, 1.86f), 312f, 52f, Lamp(236f, 463f, 193f), Lamp(480f, 463f, 193f),
         )
         private val SQUARE = Laid(
-            480f, 480f, Spot(240f, 82f, .8f), Spot(240f, 88f, 1f), Spot(122f, 390f, .75f), Point(122f, 178f), 180f, Point(130f, 232f), Point(190f, 190f),
-            Box(28f, 146f, 424f, 330f), Spot(240f, 166f, 1.7f), 312f, 38f, Point(240f, 132f), Point(240f, 282f),
-            Point(122f, 436f), Box(238f, 16f, 218f, 448f), .92f, over = true,
+            480f, 480f, Spot(240f, 78f, .8f), Spot(240f, 77f, .92f), null, Point(122f, 240f), 190f, Point(136f, 243f), Point(190f, 190f),
+            Box(28f, 154f, 424f, 314f), Spot(240f, 166f, 1.7f), 312f, 38f, Lamp(240f, 137f, 112f), Lamp(240f, 286f, 150f),
+            Lamp(122f, 376f, 128f), Box(238f, 16f, 218f, 448f), .92f, over = true,
         )
         private val WIDE = Laid(
             1280f, 800f, Spot(316f, 400f, 2.9f), Spot(316f, 400f, 3.3f), Spot(316f, 664f, 1.6f), Point(316f, 316f), 350f, Point(230f, 411f), Point(528f, 330f),
-            Box(660f, 30f, 560f, 740f), Spot(640f, 270f, 2.9f), 520f, 76f, Point(316f, 800f), Point(640f, 800f), scale = 1.28f,
+            Box(660f, 30f, 560f, 740f), Spot(640f, 270f, 2.9f), 520f, 76f, Lamp(316f, 768f, 290f), Lamp(640f, 768f, 290f), scale = 1.28f,
         )
         private val TALL = Laid(
             800f, 1280f, Spot(400f, 410f, 2.9f), Spot(400f, 400f, 3.2f), Spot(400f, 606f, 1.45f), Point(400f, 280f), 340f, Point(230f, 411f), Point(300f, 480f),
-            Box(110f, 740f, 580f, 520f), Spot(400f, 470f, 3f), 790f, 58f, Point(400f, 684f), Point(400f, 690f), scale = 1.28f, over = true,
+            Box(110f, 740f, 580f, 520f), Spot(400f, 470f, 3f), 790f, 58f, Lamp(400f, 684f, 290f), Lamp(400f, 690f, 300f), Lamp(400f, 684f, 226f), scale = 1.28f, over = true,
         )
         private val PHONE = Laid(
-            390f, 760f, Spot(195f, 182f, 1.6f), Spot(195f, 178f, 1.75f), Spot(195f, 316f, .5f), Point(195f, 136f), 200f, Point(124f, 221f), Point(125f, 221f),
-            Box(24f, 356f, 342f, 392f), Spot(195f, 280f, 2.2f), 474f, 46f, Point(195f, 316f), Point(195f, 420f), Point(195f, 332f), over = true,
+            390f, 760f, Spot(195f, 182f, 1.6f), Spot(195f, 178f, 1.75f), null, Point(195f, 160f), 232f, Point(156f, 278f), Point(143f, 279f),
+            Box(24f, 356f, 342f, 392f), Spot(195f, 280f, 2.2f), 474f, 46f, Lamp(195f, 316f, 170f), Lamp(195f, 420f, 176f), Lamp(195f, 322f, 150f), over = true,
         )
 
         // With large letters. What isn't said here is as above.
         private val WALL_XL = Laid(
             960f, 480f, Spot(128f, 240f, 1.2f), Spot(128f, 240f, 1.35f), Spot(128f, 404f, .85f), Point(128f, 196f), 204f, Point(132f, 236f), Point(220f, 110f),
-            Box(258f, 12f, 684f, 456f), WALL.end, WALL.endTitle, WALL.endLetters, Point(128f, 480f), WALL.lampEnd,
+            Box(258f, 12f, 684f, 456f), WALL.end, WALL.endTitle, WALL.endLetters, Lamp(128f, 463f, 110f), WALL.lampEnd, Lamp(128f, 463f, 193f),
         )
         private val SQUARE_XL = Laid(
             480f, 480f, Spot(240f, 58f, .55f), Spot(240f, 58f, .6f), null, Point(240f, 90f), 148f, Point(84f, 150f), Point(150f, 150f),
-            Box(22f, 118f, 436f, 354f), SQUARE.end, SQUARE.endTitle, SQUARE.endLetters, Point(240f, 104f), SQUARE.lampEnd,
-            Point(240f, 170f), Box(22f, 176f, 436f, 296f), 1f, over = true,
+            Box(22f, 118f, 436f, 354f), SQUARE.end, SQUARE.endTitle, SQUARE.endLetters, Lamp(240f, 104f, 80f), SQUARE.lampEnd,
+            Lamp(240f, 170f, 96f), Box(22f, 176f, 436f, 296f), 1f, over = true,
         )
         private val WIDE_XL = Laid(
             1280f, 800f, Spot(210f, 400f, 2f), Spot(210f, 400f, 2.2f), Spot(210f, 650f, 1.2f), Point(210f, 330f), 320f, Point(210f, 375f), Point(360f, 225f),
-            Box(430f, 24f, 810f, 752f), WIDE.end, WIDE.endTitle, WIDE.endLetters, Point(210f, 800f), WIDE.lampEnd, scale = 1.12f,
+            Box(430f, 24f, 810f, 752f), WIDE.end, WIDE.endTitle, WIDE.endLetters, Lamp(210f, 768f, 220f), WIDE.lampEnd, Lamp(210f, 768f, 290f), scale = 1.12f,
         )
         private val TALL_XL = Laid(
             800f, 1280f, Spot(400f, 230f, 2.2f), Spot(400f, 230f, 2.4f), Spot(400f, 480f, 1.1f), Point(400f, 230f), 300f, Point(190f, 340f), Point(230f, 368f),
-            Box(60f, 580f, 690f, 680f), TALL.end, TALL.endTitle, TALL.endLetters, Point(400f, 520f), TALL.lampEnd, Point(400f, 546f), scale = 1.12f, over = true,
+            Box(60f, 580f, 690f, 680f), TALL.end, TALL.endTitle, TALL.endLetters, Lamp(400f, 520f, 220f), TALL.lampEnd, Lamp(400f, 546f, 200f), scale = 1.12f, over = true,
         )
         private val PHONE_XL = Laid(
             390f, 760f, Spot(195f, 104f, .95f), Spot(195f, 104f, 1.05f), null, Point(195f, 124f), 196f, Point(112f, 200f), Point(103f, 200f),
-            Box(20f, 202f, 350f, 544f), PHONE.end, PHONE.endTitle, PHONE.endLetters, Point(195f, 184f), PHONE.lampEnd, Point(195f, 230f), Box(20f, 240f, 350f, 508f), over = true,
+            Box(20f, 202f, 350f, 544f), PHONE.end, PHONE.endTitle, PHONE.endLetters, Lamp(195f, 184f, 120f), PHONE.lampEnd, Lamp(195f, 230f, 120f), Box(20f, 240f, 350f, 508f), over = true,
         )
     }
 }

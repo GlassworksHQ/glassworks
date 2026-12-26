@@ -9,6 +9,7 @@ import android.util.Log
 import android.view.Choreographer
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.ui.Uplight
 
 /**
  * Plays one of setup's moves for `tools/perf/setup_moves.py`: it says in the log between which two moments that moved, and the
@@ -52,17 +53,19 @@ internal class SetupMeasure(private val stage: SetupStage, private val lamp: Set
         on = false
         had?.let { screen.can = it }
         had = null
+        lamp.draws = Uplight.Draws.BOTH
         stage.fold()
         screen.back()
     }
 
-    /** [level] and [ms] are the light's: how far it reaches, and how long its colors spread. */
-    fun play(what: Play, can: Set<SetupMove>, level: Float, ms: Long) {
+    /** [level] and [ms] are the light's: how far it reaches, and how long its colors spread. [draws]: one of its layers alone. */
+    fun play(what: Play, can: Set<SetupMove>, level: Float, ms: Long, draws: Uplight.Draws = Uplight.Draws.BOTH) {
         stage.removeCallbacks(ends)
         on = true
         if (had == null) had = screen.can
         screen.can = can
         stage.fold()
+        lamp.draws = draws
         val code = SetupStage.Held.Code(Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(-1) })
         val home = SetupLight.of("#fbbf6b", "#2dd4bf")!!
         val spreads = what == Play.LIGHT || what == Play.LANDS

@@ -25,13 +25,14 @@ class StageShapeTest {
         assertEquals(228f, s.code, 0f)
         assertEquals(StageShape.Point(372f, 186f), s.dashboard)
         assertEquals(StageShape.Box(482f, 20f, 430f, 440f), s.words)
-        assertEquals("the lamp is at the foot of the screen", StageShape.Point(236f, 480f), s.lamp)
+        assertEquals("the lamp is near the foot of the screen", StageShape.Lamp(236f, 463f, 193f), s.lamp)
         assertFalse(s.over)
     }
 
     @Test fun aSquareScreenMakesRoomBesideWhatItHolds() {
         val s = StageShape.of(480f, 480f)
-        assertTrue("the stack goes under it", s.hold!!.x == s.held.x && s.hold!!.y > s.held.y + s.code / 2)
+        assertEquals("only the lamp goes under it", null, s.hold)
+        assertTrue(s.lampHeld.x == s.held.x && s.lampHeld.y > s.held.y + maxOf(s.code, s.phone.y, s.dashboard.y) / 2)
         assertTrue(s.held.x + s.code / 2 <= s.wordsHeld.x)
         assertTrue("else the words are under it", s.over && s.words.y > s.rest.y)
     }
@@ -50,7 +51,7 @@ class StageShapeTest {
                 val b = s.wordsHeld
                 assertFalse("$at: $what lies over the words", x < b.x + b.width - 1 && x + p.x > b.x + 1 && y < b.y + b.height - 1 && y + p.y > b.y + 1)
             }
-            // What stands up comes from the stack: it's there under it, large enough to see, with room for the beam.
+            // What stands up comes from the stack: it's there under it, large enough to see, with room for the light between them.
             s.hold?.let { p ->
                 on("the stack under it", p.x - 52 * p.unit, p.y - 49 * p.unit, 104 * p.unit, 98 * p.unit)
                 val low = s.held.y + maxOf(s.code, s.phone.y, s.dashboard.y) / 2
@@ -58,10 +59,25 @@ class StageShapeTest {
                 val b = s.wordsHeld
                 assertFalse("$at: the stack lies over the words", p.x + 52 * p.unit > b.x && p.x - 52 * p.unit < b.x + b.width && p.y + 49 * p.unit > b.y && p.y - 49 * p.unit < b.y + b.height)
                 assertTrue("$at: the stack is ${98 * p.unit} high", 98 * p.unit >= 36)
-            } ?: assertTrue("$at: only small screens with large letters go without", letters >= StageShape.LARGE_LETTERS && s.over)
+            } ?: assertTrue("$at: only phones and square layouts go without", s.over && (w < 600f || w > h * .8f))
             assertTrue("$at: the code is ${s.code} wide", s.code >= if (letters > 1f) 120f else 140f)
             // The stack is 104 units wide and about 98 high.
             for ((what, p) in listOf("the stack" to s.rest, "the large stack" to s.big, "the last stack" to s.end)) on(what, p.x - 52 * p.unit, p.y - 49 * p.unit, 104 * p.unit, 98 * p.unit)
+        }
+    }
+
+    /** The lamp's line stands under everything it lights, and over the words: never through a plate, a phone or a line of text. */
+    @Test fun theLampIsClearOfEverything() {
+        for ((w, h) in sizes) for (letters in listOf(1f, 2f)) {
+            val s = StageShape.of(w, h, letters)
+            val at = "$w x $h at $letters"
+            for ((what, p, l) in listOfNotNull(Triple("the stack", s.rest, s.lamp), Triple("the large stack", s.big, s.lamp), Triple("the last stack", s.end, s.lampEnd), s.hold?.let { Triple("the small stack", it, s.lampHeld) }))
+                assertTrue("$at: the line (${l.y}) is under $what (${p.y + 49 * p.unit})", l.y >= p.y + 49 * p.unit + 1)
+            val low = s.held.y + maxOf(s.code, s.phone.y, s.dashboard.y) / 2
+            assertTrue("$at: the line (${s.lampHeld.y}) is under what's held up ($low)", s.lampHeld.y >= low + 3)
+            for ((what, l) in listOf("it" to s.lamp, "it, held" to s.lampHeld, "it, last" to s.lampEnd))
+                assertTrue("$at: all of $what is on the screen: $l", l.x - l.width / 2 >= 0 && l.x + l.width / 2 <= w && l.y + s.lampThick < h)
+            if (s.over) assertTrue("$at: the words (${s.words.y}) begin under the line (${s.lamp.y})", s.words.y >= s.lamp.y + 8)
         }
     }
 
