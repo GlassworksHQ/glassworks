@@ -63,6 +63,13 @@ class PinLock(
 
     val isSet: Boolean get() = store.contains(PIN)
 
+    /**
+     * Offline Wi-Fi setup stays behind this PIN on a panel with touch: losing the network doesn't open the setup screen,
+     * its hotspot or Bluetooth setup by themselves, and the owner opens Wi-Fi setup through Settings after entering the
+     * PIN. Without touch there is no menu or keypad to reach, so offline recovery stays automatic.
+     */
+    fun locksWifiSetup(input: dev.glassworks.frame.Input): Boolean = isSet && input == dev.glassworks.frame.Input.TOUCH
+
     /** Names the PIN set now, and changes with it; null without one. Says nothing about the PIN itself. */
     val id: String? get() = store.getString(PIN, null)?.split(':')?.getOrNull(1)
 
