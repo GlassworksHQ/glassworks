@@ -1,0 +1,111 @@
+{
+ "title": "Names in the size and weight a theme sets for the whole page",
+ "frames": [],
+ "theme_vars": {
+  "ha-font-size-l": "20px",
+  "ha-font-weight-medium": "600",
+  "ha-font-weight-bold": "500"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Living room",
+      "icon": "mdi:sofa",
+      "badges": [
+       {
+        "type": "button",
+        "text": "Scenes",
+        "icon": "mdi:palette"
+       }
+      ]
+     },
+     {
+      "type": "heading",
+      "heading": "Upstairs",
+      "heading_style": "subtitle"
+     },
+     {
+      "type": "tile",
+      "entity": "light.sofa"
+     },
+     {
+      "type": "tile",
+      "entity": "light.shelf",
+      "vertical": true
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "button",
+      "entity": "light.sofa",
+      "show_state": true
+     },
+     {
+      "type": "entity",
+      "entity": "sensor.attic"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.sofa": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Sofa",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "supported_features": 0
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   },
+   "sensor.attic": {
+    "state": "21.5",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Attic",
+     "unit_of_measurement": "°C",
+     "state_class": "measurement",
+     "device_class": "temperature"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.sofa"
+   },
+   {
+    "ei": "light.shelf"
+   },
+   {
+    "ei": "sensor.attic"
+   }
+  ],
+  "devices": [],
+  "areas": []
+ }
+}

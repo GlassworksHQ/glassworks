@@ -105,6 +105,14 @@ class IconSetsTest {
         fun isBack() = back!!.also { back = null }()
     }
 
+    /** [IconSets] holds a page only weakly: in the app its session keeps it, here this does, whenever the memory is cleaned up. */
+    private val followed = ArrayList<Page>()
+
+    private fun follow(page: Page) {
+        followed += page
+        IconSets.follow(page)
+    }
+
     @Before fun fresh() = IconSets.resetForTests()
 
     @After fun stop() {
@@ -148,7 +156,7 @@ class IconSetsTest {
 
     @Test fun aHomeWithoutSuchIconsDoesNothing() {
         val page = Page(server(), listOf("/hacsfiles/set.js"))
-        IconSets.follow(page)
+        follow(page)
         for (name in listOf("mdi:lamp", "hass:lamp", "hassio:lamp", "lamp", "mdi:none", "")) MdiIconView(activity).setIcon(name)
         pass(3_600)
         assertEquals("not even a look whether the panel is quiet", 0, page.looks.get())
@@ -159,7 +167,7 @@ class IconSetsTest {
     @Test fun anIconIsDrawnOnceItsRead() {
         file("/hacsfiles/set.js?v=1", set)
         val page = Page(server(), listOf("/hacsfiles/other.js", "/hacsfiles/set.js?v=1"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         assertTrue("nothing at first", wide.isEmpty)
         val (shows, other) = Shown(activity) to Shown(activity)
@@ -185,7 +193,7 @@ class IconSetsTest {
         file("/", """<script type="module">import("/frontend/app.js");import("/local/icons/set.js").catch(function(e){});import("https://example.com/icons.js")</script>""")
         file("/local/icons/set.js", """var C=["part-0.js?v=1","part-1.js?v=2"],M={"one":0,"two":1,"gone":1};window.customIconsets["tst"]=f""")
         file("/local/icons/part-1.js?v=2", """export default {"two":[0,0,24,24,"M1 1h2v2z"],}""")
-        IconSets.follow(Page(server()))
+        follow(Page(server()))
         val (two, gone) = MdiIcons.pathFor("tst:two") to MdiIcons.pathFor("tst:gone")
         pass(40)
         assertFalse(two.isEmpty)
@@ -199,7 +207,7 @@ class IconSetsTest {
     @Test fun whatWasReadIsThereAtOnceInTheNextStart() {
         file("/set.js", set)
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         MdiIcons.pathFor("tst:wide")
         pass(40)
         val until = System.nanoTime() + 10_000_000_000L
@@ -208,7 +216,7 @@ class IconSetsTest {
         kept.setLastModified(1_000_000)
         IconSets.resetForTests()
         asked.clear()
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         shadowOf(Looper.getMainLooper()).idle()
         settle()
@@ -226,11 +234,11 @@ class IconSetsTest {
         file("/set.js?v=1", set)
         file("/set.js?v=2", set.replace("M0 0H48V24H0Z", "M0 0H24V24H0Z"))
         val page = Page(server(), listOf("/set.js?v=1"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         page.scripts = listOf("/set.js?v=2")
-        IconSets.follow(page)
+        follow(page)
         assertFalse("the old one stays until then", wide.isEmpty)
         pass(40)
         assertEquals(listOf(0f, 6f, 12f, 18f), box(wide))
@@ -238,7 +246,7 @@ class IconSetsTest {
 
     @Test fun someoneAtThePanelComesFirst() {
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         page.idle = false
         val wide = MdiIcons.pathFor("tst:wide")
         pass(600)
@@ -265,7 +273,7 @@ class IconSetsTest {
         files["/"] = { it.sendResponseHeaders(503, -1) }
         file("/set.js", set)
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(600)
         assertEquals(listOf("/"), asked.toList())
@@ -282,7 +290,7 @@ class IconSetsTest {
         dead("/dead.js")
         file("/set.js", set)
         val page = Page(server(), listOf("/dead.js", "/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertFalse("the icon still comes", wide.isEmpty)
@@ -303,7 +311,7 @@ class IconSetsTest {
     @Test fun oneThatFailedIsTriedLastAndLessAndLessOften() {
         dead("/maybe.js")
         val page = Page(server(), listOf("/maybe.js", "/none.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertEquals(listOf("/", "/maybe.js", "/none.js"), asked.toList())
@@ -322,7 +330,7 @@ class IconSetsTest {
         val scripts = List(6) { "/dead-$it.js" }.onEach(::dead)
         file("/set.js", set)
         val page = Page(server(), scripts + "/set.js")
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertEquals("three, and no more", 3, asked.count { "dead" in it })
@@ -334,7 +342,7 @@ class IconSetsTest {
     @Test fun moreScriptsThanARunReadsAreLookedThroughInTurn() {
         val page = Page(server(), List(70) { "/none-$it.js" } + "/set.js")
         file("/set.js", set)
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertTrue(wide.isEmpty)
@@ -350,7 +358,7 @@ class IconSetsTest {
         file("/set.js", set)
         val page = Page(server(), listOf("/set.js"))
         page.names = setOf("tst:wide")
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         page.idle = false
         pass(30)
@@ -365,7 +373,7 @@ class IconSetsTest {
         val page = Page(server(), listOf("/set.js"))
         val names = setOf("kuf:lamp", "tst:none")
         page.names = names
-        IconSets.follow(page)
+        follow(page)
         assertEquals("nobody knows yet", null, IconSets.unread(names, page.scripts))
         names.forEach(MdiIcons::pathFor)
         pass(40)
@@ -377,12 +385,12 @@ class IconSetsTest {
         while (page.folder.list().orEmpty().none { it.endsWith(".sets.json") } && System.nanoTime() < until) Thread.sleep(2)
         // The next start knows at once.
         IconSets.resetForTests()
-        IconSets.follow(page)
+        follow(page)
         assertEquals("kuf", IconSets.unread(names, page.scripts))
         // A newer app may read more.
         IconSets.resetForTests()
         page.app = "2"
-        IconSets.follow(page)
+        follow(page)
         assertEquals(null, IconSets.unread(names, page.scripts))
         names.forEach(MdiIcons::pathFor)
         file("/set.js", set.replace("tst", "kuf"))
@@ -405,7 +413,7 @@ class IconSetsTest {
         view.useTestSession(haBase = base)
         view.resourcesList = listOf(LovelaceResource("/set.js", "module"))
         val page = Page(base, listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         assertEquals("nobody knows yet: native", null, view.fallbackReason(dashboard.views[0]))
         view.setDashboard(dashboard, null)
         activity.setContentView(view)
@@ -451,7 +459,7 @@ class IconSetsTest {
     @Test fun aRunThatReachesALimitDoesntStartOverAtOnce() {
         val page = Page(server(), List(200) { "/none-$it.js" })
         page.names = setOf("kuf:lamp")
-        IconSets.follow(page)
+        follow(page)
         MdiIcons.pathFor("kuf:lamp")
         pass(30)
         assertTrue("one run: ${asked.size}", asked.size in 30..40)
@@ -464,7 +472,7 @@ class IconSetsTest {
         dead("/dead.js")
         file("/set.js", set)
         val page = Page(server(), listOf("/dead.js", "/set.js"))
-        IconSets.follow(page)
+        follow(page)
         MdiIcons.pathFor("kuf:lamp")
         pass(40)
         assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
@@ -472,7 +480,7 @@ class IconSetsTest {
         pass(2 * 3_600)
         saved(page)
         IconSets.resetForTests()
-        IconSets.follow(page)
+        follow(page)
         assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
         assertEquals("Vitro details names it, though no card asked for it", listOf("kuf"), IconSets.unreadSets())
     }
@@ -487,12 +495,12 @@ class IconSetsTest {
         file("/set.js", set)
         file("/other.js", "nothing")
         val page = Page(server(), listOf("/set.js", "/other.js"))
-        IconSets.follow(page)
+        follow(page)
         MdiIcons.pathFor("tst:wide")
         pass(40)
         assertEquals(null, IconSets.unread(setOf("tst:tall"), page.scripts))
         page.scripts = listOf("/other.js")
-        IconSets.follow(page)
+        follow(page)
         MdiIcons.pathFor("tst:tall")
         pass(40)
         assertEquals("tst", IconSets.unread(setOf("tst:tall"), page.scripts))
@@ -506,12 +514,12 @@ class IconSetsTest {
         page.names = names
         try {
             VitroClock.freeze(1_800_000_000_000L)
-            IconSets.follow(page)
+            follow(page)
             MdiIcons.pathFor("tst:wide")
             pass(40)
             saved(page)
             IconSets.resetForTests()
-            IconSets.follow(page)
+            follow(page)
             VitroClock.freeze(1_800_000_000_000L + IconSets.KNOWN_MS)
             assertEquals("tst", IconSets.unread(names, page.scripts))
             VitroClock.freeze(1_800_000_000_000L + IconSets.KNOWN_MS + 1)
@@ -585,7 +593,7 @@ class IconSetsTest {
         view.resourcesList = listOf(LovelaceResource("/set.js", "module"))
         val gone = ArrayList<Int>()
         view.onWebView = { v, _ -> gone += v.index }
-        IconSets.follow(Page(base, listOf("/set.js")))
+        follow(Page(base, listOf("/set.js")))
         view.setDashboard(dashboard, null)
         activity.setContentView(view)
         MdiIcons.pathFor("kuf:lamp")
@@ -614,12 +622,12 @@ class IconSetsTest {
         dead("/dead.js")
         file("/set.js", set)
         val page = Page(server(), listOf("/dead.js", "/set.js"))
-        IconSets.follow(page)
+        follow(page)
         MdiIcons.pathFor("kuf:lamp")
         pass(40)
         assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
         IconSets.resetForTests()
-        IconSets.follow(page)
+        follow(page)
         assertEquals("not kept", null, IconSets.unread(setOf("kuf:lamp"), page.scripts))
         file("/dead.js", set.replace("tst", "kuf").replace("wide", "lamp"))
         val lamp = MdiIcons.pathFor("kuf:lamp")
@@ -635,7 +643,7 @@ class IconSetsTest {
         files["/near.js"] = { ex -> ex.responseHeaders.add("Location", "/set.js"); ex.sendResponseHeaders(302, -1) }
         file("/part.js", """var C=["sub/x.js"],M={"wide":0};""")
         val page = Page(server(), listOf("$elsewhere/theirs.js", "/moved.js", "//example.com/a.js", "file:///etc/hosts", "javascript:1", "/part.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertTrue(wide.isEmpty)
@@ -645,7 +653,7 @@ class IconSetsTest {
         assertEquals("nor when it's asked for by itself", emptyList<String>(), asked.toList())
         file("/set.js", set)
         page.scripts = listOf("/near.js")
-        IconSets.follow(page)
+        follow(page)
         pass(40)
         assertFalse("a redirect at home is followed", wide.isEmpty)
     }
@@ -655,7 +663,7 @@ class IconSetsTest {
         files["/huge.js"] = { ex -> ex.sendResponseHeaders(200, 1L shl 30); ex.responseBody.write(ByteArray(1 shl 16)) }
         file("/set.js", set)
         val page = Page(server(), listOf("/huge.js", "/endless.js", "/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertFalse("they're passed over", wide.isEmpty)
@@ -668,7 +676,7 @@ class IconSetsTest {
             ex.responseBody.write("/* ".toByteArray() + broken + " */ ".toByteArray() + set.toByteArray() + broken)
         }
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertFalse(wide.isEmpty)
@@ -678,7 +686,7 @@ class IconSetsTest {
     @Test fun anUnreadSetIsLookedForAgainInOtherResources() {
         file("/set.js", """window.customIcons[NAME]=1;var I={"wide":"M0 0z"}""")
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
         assertTrue(wide.isEmpty)
@@ -692,7 +700,7 @@ class IconSetsTest {
     @Test fun whoeverDrawsTheIconDrawsItAgain() {
         file("/set.js", set)
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val drawn = ArrayList<String>()
         val text = object : android.widget.TextView(activity) { override fun invalidate() { drawn += "text"; super.invalidate() } }
         text.text = android.text.SpannableString("x").apply { setSpan(MdIconSpan("tst:wide", 0, 24, 8f), 0, 1, 0) }
@@ -706,7 +714,7 @@ class IconSetsTest {
     }
 
     @Test fun madeUpNamesHaveAnEnd() {
-        IconSets.follow(Page(server()))
+        follow(Page(server()))
         val made = (0 until 5_000).map { MdiIcons.pathFor("tst:$it") }.toSet()
         assertTrue(made.size <= IconSets.MAX_NEW_A_DAY + 1)
         assertSame(MdiIcons.pathFor("tst:4999"), MdiIcons.pathFor("tst:4998"))
@@ -720,10 +728,10 @@ class IconSetsTest {
 
     @Test fun anotherHomeAssistantStartsOver() {
         file("/set.js", set)
-        IconSets.follow(Page(server(), listOf("/set.js")))
+        follow(Page(server(), listOf("/set.js")))
         MdiIcons.pathFor("tst:wide")
         pass(40)
-        IconSets.follow(Page(server()))
+        follow(Page(server()))
         assertTrue("its set may be another", MdiIcons.pathFor("tst:wide").isEmpty)
     }
 
@@ -733,7 +741,7 @@ class IconSetsTest {
         val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "icon" to "tst:wide"))) }
         val dashboard = VitroView(activity, store, 0xFF000000.toInt()).apply { useTestSession() }
         val page = Page(server(), listOf("/set.js"))
-        IconSets.follow(page)
+        follow(page)
         val tile = JSONObject().put("type", "tile").put("entity", "light.desk")
         val home = JSONObject().put("title", "Home").put("cards", JSONArray().put(tile))
         dashboard.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(home))), null)
