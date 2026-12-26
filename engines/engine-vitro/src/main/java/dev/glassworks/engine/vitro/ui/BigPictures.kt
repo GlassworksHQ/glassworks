@@ -91,8 +91,8 @@ internal class BigPictures(private val limit: Long) {
         while (used > limit) {
             val bright = holds.keys.reversed().filter { holds.getValue(it).canDim }.maxByOrNull { it.away() }?.let(holds::getValue)
             if (bright != null) {
-                // Every card that has it: it's one picture.
-                holds.values.filter { it.bitmap === bright.bitmap }.forEach { it.dimming = true; it.dim?.invoke() }
+                // Every card that has it: it's one picture. One that can't do without goes on showing it, and counts for all of it.
+                holds.values.filter { it.bitmap === bright.bitmap && it.dim != null }.forEach { it.dimming = true; it.dim?.invoke() }
                 continue
             }
             // The last to ask gives way among those as near.
@@ -174,9 +174,9 @@ internal class BigPictures(private val limit: Long) {
     fun fits(owner: SizedPicture, bytes: Long): Boolean {
         if (tight) return false
         val away = owner.away()
-        return holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values.distinctBy { it.bitmap }
+        return holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values.groupBy { it.bitmap }.values
             // One in full color gives that up first.
-            .map { if (it.canDim) it.bytes / 2 else it.bytes }
+            .map { cards -> cards.maxOf { if (it.canDim) it.bytes / 2 else it.bytes } }
             .sumOf(::cost) + cost(bytes) <= limit
     }
 

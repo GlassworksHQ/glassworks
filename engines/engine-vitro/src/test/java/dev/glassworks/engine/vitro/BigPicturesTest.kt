@@ -84,6 +84,16 @@ class BigPicturesTest {
         assertEquals("three still show it", 2 * mb, pictures.used)
     }
 
+    /** Two cards with one plan, one of which had no memory for a small copy: that one goes on showing it in full color, so it counts for all of it. */
+    @Test fun aPlanThatOneCardKeepsCountsInFull() = page { _, rows ->
+        val pictures = BigPictures(5 * mb)
+        val plan = Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888) // 2 MB
+        assertTrue(pictures.hold(rows[0], plan, dim = {}) {})
+        pictures.keep(rows[1], plan) {}
+        assertFalse("no room for a photo beside it", pictures.hold(rows[2], photo()) {})
+        assertEquals(4 * mb, pictures.used)
+    }
+
     /** A card squeezed to nothing, or hidden: its picture is asked for as before, not waited on for a size it never gets. */
     @Test fun aCardWithoutASizeLoadsAllTheSame() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val ctx = testContext(a.get(), EntityStore())
