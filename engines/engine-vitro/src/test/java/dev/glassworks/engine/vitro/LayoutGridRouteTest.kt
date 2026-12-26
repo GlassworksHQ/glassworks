@@ -114,6 +114,9 @@ class LayoutGridRouteTest {
         val narrow = """, "theme": "narrow""""
         assertEquals("the view's gap", listOf(12f), drawnGaps(card(grid(narrow), "12px")))
         assertEquals("in a stack", listOf(12f), drawnGaps(card(stack(":host {}", grid(), narrow), "12px")))
+        for (holder in listOf("stack-in-card", "vertical-stack-in-card", "swipe-card")) {
+            card("""{"type": "custom:$holder", "theme": "wide", "cards": [${grid()}]}""", "12px")
+        }
         card(grid(""", "theme": "wide""""), "12px")
         assertEquals(emptyList<String>(), web)
         card(grid(narrow), "2vw")
@@ -135,6 +138,11 @@ class LayoutGridRouteTest {
         assertEquals(1, web.size)
         card(stack(":host { --base: {{ 8 }}px }", stack(":host { --my-gap: var(--base) }", grid())), "12px")
         assertEquals("through another variable", 2, web.size)
+        card(stack(":host { --{{ 'my-gap' }}: 2vw }", grid()), "12px")
+        assertEquals("a template writes the name", 3, web.size)
+        card(stack(":host { --other: {{ 'a' }}; color: red }", grid()), "12px")
+        card(stack(":host { --{{ 'my-gap' }}: 2vw }", grid(gap = "calc(2px * 3)")), "12px")
+        assertEquals("a template of another one's value, or a gap without a variable", 3, web.size)
     }
 
     private fun drawnGaps(vv: VitroView): List<Float> = ArrayList<Float>().also { out ->
@@ -160,8 +168,8 @@ class LayoutGridRouteTest {
     }
 
     @Test fun gapsVitroDoesntRead() {
-        for (text in listOf("2vw", "calc(1px + 2%)", "4px 4px 4px", "min(2px, 3px)", "normal")) assertFalse(text, readsGap(text))
-        for (text in listOf("0", "8px", "0.5em", "calc(2px * 3)", "calc(2px * 3) 4px")) assertTrue(text, readsGap(text))
+        for (text in listOf("2vw", "calc(1px + 2%)", "4px 4px 4px", "min(2px, 3px)", "normal", "calc(2vw + 8px)", "calc(8px + (2ch * 2))")) assertFalse(text, readsGap(text))
+        for (text in listOf("0", "8px", "0.5em", "calc(2px * 3)", "calc(2px * 3) 4px", "calc(calc(1rem + .5em) - 2pt)")) assertTrue(text, readsGap(text))
     }
 
     @Test fun theFirstQueryThatMatchesGivesItsGridKeysOnly() {

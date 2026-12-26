@@ -975,15 +975,26 @@ GRID_QUERY_NOTE = ("layout-card: while a `mediaquery` of the grid matches that p
                    "the card, the view opens in Home Assistant's frontend")
 
 
-def grid_query_note(layout, cards) -> str | None:
-    """GRID_QUERY_NOTE for a native grid that one of its queries sends to HA's frontend, else None."""
-    queries = layout.get("mediaquery") if isinstance(layout, dict) else None
-    for over in queries.values() if isinstance(queries, dict) else ():
-        if isinstance(over, dict):
-            now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
-            if _auto_grid_column_reason("", now, cards):
-                return GRID_QUERY_NOTE
-    return None
+# What a layout-card grid whose `grid-gap` has a `var()` is native on.
+GRID_GAP_NOTE = ("layout-card: if the variable in the grid's `grid-gap` isn't a length Vitro reads (such as `2vw`), the view opens in "
+                 "Home Assistant's frontend")
+
+
+def grid_notes(layout, cards) -> list[str]:
+    """What a native grid is native on: GRID_QUERY_NOTE when one of its queries sends it to HA's frontend, GRID_GAP_NOTE."""
+    if not isinstance(layout, dict):
+        return []
+    queries = layout.get("mediaquery")
+    queries = [over for over in queries.values() if isinstance(over, dict)] if isinstance(queries, dict) else []
+    notes = []
+    for over in queries:
+        now = {**layout, **{k: v for k, v in over.items() if isinstance(k, str) and (k.startswith("grid") or k in ("place-items", "place-content"))}}
+        if _auto_grid_column_reason("", now, cards):
+            notes.append(GRID_QUERY_NOTE)
+            break
+    if any("var(" in gap for gap in (part.get("grid-gap") for part in [layout, *queries]) if isinstance(gap, str)):
+        notes.append(GRID_GAP_NOTE)
+    return notes
 
 
 def _card_layout(card: dict) -> dict | None:
@@ -3020,8 +3031,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
     if names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
-    if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES and (note := grid_query_note(_card_layout(card), card.get("cards"))):
-        warnings.append(f"  WARN  {loc}: {note}")
+    if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
+        warnings += [f"  WARN  {loc}: {note}" for note in grid_notes(_card_layout(card), card.get("cards"))]
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
@@ -3031,10 +3042,14 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         entries = sum(isinstance(e, (str, dict)) for e in as_list(card.get("entities"))) if param == "cards" else 0
         # Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
         found: list[str] = []
+        grids: list[str] = []
         for label, _, gen in produced_cards(card, ctype, True)[len(children) + entries:]:
             sub_triggers: list[str] = []
-            walk_card(gen, f"{loc}.generated", {"tier1": 0, "tier2": 0, "tier3": 0}, sub_triggers, [])
+            sub_warnings: list[str] = []
+            walk_card(gen, f"{loc}.generated", {"tier1": 0, "tier2": 0, "tier3": 0}, sub_triggers, sub_warnings)
             found += sub_triggers
+            grids += [note for note in (GRID_QUERY_NOTE, GRID_GAP_NOTE) if note not in grids and any(w.endswith(note) for w in sub_warnings)]
+        warnings += [f"  WARN  {loc}.generated: {note}" for note in grids]
         frontend = next((t for t in found if "[HA FRONTEND]" in t), None)
         if frontend:
             # The whole view goes to HA's frontend: nothing else in the card changes that.
@@ -3179,8 +3194,8 @@ def audit(data: dict) -> int:
         if own:
             vcounts["tier3"] += 1
             vtriggers.append(f"  TIER 3 [HA FRONTEND]  {vname}: {'; '.join(own)}")
-        elif view.get("type") == "custom:grid-layout" and (note := grid_query_note(view.get("layout"), view.get("cards"))):
-            vwarnings.append(f"  WARN  {vname}: {note}")
+        elif view.get("type") == "custom:grid-layout":
+            vwarnings += [f"  WARN  {vname}: {note}" for note in grid_notes(view.get("layout"), view.get("cards"))]
         roots = view_roots(view, vname)
         for loc, card in roots:
             walk_card(card, loc, vcounts, vtriggers, vwarnings)

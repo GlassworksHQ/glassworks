@@ -73,12 +73,15 @@ internal fun columnGap(gap: String?, emFontDp: Float = 14f): Float? =
 internal fun readsGap(gap: String): Boolean =
     GridTemplateAreas.splitTopLevel(gap).let { v -> v.size in 1..2 && v.all { parseGapToken(it, 14f) != null } }
 
+/** A `calc()` of numbers and lengths Vitro reads. [MdCascade.length] leaves out a unit it doesn't know: `2vw + 8px` would be 10. */
+private val READ_CALC = Regex("""(?:calc(?=\()|[()*/+\-\s]|(?:\d+\.?\d*|\.\d+)(?:px|em|rem|pt)?(?![\w.%]))+""")
+
 private fun parseGapToken(tok: String, emFontDp: Float): Float? {
     val s = tok.lowercase(java.util.Locale.ROOT)
     return when {
         s == "0" || s == "0px" || s == "0em" -> 0f
-        // A percentage would be of the grid's own size.
-        s.startsWith("calc(") -> if ('%' in s) null else MdCascade.length(s, emFontDp, 0f)?.coerceAtLeast(0f)
+        // Not a percentage: it would be of the grid's own size.
+        s.startsWith("calc(") -> if (READ_CALC.matches(s)) MdCascade.length(s, emFontDp, 0f)?.coerceAtLeast(0f) else null
         s.endsWith("rem") -> CssLength.parse(s, allowPercent = false)?.toDp()
         s.endsWith("px") -> s.removeSuffix("px").toFloatOrNull()
         s.endsWith("em") -> s.removeSuffix("em").toFloatOrNull()?.let { it * emFontDp }
