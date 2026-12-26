@@ -46,7 +46,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     private var aside: View? = null
     private var scene: SetupScene? = null
     private var pose: Pose? = null
-    private var at = PlateStack.Place(0f, 0f, 1f)
+    private var at = PlateStack.Place(0f, 0f, 0f)
 
     /** Clear of the bars and the cutout; [keyboard] is the room it takes above them. */
     val safe = Rect()
@@ -78,18 +78,23 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     /** "Welcome to Glassworks" over all of this, until it has handed its mark to the plates ([handOver]). */
     private var welcome: WelcomeScene? = null
 
+    /** What TalkBack makes of the next scene once it's there: its title, as a pane's. */
+    private var heard = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+
     /** [over] takes the whole window, before any scene: where it draws no background of its own, the sky is behind it. */
     fun welcome(over: WelcomeScene) {
         welcome = over
         plates.alpha = 0f
-        addView(over, fill())
+        addView(over, underSheet, fill())
     }
+
+    private val underSheet get() = sheet?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
 
     fun dropWelcome() {
         val over = welcome ?: return
         welcome = null
         scene?.let { // there to be used from here on
-            it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            it.importantForAccessibility = heard
             it.descendantFocusability = FOCUS_AFTER_DESCENDANTS
         }
         over.gone()
@@ -98,20 +103,22 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * The first scene after the welcome. It's laid out under it first, since its words say where its stack stands: the
-     * welcome's mark flies there, and is gone as the plates take its place. The words come in meanwhile.
+     * The first scene after the welcome. It's laid out first, unseen, since its words say where its stack stands: the
+     * welcome's mark flies there, and is gone as the plates take its place. The words come in meanwhile, over the welcome,
+     * whose glass covers what's under it until it's nearly gone. Where there's no room for the plates the mark flies nowhere.
      */
     private fun handOver(over: WelcomeScene, next: SetupScene, to: Pose) {
         scene = next
         pose = to
         next.alpha = 0f
+        heard = next.importantForAccessibility
         next.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         next.descendantFocusability = FOCUS_BLOCK_DESCENDANTS
-        addView(next, indexOfChild(over), LayoutParams(0, 0))
+        addView(next, indexOfChild(over) + 1, LayoutParams(0, 0))
         next.onceLaidOut {
             if (welcome !== over || scene !== next) return@onceLaidOut
             stand(to)
-            over.leave(at, arriving = { plates.alpha = it }, next = {
+            over.leave(at.takeIf { it.unit >= LEAST * dp }, arriving = { plates.alpha = it }, next = {
                 rings.going = to == Pose.FIND
                 if (Motion.animatorsOn(context)) next.animate().alpha(1f).setDuration(500).start() else next.alpha = 1f
             }) {
@@ -124,18 +131,17 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Until the welcome has gone, a finger reaches nothing of the scene under it: a second tap on "Get started" would land on
+     * Until the welcome has gone, a finger reaches nothing of the next scene: a second tap on "Get started" would land on
      * the question's last answer. Nor does TalkBack ([handOver]).
      */
     override fun onInterceptTouchEvent(e: MotionEvent): Boolean = welcome != null && scene != null || super.onInterceptTouchEvent(e)
 
-    /** The plates stand where [to] has them, at once. */
+    /** The plates stand where [to] has them, at once: a move they were in is over. */
     private fun stand(to: Pose) {
         at = place(to)
         rings.translationX = at.left + 60 * at.unit - rings.width / 2f
         rings.translationY = at.top + 41 * at.unit - rings.height / 2f
-        plates.plates.forEachIndexed { i, plate -> plate.pose.set(plates.stacked(i, at)); plate.look.set(look(i, to)) }
-        plates.invalidate()
+        plates.plates.forEachIndexed { i, plate -> plate.to(plates.stacked(i, at), look(i, to), ms = 0) }
     }
 
     /** The keyboard, or a word on what went wrong, pushes the words of [next] up: the plates make room. */
@@ -159,7 +165,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
             else it.animate().alpha(0f).translationY(8 * dp).setDuration(350).withEndAction { removeView(it) }.start()
         }
         scene = next
-        val above = sheet?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
+        val above = underSheet
         addView(next, above, LayoutParams(0, 0))
         beside?.let { addView(it, above, LayoutParams(0, 0)) }
         if (!still) {

@@ -166,9 +166,7 @@ class PocketSetupActivity : Activity() {
 
     private fun showWelcome() {
         val w = WelcomeScene(this)
-        var there = false // "Get started" counts once it can be seen
-        w.onReady = { there = true }
-        w.onStart = { if (there && step == Step.WELCOME) begin() }
+        w.onStart = { if (step == Step.WELCOME) begin() }
         // Its glass gets ready beside the app's own start.
         @Suppress("DEPRECATION") val screen = android.util.DisplayMetrics().also(windowManager.defaultDisplay::getRealMetrics)
         w.warm(screen.widthPixels, screen.heightPixels)
@@ -297,7 +295,12 @@ class PocketSetupActivity : Activity() {
     }
 
     /** To the search, or straight to what to do where there's no Wi-Fi to search. */
-    private fun find() = if (onHomeNetwork()) go(Step.FIND) else go(Step.LOST, T("pocket.setup.lost.away"))
+    private fun find() {
+        if (onHomeNetwork()) return go(Step.FIND)
+        if (news.isNotEmpty()) return go(Step.FOUND) // it answered before the Wi-Fi went
+        search?.findAgain() // as [Step.FIND] does: Wi-Fi may come on while someone reads this
+        go(Step.LOST, T("pocket.setup.lost.away"))
+    }
 
     /** [why] there's no home, on the way to [Step.LOST] by itself. */
     private fun go(to: Step, why: String? = null) {
