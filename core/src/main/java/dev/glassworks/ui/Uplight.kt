@@ -10,11 +10,14 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.ComposeShader
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -232,16 +235,28 @@ class Uplight(context: Context) : View(context) {
     }
 
     /** Only the new picture goes through the soft round mask. The old one stays put until it is covered. */
-    private inner class Front(val old: Bitmap, val from: LampLight, next: Bitmap, ms: Long) {
+    private inner class Front(val old: Bitmap, val from: LampLight, val next: Bitmap, ms: Long) {
         private val image = BitmapShader(next, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         private val colors = IntArray(9) { ((1f - Soft.smoothstep(it / 8f)) * 255).roundToInt() shl 24 }
         private val stops = FloatArray(colors.size)
         private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val night = Themes.GLASSWORKS.dark.ground
         private val veil = Paint().apply {
-            // A solid fill rounds night over night down by a step on a software canvas.
-            val night = Themes.GLASSWORKS.dark.ground
+            // Keep the blend in floating point. The software canvas rounds a solid fill over night a step darker.
             shader = LinearGradient(0f, 0f, 1f, 0f, night, night, Shader.TileMode.CLAMP)
+            colorFilter = ColorMatrixColorFilter(ColorMatrix())
         }
+        // At the translucent rim the old picture still shows through even when the mask is full.
+        // As the wave ends, fade the mix into the resting bitmap. Add only its light above night.
+        private val rest = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
+                array[4] = -Color.red(night).toFloat()
+                array[9] = -Color.green(night).toFloat()
+                array[14] = -Color.blue(night).toFloat()
+            })
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+        }
+        private var settle = 0f
         var progress = 0f
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
@@ -249,6 +264,7 @@ class Uplight(context: Context) : View(context) {
             addUpdateListener {
                 val t = it.animatedFraction
                 progress = Soft.smoothstep(t)
+                settle = Soft.smoothstep((t - .85f) / .15f)
                 brush.alpha = (255 * Soft.smoothstep(t * 3.2f)).roundToInt()
                 val radius = .34f + (1.80f - .34f) * progress
                 // The soft edge stays .62 wide, even as the ellipse grows.
@@ -279,10 +295,12 @@ class Uplight(context: Context) : View(context) {
             image.setLocalMatrix(place)
             c.drawRect(box, brush)
             // On night, laying night back over the mix dims both pictures together without a layer.
-            if (alpha < 255) {
-                veil.alpha = 255 - alpha
+            rest.alpha = (alpha * settle).roundToInt()
+            if (alpha < 255 || rest.alpha > 0) {
+                veil.alpha = 255 - alpha + rest.alpha
                 c.drawRect(box, veil)
             }
+            if (rest.alpha > 0) c.drawBitmap(next, null, box, rest)
             c.restoreToCount(save)
         }
     }
