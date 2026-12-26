@@ -48,28 +48,12 @@
     "entity": "light.porch"
    },
    {
-    "type": "button",
-    "entity": "light.porch"
-   },
-   {
-    "type": "gauge",
-    "entity": "sensor.tank"
-   },
-   {
-    "type": "button",
-    "entity": "light.hall"
-   },
-   {
     "type": "tile",
     "entity": "light.desk"
    },
    {
     "type": "tile",
     "entity": "light.porch"
-   },
-   {
-    "type": "tile",
-    "entity": "light.hall"
    }
   ]
  },
