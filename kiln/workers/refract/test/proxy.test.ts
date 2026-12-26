@@ -76,7 +76,7 @@ async function github(req: MfRequest): Promise<MfResponse> {
     const body = req.method === 'HEAD' ? null : stream(f, 0, f.size - 1);
     return new MfResponse(body, { headers: { ...common, 'Content-Length': String(f.size) } });
   }
-  const from = m[1] ? Number(m[1]) : f.size - Number(m[2]);
+  const from = m[1] ? Number(m[1]) : Math.max(0, f.size - Number(m[2]));
   const to = m[1] && m[2] ? Math.min(Number(m[2]), f.size - 1) : f.size - 1;
   if (from >= f.size) return new MfResponse(null, { status: 416, headers: { 'Content-Range': `bytes */${f.size}` } });
   const range = { 'Content-Range': `bytes ${from}-${to}/${f.size}`, 'Content-Length': String(to - from + 1) };
@@ -227,6 +227,44 @@ describe('ranges, If-Range and HEAD', () => {
     expect(seen.map((r) => r.headers.get('Range'))).toEqual(['bytes=850905800-', 'bytes=850905800-']);
   });
 
+  it.each([
+    ['bytes=100-107', 206, 'bytes 101-108/159', 8],
+    ['bytes=100-107', 206, 'bytes 100-107/159', 7],
+    ['bytes=100-', 206, 'bytes 100-160/159', 61],
+    ['bytes=-5', 206, 'bytes 0-4/159', 5],
+    [undefined, 206, 'bytes 0-4/159', 5],
+    ['bytes=0-4', 200, 'bytes 0-4/159', 159],
+    ['bytes=0-4', 416, 'bytes */159', 0],
+  ] as const)('refuses an inconsistent response to %s (%i, %s, length %i)', async (range, status, contentRange, length) => {
+    releases = (req) => new URL(req.url).host === 'release-assets.githubusercontent.com'
+      ? new MfResponse('x'.repeat(length), { status, headers: { 'Content-Range': contentRange, 'Content-Length': String(length) } })
+      : undefined;
+    const res = await get(SUMS, { headers: range ? { Range: range } : {} });
+    expect(res.status).toBe(502);
+    expect(res.headers.get('Content-Disposition')).toBeNull();
+    expect(res.headers.get('Content-Range')).toBeNull();
+    expect(await res.text()).toContain('range');
+  });
+
+  it.each([['bytes=-200', 0], ['bytes=-9', 150], ['bytes=100-999', 100]] as const)(
+    'clips %s at the file boundaries', async (range, from) => {
+      const res = await get(SUMS, { headers: { Range: range } });
+      expect(res.status).toBe(206);
+      expect(res.headers.get('Content-Range')).toBe(`bytes ${from}-158/159`);
+      expect(await res.text()).toBe(SUMS_TEXT.slice(from));
+    },
+  );
+
+  it('streams a matching range even if the upstream omits Content-Length', async () => {
+    releases = (req) => new URL(req.url).host === 'release-assets.githubusercontent.com'
+      ? new MfResponse(stream(sums, 100, 107), { status: 206, headers: { 'Content-Range': 'bytes 100-107/159' } })
+      : undefined;
+    const res = await get(SUMS, { headers: { Range: 'bytes=100-107' } });
+    expect(res.status).toBe(206);
+    expect(res.headers.get('Content-Range')).toBe('bytes 100-107/159');
+    expect(await res.text()).toBe(SUMS_TEXT.slice(100, 108));
+  });
+
   it('answers a range past the end with 416 and a plain reason, not a file', async () => {
     const res = await get(IMG, { headers: { Range: 'bytes=900000000-' } });
     expect(res.status).toBe(416);
@@ -236,7 +274,7 @@ describe('ranges, If-Range and HEAD', () => {
     expect(await res.text()).toBe('the range starts past the end of the file\n');
   });
 
-  it.each(['bytes=0-1,5-6', 'bytes=abc', 'bytes 0-1', 'items=0-1', 'bytes=-'])(
+  it.each(['bytes=0-1,5-6', 'bytes=abc', 'bytes 0-1', 'items=0-1', 'bytes=-', 'bytes=8-7', 'bytes=-0'])(
     'answers 416 to Range %j without asking GitHub or sending the file',
     async (range) => {
       const res = await get(IMG, { headers: { Range: range } });
@@ -443,7 +481,7 @@ describe('when the release changed or GitHub fails', () => {
     expect(await res.text()).toBe('GitHub answered 429\n');
   });
 
-  it.each([undefined, '0', 'soon'])('defaults Retry-After to 15 s on GitHub 429 when GitHub sends %j', async (ra) => {
+  it.each([undefined, '0', 'soon', '2040-11-06', 'Tue, 31 Nov 2040 08:49:37 GMT'])('defaults Retry-After to 15 s on GitHub 429 when GitHub sends %j', async (ra) => {
     releases = (req) => {
       const host = new URL(req.url).host;
       if (host === 'github.com') return new MfResponse('too many', { status: 429, headers: ra !== undefined ? { 'Retry-After': ra } : {} });
@@ -455,6 +493,16 @@ describe('when the release changed or GitHub fails', () => {
     expect(res.headers.get('Retry-After')).toBe('15');
     expect(await res.text()).toBe('GitHub answered 429\n');
   });
+
+  it.each(['Tue, 06 Nov 2040 08:49:37 GMT', 'Tuesday, 06-Nov-40 08:49:37 GMT', 'Tue Nov  6 08:49:37 2040'])(
+    'accepts the HTTP-date %s and sends a standard Retry-After date', async (date) => {
+      releases = () => new MfResponse('busy', { status: 503, headers: { 'Retry-After': date } });
+      const res = await get(SUMS);
+      expect(res.status).toBe(503);
+      expect(res.headers.get('Retry-After')).toBe('Tue, 06 Nov 2040 08:49:37 GMT');
+      await res.text();
+    },
+  );
 
   it('answers 503 with Retry-After when GitHub answers 503 with a valid Retry-After, or when the file host answers 429', async () => {
     releases = () => new MfResponse('busy', { status: 503, headers: { 'Retry-After': '25' } });
