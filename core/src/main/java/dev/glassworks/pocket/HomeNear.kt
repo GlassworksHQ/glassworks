@@ -33,11 +33,11 @@ object HomeNear {
     fun here(homes: List<Home>, current: Home?, net: HomeNetwork, heard: Set<String>): Here? {
         if (!net.local) return null
         if (current != null && (current.id in heard || HomeReach.sure(current, HomeReach.seen(current, net)))) return null
-        homes.firstOrNull { it.id in heard && it.id != current?.id }?.let { return Here(it, open = true) }
+        // By itself only where there's a way in: not at a Wi-Fi's own sign-in page, nor to a question.
+        fun way(home: Home) = HomeReach.way(home, home.base, HomeReach.seen(home, net)) as? HomeReach.Way.At
+        homes.firstOrNull { it.id in heard && it.id != current?.id }?.let { return Here(it, open = way(it) != null) }
         val home = homes.firstOrNull { HomeReach.looks(it, HomeReach.seen(it, net)) }?.takeIf { it.id != current?.id } ?: return null
-        val seen = HomeReach.seen(home, net)
-        val way = HomeReach.way(home, home.base, seen) as? HomeReach.Way.At
-        return Here(home, open = !(way?.home == true && way.url.startsWith("http://") && !HomeReach.sure(home, seen)))
+        return Here(home, open = way(home)?.let { !it.home || !it.url.startsWith("http://") || HomeReach.sure(home, HomeReach.seen(home, net)) } == true)
     }
 
     /** The one of [homes] whose Home Assistant is [service]. None that would send its sign-in out on the first network it sees ([HomeReach.unseen]). */

@@ -89,6 +89,16 @@ object HomeReach {
         else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
     }
 
+    /**
+     * [home] with another Home Assistant that said, [on] this network, that it's the one at its address: another house, that
+     * only looks the same. It stands, also over a restart, until someone says otherwise (`HaAuth.imHome`) or the phone is on
+     * another connection: not another home that opens in between, nor an answer that was on its way.
+     */
+    fun anotherHere(home: Home, on: HomeNetwork): Home = home.copy(sure = null, stranger = on.which)
+
+    /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
+    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which) net.copy(stranger = true) else net
+
     /** [learnt] for a new [home] that was signed in to [on] that network, if it goes by its address at home. */
     fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && inside(home) == home.base) learnt(home, on) else home
 
@@ -131,22 +141,6 @@ object HomeReach {
     }
 
     @Volatile private var silent: Silent? = null
-
-    /**
-     * Where another Home Assistant said that it is the one at a home's address: the home's id, and that connection. Another
-     * house, that only looks the same. It stands until someone says otherwise ([thisIsIt]) or the phone is on another
-     * connection: not another home that opens in between, nor an answer that was on its way.
-     */
-    @Volatile private var strangers: Map<String, Long> = emptyMap()
-
-    /** Another Home Assistant announces itself at [home]'s own address, [on] this network. */
-    @Synchronized internal fun anotherHere(home: Home, on: HomeNetwork) { strangers = strangers + (home.id to on.which) }
-
-    /** Someone says that this is the home [home] all the same: another Home Assistant may be set up there. */
-    @Synchronized internal fun thisIsIt(home: String) { strangers = strangers - home }
-
-    /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
-    internal fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (strangers[home.id] == net.which) net.copy(stranger = true) else net
 
     /** [mayCarry] now, on the network the phone is on. */
     internal fun allowed(context: Context, home: Home, url: String): Boolean = mayCarry(home, url, seen(home, HomeNetwork.now(context)))

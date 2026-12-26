@@ -72,6 +72,8 @@ data class Home(
     val askedOn: List<String> = emptyList(),
     /** Someone said that the phone's VPN leads home. */
     val vpnHome: Boolean = false,
+    /** The connection on which another Home Assistant said that it's the one at this home's address ([HomeReach.anotherHere]). */
+    val stranger: Long? = null,
     /** The id its Home Assistant announces on the network, once it was heard at [atHome]. */
     val haId: String? = null,
     /** Whether Vitro draws it, or null while nobody has said: then it does. */
@@ -149,9 +151,11 @@ class Homes internal constructor(
         val ownSpaceTaken: Boolean = false,
         /** Someone chose the current home ([HomeNear.holds]). */
         val picked: Picked? = null,
+        /** The connection on which the app went to another home by itself last. */
+        val movedOn: Long? = null,
     ) {
-        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent, picked: Picked? = this.picked) =
-            State(homes, recent, lent, ownSpaceTaken || homes.any { it.space.isEmpty() }, picked)
+        fun with(homes: List<Home> = this.homes, recent: List<String> = this.recent, lent: String? = this.lent, picked: Picked? = this.picked, movedOn: Long? = this.movedOn) =
+            State(homes, recent, lent, ownSpaceTaken || homes.any { it.space.isEmpty() }, picked, movedOn)
 
         fun home(id: String?) = homes.firstOrNull { it.id == id }
         val current: Home? get() = home(recent.firstOrNull())
@@ -193,7 +197,7 @@ class Homes internal constructor(
         val home = s.home(id) ?: return false
         var next = edit(home).copy(id = home.id, space = home.space)
         // Set to another Home Assistant, a panel's or by adb: what was known of the last address says nothing of this one.
-        if (next.base != home.base && home.base != null) next = next.copy(baseAt = null, other = next.other?.copy(checked = false))
+        if (next.base != home.base && home.base != null) next = next.copy(baseAt = null, other = next.other?.copy(checked = false), stranger = null)
         next = next.placed()
         next == home || save(s.with(homes = s.homes.map { if (it.id == id) next else it }))
     }
@@ -230,10 +234,10 @@ class Homes internal constructor(
         val home = s.home(id) ?: return false
         val kept = signIns() ?: return false
         val next = if (signIn == null || where == null || where == home.where) home.copy(dashboard = if (home.isAuto) home.dashboard else moved(home.dashboard, url), addresses = listOf(HomeAddress(url, source, checked = signIn == null, plain = plain)) + home.addresses.drop(1),
-            baseAt = home.where, other = if (signIn == null) home.other else home.other?.copy(checked = false), used = home.used || signIn != null)
+            baseAt = home.where, stranger = null, other = if (signIn == null) home.other else home.other?.copy(checked = false), used = home.used || signIn != null)
         // Signed in at the other one: that's what the home goes by now, and the one it had has to prove itself.
         else home.copy(dashboard = if (home.isAuto) home.dashboard else moved(home.dashboard, url), addresses = listOf(HomeAddress(url, source, plain = plain)),
-            baseAt = where, other = home.base?.let { HomeAddress(it, source, plain = home.address?.plain == true) }, used = true)
+            baseAt = where, stranger = null, other = home.base?.let { HomeAddress(it, source, plain = home.address?.plain == true) }, used = true)
         save(s.with(homes = s.homes.map { if (it.id == id) next else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
     }
 
@@ -245,6 +249,10 @@ class Homes internal constructor(
 
     /** Someone chose the open home, or [picked] was seen again; null once it's over. */
     fun pick(picked: Picked?) = synchronized(lock) { state().let { if (it.picked != picked) save(it.with(picked = picked)) } }
+
+    /** The connection on which the app went to another home by itself: once is enough, also over a restart. */
+    val movedOn: Long? get() = state().movedOn
+    fun moved(on: Long) { synchronized(lock) { state().let { if (it.movedOn != on) save(it.with(movedOn = on)) } } }
 
     /** Makes [id] the current home. Only for `HaAuth.openHome`. */
     internal fun open(id: String): Boolean = synchronized(lock) {
@@ -440,10 +448,10 @@ class Homes internal constructor(
                     .put("addresses", JSONArray(h.addresses.map(::encode)))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
                     .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
-                    .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray)).putOpt("ha_id", h.haId)
+                    .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray)).putOpt("ha_id", h.haId).putOpt("stranger", h.stranger)
             }))
             .put("recent", JSONArray(s.recent)).putOpt("lent", s.lent).put("own_space_taken", s.ownSpaceTaken)
-            .putOpt("picked", s.picked?.let { JSONObject().putOpt("look", it.look).put("which", it.which).put("seen", it.seen) }).toString()
+            .putOpt("picked", s.picked?.let { JSONObject().putOpt("look", it.look).put("which", it.which).put("seen", it.seen) }).putOpt("moved_on", s.movedOn).toString()
 
         private fun decode(text: String): State = JSONObject(text).let { o ->
             State(
@@ -453,7 +461,7 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
                         baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
-                        networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String,
+                        networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String, stranger = if (h.has("stranger")) h.getLong("stranger") else null,
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),
                     )
@@ -462,6 +470,7 @@ class Homes internal constructor(
                 lent = o.opt("lent") as? String,
                 ownSpaceTaken = o.optBoolean("own_space_taken"),
                 picked = o.optJSONObject("picked")?.let { Picked(it.opt("look") as? String, it.optLong("which"), it.optLong("seen")) },
+                movedOn = if (o.has("moved_on")) o.getLong("moved_on") else null,
             )
         }
     }

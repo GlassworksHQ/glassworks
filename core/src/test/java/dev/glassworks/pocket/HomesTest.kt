@@ -259,6 +259,25 @@ class HomesTest {
         assertNull(prefs().homes!!.picked)
     }
 
+    /** A home with the other engine opens in a new process, and what was found out here still counts there. */
+    @Test fun whatWasFoundOutOnAConnectionOutlastsARestart() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        homes.change(one) { it.copy(networks = listOf("ours"), sure = 7) }
+        val net = HomeNetwork(any = true, local = true, look = "ours", which = 7)
+        homes.change(one) { HomeReach.anotherHere(it, net) }
+        homes.moved(7)
+        val left = prefs().homes!!
+        assertEquals(7L, left.movedOn)
+        val h = left.get(one)!!
+        assertFalse(HomeReach.mayCarry(h, local, HomeReach.seen(h, net)))
+        assertTrue("on another connection", HomeReach.mayCarry(h, local, HomeReach.seen(h, net.copy(which = 8))))
+        assertTrue(homes.move(one, "http://192.0.2.44:8123", "manual"))
+        assertNull("that was about the last address", prefs().homes!!.get(one)!!.stranger)
+    }
+
     /** What someone chose was that home: once it's gone, it mustn't keep the one they're at from opening. */
     @Test fun aChoiceGoesWithTheHomeItWasFor() {
         setUp()

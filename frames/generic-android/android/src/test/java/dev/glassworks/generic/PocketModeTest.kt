@@ -2153,7 +2153,7 @@ class PocketModeTest {
 
     @Test fun itMovesByItselfOnceAndAnOfferTakenIsAChoice() = countingEnds {
         on("new")
-        val a = atHome()
+        val a = atHome(wait = 48) // all of this within the five seconds in which it would move by itself
         val (_, cabin) = twoPlaces()
         val homes = KioskPrefs(app).homes!!
         val lake = homes.add("http://lake.local:8123", "manual", "Lake", signIn = StoredAuth("http://lake.local:8123", "http://lake.local:8123/glassworks/", "made-up-lake"))!!.id
@@ -2165,7 +2165,7 @@ class PocketModeTest {
         // As if that one hadn't been heard: it would stay for that alone.
         for (name in listOf("announced", "gathered")) PocketActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.set(a, 0L to emptySet<String>())
         announced!!(HaService("lakes", "Lake", listOf("http://lake.local:8123")))
-        pass(1_600)
+        pass(1_050)
         assertEquals("once for each time the phone comes there", cabin, open)
         assertTrue(anywhere(a).toString(), "You're at Lake" in anywhere(a))
         pass(1_100)
@@ -2189,6 +2189,51 @@ class PocketModeTest {
         pass(3_000)
         assertEquals(house, open)
         assertEquals("https://harbour.exa", field(a).text.toString())
+    }
+
+    /** A stranger with the cabin's address, on a Wi-Fi like the cabin's, and the cabin's id copied. Harbour House is open meanwhile. */
+    @Test fun aStrangerAtTheOtherHomesAddressGetsNothingEither() = countingEnds {
+        on("new")
+        atHome()
+        val (house, cabin) = twoPlaces()
+        KioskPrefs(app).homes!!.change(cabin) { it.copy(networks = listOf("new"), other = null) }
+        cabinSays()
+        announced!!(HaService("stranger", "Someone's", listOf("http://cabin.local:8123")))
+        pass(3_000)
+        assertEquals(house, open)
+        assertTrue(loads().toString(), loads().none { "cabin" in it })
+        assertEquals("new".hashCode().toLong(), KioskPrefs(app).homes!!.get(cabin)!!.stranger)
+    }
+
+    /** The disk is full, say: the home that stays open is nobody's choice. */
+    @Test fun aHomeThatWouldNotOpenIsNoChoice() = countingEnds {
+        val a = atHome()
+        drawn()
+        val (house, cabin) = twoPlaces()
+        settings("$local/lovelace/0")
+        tap(a, "Harbour House")
+        KioskPrefs(app).homes!!.remove(cabin) // gone as it's tapped
+        tap(a, "Cabin")
+        assertEquals(house, open)
+        assertNull(KioskPrefs(app).homes!!.picked)
+    }
+
+    /** "You're at Cabin", and then the house says that it's here too. */
+    @Test fun anOfferGoesOnceTheOpenHomeIsHeardToo() = countingEnds {
+        on("new")
+        val a = atHome()
+        drawn()
+        val (house) = twoPlaces()
+        KioskPrefs(app).homes!!.change(house) { it.copy(haId = "ours") }
+        a.onUserInteraction()
+        cabinSays()
+        pass(1_100)
+        assertTrue(anywhere(a).toString(), "You're at Cabin" in anywhere(a))
+        announced!!(HaService("ours", "Harbour House", listOf("http://192.0.2.10:8123")))
+        pass(1_100)
+        idle()
+        assertFalse(anywhere(a).toString(), "You're at Cabin" in anywhere(a))
+        assertEquals(house, open)
     }
 
     /** Someone is about to do something about it. */

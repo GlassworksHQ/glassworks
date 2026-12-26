@@ -630,9 +630,9 @@ object HaAuth {
     fun removeRefusedListener(l: (Boolean) -> Unit) { refusedListeners -= l }
 
     /** Home Assistant refused [home]'s sign-in, or took it. [epoch]: the one it was asked about, which another may have replaced. */
-    private fun refusedNow(home: String, now: Boolean, epoch: Long) {
+    private fun refusedNow(home: String, now: Boolean, epoch: Long, url: String) {
         val changed = synchronized(homeLock) {
-            if (!stillHome(home) || cache.generation() != epoch) return
+            if (!stillHome(home) || cache.generation() != epoch || takenOut(home, url)) return
             val before = refused != null
             refused = if (now) clock() else null
             // Else it would answer for up to half an hour: nobody would hear that the sign-in works again, and a stranger
@@ -808,7 +808,7 @@ object HaAuth {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.
                     var here = false
                     val kept = synchronized(homeLock) { here = stillHome(home); here && cache.putIf(epoch, r.accessToken, r.expiresIn) }
-                    if (kept && home != null) { refusedNow(home, false, epoch); learnt(home, signIn.haBase, net) }
+                    if (kept && home != null) { refusedNow(home, false, epoch, signIn.haBase); learnt(home, signIn.haBase, net) }
                     done(when {
                         !here -> ANOTHER_HOME
                         // Pocket doesn't wait for this thread to sign out: this sign-in may be over by now, and its token
@@ -828,7 +828,7 @@ object HaAuth {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
                         // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
                         // there says where they are ([homeRefused]).
-                        refusedNow(home, true, epoch)
+                        refusedNow(home, true, epoch, signIn.haBase)
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused) {
                         // invalid_request = client_id mismatch; the token can't be used either way.
@@ -913,8 +913,7 @@ object HaAuth {
     fun imHome(on: HomeNetwork): Boolean {
         val home = home() ?: return false
         // Whatever was announced there is no longer what the home is known by: another Home Assistant may be set up at its address.
-        if (!on.local || !stillOn(on) || prefs.homes?.change(home) { HomeReach.learnt(it, on).let { h -> h.copy(haId = null, addresses = h.addresses.map { a -> a.copy(id = null) }) } } != true) return false
-        HomeReach.thisIsIt(home)
+        if (!on.local || !stillOn(on) || prefs.homes?.change(home) { HomeReach.learnt(it, on).let { h -> h.copy(haId = null, stranger = null, addresses = h.addresses.map { a -> a.copy(id = null) }) } } != true) return false
         lookedOn = null // its Home Assistant may still have to say that the address there is its own
         return true
     }

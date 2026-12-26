@@ -177,7 +177,7 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        val there = if (savedInstanceState == null) near()?.takeIf { it.open }?.home?.also(::goTo) else null
+        val there = if (savedInstanceState == null) near()?.takeIf { it.open && prefs.homes?.movedOn != HomeNetwork.now(this).which }?.home?.also(::goTo) else null
         loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, atHome = { askedAbout?.let(::imHome) }, slow = ::showWayOut, over = { finderFrame })
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
@@ -534,15 +534,15 @@ class PocketActivity : Activity() {
     }
 
     private fun goTo(home: Home) {
-        movedOn = HomeNetwork.now(this).which
+        prefs.homes?.moved(HomeNetwork.now(this).which)
         if (HaAuth.openHome(home.id)) arrived = T("pocket.near.opened", "home" to home.title)
     }
 
     /** What to say once the page of the home that opened by itself is there. */
     private var arrived: String? = null
 
-    /** Someone chose the home that's open now. */
-    private fun chosen() { prefs.homes?.let { HomeNear.chosen(this, it) } }
+    /** Someone chose the home [id]. If it can't be opened, the one that stays open is nobody's choice. */
+    private fun choose(id: String) { if (HaAuth.openHome(id)) prefs.homes?.let { HomeNear.chosen(this, it) } }
 
     /**
      * Whether the app may go to another home by itself: once for each time the phone comes somewhere, and never away from
@@ -551,14 +551,11 @@ class PocketActivity : Activity() {
      * someone goes on at the home's other address, if there's one to go on at: then they're still at it.
      */
     private fun mayMove(net: HomeNetwork): Boolean = when {
-        finderFrame != null || signsInElsewhere || menu.isOpen || movedOn == net.which -> false
+        finderFrame != null || signsInElsewhere || menu.isOpen || prefs.homes?.movedOn == net.which -> false
         closedInUse && !failed && withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true -> false
         failed || loading.isShowing -> !usingIt
         else -> untouched
     }
-
-    /** The connection on which the app went to another home by itself last. */
-    private var movedOn: Long? = null
 
     /**
      * The phone is at another home. It opens if it may ([mayMove]). Else it's only offered, once for each time the phone comes
@@ -567,7 +564,7 @@ class PocketActivity : Activity() {
      */
     private fun offer(): Boolean {
         if (finderFrame != null || signsInElsewhere) return false // someone is at the homes already
-        val (home, opens) = near() ?: return false
+        val (home, opens) = near() ?: run { offering?.goAway(); offering = null; return false } // the open one was heard here too, say
         val net = HomeNetwork.now(this)
         if (opens && mayMove(net)) {
             changeHome { goTo(home) }
@@ -577,12 +574,14 @@ class PocketActivity : Activity() {
         val here = home.id to net.which
         if (offered == here) return false
         offered = here
-        say(T("pocket.near.offer", "home" to home.title), T("pocket.near.open") to { changeHome { HaAuth.openHome(home.id); chosen() } })
+        say(T("pocket.near.offer", "home" to home.title), T("pocket.near.open") to { changeHome { choose(home.id) } })
+        offering = word
         askedAbout = net // it goes when the phone does
         return false
     }
 
     private var offered: Pair<String, Long>? = null
+    private var offering: HomeWord? = null
 
     /** One time of listening, [on] that connection. What an earlier one still has on its way counts for nothing, nor what was heard on another network. */
     private class Listening(val on: Long) { var stop: () -> Unit = {} }
@@ -622,20 +621,24 @@ class PocketActivity : Activity() {
     }
 
     private fun heard(service: HaService, on: Long) {
-        withHome { homes, home ->
-            val id = service.id ?: return@withHome
-            val net = HomeReach.seen(home, HomeNetwork.now(this))
-            if (!service.isAt(HomeReach.inside(home) ?: return@withHome)) return@withHome
+        val homes = prefs.homes ?: return
+        val id = service.id ?: return
+        val now = HomeNetwork.now(this)
+        // Every home with that address, before any of them opens: at the open one's house another's address is this one's too.
+        for (home in homes.all) {
+            val net = HomeReach.seen(home, now)
+            val open = home.id == prefs.homeId
+            if (!service.isAt(HomeReach.inside(home) ?: continue)) continue
             when {
                 // The home's own, or someone who says the same: that opens no way for its sign-in ([HomeReach]).
                 id in home.ids || net.stranger -> Unit
                 // Another house's, with the same address.
-                home.ids.isNotEmpty() -> { HomeReach.anotherHere(home, net); homes.change(home.id) { it.copy(sure = null) }; leaveNetwork(); networkChanged() }
-                pageShown && HomeReach.sure(home, net) -> homes.change(home.id) { it.copy(haId = id) }
+                home.ids.isNotEmpty() -> { homes.change(home.id) { HomeReach.anotherHere(it, net) }; if (open) { leaveNetwork(); networkChanged() } }
+                open && pageShown && HomeReach.sure(home, net) -> homes.change(home.id) { it.copy(haId = id) }
                 else -> Unit
             }
         }
-        val home = prefs.homes?.let { HomeNear.announced(it.signedIn, service) } ?: return
+        val home = HomeNear.announced(homes.signedIn, service) ?: return
         if (gathered.first != on) gathered = on to emptySet()
         if (home.id in gathered.second) return
         gathered = on to gathered.second + home.id
@@ -807,7 +810,7 @@ class PocketActivity : Activity() {
         override fun openHomeAssistantApp() = this@PocketActivity.openHomeAssistantApp()
         override fun useAsWallPanel() { if (PocketMode.choose(this@PocketActivity, runtime, pocket = false)) restart() else toast(T("pocket.notDone")) }
         override fun signOut() = HaAuth.signOut("pocket-settings")
-        override fun openHome(id: String) = changeHome { HaAuth.openHome(id); chosen() }
+        override fun openHome(id: String) = changeHome { choose(id) }
         override fun addHome() = this@PocketActivity.addHome()
         override fun addresses() = showAddresses()
         override fun removeHome() = changeHome { if (prefs.homeId?.let(HaAuth::removeHome) == false) toast(T("pocket.homes.notRemoved")) }
@@ -838,7 +841,7 @@ class PocketActivity : Activity() {
         val homes = prefs.homes
         val look = OverlayLook(NIGHT)
         val view = HomeFinder(this, look, why, homes?.current, homes?.all.orEmpty(), addresses = loading.isStuck || asksHere, object : HomeFinder.Actions {
-            override fun open(id: String) = changeHome { HaAuth.openHome(id); chosen() }
+            override fun open(id: String) = changeHome { choose(id) }
             override fun signInAgain() = HaAuth.signInAgain { toast(T("pocket.notDone")) } // its login page comes as it's signed out
             override fun close() = closeFinder()
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
@@ -935,7 +938,7 @@ class PocketActivity : Activity() {
             val here = all.indexOfFirst { it.id == prefs.homeId }
             if (all.size < 2 || here < 0 || finderFrame != null || menu.isOpen) null
             else all[(here + step).mod(all.size)].let { it to all.names().getValue(it.id) }
-        }, open = { changeHome { HaAuth.openHome(it.id); chosen() } }, all = { findHome(if (HaAuth.homeRefused) HomeFinder.Why.REFUSED else HomeFinder.Why.OTHERS) })
+        }, open = { changeHome { choose(it.id) } }, all = { findHome(if (HaAuth.homeRefused) HomeFinder.Why.REFUSED else HomeFinder.Why.OTHERS) })
     }
 
     private fun toast(words: String) = Toast.makeText(this, words, Toast.LENGTH_LONG).show()

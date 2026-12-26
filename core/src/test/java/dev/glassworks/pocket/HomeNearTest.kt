@@ -43,6 +43,19 @@ class HomeNearTest {
         assertEquals("https proves itself", "a" to true, here(listOf(https), wifi("one")))
     }
 
+    /** At a Wi-Fi's own sign-in page there's no way in yet, and once it's done with, there would be one over http. */
+    @Test fun withNoWayInNothingOpensByItself() {
+        val portal = wifi("one").copy(portal = true)
+        val plain = home("a", "one")
+        for (h in listOf(plain, plain.copy(other = away))) assertEquals("$h", "a" to false, here(listOf(h), portal))
+        assertEquals("nor when it's heard", "a" to false, here(listOf(plain), portal, null, "a"))
+        assertEquals("sure on this connection, that page counts for nothing", "a" to true, here(listOf(plain.copy(sure = 1)), portal))
+        assertEquals("heard where it has never been, with no address for outside", "a" to false, here(listOf(plain), wifi("cafe"), null, "a"))
+        val stranger = plain.copy(stranger = 1)
+        assertEquals("someone else has its address here", "a" to false, here(listOf(stranger), wifi("one"), null, "a"))
+        assertEquals("which https doesn't mind", "a" to true, here(listOf(stranger.copy(other = away)), wifi("one"), null, "a"))
+    }
+
     /** Two houses with the same router: what's announced there says which one it is. */
     @Test fun whatIsAnnouncedCountsForMoreThanALook() {
         val homes = listOf(home("house", "same"), home("cabin", "same"))

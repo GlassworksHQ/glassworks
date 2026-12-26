@@ -976,26 +976,26 @@ class HomesSignInTest {
         x.slow = "x-one"
         val late = ask(force = true)
         assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
-        HomeReach.anotherHere(homes.get(a)!!, net)
-        homes.change(a) { it.copy(sure = null) }
+        homes.change(a) { HomeReach.anotherHere(it, net) }
         x.go.countDown()
         assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), late.get())
         assertNull(homes.get(a)!!.sure)
     }
 
-    /** Nor does another home that opens in between. Another connection does, and someone's word. */
+    /** Nor does another home that opens in between, or a new start of the app. Another connection does, and someone's word. */
     @Test fun aLookAtAnotherHomeDoesntUndoItEither() {
         val (a, b) = two()
         token()
-        HomeReach.anotherHere(homes.get(a)!!, net)
+        homes.change(a) { HomeReach.anotherHere(it, net) }
         assertTrue(HaAuth.openHome(b))
         assertTrue(HaAuth.openHome(a))
+        assertEquals("it's on disk", net.which, KioskPrefs(app).homes!!.get(a)!!.stranger)
         x.asked.clear()
         assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), ask(force = true).get())
         assertEquals(emptyList<String>(), x.asked.toList())
         assertTrue(HaAuth.imHome(net))
         assertEquals("x for x-one", token(force = true))
-        HomeReach.anotherHere(homes.get(a)!!, net)
+        homes.change(a) { HomeReach.anotherHere(it, net) }
         net = home.copy(which = 9)
         look()
         assertEquals("the next time there", "x for x-one", token(force = true))
