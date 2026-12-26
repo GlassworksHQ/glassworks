@@ -80,6 +80,7 @@ class LightRingColorTest {
             val x = side / 2 + side * 145 / 320.0 * cos(angle)
             val y = side / 2 + side * 145 / 320.0 * sin(angle)
             assertEquals("the dot at $brightness", Color.WHITE, picture.getPixel(x.toInt(), y.toInt()))
+            picture.recycle()
         }
     }
 }

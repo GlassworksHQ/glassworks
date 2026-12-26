@@ -764,7 +764,7 @@ object ParityReportWriter {
     private fun markdown(results: List<ParityResult>, haVersion: String) = buildString {
         appendLine("# Vitro parity report")
         appendLine()
-        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, text position, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
+        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure (bounds, text position, font size, texts and card slots) and, where that matches, on wrong colors; the rest of how a card looks is the device run's. The pixels and region columns are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
         appendLine()
         appendLine("| Status | Frame | Case | Pixels | Region Δ | Bounds Δ | Font Δ | Texts | Why |")
         appendLine("|---|---|---|---:|---:|---:|---:|---:|---|")
