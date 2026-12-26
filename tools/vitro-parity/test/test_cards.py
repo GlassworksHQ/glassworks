@@ -49,6 +49,12 @@ class CardsCacheTests(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
+    def test_pin_knows_every_pinned_card(self):
+        # `pin` writes the file anew from CARDS: a card only cards.json has would be gone after the next one.
+        def kept(c, tag):
+            return (c["name"], c["repo"], c[tag], c["license"], c["main"], bool(c.get("on_demand")))
+        self.assertEqual([kept(c, "version") for c in cards.load()], [kept(c, "tag") for c in cards.CARDS])
+
     def test_corrupt_cached_card_is_deleted_and_redownloaded(self):
         os.makedirs(os.path.dirname(self.dest), exist_ok=True)
         with open(self.dest, "wb") as f:

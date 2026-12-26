@@ -31,6 +31,58 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 431.31,
+   "y": 24,
+   "w": 82.52,
+   "h": 36,
+   "type": "hui-power-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 521.83,
+   "y": 24,
+   "w": 85.05,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 614.88,
+   "y": 24,
+   "w": 108.36,
+   "h": 36,
+   "type": "hui-gas-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 731.23,
+   "y": 24,
+   "w": 117.44,
+   "h": 36,
+   "type": "hui-water-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -57,6 +109,110 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "House",
+   "x": 35,
+   "y": 4.8,
+   "w": 29.39,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "813 W",
+   "x": 35,
+   "y": 15.8,
+   "w": 34.52,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Outdoor",
+   "x": 35,
+   "y": 4.8,
+   "w": 37.05,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 35,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Gas flow rate",
+   "x": 35,
+   "y": 4.8,
+   "w": 60.36,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "0",
+   "x": 35,
+   "y": 15.8,
+   "w": 6.92,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Water flow rate",
+   "x": 35,
+   "y": 4.8,
+   "w": 69.44,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(94, 94, 94)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "0",
+   "x": 35,
+   "y": 15.8,
+   "w": 6.92,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(20, 20, 20)",
    "transform": "none"
   }

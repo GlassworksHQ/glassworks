@@ -10742,6 +10742,13 @@ every panel's first load the feature is narrow at every width. In Firefox, witho
 wide, with four buttons (**verified**). Vitro draws the narrow one on purpose (#1531, "decided once, on the feature's
 first render"). So the hook didn't settle a race; it changed what HA shows, and it was removed.
 
+**Corrected on 2026-12-24 (#4287).** What HA shows there is its own bug, and Vitro no longer copies it. The feature is
+the only one of HA's cards, features and rows with a narrow form that measures itself once and never again (**read**,
+20260930.5, 20261028.8 and 20261125.6): a wide tile loses previous and next because it was measured before the view had
+its columns. In Chromium the same page shows all four (**verified**, the host references). Vitro goes by the row's real
+width now, and these cases compare with an HA that measures again (`oracle-patches/4287.json`), a change to this one
+feature and not to the view's columns.
+
 ### Fix
 
 `lib/devicepage.mjs` (`apexSettle`, in the device probe): an apexcharts-card chart whose drawn width

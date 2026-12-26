@@ -367,6 +367,19 @@ class EntitiesColumnTest {
         assertEquals(listOf(45.5f, 45.5f), halves.map { it.exactBox })
     }
 
+    @Test fun aTextCutInItsLastHalfPixelBeginsWhereItsBoxDoes() {
+        // It fits the 46 px of its view and not its share, 45.5: it's cut, so it isn't at the end (#4482).
+        val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"}]}""")
+        val t = all(c).filterIsInstance<dev.glassworks.engine.vitro.ui.GeckoCutText>().single { it.text.toString() == "Garden" }
+        fun wide() = android.text.Layout.getDesiredWidth(t.text, t.paint)
+        repeat(4) { t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, t.textSize * 45.75f / wide()) }
+        assertEquals(45.75f, wide(), 0.15f)
+        layout(c, 150)
+        assertEquals(46 to 45.5f, t.width to t.exactBox)
+        assertTrue("cut", t.layout.getEllipsisCount(0) > 0 || "\u2026" in t.layout.text)
+        assertEquals(0f, t.layout.getLineLeft(0), 0.01f)
+    }
+
     @Test fun aTextRowKeepsTheLetterThatFitsItsLastHalfPixel() {
         // Half the widths give a half px more than the view has: some letters fit only there (#3882).
         val c = card("""{"type": "entities", "entities": [{"type": "text", "name": "Washing machine door", "text": "Upstairs Guest Bedroom Reading Nook"}]}""")

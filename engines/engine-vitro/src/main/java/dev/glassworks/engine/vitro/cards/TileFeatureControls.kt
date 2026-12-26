@@ -7,11 +7,8 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
-import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.MUSHROOM_TEMPLATE
 import dev.glassworks.engine.vitro.cards.TileCardView.Companion.featureFill
 import dev.glassworks.engine.vitro.data.EntityState
@@ -26,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import java.util.Locale
+import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.model.truthyText
 
 // What HA 2026.12's tile features share (frontend 20261125.1): `ha-control-button-group`, the feature bits they read,
@@ -59,10 +57,16 @@ internal class ButtonGroup(
     private val guardTap: Boolean = false,
     private val absorbDisabled: Boolean = false,
     private val solidActive: Boolean = false,
+    /** Which of the buttons a row this wide has, CSS px as HA's `clientWidth` rounds them; null: all of them, however narrow. */
+    private val forWidth: ((List<GroupButton>, Int) -> List<GroupButton>)? = null,
 ) : MirrorLinearLayout(ctx.context) {
     private var keys: List<String>? = null
     private val views = ArrayList<Pair<FrameLayout, MdiIconView>>()
     private var current: List<GroupButton> = emptyList()
+
+    /** The buttons [bind] was last given, and the width [forWidth] was last asked with; -1 before the first measure. */
+    private var given: List<GroupButton> = emptyList()
+    private var widthCss = -1
 
     init {
         orientation = HORIZONTAL
@@ -77,8 +81,9 @@ internal class ButtonGroup(
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
         val exact = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
+        if (exact) fitTo((width / ctx.dp).roundToInt())
+        val gaps = ctx.px(12f) * (childCount - 1).coerceAtLeast(0)
         val least = ctx.px(20f).let { if (noStretch || !exact) it else minOf(it, width) }
         val minimum = least * childCount + gaps
         // An icon shrinks with a button narrower than it.
@@ -103,7 +108,21 @@ internal class ButtonGroup(
         super.onDetachedFromWindow()
     }
 
+    /** Shows the buttons a row of [css] px has: in the measure pass, so that the frame it's for is drawn with them. */
+    private fun fitTo(css: Int) {
+        if (forWidth == null || css == widthCss) return
+        widthCss = css
+        val fitting = forWidth.invoke(given, css)
+        if (fitting.map { it.key } != keys) show(fitting, measuring = true)
+    }
+
     fun bind(buttons: List<GroupButton>) {
+        given = buttons
+        show(if (forWidth == null || widthCss < 0) buttons else forWidth.invoke(buttons, widthCss), measuring = false)
+    }
+
+    /** Makes the row [buttons]. While [measuring] it asks for no other layout: the one it's in measures them. */
+    private fun show(buttons: List<GroupButton>, measuring: Boolean) {
         val previous = current
         current = buttons
         val k = buttons.map { it.key }
@@ -116,7 +135,8 @@ internal class ButtonGroup(
                 restoreFocus = k.indices.filter { k[it] == button.key }.getOrNull(occurrence) ?: -1
             }
             keys = k
-            removeAllViews()
+            // A finger on one of them is let go: the button it was on may be gone, or another one now.
+            if (measuring) removeAllViewsInLayout() else removeAllViews()
             views.clear()
             buttons.forEachIndexed { i, _ ->
                 val icon = MdiIconView(ctx.context).apply { alpha = 0.95f }
@@ -127,10 +147,12 @@ internal class ButtonGroup(
                     // ha-control-button: a `<button>` named by its label.
                     VitroAccess.role(this, A11yRole.BUTTON)
                     addView(icon, FrameLayout.LayoutParams(ctx.px(20f), ctx.px(20f), Gravity.CENTER))
-                    setGuardedClickListener { v -> if (v.isEnabled) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
+                    // A tap lands a moment after the finger lifts: one on a button that's gone by then does nothing.
+                    setGuardedClickListener { v -> if (v.isEnabled && v.parent === this@ButtonGroup) current.getOrNull(i)?.takeIf { !it.disabled }?.onTap?.invoke() }
                     if (guardTap) ActionGestures.guardTap(this)
                 }
-                addView(box, LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = ctx.px(12f) })
+                val lp = LayoutParams(0, MATCH_PARENT, 1f).apply { if (i > 0) marginStart = ctx.px(12f) }
+                if (measuring) addViewInLayout(box, -1, lp, true) else addView(box, lp)
                 views += box to icon
             }
         }
@@ -177,37 +199,16 @@ internal const val MEDIA_REPEAT_SET = 262144
 internal const val TARGET_TEMPERATURE_DEBOUNCE_MS = 1000L
 
 /** The playback feature drops previous and next under this width (CSS px), with more than three buttons. */
-internal const val MEDIA_NARROW_WIDTH = 200f
+private const val MEDIA_NARROW_WIDTH = 200
 
 /**
- * The width (px) [v]'s box has inside [card] at the card's present width, worked out down from the card through the
- * boxes it sits in, not read from [v]: a feature, or the column it sits in, may not have been laid out since it came
- * back from under HA's not-found warning (GONE there, laid out at a width the card may no longer have), or ever. A
- * box at a set width (the inline slot, which the card sizes on each measure) has that width; one that fills its parent
- * has the parent's content box less its margins; one that shares a row by weight (the two columns under an inline
- * feature) has its share of what the row's margins leave. 0 or less while the card hasn't been laid out.
+ * HA's `_filterNarrow` (`hui-media-player-playback-card-feature.ts`): the playback buttons a row of [css] px has. HA reads
+ * that width once, before the dashboard has its columns when it loads, and then has a tile without previous and next
+ * however wide it is (#4287). Here it's the row's width, whenever it changes.
  */
-internal fun featureBoxWidth(card: View, v: View): Int {
-    if (v === card) return card.width
-    val parent = v.parent as? ViewGroup ?: return v.width
-    val lp = v.layoutParams
-    fun margins(c: View) = (c.layoutParams as? ViewGroup.MarginLayoutParams)?.let { it.leftMargin + it.rightMargin } ?: 0
-    val weight = (lp as? LinearLayout.LayoutParams)?.weight ?: 0f
-    val shares = parent is LinearLayout && parent.orientation == LinearLayout.HORIZONTAL && weight > 0f && lp.width == 0
-    if (lp.width > 0 && !shares) return lp.width
-    if (lp.width != MATCH_PARENT && !shares) return v.width
-    val inner = featureBoxWidth(card, parent) - parent.paddingLeft - parent.paddingRight
-    if (!shares) return inner - margins(v)
-    val shown = (0 until parent.childCount).map { parent.getChildAt(it) }.filter { it.visibility != View.GONE }
-    val weighted = shown.filter { (it.layoutParams as? LinearLayout.LayoutParams)?.let { p -> p.weight > 0f && p.width == 0 } == true }
-    val fixed = shown.filter { it !in weighted }
-    // LinearLayout shares out what fixed-width siblings (e.g. an inline-below divider gutter) leave.
-    if (fixed.any { it.layoutParams.width < 0 }) return v.width
-    val fixedW = fixed.sumOf { it.layoutParams.width + margins(it) }
-    val total = weighted.sumOf { (it.layoutParams as LinearLayout.LayoutParams).weight.toDouble() }
-    if (total <= 0.0) return v.width
-    return (((inner - fixedW - weighted.sumOf { margins(it) }).coerceAtLeast(0)) * weight / total).toInt()
-}
+internal fun playbackForWidth(buttons: List<GroupButton>, css: Int): List<GroupButton> =
+    if (css >= MEDIA_NARROW_WIDTH || buttons.size <= 3) buttons
+    else buttons.filter { it.key != "media_previous_track" && it.key != "media_next_track" }
 
 /** HA's `MEDIA_PLAYER_PLAYBACK_CONTROLS_FEATURES` (`media-player-playback-controls.ts`): a control needs any of these. */
 internal val MEDIA_CONTROL_FEATURES = linkedMapOf(

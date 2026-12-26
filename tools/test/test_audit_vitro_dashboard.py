@@ -95,6 +95,24 @@ class AuditVitroDashboardTest(unittest.TestCase):
         _, out, _ = run_audit(view({"opacity": " 0.25 "}))
         self.assertIn("-> NATIVE", out)
 
+    def test_icons_of_other_sets_are_noted_where_the_engine_draws_them(self):
+        def noted(dashboard):
+            out = run_audit(dashboard)[1]
+            return [line.split("WARN  ")[1].split(":")[0] for line in out.splitlines() if "WARN" in line and "icon set" in line]
+        tile = {"type": "tile", "entity": "light.a", "icon": "mdi:lamp"}
+        badge = {"type": "entity", "entity": "light.a", "icon": "phu:ard"}
+        cards = [{**tile, "icon": "MDI:lamp"}, {**tile, "icon": "Hass:lamp"}, {**tile, "icon": " PHU:Ard "}]
+        self.assertEqual(noted({"views": [{"cards": cards}]}), ["view_0/card[2]"])
+        sent = {"action": "perform-action", "perform_action": "script.a", "data": {"variables": {"icon": "phu:ard"}}}
+        self.assertEqual(noted({"views": [{"cards": [{**tile, "tap_action": sent}]}]}), [])
+        self.assertEqual(noted({"views": [{"type": "sections", "badges": ["light.b", badge]}]}), ["view_0/badge[1]"])
+        self.assertEqual(noted({"views": [{"type": "panel", "cards": [tile], "badges": [badge]}]}), [])
+        button = {"type": "custom:button-card", "entity": "light.a", "template": "room"}
+        templates = {"room": {"icon": "phu:ard"}}
+        self.assertEqual(noted({"button_card_templates": templates, "views": [{"cards": [button, {**button, "icon": "mdi:lamp"}]}]}), ["view_0/card[0]"])
+        pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#a", "icon": "phu:ard", "cards": [{**tile, "icon": "phu:ard"}]}
+        self.assertEqual(noted({"views": [{"cards": [pop_up]}]}), [])
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)

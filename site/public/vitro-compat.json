@@ -1651,8 +1651,9 @@
         }
       },
       "icon": {
-        "pattern": "^\\s*(mdi|hass):[A-Za-z0-9-]+\\s*$",
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "pattern": "^\\s*((mdi|hass):[A-Za-z0-9-]+|(?!(mdi|hass|hassio|hademo):)[A-Za-z][A-Za-z0-9_-]*:[A-Za-z0-9_-]+)\\s*$",
+        "why": "an icon is a set and a name, such as `mdi:lamp`",
+        "note": "Another set's icon is read out of the set's own files on Home Assistant (#3350, IconSets). A set Vitro can't find or read sends the view to HA's frontend when it opens (IconSets.unread), which a checker can't know. HA's own hassio: and hademo: aren't sets a dashboard names."
       },
       "rowEntity": {
         "entity": [
@@ -2004,7 +2005,8 @@
               "row": "@rowConfig"
             }
           },
-          "custom:slider-entity-row": "@sliderRow"
+          "custom:slider-entity-row": "@sliderRow",
+          "custom:multiple-entity-row": "@multiRow"
         }
       },
       "sliderRow": {
@@ -2371,7 +2373,7 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "an icon is a set and a name, such as `mdi:lamp`"
               },
               "show_name": {
                 "values": [
@@ -2421,7 +2423,7 @@
                     ]
                   }
                 ],
-                "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                "why": "an icon is a set and a name, such as `mdi:lamp`"
               },
               "show_name": {
                 "values": [
@@ -4180,8 +4182,17 @@
         "note": "a number (YAML reads an unquoted 16:9 as one) is no ratio: parseAspectRatio skips anything but a string, here and in 2026.10"
       },
       "elementPosition": {
-        "pattern": "^[ \\t\\n\\r\\f]*-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px)[ \\t\\n\\r\\f]*$",
-        "why": "Vitro places an element by a left/top in % or px only, up to six digits before the point"
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|-?([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(%|px))[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro places an element by a left/right/top/bottom in %, px, or 0 only, up to six digits before the point"
       },
       "cssPx": {
         "pattern": "^[ \\t\\n\\r\\f]*([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px[ \\t\\n\\r\\f]*$",
@@ -4276,7 +4287,9 @@
       "elementStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4295,12 +4308,14 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, top, width, height, opacity, layer and 2D transform"
+        "why": "Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4323,13 +4338,15 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state icon's left, top, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
+        "why": "Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
         "note": "`--iron-icon-*`: ha-icon.ts (frontend 20261125.5) makes an `iron-icon`, which its frontend doesn't define, for an icon of an old-style icon set only; nothing else reads them. HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4350,12 +4367,148 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only an icon's left, top, width, height, opacity, --mdc-icon-size, color and 2D transform"
+        "why": "Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform"
+      },
+      "elementBorderWidthSide": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro reads border widths in px, 0, or thin/medium/thick only"
+      },
+      "elementBorderWidth": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)){0,3}[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro reads 1 to 4 border widths in px, 0, or thin/medium/thick only"
+      },
+      "elementBorderStyleSide": {
+        "values": [
+          "solid",
+          "none",
+          "hidden"
+        ],
+        "why": "Vitro draws solid, none, or hidden borders only"
+      },
+      "elementBorderStyle": {
+        "pattern": "^[ \\t\\n\\r\\f]*(solid|none|hidden)([ \\t\\n\\r\\f]+(solid|none|hidden)){0,3}[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws solid, none, or hidden borders only"
+      },
+      "elementBorderColor": {
+        "anyOf": [
+          "@cssColorLiteral",
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*[cC][uU][rR][rR][eE][nN][tT][cC][oO][lL][oO][rR][ \\t\\n\\r\\f]*$"
+          }
+        ],
+        "why": "Vitro reads a CSS color literal or currentcolor for border-color"
+      },
+      "elementBorder": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(none|hidden|0|((?:(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]+)?solid(?:[ \\t\\n\\r\\f]+(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?|solid[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)(?:[ \\t\\n\\r\\f]+(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?|(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+(?:(?:(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]+)?solid|solid[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick))|(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px|thin|medium|thick)[ \\t\\n\\r\\f]+(?:(?!(?:none|hidden|dotted|dashed|double|groove|ridge|inset|outset|solid|thin|medium|thick|inherit|initial|unset|revert|auto)(?:[ \\t\\n\\r\\f]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+solid))[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro draws solid, none, or hidden borders in px, 0, or thin/medium/thick only"
+      },
+      "elementBorderRadius": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))){0,3}[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro reads 1 to 4 border-radius lengths in px, %, or 0 (no elliptical / radii)"
+      },
+      "elementBoxShadow": {
+        "pattern": "^[ \\t\\n\\r\\f]*(none|(?:(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?|(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?(?:[ \\t\\n\\r\\f]+(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(?:(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\))[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?|(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px)(?:[ \\t\\n\\r\\f]+(?:0|-?(?:[0-9]{1,6}(?:\\.[0-9]+)?|\\.[0-9]+)px))?)?(?:[ \\t\\n\\r\\f]+(?:(?!(?:inset|none|inherit|initial|unset|revert)(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z]+|#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|[rR][gG][bB][aA]?\\([^()]*\\)|[hH][sS][lL][aA]?\\([^()]*\\)|[hH][wW][bB]\\([^()]*\\)))?))*)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro draws outer CSS box-shadow layers in px or 0 only (no inset)"
+      },
+      "elementPaddingSide": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro reads image padding in non-negative px, %, or 0 only"
+      },
+      "elementPaddingBox": {
+        "anyOf": [
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))([ \\t\\n\\r\\f]+(0|([0-9]{1,6}(\\.[0-9]+)?|\\.[0-9]+)(px|%))){0,3}[ \\t\\n\\r\\f]*$"
+          },
+          {
+            "values": [
+              0
+            ]
+          }
+        ],
+        "why": "Vitro reads 1 to 4 image padding values in non-negative px, %, or 0 only"
+      },
+      "imageElementStyle": {
+        "keys": {
+          "left": "@elementPosition",
+          "right": "@elementPosition",
+          "top": "@elementPosition",
+          "bottom": "@elementPosition",
+          "opacity": {
+            "range": [
+              0,
+              1
+            ]
+          },
+          "z-index": "@elementLayer",
+          "pointer-events": {
+            "values": [
+              "auto",
+              "none"
+            ]
+          },
+          "filter": "@elementFilter",
+          "width": "@elementSize",
+          "height": "@elementSize",
+          "transform": "@elementTransform",
+          "padding": "@elementPaddingBox",
+          "padding-top": "@elementPaddingSide",
+          "padding-right": "@elementPaddingSide",
+          "padding-bottom": "@elementPaddingSide",
+          "padding-left": "@elementPaddingSide"
+        },
+        "why": "Vitro reads only an image element's left, right, top, bottom, width, height, padding, opacity, layer and 2D transform"
       },
       "stateLabelStyle": {
         "keys": {
           "left": "@elementPosition",
+          "right": "@elementPosition",
           "top": "@elementPosition",
+          "bottom": "@elementPosition",
           "opacity": {
             "range": [
               0,
@@ -4384,9 +4537,55 @@
           "color": "@cssColorLiteral",
           "width": "@elementSize",
           "height": "@elementSize",
-          "transform": "@elementTransform"
+          "transform": "@elementTransform",
+          "border": "@elementBorder",
+          "border-top": "@elementBorder",
+          "border-right": "@elementBorder",
+          "border-bottom": "@elementBorder",
+          "border-left": "@elementBorder",
+          "border-width": "@elementBorderWidth",
+          "border-top-width": "@elementBorderWidthSide",
+          "border-right-width": "@elementBorderWidthSide",
+          "border-bottom-width": "@elementBorderWidthSide",
+          "border-left-width": "@elementBorderWidthSide",
+          "border-style": "@elementBorderStyle",
+          "border-top-style": "@elementBorderStyleSide",
+          "border-right-style": "@elementBorderStyleSide",
+          "border-bottom-style": "@elementBorderStyleSide",
+          "border-left-style": "@elementBorderStyleSide",
+          "border-color": "@elementBorderColor",
+          "border-top-color": "@elementBorderColor",
+          "border-right-color": "@elementBorderColor",
+          "border-bottom-color": "@elementBorderColor",
+          "border-left-color": "@elementBorderColor",
+          "border-radius": "@elementBorderRadius",
+          "box-shadow": "@elementBoxShadow",
+          "text-align": {
+            "values": [
+              "left",
+              "right",
+              "center",
+              "start",
+              "end"
+            ]
+          },
+          "display": {
+            "values": [
+              "block",
+              "inline-block",
+              "inline",
+              "none"
+            ]
+          },
+          "overflow": {
+            "values": [
+              "visible",
+              "hidden",
+              "clip"
+            ]
+          }
         },
-        "why": "Vitro reads only a state label's left, top, width, height, opacity, layer, 2D transform, color, background-color, font-size, font-weight, font-family, direction and one text-shadow"
+        "why": "Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip)"
       },
       "pictureGlanceEntity": {
         "anyOf": [
@@ -4576,7 +4775,7 @@
                   },
                   "aspect_ratio": "@aspectRatio",
                   "title": "text",
-                  "style": "@elementStyle",
+                  "style": "@imageElementStyle",
                   "tap_action": "@haAction",
                   "hold_action": "@haAction",
                   "double_tap_action": "@haAction"
@@ -4619,7 +4818,7 @@
                   },
                   "aspect_ratio": "@aspectRatio",
                   "title": "text",
-                  "style": "@elementStyle",
+                  "style": "@imageElementStyle",
                   "tap_action": "@haAction",
                   "hold_action": "@haAction",
                   "double_tap_action": "@haAction"
@@ -4819,7 +5018,7 @@
             ]
           }
         ],
-        "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+        "why": "an icon is a set and a name, such as `mdi:lamp`"
       },
       "bubbleLayout": {
         "values": [
@@ -7179,6 +7378,340 @@
           "margin": "@cssMarginBox",
           "padding": "@cssBox"
         }
+      },
+      "multiText": {
+        "pattern": "^(?![\\s\\S]*\\{[{%#])",
+        "why": "a template"
+      },
+      "multiFormat": {
+        "pattern": "^\\s*(relative|total|date|time|datetime|duration|duration-m|duration-h|upper|lower|capitalize|title|(precision[0-9]|((kilo|mega|milli)[0-9]?)|brightness|percent|invert|position|celsius_to_fahrenheit|fahrenheit_to_celsius)(\\s*,\\s*(precision[0-9]|((kilo|mega|milli)[0-9]?)|brightness|percent|invert|position|celsius_to_fahrenheit|fahrenheit_to_celsius))*)\\s*$",
+        "why": "a format multiple-entity-row doesn't have"
+      },
+      "multiStyles": {
+        "keys": {
+          "text-align": {
+            "values": [
+              "left",
+              "right",
+              "center",
+              "start",
+              "end"
+            ]
+          },
+          "font-weight": {
+            "values": [
+              "normal",
+              "bold",
+              400,
+              700,
+              "400",
+              "700"
+            ]
+          },
+          "font-size": "@cssPx",
+          "color": "@cssColorLiteral"
+        },
+        "why": "one of multiple-entity-row's `styles` Vitro doesn't draw"
+      },
+      "multiSwitchTap": {
+        "keys": {
+          "action": {
+            "values": [
+              "more-info",
+              "toggle",
+              "none"
+            ]
+          },
+          "entity": {
+            "entity": [
+              "*"
+            ]
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "why": "a switch that asks before it switches"
+      },
+      "multiValue": {
+        "by": "toggle",
+        "default": "false",
+        "cases": {
+          "false": {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "attribute": "@multiText",
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ],
+                "why": "a name that is a template or picked from its parts"
+              },
+              "unit": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "format": "@multiFormat",
+              "hide_unavailable": "@bool",
+              "toggle": "@bool",
+              "icon": {
+                "anyOf": [
+                  "@icon",
+                  {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  }
+                ]
+              },
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ],
+                "why": "a map of colors"
+              },
+              "styles": "@multiStyles",
+              "hold_action": "@haAction",
+              "double_tap_action": "@haAction",
+              "tap_action": "@haAction"
+            }
+          },
+          "true": {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "attribute": "@multiText",
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ],
+                "why": "a name that is a template or picked from its parts"
+              },
+              "unit": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "format": "@multiFormat",
+              "hide_unavailable": "@bool",
+              "toggle": "@bool",
+              "icon": {
+                "anyOf": [
+                  "@icon",
+                  {
+                    "values": [
+                      true,
+                      false
+                    ]
+                  }
+                ]
+              },
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ],
+                "why": "a map of colors"
+              },
+              "styles": "@multiStyles",
+              "hold_action": "@haAction",
+              "double_tap_action": "@multiSwitchTap",
+              "tap_action": "@multiSwitchTap"
+            }
+          }
+        }
+      },
+      "multiRow": {
+        "note": "multiple-entity-row 4.13.1 (MultiEntityRow). `hide_if`, `default`, templates, maps of colors and icons, `column`, `wrap`, `align`, `icon_color`, `color`, `image`, `name_gap` and `reserve_header` go to HA's frontend. A switch with a confirmation does too: the card asks before it switches. A switch's tap and double tap are native for more-info, toggle and none.",
+        "by": "toggle",
+        "default": "false",
+        "cases": {
+          "false": "@multiRowPlain",
+          "true": {
+            "keys": {
+              "type": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "icon": "@icon",
+              "toggle": "@bool",
+              "show_state": "@bool",
+              "state_header": "@multiText",
+              "state_color": {
+                "values": [
+                  true,
+                  false
+                ],
+                "why": "a map of colors"
+              },
+              "hide_unavailable": "@bool",
+              "secondary_info": "@multiInfo",
+              "entities": {
+                "list": {
+                  "anyOf": [
+                    {
+                      "entity": [
+                        "*"
+                      ]
+                    },
+                    "@multiValue"
+                  ]
+                },
+                "array": true,
+                "why": "the card throws on entities that aren't a list"
+              },
+              "tap_action": "@multiSwitchTap",
+              "hold_action": "@haAction",
+              "double_tap_action": "@multiSwitchTap"
+            }
+          }
+        }
+      },
+      "multiRowPlain": {
+        "keys": {
+          "type": "any",
+          "entity": {
+            "entity": [
+              "*"
+            ]
+          },
+          "attribute": "@multiText",
+          "name": {
+            "anyOf": [
+              "@multiText",
+              {
+                "values": [
+                  false
+                ]
+              }
+            ],
+            "why": "a name that is a template or picked from its parts"
+          },
+          "unit": {
+            "anyOf": [
+              "@multiText",
+              {
+                "values": [
+                  false
+                ]
+              }
+            ]
+          },
+          "format": "@multiFormat",
+          "time_format": "@multiFormat",
+          "hide_unavailable": "@bool",
+          "icon": "@icon",
+          "toggle": "@bool",
+          "show_state": "@bool",
+          "state_header": "@multiText",
+          "state_color": {
+            "values": [
+              true,
+              false
+            ],
+            "why": "a map of colors"
+          },
+          "styles": "@multiStyles",
+          "secondary_info": "@multiInfo",
+          "entities": {
+            "list": {
+              "anyOf": [
+                {
+                  "entity": [
+                    "*"
+                  ]
+                },
+                "@multiValue"
+              ]
+            },
+            "array": true,
+            "why": "the card throws on entities that aren't a list"
+          },
+          "tap_action": "@haAction",
+          "hold_action": "@haAction",
+          "double_tap_action": "@haAction"
+        }
+      },
+      "multiInfo": {
+        "anyOf": [
+          "@multiText",
+          {
+            "keys": {
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "attribute": "@multiText",
+              "name": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ],
+                "why": "a name that is a template or picked from its parts"
+              },
+              "unit": {
+                "anyOf": [
+                  "@multiText",
+                  {
+                    "values": [
+                      false
+                    ]
+                  }
+                ]
+              },
+              "format": "@multiFormat",
+              "hide_unavailable": "@bool"
+            }
+          }
+        ],
+        "why": "a second line that is a template"
       }
     },
     "common": {
@@ -7219,7 +7752,8 @@
         "script-entity"
       ],
       "customThatDont": [
-        "custom:slider-entity-row"
+        "custom:slider-entity-row",
+        "custom:multiple-entity-row"
       ],
       "note": "Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either. To be asked, use a `type: button` row with the confirmation in its `tap_action`."
     },
@@ -8756,7 +9290,7 @@
                 ]
               }
             ],
-            "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+            "why": "an icon is a set and a name, such as `mdi:lamp`"
           },
           "icon_color": {
             "anyOf": [
@@ -8805,7 +9339,7 @@
                       ]
                     }
                   ],
-                  "why": "only Material Design Icons are bundled; another icon set would draw the home glyph"
+                  "why": "an icon is a set and a name, such as `mdi:lamp`"
                 },
                 "tap_action": "@haAction"
               }

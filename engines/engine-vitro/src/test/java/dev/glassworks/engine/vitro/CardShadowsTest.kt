@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
+import android.graphics.RectF
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -23,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.CardShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
@@ -51,9 +53,16 @@ class CardShadowsTest {
 
     private val worker = CardGlass.worker
 
-    @Before fun atOnce() { CardGlass.worker = java.util.concurrent.Executor { it.run() } }
+    @Before fun atOnce() {
+        CardGlass.worker = java.util.concurrent.Executor { it.run() }
+        // Most of these change a card more often than they draw it, which Android wouldn't tell: they look at every card, as below Android 8.
+        CardShadows.told = { false }
+    }
+
+    private val told = CardShadows.told
 
     @After fun close() {
+        CardShadows.told = told
         CardGlass.worker = worker
         controller.close()
     }
@@ -123,6 +132,17 @@ class CardShadowsTest {
         assertRing(cards[1], picture(), by = 3)
     }
 
+    /** A panel view's only card is what the view scrolls: nothing in there to draw its shadow on, so it keeps it, and its surface. */
+    @Test fun aPanelsOnlyCardKeepsItsShadow() {
+        show("""{"type":"panel","cards":[{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card { box-shadow: 0 0 0 6px rgb(255,0,0); }"}}]}""")
+        val card = cards.single()
+        assertTrue("its own surface", card.background is HaCardDrawable)
+        assertTrue("and shadow", card.drawsShadow)
+        card.applyStyleCss("ha-card { background: rgb(0, 80, 0); box-shadow: none; }")
+        repeat(2) { frame() }
+        assertEquals("a new style shows", Color.rgb(0, 80, 0), picture().getPixel(at(card).centerX(), at(card).bottom - 20))
+    }
+
     /** Over the section's own color, not under it. */
     @Test fun aColoredSection() = show("""{"type":"sections","sections":[{"background":{"color":"#0000ff","opacity":100},"cards":[$tile,$tile]}]}""").run { assertOnGround(2) }
 
@@ -155,7 +175,7 @@ class CardShadowsTest {
             for (c in cards) {
                 val b = at(c)
                 val s = c.background as HaCardDrawable
-                s.castAt(canvas, android.graphics.RectF(b)) {}
+                s.castAt(canvas, RectF(b)) {}
                 canvas.save()
                 canvas.translate(b.left.toFloat(), b.top.toFloat())
                 s.draw(canvas)
@@ -193,7 +213,7 @@ class CardShadowsTest {
         assertRing(card, picture())
     }
 
-    /** The shadow of a card that moves or fades is drawn apart: the page's are worked out and recorded only as it starts and stops, and it keeps its layer. */
+    /** The shadow of a card that moves or fades is drawn apart: the page's are worked out and recorded only as it starts and stops. The stack it's in has no layer meanwhile, and gets it back. */
     @Test fun aMovingCardsShadowIsDrawnApart() {
         for (fill in listOf("transparent", "rgb(30, 44, 66)")) {
             show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]},$tile]}""", fill = fill)
@@ -209,7 +229,7 @@ class CardShadowsTest {
             }
             assertEquals("$fill: the pairs aren't worked out again", ordered, CardShadows.ordered)
             assertEquals("$fill: nor the page's shadows recorded", recorded, CardShadows.recorded)
-            assertEquals("$fill: each has its layer", listOf(1, 1, 1), cards.map(::layers))
+            assertEquals("$fill: but for the stack it moves in, each has its layer", listOf(0, 0, 1), cards.map(::layers))
             card.alpha = 1f
             view.viewTreeObserver.dispatchOnPreDraw()
             val b = at(card)
@@ -365,10 +385,10 @@ class CardShadowsTest {
     @Test fun aPaleShadowTakesNoWholeLayer() {
         val layers = ArrayList<android.graphics.RectF>()
         val canvas = object : Canvas(Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888)) {
-            override fun saveLayerAlpha(l: Float, t: Float, r: Float, b: Float, alpha: Int): Int { layers += android.graphics.RectF(l, t, r, b); return super.saveLayerAlpha(l, t, r, b, alpha) }
+            override fun saveLayerAlpha(l: Float, t: Float, r: Float, b: Float, alpha: Int): Int { layers += RectF(l, t, r, b); return super.saveLayerAlpha(l, t, r, b, alpha) }
         }
         val parsed = { css: String -> dev.glassworks.engine.vitro.ui.BoxShadows.parse(css, Color.BLACK)!! }
-        val box = android.graphics.RectF(200f, 200f, 500f, 300f)
+        val box = RectF(200f, 200f, 500f, 300f)
         dev.glassworks.engine.vitro.ui.BoxShadows(parsed("0 2px 8px black"), 1f, 12f).draw(canvas, box, FloatArray(8) { 12f }, alpha = 0.5f)
         assertEquals("copied", 0, layers.size)
         dev.glassworks.engine.vitro.ui.BoxShadows(parsed("0 0 0 6px black"), 1f, 12f).draw(canvas, box, FloatArray(8) { 12f }, alpha = 0.5f)
@@ -559,6 +579,341 @@ class CardShadowsTest {
         ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
         frame()
         assertEquals("but twice as high", Color.RED, picture().getPixel(at(first).centerX(), at(first).bottom - 2))
+    }
+
+    /** As the window draws after each frame's look: every view records itself, and what changes after that is told again. */
+    private fun drawn() {
+        view.viewTreeObserver.dispatchOnDraw()
+        val node = android.graphics.RenderNode("window").apply { setPosition(0, 0, view.width, view.height) }
+        view.draw(node.beginRecording())
+        node.endRecording()
+    }
+
+    private fun next() {
+        view.viewTreeObserver.dispatchOnPreDraw()
+        drawn()
+    }
+
+    /** A frame that only scrolls looks at no card, whether the theme has a shadow or not, and one in which a card changes only at that. */
+    @Test fun aFrameLooksOnlyAtWhatChanged() {
+        for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) {
+            show(long, fill = "rgb(255,255,255)", shadow = shadow)
+            CardShadows.told = told
+            assertTrue("Android tells here, too", told(view))
+            repeat(3) { next() }
+            val scroll = generateSequence<View>(cards[0]) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
+            val before = CardShadows.looked
+            for (y in 1..40) { scroll.scrollTo(0, y * 20); next() }
+            assertEquals("$shadow: a scroll", before, CardShadows.looked)
+            cards[20].alpha = 0.5f
+            next()
+            assertEquals("$shadow: one card", 1, CardShadows.looked - before)
+        }
+    }
+
+    /** Whatever changes is seen in the next frame: a look at every card after it finds nothing more, and changes no px. */
+    @Test fun aChangeIsSeenAtOnce() {
+        val stacks = """{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,{"type":"horizontal-stack","cards":[$tile,$tile]}]},$tile]}"""
+        fun row() = generateSequence<View>(cards[2]) { it.parent as? View }.first { g -> g is ViewGroup && ParityViews.all(g).contains(cards[3]) }
+        val changes = listOf<Pair<String, () -> Unit>>(
+            "opacity" to { cards[1].alpha = 0.4f },
+            "place" to { cards[0].translationX = 40f },
+            "size" to { cards[4].scaleX = 0.8f },
+            "hidden" to { cards[2].visibility = View.INVISIBLE },
+            "shown again" to { cards[2].visibility = View.VISIBLE },
+            "its fill" to { cards[1].applyStyleCss("ha-card { background: rgb(0, 80, 0); }") },
+            "its shadow" to { cards[1].applyStyleCss("ha-card { box-shadow: 0 0 0 3px rgb(0,0,255); }") },
+            "none" to { cards[1].applyStyleCss("ha-card { box-shadow: none; }") },
+            "its corners" to { (cards[4].background as HaCardDrawable).cornerRadius = 20f },
+            "its stack's opacity" to { row().alpha = 0.5f },
+            "its stack's place" to { row().translationY = 6f },
+            "its stack hidden" to { row().visibility = View.INVISIBLE },
+            "its stack shown again" to { row().visibility = View.VISIBLE },
+            "its stack in software" to { row().setLayerType(View.LAYER_TYPE_SOFTWARE, null); cards[2].alpha = 0.7f },
+            "taken off, with no layout yet" to { cards[2].let { c -> (c.parent as ViewGroup).removeView(c) } },
+        )
+        show(stacks, fill = "rgb(255,255,255)")
+        for ((what, change) in changes) {
+            CardShadows.told = told
+            repeat(2) { next() }
+            change()
+            next()
+            val seen = picture()
+            val (recorded, ordered) = CardShadows.recorded to CardShadows.ordered
+            CardShadows.told = { false }
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("$what: nothing left to draw again", recorded to ordered, CardShadows.recorded to CardShadows.ordered)
+            assertTrue("$what: the same picture", picture().sameAs(seen))
+        }
+    }
+
+    /** A card that's added, as auto-entities does for a new match, has its shadow in the first frame it's in. */
+    @Test fun anAddedCardHasItsShadowAtOnce() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""", fill = "rgb(255,255,255)")
+        CardShadows.told = told
+        repeat(2) { next() }
+        val all = picture()
+        val card = cards[1]
+        val stack = card.parent as ViewGroup
+        val at = stack.indexOfChild(card)
+        fun laid(change: () -> Unit) {
+            change()
+            view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1200, MeasureSpec.EXACTLY))
+            view.layout(0, 0, 960, 1200)
+            next()
+        }
+        laid { stack.removeView(card) }
+        assertTrue("without it", !picture().sameAs(all))
+        laid { stack.addView(card, at) }
+        assertRing(card, picture())
+        assertTrue("as before", picture().sameAs(all))
+    }
+
+    /** Views that change while nothing is drawn aren't held on to without end. */
+    @Test fun changesPileUpOnlySoFar() {
+        show(long, fill = "rgb(255,255,255)")
+        CardShadows.told = told
+        repeat(2) { next() }
+        view.visibility = View.INVISIBLE
+        val group = cards[0].parent as ViewGroup
+        val before = CardShadows.looked
+        repeat(CardShadows.MOST + 1) { view.onDescendantInvalidated(group, android.widget.FrameLayout(view.context)) }
+        next()
+        assertEquals("not while it's hidden", before, CardShadows.looked)
+        view.visibility = View.VISIBLE
+        next()
+        assertEquals("then all of them", many, CardShadows.looked - before)
+    }
+
+    /** Something else in front of the dashboard: nothing of it is drawn, and Android tells only a card's first change. The last one counts once it's back. */
+    @Test fun aChangeBehindAnotherPageIsSeenOnceItsBack() {
+        show(long, fill = "rgb(255,255,255)")
+        CardShadows.told = told
+        repeat(2) { next() }
+        view.visibility = View.INVISIBLE
+        view.viewTreeObserver.dispatchOnPreDraw()
+        for (radius in listOf(4f, 28f)) {
+            (cards[1].background as HaCardDrawable).cornerRadius = radius
+            view.viewTreeObserver.dispatchOnPreDraw() // the window goes on drawing
+        }
+        view.visibility = View.VISIBLE
+        next()
+        CardShadows.told = { false }
+        val recorded = CardShadows.recorded
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("nothing left to draw again", recorded, CardShadows.recorded)
+    }
+
+    /**
+     * A frame that's looked at and then not drawn, as something keeps it back, or the window isn't seen (an app in front, the screen off):
+     * what a card does till it's drawn isn't told, and counts all the same.
+     */
+    @Test fun aChangeAfterAFrameThatWasntDrawnIsSeen() {
+        for (seen in listOf(true, false)) for (first in listOf("one card", "a layout", "its stack", "the page shown again")) {
+            CardShadows.told = { false }
+            show(long, fill = "rgb(255,255,255)")
+            CardShadows.told = told
+            repeat(2) { next() }
+            val card = cards[1]
+            if (!seen) view.dispatchWindowVisibilityChanged(View.GONE)
+            // All of it is to be drawn again. Then the look, and no draw.
+            card.invalidate()
+            when (first) {
+                "a layout" -> view.viewTreeObserver.dispatchOnGlobalLayout()
+                "its stack" -> { (card.parent as View).alpha = 0.99f }
+                "the page shown again" -> view.contentHost.getChildAt(0).let { page ->
+                    page.visibility = View.INVISIBLE
+                    next()
+                    card.invalidate()
+                    page.visibility = View.VISIBLE
+                }
+            }
+            view.viewTreeObserver.dispatchOnPreDraw()
+            (card.background as HaCardDrawable).cornerRadius = 28f
+            if (!seen) { view.viewTreeObserver.dispatchOnPreDraw(); view.dispatchWindowVisibilityChanged(View.VISIBLE) }
+            next()
+            CardShadows.told = { false }
+            val recorded = CardShadows.recorded
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("$first, in a window that's seen $seen: nothing left to draw again", recorded, CardShadows.recorded)
+            CardShadows.told = told
+            next()
+            // Those that faded with their stack are followed till they've been still.
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { next() }
+            val looked = CardShadows.looked
+            next()
+            assertEquals("$first: and once it's drawn, none is looked at", looked, CardShadows.looked)
+        }
+    }
+
+    /** The view in [ground]'s overlay that draws the shadows on their way. */
+    private fun movingOn(ground: View): View {
+        val overlay = ViewGroup::class.java.getMethod("getOverlay").invoke(ground)!!
+        return (android.view.ViewOverlay::class.java.getDeclaredField("mOverlayViewGroup").apply { isAccessible = true }.get(overlay) as ViewGroup).getChildAt(0)
+    }
+
+    /** Whether [v] is to record itself again. */
+    private fun toRecord(v: View) = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }.getInt(v) and 0x80000000.toInt() != 0
+
+    /** A button-card blinks inside its container, which would be painted anew on its layer in each frame: it has none meanwhile, with a shadow in the theme or without. */
+    @Test fun whatHoldsABlinkingCardHasNoLayerMeanwhile() {
+        for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) {
+            CardShadows.told = { false }
+            show("""{"type":"masonry","cards":[{"type":"custom:button-card","entity":"light.a","name":"Hi"},$tile]}""", fill = "rgb(255,255,255)", shadow = shadow)
+            CardShadows.told = told
+            repeat(2) { next() }
+            val surface = ParityViews.all(view).filterIsInstance<CardSurface>().first { it.cardType != "tile" }
+            val holder = generateSequence(surface.parent as? View) { it.parent as? View }.takeWhile { it !== view }.first { it.layerType == View.LAYER_TYPE_HARDWARE }
+            surface.alpha = 0.7f
+            next()
+            assertEquals("$shadow: as it fades", View.LAYER_TYPE_NONE, holder.layerType)
+            for (alpha in listOf(0.4f, 0f, 0.5f)) { surface.alpha = alpha; next(); assertEquals("$shadow, $alpha", View.LAYER_TYPE_NONE, holder.layerType) }
+            surface.alpha = 1f
+            next()
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { next() }
+            assertEquals("$shadow: and once it's still", View.LAYER_TYPE_HARDWARE, holder.layerType)
+        }
+    }
+
+    /** The same card is taken out while it blinks, or the whole dashboard is, and the stack keeps its size: it has its layer back all the same. */
+    @Test fun aStackHasItsLayerBackOnceItsBlinkingCardIsGone() {
+        for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) for (gone in listOf("the card", "the dashboard")) {
+            val what = "$shadow, $gone"
+            CardShadows.told = { false }
+            show("""{"type":"masonry","cards":[{"type":"horizontal-stack","cards":[$tile,$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = shadow)
+            CardShadows.told = told
+            repeat(2) { next() }
+            val card = cards[1]
+            val holder = generateSequence(card.parent as? View) { it.parent as? View }.takeWhile { it !== view }.first { it.layerType == View.LAYER_TYPE_HARDWARE }
+            fun fade() {
+                for (alpha in listOf(0.7f, 0.4f)) { card.alpha = alpha; next() }
+                assertEquals("$what: as it fades", View.LAYER_TYPE_NONE, holder.layerType)
+            }
+            fade()
+            val size = holder.width to holder.height
+            if (gone == "the card") {
+                val row = card.parent as ViewGroup
+                val at = row.indexOfChild(card)
+                row.removeView(card)
+                repeat(2) { frame(); drawn() }
+                assertEquals("$what: as large as before", size, holder.width to holder.height)
+                assertEquals("$what: without it", View.LAYER_TYPE_HARDWARE, holder.layerType)
+                row.addView(card, at)
+            } else {
+                controller.get().setContentView(View(controller.get()))
+                assertEquals("$what: while it's away", View.LAYER_TYPE_HARDWARE, holder.layerType)
+                controller.get().setContentView(view)
+            }
+            repeat(2) { frame(); drawn() }
+            // Back, it goes on fading.
+            fade()
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { next() }
+            assertEquals("$what: still again", View.LAYER_TYPE_HARDWARE, holder.layerType)
+        }
+    }
+
+    /** A card that pulses and wanders off the page: its shadow has another size and place in each frame, is whole in each, and is gone from where it was. */
+    @Test fun aPulsesShadowIsWholeWhereverItIs() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""")
+        CardShadows.told = told
+        val card = cards[1]
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        card.scaleX = 1.01f
+        repeat(2) { next() }
+        val moving = movingOn(ground)
+        val base = at(card)
+        val page = picture().getPixel(940, 8)
+        val recorded = CardShadows.recorded
+        var was: RectF? = null
+        for (i in 1..10) {
+            card.scaleX = 1f + 0.03f * (i % 4)
+            card.scaleY = 1f + 0.02f * (i % 4)
+            card.translationX = -30f * i
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("$i: the page isn't to record itself again", !toRecord(ground))
+            drawn()
+            val now = RectF(0f, 0f, card.width.toFloat(), card.height.toFloat()).also(card.matrix::mapRect).apply { offset(base.left.toFloat(), base.top.toFloat()) }
+            val seen = RectF(moving.left.toFloat(), moving.top.toFloat(), moving.right.toFloat(), moving.bottom.toFloat()).apply { offset(at(ground).left.toFloat(), at(ground).top.toFloat()) }
+            assertTrue("$i: $seen holds the card at $now and its shadow", seen.contains(RectF(now).apply { inset(-6f, -6f) }))
+            val bmp = picture()
+            for ((what, x) in listOf("left" to now.left - 3, "right" to now.right + 3)) if (x >= 0) assertEquals("$i: $what", Color.RED, bmp.getPixel(x.toInt(), base.centerY()))
+            was?.let { assertEquals("$i: where it was", page, bmp.getPixel(it.right.toInt() + 3, base.centerY())) }
+            was = now
+        }
+        assertTrue("past the page's edge at the end: $was", was!!.left < 0)
+        assertEquals("the page's shadows weren't recorded for it", recorded, CardShadows.recorded)
+    }
+
+    /** A blink has only its own shadow drawn again: the page's aren't recorded for it, nor worked out as the card is gone for a moment. */
+    @Test fun aBlinkLeavesThePageAlone() {
+        show(long, fill = "transparent")
+        CardShadows.told = told
+        cards[0].alpha = 0.9f
+        repeat(2) { next() }
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        // What's painted anew is as large as the shadow, not as the page.
+        val moving = movingOn(ground)
+        assertEquals("round the card", listOf(cards[0].width + 14, cards[0].height + 14), listOf(moving.width, moving.height))
+        val (recorded, ordered) = CardShadows.recorded to CardShadows.ordered
+        for (alpha in listOf(0.5f, 0.1f, 0f, 0f, 0.2f, 0.8f, 0f, 1f, 0.4f)) {
+            cards[0].alpha = alpha
+            val renewed = CardShadows.renewed
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("$alpha: its shadow", alpha == 0f || CardShadows.renewed > renewed)
+            assertTrue("$alpha: the page isn't to record itself again", !toRecord(ground))
+            drawn()
+        }
+        assertEquals("nor its shadows", recorded to ordered, CardShadows.recorded to CardShadows.ordered)
+        // It stops while the card is gone: no shadow stays behind, at once and once the page has it again.
+        val beside = at(cards[0]).let { it.left - 4 to it.centerY() }
+        cards[0].alpha = 0f
+        next()
+        val page = picture().getPixel(940, 8)
+        assertEquals("gone with the card", page, picture().getPixel(beside.first, beside.second))
+        ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        repeat(2) { next() }
+        assertEquals("and stays gone", page, picture().getPixel(beside.first, beside.second))
+        cards[0].alpha = 1f
+        next()
+        assertEquals("back with it", Color.RED, picture().getPixel(beside.first, beside.second))
+    }
+
+    /** A card too far off screen isn't drawn, so Android doesn't tell all it does. It's looked at as it comes back. */
+    @Test fun aCardThatChangedFarOffScreenIsSeenAsItComesBack() {
+        val culls = ScrollPath.cull
+        ScrollPath.cull = true
+        try {
+            show("""{"type":"masonry","cards":[${List(120) { tile }.joinToString()}]}""", fill = "rgb(255,255,255)")
+            CardShadows.told = told
+            repeat(3) { frame(); drawn() }
+            repeat(2) { next() }
+            val last = cards.maxBy { at(it).bottom }
+            assertTrue("left out", last.culled)
+            // All of it is to be drawn, as after any change in it, which it isn't: its column records itself without it.
+            last.invalidate()
+            (last.parent as View).invalidate()
+            next()
+            // Till it's drawn, Android doesn't tell that its surface changed.
+            val looked = CardShadows.looked
+            (last.background as HaCardDrawable).cornerRadius = 28f
+            (last.parent as View).invalidate()
+            next()
+            assertEquals("not told", 0, CardShadows.looked - looked)
+            val scroll = generateSequence<View>(last) { it.parent as? View }.filterIsInstance<android.widget.ScrollView>().first()
+            scroll.scrollTo(0, 100_000)
+            next()
+            assertTrue("back", !last.culled)
+            assertRing(last, picture())
+            CardShadows.told = { false }
+            val recorded = CardShadows.recorded
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("nothing left to draw again", recorded, CardShadows.recorded)
+        } finally {
+            ScrollPath.cull = culls
+        }
     }
 
     /** Who scrolls down before the page is complete finds the shadows there in the same frame. */

@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
@@ -31,9 +32,12 @@ import dev.glassworks.engine.vitro.cards.TimelineBars
 import dev.glassworks.engine.vitro.cards.TimelineRow
 import dev.glassworks.engine.vitro.cards.TimelineState
 import dev.glassworks.engine.vitro.cards.TimelineWords
+import dev.glassworks.engine.vitro.cards.linesShown
 import dev.glassworks.engine.vitro.cards.nearestTime
 import dev.glassworks.engine.vitro.cards.onTapAt
+import dev.glassworks.engine.vitro.cards.outlinesMade
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
+import dev.glassworks.engine.vitro.cards.under
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
@@ -182,6 +186,98 @@ class ChartTapsTest {
         val other = t.tip.parts[0].rows[2].color!!
         assertEquals(other, t.marks.lift(other))
         assertEquals("0x4269d0 as ECharts lifts it", 0x7F4873E4, ChartScene().apply { lit = setOf(0xFF4269D0.toInt()) }.lift(0x7F4269D0))
+    }
+
+    /** `Z2_EMPHASIS_LIFT`: the touched line comes over the others, the pointer over all of them. */
+    @Test fun aTouchedLineIsOnTop() {
+        fun line(color: Long) = ChartScene.Stroke(android.graphics.Path(), color.toInt(), 1.5f, null)
+        val (blue, yellow, grid) = listOf(line(0xFF4269D0), line(0xFFF4BD4A), line(0xFF333333))
+        val scene = ChartScene().apply { stroke(grid); stroke(blue); stroke(yellow) }
+        val pointer = ChartScene.Stroke(android.graphics.Path(), 0xFF039BE5.toInt(), 1f, null, floatArrayOf(4f, 2f))
+        assertEquals(listOf(grid, yellow, blue, pointer), ChartScene().apply { lit = setOf(blue.color); stroke(pointer) }.over(scene))
+        val bar = ChartScene.Rect(android.graphics.RectF(), 0xFF444444.toInt())
+        val between = ChartScene().apply { stroke(blue); rect(bar); stroke(yellow); stroke(grid) }
+        assertEquals("both: over the rest, in their own order", listOf(bar, grid, blue, yellow), ChartScene().apply { lit = setOf(blue.color, yellow.color) }.over(between))
+        assertEquals("none", scene.order, ChartScene().over(scene))
+    }
+
+    /** zrender's `findHover` with a finger's 44 px: the topmost line at the nearest place around it, no farther than 20 px. */
+    @Test fun theLineUnderTheFingerIsTouchedToo() {
+        fun level(y: Float, color: Long, dash: FloatArray? = null) =
+            ChartScene.Stroke(android.graphics.Path().apply { moveTo(0f, y); lineTo(300f, y) }, color.toInt(), 1.5f, null, dash)
+        val (blue, yellow) = listOf(0xFF4269D0.toInt(), 0xFFF4BD4A.toInt())
+        val scene = ChartScene().apply {
+            plotted(android.graphics.RectF(0f, 0f, 300f, 200f), 0.0, 1.0)
+            stroke(level(100f, 0xFF4269D0)); stroke(level(130f, 0xFFF4BD4A)); stroke(level(60f, 0xFF333333)); stroke(level(150f, 0xFF4269D0)); stroke(level(150f, 0xFFF4BD4A))
+        }
+        fun at(y: Float) = scene.under(150f, y, listOf(blue, yellow))
+        assertEquals("on it", blue, at(101f))
+        assertEquals("nearer to it", blue, at(112f))
+        assertEquals("nearer to the other", yellow, at(119f))
+        assertEquals("the one on top", yellow, at(150f))
+        assertEquals("within 20 px and half the line", blue, at(78f))
+        assertEquals("farther", null, at(76f))
+        assertEquals("a grid line isn't one of them", null, at(60f))
+        val area = ChartScene().apply {
+            plotted(android.graphics.RectF(0f, 0f, 300f, 200f), 0.0, 1.0)
+            fill(ChartScene.Fill(android.graphics.Path().apply { addRect(0f, 100f, 300f, 200f, android.graphics.Path.Direction.CW) }, 0x334269D0, null))
+        }
+        assertEquals("in the area under it", 0x334269D0, area.under(150f, 180f, listOf(blue)))
+    }
+
+    /** The one under the finger has no point at that time: brighter all the same, and the two stay as they were. */
+    @Test fun aLineWithoutAPointIsBrighterUnderTheFinger() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val u = LineUnit("°C", mutableListOf(entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "21"), entity("sensor.out", "Outside", 4.0 to "3")))
+        val spec = stateHistoryLineSpec(ctx, u, now - 4 * hour, now, 600.0, emptyMap(), emptyMap(), true, null, null, null, false).first
+        val scene = HaLineChart.scene(spec, 600f, ctx)
+        val words = HistoryLineWords(ctx, u, spec)
+        val (inside, outside) = spec.linesShown().map { it.color }
+        val x = scene.xOf(now - 2.0 * hour)
+        assertEquals(setOf(inside, outside), words.at(scene, x, scene.yOf!!(3.0).toFloat())!!.marks.lit)
+        assertEquals(setOf(inside), words.at(scene, x, scene.yOf!!(21.0).toFloat())!!.marks.lit)
+    }
+
+    /** A drag along a chart asks this for every move: no line is outlined where each has a point, and is touched, already. */
+    @Test fun noLineIsLookedForWhereAllAreTouched() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val inside = entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "21")
+        val before = outlinesMade
+        assertEquals(2, history(2.0, inside, entity("sensor.out", "Outside", 4.0 to "3", 2.0 to "4"))!!.marks.lit.size)
+        assertEquals(before, outlinesMade)
+        history(2.0, inside, entity("sensor.out", "Outside", 4.0 to "3"))
+        assertTrue("one without a point: looked for", outlinesMade > before)
+    }
+
+    /** ECharts' `_changePolyState`: the area under a touched line is brighter as well, as see-through as it was. */
+    @Test fun aTouchedLinesAreaIsBrighterToo() {
+        fun drawn(color: Int, lit: Int): Int = android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888).also {
+            val area = ChartScene.Fill(android.graphics.Path().apply { addRect(0f, 0f, 10f, 10f, android.graphics.Path.Direction.CW) }, color, null)
+            ChartScene.paint(android.graphics.Canvas(it), area, android.graphics.Paint(), ChartScene().apply { this.lit = setOf(lit) })
+        }.getPixel(5, 5)
+        assertEquals(0xFF4873E4.toInt(), drawn(0xFF4269D0.toInt(), 0xFF4269D0.toInt()))
+        assertEquals("another line's", 0xFF4269D0.toInt(), drawn(0xFF4269D0.toInt(), 0xFFF4BD4A.toInt()))
+        assertEquals(0x33, Color.alpha(drawn(0x334269D0, 0xFF4269D0.toInt())))
+    }
+
+    /** Only the bar that's touched is brighter, by the tenth ECharts lifts it. */
+    @Test fun aTouchedBarIsBrighter() {
+        val t = timeline()
+        val plot = t.scene.plot!!
+        val x = plot.left + plot.width() * 0.25f
+        val y = t.scene.rects.first().rect.centerY()
+        val bar = t.words.at(t.scene, x, y)!!.marks.litBar!!
+        assertTrue(bar.rect.contains(x, y))
+        fun drawn(item: ChartScene.Rect, over: ChartScene?): Int = android.graphics.Bitmap.createBitmap(1000, 200, android.graphics.Bitmap.Config.ARGB_8888).also {
+            ChartScene.paint(android.graphics.Canvas(it), item, android.graphics.Paint(), over)
+        }.getPixel(item.rect.centerX().toInt(), item.rect.centerY().toInt())
+        val over = ChartScene().apply { litBar = bar }
+        val plain = drawn(bar, null)
+        for (part in listOf<(Int) -> Int>(Color::red, Color::green, Color::blue)) assertEquals(minOf(255, (part(plain) * 1.1).toInt()), part(drawn(bar, over)))
+        val other = t.scene.rects.first { it !== bar }
+        assertEquals("the others stay", drawn(other, null), drawn(other, over))
     }
 
     /** A week with a value a minute: ECharts has only the points the chart has room for (`downSampleLineData`). */
@@ -520,6 +616,61 @@ class ChartTapsTest {
         card.visibility = View.GONE
         idle()
         assertNull("it would float over the next view", showing())
+    }
+
+    /** A statistics graph of six hours, as lines or bars, once it's drawn. */
+    private fun statisticsGraph(type: String): StatisticsGraphCardView {
+        sensor("sensor.in", "Inside", "kWh")
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to it + 1.0) }))
+        val card = StatisticsGraphCardView(ctx, LovelaceParser.parseCard(JSONObject("{\"type\": \"statistics-graph\", \"chart_type\": \"$type\", \"days_to_show\": 1, \"stat_types\": \"change\", \"entities\": [\"sensor.in\"]}")))
+        show(card)
+        waitFor { charts(card).single().builtScene?.plot != null }
+        return card
+    }
+
+    /** Home Assistant sends the statistics again, with the last one [last]: the card asks every hour. */
+    private fun again(card: StatisticsGraphCardView, last: Double, idle: Boolean = true) {
+        val before = charts(card).single().builtScene
+        statistics = JSONObject().put("sensor.in", rowsOf(hour, List(6) { mapOf("change" to if (it == 5) last else it + 1.0) }))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(61))
+        if (idle) waitFor { charts(card).single().builtScene !== before }
+    }
+
+    /** New statistics, another width and both in a row: the tapped bar's box stays, with its line on the new chart (#4414's run). */
+    @Test fun newStatisticsAndAnotherWidthKeepTheBox() {
+        for (type in listOf("bar", "line")) {
+            val card = statisticsGraph(type)
+            val chart = charts(card).single()
+            tap(chart, chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000), 100f)
+            val said = showing()
+            assertTrue("$type: tapped", said != null)
+            again(card, 40.0)
+            assertEquals("$type: after new statistics", said, showing())
+            assertTrue("$type: with its line", chart.over!!.strokes.isNotEmpty())
+            val before = chart.builtScene
+            card.layoutParams = FrameLayout.LayoutParams(640, ViewGroup.LayoutParams.WRAP_CONTENT)
+            waitFor { chart.builtScene !== before }
+            assertEquals("$type: after another width", said, showing())
+            again(card, 50.0, idle = false)
+            again(card, 60.0)
+            assertEquals("$type: after two answers in a row", said, showing())
+            assertTrue("$type: with its line", chart.over!!.strokes.isNotEmpty())
+            ChartTips.close()
+        }
+    }
+
+    /** New statistics between the finger's touch and its lift don't lose the tap. */
+    @Test fun newStatisticsUnderTheFingerKeepTheTap() {
+        val card = statisticsGraph("bar")
+        val chart = charts(card).single()
+        val x = chart.builtScene!!.xOf(now - 3.0 * hour + 5 * 60_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        val at = android.os.SystemClock.uptimeMillis()
+        MotionEvent.obtain(at, at, MotionEvent.ACTION_DOWN, x, 100f, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
+        again(card, 40.0)
+        MotionEvent.obtain(at, at + 60, MotionEvent.ACTION_UP, x, 100f, 0).let { chart.dispatchTouchEvent(it); it.recycle() }
+        idle()
+        assertTrue("the box", showing() != null)
     }
 
     /** A finger on [v] that goes through [xs] at [y], px, and lifts unless it's [taken]. What [said] after each step. */

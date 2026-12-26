@@ -40,6 +40,7 @@ class OfflinePinMockups {
     @Before fun interFromSources() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         Mockup.interFromSources()
+        dev.glassworks.ui.uplightInPlace()
     }
 
     private val app = RuntimeEnvironment.getApplication()
@@ -112,7 +113,7 @@ class OfflinePinMockups {
                 previewBoot(LoadingOverlay.BOOT_END_MS)
             }
             root.addView(loading, FrameLayout.LayoutParams(-1, -1))
-            val status = OfflineStatus("${OfflineText.CONNECTING_TITLE} · ${OfflineText.CONNECTING_DETAIL}")
+            val status = OfflineStatus()
             val screen = OfflineRelayScreen(a, { 0L }, { status }) { _, _, done -> done(true) }
             root.addView(screen, FrameLayout.LayoutParams(-1, -1))
             a.setContentView(root)

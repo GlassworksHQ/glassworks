@@ -45,7 +45,7 @@ internal class PictureImageElement(
     private val raw: JSONObject,
     observe: (String, (EntityState?) -> Unit) -> Unit,
     bindActions: (View) -> Unit,
-) : FrameLayout(ctx.context) {
+) : FrameLayout(ctx.context), ContentBoxInsets {
     private val entity: String? = raw.text("entity")
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
@@ -57,6 +57,15 @@ internal class PictureImageElement(
     private val darkModeFilterCss: String? = raw.text("dark_mode_filter")
     private val stateFilter: JSONObject? = raw.optJSONObject("state_filter")
     private val aspectRatio: Float? = PictureAspect.parseOrNull(raw.opt("aspect_ratio"))
+    private val elementPadding: ElementPadding = ElementPadding.parse(raw.optJSONObject("style"))
+    private var containingWidth: Int = 0
+
+    internal fun setContainingWidth(w: Int) {
+        containingWidth = w
+    }
+
+    override fun horizontalInsetPx(parentW: Int, dp: Float): Int = elementPadding.horizontalPx(parentW, dp)
+    override fun verticalInsetPx(parentW: Int, dp: Float): Int = elementPadding.verticalPx(parentW, dp)
 
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
@@ -282,34 +291,39 @@ internal class PictureImageElement(
         val wSize = MeasureSpec.getSize(widthMeasureSpec)
         val hMode = MeasureSpec.getMode(heightMeasureSpec)
         val hSize = MeasureSpec.getSize(heightMeasureSpec)
-        val hostW = when {
-            wMode == MeasureSpec.EXACTLY -> wSize
+        val insetH = elementPadding.horizontalPx(containingWidth, ctx.dp)
+        val insetV = elementPadding.verticalPx(containingWidth, ctx.dp)
+        val contentW = when {
+            wMode == MeasureSpec.EXACTLY -> (wSize - insetH).coerceAtLeast(0)
             // Without an explicit width, HA's `.ratio` div has position:absolute img -> 0 intrinsic width.
             aspectRatio != null -> 0
             natWidth > 0 -> {
                 val natural = (natWidth * ctx.dp).roundToInt()
-                if (wMode == MeasureSpec.AT_MOST) minOf(natural, wSize) else natural
+                if (wMode == MeasureSpec.AT_MOST) minOf(natural, (wSize - insetH).coerceAtLeast(0)) else natural
             }
             else -> 0
         }
         val contentH = when {
-            hostW <= 0 -> 0
-            aspectRatio != null -> (hostW / aspectRatio).roundToInt().coerceAtLeast(1)
-            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
+            contentW <= 0 -> 0
+            aspectRatio != null -> (contentW / aspectRatio).roundToInt().coerceAtLeast(1)
+            natWidth > 0 && natHeight > 0 -> (contentW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
             broken.shown && lastHeight > 0 -> lastHeight
-            else -> (hostW * 9f / 16f).roundToInt().coerceAtLeast(1)
+            else -> (contentW * 9f / 16f).roundToInt().coerceAtLeast(1)
         }
-        val cw = MeasureSpec.makeMeasureSpec(hostW, MeasureSpec.EXACTLY)
+        val cw = MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY)
         val ch = MeasureSpec.makeMeasureSpec(contentH, MeasureSpec.EXACTLY)
         for (i in 0 until childCount) getChildAt(i).measure(cw, ch)
-        val hostH = if (hMode == MeasureSpec.EXACTLY) hSize else contentH
+        val hostW = if (wMode == MeasureSpec.EXACTLY) wSize else contentW + insetH
+        val hostH = if (hMode == MeasureSpec.EXACTLY) hSize else contentH + insetV
         setMeasuredDimension(hostW, hostH)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val padL = elementPadding.leftPx(containingWidth, ctx.dp)
+        val padT = elementPadding.topPx(containingWidth, ctx.dp)
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            c.layout(padL, padT, padL + c.measuredWidth, padT + c.measuredHeight)
         }
     }
 

@@ -677,7 +677,7 @@ class VitroView(
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
         dropBuiltViews(keepIslands = false)
-        dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+        dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
             backToParents = parents
@@ -1075,6 +1075,13 @@ class VitroView(
      */
     internal val backdropController = ViewBackdropController(this)
     private val cardShadows = CardShadows(this)
+
+    /** [target] changed, somewhere in here: opacity, place, surface or content (Android 8 and later, hardware drawing). */
+    @android.annotation.TargetApi(android.os.Build.VERSION_CODES.O)
+    override fun onDescendantInvalidated(child: View, target: View) {
+        super.onDescendantInvalidated(child, target)
+        cardShadows.changed(target)
+    }
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
     internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {

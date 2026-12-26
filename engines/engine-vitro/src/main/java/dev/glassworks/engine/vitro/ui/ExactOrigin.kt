@@ -32,12 +32,24 @@ internal object ExactOrigin {
         var originFraction: Float
     }
 
+    /** A [Carrier] whose parent also shares the row out: the cell's exact width. */
+    interface WidthCarrier : Carrier {
+        /** The cell's exact width, device px, as its row shares it; NaN when it isn't known. */
+        var exactWidthPx: Float
+
+        /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
+        var widthKnown: Boolean
+    }
+
     /**
      * Layout params that carry their child's exact-top fraction ([ofY]), set by the parent that stacks it as it measures
      * it: a sections grid's cell ([HaGridLayout.LayoutParams]), a sections sidebar's section ([SidebarColumn]).
      */
     interface CarrierY {
         var originFractionY: Float
+
+        /** The exact height its parent stretches the child to, device px; NaN when it doesn't, or can't tell. */
+        val exactHeightPx: Float get() = Float.NaN
     }
 
     /**
@@ -95,6 +107,16 @@ internal object ExactOrigin {
         return 0f
     }
 
+    /** What [view]'s whole px lack of the exact height it's stretched to ([CarrierY.exactHeightPx]), device px: NaN when nobody tells. */
+    private fun lostHeightPx(view: View): Float {
+        var v: View? = view
+        while (v != null && v !is VitroView && v.height == view.height) {
+            (v.layoutParams as? CarrierY)?.let { return it.exactHeightPx - view.height }
+            v = v.parent as? View
+        }
+        return Float.NaN
+    }
+
     /**
      * Places [child] [exactOffsetPx] (device px, a fraction of one at times) past [parent]'s left: the whole px it's
      * drawn at from [parent]'s left, and the child's own fraction on its params.
@@ -113,7 +135,7 @@ internal object ExactOrigin {
     fun give(child: View, f: Float, exactWidthPx: Float = Float.NaN, widthKnown: Boolean = false) {
         val c = child.layoutParams as? Carrier ?: return
         // A stack card's exact width (#2919) is read the same way: a new one lays it out again too.
-        val p = c as? CarrierParams
+        val p = c as? WidthCarrier
         val sameWidth = p == null || p.exactWidthPx == exactWidthPx || (p.exactWidthPx.isNaN() && exactWidthPx.isNaN())
         if (c.originFraction == f && sameWidth && (p == null || p.widthKnown == widthKnown)) return
         c.originFraction = f
@@ -178,7 +200,7 @@ internal object ExactOrigin {
 
     /**
      * [view]'s exact width, device px, when it spans a cell whose exact width its placing parent knows: a sections cell's
-     * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [CarrierParams.exactWidthPx] (#2919: the
+     * [HaGridLayout.LayoutParams.exactWidthCss], a horizontal stack card's [WidthCarrier.exactWidthPx] (#2919: the
      * stack's `flex: 1 1 0` share, 106.5 px where the card is laid out 107), a grid card's column (#4104: 367.5 px, laid
      * out 368, which made its square pictures' rows half a px too tall each). The whole-px paddings and margins between
      * them come off, when they add up to that cell's rounded width; null otherwise, and at the dashboard ([VitroView]).
@@ -191,7 +213,7 @@ internal object ExactOrigin {
             val lp = v.layoutParams
             val exact = when (lp) {
                 is HaGridLayout.LayoutParams -> lp.exactWidthCss * v.resources.displayMetrics.density
-                is CarrierParams -> lp.exactWidthPx
+                is WidthCarrier -> lp.exactWidthPx
                 // A grid card's column, when the grid knows its own width: else as without it.
                 is GridCardLayout.CellParams -> (v.parent as? GridCardLayout)?.exactTrackPx
                 else -> null
@@ -212,12 +234,12 @@ internal object ExactOrigin {
 
     /**
      * Whether [exactWidthOf] gives [view] GeckoView's width: a section's cell's, or a row's share of one. A row nobody
-     * gave an exact width shares its own whole px ([CarrierParams.widthKnown]).
+     * gave an exact width shares its own whole px ([WidthCarrier.widthKnown]).
      */
     fun knowsWidth(view: View): Boolean {
         val lp = generateSequence(view) { it.parent as? View }.takeWhile { it !is VitroView }
-            .map { it.layoutParams }.firstOrNull { it is HaGridLayout.LayoutParams || it is CarrierParams }
-        return lp is HaGridLayout.LayoutParams || lp is CarrierParams && lp.widthKnown
+            .map { it.layoutParams }.firstOrNull { it is HaGridLayout.LayoutParams || it is WidthCarrier }
+        return lp is HaGridLayout.LayoutParams || lp is WidthCarrier && lp.widthKnown
     }
 
     /**
@@ -275,6 +297,10 @@ internal object ExactOrigin {
         val dp = ctx.dp
         val room = (row.height - row.paddingTop - row.paddingBottom).toDouble()
         val contentTop = containerShiftPx + rowTop + row.paddingTop
+        // Centred in a stretched card's exact height: 112.6 px, laid out as 112, has its lines 0.3 px further down (#3493).
+        val lost = lostHeightPx(card)
+        val told = !lost.isNaN()
+        var down = if (told) lost / 2.0 else 0.0
         val frameExact = 36.0 * dp
         val gapExact = (if (fixedInfo) 2.0 else 10.0) * dp
 
@@ -294,6 +320,7 @@ internal object ExactOrigin {
                 (card.layoutParams as? HaGridLayout.LayoutParams)?.fixedHeight?.let { it > 0 } == true ||
                 (card as? CardSurface)?.activeCardMod?.let { dev.glassworks.engine.vitro.cards.tileModHeightCss(it) != null } == true
             unstretchedVertical = !stretched
+            if (!stretched) down = 0.0
             if (stretched) {
                 contentTop + (room - (frameExact + gapExact + linesExactPx.toDouble())) / 2.0
             } else {
@@ -306,7 +333,7 @@ internal object ExactOrigin {
             val wrap = glyph.parent as? View
             if (wrap != null) {
                 val insetPx = tileSvgInsetAu(ctx, strutPx((card as? CardSurface)?.activeCardMod?.fontSizeCss)).toDouble() / GeckoSnap.perPx(dp)
-                val exact = shapeTop + insetPx
+                val exact = shapeTop + down + insetPx
                 val snapped = snap(f, exact)
                 val at = snapped - (rowTop + frame.top + wrap.top)
                 if (glyph.top != at) glyph.layout(glyph.left, at, glyph.right, at + glyph.height)
@@ -342,10 +369,11 @@ internal object ExactOrigin {
             // A vertical tile at its own height: its shape and lines start at -0.5 px at 1.5x, where the view's start at 0
             // (#3502, b734: "Reading lamp" at 107.3 px in GeckoView, 108 here). A text that centres a tall font in its line
             // when it draws keeps its place.
-            if (unstretchedVertical && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
-                return (snap(f, base) - (rowTop + column.top + view.top + view.baseline)).toFloat()
+            // So does a name in a height its parent told: laid out in whole px, it stood a px over its line at 2x (#3493).
+            if ((unstretchedVertical || told && view === title) && (view as? GeckoCutText)?.lineBoxShiftPx ?: 0 == 0) {
+                return (snap(f, base + down) - (rowTop + column.top + view.top + view.baseline)).toFloat()
             }
-            return (snap(f, base) - snap(0f, base)).toFloat()
+            return (snap(f, base + down) - snap(0f, base)).toFloat()
         }
         title.translationY = if (showsTitle) shift(title, primaryTop, primary) else 0f
         state.translationY = if (showsState) shift(state, secondaryTop, secondary) else 0f
@@ -411,14 +439,11 @@ internal object ExactOrigin {
 }
 
 /** A [HorizontalStackRow]'s child params: a [LinearLayout.LayoutParams] that carries the child's origin fraction. */
-internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.Carrier {
+internal class CarrierParams : LinearLayout.LayoutParams, ExactOrigin.WidthCarrier {
     override var originFraction = 0f
 
-    /** The card's exact width, device px, as the stack shares it ([HorizontalStackRow]); NaN when it isn't known. */
-    var exactWidthPx = Float.NaN
-
-    /** Whether [exactWidthPx] is a share of an exact width, not of the row's whole px. */
-    var widthKnown = false
+    override var exactWidthPx = Float.NaN
+    override var widthKnown = false
 
     /** The card's height before the row stretched it. */
     internal val own = OwnHeight()

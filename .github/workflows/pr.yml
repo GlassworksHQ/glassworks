@@ -1786,16 +1786,21 @@ jobs:
         env:
           CASES: ${{ needs.vitro-parity-select.outputs.cases }}
           AFFECTED: ${{ needs.vitro-parity-select.outputs.affected }}
-          AFFECTED_CASES: ${{ needs.vitro-parity-select.outputs.affected_cases }}
           SMOKE: ${{ needs.vitro-parity-select.outputs.smoke }}
         run: |
           printf '%s\n' "$CASES" | tr ',' '\n' > "$RUNNER_TEMP/device-cases.txt"
           echo "DEVICE_CASES_FILE=$RUNNER_TEMP/device-cases.txt" >> "$GITHUB_ENV"
-          # The cases this change can affect, without the smoke set: a device-known.json check of one of them that
-          # passes by a clear margin now fails Compare (README.md, "Stale known checks").
+          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). The nightly draws the whole corpus." >> "$GITHUB_STEP_SUMMARY"
+      # The cases this change can affect, without the smoke set, also when the `device-full` label draws every case: of one
+      # of them, a device-known.json check that passes by a clear margin now and a card that wasn't judged fail Compare
+      # (README.md, "On the device"). Never on a push, where both only warn.
+      - name: The change's own cases
+        if: github.event_name != 'push' && (needs.vitro-parity-select.outputs.mode == 'selected' || needs.vitro-parity-select.outputs.affected_cases != '')
+        env:
+          AFFECTED_CASES: ${{ needs.vitro-parity-select.outputs.affected_cases }}
+        run: |
           printf '%s\n' "$AFFECTED_CASES" | tr ',' '\n' | sed '/^$/d' > "$RUNNER_TEMP/device-affected.txt"
           echo "DEVICE_AFFECTED=-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt" >> "$GITHUB_ENV"
-          echo "**This pull request's selection:** $AFFECTED case(s) its change can affect and $SMOKE from the smoke set, in $SHARDS shard(s) (vitro-parity-select's summary says why). The nightly draws the whole corpus." >> "$GITHUB_STEP_SUMMARY"
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

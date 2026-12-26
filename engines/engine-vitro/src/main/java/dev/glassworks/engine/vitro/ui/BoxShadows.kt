@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.NinePatch
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -16,6 +17,8 @@ import android.view.View
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.platform.Platform
 import java.lang.ref.WeakReference
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -227,6 +230,7 @@ internal class BoxShadows(
         // The middle px of a side stands for all of it: what's past the corners is the same along it.
         val midX = margin + w / 2
         val midY = margin + h / 2
+        if (patches && !inside && tint == null && !soft) return patch(canvas, t.patch(midX, midY) ?: return, box, with, parts)
         val right = box.right - (w - w / 2 - 1)
         val bottom = box.bottom - (h - h / 2 - 1)
         for (row in 0..2) for (col in 0..2) {
@@ -243,6 +247,20 @@ internal class BoxShadows(
                 else -> { from.top = midY + 1; from.bottom = bitmap.height; to.top = bottom; to.bottom = box.bottom + margin }
             }
             if (!from.isEmpty && !to.isEmpty) copy(canvas, bitmap, with, parts)
+        }
+    }
+
+    /** The same as the copies below in one step, for each of [parts] or for all of it. */
+    private fun patch(canvas: Canvas, patch: NinePatch, box: RectF, with: Paint?, parts: List<RectF>?) {
+        to.set(box.left - reach, box.top - reach, box.right + reach, box.bottom + reach)
+        patch.paint = with
+        if (parts == null) return patch.draw(canvas, to)
+        for (p in parts) {
+            if (!RectF.intersects(p, to) || box.contains(p)) continue
+            val saved = canvas.save()
+            canvas.clipRect(p)
+            patch.draw(canvas, to)
+            canvas.restoreToCount(saved)
         }
     }
 
@@ -304,7 +322,26 @@ internal class BoxShadows(
         var lastDrawn = 0L
 
         /** Gives the bitmap up. A card that still has it makes another when it's next drawn. */
-        fun drop() { bitmap = null }
+        fun drop() {
+            bitmap = null
+            patch = null
+        }
+
+        private var patch: NinePatch? = null
+
+        /** The bitmap as one that stretches at the px [midX] and [midY], with nothing in the middle. */
+        fun patch(midX: Int, midY: Int): NinePatch? = patch ?: bitmap?.let { b ->
+            b.density = Bitmap.DENSITY_NONE // else it's scaled to the canvas's
+            NinePatch(b, chunk(midX, midY)).also { patch = it }
+        }
+
+        /** What aapt makes of a nine-patch's frame (Res_png_9patch): where it stretches, and that only the middle of its nine parts is empty. */
+        private fun chunk(midX: Int, midY: Int): ByteArray = ByteBuffer.allocate(84).order(ByteOrder.nativeOrder()).apply {
+            put(1).put(2).put(2).put(9)
+            repeat(7) { putInt(0) } // where the lists are, worked out as it's read, and no padding
+            putInt(midX).putInt(midX + 1).putInt(midY).putInt(midY + 1)
+            for (part in 0 until 9) putInt(if (part == 4) 0 else 1) // empty, or of no one color
+        }.array()
     }
 
     /** Works the shadows out and paints them. */
@@ -438,6 +475,12 @@ internal class BoxShadows(
             }
             return most <= mostTogether
         }
+
+        /**
+         * Whether a kept shadow is drawn as one nine-patch and not as up to eight copies: below Android 10, where a page's shadows have no
+         * recording of their own ([CardShadows]) and the render thread goes through all of them for whatever changes on the screen.
+         */
+        internal var patches = !Platform.hasRenderNode
 
         /** How many were worked out so far (for tests). */
         internal var made = 0
