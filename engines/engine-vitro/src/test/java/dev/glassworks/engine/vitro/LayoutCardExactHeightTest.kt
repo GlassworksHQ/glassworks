@@ -1021,6 +1021,29 @@ class LayoutCardExactHeightTest {
         assertEquals("and is drawn there", 114, at)
     }
 
+    /** A grid of named areas under a card that ends at 100.4 px: each card rounds from its own exact top, and is measured once. */
+    @Test
+    fun aNamedAreaGridBetweenPixelsRoundsEachCardOnce() {
+        val above = StubExactCard(ctx.context, 100, 100.4f)
+        val readers = listOf("a", "b").associateWith { StubOriginLayoutCard(ctx.context, 38, 38.4f) }
+        val lc = LayoutCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-areas":"\"a\" \"b\""},
+                "cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"b"}}]}""")),
+            { c -> readers.getValue(c.entity!!.substringAfter('.')) }, widthDp = 400)
+        val root = HaGridLayout(ctx.context, 1, 0, 0, stretch = true).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(lc, HaGridLayout.LayoutParams(1))
+        }
+        root.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        // 100.4 px, layout-card's 6 of padding, a margin of 6 over each card and 12 under it, cards of 38.4: tops at 112.4 and 168.8.
+        for ((name, top) in listOf("a" to 112.4, "b" to 168.8)) {
+            val card = readers.getValue(name)
+            assertEquals(name, ExactOrigin.fraction(top), card.lastFractionY, 1e-3f)
+            assertEquals(name, ExactOrigin.roundHalfUp(top), generateSequence(card as View) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top })
+        }
+    }
+
     @Test
     fun horizontalVerticalStackInGridRowStaysExactAcrossHideShowWidthChangeAndUnstretch() {
         fun makePair(): Triple<LayoutCardView, View, StubExactCard> {
