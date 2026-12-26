@@ -7,10 +7,17 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
@@ -76,7 +83,7 @@ class SizedPictureLoadTest {
         val store = EntityStore()
         val session = VitroSession(
             haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
-            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { _: JSONObject, done -> done(false, null, null) },
+            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { msg: JSONObject, done -> if (msg.optString("type") == "media_source/resolve_media") done(true, JSONObject().put("url", "/" + msg.getString("media_content_id").substringAfterLast('/')), null) else done(false, null, null) },
         )
         val ctx = testContext(a.get(), store, session = session)
         val row = LinearLayout(a.get())
@@ -110,7 +117,51 @@ class SizedPictureLoadTest {
         assertTrue("once for the two large ones, once for the small: $asked", asked.size == 2)
     }
 
-    /** A camera's still (picture-elements' `camera_image`, an area's) is read as before, however large its card. */
+    /** Home Assistant's media, too, whose address is asked for first (#4500). */
+    @Test fun mediaOfOneSizeSharesAFetch() {
+        files["/photo.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        assertEquals(listOf(640, 640, 480), shown("media-source://media_source/local/photo.jpg", listOf(600, 620, 200)))
+        assertEquals("once for the two large ones, once for the small: $asked", 2, asked.size)
+        files.clear()
+        shownNothing("media-source://media_source/local/gone.jpg", 3)
+    }
+
+    /** The pictures of a `state_image` are as sharp as a card's own (#4500), each time its state comes back, and one that's broken leaves the last. */
+    @Test fun aStatesPictureIsReadAtTheCardsSize() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        files["/open.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        files["/closed.jpg"] = image(1280, 1280, Bitmap.CompressFormat.JPEG)
+        val store = EntityStore()
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${server.address.port}", store = store, accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { _: JSONObject, done -> done(false, null, null) },
+        )
+        session.big = BigPictures(64L shl 20)
+        fun put(state: String) { store.putLocal(EntityState("cover.gate", state, emptyMap())); ShadowLooper.idleMainLooper() }
+        put("open")
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"cover.gate","state_image":{"open":"/open.jpg","closed":"/closed.jpg","stuck":"/bad.jpg"}}"""))
+        val card = PictureCardView(testContext(a.get(), store, session = session), config)
+        a.get().setContentView(card, ViewGroup.LayoutParams(1200, 700))
+        fun size() = (ParityViews.all(card).filterIsInstance<ImageView>().first().drawable as? BitmapDrawable)?.bitmap?.let { it.width to it.height }
+        fun await(what: String, wanted: Pair<Int, Int>) {
+            val end = System.currentTimeMillis() + 20_000
+            while (size() != wanted && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) }
+            assertEquals(what, wanted, size())
+        }
+        await("open", 1216 to 684)
+        put("closed")
+        assertEquals("the last one stays till it's there", 1216 to 684, size())
+        await("closed", 1216 to 1216)
+        put("open")
+        await("open again", 1216 to 684)
+        // A file that isn't a picture.
+        files["/bad.jpg"] = ByteArray(200)
+        put("stuck")
+        val end = System.currentTimeMillis() + 5_000
+        while ("/bad.jpg" !in asked && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+        put("open")
+        await("and after a broken one", 1216 to 684)
+    }
+
     /** A photo there's no room for goes back to one small copy, which every card and the cache share: not one each. */
     @Test fun theSmallCopyIsSharedAndKept() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         files["/one.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
@@ -140,6 +191,7 @@ class SizedPictureLoadTest {
         assertEquals(fetched, asked.size)
     }
 
+    /** A camera's still (picture-elements' `camera_image`, an area's) is read as before, however large its card. */
     @Test fun aCamerasStillIsNeverReadLarge() {
         files["/api/camera_proxy/camera.porch"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
         assertEquals(listOf(480, 480), shown("/api/camera_proxy/camera.porch?token=a", listOf(700, 200)))

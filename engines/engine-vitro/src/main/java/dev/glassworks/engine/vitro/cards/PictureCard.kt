@@ -318,6 +318,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 var mediaGen = 0
                 var shownMediaUrl: String? = null
                 var loadingMediaUrl: String? = null
+                var askedMediaUrl: String? = null
                 observe(mediaImageEntity) { s ->
                     val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
                         ?: if (s == null && !ctx.store.isMissing(mediaImageEntity)) {
@@ -333,11 +334,13 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                         }
                     if (target == loadingMediaUrl) return@observe
                     val gen = ++mediaGen
-                    if (target == shownMediaUrl) {
+                    // Asked for again after another was, as [StateImageLoader] does.
+                    if (target == shownMediaUrl && target == askedMediaUrl) {
                         loadingMediaUrl = null
                         return@observe
                     }
                     loadingMediaUrl = target
+                    askedMediaUrl = target
                     broken?.asked(target)
                     sized.load(target, refused = { if (gen == mediaGen) { shownMediaUrl = null; loadingMediaUrl = null; refuse(target) } }) { bmp ->
                         if (gen != mediaGen) return@load
@@ -377,7 +380,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
-        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, sized, map, { ownCardImage(config.type, it, staticImage) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
         if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
         if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
         if (config.entity == null) applyStateFilter(null)
