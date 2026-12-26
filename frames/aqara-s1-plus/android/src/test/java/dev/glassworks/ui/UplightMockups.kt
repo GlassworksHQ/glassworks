@@ -64,6 +64,20 @@ class UplightMockups {
         glass(390, 760, 195f, 420f)
     }
 
+    @Test fun theLightContinuesBelowTheStackOnASquarePanelWithSystemBars() {
+        val view = light()
+        val y = 408 * .59f
+        view.lamp(UplightMath.setup(480f, 408f, underStack = true), 240f, y, 0f)
+        Mockup.layout(view, 480, 408)
+        val b = Bitmap.createBitmap(480, 408, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(b))
+        // Average across the lamp to see the falloff through the noise.
+        fun blue(row: Int) = (224 until 256).sumOf { b.getPixel(it, row) and 255 } / 32f
+        check(blue(320) > 30f)
+        for (row in y.toInt() until 407) assertEquals("row $row", blue(row), blue(row + 1), 3f)
+        if (Mockup.dir != null) Mockup.save("ours-480x408", view, 480, 408)
+    }
+
     /** Settings' 300 dp column. Its light reaches behind the list. */
     @Test fun settings() {
         val view = light()

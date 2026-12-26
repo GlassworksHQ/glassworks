@@ -473,6 +473,27 @@ class OfflineRelaysTest {
         assertTrue(light().drifting && dot().beating)
     }
 
+    @Test fun aScreenAddedWhileThePanelIsDarkDoesntMoveEither() {
+        withoutRelays()
+        run(120, screenOn = false)
+        assertFalse(views().filterIsInstance<dev.glassworks.ui.Uplight>().single().drifting)
+        assertFalse(views().filterIsInstance<Pulse>().single().beating)
+        run(2)
+        assertTrue(views().filterIsInstance<Pulse>().single().beating)
+    }
+
+    /** A name lookup has no timeout: one that hangs as the network goes must not hold up the way back. */
+    @Test fun aCheckThatHangsAsTheNetworkGoesDoesntHoldUpTheReturn() {
+        run(20)
+        stuck = true
+        run(20) // a check starts and never answers
+        run(30, network = false)
+        assertEquals(2, cards().size)
+        stuck = false
+        run(8)
+        assertNull("the next check answers, and the relays go", screen())
+    }
+
     @Test fun overRelaysOnlyTheDotMoves() {
         up = false
         run(30)

@@ -301,25 +301,27 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             )
         }
 
-        /** [width] and [height] are the glass, in px. Upright (including square) the lamp stands under the stack. */
+        /**
+         * [width] and [height] are the glass, in px. Set [underStack] from the layout when the system
+         * bars leave a square panel wider than it is tall and the lamp still stands under the stack.
+         */
         fun setup(width: Float, height: Float, limit: Double? = null, home: LampLight? = null,
-                  middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0): Wash {
+                  middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0, underStack: Boolean = height >= width): Wash {
             val shape = when {
+                !underStack -> Shape.WIDE
                 width < height * .56f -> Shape.PHONE
-                width < height -> Shape.UPRIGHT
-                width == height -> Shape.SQUARE
-                else -> Shape.WIDE
+                width < height * .85f -> Shape.UPRIGHT
+                else -> Shape.SQUARE
             }
             val primary = home?.a?.let { asLight(it) }
             val colors = if (primary == null) null else LampLight(primary, asLight(home.b) ?: primary)
             val tails = floatArrayOf(.30f, .50f, .50f, .50f, .74f)
-            val atFoot = shape == Shape.WIDE
             val layers = setupLayers(colors, middle).mapIndexed { i, l ->
                 val wide = if (i == tails.lastIndex) shape.roomWide else shape.wide
-                l.copy(cx = l.cx * width * (if (atFoot) 1f else .9f), cy = if (atFoot) l.cy * height else 0f,
-                    rx = l.rx * wide * width, ry = l.ry * shape.climb * height, tail = if (atFoot) null else tails[i] * height)
+                l.copy(cx = l.cx * width * (if (underStack) .9f else 1f), cy = if (underStack) 0f else l.cy * height,
+                    rx = l.rx * wide * width, ry = l.ry * shape.climb * height, tail = if (underStack) tails[i] * height else null)
             }
-            return Wash(width * 2.1f, height * 1.3f, height * (if (atFoot) .1f else .9f), layers, colors ?: LampLight.GLASSWORKS,
+            return Wash(width * 2.1f, height * 1.3f, height * (if (underStack) .9f else .1f), layers, colors ?: LampLight.GLASSWORKS,
                 Level(.86f, .82f), limit ?: shape.limit)
         }
     }

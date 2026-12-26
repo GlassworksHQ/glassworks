@@ -162,7 +162,17 @@ class UplightTest {
         assertTrue("red/cyan $square", square in 0.01..0.09)
     }
 
-    @Test fun thePhoneShapeStartsBelowTheBoundary() {
+    @Test fun theLayoutChoosesWhetherTheLampStandsUnderTheStack() {
+        val short = UplightMath.setup(480f, 408f, underStack = true)
+        assertEquals(.09, short.limit!!, 0.0)
+        assertEquals(UplightMath.setup(480f, 480f).layers.map { it.rx }, short.layers.map { it.rx })
+        assertEquals(.165, UplightMath.setup(480f, 408f).limit!!, 0.0)
+        assertEquals(.165, UplightMath.setup(480f, 480f, underStack = false).limit!!, 0.0)
+    }
+
+    @Test fun theStackedShapesChangeAtTheirBoundaries() {
+        assertEquals(.09, UplightMath.setup(850f, 1000f).limit!!, 0.0)
+        assertEquals(.083, UplightMath.setup(849f, 1000f).limit!!, 0.0)
         assertEquals(.083, UplightMath.setup(560f, 1000f).limit!!, 0.0)
         assertEquals(.106, UplightMath.setup(559f, 1000f).limit!!, 0.0)
     }
