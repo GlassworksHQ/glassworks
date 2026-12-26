@@ -103,24 +103,28 @@ class TextOwnBoxTest {
     @Test fun aCenteredHebrewNameKeepsItsRightEdgeInAWiderLayout() {
         HaLocale.set(FrontendLocale(language = "he"), notify = false)
         try {
-            fun draw(gravity: Int): Bitmap {
+            fun draw(alignment: Int): Bitmap {
+                // At an odd box width Android centers the wider line one px past the right edge.
+                val width = 45
                 val t = subtitle("אורח").apply {
-                    this.gravity = gravity or Gravity.CENTER_VERTICAL
+                    gravity = alignment or Gravity.CENTER_VERTICAL
                     centreExactly = true
+                    textScaleX = 45.5f / Layout.getDesiredWidth(text, paint)
+                    // TextView measures maxEms in line heights. Give the centered line a 45 px
+                    // intrinsic width so Android cuts it, then layOutWhole fits it in 46 px.
+                    setLineHeight(45)
+                    if (alignment == Gravity.CENTER_HORIZONTAL) maxEms = 1
                 }
                 t.measure(free, free)
-                // The name is 44.42 px wide. At 44 px Android cuts it and layOutWhole gives it a 45 px layout.
-                val width = t.measuredWidth - 1
-                if (gravity == Gravity.CENTER_HORIZONTAL) {
-                    t.maxWidth = width
-                    t.measure(free, free)
-                    assertEquals(width, t.measuredWidth)
-                }
                 t.layout(0, 0, t.measuredWidth, t.measuredHeight)
                 val box = width - t.compoundPaddingLeft - t.compoundPaddingRight
                 assertEquals(Layout.DIR_RIGHT_TO_LEFT, t.layout.getParagraphDirection(0))
                 assertEquals(box + 1, t.layout.width)
                 assertEquals("אורח", shown(t))
+                if (alignment == Gravity.CENTER_HORIZONTAL) {
+                    assertEquals(width, t.width)
+                    assertEquals(-1f, t.textOriginPx, 0.001f)
+                }
                 return Bitmap.createBitmap(width, t.height, Bitmap.Config.ARGB_8888).also {
                     val canvas = Canvas(it)
                     // Put the uncut reference's right edge at the same place as the centered view's.
