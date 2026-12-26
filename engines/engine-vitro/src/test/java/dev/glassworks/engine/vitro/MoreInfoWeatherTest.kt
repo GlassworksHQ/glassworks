@@ -55,16 +55,17 @@ class MoreInfoWeatherTest {
         features: Int,
         vararg attrs: Pair<String, Any?>,
         days: List<ForecastDay>? = listOf(ForecastDay("2026-12-04T23:00:00+00:00", "sunny", 24.0, 13.0, 0.0, null)),
+        fontScale: Float = 1f,
     ): MoreInfoSheet {
         store.putLocal(EntityState(ID, "sunny", mapOf("friendly_name" to "Home", "supported_features" to features,
             "temperature" to 21.5, "temperature_unit" to "°C", "pressure_unit" to "hPa", "wind_speed_unit" to "km/h", "visibility_unit" to "km") + attrs))
-        return openSheet(days)
+        return openSheet(days, fontScale)
     }
 
-    private fun openSheet(days: List<ForecastDay>?): MoreInfoSheet {
+    private fun openSheet(days: List<ForecastDay>?, fontScale: Float = 1f): MoreInfoSheet {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haConfig = { JSONObject().put("version", "2026.12.0").put("unit_system", JSONObject().put("temperature", "°C").put("length", "km")) },
@@ -142,6 +143,35 @@ class MoreInfoWeatherTest {
         assertEquals("SW", MoreInfoWeatherView.cardinal("230.9"))
         assertEquals("Variable", MoreInfoWeatherView.cardinal("Variable"))
         assertEquals(listOf("daily", "twice_daily", "hourly"), MoreInfoWeatherView.supportedForecasts(EntityState(ID, "sunny", mapOf("supported_features" to 7))))
+    }
+
+    /**
+     * The high and low stand on a 14 px line, shorter than their letters (`line-height: 1`), which stand past it on both
+     * sides and don't push it down (#4409): their middle is the line's, under the temperature's 33.6 px line or in its place.
+     */
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun theHighAndLowArentPushedDownByTheirLetters() {
+        fun texts(s: MoreInfoSheet): Triple<TextView, TextView, TextView?> {
+            val v = s.view().also(::layoutWeather)
+            assertEquals("24\u00A0°C / 13\u00A0°C", v.secondaryText)
+            val texts = all(v).filterIsInstance<TextView>()
+            val line = texts.single { it.text.toString() == v.secondaryText }
+            val state = texts.single { it.text.toString() == "Sunny" }
+            return Triple(line, state, texts.singleOrNull { it.text.toString().trim() == "21.5" && it.visibility == View.VISIBLE })
+        }
+        // From middle to middle: a view may be taller than its line.
+        fun middle(s: MoreInfoSheet): Float = texts(s).let { (line, state) -> (line.top + line.bottom - state.top - state.bottom) / 2f }
+        val dp = activity.resources.displayMetrics.density
+        val today = listOf(ForecastDay(SimpleDateFormat("yyyy-MM-dd'T'12:00:00XXX", Locale.US).apply { timeZone = HaLocale.deviceTimeZone() }.format(System.currentTimeMillis()), "sunny", 24.0, 13.0, 0.0, null))
+        assertEquals((33.6f / 2 + 7f) * dp, middle(sheet(1, days = today)), 1f)
+        assertEquals((7f - 33.6f / 2) * dp, middle(sheet(1, "temperature" to null, days = today)), 1f)
+        // A larger font: its line, as tall as the font, starts where the temperature's ends, so their letters don't meet.
+        val (line, state, temperature) = texts(sheet(1, days = today, fontScale = 1.5f))
+        assertEquals(1.5f * 14f * dp, line.textSize, 0.1f)
+        assertEquals(temperature!!.bottom + line.textSize / 2, (line.top + line.bottom) / 2f, 1f)
+        assertEquals("both columns start together", state.top, temperature.top)
+        assertEquals((1.5f * 14f * dp - state.height) / 2, middle(sheet(1, "temperature" to null, days = today, fontScale = 1.5f)), 1f)
     }
 
     @Test
