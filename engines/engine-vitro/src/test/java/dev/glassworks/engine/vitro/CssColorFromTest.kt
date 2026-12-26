@@ -69,7 +69,7 @@ class CssColorFromTest {
     /** Themes come from outside: nothing in one may throw, or go round for ever. */
     @Test fun whatCantBeReadIsNoColor() {
         for (css in listOf(
-            "hsl(from", "hsl(from )", "hsl(from red", "hsl(from red h s l", "hsl(from red h s calc(", "hsl(from red h s calc()", "hsl(from red h s calc(l -", "hsl(from red h s calc(l))", "hsl(from red h s (l))", "hsl(from red h s l /)",
+            "hsl(from", "hsl(from )", "hsl(from red", "hsl(from red h s l", "hsl(from red h s calc(", "hsl(from red h s calc()", "hsl(from red h s calc(l -", "hsl(from red h s calc(l)))", "hsl(from red h s (l))", "hsl(from red h s l /)",
             "hsl(from red h s calc(l ** 2))", "hsl(from red h s calc(- 5))", "hsl(from red h s calc(1e999))", "hsl(fromred h s l)", "hsl(from red h s calc(l l))", "hsl(from red h s calc(l + 1%))",
             "hsl(from red h s calc(" + "(".repeat(5000) + "l" + ")".repeat(5000) + "))", "hsl(from ".repeat(3000) + "red" + " h s l)".repeat(3000), "hsl(from red h s calc(" + "l + ".repeat(5000) + "l))",
         )) assertNull(css.take(60), ThemeResolver.parseColor(css))
