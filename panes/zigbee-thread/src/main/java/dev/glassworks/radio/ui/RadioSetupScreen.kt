@@ -51,7 +51,7 @@ class RadioSetupScreen(
             language = radioText.language()
             picker.retranslate()
         }
-        if (entered) {
+        if (entered && phase != Phase.APPLYING) {
             // Back on the step: the mode in effect, or the coordinator offered first on a fresh panel.
             phase = if (def.followUpOpen) Phase.FOLLOW_UP else Phase.CHOOSE
             problem = null
@@ -80,7 +80,7 @@ class RadioSetupScreen(
                 def.readout.facts()?.let(section::bind)
                 card.content(followUp)
                 card.tightButtons()
-                card.primary(radioText("radio.continue")) { finish() }
+                card.primary(radioText("radio.continue")) { if (phase == Phase.FOLLOW_UP) finish() }
                 card.secondary(radioText("radio.change")) {
                     phase = Phase.CHOOSE
                     // Live only: the step stays until a mode is applied and its card closed. A preview's
@@ -107,6 +107,8 @@ class RadioSetupScreen(
 
     /** Continue on the mode: off the main thread, within [BUDGET_MS] (the helper can take a while). */
     private fun apply() {
+        // A second tap can already be queued when the button is disabled.
+        if (phase != Phase.CHOOSE) return
         val mode = picker.chosen
         if (host.preview) { if (mode == RadioMode.OFF) host.next() else { phase = Phase.FOLLOW_UP; host.redraw() }; return }
         def.answering = true // held from here until the follow-up's Continue, also through a failure
