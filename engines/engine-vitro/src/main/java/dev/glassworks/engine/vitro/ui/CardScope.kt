@@ -28,6 +28,8 @@ data class ViewBuildTag(
     val serverGen: Int = 0,
     /** The theme of the page the view is on, now: the one the user picked, whatever the view and its cards set. A dialog's ([CardScope.forDialog]). */
     val pageTheme: (() -> ResolvedTheme)? = null,
+    /** Whether this view is currently shown by Home Assistant. Read on the main thread. */
+    val onFrontend: () -> Boolean = { false },
 )
 
 /**

@@ -303,5 +303,7 @@ internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String):
     if (origin.isNullOrBlank()) return null
     if (dashPath in StrategyPanels.ALL) return "${origin.trimEnd('/')}/$dashPath?historyBack=1"
     val dash = dashPath?.takeIf { it.isNotBlank() } ?: "lovelace"
-    return "${origin.trimEnd('/')}/$dash/$viewPath"
+    // This path comes from the dashboard config. Keep existing escapes when rebuilding the page address.
+    val segment = Uri.encode(viewPath, ";:@&=+$,%")
+    return "${origin.trimEnd('/')}/$dash/$segment"
 }

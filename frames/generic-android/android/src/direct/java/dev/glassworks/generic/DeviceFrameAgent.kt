@@ -223,7 +223,7 @@ private class DeviceRootUpdates(
     }
 
     override fun install(version: String, installing: (String) -> Unit, over: () -> Boolean): String? {
-        val priorStatus = props.get(DeviceFrameAgent.Names.UPDATE_STATUS)
+        val priorStatus = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS))
         val usedFileBridge = writeRequest("update", "requested")
         if (!usedFileBridge) {
             props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "requested")
@@ -232,17 +232,30 @@ private class DeviceRootUpdates(
         installing("Installing $version (root update service)")
         val started = now()
         var acknowledged = !usedFileBridge
+        var repeatedErrorPolls = 0
         while (!over()) {
-            val rawStatus = props.get(DeviceFrameAgent.Names.UPDATE_STATUS)
-            if (!acknowledged && (!requestPending("update") || rawStatus != priorStatus)) {
-                acknowledged = true
+            val pickedUp = !acknowledged && !requestPending("update")
+            val current = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS))
+            if (!acknowledged) {
+                when {
+                    !pickedUp || current == null -> repeatedErrorPolls = 0
+                    current != priorStatus -> acknowledged = true
+                    current.state == "error" -> {
+                        // The bridge unlinks before publishing "requested". Give it two more polls
+                        // in case we caught the old error, but never infer success from an old "ok".
+                        repeatedErrorPolls++
+                        acknowledged = repeatedErrorPolls >= 3
+                    }
+                }
             }
-            val st = if (acknowledged) UpdateHelper.parseStatus(rawStatus) else null
+            val st = if (acknowledged) current else null
             when (st?.state) {
                 "ok" -> { installing("Installed $version; restarting"); return null }
                 "error" -> return "root update service: ${st.detail}"
                 "running" -> Unit
-                else -> if (now() - started > START_TIMEOUT_MS) return "the root update service did not start (${DeviceFrameAgent.Names.UPDATE_SERVICE})"
+                else -> if (now() - started >= START_TIMEOUT_MS) {
+                    return "the root update service did not start (${DeviceFrameAgent.Names.UPDATE_SERVICE})"
+                }
             }
             try {
                 props.sleep(1_000)

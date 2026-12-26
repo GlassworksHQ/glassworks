@@ -10,6 +10,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.Log
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /**
@@ -22,11 +23,15 @@ internal class CssCorners private constructor(
     /** Written as several values, alike or not: none of CSS's functions takes such a variable. */
     private val list: Boolean = false,
     private val most: Float = Float.MAX_VALUE,
+    private val down: CssLength.Box = at,
 ) {
-    private val all = arrayOf(at.top, at.right, at.bottom, at.left)
+    private val all = arrayOf(at.top, down.top, at.right, down.right, at.bottom, down.bottom, at.left, down.left)
 
     /** The one length every corner has, CSS px; null when they differ, or for a percentage. */
     val even: Float? = at.top.takeIf { !it.isPercent && all.all { c -> c == it } }?.amount?.coerceAtMost(most)
+
+    /** Upper bound in CSS px for a cached shadow tile, unknown before layout with percentages. */
+    fun maxFixed(): Float? = if (all.any { it.isPercent }) null else all.maxOf { it.amount }
 
     /** [even], or NaN: for a view's drawing, which boxes no number. */
     private val one = even ?: Float.NaN
@@ -43,7 +48,7 @@ internal class CssCorners private constructor(
     fun radii(w: Float, h: Float, dp: Float): FloatArray {
         known?.let { if (w == knownWidth && h == knownHeight && dp == knownDp) return it }
         val out = FloatArray(8) { i ->
-            val c = all[i / 2]
+            val c = all[i]
             minOf(most, if (c.isPercent) c.amount / 100f * (if (i % 2 == 0) w else h) / dp else c.amount) * dp
         }
         fun fit(room: Float, a: Int, b: Int) = (out[a] + out[b]).let { if (it > room) room / it else 1f }
@@ -69,10 +74,12 @@ internal class CssCorners private constructor(
 
     /** These corners in a canvas that draws mirrored, where they have to stay as they are: CSS doesn't turn them in a right-to-left page. */
     fun flipped(): CssCorners =
-        if (even != null) this else mirror ?: CssCorners(CssLength.Box(at.right, at.top, at.left, at.bottom), list, most).also { mirror = it }
+        if (even != null) this else mirror ?: CssCorners(at.mirrored(), list, most, down.mirrored()).also { mirror = it }
 
-    /** These corners round [box], in [into]. */
-    fun path(box: RectF, dp: Float, into: Path): Path = into.apply {
+    private fun CssLength.Box.mirrored() = CssLength.Box(right, top, left, bottom)
+
+    /** These corners round [box]. Supply [into] to keep the path beyond this draw. */
+    fun path(box: RectF, dp: Float, into: Path = scratch): Path = into.apply {
         rewind()
         add(this, box, dp)
     }
@@ -88,7 +95,7 @@ internal class CssCorners private constructor(
     /** Fills [box] with [paint]. */
     fun draw(canvas: Canvas, box: RectF, dp: Float, paint: Paint) {
         val r = one * dp
-        if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp, scratch), paint)
+        if (!r.isNaN()) canvas.drawRoundRect(box, r, r, paint) else canvas.drawPath(path(box, dp), paint)
     }
 
     companion object {
@@ -104,15 +111,15 @@ internal class CssCorners private constructor(
             val reader = CssRadiusReader(value, emCss)
             val v = reader.read() ?: return SQUARE
             if (reader.unread) return null
-            return CssCorners(
-                when (v.size) {
-                    1 -> CssLength.Box(v[0], v[0], v[0], v[0])
-                    2 -> CssLength.Box(v[0], v[1], v[0], v[1])
-                    3 -> CssLength.Box(v[0], v[1], v[2], v[1])
-                    else -> CssLength.Box(v[0], v[1], v[2], v[3])
-                },
-                list = v.size > 1,
-            )
+            val across = expand(v)
+            return CssCorners(across, list = v.size > 1 || reader.heights != null, down = reader.heights?.let(::expand) ?: across)
+        }
+
+        private fun expand(v: List<CssLength.Value>) = when (v.size) {
+            1 -> CssLength.Box(v[0], v[0], v[0], v[0])
+            2 -> CssLength.Box(v[0], v[1], v[0], v[1])
+            3 -> CssLength.Box(v[0], v[1], v[2], v[1])
+            else -> CssLength.Box(v[0], v[1], v[2], v[3])
         }
     }
 }
