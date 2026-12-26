@@ -131,6 +131,17 @@ class CardShadowsTest {
         assertRing(cards[1], picture(), by = 3)
     }
 
+    /** A panel view's only card is what the view scrolls: nothing in there to draw its shadow on, so it keeps it, and its surface. */
+    @Test fun aPanelsOnlyCardKeepsItsShadow() {
+        show("""{"type":"panel","cards":[{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card { box-shadow: 0 0 0 6px rgb(255,0,0); }"}}]}""")
+        val card = cards.single()
+        assertTrue("its own surface", card.background is HaCardDrawable)
+        assertTrue("and shadow", card.drawsShadow)
+        card.applyStyleCss("ha-card { background: rgb(0, 80, 0); box-shadow: none; }")
+        repeat(2) { frame() }
+        assertEquals("a new style shows", Color.rgb(0, 80, 0), picture().getPixel(at(card).centerX(), at(card).bottom - 20))
+    }
+
     /** Over the section's own color, not under it. */
     @Test fun aColoredSection() = show("""{"type":"sections","sections":[{"background":{"color":"#0000ff","opacity":100},"cards":[$tile,$tile]}]}""").run { assertOnGround(2) }
 
