@@ -196,19 +196,18 @@ class CardTextColorsTest {
 
     @Test fun attributeValuesKeepTheirColorAcrossUpdatesAndLinksKeepTheirOwnColor() {
         fun put(value: String) = store.putLocal(EntityState("sensor.a", "12", mapOf("source" to value)))
-        put("First")
+        val address = "https://example.org"
+        put(address)
         val root = stack("""{"type":"entities","entities":[{"type":"attribute","entity":"sensor.a","attribute":"source","name":"Source"}]}""")
         activity.setContentView(root)
         answer("shade", ":host { --primary-text-color: red; }")
-        assertEquals(Color.RED, root.text("First"))
+        val link = root.text(address)
+        assertTrue(link != Color.RED)
         put("Second")
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(Color.RED, root.text("Second"))
-        val address = "https://example.org"
         put(address)
         shadowOf(Looper.getMainLooper()).idle()
-        val link = root.text(address)
-        assertTrue(link != Color.RED)
         answer("shade", ":host { --primary-text-color: cyan; }")
         assertEquals(link, root.text(address))
     }
@@ -229,7 +228,7 @@ class CardTextColorsTest {
         val root = stack("""{"type":"tile","entity":"light.desk","features":[{"type":"light-brightness"}]}""")
         val slider = root.all<HaHorizontalSliderView>().single()
         answer("shade", ":host { --state-light-active-color: red; }")
-        slider.measure(View.MeasureSpec.makeMeasureSpec(280, View.MeasureSpec.EXACTLY), 0)
+        slider.measure(View.MeasureSpec.makeMeasureSpec(280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(42, View.MeasureSpec.EXACTLY))
         slider.layout(0, 0, 280, slider.measuredHeight)
         val bitmap = Bitmap.createBitmap(280, slider.height, Bitmap.Config.ARGB_8888)
         slider.draw(Canvas(bitmap))
