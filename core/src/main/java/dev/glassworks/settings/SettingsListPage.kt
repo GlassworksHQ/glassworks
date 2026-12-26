@@ -14,11 +14,13 @@ import android.widget.ScrollView
 import dev.glassworks.manage.PanelHealth
 import dev.glassworks.manage.PanelStatus
 import dev.glassworks.manage.SettingsNav
+import dev.glassworks.manage.manageText
 import dev.glassworks.pane.PaneState
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.StackView
+import dev.glassworks.ui.Wrap
 
 /**
  * The menu's first page on a narrow screen, where the sidebar has no room beside a page (#4449): how the panel is, over its
@@ -47,6 +49,10 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
     }
     private var drawn: List<Any?>? = null
 
+    /** The stage has the white button: something needs a look, and this opens its page. */
+    var hasPrimary = false
+        private set
+
     init {
         orientation = VERTICAL
         addView(LinearLayout(context).apply {
@@ -65,13 +71,15 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
         val health = status?.let(::PanelHealth)
         if (health != null) { page.colors = LampLight.of(status.theme); page.level = health.level }
         // The refresh ticks bind the same list again: drawn anew, it would cancel a tap in progress.
-        val now = listOf(nav, health?.headline, settingsText.language())
+        val fix = health?.let { h -> h.main?.let(h::section) }
+        val now = listOf(nav, health?.headline, fix, settingsText.language())
         if (now == drawn) return
         drawn = now
         title.text = settingsText("settings.nav.title")
         column.removeAllViews()
         column.setPadding(g.px(SIDE), 0, g.px(SIDE), g.px(20f))
-        val stage = health?.let { stage(it, status.frame) }
+        hasPrimary = fix != null
+        val stage = health?.let { stage(it, status.frame, fix) }
         if (stage != null) column.addView(stage, LayoutParams(-1, -2))
         page.stage = stage
         group(settingsText("settings.nav.panel"), nav.panel)
@@ -82,12 +90,15 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
     }
 
     /** Lets go of the names: a wide screen has the sidebar. */
-    fun clear() { drawn = null; column.removeAllViews(); page.stage = null; page.release() }
+    fun clear() { drawn = null; hasPrimary = false; column.removeAllViews(); page.stage = null; page.release() }
 
     fun release() = page.release()
 
-    /** The headline and the way to the Overview on the left, the stack over the lamp on the right. */
-    private fun stage(health: PanelHealth, frame: String) = LinearLayout(context).apply {
+    /**
+     * The headline and the way on at the left, the stack over the lamp on the right. [fix]: the page of what needs a look; it comes
+     * before the Overview, which would only say the same again. The two go under one another where they don't fit, and the stage grows.
+     */
+    private fun stage(health: PanelHealth, frame: String, fix: String?) = LinearLayout(context).apply {
         orientation = HORIZONTAL
         minimumHeight = g.px(STAGE)
         addView(LinearLayout(context).apply {
@@ -100,11 +111,10 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
                 if (health.fine) addView(g.dot(Glass.GREEN), LayoutParams(g.px(8f), g.px(8f)).apply { marginEnd = g.px(9f) })
                 addView(g.text(15f, Glass.MU).apply { text = frame }, LayoutParams(0, -2, 1f))
             }, LayoutParams(-1, -2).apply { topMargin = g.px(7f) })
-            addView(g.ghost(settingsText("settings.nav.overview") + " ›").apply {
-                textSize = 15f
-                setPadding(g.px(17f), g.px(13f), g.px(17f), g.px(13f))
-                setOnClickListener { onTap?.invoke(SettingsNav.OVERVIEW) }
-            }, LayoutParams(-2, -2).apply { topMargin = g.px(12f) })
+            addView(Wrap(context, g.px(8f), g.px(8f)).apply {
+                fix?.let { id -> addView(pill(manageText("manage.overview.openSettings"), id).apply { g.quiet(this, false) }) }
+                addView(pill(settingsText("settings.nav.overview") + " ›", SettingsNav.OVERVIEW))
+            }, LayoutParams(-1, -2).apply { topMargin = g.px(12f) })
         }, LayoutParams(0, -2, 2 * LAMP_AT - 1f))
         addView(FrameLayout(context).apply {
             addView(StackView(context).apply {
@@ -113,6 +123,12 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, FrameLayout.LayoutParams(g.px(104f), g.px(98f), Gravity.CENTER).apply { bottomMargin = g.px(20f) })
         }, LayoutParams(0, -1, 2 * (1 - LAMP_AT)))
+    }
+
+    private fun pill(label: String, id: String) = g.ghost(label).apply {
+        textSize = 15f
+        setPadding(g.px(17f), g.px(13f), g.px(17f), g.px(13f))
+        setOnClickListener { onTap?.invoke(id) }
     }
 
     private fun group(name: String, items: List<SettingsNav.Item>) {

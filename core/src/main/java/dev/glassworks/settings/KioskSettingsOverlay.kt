@@ -636,7 +636,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun quietDone() {
         val quiet = page.getChildAt(0) === overviewPage && overviewPage.hasPrimary
         g.quiet(pageDone, quiet, BAR_INSET_DP)
-        g.quiet(listDone, quiet && narrow != true, if (narrow == true) BAR_INSET_DP else 0f)
+        // The sidebar stands beside the page, the narrow list by itself.
+        g.quiet(listDone, if (narrow == true) listPage.hasPrimary else quiet, if (narrow == true) BAR_INSET_DP else 0f)
         // The Overview's first cards stay readable to the screen's edge.
         scroll.setFadingEdgeLength(px(if (page.getChildAt(0) === overviewPage) 14f else 36f))
     }
@@ -646,7 +647,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val m = model ?: return
         val panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }
         val nav = settingsNav(m.sections, panes, listOfNotNull(logPage()).associate { it.id to it.title })
-        if (narrow == true) listPage.bind(nav, lastStatus.takeIf { overview != null }) else sidebar.bind(nav, current, overview != null, m.frame)
+        if (narrow == true) { listPage.bind(nav, lastStatus.takeIf { overview != null }); quietDone() } else sidebar.bind(nav, current, overview != null, m.frame)
     }
 
     private fun bindOverview() {

@@ -110,9 +110,9 @@ class OverviewPage(context: Context) : FrameLayout(context) {
         column.addView(head(s, health), LinearLayout.LayoutParams(-1, -2))
         answer?.let { column.addView(g.text(15f, Glass.MU).apply { text = it; setLineSpacing(0f, 1.2f) }, gap(10f)) }
         // One white button a page: the first problem's that has a page here.
-        val main = health.troubles.firstOrNull { section(s, it) != null }
+        val main = health.main
         hasPrimary = main != null
-        health.troubles.forEachIndexed { i, t -> column.addView(trouble(s, t, main = t === main), gap(if (i == 0) 14f else 8f)) }
+        health.troubles.forEachIndexed { i, t -> column.addView(trouble(t, health.section(t), main = t === main), gap(if (i == 0) 14f else 8f)) }
         val stage = stage(s, health)
         column.addView(stage, LinearLayout.LayoutParams(-1, g.px(shape.stage)).apply { topMargin = g.px(if (health.fine) 0f else 6f) })
         if (!shape.beside) column.addView(facts(s, 2), gap(if (shape.stage > 300f) 14f else 8f))
@@ -180,8 +180,8 @@ class OverviewPage(context: Context) : FrameLayout(context) {
     /** The menu closed: the light's picture isn't kept. */
     fun release() = page.release()
 
-    /** What needs a look, on a card with the way to it. */
-    private fun trouble(s: PanelStatus, t: PanelHealth.Trouble, main: Boolean) = LinearLayout(context).apply {
+    /** What needs a look, on a card with the way to it: [section], its page. */
+    private fun trouble(t: PanelHealth.Trouble, section: String?, main: Boolean) = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         background = g.surface(CARD_R)
@@ -193,15 +193,9 @@ class OverviewPage(context: Context) : FrameLayout(context) {
             addView(g.text(16f, Glass.TX, Inter.MEDIUM).apply { text = t.title })
             if (t.detail.isNotEmpty()) addView(g.text(14f, Glass.MU).apply { text = t.detail; setLineSpacing(0f, 1.15f) }, gap(3f))
         }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = g.px(12f) })
-        section(s, t)?.let { id ->
+        section?.let { id ->
             addView(pill(manageText("manage.overview.openSettings")) { onPane?.invoke(id) }.apply { if (main) g.quiet(this, false) })
         }
-    }
-
-    /** The page [t] is about, by its pane's or its section's id, or null: one of the Manage page's own (/signin) isn't here. */
-    private fun section(s: PanelStatus, t: PanelHealth.Trouble): String? {
-        val id = t.href?.removePrefix("/") ?: return null
-        return s.panes.firstOrNull { it.id == id }?.sectionId ?: s.sections.firstOrNull { it.id == id }?.id
     }
 
     /** The stack over the lamp, and the facts beside it where the page is wide. */

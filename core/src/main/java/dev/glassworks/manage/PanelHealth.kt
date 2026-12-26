@@ -16,7 +16,7 @@ import java.util.Locale
  * How the panel is, for both Overviews (the Manage page's and the panel's own): what needs a look, the headline that says so,
  * and how high the lamp stands (Uplight, #4449).
  */
-class PanelHealth(s: PanelStatus) {
+class PanelHealth(private val s: PanelStatus) {
     /** What needs a look: [headline] when it's the only one, and [href], its page on Manage, where that's known. */
     class Trouble(val headline: String, val title: String, val detail: String, val href: String?)
 
@@ -30,6 +30,15 @@ class PanelHealth(s: PanelStatus) {
     private val lacking = s.panes.any { isOn(s, it) && it.state.kind == PaneState.Kind.CANT_RUN }
 
     val fine: Boolean get() = troubles.isEmpty()
+
+    /** The page [t] is about in the panel's menu: its pane's or its section's id, or null. One of Manage's own (/signin) isn't there. */
+    fun section(t: Trouble): String? {
+        val id = t.href?.removePrefix("/") ?: return null
+        return s.panes.firstOrNull { it.id == id }?.sectionId ?: s.sections.firstOrNull { it.id == id }?.id
+    }
+
+    /** The one the panel's white button is for: the first with a page in its menu. */
+    val main: Trouble? get() = troubles.firstOrNull { section(it) != null }
 
     val headline: String get() = when (troubles.size) {
         0 -> if (lacking) settingsText("settings.overview.running") else manageText("manage.overview.fine")
