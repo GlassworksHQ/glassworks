@@ -188,6 +188,21 @@ class AutoBrightnessTest {
         assertEquals(0.1f, screen.brightness, 0f)
     }
 
+    /** The step still due when somebody set a brightness is gone: it doesn't keep auto brightness from starting again. */
+    @Test fun autoBrightnessBackOnAfterAChangeByHandMidwayGetsThere() {
+        val screen = start()
+        light.room(0f)
+        light.room(2000f)
+        screen.setManualBrightness(0.25f)
+        advance(5_000)
+        assertEquals(0.25f, screen.brightness, 0f)
+        settings.autoBrightness = true
+        screen.refreshBrightness()
+        advance(5_000)
+        assertEquals(1f, screen.brightness, 0f)
+        assertStill("auto again")
+    }
+
     /** Home Assistant's night mode sets Max auto brightness: at once, and nothing older comes after it. */
     @Test fun nightDimmingMidwayWins() {
         val screen = start()
