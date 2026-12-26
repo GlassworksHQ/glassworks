@@ -99,11 +99,8 @@ class DeviceKnownTest {
         ))
         val problems = known.problems(setOf("tile-a", "tile-b"))
         assertEquals(problems.toString(), 4, problems.size)
-        // "pending": known until CI files the card type's issue.
-        val pending = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "pending")))
-        assertTrue(pending.problems(setOf("tile-a")).isEmpty())
-        assertEquals(1, pending.pending)
-        assertEquals("open", pending.judge(card("tile-a", 150, gates(ink = 0.2))).status)
+        // Only an issue's number counts: "pending", which the list's first build wrote, is refused like any other word (#1612).
+        assertTrue(DeviceKnown(file("w150/tile-a" to mapOf("ink" to "pending"))).problems(setOf("tile-a")).single().let { "w150/tile-a" in it && "issue" in it })
         assertTrue(problems.any { "w150/tile-b" in it && "issue" in it })
         assertTrue(problems.any { "w999" in it })
         assertTrue(problems.any { "gone" in it })
@@ -269,10 +266,10 @@ class DeviceKnownTest {
         // neighbour's spill covers past half (only ever scored with the neighbour's pixels in it).
         val halved = Card("tile-a", 150, "b000", null, null, emptyList(), unsettled = "its screen spent its halvings")
         val covered = Card("tile-b", 150, "b001", null, null, emptyList(),
-            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89)
+            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89, onlyWarns = true)
         val affected = setOf("tile-a", "tile-b")
         val errors = DeviceKnown.unjudgedFailing(listOf(halved, covered), affected)
-        assertEquals(listOf("w150/tile-a: not judged (its screen spent its halvings), and it's a case this pull request can affect"), errors)
+        assertEquals(listOf("w150/tile-a: not judged, run it again (its screen spent its halvings). It's a case this pull request can affect, so it has to be compared"), errors)
         assertTrue("the covered case only warns", errors.none { "tile-b" in it })
         // A push fails on neither.
         assertEquals(emptyList<String>(), DeviceKnown.unjudgedFailing(listOf(halved, covered), null))

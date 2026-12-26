@@ -98,7 +98,7 @@ internal class ChartZoomTouch(
             MotionEvent.ACTION_MOVE -> move(ev)
             MotionEvent.ACTION_POINTER_UP -> if (mode == Mode.PINCH) mode = if (along != null && ev.getPointerId(ev.actionIndex) != first) Mode.DRAG else Mode.SPENT
             MotionEvent.ACTION_UP -> {
-                if (mode == Mode.MAYBE && ev.eventTime - ev.downTime < ViewConfiguration.getLongPressTimeout()) tap(ev)
+                if (mode == Mode.MAYBE && ev.eventTime - ev.downTime < maxOf(PRESS_MS, ViewConfiguration.getLongPressTimeout().toLong())) tap(ev)
                 end()
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -183,6 +183,13 @@ internal class ChartZoomTouch(
     private companion object {
         /** `DOUBLE_TAP_TIME`, from the first tap's release. */
         const val DOUBLE_TAP_MS = 300L
+
+        /**
+         * A finger down this long presses, and doesn't tap: GeckoView's (`ui.click_hold_context_menus.delay`), which still clicks for a slow
+         * tap that Android's own time, 400 on newer versions, takes for a press. Somebody who has set a longer one there (its accessibility
+         * settings) keeps it.
+         */
+        const val PRESS_MS = 500L
 
         /** How much further sideways than up or down a finger goes before it's the chart's. */
         const val SIDEWAYS = 1.5f
