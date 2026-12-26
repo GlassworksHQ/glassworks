@@ -116,6 +116,24 @@ class SizedPictureLoadTest {
         assertEquals("$asked", 3, asked.size)
     }
 
+    @Test fun aSmallSvgIsCachedAtEachDrawnSize() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val session = testSession(haBase = "http://localhost:${server.address.port}")
+        val ctx = testContext(a.get(), session.store, session = session)
+        files["/portrait.svg"] = """<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1600"><rect width="1000" height="1600"/></svg>""".toByteArray()
+        fun portrait(side: Int): Pair<Int, Int>? {
+            val box = PictureBox(side, side, fills = true, most = 720, small = true)
+            val got = ArrayList<Bitmap?>()
+            ctx.loadImage("/portrait.svg", box = box) { got += it }
+            val end = System.currentTimeMillis() + 10_000
+            while (got.isEmpty() && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+            return got.single()?.let { it.width to it.height }
+        }
+        assertEquals(48 to 77, portrait(48))
+        assertEquals(60 to 96, portrait(60))
+        assertEquals(48 to 77, portrait(48))
+        assertEquals("each size fetched only once", 2, asked.size)
+    }
+
     @Test fun cardsOfOneSizeShareAFetchAndOthersGetTheirOwn() {
         files["/photo.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
         assertEquals(listOf(640, 640, 480), shown("/photo.jpg", listOf(600, 620, 200)))
