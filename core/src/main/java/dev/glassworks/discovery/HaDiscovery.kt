@@ -333,7 +333,6 @@ class HaDiscovery(
         val known = prefs.haUrl
         when (val step = HaChoice.of(s, known, prefs.haUrlId, prefs.signedInAt, fromMdns = prefs.haUrlSource == SOURCE_MDNS)) {
             is HaChoice.Step.Take -> step.urls.firstOrNull(::probe)?.let {
-                if (prefs.signedInAt == null) hear(s, it)
                 // Not signed in yet, and there's another one that answers: the first stays until somebody picks. The last one
                 // to answer used to win. One that was picked stays even while it's silent: only it can move, and only then.
                 val chosen = prefs.haUrlChosen
@@ -341,6 +340,7 @@ class HaDiscovery(
                 val stays = prefs.signedInAt == null && known.isNotEmpty() && prefs.haUrlSource == SOURCE_MDNS &&
                     if (same) chosen && it != known && answers(known) else chosen || answers(known)
                 if (!stays) found(it, SOURCE_MDNS, s.id, chosen && same)
+                if (prefs.signedInAt == null) hear(s, if (stays && same) known else it)
             }
             is HaChoice.Step.Own ->
                 if (!answers(known)) step.urls.filter { it != known }.firstOrNull(::probe)?.let {

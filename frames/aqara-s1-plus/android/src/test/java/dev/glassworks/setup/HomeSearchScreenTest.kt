@@ -135,6 +135,22 @@ class HomeSearchScreenTest {
         assertTrue(texts(s).toString(), sees(s, "There it is"))
     }
 
+    @Test fun anotherHomeHeardAfterLookingAgainIsOfferedAlongsideTheStoredOne() {
+        after(SetupTimes.FIND_NOTHING_MS)
+        tap(s, "Look again")
+        render(model(house.url, listOf(boat)))
+        assertTrue(texts(s).toString(), sees(s, "192.0.2.10:8123") && can(s, "Boat House"))
+        tap(s, "Boat House")
+        assertEquals(listOf(boat), picked)
+    }
+
+    @Test fun stepTitlesAreHeadings() {
+        for (title in listOf("Looking for your home", "There it is")) {
+            if (title == "There it is") render(model(house.url, listOf(house)))
+            assertTrue(title, SetupEyes.shown(s).single { it.text.toString() == title }.isAccessibilityHeading)
+        }
+    }
+
     @Test fun ofSeveralSomebodyPicksTheirs() {
         render(model(house.url, listOf(house)))
         assertTrue(texts(s).toString(), sees(s, "There it is"))

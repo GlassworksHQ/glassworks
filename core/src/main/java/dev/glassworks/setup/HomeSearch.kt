@@ -146,10 +146,10 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
 
     /**
      * One or more answered. [url]: the one the panel would use. [news]: just now, so an address field nobody has typed in gives
-     * way. [again]: somebody came back to it from the code, so it's among them wherever it came from.
+     * way. The stored home can still answer even if only the others announced themselves this time.
      */
-    fun bindFound(url: String, found: List<HaDiscovery.Found>, news: Boolean = false, again: Boolean = false) {
-        val homes = if (again && found.isNotEmpty() && found.none { it.url == url }) listOf(HaDiscovery.Found("", url)) + found else found
+    fun bindFound(url: String, found: List<HaDiscovery.Found>, news: Boolean = false) {
+        val homes = if (url.isNotEmpty() && found.isNotEmpty() && found.none { it.url == url }) listOf(HaDiscovery.Found("", url)) + found else found
         if (news && !typing) asksAddress = false
         if (asksAddress) return bind(null)
         picking?.let { h -> scene.seeks(); scene.title(T("onboarding.connecting", "home" to name(h))); return }
