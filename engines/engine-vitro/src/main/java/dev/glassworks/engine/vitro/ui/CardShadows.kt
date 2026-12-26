@@ -245,7 +245,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             }
             val any = pieces.any { it.surface != null }
             val now = view.background
-            if (any && now !== under) { under.inner = now; view.background = under }
+            // In this order: a view takes the callback off the background it gives up, which is still to ask for its redraws.
+            if (any && now !== under) { view.background = under; under.inner = now }
             // A shadow of the last card, or one wider than a section's edge, goes on past what the cards stand on.
             if (any) (view.parent as? ViewGroup)?.let { if (it.clipChildren) it.clipChildren = false }
             if (!any && now === under) view.background = under.inner.also { under.inner = null }
@@ -267,9 +268,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             view.postDelayed(again, BoxShadows.SETTLED_MS)
         }
 
-        /** The cards [p]'s shadow lies on, by [reached]: not while one of the two is moved. */
+        /** The cards [p]'s shadow lies on, by [reached]: not while one of the two is moved, nor where something else is the view's foreground. */
         private fun on(p: Piece, reached: IntArray): List<RectF> =
-            if (!p.straight || reached.isEmpty()) emptyList() else reached.map { pieces[it] }.filter { it.shown && it.matrix == null }.map { it.box }
+            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }.filter { it.shown && it.matrix == null }.map { it.box }
 
         fun drawUnder(canvas: Canvas) {
             for ((i, p) in pieces.withIndex()) {

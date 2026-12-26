@@ -239,6 +239,25 @@ class CardShadowsTest {
         }
     }
 
+    /** The page's own background, there before the shadows, still has itself drawn again when it changes. */
+    @Test fun theBackgroundUnderThemStillChanges() {
+        glass("0 0 0 6px rgb(255,0,0)", scrolls = true)
+        val ground = generateSequence<View>(cards[0]) { it.parent as? View }.first { it.background is CardShadows.Sheet }
+        val sheet = ground.background as CardShadows.Sheet
+        assertTrue("the glass and its picture are in it", sheet.inner is CardShadows.Glazed)
+        assertTrue(sheet.inner!!.callback === sheet && sheet.callback === ground)
+    }
+
+    /** With a foreground of its own there, a shadow is all under the cards, and whole. */
+    @Test fun aGroundWithAForeground() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", shadow = "0 0 0 24px rgb(255,0,0)")
+        val ground = generateSequence<View>(cards[0]) { it.parent as? View }.first { it.background is CardShadows.Sheet }
+        ground.foreground = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        ground.background.invalidateSelf()
+        val first = at(cards[0])
+        assertEquals("on the see-through card before it", Color.RED, picture().getPixel(first.centerX(), first.bottom - 3))
+    }
+
     /** The shadows behind the glass go with the scroll, and end where the page that scrolls does. */
     @Test fun theShadowsBehindTheGlassScroll() {
         glass("0 0 0 6px rgb(255,0,0)", scrolls = false)
