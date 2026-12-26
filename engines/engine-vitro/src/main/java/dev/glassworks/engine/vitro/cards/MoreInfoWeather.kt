@@ -396,7 +396,8 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             stateIcon.layout(sx, 0, sx + stateIcon.measuredWidth, stateIcon.measuredHeight)
             // .info, centred on the picture: the taller of its two columns.
             val leftH = stateText.measuredHeight + timeAgo.measuredHeight
-            val rightH = (if (temp.visibility == VISIBLE) temp.measuredHeight else 0) + attrText.measuredHeight
+            val attributeH = if (attrIcon.visibility == VISIBLE) attrText.measuredHeight else attrText.textSize.roundToInt()
+            val rightH = (if (temp.visibility == VISIBLE) temp.measuredHeight else 0) + attributeH
             val top = (h - max(leftH, rightH)) / 2
             // .name-state: its texts start 80 px in, so in RTL they end 80 px from the right.
             fun info(v: View, y: Int) {
@@ -420,13 +421,27 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
             // in RTL the left one.
             val iconSlot = if (attrIcon.visibility == VISIBLE) ctx.px(32f) else 0
             val ax = if (rtl) iconSlot else w - attrText.measuredWidth
-            attrText.layout(ax, y, ax + attrText.measuredWidth, y + attrText.measuredHeight)
+            val ty = if (attrIcon.visibility == VISIBLE) y else attributeTop(h, max(leftH, rightH))
+            attrText.layout(ax, ty, ax + attrText.measuredWidth, ty + attrText.measuredHeight)
             if (attrIcon.visibility == VISIBLE) {
                 val ix = ax - ctx.px(24f)
                 val iy = y + (attrText.measuredHeight - attrIcon.measuredHeight) / 2
                 attrIcon.layout(ix, iy, ix + attrIcon.measuredWidth, iy + attrIcon.measuredHeight)
             }
         }
+    }
+
+    /**
+     * Where `.attribute` starts in a header of [h] px. Its line is as tall as its font (`line-height: 1`), less than its
+     * letters are: they stand past it at both ends, half each, and don't push it down. Placed from the exact lines above
+     * it, as GeckoView does, so [tallest], the taller column in whole px, only tells how much the state's line was rounded. A
+     * larger font (the theme's font scale) makes a line above it taller than its 33.6 px, and this one follows it.
+     */
+    private fun attributeTop(h: Int, tallest: Int): Int {
+        fun line(v: View) = max(33.6f * ctx.dp, v.measuredHeight.toFloat())
+        val column = tallest + line(stateText) - stateText.measuredHeight
+        val above = if (temp.visibility == VISIBLE) line(temp) else 0f
+        return ((h - column) / 2 + above - (attrText.measuredHeight - attrText.textSize) / 2).roundToInt()
     }
 
     // ---- ha-tab-group: one tab per forecast type, the shown one under its indicator ----

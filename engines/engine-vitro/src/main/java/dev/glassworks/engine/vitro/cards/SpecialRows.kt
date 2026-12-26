@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
@@ -24,6 +25,8 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.truthy
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.NativeCut
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
@@ -32,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -109,7 +113,7 @@ internal object SpecialRows {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = ctx.px(40f)
-        setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        setPadding(ctx.span(0f, 16f), 0, ctx.span(0f, 16f), 0)
     }
 
     /**
@@ -319,8 +323,8 @@ internal object SpecialRows {
     /** `ha-icon { padding: 8px; color: var(--state-icon-color) }` and the 16 px margin of what follows it. */
     private fun addIcon(ctx: VitroCardContext, parent: LinearLayout): MdiIconView {
         val icon = MdiIconView(ctx.context)
-        parent.addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
-            marginStart = ctx.px(8f); marginEnd = ctx.px(8f + 16f)
+        parent.addView(icon, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply {
+            marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, 72f)
         })
         (parent as? IconRowLayout)?.icon = icon
         return icon
@@ -333,11 +337,13 @@ internal object SpecialRows {
      * s-row-call-service-*, #1041).
      */
     private fun showIcon(ctx: VitroCardContext, row: LinearLayout, icon: View, shown: Boolean, bareHeight: Int) {
-        val side = if (shown) ctx.px(24f) else 0
+        val side = if (shown) ctx.span(24f, 48f) else 0
         val lp = icon.layoutParams as LinearLayout.LayoutParams
         if (lp.width != side || lp.height != side) {
             lp.width = side
             lp.height = side
+            // The gap starts where the icon ends: at 48 px, or at 24 without one.
+            lp.marginEnd = if (shown) ctx.span(48f, 72f) else ctx.span(24f, 48f)
             icon.layoutParams = lp
         }
         icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
@@ -417,6 +423,23 @@ internal object SpecialRows {
         return layout
     }
 
+    /** `text-align: end` on one line: only for a text that fits. One that's cut begins where its box does (#4482). */
+    @SuppressLint("ViewConstructor")
+    private class EndText(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
+        private var cut = false
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            // As the text itself is cut: at its exact share of the row, half a px less than its view can have.
+            val box = exactBox ?: (MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight).toFloat()
+            val now = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && NativeCut.keep(text, paint, box) != GeckoTextCut.WHOLE
+            if (now != cut) {
+                cut = now
+                gravity = if (now) Gravity.START else Gravity.END
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     /** `hui-text-row`: the icon, then the name and the text sharing the rest equally, the text at the end. */
     private fun textRow(ctx: VitroCardContext, row: EntityRowConfig): View {
         val layout = rowLayout(ctx)
@@ -432,7 +455,7 @@ internal object SpecialRows {
         text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
-        val value = GeckoCutText(ctx.context)
+        val value = EndText(ctx)
         text(ctx, 14f, ctx.theme.primaryTextColor, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END

@@ -5,11 +5,17 @@ import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os';
 import { FIXTURE_PREFIX, fixtureBody, fixtureFile, fixtureResources, OVERSIZED_BYTES } from '../lib/fixtures.mjs';
 
-test('a case lists type: css fixtures only', () => {
+test('a case lists fixtures of its own only', () => {
   assert.deepEqual(fixtureResources({ id: 'a' }), []);
   assert.deepEqual(fixtureResources({ id: 'a', resources: [{ type: 'css', url: `${FIXTURE_PREFIX}fonts/x.css` }] }),
     [{ type: 'css', url: `${FIXTURE_PREFIX}fonts/x.css` }]);
-  // Never a module (it would run in HA's page) and never a path HA serves for real.
+  // A module only where the fake HA serves the page, on the device: elsewhere it would run in a real one's. And never a
+  // path HA serves for real.
+  const module = { type: 'module', url: `${FIXTURE_PREFIX}icons/x.js` };
+  assert.deepEqual(fixtureResources({ id: 'a', frames: [], resources: [module] }), [module]);
+  assert.throws(() => fixtureResources({ id: 'a', frames: ['s1'], resources: [module] }));
+  assert.throws(() => fixtureResources({ id: 'a', frames: [], resources: [{ type: 'css', url: module.url }] }));
+  assert.throws(() => fixtureResources({ id: 'a', frames: [], resources: [{ type: 'module', url: `${FIXTURE_PREFIX}x.css` }] }));
   assert.throws(() => fixtureResources({ id: 'a', resources: [{ type: 'module', url: `${FIXTURE_PREFIX}x.js` }] }));
   assert.throws(() => fixtureResources({ id: 'a', resources: [{ type: 'css', url: '/local/theme.css' }] }));
   assert.throws(() => fixtureResources({ id: 'a', resources: 'x' }));

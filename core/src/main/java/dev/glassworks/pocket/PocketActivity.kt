@@ -432,6 +432,8 @@ class PocketActivity : Activity() {
     /** The page closes, and what opens in its place is found out once the app is in front and on a network. */
     private fun closeForNow() {
         left = shownPage() ?: left
+        // Someone was at it, or read it for longer than a moment: the way to another home isn't open then ([mayMove]).
+        closedInUse = closedInUse || touched || pageShown && !loading.isShowing && !untouched
         swipe.stop()
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
@@ -440,9 +442,7 @@ class PocketActivity : Activity() {
         showConnecting(prefs.url)
         closePage()
         pageGone = true
-        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came. Not
-        // the way to another home ([mayMove]).
-        closedInUse = closedInUse || touched
+        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came.
         touched = false
         usedAt = null
         frontSince = SystemClock.elapsedRealtime()
@@ -633,7 +633,7 @@ class PocketActivity : Activity() {
                 // The home's own, or someone who says the same: that opens no way for its sign-in ([HomeReach]).
                 id in home.ids || net.stranger -> Unit
                 // Another house's, with the same address.
-                home.ids.isNotEmpty() -> { homes.change(home.id) { HomeReach.anotherHere(it, net) }; if (open) { leaveNetwork(); networkChanged() } }
+                home.ids.isNotEmpty() -> { HomeReach.anotherHere(homes, home, net); if (open) { leaveNetwork(); networkChanged() } }
                 open && pageShown && HomeReach.sure(home, net) -> homes.change(home.id) { it.copy(haId = id) }
                 else -> Unit
             }

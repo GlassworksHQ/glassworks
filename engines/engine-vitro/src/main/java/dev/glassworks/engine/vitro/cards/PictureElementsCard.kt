@@ -21,12 +21,15 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.ConditionsError
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.GeckoTextCut
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -38,6 +41,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.holds
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
@@ -45,6 +49,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 
 /**
  * Native HA `picture-elements` card (`hui-picture-elements-card`): a floorplan image with live `state-icon`,
@@ -55,7 +60,10 @@ import dev.glassworks.engine.vitro.ui.FollowsViewport
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
     private val floorplan = FloorplanLayout(ctx.context)
-    private val imageView = ImageView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val imageView: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val sized = SizedPicture(ctx, imageView) {
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
+    }
 
     /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
     override val exactHeightPx: Float
@@ -151,6 +159,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         ++imageRequest
         loadingUrl = null
         shownUrl = null
+        sized.clear()
         broken.asked(null)
         imageView.setImageDrawable(null)
     }
@@ -166,10 +175,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, refused = { if (request == imageRequest) { clearImage(); broken.show(url) } }) { bmp ->
-            if (request != imageRequest) return@loadImage
+        sized.load(url, refused = { if (request == imageRequest) { clearImage(); broken.show(url) } }) { bmp ->
+            // Again, sharper, for the same request ([SizedPicture]).
+            if (request != imageRequest) return@load
             loadingUrl = null
-            if (bmp == null) return@loadImage
+            if (bmp == null) return@load
             broken.hide()
             shownUrl = url
             imageView.setImageBitmap(bmp)
@@ -185,6 +195,15 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     /** Adds [el], shown only while [conditions] (those of every `conditional` element around it) all pass. */
     private fun addElement(el: PictureElement, conditions: List<VisibilityCondition> = emptyList()) {
         if (el.type == "conditional") {
+            val err = ConditionsError.of(el.raw)
+            if (err != null) {
+                // hui-conditional-element throws "Invalid configuration" -> createHuiElement returns hui-error-card,
+                // which createStyledHuiElement gives `.element` (position: absolute; translate(-50%, -50%)).
+                val errorView = HaErrorCardView(ctx, err)
+                floorplan.addView(errorView, FloorplanLayout.Params())
+                if (conditions.isNotEmpty()) showWhile(errorView, conditions)
+                return
+            }
             // hui-conditional-element is a container that keeps its place (createStyledHuiElement gives it no
             // `.element` class): its children are placed on the card by their own styles, in its place in the order,
             // and taken off the card while its conditions fail.
@@ -196,10 +215,14 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val widthSize = parseElementSize(style?.text("width"))
         val heightSize = parseElementSize(style?.text("height"))
         val transform = parseElementTransform(style?.text("transform"))
-        val explicitSize = widthSize != null || heightSize != null
+        val stretched = (el.offsets.left != null && el.offsets.right != null && widthSize == null) ||
+            (el.offsets.top != null && el.offsets.bottom != null && heightSize == null)
+        val explicitSize = widthSize != null || heightSize != null || stretched
+        val labelText = if (el.type == "state-label") ElementTextStyle(ctx, style) else null
+        val boxStyle = labelText?.let { ElementBoxStyle.parse(style, it.color, it.size, ctx.dp) }
         val built: View = when (el.type) {
             "state-icon" -> stateIcon(el, bindOwnActions = !explicitSize)
-            "state-label" -> stateLabel(el, bindOwnActions = true)
+            "state-label" -> stateLabel(el, labelText!!, bindOwnActions = true)
             "state-badge" -> stateBadge(el, bindOwnActions = !explicitSize)
             "icon" -> plainIcon(el, bindOwnActions = !explicitSize)
             // createHuiElement turns `action-button` into `service-button`.
@@ -210,8 +233,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             else -> return
         }
         val ownActions = el.type == "service-button" || el.type == "action-button" || el.type == "state-label"
-        val view: View = if (explicitSize && el.type != "image") {
-            ElementBox(ctx.context, built, spillTouch = ownActions, rtl = ElementTextStyle(ctx, style).rtl).also { box ->
+        val view: View = if ((explicitSize || boxStyle?.needsBox == true) && el.type != "image") {
+            ElementBox(
+                ctx.context, built,
+                spillTouch = ownActions && boxStyle?.clipsOverflow != true,
+                rtl = (labelText ?: ElementTextStyle(ctx, style)).rtl,
+                boxStyle = boxStyle,
+            ).also { box ->
                 if (!ownActions) bindActions(box, el, "more-info")
             }
         } else {
@@ -238,14 +266,15 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
         elementAlpha(style)?.let { view.alpha = it }
-        style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
+        if (boxStyle?.needsSurface != true) {
+            style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
+        }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
         floorplan.addView(
             view,
             FloorplanLayout.Params(
-                el.xFrac, el.yFrac,
-                xPx = el.xPx * ctx.dp, yPx = el.yPx * ctx.dp,
+                offsets = el.offsets,
                 widthSize = widthSize, heightSize = heightSize, transform = transform,
                 layer = elementLayer(style), takesTouch = style?.text("pointer-events")?.trim() != "none",
             ),
@@ -254,7 +283,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             val target = if (ownActions) built else view
             floorplan.touch.route(view, RoutedElement(target, (built as? StateLabelView)?.label) { !warns(el) && hasAnyAction(el) })
         }
-        if (conditions.isNotEmpty()) showWhile(view, conditions)
+        if (boxStyle?.displayNone == true) {
+            view.visibility = GONE
+        } else if (conditions.isNotEmpty()) {
+            showWhile(view, conditions)
+        }
     }
 
     /** Shows [view] while [conditions] pass, checked again as their entities or the window's size change, and each second for the clock or the user. */
@@ -376,10 +409,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         return halo
     }
 
-    private fun stateLabel(el: PictureElement, bindOwnActions: Boolean = true): View {
+    private fun stateLabel(el: PictureElement, textStyle: ElementTextStyle, bindOwnActions: Boolean = true): View {
         // hui-state-label-element, nothing behind its text but the element's own background. Its `style`'s text CSS is
         // the text's, as its div inherits it (#3335, #3993).
-        val view = StateLabelView(ctx, ElementTextStyle(ctx, styleOf(el)), iconPx(el, 24f))
+        val view = StateLabelView(ctx, textStyle, iconPx(el, 24f))
         if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
@@ -444,68 +477,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         /** HA's 16:9 until the image tells us its own shape. */
         private const val DEFAULT_RATIO = 9f / 16f
 
-        /**
-         * `"35%"` → `0.35`, and a percentage past the card (`-5%`, `150%`) as far past it, as HA places it; anything
-         * that isn't a percentage → `0.5` (the center).
-         */
-        fun parsePercent(v: String?): Float {
-            val t = v?.trim().orEmpty()
-            if (!t.endsWith("%")) return 0.5f
-            val n = t.dropLast(1).trim().toFloatOrNull()?.takeIf { it.isFinite() } ?: return 0.5f
-            return n / 100f
-        }
+        fun parsePercent(v: String?): Float = PictureElementParse.parsePercent(v)
 
-        /**
-         * A length as admission's `cssPx` claims one (native-options.json): CSS whitespace, then digits and px. The space
-         * is written `\u0020` on purpose: the i18n ratchet reads a string literal with a space in it as English copy.
-         */
-        private val CSS_PX = Regex("""^[\u0020\t\n\r\u000C]*(-?)([0-9]{1,6}(\.[0-9]+)?|\.[0-9]+)px[\u0020\t\n\r\u000C]*$""")
+        fun cssPx(v: String?, signed: Boolean = false): Float? = PictureElementParse.cssPx(v, signed)
 
-        /** `"120px"` → `120f` CSS px; anything admission doesn't claim (`1e2px`, `+24px`, `24 px`) → null (#3335). */
-        fun cssPx(v: String?, signed: Boolean = false): Float? {
-            val m = CSS_PX.matchEntire(v.orEmpty()) ?: return null
-            // A size (`cssPx`) has no sign; a position (`elementPosition`'s px) may be negative.
-            if (m.groupValues[1].isNotEmpty() && !signed) return null
-            return (m.groupValues[1] + m.groupValues[2]).toFloatOrNull()?.takeIf { it.isFinite() }
-        }
+        fun parseAspectRatio(v: String?): Float? = PictureAspect.heightOverWidth(v)
 
-        /** HA's `aspect_ratio` (`16:9`, `16x9`, `1.78` or `56%`) as height ÷ width, or null when unset or invalid. */
-        fun parseAspectRatio(v: String?): Float? {
-            val t = v?.trim().orEmpty()
-            if (t.isEmpty()) return null
-            if (t.endsWith("%")) return t.dropLast(1).trim().toFloatOrNull()?.takeIf { it > 0f }?.div(100f)
-            val parts = t.split(':', 'x', 'X')
-            if (parts.size == 2) {
-                val w = parts[0].trim().toFloatOrNull() ?: return null
-                val h = parts[1].trim().toFloatOrNull() ?: return null
-                return if (w > 0f && h > 0f) h / w else null
-            }
-            return t.toFloatOrNull()?.takeIf { it > 0f }?.let { 1f / it }
-        }
-
-        /** The drawable `elements[]` of a card, in order, each with its fractional position. */
-        fun parseElements(arr: JSONArray?): List<PictureElement> {
-            if (arr == null) return emptyList()
-            val out = ArrayList<PictureElement>(arr.length())
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val style = o.optJSONObject("style")
-                out += PictureElement(
-                    type = o.optString("type", ""),
-                    entity = o.text("entity"),
-                    icon = o.optString("icon", "").ifEmpty { null },
-                    title = o.optString("title", "").ifEmpty { null },
-                    prefix = o.optString("prefix", ""),
-                    suffix = o.optString("suffix", ""),
-                    xFrac = parsePercent(style?.text("left")),
-                    yFrac = parsePercent(style?.text("top")),
-                    raw = o,
-                    xPx = cssPx(style?.text("left"), signed = true) ?: Float.NaN,
-                    yPx = cssPx(style?.text("top"), signed = true) ?: Float.NaN,
-                )
-            }
-            return out
-        }
+        fun parseElements(arr: JSONArray?): List<PictureElement> = PictureElementParse.parseElements(arr)
 
         /** `NEAREST_ROUTED_TYPES`: the elements whose taps the card gives to the nearest ([PictureElementsTouch]). */
         private val ROUTED_TYPES = setOf("state-icon", "state-badge", "icon", "state-label")
@@ -530,15 +508,13 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     }
 
     /**
-     * Placed at [xFrac] / [yFrac] of the box, or [xPx] / [yPx] device px from its left and top when set, sized by
-     * optional [widthSize] / [heightSize] and transformed by [transform] (null = HA's default `translate(-50%, -50%)`).
+     * Placed by [offsets] (`left`/`right`/`top`/`bottom`, CSS `auto` when null -> static position), sized by optional
+     * [widthSize]/[heightSize] (or stretched between opposite edges), and transformed by [transform] (null = HA's
+     * default `translate(-50%, -50%)`).
      */
     class Params(
-        val xFrac: Float = 0.5f,
-        val yFrac: Float = 0.5f,
+        val offsets: ElementOffsets = ElementOffsets.NONE,
         val fill: Boolean = false,
-        val xPx: Float = Float.NaN,
-        val yPx: Float = Float.NaN,
         val widthSize: ElementSize? = null,
         val heightSize: ElementSize? = null,
         val transform: ElementTransform? = null,
@@ -546,7 +522,11 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         val layer: Int = 0,
         /** False with `pointer-events: none`: a touch goes to what's under it, though a routed label still gets its share. */
         val takesTouch: Boolean = true,
-    ) : FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+    ) : FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
+        constructor(xFrac: Float, yFrac: Float) : this(
+            offsets = ElementOffsets(left = ElementOffset.Percent(xFrac), top = ElementOffset.Percent(yFrac)),
+        )
+    }
 
     override fun addView(child: View, params: android.view.ViewGroup.LayoutParams) {
         // Keep an element's own size (set when it was built) and add its position.
@@ -578,24 +558,31 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
                 continue
             }
-            val ew = p?.widthSize?.resolvePx(w, dp)
-            val eh = p?.heightSize?.resolvePx(h, dp)
+            val off = p?.offsets ?: ElementOffsets.NONE
+            if (c is PictureImageElement) c.setContainingWidth(w)
+            val insetH = (c as? ContentBoxInsets)?.horizontalInsetPx(w, dp) ?: 0
+            val insetV = (c as? ContentBoxInsets)?.verticalInsetPx(w, dp) ?: 0
+            val ew = FloorplanGeom.exactWidth(w, dp, off.left, off.right, p?.widthSize, insetH)
+            val eh = FloorplanGeom.exactHeight(h, dp, off.top, off.bottom, p?.heightSize, insetV)
             val hs = eh?.let { MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY) } ?: free
             when {
                 ew != null -> c.measure(MeasureSpec.makeMeasureSpec(ew, MeasureSpec.EXACTLY), hs)
+                c is HaErrorCardView -> {
+                    val room = FloorplanGeom.availRoom(w, dp, off.left, off.right)
+                    c.measure(MeasureSpec.makeMeasureSpec(FloorplanGeom.errorCardWidthPx(c, dp, room), MeasureSpec.EXACTLY), hs)
+                }
                 c is PictureImageElement -> {
-                    val left = if (p == null) 0.5f * w else if (p.xPx.isNaN()) p.xFrac * w else p.xPx
-                    val avail = maxOf(0, (w - left).roundToInt())
+                    val avail = maxOf(0, FloorplanGeom.availRoom(w, dp, off.left, off.right).roundToInt())
                     c.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST), hs)
                 }
                 c is dev.glassworks.engine.vitro.ui.FlexMinWidth -> {
                     // An element is absolutely placed, so its used width is CSS's fit-content (CSS 2.1 §10.3.7): its
-                    // max-content, unless that's more than the room right of its `left`, then that room, but never under its
-                    // widest word. The room keeps its fraction, as CSS's does (95 % of 150 px leaves 7.5). A service button's
-                    // title wraps in it (#3404 device run, w150), its pill that wide (`ha-button { width: 100% }`).
+                    // max-content, unless that's more than the room from its left/right edge (or full width at static
+                    // position), then that room, but never under its widest word. The room keeps its fraction, as CSS's
+                    // does (95 % of 150 px leaves 7.5). A service button's title wraps in it (#3404 device run, w150),
+                    // its pill that wide (`ha-button { width: 100% }`).
                     c.measure(free, hs)
-                    val left = if (p == null) 0.5f * w else if (p.xPx.isNaN()) p.xFrac * w else p.xPx
-                    val room = w - left
+                    val room = FloorplanGeom.availRoom(w, dp, off.left, off.right)
                     if (c.measuredWidth > room) {
                         val used = maxOf(room, c.minContentWidth().toFloat()).roundToInt()
                         c.measure(MeasureSpec.makeMeasureSpec(used, MeasureSpec.EXACTLY), hs)
@@ -616,6 +603,7 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
         val w = right - left
         val h = bottom - top
         val dp = context.resources.displayMetrics.density
+        val rtl = pageRtl(this)
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             val p = c.layoutParams as? Params ?: Params()
@@ -623,8 +611,8 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.layout(0, 0, w, h)
                 continue
             }
-            val cx = if (p.xPx.isNaN()) percentOf(w, p.xFrac, dp) else p.xPx
-            val cy = if (p.yPx.isNaN()) percentOf(h, p.yFrac, dp) else p.yPx
+            val cx = FloorplanGeom.placeX(w, dp, c.measuredWidth, p.offsets.left, p.offsets.right, p.widthSize, rtl)
+            val cy = FloorplanGeom.placeY(h, dp, c.measuredHeight, p.offsets.top, p.offsets.bottom)
             val tr = p.transform
             if (tr == null) {
                 val l = (cx - c.measuredWidth / 2f).roundToInt()
@@ -642,15 +630,6 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
                 c.scaleY = r.scaleY
             }
         }
-    }
-
-    /**
-     * `left: 70%` of [px], cut down to an app unit as Gecko cuts it: 70% of 745 px is a hair under 521.5 (0.7 has no exact
-     * float), so a 36 px icon there starts at 503, not 504.
-     */
-    private fun percentOf(px: Int, fraction: Float, dp: Float): Float {
-        val per = GeckoTextCut.appUnitsPerDevPx(dp)
-        return (kotlin.math.floor(px.toDouble() * per * fraction) / per).toFloat()
     }
 
     /** Whose touch it is, for the elements HA routes ([PictureElementsTouch]). */
@@ -748,6 +727,7 @@ internal class FloorplanLayout(context: Context) : FrameLayout(context) {
     private fun collectOverflow(v: View, ox: Float, oy: Float, out: RectF) {
         out.union(ox, oy, ox + v.width, oy + v.height)
         if (v is PictureStateBadge) out.union(ox, oy, ox + v.width, oy + v.visualBottomPx)
+        (v as? ElementBox)?.boxShadowReachPx?.takeIf { it > 0f }?.let { r -> out.union(ox - r, oy - r, ox + v.width + r, oy + v.height + r) }
         (v as? ShadowedText)?.shadow?.let { s -> RectF(ox, oy, ox + v.width, oy + v.height).also { s.grow(it, resources.displayMetrics.density) }.let(out::union) }
         if (v is ViewGroup && !v.clipChildren) {
             for (i in 0 until v.childCount) {

@@ -1,0 +1,28 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): error and warning cards mirror icon and title from the right (#3994)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile"
+   },
+   {
+    "type": "tile",
+    "entity": "sensor.missing_temp"
+   }
+  ]
+ },
+ "fixture": {
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "states": {}
+ }
+}
