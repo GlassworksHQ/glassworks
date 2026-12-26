@@ -7,11 +7,14 @@ package dev.glassworks.ui
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.PorterDuff
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -24,6 +27,7 @@ import dev.glassworks.theme.Themes
 import java.nio.ByteBuffer
 import kotlin.math.PI
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -63,24 +67,30 @@ data class LampLight(val a: Int, val b: Int) {
 class Uplight(context: Context) : View(context) {
     private inner class Lamp(var on: Boolean) {
         var level = if (on) 1f else 0f
+        private var target = level
         private var animator: ValueAnimator? = null
 
         fun turn(to: Boolean, animate: Boolean) {
             if (to == on && (animate || animator == null)) return
             on = to
+            move(if (to) 1f else 0f, if (!animate) 0L else if (to) RISE_MS else FALL_MS)
+        }
+
+        fun move(end: Float, ms: Long) {
+            if (target == end && (ms > 0 || animator == null)) return
+            target = end
             animator?.cancel()
             animator = null
-            val end = if (to) 1f else 0f
-            if (!animate || !Motion.animatorsOn(context) || !isAttachedToWindow) { level = end; invalidate(); return }
+            if (ms <= 0 || !Motion.animatorsOn(context) || !isAttachedToWindow) { level = end; invalidate(); return }
             animator = ValueAnimator.ofFloat(level, end).apply {
-                duration = if (to) RISE_MS else FALL_MS
+                duration = ms
                 interpolator = DecelerateInterpolator(2f)
                 addUpdateListener { level = it.animatedValue as Float; invalidate() }
                 start()
             }
         }
 
-        fun stop() { animator?.cancel(); animator = null; level = if (on) 1f else 0f }
+        fun stop() { animator?.cancel(); animator = null; level = target }
     }
 
     private var lamps: List<Lamp> = emptyList()
@@ -99,7 +109,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; tint(); invalidate() } }
 
     /** A light as baked: its size and its colors. */
-    private data class Key(val w: Int, val h: Int, val color: LampLight)
+    private data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
 
     private var light: Bitmap? = null
     private var lightIs: Key? = null
@@ -133,6 +143,7 @@ class Uplight(context: Context) : View(context) {
 
     /** [on]: a lamp each, as it is now. */
     fun lamps(on: List<Boolean>, stacked: Boolean = false) {
+        if (wash != null) { release(); wash = null }
         lamps.forEach { it.stop() }
         lamps = on.map { Lamp(it) }
         this.stacked = stacked
@@ -141,8 +152,125 @@ class Uplight(context: Context) : View(context) {
 
     fun turn(index: Int, on: Boolean, animate: Boolean = true) { lamps.getOrNull(index)?.turn(on, animate) }
 
+    /** One lamp on a view as large as the glass. All distances in px. A zero [slitWidth] leaves the slit to the caller. */
+    fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, reveal: Boolean = false) {
+        if (this.wash == null) {
+            release()
+            lamps = listOf(Lamp(true))
+            stacked = false
+        }
+        if (this.wash != wash) {
+            finishReveal()
+            baking = null
+            this.wash = wash
+            revealNext = reveal
+        } else if (!reveal) {
+            revealNext = false
+            finishReveal()
+        }
+        lampX = x
+        lampY = y
+        this.slitWidth = slitWidth
+        heightLimit = maxHeight
+        if (light == null) color = wash.color
+        invalidate()
+    }
+
+    /** A drag sets the level directly. A step can take [durationMs] (550 in setup). */
+    fun level(value: Float, durationMs: Long = 0) {
+        if (wash != null) lamps.single().move(value.coerceIn(0f, 1f), durationMs)
+    }
+
+    /** The colors for rings and rims, including while the home's colors spread across the glass. */
+    val colorNow: LampLight get() = front?.let {
+        LampLight(Themes.mix(it.from.a, color.a, it.progress), Themes.mix(it.from.b, color.b, it.progress))
+    } ?: color
+
+    private var wash: UplightMath.Wash? = null
+    private var lampX = 0f
+    private var lampY = 0f
+    private var slitWidth = 0f
+    private var heightLimit = 0f
+    private var revealNext = false
+    private var front: Front? = null
+
+    /** Only the new picture goes through the soft round mask. The old one stays put until it is covered. */
+    private inner class Front(val old: Bitmap, val from: LampLight, next: Bitmap) {
+        private val image = BitmapShader(next, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        private val mask = RadialGradient(0f, 0f, 1f, intArrayOf(Color.WHITE, Color.WHITE, Color.TRANSPARENT),
+            floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
+        private val brush = Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = ComposeShader(image, mask, PorterDuff.Mode.DST_IN) }
+        var progress = 0f
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 1700L
+            addUpdateListener {
+                progress = it.animatedValue as Float
+                if (progress >= 1f) front = null
+                invalidate()
+            }
+        }
+
+        fun draw(c: Canvas, alpha: Int) {
+            val dx = maxOf(lampX, width - lampX)
+            val dy = maxOf(lampY, height - lampY)
+            val r = sqrt(dx * dx + dy * dy) * progress / .62f
+            // Fade the two pictures together, so the level never rises where they overlap.
+            val save = if (alpha < 255) c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), alpha) else c.save()
+            smooth.alpha = 255
+            c.drawBitmap(old, null, box, smooth)
+            if (r > 0f) {
+                place.setScale(box.width() / old.width, box.height() / old.height)
+                place.postTranslate(box.left, box.top)
+                image.setLocalMatrix(place)
+                place.setScale(r, r)
+                place.postTranslate(lampX, lampY)
+                mask.setLocalMatrix(place)
+                c.drawRect(box, brush)
+            }
+            c.restoreToCount(save)
+        }
+    }
+
+    private fun finishReveal() {
+        front?.animator?.cancel()
+        front = null
+    }
+
+    private fun install(key: Key, bmp: Bitmap) {
+        val old = light
+        val before = lightIs?.wash
+        light = bmp
+        lightIs = key
+        baking = null
+        if (key.wash != null) {
+            color = key.color
+            if (revealNext && before != null && before.limit != null && key.wash.limit != null &&
+                old != null && old.width == bmp.width && old.height == bmp.height && isAttachedToWindow && Motion.animatorsOn(context)) {
+                front = Front(old, before.color, bmp)
+                front?.animator?.start()
+            }
+            revealNext = false
+        }
+        invalidate()
+    }
+
+    private fun drawWash(c: Canvas, wash: UplightMath.Wash) {
+        val level = lamps.single().level
+        val bmp = light()
+        if (bmp != null) {
+            val scale = wash.level.scale(level) * min(1f, heightLimit / wash.above)
+            val half = wash.width * scale / 2
+            box.set(lampX - half, lampY - wash.above * scale, lampX + half, lampY + wash.below * scale)
+            smooth.alpha = (wash.level.opacity(level) * 255).roundToInt()
+            front?.draw(c, smooth.alpha) ?: c.drawBitmap(bmp, null, box, smooth)
+        }
+        if (slitWidth > 0f) slit(c, slitWidth, lampX, lampY - SLIT_DP * dp / 2, 1f)
+    }
+
     /** Lets go of the picture: nothing shows it for now. */
     fun release() {
+        finishReveal()
+        revealNext = false
         lamps.forEach { it.stop() }
         light = null
         lightIs = null
@@ -158,25 +286,26 @@ class Uplight(context: Context) : View(context) {
 
     /** The light for the cells' size and the color now. While that is baked, the one before if it fits, or null. */
     private fun light(): Bitmap? {
-        val fullW = lightWidth()
-        val fullH = lightHeight()
+        val wash = wash
+        val fullW = wash?.width ?: lightWidth()
+        val fullH = wash?.height ?: lightHeight()
         val scale = min(1f, sqrt(MOST_PIXELS / (fullW * fullH)))
         val w = (fullW * scale).toInt()
         val h = (fullH * scale).toInt()
         if (w < 2 || h < 2) return null
-        val key = Key(w, h, color)
+        val key = Key(w, h, wash?.color ?: color, wash)
         if (lightIs == key) return light
         val before = light?.takeIf { it.width == w && it.height == h }
         if (baking == key) return before
         baking = key
         bakeOn(Runnable {
             val bmp = try {
-                picture(w, h, UplightMath(key.color).bake(w, h))
+                picture(w, h, wash?.bake(w, h) ?: UplightMath(key.color).bake(w, h))
             } catch (e: OutOfMemoryError) {
                 Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then
                 null
             }
-            val done = Runnable { if (baking == key && bmp != null) { light = bmp; lightIs = key; baking = null; invalidate() } }
+            val done = Runnable { if (baking === key && bmp != null) install(key, bmp) }
             if (Looper.myLooper() == main.looper) done.run() else main.post(done)
         })
         return if (lightIs == key) light else before // the first: baked in place
@@ -186,6 +315,7 @@ class Uplight(context: Context) : View(context) {
 
     override fun onDraw(c: Canvas) {
         if (lamps.isEmpty() || width == 0 || height == 0) return
+        wash?.let { drawWash(c, it); return }
         val bmp = if (lamps.any { it.level > 0f }) light() else light
         val swing = if (drifting && Motion.animatorsOn(context)) sin(2 * PI * (android.os.SystemClock.uptimeMillis() % DRIFT_MS) / DRIFT_MS).toFloat() else 0f
         if (bmp != null) lamps.forEachIndexed { i, l -> if (l.level > 0f) light(c, i, l.level, bmp, swing) }
@@ -219,6 +349,11 @@ class Uplight(context: Context) : View(context) {
         val h = SLIT_DP * dp
         val x = centre(i)
         val y = foot(i) - (if (stacked) STACKED_FOOT_DP else FOOT_DP) * dp - h
+        slit(c, w, x, y, level)
+    }
+
+    private fun slit(c: Canvas, w: Float, x: Float, y: Float, level: Float) {
+        val h = SLIT_DP * dp
         if (level > 0f) {
             glow(c, haloA, x - w * 0.14f, y + h / 2, w * 0.56f, level)
             glow(c, haloB, x + w * 0.14f, y + h / 2, w * 0.56f, level)
