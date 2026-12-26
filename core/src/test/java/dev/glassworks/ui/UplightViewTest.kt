@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
+import dev.glassworks.theme.Themes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -128,6 +129,7 @@ class UplightViewTest {
     @Test fun offlineLampsStartFreshEvenInTheMiddleOfAReveal() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val view = Uplight(activity)
+        view.setBackgroundColor(Themes.GLASSWORKS.dark.ground)
         activity.setContentView(view)
         view.layout(0, 0, 200, 100)
         // Match the offline bitmap's dimensions so a leftover picture would fit.
@@ -205,6 +207,7 @@ class UplightViewTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val view = Uplight(activity)
+        view.setBackgroundColor(Themes.GLASSWORKS.dark.ground)
         activity.setContentView(view)
         view.layout(0, 0, 200, 100)
         assertTrue(view.isAttachedToWindow && Motion.animatorsOn(activity))
@@ -223,6 +226,7 @@ class UplightViewTest {
     @Test fun theOldColorsPicturesAreLetGo() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val view = Uplight(activity)
+        view.setBackgroundColor(Themes.GLASSWORKS.dark.ground)
         activity.setContentView(view)
         view.layout(0, 0, 1440, 720)
         val c = Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888))
@@ -269,6 +273,7 @@ class UplightViewTest {
     @Test fun inTheDarkNewColorsAreThereAtOnce() {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val view = Uplight(activity)
+        view.setBackgroundColor(Themes.GLASSWORKS.dark.ground)
         activity.setContentView(view)
         view.layout(0, 0, 200, 100)
         val c = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))

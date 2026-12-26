@@ -10,14 +10,18 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.ComposeShader
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.ColorDrawable
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -228,6 +232,8 @@ class Uplight(context: Context) : View(context) {
     /**
      * One lamp on a view as large as the glass. All distances in px. A zero [slitWidth] leaves the slit to the caller.
      * [maxHeight] only limits a settings wash. Setup always covers the glass.
+     * A reveal needs plain night (`Themes.GLASSWORKS.dark.ground`) as this view's background, with nothing
+     * between it and the light. On any other background the picture changes immediately.
      */
     fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, revealMs: Long = 0, line: Float = y) {
         if (this.wash == null) {
@@ -286,8 +292,13 @@ class Uplight(context: Context) : View(context) {
     private var revealNext = 0L
     private var front: Front? = null
 
+    private fun onNight(): Boolean {
+        val ground = background as? ColorDrawable ?: return false
+        return ground.color == Themes.GLASSWORKS.dark.ground && ground.colorFilter == null && backgroundTintList == null
+    }
+
     /** Only the new picture goes through the soft round mask. The old one stays put until it is covered. */
-    private inner class Front(val baked: Baked, val was: UplightMath.Wash, next: Baked, ms: Long) {
+    private inner class Front(val baked: Baked, val was: UplightMath.Wash, val next: Baked, ms: Long) {
         val old = baked.room
         val from = was.color
         private val image = BitmapShader(next.room, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
@@ -296,6 +307,23 @@ class Uplight(context: Context) : View(context) {
         private val colors = IntArray(9) { ((1f - Soft.smoothstep(it / 8f)) * 255).roundToInt() shl 24 }
         private val stops = FloatArray(colors.size)
         private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val night = Themes.GLASSWORKS.dark.ground
+        private val veil = Paint().apply {
+            // Keep the blend in floating point. The software canvas rounds a solid fill over night a step darker.
+            shader = LinearGradient(0f, 0f, 1f, 0f, night, night, Shader.TileMode.CLAMP)
+            colorFilter = ColorMatrixColorFilter(ColorMatrix())
+        }
+        // At the translucent rim the old picture still shows through even when the mask is full.
+        // As the wave ends, fade the mix into the resting bitmap. Add only its light above night.
+        private val rest = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(ColorMatrix().apply {
+                array[4] = -Color.red(night).toFloat()
+                array[9] = -Color.green(night).toFloat()
+                array[14] = -Color.blue(night).toFloat()
+            })
+            xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD)
+        }
+        private var settle = 0f
         var progress = 0f
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
@@ -303,6 +331,8 @@ class Uplight(context: Context) : View(context) {
             addUpdateListener {
                 val t = it.animatedFraction
                 progress = Soft.smoothstep(t)
+                // Keep the last 5% on the filtered bitmap, at least one 30 Hz frame even on the 700 ms return.
+                settle = Soft.smoothstep((t - .85f) / .10f)
                 brush.alpha = (255 * Soft.smoothstep(t * 3.2f)).roundToInt()
                 val radius = .34f + (1.80f - .34f) * progress
                 // The soft edge stays .62 wide, even as the ellipse grows.
@@ -321,11 +351,18 @@ class Uplight(context: Context) : View(context) {
         }
 
         fun draw(c: Canvas, alpha: Int) {
-            // Fade the two pictures together, so the level never rises where they overlap.
-            val save = if (alpha < 255) c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), alpha) else c.save()
+            if (progress == 0f) {
+                c.drawBitmap(old, null, box, smooth)
+                return
+            }
+            val save = c.save()
+            c.clipRect(0, 0, width, height)
             smooth.alpha = 255
-            c.drawBitmap(old, null, box, smooth)
-            if (progress > 0f) {
+            val share = (alpha * settle).roundToInt()
+            if (share == alpha) {
+                c.drawBitmap(next.room, null, box, smooth)
+            } else {
+                c.drawBitmap(old, null, box, smooth)
                 c.translate(lampX, lampY)
                 box.offset(-lampX, -lampY)
                 place.setScale(box.width() / old.width, box.height() / old.height)
@@ -333,6 +370,11 @@ class Uplight(context: Context) : View(context) {
                 image.setLocalMatrix(place)
                 c.drawRect(box, brush)
             }
+            // On night, laying night back over the mix dims both pictures together without a layer.
+            rest.alpha = if (share == alpha) 0 else share
+            veil.alpha = 255 - alpha + rest.alpha
+            if (veil.alpha > 0) c.drawRect(box, veil)
+            if (rest.alpha > 0) c.drawBitmap(next.room, null, box, rest)
             c.restoreToCount(save)
         }
 
@@ -423,7 +465,7 @@ class Uplight(context: Context) : View(context) {
         baking = null
         if (key.wash != null) {
             color = key.color
-            if (revealNext > 0 && AppWindow.movingShaders && before != null && before.limit != null && key.wash.limit != null &&
+            if (revealNext > 0 && AppWindow.movingShaders && onNight() && before != null && before.limit != null && key.wash.limit != null &&
                 old != null && old.room.width == bmp.room.width && old.room.height == bmp.room.height && awake && isAttachedToWindow && Motion.animatorsOn(context)) {
                 front = Front(old, before, bmp, revealNext)
                 front?.animator?.start()
@@ -442,6 +484,7 @@ class Uplight(context: Context) : View(context) {
             val half = wash.width * scale / 2
             box.set(lampX - half, lampY - wash.above * scale, lampX + half, lampY + wash.below * scale)
             smooth.alpha = (wash.level.opacity(level) * lamp.level * (if (wash.lamp != null) ROOM else 1f) * 255).roundToInt()
+            if (front != null && !onNight()) finishReveal()
             if (draws != Draws.LAMP) front?.draw(c, smooth.alpha) ?: c.drawBitmap(bmp.room, null, box, smooth)
             if (draws != Draws.ROOM) wash.lamp?.let { t ->
                 val alpha = (.5f + .5f * level) * lamp.level * lampShows

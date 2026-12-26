@@ -8,6 +8,7 @@ import android.content.Context
 import android.graphics.drawable.ColorDrawable
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.SetupLight
@@ -21,7 +22,7 @@ import dev.glassworks.ui.UplightThrow
  * here. Its two views, [night] and then the light over it, lie under all the others. Main thread.
  */
 class SetupLamp(context: Context) {
-    private val light = Uplight(context)
+    private val light = Uplight(context).apply { background = ColorDrawable(Themes.GLASSWORKS.dark.ground) }
     val night = View(context).apply { background = ColorDrawable(Glass.BG); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     /** Where its line stands on the glass, in pixels. */
