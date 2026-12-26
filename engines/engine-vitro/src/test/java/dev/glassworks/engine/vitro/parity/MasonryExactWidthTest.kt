@@ -151,6 +151,33 @@ class MasonryExactWidthTest {
         assertEquals(listOf(51 to 801, 801 to 1551), (0 until 2).map(wide::getChildAt).map { it.left to it.right })
     }
 
+    /** A parent that wraps it offers more than it takes: its columns are in the middle of its own width, inside it. */
+    @Test
+    fun aRowNarrowerThanItWasOfferedKeepsItsColumnsInside() {
+        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        fun lay(row: View, spec: Int) {
+            row.measure(spec, any)
+            row.layout(0, 0, row.measuredWidth, row.measuredHeight)
+        }
+        fun edges(row: MasonryColumnsLayout) = (0 until row.childCount).map(row::getChildAt).map { it.left to it.right }
+        val button = kinds.getValue("button")
+        val one = masonry(listOf(listOf(button())))
+        lay(one, MeasureSpec.makeMeasureSpec(1500, MeasureSpec.AT_MOST))
+        assertEquals("750 px and its paddings", 762, one.width)
+        assertEquals(listOf(6 to 756), edges(one))
+        // All of what's offered is taken by three thirds of it.
+        val three = masonry(List(3) { listOf(button()) })
+        lay(three, MeasureSpec.makeMeasureSpec(1069, MeasureSpec.AT_MOST))
+        assertEquals(1069, three.width)
+        assertEquals(listOf(6 to 358, 358 to 711, 711 to 1063), edges(three))
+        // Asked how wide it is after it was in the middle of a page, and laid out so.
+        lay(one, MeasureSpec.makeMeasureSpec(1500, MeasureSpec.EXACTLY))
+        assertEquals(listOf(375 to 1125), edges(one))
+        lay(one, any)
+        assertEquals(762, one.width)
+        assertEquals(listOf(6 to 756), edges(one))
+    }
+
     /** One hidden, or another width as a sidebar opens: the same layout pass has every card at its new height. */
     @Test
     fun theWidthFollowsInTheSamePass() {
