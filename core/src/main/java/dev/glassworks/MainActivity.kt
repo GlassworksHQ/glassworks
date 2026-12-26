@@ -735,7 +735,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         )
     }
 
-    private fun neverSetUp() = prefs.haBase == null && SetupState.neverSetUp(
+    // A settings PIN counts even if there's no Home Assistant address or setup answer left.
+    private fun neverSetUp() = prefs.haBase == null && !wifiSetupPinLocked() && SetupState.neverSetUp(
         haKnown = false, haSeen = prefs.haSeen || SetupSignals.haSubscribed,
         apiKeySet = prefs.apiEncryption, haSkipped = prefs.haSetupSkipped, paneStepDone = paneSteps.any { it.done() },
         signedIn = HaAuth.signedIn,
@@ -745,7 +746,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun wifiSetupPinLocked(): Boolean = glassworks.pinLock(this).locksWifiSetup(setupOverlay.input)
 
     /** Wi-Fi setup is behind the settings PIN now, and nobody past it has it open: it doesn't show, and nothing starts it. */
-    private fun wifiSetupLocked(): Boolean = !wifiSetupUnlocked && wifiSetupPinLocked() && !neverSetUp()
+    private fun wifiSetupLocked(): Boolean = !wifiSetupUnlocked && wifiSetupPinLocked()
 
     /**
      * Holds the lock, whichever way it came to be locked: closed, the screen off, a PIN set just now, this activity made
