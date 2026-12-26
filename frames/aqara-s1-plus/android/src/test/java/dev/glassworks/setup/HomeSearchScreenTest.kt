@@ -177,6 +177,14 @@ class HomeSearchScreenTest {
         assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
     }
 
+    /** The one the panel has may be no announced one: it's among the others when somebody comes back to them. */
+    @Test fun theHomeThePanelHasIsAmongTheOthers() {
+        render(model("http://192.0.2.99:8123", listOf(house)).copy(homeChosen = true))
+        assertTrue(s.back())
+        Mockup.idle()
+        assertTrue(texts(s).toString(), sees(s, "Which one is yours?") && sees(s, "192.0.2.99:8123") && can(s, "Harbour House"))
+    }
+
     @Test fun aDifferentOneCanBeTypedFromThereItIs() {
         render(model(house.url, listOf(house)))
         tap(s, "Use a different one")

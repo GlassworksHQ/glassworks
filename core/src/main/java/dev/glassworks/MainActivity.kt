@@ -986,6 +986,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             androidWifi = wifiSettingsWay() == WifiSettingsWay.DEVICE,
             homes = glassworks.discovery?.homes.orEmpty(),
             // An address that somebody set, here, in Settings or in Kiln, is their answer too.
+            homeMayChange = homeMayChange,
             homeChosen = prefs.haUrlChosen || prefs.haUrlSource == HaDiscovery.SOURCE_MANUAL || !prefs.isAutoUrl,
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
@@ -1429,17 +1430,25 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                     HaDiscovery.Typed.SILENT -> if (dev.glassworks.pocket.setup.TypedAddress.run { candidates(raw).firstOrNull()?.let(::localName) == true } && !Platform.resolvesLocalNames) T("panel.find.no_local_names") else T("panel.find.none")
                     HaDiscovery.Typed.NOT_ONE -> T("panel.find.not_one")
                 })
-                if (url != null) onHaFound(url)
+                if (url != null) { insteadOfTheSetOne(url); onHaFound(url) }
             }
         }
     }
+
+    /** Setup, before the first sign-in: another home than the address that was set. Whoever picked or typed it there means that one. */
+    private fun insteadOfTheSetOne(url: String) {
+        if (homeMayChange && !prefs.wouldUse(url)) prefs.urlSetting = KioskPrefs.AUTO
+    }
+
+    /** An address that was set stays behind the settings PIN, if there is one. */
+    private val homeMayChange: Boolean get() = prefs.isAutoUrl || !glassworks.pinLock(this).isSet
 
     /** [then] gets null once the panel uses [home], and its code leads there; else why not. */
     private fun onPickHome(home: HaDiscovery.Found, then: (String?) -> Unit) {
         if (setupPreview) return then(null)
         // Moments after a start nobody looks yet. The home there is to pick then is the one the panel has.
         val d = glassworks.discovery ?: run {
-            val saved = home.url == prefs.haUrl && prefs.setHaUrl(home.url, prefs.haUrlSource, prefs.haUrlId, chosen = true)
+            val saved = if (prefs.isAutoUrl) home.url == prefs.haUrl && prefs.setHaUrl(home.url, prefs.haUrlSource, prefs.haUrlId, chosen = true) else prefs.wouldUse(home.url)
             refreshSetup()
             return then(if (saved) null else T("panel.find.not_saved"))
         }
@@ -1448,6 +1457,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             // After [onHaFound], which the same step has posted.
             handler.post {
                 if (isFinishing || isDestroyed) return@post
+                val another = saved && !prefs.wouldUse(home.url)
+                if (another) { insteadOfTheSetOne(home.url); onHaFound(home.url) }
                 refreshSetup()
                 then(if (saved) null else T("panel.find.not_saved"))
             }

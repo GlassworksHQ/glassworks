@@ -19,6 +19,8 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.glassworks
+import org.junit.Assert.assertEquals
 
 /**
  * #621's Mirror run: after the app's own restart in setup, Sign in says it connects until the page answers. Android
@@ -85,6 +87,55 @@ class SetupRestartRecreateTest {
         assertFalse("not again: ${h.setupTexts()}", "There it is" in h.setupTexts())
     }
 
+    private fun GeckoPinHarness.setup() = (activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).let { r -> (0 until r.childCount).map(r::getChildAt) }.filterIsInstance<SetupOverlay>().single()
+
+    /** Nothing answers where the home should be, however the panel came by that address: there's a way on without a restart. */
+    private fun leadsOutOf(set: (dev.glassworks.KioskPrefs) -> Unit) = GeckoPinHarness(prefs = { online(); set(it); it.markSetupUpAtRestart(true) }).use { h ->
+        val http = object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = -1 to ""
+            override fun get(url: String, maxBytes: Int) = if (url.startsWith(THERE)) 200 to """{"name":"Home Assistant"}""" else -1 to ""
+        }
+        val d = dev.glassworks.discovery.HaDiscovery(h.app, http, againMs = 0) { _, _ -> }
+        h.app.glassworks.discovery = d
+        try {
+            h.advance(2_000)
+            assertFalse("not asked again: ${h.setupTexts()}", "There it is" in h.setupTexts())
+            h.progress.onPageStop(h.session, false)
+            h.advance(2_000)
+            assertTrue("still at it: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
+            SetupEyes.button(h.setup(), "Back").performClick()
+            h.advance(500)
+            assertTrue(h.setupTexts().toString(), h.setupTexts().any { it.startsWith("Home Assistant didn't answer there.") })
+            SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("192.0.2.40")
+            SetupEyes.button(h.setup(), "Connect").performClick()
+            val end = System.nanoTime() + 10_000_000_000L
+            while (dev.glassworks.KioskPrefs(h.app).haBase != THERE && System.nanoTime() < end) { Thread.sleep(10); h.advance(100) }
+            val now = dev.glassworks.KioskPrefs(h.app)
+            assertEquals("the panel means that one now", THERE, now.haBase)
+            h.advance(2_000)
+            assertEquals("and its code leads there: ${h.setupTexts()}", THERE, h.setup().model?.haUrl)
+            assertTrue(h.setupTexts().toString(), "Connecting to Home Assistant" in h.setupTexts() || "Scan to sign in" in h.setupTexts())
+        } finally { d.stop(); h.app.glassworks.discovery = null }
+    }
+
+    @Test fun anAddressSetInSettingsOrKilnThatDoesntAnswerIsNoDeadEnd() = leadsOutOf { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }
+    @Test fun aHomePickedBeforeTheRestartThatDoesntAnswerIsNoDeadEnd() = leadsOutOf { it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home", chosen = true) }
+
+    /** Behind a settings PIN an address that was set stays as it is. */
+    @Test fun anAddressBehindThePinStays() = GeckoPinHarness(prefs = {
+        online()
+        it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
+        it.markSetupUpAtRestart(true)
+        org.robolectric.RuntimeEnvironment.getApplication().glassworks.pinLock(org.robolectric.RuntimeEnvironment.getApplication()).set("2580")
+    }).use { h ->
+        try {
+            h.advance(2_000)
+            SetupEyes.button(h.setup(), "Back").performClick()
+            h.advance(500)
+            assertTrue("to Wi-Fi, as before: ${h.setupTexts()}", "You're online" in h.setupTexts())
+        } finally { h.app.glassworks.pinLock(h.app).clear() }
+    }
+
     @Test fun theSignInCheckCarriesOnWhenTheActivityIsRecreated() = GeckoPinHarness(prefs = {
         online()
         it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
@@ -116,4 +167,6 @@ class SetupRestartRecreateTest {
             h.controller.resume()
         }
     }
+
+    private companion object { const val THERE = "http://192.0.2.40:8123" }
 }

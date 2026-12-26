@@ -124,6 +124,8 @@ class SetupOverlay(
         val homes: List<HaDiscovery.Found> = emptyList(),
         /** Somebody picked or typed [haUrl]: nobody asks whose home it is. */
         val homeChosen: Boolean = false,
+        /** Whoever is here may pick or type another home than that. */
+        val homeMayChange: Boolean = true,
         /** The setup hotspot's part of the Wi-Fi step (#197); null where the app has none, and in a preview. */
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
@@ -738,11 +740,11 @@ class SetupOverlay(
     }
 
     /**
-     * Before the code comes the question whose home it is. Not on a panel that only has to sign in again: that knows its home.
-     * Nor where somebody set the address: no pick here would change that.
+     * Before the code comes the question whose home it is, also while the panel still tries to connect: it's the way out if
+     * nothing answers there. Not on a panel that only has to sign in again: that knows its home.
      */
     private val homeBack: Boolean get() = model.let { m -> m != null && !m.preview && input == Input.TOUCH && moment == null && !searchDrawn && !m.signedIn && !m.signinMoved &&
-        m.haUrl != null && m.haSource.isNotEmpty() && m.step == SetupFlow.SIGNIN && shown() == SetupFlow.SIGNIN && !homeAgain && setsUp(m) }
+        m.haUrl != null && m.homeMayChange && m.step == SetupFlow.SIGNIN && shown() == SetupFlow.SIGNIN && !homeAgain && setsUp(m) }
 
     /** Something other than the sign-in is still to do: this is no panel that was set up long ago. */
     private fun setsUp(m: Model) = flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done }
@@ -750,7 +752,9 @@ class SetupOverlay(
     private fun askHomeAgain(): Boolean {
         if (!homeBack) return false
         homeAgain = true
-        model?.let { bind(it, true) }
+        val m = model ?: return true
+        // Nothing answered there, and there's no other: the address is what's wrong.
+        if (page() == PageState.STUCK && m.wifi.online && m.homes.none { it.url != m.haUrl }) search.ask(dev.glassworks.i18n.Catalog("panel")("panel.find.none")) else bind(m, true)
         return true
     }
 
@@ -966,7 +970,7 @@ class SetupOverlay(
 
     /** How the typed address did ([onManualUrl]): [why] not, or null when Home Assistant is there. */
     fun manualResult(why: String?) {
-        if (why == null) homeSeen = true // whoever typed it knows whose it is
+        if (why == null) { homeSeen = true; homeAgain = false } // whoever typed it knows whose it is
         search.answered(why)
     }
 
@@ -1350,7 +1354,7 @@ class SetupOverlay(
                 hideKeyboard()
                 return
             }
-            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
+            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name, again = homeAgain) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
             null -> {}
         }
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
