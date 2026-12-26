@@ -55,7 +55,9 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private val admin: Boolean get() = ctx.haUser().optBoolean("is_admin", false)
 
     init {
-        val color = ctx.theme.color(kind.colorVar)
+        fun iconColor() = ctx.colorOverride(kind.colorVar) ?: ctx.theme.color(kind.colorVar)
+        val color = iconColor()
+        ctx.onColors(iconView) { iconView.tintColor = iconColor() }
         paintIcon(kind.icon, color, withDisc = false)
         // No `tap_action`: the card opens its page (`_handleAction`); a set one runs as usual.
         val tapRaw = raw.actionOf("tap_action")

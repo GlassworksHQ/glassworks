@@ -43,6 +43,10 @@ internal fun VitroCardContext.colorOverride(name: String): Int? {
     return cssVarColor(name, value)
 }
 
+/** A component's own color variable comes before its fallback to the surrounding text. */
+internal fun VitroCardContext.componentInk(name: String): Int? =
+    colorOverride(name) ?: theme.vars[name]?.let { cssVarColor(name, it) }
+
 internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color") ?: theme.primaryTextColor
 internal val VitroCardContext.secondaryInk: Int get() = colorOverride("secondary-text-color") ?: theme.secondaryTextColor
 internal val VitroCardContext.iconInk: Int get() = colorOverride("state-icon-color") ?: theme.stateIconColor

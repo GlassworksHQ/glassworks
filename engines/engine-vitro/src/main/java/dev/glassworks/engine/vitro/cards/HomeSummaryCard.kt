@@ -42,7 +42,12 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     private var wash: AlertWash? = null
 
     init {
-        val color = HaStateColor.cssColor(ctx, HomeSummaries.COLORS[summary]) ?: ctx.theme.secondaryTextColor
+        fun summaryColor() = HaStateColor.cssColor(ctx, HomeSummaries.COLORS[summary]) ?: ctx.secondaryInk
+        val color = summaryColor()
+        ctx.onColors(iconView) {
+            iconView.tintColor = summaryColor()
+            wash?.color = iconView.tintColor
+        }
         // A summary HA doesn't know (none set) has no icon (`HOME_SUMMARIES_ICONS[summary]` is undefined): its place stays.
         val icon = HomeSummaries.ICONS[summary]
         if (icon != null) paintIcon(icon, color, withDisc = false) else iconView.visibility = INVISIBLE

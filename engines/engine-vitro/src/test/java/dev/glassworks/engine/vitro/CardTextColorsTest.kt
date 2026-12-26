@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.os.Looper
 import android.view.View
@@ -64,6 +66,15 @@ class CardTextColorsTest {
         for (tile in tiles) {
             assertEquals(0xffff5252.toInt(), tile.titleView.currentTextColor)
             assertEquals(0xffff5252.toInt(), tile.stateView.currentTextColor)
+            for (line in listOf(tile.titleView, tile.stateView)) {
+                line.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), 0)
+                line.layout(0, 0, 240, line.measuredHeight)
+                val bitmap = Bitmap.createBitmap(line.width, line.height, Bitmap.Config.ARGB_8888)
+                line.draw(Canvas(bitmap))
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                assertTrue("the letters of ${line.text} are red", pixels.any { it == 0xffff5252.toInt() })
+            }
         }
     }
 
@@ -107,6 +118,23 @@ class CardTextColorsTest {
         assertEquals(ctx.theme.primaryTextColor, root.text("Devices"))
         assertEquals(ctx.theme.secondaryTextColor, root.text("sensor.a"))
         assertEquals(ctx.theme.primaryTextColor, row.drawnTexts().first().paint.color)
+    }
+
+    @Test fun aTileCreatedAfterAnAnswerStartsWithItAndLosesItWhenWithdrawn() {
+        val root = card("""{"type":"grid","columns":1,"card_mod":{"style":":host { --primary-text-color: {{ shade }}; }"},"cards":[
+          {"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+           "filter":{"include":[{"domain":"switch","state":"off","options":{"type":"tile"}}]}}]}""")
+        activity.setContentView(root)
+        answer("shade", ":host { --primary-text-color: cyan; --state-switch-inactive-color: lime; }")
+        assertTrue(root.all<TileCardView>().isEmpty())
+        store.putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
+        shadowOf(Looper.getMainLooper()).idle()
+        val tile = root.all<TileCardView>().single()
+        assertEquals(Color.CYAN, tile.titleView.currentTextColor)
+        assertEquals(Color.GREEN, tile.tileColor(store["switch.a"]))
+        answer("shade", "")
+        assertEquals(ctx.theme.primaryTextColor, tile.titleView.currentTextColor)
+        assertEquals(ctx.theme.stateInactiveColor, tile.tileColor(store["switch.a"]))
     }
 
     @Test fun anElementsVariablesAreLocalAndExplicitTextWins() {

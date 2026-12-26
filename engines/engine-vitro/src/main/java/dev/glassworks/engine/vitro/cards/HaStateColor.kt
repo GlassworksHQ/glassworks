@@ -128,7 +128,9 @@ internal object HaStateColor {
      */
     fun cssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return if (v in BADGE_THEME_NAMES || v in NAMED) palette(ctx.theme, v) else rawCssColor(ctx, v)
+        if (v !in BADGE_THEME_NAMES && v !in NAMED) return rawCssColor(ctx, v)
+        if (ctx.cardVars.isNotEmpty() || ctx.scope.colors != null) ctx.colorOverride("$v-color")?.let { return it }
+        return palette(ctx.theme, v)
     }
 
     /** The color of a name of HA's own palette (`compute-color.ts`: `THEME_COLORS`), null for any other word. */

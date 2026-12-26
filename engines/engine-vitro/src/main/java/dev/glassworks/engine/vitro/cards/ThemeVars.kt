@@ -79,11 +79,10 @@ internal class TileInfoStyle(
         ctx.onColors(second) { second.setTextColor(color("ha-tile-info-secondary-color")) }
     }
 
-    private fun color(name: String) = ctx.colorOverride(name) ?: ctx.theme.vars[name]?.let { ctx.cssVarColor(name, it) } ?: ctx.primaryInk
+    private fun color(name: String) = ctx.componentInk(name) ?: ctx.primaryInk
 
     private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
-        val color = ctx.theme.primaryTextColor
-        if (!own) return Line(size, weight, height, spacing / size, color)
+        if (!own) return Line(size, weight, height, spacing / size, ctx.theme.primaryTextColor)
         val px = ctx.cssVarFontSize("$name-font-size") ?: size
         val own = ctx.cssVarLine("$name-line-height", px)
         return Line(
@@ -173,8 +172,7 @@ internal fun VitroCardContext.titleSize(): Float {
 
 /** A card's title's color, `--ha-card-header-color`, or [own]. */
 internal fun VitroCardContext.titleColor(own: Int = primaryInk): Int =
-    scope.title.vars[HEADER_COLOR]?.let { cssVarColor(HEADER_COLOR, it) } ?: colorOverride(HEADER_COLOR)
-        ?: theme.vars[HEADER_COLOR]?.let { cssVarColor(HEADER_COLOR, it) } ?: own
+    scope.title.vars[HEADER_COLOR]?.let { cssVarColor(HEADER_COLOR, it) } ?: componentInk(HEADER_COLOR) ?: own
 
 private const val TITLE_SIZE = 24f
 private const val HEADER_FONT = "ha-card-header-font-family"
