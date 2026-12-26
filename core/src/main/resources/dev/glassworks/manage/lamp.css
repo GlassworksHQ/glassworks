@@ -39,7 +39,7 @@ radial-gradient(50% 98% at 54% calc(100% - var(--u)),rgba(var(--b),.38),rgba(var
 .pts{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px;margin-top:12px}
 .pn{position:relative;display:flex;flex-direction:column;gap:3px;min-width:0;min-height:128px;padding:15px 16px;border-radius:20px;border:1px solid var(--edge);background:var(--glass)}.pn:hover{background:var(--hover)}
 .pn>svg{width:23px;height:23px;color:var(--muted)}.pn.on>svg{color:var(--ink-sky)}
-.pn b{margin-top:auto;padding-top:12px;font-weight:300;font-size:19px;letter-spacing:-.015em;line-height:1.25;overflow-wrap:anywhere}.pn b a{text-decoration:none}.pn b a::after{content:"";position:absolute;inset:0;border-radius:20px}.pn b a:focus-visible{outline:none}.pn b a:focus-visible::after{outline:2px solid var(--ink-sky);outline-offset:3px}
+.pn b{margin-top:16px;font-weight:300;font-size:19px;letter-spacing:-.015em;line-height:1.25;overflow-wrap:anywhere}.pn b a{text-decoration:none}.pn b a::after{content:"";position:absolute;inset:0;border-radius:20px}.pn b a:focus-visible{outline:none}.pn b a:focus-visible::after{outline:2px solid var(--ink-sky);outline-offset:3px}
 .pn small{color:var(--muted);font-size:13px;line-height:1.35;overflow-wrap:anywhere}.pn small .dot{width:7px;height:7px;margin-right:8px;vertical-align:1px}.pn .tgf{position:absolute;z-index:1;right:12px;top:12px}
 .pn.no b{color:var(--muted)}.pn.no>svg{color:var(--faint)}
 @media (prefers-reduced-motion:no-preference){.say .dot.ok{animation:alive 2.4s ease-in-out infinite}@keyframes alive{50%{opacity:.55}}}
