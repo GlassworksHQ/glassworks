@@ -372,7 +372,7 @@ class KotlinTest(unittest.TestCase):
         _, first, last, _ = next(d for d in m.decls[path] if d[0] == "PlantStatusCardView")
         types, why = A.card_types((m, m), m.at(path, [(last - 1, last - 1)]))
         self.assertEqual((types, why), ({"plant-status"}, None))
-        cases = A.load_cases(A.ROOT)
+        cases = A.Corpus(A.ROOT)
         hit = A.cases_for_types(cases, types)
         self.assertTrue(hit)
         self.assertTrue(all("plant-status" in A.types_of(cases[c]) for c in hit))
@@ -939,7 +939,25 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
 
 
 class CorpusTest(unittest.TestCase):
-    cases = A.load_cases(A.ROOT)
+    cases = A.Corpus(A.ROOT)
+
+    def test_case_bodies_are_read_only_when_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = os.path.join(tmp, A.PARITY, "corpus")
+            os.makedirs(directory)
+            for name, text in [("broken.json", "{"), ("clock.json", "{}"), ("other.txt", "")]:
+                with open(os.path.join(directory, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            cases = A.Corpus(tmp)
+            self.assertEqual(list(cases), ["broken", "clock"])
+            self.assertIn("broken", cases)
+            self.assertEqual(cases["clock"], {})
+            os.remove(os.path.join(directory, "clock.json"))
+            self.assertEqual(cases["clock"], {})
+            with self.assertRaises(KeyError):
+                cases["missing"]
+            with self.assertRaises(json.JSONDecodeError):
+                list(cases.items())
 
     def test_kotlin_option_checks_reach_island_cards_but_renderer_edits_do_not(self):
         path = CARDS + "CustomButtonCard.kt"

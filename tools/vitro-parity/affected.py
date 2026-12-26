@@ -29,6 +29,7 @@ How it decides, with no list of which file draws which card kept by hand:
 Every selection adds the smoke set (SMOKE), so the device harness itself always runs.
 """
 import argparse
+from collections.abc import Mapping
 import json
 import os
 import re
@@ -774,14 +775,29 @@ def untraced_resource_reads(modules):
 
 # ---------------------------------------------------------------------------------------------------------------- corpus
 
-def load_cases(root):
-    d = os.path.join(root, PARITY, "corpus")
-    out = {}
-    for f in sorted(os.listdir(d)):
-        if f.endswith(".json"):
-            with open(os.path.join(d, f), encoding="utf-8") as fh:
-                out[f[:-5]] = json.load(fh)
-    return out
+class Corpus(Mapping):
+    """Index names once. Only selections that inspect every card need every JSON body."""
+
+    def __init__(self, root):
+        directory = os.path.join(root, PARITY, "corpus")
+        self.paths = {f[:-5]: os.path.join(directory, f)
+                      for f in sorted(os.listdir(directory)) if f.endswith(".json")}
+        self.loaded = {}
+
+    def __iter__(self):
+        return iter(self.paths)
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __contains__(self, key):
+        return key in self.paths
+
+    def __getitem__(self, key):
+        if key not in self.loaded:
+            with open(self.paths[key], encoding="utf-8") as fh:
+                self.loaded[key] = json.load(fh)
+        return self.loaded[key]
 
 
 def types_of(case):
@@ -1233,7 +1249,7 @@ def main(argv=None):
     ap.add_argument("--cases-file")
     ap.add_argument("--affected-file")
     a = ap.parse_args(argv)
-    cases = load_cases(ROOT)
+    cases = Corpus(ROOT)
     why = a.full or "explicit full run"
     try:
         changes = None if a.full is not None else changed_files(a.base, a.head)
