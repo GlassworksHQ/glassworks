@@ -50,7 +50,7 @@ class GraphTurnsTest {
         testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1") },
             subscribeWsFresh = { _, onEvent, _ -> streams += onEvent; { } }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
     }
-    private val left = GraphWork.pending.get()
+    private val left = graphWorkLeft()
     private val cards = ArrayList<HistoryGraphCardView>()
     private lateinit var scroll: ScrollView
 

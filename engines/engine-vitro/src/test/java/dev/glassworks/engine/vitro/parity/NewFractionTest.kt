@@ -10,7 +10,8 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
-import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.awaitGraphWork
+import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import org.json.JSONObject
@@ -22,7 +23,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * A card whose exact top changes by a fraction of a px, as a card above it grows, ends as one drawn there from the start,
@@ -34,6 +34,7 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NewFractionTest {
     private val root = ParityFiles.committed
+    private val left = graphWorkLeft()
     private val frame = ParityFrame.load().first { it.id == "s1" }
 
     @Test fun glances() = same("glance-stack-fractional-heights")
@@ -73,7 +74,7 @@ class NewFractionTest {
             // At its new width first: a graph samples its history again for it.
             repeat(3) {
                 pass()
-                do ShadowLooper.idleMainLooper() while (GraphWork.pending.get() > 0)
+                awaitGraphWork(left)
             }
             for (h in heights) {
                 above.exactHeightPx = h

@@ -95,6 +95,7 @@ class HaDurationTest {
         // HA's formatDuration reads the state with parseFloat (#1761). Each input next to what Node 24's parseFloat
         // reads from it: the same duration as that number, or none where it reads NaN (HA then shows the number).
         val reads = listOf(
+            "12\u0661" to "12", "1e+" to "1",
             "2.5abc" to "2.5", "  2.5" to "2.5", " \t\n2.5" to "2.5", "\u00a02.5" to "2.5",
             // JS's StrWhiteSpaceChar: Zs, the line terminators and the BOM, before the number.
             "\ufeff2.5" to "2.5", "\u20282.5" to "2.5", "\u30002.5" to "2.5", "\u000b2.5" to "2.5",

@@ -2291,8 +2291,8 @@ class PocketModeTest {
         assertTrue(word.indexOfChild(views(a.window.decorView).single { it.javaClass.simpleName == "HomeWord" }) > word.indexOfChild(loading(a)))
     }
 
-    /** At the house, using the page as the phone goes over to the cabin's Wi-Fi. The app closes that page, and nobody else did. */
-    private fun usingItAsTheWifiGoes(outside: String?, touches: Boolean = true): Pair<String, String> {
+    /** At the house, using the page as the phone goes over to the cabin's Wi-Fi. The app closes that page, and nobody else did. [first]: what the app hears before Android says anything of the network. */
+    private fun usingItAsTheWifiGoes(outside: String?, touches: Boolean = true, first: (house: String) -> Unit = {}): Pair<String, String> {
         val a = atHome(outside = outside)
         drawn()
         val places = twoPlaces()
@@ -2300,6 +2300,7 @@ class PocketModeTest {
         pass(if (touches) 1_000 else 5_000)
         val before = closes()
         on("cabin")
+        first(places.first)
         networkSays()
         pass(48)
         assertEquals("that page can't stay", before + 1, closes())
@@ -2324,6 +2325,69 @@ class PocketModeTest {
         assertEquals(house, open)
         assertTrue(loads().last(), loads().last().startsWith("$remote/"))
         assertTrue("You're at Cabin" in anywhere(opened!!.get()))
+    }
+
+    /** The house has just said its name, or its colors changed: the app looks at the homes again, and is the first to see the other Wi-Fi. */
+    @Test fun aPageSomeoneReadsGoesOnOutsideAlsoWhenAHomeIsSavedRightThen() = countingEnds {
+        val (house) = usingItAsTheWifiGoes(outside = remote, touches = false) { id -> assertTrue(KioskPrefs(app).homes!!.change(id) { it.copy(dark = it.dark != true) }) }
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+        assertTrue("You're at Cabin" in anywhere(opened!!.get()))
+    }
+
+    /** On the cabin's Wi-Fi with the house's page from outside, which stays: the cabin is only offered. Then [goes] takes that page, and the homes are looked at again. */
+    private fun readingAsThePageGoes(goes: (house: String) -> Unit): String {
+        on(null)
+        atHome()
+        drawn()
+        val (house) = twoPlaces()
+        pass(5_000)
+        on("cabin")
+        networkSays()
+        pass(1_300)
+        assertEquals(house, open)
+        assertFalse("the page stays", covered(opened!!.get()))
+        goes(house)
+        pass(48)
+        assertTrue("that page went", covered(opened!!.get()))
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
+        pass(1_300)
+        assertEquals(house, open)
+        return house
+    }
+
+    /** Home Assistant names another address, and nobody has shown yet that it's the same one there. That may take a while, or fail. */
+    @Test fun aPageSomeoneReadsWaitsForItsHomesNewAddress() = countingEnds {
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        pass(20_000)
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
+        pass(1_300)
+        assertEquals("also once nothing more is heard", house, open)
+        assertFalse(loads().toString(), loads().any { it.startsWith("https://pier.example/") })
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = it.other!!.copy(checked = true)) })
+        pass(1_300)
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
+    }
+
+    /** Another Home Assistant answers there, so that address is dropped, or someone takes it away: nothing is left to wait for. */
+    @Test fun withNoAddressToWaitForThePageGivesWayToTheOtherHome() = countingEnds {
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = null) })
+        pass(1_300)
+        assertEquals("Cabin", KioskPrefs(app).homes!!.current!!.title)
+    }
+
+    @Test fun aPageSomeoneReadsGoesOnWhereItsHomeMovedTo() = countingEnds {
+        readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant", checked = true)) }) }
+        assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
+    }
+
+    @Test fun aPageThatCrashedUnderSomeoneOpensAgain() = countingEnds {
+        val before = loads().size
+        readingAsThePageGoes { session.contentDelegate!!.onCrash(session) }
+        assertTrue(loads().toString(), loads().size > before + 1)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
     }
 
     /** There's nothing left to interrupt. */

@@ -15,15 +15,18 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaSwitchView
+import dev.glassworks.engine.vitro.cards.SwitchTouchTarget
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,9 +54,9 @@ class SwitchTouchTargetTest {
         EntityRowView.enabled = true
     }
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(theme: ResolvedTheme) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+        theme = theme, resources = emptyList(),
         accessToken = { FakeHaServer.TOKEN },
         callService = { d, s, data, _ -> calls += "$d.$s ${data?.optString("entity_id")}" },
         navigate = {}, openMoreInfo = { moreInfo += it },
@@ -64,10 +67,10 @@ class SwitchTouchTargetTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun card(json: String): EntitiesCardView {
+    private fun card(json: String, theme: ResolvedTheme = ThemeResolver.resolve(ThemeCatalog(), true)): EntitiesCardView {
         val root = FrameLayout(activity)
         activity.setContentView(root)
-        val card = EntitiesCardView(ctx(), LovelaceParser.parseCard(JSONObject(json)))
+        val card = EntitiesCardView(ctx(theme), LovelaceParser.parseCard(JSONObject(json)))
         root.addView(card, FrameLayout.LayoutParams((464 * dp).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
         repeat(3) { idle() }
         return card
@@ -119,6 +122,22 @@ class SwitchTouchTargetTest {
         tapNear(sw, -60f, 0f) // on the row, well left of the switch
         assertEquals(listOf("switch.kettle"), moreInfo)
         assertTrue(calls.isEmpty())
+    }
+
+    @Test
+    fun aZeroWidthSwitchLeavesTheTapToItsRow() {
+        store.putLocal(EntityState("switch.kettle", "off", mapOf("friendly_name" to "Kettle")))
+        val catalog = ThemeCatalog.parse(JSONObject("""{"themes":{"Tiny":{"ha-entity-toggle-switch-width":"0px"}}}"""))
+        val card = card("""{"type":"entities","entities":["switch.kettle"]}""", ThemeResolver.resolve(catalog, true, "Tiny"))
+        val sw = switches(card).single()
+        assertEquals(0, sw.width)
+        assertTrue(sw.isEnabled && sw.isClickable && sw.visibility == View.VISIBLE)
+        val down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, sw.left - 10 * dp, sw.top + sw.height / 2f, 0)
+        try {
+            assertNull(SwitchTouchTarget().dispatch(sw.parent as ViewGroup, down))
+        } finally {
+            down.recycle()
+        }
     }
 
     @Test

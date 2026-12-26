@@ -80,12 +80,12 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
 <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="${esc(manageText("manage.code.label"))}"></div>
 ${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
 <div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a><button class="pill${if (danger) " danger" else " primary"}" type="submit">${esc(actionLabel)}</button></div></form></div>"""
-        return PageShell.document(name, MANAGE_CSS + DIALOG_CSS, body).inPanelLanguage()
+        return PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
     /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
     fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
-        PageShell.document(name, MANAGE_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
+        PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
 
     /** A page that only loads [to] from here, so a link from another site (HA's "Visit") arrives with the SameSite=Strict cookie. */
     fun bounce(name: String, to: String): String =
@@ -127,7 +127,7 @@ ${foot(viewer)}"""
         val body = """<aside class="side"$inert>$n</aside>
 <header class="top"$inert>${PageShell.mark(Look.DONE, "m")}<span>${esc(if (current == "/") s.name else title)}</span><details class="menu"><summary aria-label="${esc(manageText("manage.nav.menu"))}"><span></span><span></span></summary><div class="drop">$n</div></details></header>
 <main class="main"$inert>$note$main</main>$overlay"""
-        return PageShell.document("$title · ${s.name}", MANAGE_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
+        return PageShell.document("$title · ${s.name}", ManageOverview.lights(s.theme) + MANAGE_CSS + LAMP_CSS + DIALOG_CSS + css, body, head = head).inPanelLanguage()
     }
 
     private fun csrf(v: Viewer) = """<input type="hidden" name="csrf" value="${esc(v.csrf)}">"""
@@ -152,22 +152,16 @@ ${foot(viewer)}"""
 
     // ------------------------------------------------------------------ pages
 
-    fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?): String {
-        val tiles = s.tiles.joinToString("") { t ->
-            val dot = t.tone?.let { """<i class="dot ${toneClass(it)}"></i>""" }.orEmpty()
-            val inner = """<small>${esc(t.label)}</small><b>$dot${esc(t.value)}</b><span>${esc(t.detail)}</span>"""
-            if (t.href != null) """<a class="tile" href="${esc(t.href)}">$inner</a>""" else """<div class="tile">$inner</div>"""
-        }
-        val panes = s.panes.joinToString("") { p ->
-            """<a class="row" href="/${esc(p.id)}"><div><b>${esc(p.title)}</b><span>${esc(p.state.statusDetail)}</span></div>${chip(p.state)}<i class="chev" aria-hidden="true">›</i></a>"""
-        }
-        val buttons = OverviewAction.entries.joinToString("") { a ->
-            action(v, "/action/${a.key}", a.label) + if (a == OverviewAction.RESTART && actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot")) else ""
-        }
-        val main = """<section class="card hero">${PageShell.mark(Look.DONE, "hm")}<div class="ht"><h1><i class="dot ok"></i>${esc(manageText("manage.overview.running"))}</h1>
-<p class="meta${if (s.legacy) " lgm" else ""}">${esc(manageText("manage.overview.uptime", "version" to s.version, "duration" to duration(s.uptimeMs)))}${if (s.legacy) LEGACY_CHIP else ""}</p></div><div class="acts">$buttons</div></section>
-<section class="tiles">$tiles</section>""" +
-            (if (s.panes.isNotEmpty()) """<section class="card list"><div class="lh"><b>${esc(manageText("manage.nav.panes"))}</b><span>${esc(panesSummary(s.panes))}</span></div>$panes</section>""" else "")
+    /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
+    internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null,
+                          screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN): String {
+        val (more, first) = OverviewAction.entries.partition { it == OverviewAction.UPDATE }
+        val main = ManageOverview(s, update, screen, v.csrf).html(
+            chip = if (s.legacy) LEGACY_CHIP else "",
+            buttons = first.joinToString("") { action(v, "/action/${it.key}", it.label) },
+            more = (if (actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot"), "") else "") +
+                more.joinToString("") { action(v, "/action/${it.key}", it.label, "") },
+        ) { pane, master -> toggle(v, pane.sectionId!!, SettingsChange.MASTER, master, pane.title, FROM_OVERVIEW) }
         return frame(s, "/", manageText("manage.nav.overview"), v, main, notice)
     }
 
@@ -235,9 +229,10 @@ ${foot(viewer)}"""
 
         /**
          * Ask [ask] before setting the switch at [key] to [value] (`on`/`off`), picking the choice's [value], or
-         * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back.
+         * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back. [from]: the
+         * page the switch was on ([FROM]), to come back to.
          */
-        class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String) : Dialog
+        class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String, val from: String? = null) : Dialog
 
         /**
          * The Wi-Fi sheet for [key] (#660): a network nearby or a typed one, its password, and, when [code], the code the
@@ -250,10 +245,12 @@ ${foot(viewer)}"""
     private fun fields(v: Viewer, section: String, key: String) =
         csrf(v) + """<input type="hidden" name="section" value="${esc(section)}"><input type="hidden" name="key" value="${esc(key)}">"""
 
-    /** The on/off: a switch that posts the other value. */
-    private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String): String {
+    private fun from(page: String?) = page?.let(ManageOverview::from).orEmpty()
+
+    /** The on/off: a switch that posts the other value. [from]: the page to come back to, when it isn't the section's own. */
+    private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String, from: String? = null): String {
         val on = runCatching { item.value() }.getOrDefault(false)
-        return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
+        return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}${from(from)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
     }
 
     /**
@@ -398,7 +395,7 @@ ${foot(viewer)}"""
         key?.let { """<a class="see" href="#${anchor(it)}">${esc(text)}</a>""" } ?: esc(text)
 
     /** An item's place on its page, from its key ([SettingsChange.titleOf], a group's title first). */
-    private fun anchor(key: String) = "i-" + key.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    internal fun anchor(key: String) = "i-" + key.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     /**
      * A pane's blueprints, as the panel's card: each button is a link to Home Assistant's own page in a new
@@ -448,20 +445,21 @@ ${foot(viewer)}"""
     /** The edit for [d.key] in [sec], or the question before a switch: the panel's sheet as a dialog. */
     private fun dialog(v: Viewer, path: String, sec: SettingsSection, d: Dialog): String {
         val item = ManageApi.find(sec, d.key) ?: return ""
-        fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "") =
+        fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "", cancel: String = path) =
             """<div class="scrim"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${fields(v, sec.id, d.key)}""" +
                 // Enter submits the form's first button: make that the action, not Show or Clear.
                 (if (action != null) """<button class="dflt" type="submit" tabindex="-1" aria-hidden="true">${esc(action)}</button>""" else "") +
                 """<h2 id="dlg-t">${esc(title)}</h2>""" +
                 (if (hint.isNotEmpty()) "<p>${esc(hint)}</p>" else "") + body + (problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()) +
-                """<div class="dbtns"><a class="pill" href="${esc(path)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
+                """<div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
         fun chips(now: String, options: List<Pair<String, String>>) = """<div class="pcs">""" + options.joinToString("") { (value, name) ->
             """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
         } + "</div>"
         return when (d) {
             is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d, ::sheet) }.orEmpty()
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
-                """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">""", d.ask.action, null)
+                """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">${from(d.from)}""", d.ask.action, null,
+                cancel = if (d.from == FROM_OVERVIEW) TO_PANES else path)
             is Dialog.Edit -> when (item) {
                 // A color: the browser's color picker, offering the same swatches as the panel's sheet.
                 is SettingsItem.Text -> if (item.kind == SettingsItem.TextKind.COLOR) {
@@ -666,8 +664,6 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
     // ------------------------------------------------------------------ words
 
-    private fun toneClass(t: Tile.Tone) = when (t) { Tile.Tone.OK -> "ok"; Tile.Tone.WORKING -> "work"; Tile.Tone.PROBLEM -> "bad"; Tile.Tone.OFF -> "off" }
-
     private fun fmt(p: String) = SimpleDateFormat(p, Locale.forLanguageTag(manageText.language())).apply { timeZone = zone }
 
     /** Today: `09:41:07`. Earlier: `11 Nov 09:41`. */
@@ -726,6 +722,20 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
             ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/panels.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
         }
 
+        /** The lights of the pages before anyone is signed in: Glassworks' own. */
+        private val LIGHTS: String by lazy { ManageOverview.lights(Themes.GLASSWORKS) }
+
+        /** The lamp and the Overview, likewise. */
+        val LAMP_CSS: String by lazy {
+            ManagePages::class.java.getResourceAsStream("/dev/glassworks/manage/lamp.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
+        }
+
+        /** The form field that says which page a switch was on, and its one value. */
+        const val FROM = "from"
+        const val FROM_OVERVIEW = "overview"
+        /** The Overview, at its panes. */
+        const val TO_PANES = "/#panes"
+
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
         const val LIVE_RELOAD_S = 3
@@ -773,62 +783,57 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         private val LEGACY_CHIP: String get() = """<span class="lg"><button class="chip" type="button" aria-describedby="lgtip">Legacy</button>""" +
             """<span class="tip" id="lgtip" role="tooltip">${esc(manageText("manage.overview.legacy"))}</span></span>"""
 
-        val MANAGE_CSS = """body{display:block}
+        val MANAGE_CSS = """:root{--faint:#7a7a84;--track:rgba(255,255,255,.17);--knob:#0a0b0f}@media (prefers-color-scheme:light){:root{--faint:#5f626d;--track:rgba(16,20,32,.18);--knob:#fff}}
+body{display:block;background:var(--bg);overflow-x:hidden}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--faint)}.dot.ok{background:var(--green)}.dot.work{background:var(--amber)}.dot.bad{background:var(--rose)}.dot.off{background:var(--faint)}
-.side{position:fixed;inset:0 auto 0 0;width:280px;padding:28px 18px;border-right:1px solid var(--edge);display:flex;flex-direction:column;overflow:auto}
-.brand{display:flex;gap:14px;align-items:center;padding:0 12px 26px}.brand .bm{width:34px;height:34px;flex:none}.brand b{display:block;font-size:18px;font-weight:500}.brand small{color:var(--muted);font-size:14px}
-nav{display:flex;flex-direction:column;gap:2px;flex:1}nav h3{margin:20px 12px 6px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:600}
-.ni{display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border-radius:12px;text-decoration:none;font-size:16px;border:1px solid transparent}
-.ni:hover{background:var(--hover)}.ni.on{background:var(--glass);border-color:var(--edge)}.ni.grey{color:var(--faint)}
-.who{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--edge);margin-top:18px;padding:16px 12px 0;font-size:14px;color:var(--muted)}
+.side{position:fixed;inset:0 auto 0 0;width:240px;padding:26px 14px 18px;border-right:1px solid var(--edge);background:var(--bg);z-index:3;display:flex;flex-direction:column;overflow:auto}
+.brand{display:flex;gap:12px;align-items:center;padding:0 12px 18px;line-height:1.25}.brand .bm{width:34px;height:34px;flex:none}.brand b{display:block;font-size:17px;font-weight:500}.brand small{color:var(--muted);font-size:13.5px}
+nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4px;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
+.ni{display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:12px;text-decoration:none;font-size:15.5px;color:var(--muted);border:1px solid transparent}
+.ni:hover{background:var(--hover);color:var(--fg)}.ni.on{color:var(--fg);background:var(--glass);border-color:var(--edge)}.ni.grey{color:var(--faint)}
+.who{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;border-top:1px solid var(--edge);margin-top:18px;padding:16px 12px 0;font-size:14px;color:var(--muted)}
 .who>span{display:flex;align-items:center;gap:8px;min-width:0}.who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .who button{background:none;border:0;color:var(--muted);font:inherit;cursor:pointer;padding:0;white-space:nowrap;flex:none}.who button:hover{color:var(--fg)}
 .top{display:none}
-.main{margin-left:280px;padding:40px 56px 64px;max-width:1336px}
+.main{margin-left:240px;padding:34px 44px 64px;max-width:1240px}
 .card{background:var(--glass);border:1px solid var(--edge);border-radius:22px;margin-bottom:18px}
-.hero{display:grid;grid-template-columns:120px 1fr;grid-template-rows:auto auto;column-gap:40px;align-items:center;padding:32px 40px}
-.hm{width:120px;height:112px;grid-row:1/3}.ht{align-self:end}.acts{grid-column:2;align-self:start}
-.hero h1{display:flex;align-items:center;gap:14px;font-size:32px;font-weight:300;margin:0 0 4px}.meta{color:var(--muted);margin:0 0 20px;font-size:17px}
-.acts{display:flex;flex-wrap:wrap;gap:10px}.acts form{margin:0}
-.pill{display:inline-block;padding:11px 22px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:16px;cursor:pointer;text-decoration:none}
+.pill{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none}
 .pill:hover{background:var(--hover)}.pill.danger{color:var(--rose);border-color:rgba(251,113,133,.5)}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
-.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-bottom:18px}
-.tile{background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:22px 24px;display:flex;flex-direction:column;gap:4px;min-width:0}
-a.tile{text-decoration:none}a.tile:hover{background:var(--hover)}.tile small{color:var(--muted);font-size:14px}.tile b{display:flex;align-items:center;gap:10px;font-weight:400;font-size:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tile span{color:var(--muted);font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list{padding:8px 28px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
-.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:64px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
-.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:17px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
+.list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
+.lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes{border-bottom:0;padding:26px 0 0;scroll-margin-top:12px}
+.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
+.row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.me{display:inline!important;color:var(--ok-ink)!important;font-size:inherit!important}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}
 .chip .dot{width:${Tokens.Chip.DOT}px;height:${Tokens.Chip.DOT}px}
 .lgm{position:relative}.lg{display:inline-flex;vertical-align:middle;margin-left:10px}.lg .chip{font-family:inherit;cursor:help}
 .lg .chip:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.lg:hover .tip,.lg:focus-within .tip{display:block}
-.lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal;box-shadow:0 20px 40px rgba(0,0,0,.35)}
+.lg .tip{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:4;max-width:420px;padding:12px 16px;border-radius:14px;border:1px solid var(--edge);background:var(--bg-2);color:var(--fg);font-size:14px;line-height:1.45;white-space:normal}
 .ni .nt{flex:1;min-width:0;line-height:1.25;overflow-wrap:anywhere}.ni .dot{margin-left:10px}
-details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:600}
+details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:500}
 details.off summary::-webkit-details-marker{display:none}details.off summary::after{content:"›";font-size:18px;letter-spacing:0;transition:transform .15s}details.off[open] summary::after{transform:rotate(90deg)}
-.phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.crumb{color:var(--faint);font-size:28px;font-weight:300;white-space:nowrap}.pchip{display:none}.pg{margin-top:18px}
+.phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
+.crumb{color:var(--faint);font-size:24px;font-weight:300;white-space:nowrap}.pchip{display:none}.pg{margin-top:14px}.phr{max-width:860px}
 .tgf{margin:0;flex:none}.tg{position:relative;display:block;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;border:1px solid var(--edge);background:var(--field);cursor:pointer;padding:0}
 .tg i{position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
-.tg.on{background:linear-gradient(90deg,var(--sky),var(--violet));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:#fff}
+.tg.on{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
 .tg:disabled{opacity:.45;cursor:not-allowed}.tg:focus-visible,.pc:focus-visible,.pill:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
 .row.note span{color:var(--muted);font-size:15px;line-height:1.35}.row.quiet b{color:var(--muted)}
 .row.sl{flex-direction:column;align-items:stretch;gap:8px}.slh{display:flex;align-items:baseline;gap:16px}.slh b{flex:1;min-width:0}.row.sl .slh em{flex:none;max-width:60%;text-align:right;font-style:normal;color:var(--muted);font-size:15px}
 .row.bp .act{display:flex;align-items:center;gap:10px;flex:none}.row .chip{display:inline-flex;font-size:${Tokens.Chip.TEXT}px}.pill:disabled{opacity:.45;cursor:not-allowed}
 .slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--sky)}.pill.sm{padding:7px 16px;font-size:14px}
-.gl{margin:24px 0 4px;font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--faint);font-weight:600}
-.st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--rose)}.row span.fix{color:var(--work-ink)}.row span.lines{white-space:pre-line}
+.gl{margin:26px 0 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
+.st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--fg)}.row span.fix::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;vertical-align:1px}.row span.lines{white-space:pre-line}
 .sr{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--edge);font-size:15.5px}.sr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sr em{font-style:normal;color:var(--muted);text-align:right}.sr.quiet span{color:var(--muted)}.sr.quiet em{color:var(--faint)}
 .ptl{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;padding:10px 0 14px}
 .pt{background:var(--glass);border:1px solid var(--edge);border-radius:var(--r-tile);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .pt small{color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.pt b{font-weight:300;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt b u{text-decoration:none;font-size:14px;color:var(--muted);margin-left:4px}
 .pt span{color:var(--faint);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mt{display:block;height:4px;border-radius:2px;background:var(--edge);margin-top:10px;overflow:hidden}.mt i{display:block;height:100%;background:linear-gradient(90deg,var(--sky),var(--violet))}
+.mt{display:block;height:4px;border-radius:2px;background:var(--edge);margin-top:10px;overflow:hidden}.mt i{display:block;height:100%;background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)))}
 .sp{display:block;width:100%;height:24px;margin-top:8px}.sp polyline{fill:none;stroke:var(--sky);stroke-width:1.5;vector-effect:non-scaling-stroke}
-.banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);margin:14px 0}.banner span{flex:1}.banner form{margin:0}
+.banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:var(--glass);border:1px solid var(--edge);margin:14px 0;max-width:860px}.banner span{flex:1}.banner form{margin:0}
 .main>.err{color:var(--rose);margin:10px 0}
 a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-"]{scroll-margin-top:24px}
 .ucs{margin:0;padding:6px 0 18px;border-bottom:1px solid var(--edge)}.ucs .gl{margin-top:16px}
@@ -850,38 +855,32 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .uc.on{color:var(--fg);border:1.6px solid transparent;background:linear-gradient(var(--bg-2),var(--bg-2)) padding-box,linear-gradient(135deg,var(--sky),var(--violet)) border-box}
 .uc:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
 .chev{font-style:normal;color:var(--faint);font-size:22px;line-height:1}
-.ph{font-size:48px;font-weight:300;letter-spacing:-.02em;margin:0 0 6px}.sub{color:var(--muted);font-size:18px;margin:0 0 26px}
+.ph{font-size:40px;font-weight:300;letter-spacing:-.022em;line-height:1.12;margin:0 0 6px}.sub{color:var(--muted);font-size:16px;margin:0 0 22px;max-width:70ch}
 .foot{color:var(--faint);font-size:14px;margin-top:6px}
 .notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);margin-bottom:18px;font-size:15px}
 .lt{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.dl{text-align:right;margin-top:10px}.dl small{display:block;color:var(--muted);font-size:14px;margin-top:8px}
 .filters{display:flex;gap:10px;align-items:center;margin:4px 0 18px;flex-wrap:wrap}.fc{padding:8px 18px;border-radius:999px;border:1px solid var(--edge);text-decoration:none;font-size:15px}
-.fc.on{background:var(--lit);border-color:transparent;color:#fff}.search{margin-left:auto;flex:0 1 380px}
+.fc.on{background:var(--lit);border-color:transparent;color:#0a0b0f}.search{margin-left:auto;flex:0 1 380px}
 .search input{width:100%;padding:11px 18px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}
 .logs{padding:18px 24px;font:14px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 130px 1fr;gap:20px;padding:5px 4px}
-.lr time{color:var(--faint);white-space:nowrap}.lr b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr b.w{color:var(--amber)}.lr b.e{color:var(--rose)}.lr span{color:var(--muted);overflow-wrap:anywhere}
+.lr time{color:var(--muted);white-space:nowrap}.lr b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr b.w{color:var(--amber)}.lr b.e{color:var(--rose)}.lr span{color:var(--muted);overflow-wrap:anywhere}
 .empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 4px}
 @media (prefers-color-scheme:light){.lr b.w{color:var(--work-ink)}.lr b.e{color:#be123c}}
-@media (max-width:1200px){.tiles{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
-.top{display:flex;align-items:center;gap:12px;padding:18px 20px;border-bottom:1px solid var(--edge);font-size:17px;position:relative}.top .m{width:26px;height:26px}.top>span{flex:1}
+.top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
 .menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
 .drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
-.menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;box-shadow:0 20px 40px rgba(0,0,0,.35)}
-.hero{grid-template-columns:64px 1fr;column-gap:18px;padding:18px 20px;margin-bottom:12px}.hm{width:64px;height:60px;grid-row:1}.ht{align-self:center}
-.hero h1{font-size:24px}.meta{font-size:14px;margin-bottom:0}.lg{display:flex;width:max-content;margin:6px 0 0}
-.acts{grid-column:1/-1;margin-top:16px;gap:8px}.acts .pill{padding:9px 16px;font-size:15px}
-.tiles{grid-template-columns:1fr;gap:0;background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:4px 20px}
-.tile{flex-direction:row;align-items:center;justify-content:space-between;border:0;border-bottom:1px solid var(--edge);border-radius:0;background:none;padding:14px 0}
-.tile:last-child{border-bottom:0}.tile small{color:var(--fg);font-size:16px}.tile b{font-size:14px;color:var(--muted);gap:8px}.tile span{display:none}
+.menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
+.lg{display:flex;width:max-content;margin:6px 0 0}
 .crumb{font-size:20px}.pchip{display:inline-flex}.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
-.ucg{grid-template-columns:1fr}.list{padding:4px 20px}.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
-.ph{font-size:32px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
+.ucg{grid-template-columns:1fr}.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
+.ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
 .logs{padding:12px 14px;font-size:12.5px}.lr{grid-template-columns:auto 1fr;gap:4px 12px}.lr span{grid-column:1/-1;padding-bottom:6px}}"""
 
-        val DIALOG_CSS = """.dim{position:fixed;inset:0;filter:brightness(.45);pointer-events:none;overflow:hidden}
-.scrim{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.25)}
-.dlg{width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:36px 36px 32px;box-shadow:0 30px 80px rgba(0,0,0,.5)}
+        val DIALOG_CSS = """.dim{position:fixed;inset:0;z-index:9;filter:brightness(.45);pointer-events:none;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.25)}
+.dlg{width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:36px 36px 32px}
 .scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
 .pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
@@ -889,7 +888,7 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
-.sw input:checked{background:linear-gradient(90deg,var(--sky),var(--violet));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:#fff}
+.sw input:checked{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
 .tms{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tm{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:16.5px}.tm span{flex:1}
 .tm input{padding:9px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:20px}
 .dlg h2{font-size:32px;font-weight:300;letter-spacing:-.02em;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 26px;font-size:17px}

@@ -21,7 +21,10 @@ import dev.glassworks.engine.vitro.ui.RowSpill
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.RowPlacer
+import dev.glassworks.engine.vitro.ui.pageRtl
 import java.util.Locale
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.model.truthyText
@@ -90,12 +93,33 @@ internal class ButtonGroup(
         for ((_, icon) in views) icon.layoutParams.apply { this.width = least; height = least }
         val overflows = exact && width < minimum
         if (noStretch) {
-            setPaddingRelative((width - ctx.px(48f) * childCount - gaps).coerceAtLeast(0), 0, 0, 0)
             clipToPadding = false
+            if (exact) placeAtEnd(width, overflows)
         }
         super.onMeasure(if (overflows) MeasureSpec.makeMeasureSpec(minimum, MeasureSpec.EXACTLY) else widthMeasureSpec, heightMeasureSpec)
         if (overflows) setMeasuredDimension(width, measuredHeight)
         spill.set(overflows)
+    }
+
+    /** 48 px each, 12 px apart, at the row's end; each less where they don't fit. In a row they run past, as its weights share it. */
+    private fun placeAtEnd(width: Int, overflows: Boolean) {
+        val dp = ctx.dp.toDouble()
+        val gaps = 12 * dp * (childCount - 1).coerceAtLeast(0)
+        val share = (minOf(width.toDouble(), 48 * dp * childCount + gaps) - gaps) / childCount.coerceAtLeast(1)
+        val start = width - share * childCount - gaps
+        val rtl = pageRtl(this)
+        val origin = ExactOrigin.of(this)
+        val placer = RowPlacer(this, width, rtl)
+        for (i in 0 until childCount) {
+            val v = getChildAt(i)
+            if (overflows) {
+                (v.layoutParams as LayoutParams).apply { this.width = 0; weight = 1f; marginStart = if (i > 0) ctx.px(12f) else 0; resolveLayoutDirection(this@ButtonGroup.layoutDirection) }
+                continue
+            }
+            val x = start + i * (share + 12 * dp)
+            val left = if (rtl) width - x - share else x
+            placer.put(v, ExactOrigin.snap(origin, left), ExactOrigin.snap(origin, left + share))
+        }
     }
 
     override fun onAttachedToWindow() {

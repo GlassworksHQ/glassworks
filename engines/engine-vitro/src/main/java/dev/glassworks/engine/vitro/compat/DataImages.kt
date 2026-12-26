@@ -54,11 +54,13 @@ internal object DataImages {
     }
 
     // XML's own whitespace (space, tab, CR, LF), spelled out: the three checkers' `\s` differ.
+    // A complete attribute can never be part of the closing delimiter. Use possessive lists in TAG and PROLOG
+    // so the JVM doesn't keep a stack frame per attribute before we can reject a malformed document.
     private val TAG = java.util.regex.Pattern.compile(
-        """<(/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:[ \t\r\n]+[^ \t\r\n=/>]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*)[ \t\r\n]*(/?)>""",
+        """<(/?)([A-Za-z][A-Za-z0-9:_.-]*)((?:[ \t\r\n]+[^ \t\r\n=/>]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*+)[ \t\r\n]*(/?)>""",
     )
     private val ATTR = Regex("""([^ \t\r\n=/>]+)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')""")
-    private val PROLOG = java.util.regex.Pattern.compile("""<\?xml(?:[ \t\r\n]+[A-Za-z]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*[ \t\r\n]*\?>""")
+    private val PROLOG = java.util.regex.Pattern.compile("""\A<\?xml(?:[ \t\r\n]+[A-Za-z]+[ \t\r\n]*=[ \t\r\n]*(?:"[^"]*"|'[^']*'))*+[ \t\r\n]*\?>""")
     private val ENTITY = Regex("""&(?:amp|lt|gt|quot|apos|#[0-9]{1,7}|#x[0-9a-fA-F]{1,6});""")
     private val SAFE = Regex("""^[A-Za-z0-9_:-]{1,32}$""")
     private val patterns = java.util.concurrent.ConcurrentHashMap<String, Regex>()
@@ -87,8 +89,10 @@ internal object DataImages {
         }
 
         val prolog = PROLOG.matcher(xml)
-        var pos = if (prolog.lookingAt()) prolog.end() else 0
-        val tag = TAG.matcher(xml)
+        // On Android 6 and 7 lookingAt() can throw at ICU's stack limit. Anchored find() returns false there.
+        var pos = if (prolog.find()) prolog.end() else 0
+        // Resetting the region at every tag is quadratic on Android (#4573). Search forward from the end of the prolog.
+        val tag = TAG.matcher(xml).region(pos, xml.length)
         val stack = ArrayList<Open>()
         var rootDone = false
         while (true) {
@@ -103,12 +107,12 @@ internal object DataImages {
                 }
             }
             if (lt < 0) break
-            tag.region(lt, xml.length)
-            if (!tag.lookingAt()) return "malformed SVG"
+            // A search must never skip a malformed tag to find a later valid one.
+            if (!tag.find() || tag.start() != lt) return "malformed SVG"
             pos = tag.end()
             val closing = tag.group(1) == "/"
-            val name = tag.group(2)
-            val attrs = tag.group(3)
+            val name = tag.group(2).orEmpty()
+            val attrs = tag.group(3).orEmpty()
             val selfClose = tag.group(4) == "/"
             if (closing) {
                 if (attrs.isNotEmpty() || selfClose) return "malformed SVG"

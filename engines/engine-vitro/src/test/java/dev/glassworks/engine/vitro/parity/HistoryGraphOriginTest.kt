@@ -11,9 +11,10 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.awaitGraphWork
 import dev.glassworks.engine.vitro.cards.ChartLegendView
 import dev.glassworks.engine.vitro.cards.ChartView
-import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
@@ -30,7 +31,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowLooper
 
 /**
  * A history graph's title, charts, legend icons, values and chip on the px GeckoView draws them on, from a card's top at
@@ -43,6 +43,7 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HistoryGraphOriginTest {
     private val root = ParityFiles.committed
+    private val left = graphWorkLeft()
     private val frame = ParityFrame.load().first { it.id == "s1" }
     private val cards = JSONArray(javaClass.getResource("history-graph.json")!!.readText()).let { a -> (0 until a.length()).map(a::getJSONObject) }
 
@@ -146,7 +147,7 @@ class HistoryGraphOriginTest {
         }
         activity.setContentView(FrameLayout(activity).apply { addView(column, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
         repeat(4) {
-            do ShadowLooper.idleMainLooper() while (GraphWork.pending.get() > 0)
+            awaitGraphWork(left)
             column.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             column.layout(0, 0, width, column.measuredHeight)
         }
@@ -169,7 +170,7 @@ class HistoryGraphOriginTest {
         activity.setContentView(FrameLayout(activity).apply { addView(grid, FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)) })
         repeat(4) {
             // A new width samples the history again, on the graph thread.
-            do ShadowLooper.idleMainLooper() while (GraphWork.pending.get() > 0)
+            awaitGraphWork(left)
             grid.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             grid.layout(0, 0, width, grid.measuredHeight)
         }

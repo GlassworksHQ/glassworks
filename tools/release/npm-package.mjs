@@ -124,7 +124,7 @@ export function manifest({ name, dir, pkg }, all) {
     publishConfig: { access: 'public' },
   };
   if (out.type !== 'module') fail(`${name}: "type" must be "module"`);
-  if (out.license !== 'MIT') fail(`${name}: licence ${out.license}; a published package is MIT (CLAUDE.md, hard rule 4)`);
+  if (out.license !== 'MIT') fail(`${name}: licence ${out.license}; a published package is MIT (docs/releasing.md, "npm packages")`);
   return JSON.parse(JSON.stringify(out)); // drops the undefined fields
 }
 

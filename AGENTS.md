@@ -18,6 +18,7 @@ On METIS, use the [shared build queue](docs/ci.md#sharing-metis) for Gradle.
 
 ## Process & voice
 
+- **Agent time:** Batch related tests with repeated `--tests` on one Gradle task. Verify each class ran. On METIS in Ubuntu-24.04, `~/bin/gw-vitro-test ClassA ClassB` queues and checks exact engine-vitro classes. Wait on job handles or PR notifications while doing independent work. Avoid polling and detached log followers.
 - **PRs:** Attach before/after screenshots (`gh pr ... --attach`) for UI changes (panel screencap, `*Mockups*`, or Kiln `?demo=`). Don't edit `CHANGELOG.md` or `frames/generic-android/CHANGELOG.md`. For a user-visible change, put the entry on a `Changelog:` line in the PR body: the section (`Added`/`Changed`/`Fixed`), the target (`root`, `generic-android`, or both), a **bold one-line summary** and a sentence on what users see. For example: `Changelog: Fixed (root + generic-android): **Vitro keeps card defaults when YAML options are blank.** Cards no longer lose their default color.` Otherwise write `Changelog: none`. A daily bundle PR copies the merged entries under **[Unreleased]**.
 - **Hardware research:** Document probes—including dead ends, commands, redacted logs, and confidence (`verified`/`read`/`untested`)—in the same PR using [`docs/research/TEMPLATE.md`](docs/research/TEMPLATE.md).
 - **Copy:** Clear, conversational American English; honest about beta/experimental status.

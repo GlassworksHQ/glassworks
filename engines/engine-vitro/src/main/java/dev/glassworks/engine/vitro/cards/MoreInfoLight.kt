@@ -261,8 +261,8 @@ internal class MoreInfoLightView(private val host: MoreInfoHost, private val ent
             // ha-hs-color-picker keeps its 45vh row and contains the wheel within the padded width.
             if (caps.color) main.addView(picker, FrameLayout.LayoutParams(minOf(h, host.contentWidthPx), h, Gravity.CENTER))
             if (caps.colorTemp) {
-                val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MIN_K
-                val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: ColorTempSliderView.DEFAULT_MAX_K
+                val minK = (s.attributes["min_color_temp_kelvin"] as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MIN_K
+                val maxK = (s.attributes["max_color_temp_kelvin"] as? Number)?.toInt() ?: HaColorTempBarView.DEFAULT_MAX_K
                 temp = ColorTempSliderView(ctx.context, minK, maxK, ctx.theme.secondaryTextColor).apply {
                     contentDescription = HaText.ui("ui.card.light.color_temperature")
                     bubble = SliderBubble(ctx, this)

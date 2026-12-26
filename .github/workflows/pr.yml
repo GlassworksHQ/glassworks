@@ -95,6 +95,10 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # Git gives up on a server that sends nothing for a minute, and actions/checkout then tries again, three times in all
+  # (docs/ci.md, Reruns). By itself it waits forever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
 # results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
@@ -907,7 +911,9 @@ jobs:
       # Limit concurrent tasks and give the Kotlin daemon its own heap (#3170).
       - name: Bound API 23 build concurrency and size the Kotlin compiler heap
         run: |
-          printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
+          printf '\n%s\n' 'org.gradle.workers.max=2' >> gradle.properties
+          # Only the heap: the collector's flags stay the root's. Red when they aren't there to change.
+          sed -i '/^kotlin\.daemon\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\.daemon\.jvmargs=.*-Xmx5g' gradle.properties
       - name: No new call above API 23
         run: |
           python3 tools/legacy/api23-report.py --check tools/legacy/api23-baseline.txt
@@ -950,7 +956,9 @@ jobs:
       # As api23 (#3170).
       - name: Bound the build's concurrency and size the Kotlin compiler heap
         run: |
-          printf '\n%s\n' 'org.gradle.workers.max=2' 'kotlin.daemon.jvmargs=-Xmx5g' >> gradle.properties
+          printf '\n%s\n' 'org.gradle.workers.max=2' >> gradle.properties
+          # Only the heap: the collector's flags stay the root's. Red when they aren't there to change.
+          sed -i '/^kotlin\.daemon\.jvmargs=/s/-Xmx4g/-Xmx5g/' gradle.properties && grep -E '^kotlin\.daemon\.jvmargs=.*-Xmx5g' gradle.properties
       - name: The generic app's lint
         # Without the report's init script: every check, at its own minSdk. Its manifest asks for
         # INSTALL_PACKAGES, REBOOT and WRITE_SECURE_SETTINGS on purpose (tools:ignore="ProtectedPermissions").
