@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.PausableTimer
@@ -56,7 +58,7 @@ import dev.glassworks.engine.vitro.ui.FollowsViewport
  * row (`gap: --chip-spacing`, `alignment` start / end / center / justify); each chip follows [ChipStyle]. Mushroom
  * makes `alignment` a class (`align-<value>`) that only end, center and justify style, so any other value is start.
  */
-class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges, FollowsViewport, ExactHeight {
+class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfig) : ViewGroup(ctx.context), SpillsPastEdges, FollowsViewport, ExactHeight, LaysOutFromOriginY {
     private val subscriptions = ArrayList<() -> Unit>()
 
     /** Every subscription as a way to make it again: a view that is detached and attached again listens again. */
@@ -285,8 +287,11 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
         setMeasuredDimension(w, resolveSize(Math.round(exactHeightPx), heightMeasureSpec))
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val inner = (r - l - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = layOutFromOriginY()
+
+    override fun layOutFromOriginY() {
+        val fy = ExactOrigin.ofY(this)
+        val inner = (width - paddingLeft - paddingRight).coerceAtLeast(0).toFloat()
         val rtl = pageRtl(this)
         var y = padF.first
         for (line in lines(inner)) {
@@ -302,13 +307,13 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
                 else -> 0f
             }
             val between = if (nSpacers == 0 && alignment == "justify" && line.size > 1) free / (line.size - 1) else 0f
-            val top = Math.round(y)
+            val top = ExactOrigin.snap(fy, y.toDouble())
             for (v in line) {
                 val w = if (v in spacers) free / nSpacers else widthOf(v)
                 // Both edges snapped to the device pixel they fall on, as GeckoView snaps a box laid out at fractions.
                 val start = if (rtl) paddingLeft + inner - x - w else paddingLeft + x
                 // align-items: flex-start: chips sit at the top of the line.
-                v.layout(Math.round(start), top, Math.round(start + w), if (v in spacers) top + 1 else Math.round(y + heightOf(v)))
+                v.layout(Math.round(start), top, Math.round(start + w), if (v in spacers) top + 1 else ExactOrigin.snap(fy, (y + heightOf(v)).toDouble()))
                 x += w + spacingF + between
             }
             y += lineH + spacingF

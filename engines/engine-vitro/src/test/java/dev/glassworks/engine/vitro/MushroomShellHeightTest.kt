@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
@@ -43,6 +44,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -241,6 +243,59 @@ class MushroomShellHeightTest {
         card.lay(324)
         fun icon(v: View): View? = if (v is MdiIconView) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { icon(g.getChildAt(it)) } }
         assertEquals(21, generateSequence(icon(card)!!) { it.parent as View }.takeWhile { it !== card }.sumOf { it.top })
+    }
+
+    /**
+     * The controls end a px from where they measured, and are measured again for it. The lines stand where their exact height has them all the
+     * same, when the card only moves too, and its rows stay as they are when they're laid out once more.
+     */
+    @Test fun itsTheSameLaidOutTwice() {
+        // Sizes at which the actions measure a px more or less than there is between their edges: 58.6 px at 1.33x, 59 of 58.
+        val sizes = mapOf("mush-control-height" to "39px", "mush-control-spacing" to "5px")
+        var again = 0
+        for (dpi in DENSITIES + listOf(280, 440, 560)) for (more in 0..5) {
+            val ctx = at(dpi, sizes)
+            val view = card(ctx, "cover", """, "name": "Blind", "fill_container": true""")
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            val (w, h) = (324 * ctx.dp).toInt() to Math.round(130 * ctx.dp) + more
+            view.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            view.layout(0, 0, w, h)
+            val column = view.getChildAt(0) as CssColumn
+            fun rows() = (0 until column.childCount).map { column.getChildAt(it).top to column.getChildAt(it).bottom }
+            val (lines, was) = baselines(view) to rows()
+            val actions = column.getChildAt(1) as CssColumn
+            if (actions.height != actions.measuredHeight) again++
+            assertEquals("$dpi dpi: the actions' 44 CSS px", 44 * ctx.dp, actions.exactHeightPx, 0.01f)
+            view.layout(0, 7, w, 7 + h)
+            assertEquals("$dpi dpi, $h high, moved", lines, baselines(view))
+            for (by in listOf(1, -1)) column.layout(column.left, column.top + by, column.right, column.bottom + by)
+            assertEquals("$dpi dpi, $h high, its rows again", was, rows())
+        }
+        assertTrue("measured again in $again of them", again > 0)
+    }
+
+    /** A card that is as high as it's told. */
+    private class Above(context: android.content.Context, override var exactHeightPx: Float) : View(context), ExactHeight {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) =
+            setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), ExactOrigin.roundHalfUp(exactHeightPx.toDouble()))
+    }
+
+    /** Chips round their rows from the card's own exact top: 7.5 px of padding at 1.5x end at 8 from a whole px, at 7 from 0.4 under one. */
+    @Test fun chipsRoundFromWhereTheirCardStands() {
+        val ctx = at(240)
+        val above = Above(activity, 100f)
+        val chips = MushroomChipsCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:mushroom-chips-card", "chips": [{"type": "entity", "entity": "lock.a"}], "card_mod": {"style": "ha-card { padding: 5px 0 0 }"}}""")))
+        val stack = ExactStackColumn(activity)
+        for (c in listOf(above, chips)) stack.addView(c, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        activity.setContentView(stack)
+        for ((exact, top) in listOf(100f to 8, 99.6f to 7, 100f to 8)) {
+            above.exactHeightPx = exact
+            above.requestLayout()
+            stack.lay(486)
+            assertEquals("$exact px over it", listOf(100, top), listOf(chips.top, chips.getChildAt(0).top))
+        }
     }
 
     /** A light's actions come with it as it turns on: the card and its stack grow by them, and shrink again. */
