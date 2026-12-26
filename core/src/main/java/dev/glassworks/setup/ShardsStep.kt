@@ -22,7 +22,8 @@ import org.json.JSONObject
 private val T = Catalog("onboarding")
 
 /**
- * Setup's "Add a little extra?" (#1878): the official shards this panel can run and doesn't have, all off to start with.
+ * Setup's "Add a little extra?" (#1878): the official shards this panel can run and doesn't have, all off to start with,
+ * but for those that were asked about with the panes ([PanesQuestion]).
  * Continue downloads the picked ones ([ShardsInSetup]) and goes on as soon as they're in, or after [WAIT_MS] while they
  * still come: a shard never holds setup up. One that couldn't be added is said in one line, and the next Continue goes
  * on, or tries again where it was picked again. One that fails later is told on the dashboard ([ShardsNote]). Never
@@ -37,7 +38,7 @@ class ShardsStep(
     override val title: String get() = T("onboarding.extras.title")
     override val reason: String get() = T("onboarding.extras.title")
 
-    override fun done(): Boolean = answered() || shards.offers.isEmpty()
+    override fun done(): Boolean = answered() || shards.left.isEmpty()
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
@@ -59,7 +60,8 @@ class ShardsStep(
             for ((offer, tile) in tiles) {
                 val on = shards.picked(offer.id, host.preview)
                 val uses = T("onboarding.extras.uses", "what" to PanelExtensions.usesInWords(offer.uses))
-                tile.say(offer.name, "${line(offer)}\n$uses", word = if (on) T("onboarding.extras.picked") else T("onboarding.extras.add"))
+                val by = offer.by.takeIf { offer.id !in ShardsInSetup.AMONG_PANES && it.isNotEmpty() }?.let { T("onboarding.extras.by", "who" to it) }
+                tile.say(offer.name, listOfNotNull(line(offer), by, uses).joinToString("\n"), word = if (on) T("onboarding.extras.picked") else T("onboarding.extras.add"))
                 tile.on = on
                 tile.isEnabled = !adding
             }
@@ -73,9 +75,9 @@ class ShardsStep(
         }
 
         private fun fill() {
-            if (tiles.map { it.first } == shards.offers) return
+            if (tiles.map { it.first } == shards.left) return
             rows.removeAllViews()
-            tiles = shards.offers.mapIndexed { i, offer ->
+            tiles = shards.left.mapIndexed { i, offer ->
                 offer to ChoiceTile(context, icon(offer.id), wide = true, ChoiceTile.Role.SWITCH).also { t ->
                     t.onTap = { if (!adding) { shards.pick(offer.id, !shards.picked(offer.id, host.preview), host.preview); problem = null; host.redraw() } }
                     rows.addView(t, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = (10 * context.resources.displayMetrics.density).toInt() })
@@ -113,10 +115,10 @@ class ShardsStep(
         /** How long Continue waits for the downloads before setup goes on without them. */
         const val WAIT_MS = 12_000L
 
-        private fun icon(shard: String) = when (shard) { "photos" -> LineIcon.PHOTOS; "intercom" -> LineIcon.CALL; else -> LineIcon.PLATES }
+        internal fun icon(shard: String) = when (shard) { "photos" -> LineIcon.PHOTOS; "intercom" -> LineIcon.CALL; else -> LineIcon.PLATES }
 
         /** What it does in a few words; one that came later says its own. */
-        private fun line(offer: PanelExtensions.Offer) = when (offer.id) {
+        internal fun line(offer: PanelExtensions.Offer) = when (offer.id) {
             "photos" -> T("onboarding.extras.photos")
             "intercom" -> T("onboarding.extras.intercom")
             else -> offer.description
@@ -142,7 +144,15 @@ class ShardsInSetup(
     private val load: () -> String? = { null },
     private val save: (String?) -> Unit = {},
     private val post: (() -> Unit) -> Unit = Handler(Looper.getMainLooper()).let { h -> { block -> h.post(block) } },
+    /** Setup's answer about the shards, kept across restarts ([SetupPrefs.extrasAnswered]). */
+    private val answered: () -> Boolean = { false },
+    private val markAnswered: () -> Unit = {},
 ) {
+    companion object {
+        /** The shards of our own that setup asks about among the panes. */
+        val AMONG_PANES = setOf("photos", "intercom")
+    }
+
     enum class State { ADDING, AGAIN, CAME, FAILED }
 
     /** What became of one that was picked. [why] it failed, in the panel's words. */
@@ -150,6 +160,22 @@ class ShardsInSetup(
 
     /** What the panel could add when setup asked first: it stays as shards are added, so their tiles do. */
     val offers: List<PanelExtensions.Offer> by lazy { runCatching(read).getOrDefault(emptyList()) }
+
+    /** Those that are asked about together with the panes, while nobody has answered for the shards. */
+    val ours: List<PanelExtensions.Offer> get() = if (answered() && !withPanes) emptyList() else offers.filter { it.id in AMONG_PANES }
+
+    /** Those the shards' own step still has to ask about. */
+    val left: List<PanelExtensions.Offer> get() = if (withPanes) offers.filter { it.id !in AMONG_PANES } else offers
+
+    /** [ours] were answered with the panes, in this process. */
+    private var withPanes = false
+
+    /** Continue on "What should it do?" answered for [ours] too. */
+    fun askedWithPanes() {
+        if (answered() || ours.isEmpty()) return
+        withPanes = true
+        if (left.isEmpty()) markAnswered()
+    }
 
     private val wanted = LinkedHashSet<String>()
 

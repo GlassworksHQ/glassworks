@@ -30,7 +30,9 @@ interface PanelExtensions {
     fun settings(): List<SettingsSection>
     fun page(context: Context, restart: () -> Unit): SettingsSection
 
-    data class Offer(val id: String, val name: String, val description: String, val uses: List<String>)
+    data class Offer(val id: String, val name: String, val description: String, val uses: List<String>,
+        /** Who made it. */
+        val by: String = "")
 
     companion object {
         /** What a shard says it uses, in words: the Shards page, its card in the catalog, and setup. */
