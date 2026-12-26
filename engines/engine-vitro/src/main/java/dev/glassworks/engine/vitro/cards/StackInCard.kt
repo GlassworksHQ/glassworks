@@ -60,12 +60,14 @@ open class StackInCardView(
         val vars = dev.glassworks.engine.vitro.theme.ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars, ctx.theme).customProperties
         val gapVar = listOf(if (horizontal) "horizontal-stack-card-gap" else "vertical-stack-card-gap", "stack-card-gap")
             .firstNotNullOfOrNull { vars[it] ?: ctx.cardVars[it] ?: ctx.theme.vars[it] }
-        val gap = ctx.px(dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f))
+        val gapCss = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f)
+        val gap = ctx.px(gapCss)
         // The very stack HA's own `horizontal-stack` or `vertical-stack` is here: a hidden card leaves no gap.
         stack = (if (horizontal) HorizontalStackRow(ctx.context, gap) else ExactStackColumn(ctx.context)).apply {
             clipChildren = false
             clipToPadding = false
             gapBetweenShown(gap, vertical = !horizontal)
+            (this as? ExactStackColumn)?.gapLostPx = gapCss * ctx.dp - gap
             if (outerPadding) {
                 val pad = ctx.px(8f)
                 setPadding(pad, pad, pad, pad)

@@ -349,7 +349,7 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
         val state = s?.state ?: "unavailable"
         fun num(key: String) = (attrs[key] as? Number)?.toDouble()
         val target = num("humidity")?.takeIf { state != "unavailable" }
-        dial.dehumidifier = attrs["device_class"] == "dehumidifier"
+        dial.deviceClass = s?.deviceClass
         dial.label = actionLabel(s, "action")
         dial.bind(
             min = num("min_humidity") ?: 0.0,

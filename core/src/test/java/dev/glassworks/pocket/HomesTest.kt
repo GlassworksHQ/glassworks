@@ -241,6 +241,58 @@ class HomesTest {
         assertEquals(2, prefs().homes!!.all.size)
     }
 
+    @Test fun whatSomeoneChoseIsKeptUntilAnotherHomeOpens() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!.id
+        homes.add(local, "manual")
+        assertEquals("only those someone is signed in to, the open one first", listOf(one, two), homes.signedIn.map { it.id })
+        homes.open(two)
+        homes.pick(Picked("look", 7, 42))
+        assertEquals(Picked("look", 7, 42), prefs().homes!!.picked)
+        assertEquals(listOf(two, one), prefs().homes!!.signedIn.map { it.id })
+        homes.open(two)
+        assertEquals("still that one", Picked("look", 7, 42), prefs().homes!!.picked)
+        homes.open(one)
+        assertNull(prefs().homes!!.picked)
+    }
+
+    /** A home with the other engine opens in a new process, and what was found out here still counts there. */
+    @Test fun whatWasFoundOutOnAConnectionOutlastsARestart() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val one = homes.current!!.id
+        homes.change(one) { it.copy(networks = listOf("ours"), sure = 7) }
+        val net = HomeNetwork(any = true, local = true, look = "ours", which = 7)
+        homes.change(one) { HomeReach.anotherHere(it, net) }
+        homes.moved(7)
+        val left = prefs().homes!!
+        assertEquals(7L, left.movedOn)
+        val h = left.get(one)!!
+        assertFalse(HomeReach.mayCarry(h, local, HomeReach.seen(h, net)))
+        assertTrue("on another connection", HomeReach.mayCarry(h, local, HomeReach.seen(h, net.copy(which = 8))))
+        assertTrue(homes.move(one, "http://192.0.2.44:8123", "manual"))
+        assertNull("that was about the last address", prefs().homes!!.get(one)!!.stranger)
+    }
+
+    /** What someone chose was that home: once it's gone, it mustn't keep the one they're at from opening. */
+    @Test fun aChoiceGoesWithTheHomeItWasFor() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!.id
+        val three = homes.add(local, "manual", signIn = signIn("three"))!!.id
+        homes.open(two)
+        homes.pick(Picked("look", 7, 42))
+        homes.remove(three)
+        assertEquals("another one's end changes nothing", Picked("look", 7, 42), prefs().homes!!.picked)
+        homes.remove(two)
+        assertNull(prefs().homes!!.picked)
+    }
+
     @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
         setUp()
         HomesMove.toPocket(prefs())
@@ -342,6 +394,34 @@ class HomesTest {
         assertTrue("the panel's own, whichever home it shows", prefs().remoteControl)
         assertTrue(HomesMove.toPocket(prefs()) && prefs().homes!!.open(one) && HomesMove.toPanel(prefs()))
         assertTrue("back at that one", lock().trustsHome())
+    }
+
+    /** A `.local` home that Android 11 reaches at its IP address: the panel has the same sign-in, for that one. */
+    @Test @Config(sdk = [30])
+    fun signingOutAsAPanelEndsTheHomesSignInWhicheverAddressThePanelHadItFor() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val one = prefs().homeId!!
+        HomesMove.toPanel(prefs())
+        val panels = prefs().auth!!
+        assertEquals("http://192.0.2.10:8123", panels.haBase)
+        assertEquals(local, prefs().homesFile.signIn(one)!!.haBase)
+        assertTrue(HomesMove.signedOutAsPanel(prefs(), panels))
+        prefs().auth = null
+        HomesMove.toPocket(prefs())
+        assertEquals(one, prefs().homeId)
+        assertNull("still signed out", prefs().auth)
+    }
+
+    /** Or signed in anew as a panel: another token, at the same Home Assistant. */
+    @Test fun signingOutOfANewSignInAsAPanelEndsTheHomesToo() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        HomesMove.toPanel(prefs())
+        assertTrue(HomesMove.signedOutAsPanel(prefs(), signIn("anew")))
+        prefs().auth = null
+        HomesMove.toPocket(prefs())
+        assertNull(prefs().auth)
     }
 
     @Test fun aPanelSignedOutOrSetToAnotherHomeAssistantIsNotTheHomeItWas() {
