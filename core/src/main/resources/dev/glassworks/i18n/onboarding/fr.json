@@ -286,5 +286,7 @@
   "onboarding.wifi.close": "Fermer",
   "onboarding.done.opening_name": "Ouverture de {name}.",
   "onboarding.signin.no_answer": "Home Assistant n'a pas encore répondu.",
-  "onboarding.signin.no_answer.arrow": "Home Assistant n'a pas encore répondu. Touche la flèche pour essayer une autre adresse."
+  "onboarding.signin.no_answer.arrow": "Home Assistant n'a pas encore répondu. Touche la flèche pour essayer une autre adresse.",
+  "onboarding.panes.shard": "{name} est un shard, un module qui a les mêmes accès que Glassworks.",
+  "onboarding.panes.shards": "{one} et {other} sont des shards, des modules qui ont les mêmes accès que Glassworks."
 }

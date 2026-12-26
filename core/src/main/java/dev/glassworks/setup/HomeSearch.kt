@@ -81,6 +81,10 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     /** The screen is gone. */
     fun forget() { rest(); if (address.length() > 0) address.text.clear() }
 
+    /** What's in the address field while it's up, for the screen that comes after this one; one that is being asked goes there too. */
+    fun typed(): String? = address.text.toString().takeIf { asksAddress && it.isNotBlank() }
+    fun again(typed: String) { asksAddress = true; address.setText(typed); address.setSelection(address.length()) }
+
     /** The one who types [v] wants to go on. */
     fun submit() {
         val v = address.text.toString().trim()

@@ -33,6 +33,10 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     var size = 1f
         set(v) { if (field != v) { field = v; scaleX = v; scaleY = v; requestLayout() } }
 
+    /** The panel's screen is on. Off, the words are there at once. */
+    var awake = true
+        set(v) { if (field != v) { field = v; if (!v) { settle(); forget() } } }
+
     private val coming = ArrayList<View>()
 
     init {
@@ -43,7 +47,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
         addView(leaving, LayoutParams(-1, -1))
     }
 
-    private fun moves() = isShown && isAttachedToWindow && column.width > 0 && Motion.animatorsOn(context)
+    private fun moves() = awake && isShown && isAttachedToWindow && column.width > 0 && Motion.animatorsOn(context)
 
     /** What's there now, in case the draw that comes makes something else of it. No pixels: only what was drawn. */
     private var last: Picture? = null

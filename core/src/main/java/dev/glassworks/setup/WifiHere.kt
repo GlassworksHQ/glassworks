@@ -74,6 +74,13 @@ internal class WifiHere(context: Context, private val card: SetupScene, private 
         last?.let { if (it.phase == InstallerWifi.Phase.FAILED) seenFailure = it }
     }
 
+    /** The network that was picked and what was typed for it, for the screen that comes after this one: in memory, and nowhere else. */
+    class Typed(val network: WifiNetwork, val password: String)
+
+    /** Also while the panel joins: a typo is still a letter to change then. */
+    fun typed(): Typed? = chosen?.takeIf { it.secure && password.typed.isNotEmpty() }?.let { Typed(it, password.typed) }
+    fun again(t: Typed) { chosen = t.network; password.again(t.password) }
+
     val canGoBack: Boolean get() = !joining && (chosen != null || moreNetworks || changing || (phoneAsked && permission))
     private var permission = false
 

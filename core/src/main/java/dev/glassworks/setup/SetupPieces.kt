@@ -138,7 +138,7 @@ internal class SetupGo(context: Context) : TextView(context) {
     private fun turnTo(yes: Boolean) {
         change?.cancel()
         val to = if (yes) 1f else 0f
-        if (!isShown || width == 0 || !Motion.animatorsOn(context)) { part = to; was = null; follow(); invalidate(); return }
+        if (!isShown || !awake || width == 0 || !Motion.animatorsOn(context)) { part = to; was = null; follow(); invalidate(); return }
         change = ValueAnimator.ofFloat(part, to).apply {
             duration = CHANGE_MS
             interpolator = LinearInterpolator()
@@ -151,10 +151,14 @@ internal class SetupGo(context: Context) : TextView(context) {
         follow()
     }
 
+    /** The panel's screen is on: off, nothing turns. */
+    var awake = true
+        set(v) { if (field != v) { field = v; if (!v) change?.end(); follow() } }
+
     /** Whether its ring turns now (tests). */
     val turning: Boolean get() = turn.isStarted
 
-    private fun follow() { if (waits && isShown && windowShows && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel() }
+    private fun follow() { if (waits && awake && isShown && windowShows && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel() }
 
     override fun onDetachedFromWindow() { turn.cancel(); change?.cancel(); super.onDetachedFromWindow() }
     // Not onVisibilityAggregated: Android 6 never calls that.
@@ -224,13 +228,17 @@ internal class SetupSpinner(context: Context) : View(context) {
     var still = false
         set(v) { if (field != v) { field = v; follow() } }
 
+    /** The panel's screen is on. */
+    var awake = true
+        set(v) { if (field != v) { field = v; follow() } }
+
     /** Whether it turns now (tests). */
     val looping: Boolean get() = turn.isStarted
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     private fun follow() {
-        if (!done && !still && isShown && windowShows && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel()
+        if (!done && !still && awake && isShown && windowShows && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel()
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }

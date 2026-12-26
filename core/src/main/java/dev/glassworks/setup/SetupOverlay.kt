@@ -255,6 +255,9 @@ class SetupOverlay(
     private val cardTitle = pieces.heading().apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val cardBody = pieces.body().apply { layoutParams = under(9f) }
 
+    /** What somebody should know before they pick, over the tiles: there it's read without a tap, or a scroll to the end of them. */
+    private val fine = g.text(14f, SetupPieces.SOFT).apply { setLineSpacing(0f, 1.15f); layoutParams = under(8f) }
+
     /** The step's own view: a list, a line that waits, the address field, the tiles. */
     private val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; layoutParams = under(SLOT_GAP) }
     private val status = g.text(15f, MU).apply { setLineSpacing(0f, 1.15f); breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED; layoutParams = under(STATUS_GAP); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
@@ -275,7 +278,7 @@ class SetupOverlay(
     private val face = g.text(27f, 0xFF20140A.toInt(), 600).apply { gravity = Gravity.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     private val faceRow = FrameLayout(context).apply { addView(face, LayoutParams(px(64f), px(64f))); layoutParams = under(0f).apply { bottomMargin = px(16f) } }
 
-    private val column = SetupColumn(context, listOf(cardLabel, faceRow, cardTitle, cardBody, slot, status, foot), buttons)
+    private val column = SetupColumn(context, listOf(cardLabel, faceRow, cardTitle, cardBody, fine, slot, status, foot), buttons)
     private val words = SetupWords(context, column)
 
     private val back = ImageView(context).apply {
@@ -558,8 +561,8 @@ class SetupOverlay(
     private val inStep: ScenesOfItsOwn? get() = stepDrawn?.takeIf { moment == null }?.let { screens[it] as? ScenesOfItsOwn }?.takeIf { it.canGoBack }
     private val searchBack get() = searchDrawn && search.canGoBack
 
-    /** Android's Back: closes "More", or goes one scene back within the step. False when there's nothing of that kind. */
-    fun back(): Boolean = isShowing && (more.close() || sceneBack())
+    /** Android's Back: closes "More", or does what the arrow does while there is one. False when there's neither. */
+    fun back(): Boolean = isShowing && (more.close() || arrowOn.also { if (it) goBack() })
 
     /** The arrow leads to the Wi-Fi step's own scene before, not to another step. */
     private val wifiBack get() = moment == null && stepDrawn == SetupFlow.WIFI && wifiDrawn && wifiHere.canGoBack
@@ -878,8 +881,27 @@ class SetupOverlay(
 
     init { stage.can = can; words.lines = SetupMove.WORDS in can }
 
+    private var screenOn = true
+
+    /**
+     * The panel's screen went off or on. Off, setup draws nothing: what was on its way is there, or waits where it is. The
+     * steps go on by their own rules all the same, so whoever switches it on again finds the one setup is at, whole.
+     */
+    fun screenChanged(on: Boolean) {
+        if (screenOn == on) return
+        screenOn = on
+        words.awake = on
+        primary.awake = on
+        spinner.awake = on
+        lamp.awake = on
+        urlField.isCursorVisible = on
+        wifiHere.password.blinks(on)
+        if (!on) { arrowMoves?.end(); fading?.end() }
+        stage.awake = on // at the very end that's the end of setup
+    }
+
     /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
-    private fun moves() = isShown && isAttachedToWindow && width > 0 && Motion.animatorsOn(context)
+    private fun moves() = screenOn && isShown && isAttachedToWindow && width > 0 && Motion.animatorsOn(context)
 
     // ---- the end: the last plate becomes the dashboard
 
@@ -992,6 +1014,19 @@ class SetupOverlay(
     /** The home's own name, where it said one. */
     private fun homeName(m: Model) = m.homes.firstOrNull { it.url == m.haUrl }?.name.orEmpty()
 
+    /** What somebody had typed when Android made the activity anew (another language, larger letters). Handed over in memory: never saved, never said. */
+    class Typed internal constructor(internal val address: String?, internal val wifi: WifiHere.Typed?)
+
+    /** Not from a preview, nor from Wi-Fi setup that was opened with the PIN: that's asked for again. */
+    fun typed(): Typed? {
+        val m = model?.takeIf { isShowing && !it.preview && !it.closable } ?: return null
+        val t = Typed(search.typed(), wifiHere.typed().takeIf { m.step == SetupFlow.WIFI })
+        return t.takeIf { it.address != null || it.wifi != null }
+    }
+
+    /** Before the first draw: it goes on where the last screen was. */
+    fun again(t: Typed) { t.address?.let(search::again); t.wifi?.let(wifiHere::again) }
+
     /** Every couple of seconds while the app runs: the panes' steps follow their state. */
     fun tick() {
         screens.forEach { (id, screen) -> screen.tick(current = isShowing && moment == null && shown() == id) }
@@ -1096,7 +1131,7 @@ class SetupOverlay(
     private fun fade(to: Float, ms: Long, end: () -> Unit = {}) {
         fading?.cancel()
         words.animate().cancel()
-        if (!isAttachedToWindow || !Motion.animatorsOn(context)) { see(to); end(); return }
+        if (!isAttachedToWindow || !screenOn || !Motion.animatorsOn(context)) { see(to); end(); return }
         val from = seen
         fading = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
@@ -1275,7 +1310,7 @@ class SetupOverlay(
 
     /** What the step being drawn uses of the pieces every step shares. */
     private val used = HashSet<View>()
-    private val shared by lazy { listOf(cardLabel, faceRow, cardBody, foot) + buttons }
+    private val shared by lazy { listOf(cardLabel, faceRow, cardBody, fine, foot) + buttons }
 
     /** Draws the step. A redraw touches only what changed: the focus stays, and nothing is read out again. */
     private fun draw(m: Model, stepChanged: Boolean) {
@@ -1605,6 +1640,7 @@ class SetupOverlay(
         used -= cardBody
         if (entered) panes.load()
         panes.bindTitles()
+        panes.shardLine?.let { fine.put(it); used += fine }
         if (!panes.applying) scenes.more(T("onboarding.panes.more"), listOf(SetupMore.Item(null, T("onboarding.panes.foot"))) + panes.uses())
         val failed = panes.problem != null && panes.failed.isNotEmpty()
         if (panes.applying) waitsFor(T("onboarding.panes.applying"))
@@ -1784,6 +1820,9 @@ class SetupOverlay(
 
         val view = SetupGrid(context).apply { tiles.forEachIndexed { i, t -> if (!choices[i].asksItself) addView(t) } }
 
+        /** What to know before one of the shards here is picked. */
+        val shardLine: String? get() = ShardsStep.ours(extras.map { it.first })
+
         /** What the shards here use, under More: the panes say it on their own pages. */
         fun uses() = extras.map { (o, _) -> SetupMore.Item(o.name, "${o.description} ${T("onboarding.extras.uses", "what" to dev.glassworks.PanelExtensions.usesInWords(o.uses))}".trim()) }
 
@@ -1873,7 +1912,14 @@ class SetupOverlay(
     /** Each pane step's part of this screen. */
     private val screens: Map<String, SetupScreen> by lazy { stepsById.mapValues { (_, v) -> v.second.screen(context, Host(v.first)) } }
 
-    private val paneCard = object : SetupCard {
+    private val paneCard = object : SetupCard, ShardsStep.Card {
+        override fun fine(text: String) {
+            fine.put(text)
+            used += fine
+            // With large letters what a shard is goes before what it may do has to scroll.
+            if (shapedFor[2] >= StageShape.LARGE_LETTERS) spare = cardBody
+        }
+
         override fun title(text: String) { cardTitle.put(text) }
 
         override fun body(text: String?) {

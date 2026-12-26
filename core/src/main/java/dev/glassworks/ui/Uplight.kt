@@ -82,7 +82,7 @@ class Uplight(context: Context) : View(context) {
             target = end
             animator?.cancel()
             animator = null
-            if (ms <= 0 || !Motion.animatorsOn(context) || !isAttachedToWindow) { level = end; invalidate(); return }
+            if (ms <= 0 || !awake || !Motion.animatorsOn(context) || !isAttachedToWindow) { level = end; invalidate(); return }
             animator = ValueAnimator.ofFloat(level, end).apply {
                 duration = ms
                 interpolator = DecelerateInterpolator(2f)
@@ -287,6 +287,19 @@ class Uplight(context: Context) : View(context) {
         }
     }
 
+    /** False while the panel's screen is off: what was moving is there at once, and nothing moves until it's on again. */
+    var awake = true
+        set(v) {
+            if (field == v) return
+            field = v
+            if (v) return
+            finishReveal()
+            revealNext = 0L // one still being baked comes without its way there
+            lamps.forEach { it.stop() }
+            washLevel.stop()
+            invalidate()
+        }
+
     private fun finishReveal() {
         front?.animator?.cancel()
         front = null
@@ -301,7 +314,7 @@ class Uplight(context: Context) : View(context) {
         if (key.wash != null) {
             color = key.color
             if (revealNext > 0 && AppWindow.movingShaders && before != null && before.limit != null && key.wash.limit != null &&
-                old != null && old.width == bmp.width && old.height == bmp.height && isAttachedToWindow && Motion.animatorsOn(context)) {
+                old != null && old.width == bmp.width && old.height == bmp.height && awake && isAttachedToWindow && Motion.animatorsOn(context)) {
                 front = Front(old, before.color, bmp, revealNext)
                 front?.animator?.start()
             }

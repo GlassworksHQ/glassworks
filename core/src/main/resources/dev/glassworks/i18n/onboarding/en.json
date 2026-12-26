@@ -290,5 +290,7 @@
   "onboarding.wifi.close": "Close",
   "onboarding.done.opening_name": "Opening {name}.",
   "onboarding.signin.no_answer": "Home Assistant hasn't answered yet.",
-  "onboarding.signin.no_answer.arrow": "Home Assistant hasn't answered yet. Tap the arrow to try another address."
+  "onboarding.signin.no_answer.arrow": "Home Assistant hasn't answered yet. Tap the arrow to try another address.",
+  "onboarding.panes.shard": "{name} is a shard, an add-on that runs with the same access as Glassworks.",
+  "onboarding.panes.shards": "{one} and {other} are shards, add-ons that run with the same access as Glassworks."
 }

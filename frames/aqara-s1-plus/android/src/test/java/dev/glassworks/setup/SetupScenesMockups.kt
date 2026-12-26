@@ -69,7 +69,7 @@ class SetupScenesMockups {
         }.all()
         RuntimeEnvironment.setFontScale(2f)
         SetupScenes(w, h, frame) { name, s ->
-            if (name.substringBefore('-') !in listOf("05", "07", "12", "13")) return@SetupScenes
+            if (name.substringBefore('-') !in listOf("05", "07", "08", "10b", "12", "13")) return@SetupScenes
             // The test's window has other proportions than this screen, and what it held up in there is on its way out.
             SetupEyes.stage(s).previewAfter(1_500f)
             Mockup.save("$prefix-large-$name", s, w, h)

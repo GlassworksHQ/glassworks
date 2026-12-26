@@ -499,6 +499,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             openingAfterRestart = true
             setupOverlay.resume(setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false), o.light, o.shards)
         }
+        setupOverlay.screenChanged(glassworks.screen.screenOn)
+        (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)
         HaAuth.threadJoin.addListener(threadJoinListener)
         // Recreated while the QR code was up: show it again (posted, so a newer update still wins).
@@ -522,6 +524,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 if (::settingsOverlay.isInitialized) settingsOverlay.screenOff()
                 if (wifiSetupUnlocked && wifiSetupPinLocked()) closeWifiSetup(instant = true)
             }
+            if (::setupOverlay.isInitialized) setupOverlay.screenChanged(glassworks.screen.screenOn)
             overlays.forEach { it.screenChanged() }
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }
@@ -1718,6 +1721,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     // ---- immersive full screen
 
+    /** Only for the activity that takes this one's place right away. What was typed goes into no saved state: Android keeps that outside the app. */
+    @Deprecated("Deprecated in Java")
+    override fun onRetainNonConfigurationInstance(): Any? = if (::setupOverlay.isInitialized) setupOverlay.typed() else null
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PID, android.os.Process.myPid())
@@ -2121,6 +2128,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             if (!wifiJoinInFlight()) closeWifiSetup() // as its Close, which isn't there during a join
             return
         }
+        if (::setupOverlay.isInitialized && setupOverlay.isShowing) return // no arrow, no way back: the page is under it
         if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return
         page?.goBack()
     }

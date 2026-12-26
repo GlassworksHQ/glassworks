@@ -60,6 +60,9 @@ internal class SetupPassword(context: Context, private val onGo: () -> Unit) : L
 
     val typed: String get() = letters.text.toString()
 
+    /** What was typed before Android made the screen anew. */
+    fun again(typed: String) { letters.setText(typed); letters.setSelection(letters.length()) }
+
     init {
         orientation = HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
@@ -78,6 +81,9 @@ internal class SetupPassword(context: Context, private val onGo: () -> Unit) : L
         eye.setImageDrawable((if (yes) LineIcon.EYE else LineIcon.EYE_OFF).drawable(Glass.MU))
         bindWords()
     }
+
+    /** The line where the next letter goes blinks: not while the panel's screen is off. */
+    fun blinks(yes: Boolean) { letters.isCursorVisible = yes }
 
     fun bindWords() {
         val hint = T("onboarding.wifi.password.hint")

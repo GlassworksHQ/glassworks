@@ -220,7 +220,7 @@ class SetupStage(context: Context) : View(context) {
     /** Nothing may move just now: what would go on by itself holds still too. */
     private var rests = false
 
-    private fun moving() = isAttachedToWindow && isShown && width > 0 && Motion.animatorsOn(context)
+    private fun moving() = isAttachedToWindow && isShown && awake && width > 0 && Motion.animatorsOn(context)
 
     /** Everything as the scene has it, with no way there. */
     private fun settle() {
@@ -653,7 +653,7 @@ class SetupStage(context: Context) : View(context) {
         if (!moving()) { clock.finishStill(); return }
         // Anew with every change: Robolectric plays what never ends only twice, and this move has to end there too.
         // Not from within a frame: the next one comes anyway.
-        if (busy && !stepping) { frames.cancel(); lastFrame = 0L; frames.start() }
+        if (busy && !stepping && seen) { frames.cancel(); lastFrame = 0L; frames.start() }
     }
 
     private fun StageClock.finishStill() { finish(); rings.clear() }
@@ -706,7 +706,20 @@ class SetupStage(context: Context) : View(context) {
     private var windowShows = true
 
     /** Somebody can see it. */
-    private val seen: Boolean get() = isShown && windowShows
+    private val seen: Boolean get() = isShown && windowShows && awake
+
+    /**
+     * The panel's screen is on. Off, nothing is drawn: what was on its way waits there and goes on afterwards, and what
+     * changes meanwhile is there at once. Only the dashboard doesn't wait: it's there when the screen is on again.
+     */
+    var awake = true
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!v && opening) clock.finish()
+            if (v) move { if (scene?.seeks == true) seek(true) }
+            look()
+        }
 
     private fun look() {
         if (!seen) { frames.cancel(); return }

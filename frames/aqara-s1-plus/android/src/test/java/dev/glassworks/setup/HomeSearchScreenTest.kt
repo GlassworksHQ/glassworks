@@ -95,7 +95,10 @@ class HomeSearchScreenTest {
         assertTrue(field != null)
         assertTrue(s.back())
         assertTrue(texts(s).toString(), sees(s, "Looking for your home"))
-        assertFalse("nothing before that in this step", s.back())
+        assertTrue("then to the step before, as the arrow does", s.back())
+        Mockup.idle()
+        assertFalse(texts(s).toString(), sees(s, "Looking for your home"))
+        assertFalse("which has none before it", s.back())
     }
 
     @Test fun aTypedAddressIsAskedAndSaysWhatWasWrong() {

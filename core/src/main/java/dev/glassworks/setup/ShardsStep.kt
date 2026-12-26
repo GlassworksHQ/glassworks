@@ -14,6 +14,7 @@ import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
+import dev.glassworks.settings.settingsText
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.LineIcon
 import org.json.JSONArray
@@ -42,6 +43,9 @@ class ShardsStep(
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
+    /** The setup screen's card, with a small line over what there is to pick. */
+    internal interface Card { fun fine(text: String) }
+
     private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
         private val main = Handler(Looper.getMainLooper())
         private var tiles = emptyList<Pair<PanelExtensions.Offer, ChoiceTile>>()
@@ -57,6 +61,7 @@ class ShardsStep(
             fill()
             card.title(T("onboarding.extras.title"))
             card.body(T("onboarding.extras.body"))
+            (card as? Card)?.fine(settingsText("settings.shards.trust"))
             for ((offer, tile) in tiles) {
                 val on = shards.picked(offer.id, host.preview)
                 val uses = T("onboarding.extras.uses", "what" to PanelExtensions.usesInWords(offer.uses))
@@ -121,6 +126,13 @@ class ShardsStep(
             "photos" -> T("onboarding.extras.photos")
             "intercom" -> T("onboarding.extras.intercom")
             else -> offer.description
+        }
+
+        /** What to know about the shards that are asked about with the panes ([ShardsInSetup.ours]): they may do what the app may. */
+        internal fun ours(offers: List<PanelExtensions.Offer>): String? = when (offers.size) {
+            0 -> null
+            1 -> T("onboarding.panes.shard", "name" to offers[0].name)
+            else -> T("onboarding.panes.shards", "one" to offers.dropLast(1).joinToString { it.name }, "other" to offers.last().name)
         }
 
         /** Why each didn't come, a line for each reason. */

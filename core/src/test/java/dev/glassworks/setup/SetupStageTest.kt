@@ -287,6 +287,49 @@ class SetupStageTest {
         ShadowChoreographer.setPaused(false)
     }
 
+    /** The panel's screen goes off: no frames, whatever it was at. What changed meanwhile is there, whole, and a look that goes on goes on with the screen. */
+    @Test fun withTheScreenOffItDrawsNothing() {
+        fun dark(what: String, goesOn: Boolean, meanwhile: () -> Unit = {}) {
+            stage.awake = false
+            meanwhile()
+            pass(200)
+            assertFalse("$what, in the dark", stage.running)
+            stage.awake = true
+            if (goesOn) {
+                // Robolectric ends even an infinite animator after two rounds. Check it during the second.
+                val before = picture()
+                pass(1_500)
+                assertTrue("$what runs again: ${stage.busyWith()}", stage.running)
+                assertFalse("$what moves again", before.sameAs(picture()))
+            } else {
+                pass(3_000)
+                assertFalse("$what comes to rest: ${stage.busyWith()}", stage.running)
+            }
+        }
+        stage.show(SetupStage.Scene(seeks = true))
+        pass(500)
+        assertTrue(stage.running)
+        dark("it looks for a home", goesOn = true)
+        dark("the code comes", goesOn = false) { stage.show(SetupStage.Scene(plates = 1, held = code)); assertEquals("there at once", 1f, stage.heldUp, 0f) }
+        val rests = picture()
+        dark("it rests", goesOn = false)
+        assertTrue("and is as it was", rests.sameAs(picture()))
+        stage.show(SetupStage.Scene(plates = 2))
+        pass(200)
+        dark("on its way down", goesOn = false)
+        assertEquals("your plate is there", 1f, stage.litNow(1), 0f)
+        assertEquals("and the code isn't", 0f, stage.heldUp, 0f)
+        stage.show(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END))
+        dark("the end floats", goesOn = true)
+        var done = 0
+        stage.unfold(null, {}, { done++ })
+        pass(200)
+        assertEquals(0, done)
+        stage.awake = false
+        assertEquals("the dashboard doesn't wait for the screen", 1, done)
+        assertFalse(stage.running)
+    }
+
     /** The code has just been scanned and lies down, and the next thing comes up before it's there. */
     @Test fun whatComesUpIsntTakenAwayByWhatWentDown() {
         for (can in listOf(SetupMove.QUIET, SetupMove.ALL)) for (after in listOf(40L, 200L, 380L)) {

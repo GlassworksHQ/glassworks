@@ -286,5 +286,7 @@
   "onboarding.wifi.close": "Sluiten",
   "onboarding.done.opening_name": "{name} wordt geopend.",
   "onboarding.signin.no_answer": "Home Assistant heeft nog niet geantwoord.",
-  "onboarding.signin.no_answer.arrow": "Home Assistant heeft nog niet geantwoord. Tik op de pijl om een ander adres te proberen."
+  "onboarding.signin.no_answer.arrow": "Home Assistant heeft nog niet geantwoord. Tik op de pijl om een ander adres te proberen.",
+  "onboarding.panes.shard": "{name} is een shard, een uitbreiding met dezelfde toegang als Glassworks.",
+  "onboarding.panes.shards": "{one} en {other} zijn shards, uitbreidingen met dezelfde toegang als Glassworks."
 }

@@ -81,7 +81,7 @@ class SetupLamp(context: Context) {
     fun lamp(colors: SetupLight, revealMs: Long = 0, after: Long = 0) {
         if (colors == this.colors && next == null) return
         this.colors = colors
-        if (revealMs <= 0 || width <= 0f) return set(0)
+        if (revealMs <= 0 || width <= 0f || !awake) return set(0)
         light.prepare(wash(colors))
         next?.let(light::removeCallbacks)
         next = Runnable { set(revealMs) }.also { light.postDelayed(it, after) }
@@ -101,6 +101,15 @@ class SetupLamp(context: Context) {
 
     /** How much of the light is on, 0 to 1. The night stays. */
     fun turn(v: Float) { if (on != v) { on = v; light.alpha = shown * v } }
+
+    /** The panel's screen is on. Off, new colors are there at once, those on their way too. */
+    var awake = true
+        set(v) {
+            if (field == v) return
+            field = v
+            light.awake = v
+            if (!v && next != null) set(0)
+        }
 
     /** The panel woke. */
     fun retry() = light.retry()

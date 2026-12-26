@@ -286,5 +286,7 @@
   "onboarding.wifi.close": "Chiudi",
   "onboarding.done.opening_name": "Apro {name}.",
   "onboarding.signin.no_answer": "Home Assistant non ha ancora risposto.",
-  "onboarding.signin.no_answer.arrow": "Home Assistant non ha ancora risposto. Tocca la freccia per provare un altro indirizzo."
+  "onboarding.signin.no_answer.arrow": "Home Assistant non ha ancora risposto. Tocca la freccia per provare un altro indirizzo.",
+  "onboarding.panes.shard": "{name} è uno shard, un componente aggiuntivo con gli stessi accessi di Glassworks.",
+  "onboarding.panes.shards": "{one} e {other} sono shard, componenti aggiuntivi con gli stessi accessi di Glassworks."
 }

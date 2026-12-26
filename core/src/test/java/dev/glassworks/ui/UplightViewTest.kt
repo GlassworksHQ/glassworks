@@ -12,6 +12,7 @@ import android.provider.Settings
 import android.view.View
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,6 +53,31 @@ class UplightViewTest {
         view.lamp(home, 50f, 100f, 0f, revealMs = 1700)
         view.draw(c)
         assertEquals(home.color, view.colorNow)
+    }
+
+    /** The panel's screen goes off while a home's colors spread: they're there, and in the dark new ones come without a way there. */
+    @Test fun inTheDarkNewColorsAreThereAtOnce() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val view = Uplight(activity)
+        activity.setContentView(view)
+        view.layout(0, 0, 200, 100)
+        val c = Canvas(Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888))
+        val ours = UplightMath.setup(200f, 100f)
+        val home = UplightMath.setup(200f, 100f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt()))
+        view.lamp(ours, 50f, 100f, 0f)
+        view.draw(c)
+        view.lamp(home, 50f, 100f, 0f, revealMs = 1700)
+        view.draw(c)
+        assertNotEquals("they spread", home.color, view.colorNow)
+        view.awake = false
+        assertEquals(home.color, view.colorNow)
+        view.lamp(ours, 50f, 100f, 0f, revealMs = 1700)
+        view.draw(c)
+        assertEquals(ours.color, view.colorNow)
+        view.awake = true
+        view.lamp(home, 50f, 100f, 0f, revealMs = 1700)
+        view.draw(c)
+        assertNotEquals("with the screen on they spread again", home.color, view.colorNow)
     }
 
     @Test fun preparingAFailedForegroundLightRetriesOnceWithoutWaitingForWake() {

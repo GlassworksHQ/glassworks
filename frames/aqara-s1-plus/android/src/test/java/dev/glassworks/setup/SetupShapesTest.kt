@@ -43,7 +43,7 @@ class SetupShapesTest {
         val wrong = ArrayList<String>()
         SetupScenes(w, h, frame) { name, s ->
             seen += name
-            for (check in listOf(::whole, ::wayOn, ::spoken, ::nothingCut, ::wrongIsSeen, ::arrowIsFree)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
+            for (check in listOf(::whole, ::wayOn, ::spoken, ::nothingCut, ::wrongIsSeen, ::arrowIsFree, ::shardsAreExplained)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
         }.all()
         assertEquals(emptyList<String>(), wrong)
         assertEquals("every scene: $seen", SetupScenes.COUNT, seen.size)
@@ -74,6 +74,18 @@ class SetupShapesTest {
         val wrong = SetupEyes.shown(s).filter { t -> t.textSize < 24 * s.resources.displayMetrics.density * s.resources.configuration.fontScale && (t.text as? android.text.Spanned)?.getSpans(0, t.text.length, Any::class.java).orEmpty().any { it.javaClass.simpleName == "RoseDot" } }.toList()
         if (at.substringBefore('-') in listOf("02g", "02j", "03e")) assertEquals("$at says what went wrong", 1, wrong.size)
         for (t in wrong) assertTrue("$at: '${t.text}' is in view (${SetupEyes.seen(s, t)} of ${SetupEyes.box(s, t)})", SetupEyes.box(s, t).let { b -> SetupEyes.seen(s, t).let { it.top <= b.top + 1 && (it.bottom >= b.bottom - 1 || s.resources.configuration.fontScale > 1f && !it.isEmpty) } })
+    }
+
+    /** What a shard may do is read before one is picked: without a tap or a scroll, however large the letters. */
+    private fun shardsAreExplained(at: String, s: View, w: Int, h: Int) {
+        val says = when (at.substringBefore('-')) {
+            "08" -> dev.glassworks.i18n.Catalog("onboarding")("onboarding.panes.shards", "one" to "Photos", "other" to "Intercom")
+            "10b" -> dev.glassworks.i18n.Catalog("settings")("settings.shards.trust")
+            else -> return
+        }
+        val line = SetupEyes.shown(s).singleOrNull { it.text.toString() == says }
+        assertTrue("$at says '$says': ${SetupEyes.texts(s)}", line != null)
+        assertTrue("$at: '$says' is whole (${SetupEyes.seen(s, line!!)} of ${SetupEyes.box(s, line)})", SetupEyes.whole(s, line))
     }
 
     /** What the radio reaches stands beside the back arrow, not where a finger goes for it. */
@@ -119,6 +131,15 @@ class SetupShapesTest {
     private fun german(walk: () -> Unit) { dev.glassworks.i18n.Language.setProfile("de"); try { walk() } finally { dev.glassworks.i18n.Language.setProfile(null) } }
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1InGerman() = german { walk(1440, 720) { TestFrames.s1() } }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480InGerman() = german { walk(480, 480) }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480InGermanWithLargeLetters() = german { walk(480, 480, 2f) }
+    /** The least room there is with the longest words: a button may have to scroll there, but not what a shard may do. */
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun whatAShardMayDoWithTheLeastRoom() = german {
+        RuntimeEnvironment.setFontScale(2f)
+        var seen = 0
+        SetupScenes(480, 408, { TestFrames.tablet(it) }) { name, s -> if (name.startsWith("08") || name.startsWith("10b")) { seen++; shardsAreExplained(name, s, 480, 408) } }.all()
+        assertEquals(2, seen)
+    }
 
     /** The screen draws setup every second or so. With no news that lays nothing out, and a screen reader hears nothing. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")

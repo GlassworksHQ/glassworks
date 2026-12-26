@@ -56,7 +56,7 @@ class WifiHereScreenTest {
     private var choosing = 0
     private lateinit var s: SetupOverlay
 
-    private fun show(nets: List<WifiNetwork> = listOf(harbour, guest, office), spot: HotspotStep.Card? = offer, wifi: WifiSetupStatus.Snapshot = offline, step: String = SetupFlow.WIFI, done: Set<String> = emptySet()) {
+    private fun show(nets: List<WifiNetwork> = listOf(harbour, guest, office), spot: HotspotStep.Card? = offer, wifi: WifiSetupStatus.Snapshot = offline, step: String = SetupFlow.WIFI, done: Set<String> = emptySet(), before: (SetupOverlay) -> Unit = {}) {
         val a = Mockup.activity()
         s = SetupOverlay(a, TestFrames.s1()).apply {
             onJoinNetwork = { n, p -> joins += n to p }
@@ -65,6 +65,7 @@ class WifiHereScreenTest {
             onChoosingNetwork = { choosing++ }
         }
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        before(s)
         render(SetupOverlay.Model(step = step, done = done, wifi = wifi, haUrl = null, haSource = "", panelIp = null, signedIn = false, networks = Networks(nets), hotspot = spot))
     }
 
@@ -103,6 +104,23 @@ class WifiHereScreenTest {
         s.render(s.model!!.copy(installer = InstallerWifi("Harbour", InstallerWifi.Phase.CONNECTING, via = Via.PANEL)))
         assertTrue(texts(s).toString(), sees(s, "Joining Harbour"))
         assertEquals("the password doesn't", 0, pictures())
+    }
+
+    /** Another language makes Android build the screen anew: the network and the half-typed password are there again, and nothing that Android would keep has them. */
+    @Test fun aScreenInAnotherLanguageGoesOnWithWhatWasTyped() {
+        show()
+        assertNull("nothing typed, nothing handed over", s.typed())
+        tap(s, "Harbour")
+        type("harbour-li")
+        val typed = s.typed()!!
+        assertFalse("$typed", "harbour" in "$typed".lowercase())
+        s.hide()
+        assertNull("closed: whoever comes next types it anew", s.typed())
+        show(before = { it.again(typed) })
+        assertTrue(texts(s).toString(), sees(s, "Password for Harbour"))
+        assertEquals("harbour-li", field.text.toString())
+        change { copy(closable = true) }
+        assertNull("nor what somebody typed who came past the PIN", s.typed())
     }
 
     /** Android makes the activity anew, or it goes: the field isn't on any window then, and has nothing in it. */

@@ -155,6 +155,50 @@ class SetupRestartRecreateTest {
         } finally { h.app.glassworks.pinLock(h.app).clear() }
     }
 
+    /** Android's own Back, a key or a swipe, is the arrow: with its limits, and nothing where there is none. The page under setup never hears of it. */
+    @Test fun androidsBackIsTheArrow() {
+        fun GeckoPinHarness.key(): List<String> { val events = eventsDuring { @Suppress("DEPRECATION") activity.onBackPressed(); advance(500) }; assertEquals("the page under it: $events", emptyList<String>(), events.filter { "goBack" in it }); return setupTexts() }
+        GeckoPinHarness(prefs = { online(); it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home", chosen = true); it.markSetupUpAtRestart(true) }).use { h ->
+            h.advance(2_000)
+            assertTrue(h.setupTexts().toString(), "Connecting to Home Assistant" in h.setupTexts())
+            assertTrue("the homes: ${h.setupTexts()}", "There it is" in h.key())
+            assertTrue("then the Wi-Fi", "You're online" in h.key())
+            val first = h.setupTexts()
+            assertEquals("no arrow, no way back", first, h.key())
+        }
+        GeckoPinHarness(prefs = {
+            online()
+            it.urlSetting = "http://homeassistant.local:8123/lovelace/0"
+            it.markSetupUpAtRestart(true)
+            assertEquals(null, RuntimeEnvironment.getApplication().run { glassworks.pinLock(this).set("2580") })
+        }).use { h ->
+            try {
+                h.advance(2_000)
+                repeat(3) { assertTrue("behind the PIN no homes and no networks: ${h.setupTexts()}", "You're online" in h.key() && h.showsNoNetworks()) }
+            } finally { h.app.glassworks.pinLock(h.app).clear() }
+        }
+    }
+
+    /** Android makes the activity anew (Kiln's `set_locale`): "There it is" may come again while nobody has said whose home it is, and an address that's half typed stays. */
+    @Test fun aHalfTypedAddressIsThereAgain() = GeckoPinHarness(prefs = {
+        online()
+        it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home")
+        it.markSetupUpAtRestart(true)
+    }).use { h ->
+        h.advance(2_000)
+        assertTrue(h.setupTexts().toString(), "There it is" in h.setupTexts())
+        h.controller.recreate()
+        h.advance(2_000)
+        assertTrue("nobody answered yet: ${h.setupTexts()}", "There it is" in h.setupTexts())
+        fun field() = SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().firstOrNull { it.isShown }
+        SetupEyes.button(h.setup(), "Use a different one").performClick()
+        h.advance(500)
+        field()!!.setText("192.0.2.4")
+        h.controller.recreate()
+        h.advance(2_000)
+        assertEquals("${h.setupTexts()}", "192.0.2.4", field()?.text?.toString())
+    }
+
     @Test fun theSignInCheckCarriesOnWhenTheActivityIsRecreated() = GeckoPinHarness(prefs = {
         online()
         it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
