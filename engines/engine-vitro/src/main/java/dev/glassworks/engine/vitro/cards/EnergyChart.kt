@@ -272,7 +272,7 @@ internal class EnergyChart(
                 // Also with no corner to round: up to Android 11 a Path piles boxes added by addRect up in a Region.
                 val up = p.cap == EnergyCap.TOP
                 for (c in corners.indices) corners[c] = if (up == c < 4) r else 0f
-                path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
+                path.addRoundRect(left, top, right, bottom, corners, Path.Direction.CW)
             }
             val color = d.series.color?.of(t) ?: return
             fill(ChartScene.Fill(path, see(color, if (d.series.compare) 0x32 else 0x7F), null))

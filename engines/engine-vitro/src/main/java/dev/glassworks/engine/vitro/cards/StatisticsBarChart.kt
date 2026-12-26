@@ -224,6 +224,7 @@ class StatisticsBarChart(
      */
     private fun draw(s: ChartScene, bars: Bars, grid: RectF, width: Float, zero: Float, leftOf: (Double) -> Float, yOf: (Double) -> Float, apart: Boolean, without: (Int) -> Boolean) {
         val path = Path()
+        val corners = FloatArray(8)
         val lines = FloatArray(bars.xs.size * 4)
         var n = 0
         for (i in bars.xs.indices) {
@@ -247,8 +248,8 @@ class StatisticsBarChart(
             }
             val r = min(CORNER, min((right - left) / 2, bottom - top))
             // `borderRadius` by the value's sign, whichever way the axis runs.
-            val corners = if (v < 0) floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) else floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
-            path.addRoundRect(RectF(left, top, right, bottom), corners, Path.Direction.CW)
+            for (c in corners.indices) corners[c] = if ((v < 0) == (c >= 4)) r else 0f
+            path.addRoundRect(left, top, right, bottom, corners, Path.Direction.CW)
         }
         val seen = Color.alpha(bars.border) != 0
         if (!path.isEmpty) {

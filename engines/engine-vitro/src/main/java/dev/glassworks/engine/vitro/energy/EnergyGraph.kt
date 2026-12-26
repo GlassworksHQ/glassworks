@@ -235,25 +235,43 @@ internal class EnergyGraphDates(private val wall: Wall) {
      * bar of each stack is rounded, up and down.
      */
     fun fill(series: List<EnergySeries>, buckets: List<Long>) {
-        val times = (series.flatMap { s -> s.points.map { it.x } } + buckets).distinct().sorted()
-        val data = series.map { it.points.toMutableList() }
-        for ((index, time) in times.withIndex()) {
-            val top = HashSet<String>()
-            val bottom = HashSet<String>()
-            for (i in data.indices.reversed()) {
-                val points = data[i]
-                val stack = series[i].stack
-                val p = points.getOrNull(index)
-                when {
-                    points.isEmpty() -> {}
-                    p == null || p.x != time -> points.add(index, EnergyPoint(time, 0.0, null, EnergyCap.FLAT))
-                    p.y == 0.0 -> points[index] = EnergyPoint(p.x, p.y, p.start, EnergyCap.FLAT)
-                    p.y > 0 -> if (top.add(stack)) points[index] = EnergyPoint(p.x, p.y, p.start, EnergyCap.TOP)
-                    else -> if (bottom.add(stack)) points[index] = EnergyPoint(p.x, p.y, p.start, EnergyCap.BOTTOM)
+        val times = buckets.toMutableSet()
+        for (s in series) for (point in s.points) times.add(point.x)
+        val stacks = HashMap<String, Int>()
+        val stack = IntArray(series.size) { stacks.getOrPut(series[it].stack) { stacks.size } }
+        val top = BooleanArray(stacks.size)
+        val bottom = BooleanArray(stacks.size)
+        val next = IntArray(series.size)
+        val data = series.map { ArrayList<EnergyPoint>(if (it.points.isEmpty()) 0 else times.size) }
+        for (time in times.sorted()) {
+            top.fill(false)
+            bottom.fill(false)
+            for (i in series.indices.reversed()) {
+                val points = series[i].points
+                if (points.isEmpty()) continue
+                val p = points.getOrNull(next[i])
+                if (p == null || p.x != time) {
+                    data[i].add(EnergyPoint(time, 0.0, null, EnergyCap.FLAT))
+                    continue
                 }
+                next[i]++
+                val seen = if (p.y > 0) top else bottom
+                val cap = when {
+                    p.y == 0.0 -> EnergyCap.FLAT
+                    seen[stack[i]] -> p.cap
+                    else -> {
+                        seen[stack[i]] = true
+                        if (p.y > 0) EnergyCap.TOP else EnergyCap.BOTTOM
+                    }
+                }
+                data[i].add(if (cap == p.cap) p else EnergyPoint(p.x, p.y, p.start, cap))
             }
         }
-        for ((i, s) in series.withIndex()) s.points = data[i]
+        // As with insertion, leave duplicate or out-of-order points after the filled buckets.
+        for ((i, s) in series.withIndex()) {
+            for (j in next[i] until s.points.size) data[i].add(s.points[j])
+            s.points = data[i]
+        }
     }
 
     private companion object {
