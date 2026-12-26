@@ -100,6 +100,9 @@ class PictureElementsIconTest {
         val lamp = """, "entity": "light.a""""
         assertEquals("Tap:Show more info: Lamp\nHold:Show more info: Lamp", read(lamp))
         assertEquals("Tap: Toggle Lamp", read("""$lamp, "tap_action": {"action": "toggle"}, "hold_action": {"action": "none"}"""))
+        assertEquals("a tap that's null is none", "Hold:Show more info: Lamp", read("""$lamp, "tap_action": null"""))
+        assertEquals("a hold, too", "Tap:Show more info: Lamp", read("""$lamp, "hold_action": null"""))
+        assertEquals("both: the name alone", "Lamp", read("""$lamp, "tap_action": null, "hold_action": null"""))
         assertEquals("one that doesn't exist, by its id", "Tap:Show more info: light.gone\nHold:Show more info: light.gone", read(""", "entity": "light.gone""""))
         assertEquals("a title of its own", "Desk", read("""$lamp, "title": "Desk""""))
         for (entity in listOf(lamp, "")) assertEquals("`title: null` is none$entity", "", read("""$entity, "title": null"""))

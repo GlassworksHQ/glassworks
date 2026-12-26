@@ -45,6 +45,9 @@ class PictureElementsTouchTest {
     private val opened = mutableListOf<String>()
     private val calls = mutableListOf<String>()
 
+    /** The entity each of [calls] is for. */
+    private val entities = mutableListOf<String>()
+
     @Before
     fun setUp() {
         store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A", "brightness" to 166)))
@@ -57,7 +60,10 @@ class PictureElementsTouchTest {
 
     private fun card(elements: String, extra: String = "", rtl: Boolean = false): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it },
-            callService = { d, s, _, _ -> calls += "$d.$s" }))
+            callService = { d, s, data, target ->
+                calls += "$d.$s"
+                entities += (target?.opt("entity_id") ?: data?.opt("entity_id")).toString()
+            }))
         val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", $extra"elements": [$elements]}""")))
         if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(card)
@@ -176,12 +182,14 @@ class PictureElementsTouchTest {
             store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
             val card = icon(""", "$action": {"action": "toggle"}""", type)
             calls.clear()
+            entities.clear()
             repeat(taps) { touch(card, 100f, 60f, holdMs = holdMs, after = if (it < taps - 1) 40 else 400) }
             return calls.toList()
         }
         for ((action, taps, holdMs) in listOf(Triple("tap_action", 1, 40L), Triple("hold_action", 1, 600L), Triple("double_tap_action", 2, 40L))) {
             val calls = called("icon", action, taps, holdMs)
             assertEquals("$action: one call", 1, calls.size)
+            assertEquals("$action: for its own light", listOf("light.a"), entities)
             assertEquals(action, called("state-icon", action, taps, holdMs), calls)
         }
     }
