@@ -156,7 +156,7 @@ object StatisticsChartData {
     internal class Band(private val s: Series, private val gridPx: Float) {
         /** All of it, or what's from [lo] to [hi] with the point past each ([ChartLine.inWindow]). */
         fun at(lo: Double = Double.NEGATIVE_INFINITY, hi: Double = Double.POSITIVE_INFINITY): ChartLine {
-            val shown = windowOf(s.xs, lo, hi, edges = true)
+            val shown = windowOf(s.xs, lo, hi)
             val keep = lttbIndices(s.sampleBy.pick(shown), gridPx).let { k -> IntArray(k.size) { shown[k[it]] } }
             val xs = s.xs.pick(keep)
             val bottom = s.bandBottom?.let { ChartLine(xs, it.pick(keep), 0, smooth = 0.4) }
