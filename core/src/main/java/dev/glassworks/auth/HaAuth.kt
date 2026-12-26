@@ -217,11 +217,12 @@ object HaAuth {
     internal fun askGreeting(done: (HaGatewayClient.Greeting?) -> Unit) {
         val from = stored ?: return done(null)
         val base = from.haBase
-        accessToken(force = false) { a ->
+        val home = home()
+        accessToken(force = false, home) { a ->
             if (stored != from) return@accessToken askGreeting(done) // as in [askThreadNetwork]
-            val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(null)
+            val ok = a as? Access.Ok ?: return@accessToken done(null)
             Thread({
-                done(runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.greeting(base, token) }.getOrNull())
+                done(if (stillFor(ok, base, home)) runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.greeting(base, ok.accessToken) }.getOrNull() else null)
             }, "ha-greeting").apply { isDaemon = true }.start()
         }
     }
@@ -233,12 +234,13 @@ object HaAuth {
     fun askThreadNetwork(done: (ThreadKnown) -> Unit) {
         val from = stored ?: return done(ThreadKnown.UNKNOWN)
         val base = from.haBase
-        accessToken(force = false) { a ->
+        val home = home()
+        accessToken(force = false, home) { a ->
             // Another sign-in came in between: its token is for its own Home Assistant, which is the one to ask now.
             if (stored != from) return@accessToken askThreadNetwork(done)
-            val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(ThreadKnown.UNKNOWN)
+            val ok = a as? Access.Ok ?: return@accessToken done(ThreadKnown.UNKNOWN)
             Thread({
-                done(runCatching { HaThreadClient { url -> WsHaSocket.connect(url) }.hasPreferred(base, token) }.getOrDefault(ThreadKnown.UNKNOWN))
+                done(if (stillFor(ok, base, home)) runCatching { HaThreadClient { url -> WsHaSocket.connect(url) }.hasPreferred(base, ok.accessToken) }.getOrDefault(ThreadKnown.UNKNOWN) else ThreadKnown.UNKNOWN)
             }, "ha-thread-known").apply { isDaemon = true }.start()
         }
     }

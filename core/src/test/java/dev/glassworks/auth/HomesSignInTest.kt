@@ -805,6 +805,24 @@ class HomesSignInTest {
         assertFalse(HaAuth.stillFor(ok.copy(base = x.base), x.base))
     }
 
+    /** Who someone is, and whether the home has a Thread network: asked at home, and the phone is elsewhere once the token is there and before the question goes out. */
+    @Test fun whatSetupAsksGoesOutOnlyWhereItsTokenMay() {
+        two()
+        token()
+        val threads = setOf("ha-greeting", "ha-thread-known")
+        fun askBoth(): Int {
+            x.asked.clear()
+            val answered = CountDownLatch(2)
+            HaAuth.askGreeting { answered.countDown() }
+            HaAuth.askThreadNetwork { answered.countDown() }
+            assertTrue("both are answered", answered.await(10, TimeUnit.SECONDS))
+            return x.asked.count { it.startsWith("/api/websocket") }
+        }
+        assertEquals("at home both go out: ${x.asked}", 2, askBoth())
+        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else home }
+        assertEquals("and here neither does: ${x.asked}", 0, askBoth())
+    }
+
     /** The login page sent someone back at home, and the phone was on another network before the code went out. */
     @Test fun aCodeIsTradedOnlyOnTheNetworkItCameBackOn() {
         val a = homes.add(x.base, "manual")!!.id
