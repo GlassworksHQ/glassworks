@@ -25,11 +25,11 @@ import { fileURLToPath } from 'node:url';
 // A third argument runs one part only, so they can run side by side: `fleet` (looking after several panels), `settings` (what
 // can go wrong while changing settings on several) or `sign-in` (the sign-ins, the handoff and copying).
 const [pageFile, out, part = ''] = process.argv.slice(2);
+if (!pageFile || !out) throw new Error('usage: panels-shots.mjs <13-all-panels.html> <out dir>');
 const csp = readFileSync(pageFile.replace(/\.html$/, '.csp'), 'utf8').trim();
 const csrfOnPage = /data-csrf="([^"]*)"/.exec(readFileSync(pageFile, 'utf8'))?.[1] ?? '';
 // The real page always carries one: without it, the fake would take an empty form token the real panel refuses.
 assert.ok(csrfOnPage, 'the page has a form token (data-csrf)');
-if (!pageFile || !out) throw new Error('usage: panels-shots.mjs <13-all-panels.html> <out dir>');
 mkdirSync(out, { recursive: true });
 const assets = join(dirname(fileURLToPath(import.meta.url)), '../../main/assets/manage');
 const chrome = process.env.CHROME || (process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome');

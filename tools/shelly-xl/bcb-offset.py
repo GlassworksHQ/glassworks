@@ -46,7 +46,7 @@ def find_helper(code: bytes, base: int) -> list[int]:
     md.skipdata = True
     ins = list(md.disasm(code, base))
     hits = []
-    for i in range(len(ins) - len(SHAPE)):
+    for i in range(len(ins) - len(SHAPE) + 1):
         if all(ins[i + k].mnemonic == m and ins[i + k].op_str == o for k, (m, o) in enumerate(SHAPE)):
             hits.append(ins[i].address)
     return hits

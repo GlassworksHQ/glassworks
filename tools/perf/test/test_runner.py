@@ -2951,10 +2951,6 @@ class PaneRamRuns(unittest.TestCase):
             self.assertFalse(json.load(f)["url_taken"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 FAKE_PKG = "sh.edm.s1kiosk"     # fake_adb's kiosk
 
 
@@ -3289,3 +3285,7 @@ class EngineNotSaid(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stderr[-3000:])
         self.assertIn("didn't switch to vitro", proc.stderr)
         self.assertFalse([c for c in commands if "--ez vitro" in c])
+
+
+if __name__ == "__main__":
+    unittest.main()
