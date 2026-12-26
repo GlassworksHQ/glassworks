@@ -385,6 +385,11 @@ class KioskPrefs(
         get() = sp.getBoolean(KEY_WIFI_SEEN, false)
         set(v) = sp.edit().putBoolean(KEY_WIFI_SEEN, v).apply()
 
+    /** The panel's clock when Home Assistant last answered, about hourly ([dev.glassworks.relays.ClockTrust]). 0: never. */
+    var clockSeenAt: Long
+        get() = sp.getLong(KEY_CLOCK_SEEN_AT, 0L)
+        set(v) = sp.edit().putLong(KEY_CLOCK_SEEN_AT, v).apply()
+
     /** The device has reported a dock at least once: Home Assistant keeps its *Docked* sensor from then on (dev.glassworks.dock.Docked). */
     var dockSeen: Boolean
         get() = sp.getBoolean("dock_seen", false)
@@ -913,6 +918,7 @@ class KioskPrefs(
         const val KEY_SCREEN_ROTATION = "screen_rotation"
         const val KEY_HA_SEEN = "ha_seen"
         const val KEY_WIFI_SEEN = "wifi_seen"
+        const val KEY_CLOCK_SEEN_AT = "clock_seen_at"
         private const val KEY_CORNER_HINT = "corner_hint_armed"
         private const val KEY_CORNER_HINT_DONE = "corner_hint_done"
         private const val KEY_CORNER_HINT_CHECKED = "corner_hint_checked"

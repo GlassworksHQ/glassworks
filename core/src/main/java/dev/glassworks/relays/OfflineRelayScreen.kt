@@ -9,38 +9,48 @@ import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.brand.Tokens
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.LocalRelay
-import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.StackView
+import dev.glassworks.ui.Uplight
 
 private val T = Catalog("panel")
 
-/** What the strip above the relays says about Home Assistant ([text]), and the one button beside it. */
-class OfflineStatus(val text: String, val action: Action? = null) {
+/**
+ * What the strip along the top says: since when the panel is offline, or a [problem] that waiting won't solve (Wi-Fi is
+ * off); and the one button beside it.
+ */
+class OfflineStatus(val problem: String? = null, val action: Action? = null) {
     /**
-     * [aside]: the button uncovers what is under the relays (the dashboard, setup's Wi-Fi step) instead of running
-     * something. A small button then brings the relays back.
+     * [aside]: the button uncovers what is under the screen (the dashboard, setup's Wi-Fi step) instead of running
+     * something. A small button then brings the screen back.
      */
     class Action(val label: String, val aside: Boolean = false, val run: () -> Unit = {})
 }
 
+/** The clock of the offline screen. Each is null while the panel can't know it ([ClockTrust]). */
+class OfflineClock(val now: () -> Long?, val since: () -> Long?)
+
 /**
- * The panel's relays while Home Assistant is unreachable (#3524), over the whole screen: a strip that says what the
- * panel is waiting for, and a card per relay. The whole card is the switch, so a light needs one tap and no aim.
+ * The panel while Home Assistant is unreachable (#3524), over the whole screen: Uplight. Each of its relays is a lamp behind
+ * the glass, and the whole column over it is the switch, so a light needs one tap and no aim. A panel without relays shows
+ * the time over one lamp instead.
  *
  * It lies under the panes' layers, so a timer, a call or the voice assistant still shows over it, except over setup's
  * Wi-Fi step, which covers those as well. Main thread.
@@ -49,6 +59,11 @@ class OfflineRelayScreen(
     context: Context,
     private val clock: () -> Long,
     private val status: () -> OfflineStatus,
+    private val time: OfflineClock = OfflineClock({ null }, { null }),
+    /** The lamps' colors: the theme's picked on the Appearance page. */
+    private val lamps: () -> LampLight = { LampLight.GLASSWORKS },
+    /** Opens the panel's settings, behind their PIN when there is one. */
+    private val onSettings: () -> Unit = {},
     /** Switches a relay, and says whether the pane took it (false when it threw) on the main thread. */
     private val onSwitch: (LocalRelay, Boolean, done: (Boolean) -> Unit) -> Unit,
 ) : FrameLayout(context) {
@@ -58,56 +73,75 @@ class OfflineRelayScreen(
     private var relays: List<LocalRelay> = emptyList()
     private var cards: List<Card> = emptyList()
     private var action: OfflineStatus.Action? = null
+    private var filled = false
 
     // ------------------------------------------------------------------ the strip
 
-    private val word = g.text(18f, Glass.TX, Inter.LIGHT).apply { text = LoadingOverlay.WORDMARK; setSingleLine(); letterSpacing = -0.02f }
-    private val statusText = g.text(14f, Glass.TX, Inter.MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-    private val pill = LinearLayout(context).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        background = g.surface(999f)
-        setPadding(px(14f), px(10f), px(16f), px(10f))
-        addView(g.dot(Glass.ROSE), LinearLayout.LayoutParams(px(8f), px(8f)).apply { marginEnd = px(10f) })
-        addView(statusText, LinearLayout.LayoutParams(-2, -2))
-    }
-    private val badge = g.text(11f, Glass.SKY, Inter.MEDIUM).apply { letterSpacing = 0.1f; setSingleLine(); isAllCaps = true } // in this order: a single line drops the capitals
+    private val mark = StackView(context).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private val timeText = g.text(31f, Glass.TX, DISPLAY).apply { setSingleLine(); letterSpacing = -0.03f; fontFeatureSettings = "tnum" }
+    private val dateText = label()
+    private val dot = Pulse(context)
+    private val statusText = label().apply { ellipsize = TextUtils.TruncateAt.END }
     private val button = g.text(15f, Glass.TX, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
         setSingleLine()
         minHeight = px(TOUCH_DP)
-        minWidth = px(88f)
         setPadding(px(18f), 0, px(18f), 0)
-        background = pressable(g.surface(999f, Glass.S2), 999f)
+        background = pressable(g.surface(999f), 999f)
         isClickable = true
         isFocusable = true
         setOnClickListener { act() }
     }
+    private val settings = Sliders(context).apply {
+        background = pressable(g.surface(999f), 999f)
+        contentDescription = T("panel.service.panel_settings")
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onSettings() }
+    }
     private val strip = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        addView(StackView(context).apply { looks = listOf(StackView.Look.PROBLEM, StackView.Look.OUTLINE, StackView.Look.OUTLINE) },
-            LinearLayout.LayoutParams(px(30f), px(30f)))
-        addView(word, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(8f) })
-        // The pill takes what the rest leaves, and shortens in a language with longer words.
-        addView(FrameLayout(context).apply { addView(pill, LayoutParams(-2, -2, Gravity.CENTER)) },
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(12f); marginEnd = px(12f) })
-        addView(badge)
-        addView(button, LinearLayout.LayoutParams(-2, px(TOUCH_DP)).apply { marginStart = px(12f) })
+        addView(mark, LinearLayout.LayoutParams(px(36f), px(36f)).apply { marginEnd = px(12f) })
+        addView(timeText)
+        addView(dateText)
+        // The status takes what the rest leaves, and shortens in a language with longer words.
+        addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
+            addView(dot, LinearLayout.LayoutParams(px(DOT_DP * 3), px(DOT_DP * 3)).apply { marginEnd = px(2f) })
+            addView(statusText, LinearLayout.LayoutParams(-2, -2))
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = px(12f) })
+        addView(button, LinearLayout.LayoutParams(-2, px(TOUCH_DP)).apply { marginStart = px(14f) })
+        addView(settings, LinearLayout.LayoutParams(px(TOUCH_DP), px(TOUCH_DP)).apply { marginStart = px(10f) })
     }
 
+    /** Small spaced capitals, the brand's label. */
+    private fun label() = g.text(LABEL_SP, Glass.MU, Inter.MEDIUM).apply { letterSpacing = 0.14f; setSingleLine(); isAllCaps = true } // in this order: a single line drops the capitals
+
+    // ------------------------------------------------------------------ the glass
+
+    private val light = Uplight(context)
     private val deck = LinearLayout(context)
-    private val content = LinearLayout(context).apply {
+    private val bigTime = g.text(1f, Glass.TX, DISPLAY).apply { setSingleLine(); gravity = Gravity.CENTER; letterSpacing = -0.05f; fontFeatureSettings = "tnum" }
+    private val returns = g.text(20f, SOFT, Inter.REGULAR).apply { gravity = Gravity.CENTER; text = T("panel.offline.returns") }
+    private val clockFace = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        setPadding(px(24f), 0, px(24f), 0)
+        addView(bigTime, LinearLayout.LayoutParams(-1, -2))
+        addView(returns, LinearLayout.LayoutParams(-1, -2))
+    }
+    private val content = FrameLayout(context).apply {
         setBackgroundColor(Glass.BG)
         isClickable = true // nothing under it takes a touch
-        setPadding(px(16f), px(12f), px(16f), px(16f))
-        addView(strip, LinearLayout.LayoutParams(-1, px(TOUCH_DP)))
-        addView(deck, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(12f) })
+        addView(light, LayoutParams(-1, -1))
+        addView(deck, LayoutParams(-1, -1).apply { topMargin = px(HEADER_DP) })
+        addView(clockFace, LayoutParams(-1, -1).apply { topMargin = px(HEADER_DP) })
+        addView(strip, LayoutParams(-1, px(HEADER_DP)))
     }
 
-    /** Brings the relays back once they stepped aside. */
-    private val comeBack = FrameLayout(context).apply {
+    /** Brings the screen back once it stepped aside. */
+    private val comeBack = Power(context).apply {
         background = pressable(g.surface(999f, CARD), 999f)
-        addView(RelayIcon(context).apply { color = Glass.TX }, LayoutParams(px(24f), px(24f), Gravity.CENTER))
         isClickable = true
         isFocusable = true
         setOnClickListener { stepAside(false) }
@@ -115,6 +149,7 @@ class OfflineRelayScreen(
 
     init {
         outlineProvider = null // a full-screen layer: no shadow
+        light.cellsTop = px(HEADER_DP)
         addView(content, LayoutParams(-1, -1))
         addView(comeBack, LayoutParams(px(56f), px(56f), Gravity.END or Gravity.CENTER_VERTICAL).apply { marginEnd = px(12f) })
         comeBack.visibility = GONE
@@ -123,7 +158,7 @@ class OfflineRelayScreen(
 
     // ------------------------------------------------------------------ the screen's shape
 
-    private var narrow = false
+    private var narrow: Boolean? = null
     private var upright = false
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -134,46 +169,72 @@ class OfflineRelayScreen(
         if (narrow != this.narrow || upright != this.upright) {
             this.narrow = narrow
             this.upright = upright
-            word.visibility = if (narrow) GONE else VISIBLE
-            badge.visibility = if (narrow) GONE else VISIBLE
-            statusText.isSingleLine = !narrow // the countdown goes under the reason
-            statusText.maxLines = if (narrow) 2 else 1
-            statusText.textSize = if (narrow) 13f else 14f
-            pill.setPadding(px(14f), px(if (narrow) 6f else 10f), px(16f), px(if (narrow) 6f else 10f))
+            strip.setPadding(px(if (narrow) 20f else SIDE_DP), 0, px(if (narrow) 14f else 21f), 0)
+            statusText.textSize = if (narrow) 11f else LABEL_SP
+            statusText.letterSpacing = if (narrow) 0.08f else 0.14f
             arrange()
         }
+        mark.visibility = if (narrow) GONE else VISIBLE
+        dateText.visibility = if (relays.isEmpty() && !narrow) VISIBLE else GONE
+        fit(w, h)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
     /** Columns on a landscape or square screen, rows on an upright one. */
     private fun arrange() {
         deck.orientation = if (upright) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        cards.forEachIndexed { i, c ->
-            c.view.layoutParams = (if (upright) LinearLayout.LayoutParams(-1, 0, 1f) else LinearLayout.LayoutParams(0, -1, 1f)).apply {
-                if (i > 0) { if (upright) topMargin = px(12f) else marginStart = px(12f) }
+        cards.forEach { it.view.layoutParams = if (upright) LinearLayout.LayoutParams(-1, 0, 1f) else LinearLayout.LayoutParams(0, -1, 1f) }
+        place()
+    }
+
+    private fun place() = light.lamps(if (relays.isEmpty()) listOf(true) else cards.map { it.lit }, stacked = upright && relays.isNotEmpty())
+
+    /** The relays' names all in one size, the largest the longest of them has room for; the time as large as the glass takes. */
+    private fun fit(w: Int, h: Int) {
+        if (relays.isEmpty()) {
+            val size = minOf(h * 0.42f, (w - px(48f)) / 2.55f)
+            if (bigTime.textSize != size) {
+                bigTime.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                bigTime.typeface = Inter.typeface(context, DISPLAY, 32f)
+                // The time stands high and the text close under it, so that reads above the light's bright part in every
+                // theme (OfflineClockContrastTest). Digits leave the top and the foot of their line empty.
+                val empty = (size * 0.13f).toInt()
+                val room = (h * CLOCK_ENDS).toInt() - px(HEADER_DP) - (size * 0.95f).toInt() - px(28f)
+                (bigTime.layoutParams as LinearLayout.LayoutParams).topMargin = room.coerceAtLeast(0) - empty
+                (returns.layoutParams as LinearLayout.LayoutParams).topMargin = -empty
             }
+            return
         }
+        if (cards.isEmpty()) return
+        val side = px(if (narrow == true) 20f else SIDE_DP)
+        val room = (if (upright) w else w / cards.size) - side - px(16f)
+        val size = NAME_SP.firstOrNull { sp -> cards.all { it.fits(sp, room) } } ?: NAME_SP.last()
+        val top = if (upright) px(18f) else ((h - px(HEADER_DP)) * 0.12f).toInt()
+        cards.forEach { it.shape(size, side, top) }
     }
 
     // ------------------------------------------------------------------ coming and going
 
-    /** The relays cover the screen. */
+    /** The screen covers the panel. */
     val covers: Boolean get() = visibility == VISIBLE && !leaving && content.visibility == VISIBLE
+
+    /** Relays, not only the time. */
+    val hasRelays: Boolean get() = relays.isNotEmpty()
 
     private var leaving = false
     private var aside = false
 
     /**
-     * Shows [relays] while [due]. It waits to go until a finger has lifted and a relay just tapped has answered.
-     * [overSetup]: over setup's Wi-Fi step, on a panel that lost its network.
+     * Shows [relays], or without any the time, while [due]. It waits to go until a finger has lifted and a relay just
+     * tapped has answered. [overSetup]: over setup's Wi-Fi step, on a panel that lost its network.
      */
     fun show(due: Boolean, relays: List<LocalRelay>, overSetup: Boolean = false) {
-        val same = relays.map { it.number } == this.relays.map { it.number }
+        val same = filled && relays.map { it.number } == this.relays.map { it.number }
+        val had = this.relays.isNotEmpty()
         this.relays = relays
         elevation = (if (overSetup) OVER_SETUP_DP else LAYER_DP) * g.dp
-        if (relays.isEmpty()) { gone(); return }
-        if (!due) { leave(); return }
-        if (!same || cards.isEmpty()) fill()
+        if (!due) { if (had && relays.isEmpty()) gone() else leave(); return }
+        if (!same) fill()
         if (visibility != VISIBLE || leaving) {
             leaving = false
             if (visibility != VISIBLE) alpha = 0f
@@ -203,7 +264,27 @@ class OfflineRelayScreen(
         visibility = GONE
         stepAside(false)
         cards = emptyList()
+        filled = false
         deck.removeAllViews()
+        move()
+        light.release()
+    }
+
+    /** The screen is lit. Dark, nothing on it moves, so an outage overnight costs nothing. */
+    fun awake(on: Boolean) {
+        if (awake == on) return
+        awake = on
+        move()
+        if (on) light.retry()
+    }
+
+    private var awake = true
+
+    /** What moves for as long as the panel is offline: the status dot, and the light under the time. */
+    private fun move() {
+        val moves = filled && awake && !aside
+        dot.beating = moves
+        light.drifting = moves && relays.isEmpty()
     }
 
     /** On its way out it takes no more taps, and lets none through to a dashboard that isn't in view yet. */
@@ -222,17 +303,17 @@ class OfflineRelayScreen(
         animate().cancel()
     }
 
-    /** Back uncovers what is under the relays when there is something to see; otherwise it does nothing. True while they show. */
+    /** Back uncovers what is under the screen when there is something to see; otherwise it does nothing. True while it shows. */
     fun back(): Boolean {
         if (!covers) return false
         if (action?.aside == true) stepAside(true)
         return true
     }
 
-    /** The relays first again, for a screen that slept. */
+    /** The screen first again, for one that slept. */
     fun front() = stepAside(false)
 
-    /** Uncovers what is under the relays when there is something to see (Wi-Fi setup opened from Settings). */
+    /** Uncovers what is under the screen when there is something to see (Wi-Fi setup opened from Settings). */
     fun stepAside() {
         update()
         if (action?.aside == true) stepAside(true)
@@ -247,41 +328,60 @@ class OfflineRelayScreen(
         aside = to
         content.visibility = if (to) GONE else VISIBLE
         comeBack.visibility = if (to) VISIBLE else GONE
+        move()
     }
 
     // ------------------------------------------------------------------ what it says
 
     private fun update() {
+        light.color = lamps()
         val s = status()
         action = s.action
         if (aside && s.action?.aside != true) stepAside(false) // nothing left to see under it
-        if (statusText.text.toString() != s.text) statusText.text = s.text
-        badge.text = T("panel.relays.badge")
+        tell(s.problem)
         // Its place stays while there is nothing to press, so the strip doesn't jump on every retry.
         s.action?.let { if (button.text.toString() != it.label) button.text = it.label }
         button.visibility = if (s.action != null) VISIBLE else if (button.text.isEmpty()) GONE else INVISIBLE
-        comeBack.contentDescription = if (relays.size == 1) T("panel.relays.one") else T("panel.relays.title")
+        comeBack.contentDescription = when (relays.size) { 0 -> T("panel.offline.now"); 1 -> T("panel.relays.one"); else -> T("panel.relays.title") }
         refresh()
     }
 
-    /** Each card as its relay reads now. */
+    private fun tell(problem: String?) {
+        val now = time.now()
+        val since = if (now == null) null else time.since()
+        statusText.put(problem ?: if (now != null && since != null) T("panel.offline.since", "time" to OfflineTime.since(context, since, now)) else T("panel.offline.now"))
+        dot.color = if (problem != null) Glass.ROSE else Glass.AMBER
+        val face = now?.let { OfflineTime.clock(context, it) }.orEmpty()
+        timeText.put(if (relays.isEmpty()) "" else face)
+        bigTime.put(if (relays.isEmpty()) face else "")
+        dateText.put(if (relays.isEmpty() && now != null) OfflineTime.date(now) else "")
+    }
+
+    private fun TextView.put(s: String) { if (text.toString() != s) text = s }
+
+    /** Each column as its relay reads now. */
     fun refresh() = cards.forEach { it.bind() }
 
     private fun fill() {
         deck.removeAllViews()
-        cards = relays.map { Card(it.number) }
-        cards.forEach { deck.addView(it.view) }
+        cards = relays.mapIndexed { i, r -> Card(i, r.number) }
+        cards.forEach { it.bind(); deck.addView(it.view) }
+        filled = true
+        deck.visibility = if (relays.isEmpty()) GONE else VISIBLE
+        clockFace.visibility = if (relays.isEmpty()) VISIBLE else GONE
+        move()
         arrange()
+        requestLayout()
     }
 
-    /** Relay [number] of the pane that runs now: a restarted panel has a new one under the same card. */
+    /** Relay [number] of the pane that runs now: a restarted panel has a new one under the same column. */
     private fun relay(number: Int) = relays.firstOrNull { it.number == number }
 
     private fun nameOf(number: Int) =
         relay(number)?.name?.invoke() ?: if (relays.size == 1) T("panel.relays.one") else T("panel.relays.relay", "n" to number.toString())
 
     /**
-     * Its name. When two relays go by the same one, every card has its number in front: they switch different things,
+     * Its name. When two relays go by the same one, every column has its number in front: they switch different things,
      * and a number on those two alone could make the name of a third ("1 · Lamp").
      */
     private fun titleOf(number: Int): String {
@@ -289,8 +389,8 @@ class OfflineRelayScreen(
         return if (names.toSet().size < names.size) "$number · ${nameOf(number)}" else nameOf(number)
     }
 
-    private inner class Card(val number: Int) {
-        /** The last tap: what it asked for, and when. The card shows it for [SETTLE_MS], while the relay answers. */
+    private inner class Card(private val index: Int, val number: Int) {
+        /** The last tap: what it asked for, and when. The column shows it for [SETTLE_MS], while the relay answers. */
         private var wanted: Boolean? = null
         private var tappedAt = 0L
         /** What a tap asked for that the relay didn't do. */
@@ -298,21 +398,20 @@ class OfflineRelayScreen(
         private var on: Boolean? = null
 
         val busy: Boolean get() = view.isPressed || wanted != null
+        val lit: Boolean get() = on == true
 
-        private val icon = RelayIcon(context)
-        private val name = g.text(20f, Glass.MU, Inter.MEDIUM).apply { setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
-        private val state = g.text(56f, Glass.TX, Inter.MEDIUM).apply { setSingleLine(); isAllCaps = true; letterSpacing = -0.02f }
-        private val hint = g.text(15f, Glass.TX, Inter.MEDIUM).apply { gravity = Gravity.CENTER; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setPadding(px(10f), 0, px(10f), 0) }
+        private val state = label()
+        private val name = g.text(NAME_SP[0], Glass.MU, DISPLAY).apply { letterSpacing = -0.03f; ellipsize = TextUtils.TruncateAt.END }
+        /** Only when there is something to say: a tap that did nothing, a relay that can't be read. */
+        private val note = g.text(16f, Glass.MU, Inter.MEDIUM).apply { maxLines = 3; ellipsize = TextUtils.TruncateAt.END; visibility = GONE }
 
         val view = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(px(20f), px(20f), px(20f), px(16f))
-            addView(icon, LinearLayout.LayoutParams(px(40f), px(40f)))
-            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-            addView(name)
-            addView(state, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4f) })
-            addView(View(context), LinearLayout.LayoutParams(1, 0, 1f))
-            addView(hint, LinearLayout.LayoutParams(-1, px(56f)))
+            background = RippleDrawable(ColorStateList.valueOf(Color.argb(22, 255, 255, 255)), null,
+                GradientDrawable().apply { cornerRadius = Tokens.R_TILE * g.dp; setColor(Color.WHITE) })
+            addView(state)
+            addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+            addView(note, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(12f) })
             isClickable = true
             isFocusable = true
             setOnClickListener { tap() }
@@ -325,6 +424,35 @@ class OfflineRelayScreen(
                     info.isChecked = on == true
                 }
             }
+        }
+
+        private var size = 0f
+
+        /** Whether the name goes in [room] px at [sp]: on one line while that is large, on two below. */
+        fun fits(sp: Float, room: Int): Boolean {
+            val paint = android.text.TextPaint(name.paint).apply {
+                textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+                typeface = Inter.typeface(context, DISPLAY, sp)
+            }
+            val title = name.text.toString()
+            if (paint.measureText(title) <= room) return true
+            return sp <= TWO_LINES_SP && paint.measureText(title) <= room * 1.7f && title.split(' ').all { paint.measureText(it) <= room }
+        }
+
+        fun shape(sp: Float, side: Int, top: Int) {
+            // One alone stands in the middle, over its lamp.
+            val alone = cards.size == 1
+            view.setPadding(side, top, if (alone) side else px(16f), 0)
+            val gravity = if (alone) Gravity.CENTER_HORIZONTAL else Gravity.START // a LinearLayout's can't be read back on Android 6
+            view.gravity = gravity
+            state.gravity = gravity
+            name.gravity = gravity
+            note.gravity = gravity
+            if (sp == size) return
+            size = sp
+            name.textSize = sp
+            name.typeface = Inter.typeface(context, DISPLAY, sp)
+            name.maxLines = if (sp <= TWO_LINES_SP) 2 else 1
         }
 
         private fun tap() {
@@ -360,38 +488,22 @@ class OfflineRelayScreen(
                 on == true -> T("panel.relays.turn_off")
                 else -> T("panel.relays.turn_on")
             }
-            val now = listOf(on, missed, title, says, tip)
+            val now = listOf(on, missed, title, says, tip, light.color)
             if (now == drawn) return
             drawn = now
-            val lit = on == true
-            val ink = if (lit) Glass.BG else Glass.TX
             val failed = missed != null
-            name.text = title
-            name.setTextColor(if (lit) ink else Glass.MU)
+            name.put(title)
+            name.setTextColor(if (lit) Glass.TX else Glass.MU)
             state.text = says
-            state.setTextColor(ink)
-            icon.on = lit
-            icon.color = ink
-            hint.text = tip
-            val caps = on != null && !failed // reading isAllCaps needs API 28
-            hint.isAllCaps = caps
-            hint.letterSpacing = if (caps) 0.06f else 0f
-            hint.setTextColor(if (failed) Glass.BG else ink)
-            hint.background = GradientDrawable().apply {
-                cornerRadius = px(20f).toFloat()
-                setColor(when { failed -> Glass.ROSE; lit -> Color.argb(36, 0, 0, 0); else -> Glass.S2 })
-            }
-            view.background = pressable(card(lit), CARD_RADIUS_DP)
+            state.setTextColor(if (lit) light.color.ink else Glass.MU)
+            note.visibility = if (failed || on == null) VISIBLE else GONE
+            note.text = tip
+            note.setTextColor(if (failed) Glass.ROSE else Glass.MU)
             view.isEnabled = on != null
-            view.alpha = if (on != null) 1f else 0.5f
+            name.alpha = if (on != null) 1f else 0.6f
             view.contentDescription = if (on == null) "$title, $tip" else "$title, $says, $tip"
+            light.turn(index, lit)
         }
-    }
-
-    private fun card(lit: Boolean) = GradientDrawable(GradientDrawable.Orientation.TL_BR,
-        if (lit) intArrayOf(Glass.SKY, Glass.VIOLET) else intArrayOf(CARD, CARD)).apply {
-        cornerRadius = CARD_RADIUS_DP * g.dp
-        if (!lit) setStroke(px(1f).coerceAtLeast(1), Glass.BD)
     }
 
     private fun pressable(face: GradientDrawable, radiusDp: Float) = RippleDrawable(
@@ -399,35 +511,44 @@ class OfflineRelayScreen(
         GradientDrawable().apply { cornerRadius = radiusDp * g.dp; setColor(Color.WHITE) },
     )
 
-    /** Lightning while [on], else a power sign: a ring open at the top, and its stroke. */
-    private class RelayIcon(context: Context) : View(context) {
-        var on = false
-            set(v) { field = v; invalidate() }
-        var color = Glass.TX
-            set(v) { field = v; invalidate() }
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val ring = RectF()
-        private val bolt = Path()
+    /** A drawing of the brand's: a 1.6 line on a grid of 24, [sizeDp] large in the middle of its button. */
+    private abstract class Drawing(context: Context, private val sizeDp: Float) : View(context) {
+        protected val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Glass.TX
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeWidth = 1.6f
+        }
 
         override fun onDraw(canvas: Canvas) {
-            val w = width.toFloat()
-            val h = height.toFloat()
-            paint.color = color
-            if (on) {
-                paint.style = Paint.Style.FILL
-                bolt.rewind()
-                BOLT.forEachIndexed { i, (x, y) -> if (i == 0) bolt.moveTo(x * w, y * h) else bolt.lineTo(x * w, y * h) }
-                bolt.close()
-                canvas.drawPath(bolt, paint)
-                return
-            }
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeWidth = w * 0.09f
-            val inset = w * 0.12f
-            ring.set(inset, inset * 1.4f, w - inset, h - inset * 0.6f)
-            canvas.drawArc(ring, -50f, 280f, false, paint)
-            canvas.drawLine(w / 2, inset * 0.6f, w / 2, h * 0.5f, paint)
+            val size = sizeDp * resources.displayMetrics.density
+            canvas.save()
+            canvas.translate((width - size) / 2, (height - size) / 2)
+            canvas.scale(size / 24f, size / 24f)
+            strokes(canvas)
+            canvas.restore()
+        }
+
+        protected abstract fun strokes(c: Canvas)
+    }
+
+    private class Sliders(context: Context) : Drawing(context, 23f) {
+        override fun strokes(c: Canvas) {
+            c.drawLine(3f, 8f, 12f, 8f, paint)
+            c.drawLine(18f, 8f, 21f, 8f, paint)
+            c.drawCircle(15f, 8f, 3f, paint)
+            c.drawLine(3f, 16f, 6f, 16f, paint)
+            c.drawLine(12f, 16f, 21f, 16f, paint)
+            c.drawCircle(9f, 16f, 3f, paint)
+        }
+    }
+
+    /** A power sign: a ring open at the top, and its stroke. */
+    private class Power(context: Context) : Drawing(context, 24f) {
+        private val ring = RectF(4f, 5f, 20f, 21f)
+        override fun strokes(c: Canvas) {
+            c.drawArc(ring, -50f, 280f, false, paint)
+            c.drawLine(12f, 3f, 12f, 11f, paint)
         }
     }
 
@@ -440,10 +561,20 @@ class OfflineRelayScreen(
         /** Over setup's Wi-Fi step (20 dp), under the settings menu (24 dp). */
         private const val OVER_SETUP_DP = 22f
         private const val TOUCH_DP = 48f
-        /** Below this width the strip has room for the state and its button only. */
+        /** Below this width the strip has room for the time, the state and the buttons only. */
         private const val NARROW_DP = 760f
-        private const val CARD_RADIUS_DP = 28f
+        private const val HEADER_DP = 84f
+        private const val SIDE_DP = 32f
+        private const val LABEL_SP = 14f
+        private const val DOT_DP = Pulse.DOT_DP
+        /** Inter 200: the brand's display weight. */
+        private const val DISPLAY = 200
+        private val NAME_SP = floatArrayOf(53f, 46f, 40f, 34f, 29f, 25f)
+        private const val TWO_LINES_SP = 40f
+        /** Where the time and the text under it end, down the screen, if they fit above that. */
+        private const val CLOCK_ENDS = 0.57f
         private val CARD = Color.parseColor("#16171c")
-        private val BOLT = listOf(0.58f to 0.04f, 0.18f to 0.56f, 0.46f to 0.56f, 0.40f to 0.96f, 0.82f to 0.40f, 0.54f to 0.40f)
+        /** The line under the time: it lies on the light's soft upper part. */
+        private val SOFT = Color.parseColor("#e4e4e7")
     }
 }
