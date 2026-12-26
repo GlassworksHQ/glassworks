@@ -66,12 +66,35 @@ class LayoutCardView(
         context: Context,
         private val exactVerticalMarginPx: Float = Float.NaN,
         private val exactEnabled: () -> Boolean = { true },
+        private val lostTopPx: Float = 0f,
     ) : ExactRow(context, stretchToTallest = true) {
+        /** A card's params where the margin above it isn't whole px ([lostTopPx]): they carry the fraction of its own top. */
+        private class CellParams(source: LinearLayout.LayoutParams) : RowParams(source), ExactOrigin.CarrierY {
+            override var originFractionY = 0f
+        }
+
+        override fun checkLayoutParams(p: ViewGroup.LayoutParams?): Boolean = if (lostTopPx == 0f) super.checkLayoutParams(p) else p is CellParams
+        override fun generateLayoutParams(p: ViewGroup.LayoutParams?): LinearLayout.LayoutParams =
+            super.generateLayoutParams(p).let { if (lostTopPx == 0f) it else CellParams(it) }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (lostTopPx != 0f) {
+                val f = ExactOrigin.fraction(ExactOrigin.ofY(this).toDouble() + lostTopPx)
+                for (i in 0 until childCount) (getChildAt(i).layoutParams as? CellParams)?.originFractionY = f
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+
         // CSS `overflow: visible`: a track wider than the grid (a `1fr` column holding a card's min-content) paints past it.
         init { clipChildren = false; clipToPadding = false }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
+            if (lostTopPx != 0f) for (i in 0 until childCount) {
+                val c = getChildAt(i)
+                val whole = (c.layoutParams as MarginLayoutParams).topMargin
+                c.offsetTopAndBottom(ExactOrigin.snap(ExactOrigin.ofY(this), whole.toDouble() + lostTopPx) - whole)
+            }
             mirrorChildren(this)
         }
 
@@ -257,8 +280,6 @@ class LayoutCardView(
                 hasPercentOuterBox = parsedMargin?.hasPercent == true || parsedPadding?.hasPercent == true
                 applyOuterBox(this.widthDp.toFloat())
                 cardMargin = parsedCardMargin?.toDp(emFontDp = emFontDp) ?: floatArrayOf(4f, 4f, 8f, 4f)
-                // Fractional card top margin isn't carried into a GridRow child's originFractionY (L4).
-                if (ExactOrigin.fraction(cardMargin[0] * ctx.dp.toDouble()) != 0f) exactModelled = false
                 grid = layout
                 place = {
                     val now = layoutCardGridNow(ctx, layout).also { gridPlaced = it }
@@ -539,7 +560,7 @@ class LayoutCardView(
             val start = startOf(child, cols)?.coerceAtMost(cols - span)
             if (row == null || used + span > cols || (start != null && start < used)) {
                 closeRow()
-                row = GridRow(ctx.context, (cardMargin[0] + cardMargin[2]) * ctx.dp, ::reportsExactHeight)
+                row = GridRow(ctx.context, (cardMargin[0] + cardMargin[2]) * ctx.dp, ::reportsExactHeight, cardMargin[0] * ctx.dp - ctx.px(cardMargin[0]))
                 addView(row, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT).apply {
                     if (tracks.isNotEmpty()) {
                         topMargin = ctx.px(gridRowGap)
