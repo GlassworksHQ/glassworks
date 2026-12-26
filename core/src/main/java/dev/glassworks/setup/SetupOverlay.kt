@@ -1212,6 +1212,8 @@ class SetupOverlay(
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         val focused = findFocus()
         draw(m, stepChanged)
+        // A refresh isn't a new step. Back can also remove the password or address within the same step.
+        if (!isShowing || scene != now || (focused?.onCheckIsTextEditor() == true && !focused.isShown)) hideKeyboard()
         if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
         // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.
@@ -1408,22 +1410,20 @@ class SetupOverlay(
             setContent(null)
             // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
             if (m.preview && input == Input.TOUCH) primary.shows(T("onboarding.continue")) { unfold() }
-            hideKeyboard()
             return
         }
         when (moment) {
-            Moment.WELCOME -> { hideKeyboard(); return } // its own view has its words
-            Moment.HELLO -> { bindHello(); hideKeyboard(); return }
+            Moment.WELCOME -> return // its own view has its words
+            Moment.HELLO -> { bindHello(); return }
             Moment.ADDED -> {
                 cardTitle.put(T("onboarding.ha.added.title"))
                 cardBody.put(T("onboarding.ha.added.body"))
                 status.visibility = View.GONE
                 setContent(null)
                 held = phone?.second?.let { SetupStage.Held.Phone(it) }
-                hideKeyboard()
                 return
             }
-            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
+            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); return }
             null -> {}
         }
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
@@ -1435,7 +1435,6 @@ class SetupOverlay(
             used -= cardBody
             seeks = true
             setContent(null)
-            hideKeyboard()
             return
         }
         stepDrawn = shown
@@ -1449,7 +1448,6 @@ class SetupOverlay(
                 used -= primary
                 setContent(null)
             } else setContent(bindFromComputer(m))
-            hideKeyboard()
             return
         }
         // The URL field never goes GONE and back while shown: a view that goes GONE (even for one
@@ -1474,13 +1472,11 @@ class SetupOverlay(
                 stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, entered) }
                 if (!statusSet) status.visibility = View.GONE
                 if (!stepContentSet) setContent(null)
-                hideKeyboard()
                 return
             }
         }
         if (!searchDrawn) search.rest()
         setContent(content)
-        if (content !== urlField && content !== wifiHere.password) hideKeyboard()
     }
 
     /** The step's own view under the heading. */
@@ -1792,6 +1788,8 @@ class SetupOverlay(
     }
 
     private fun hideKeyboard() {
+        // The keyboard belongs to the whole window. Settings can be open on top of setup.
+        if (!hasFocus() && rootView.findFocus() != null) return
         (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
             ?.hideSoftInputFromWindow(windowToken, 0)
     }
