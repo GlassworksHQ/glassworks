@@ -512,6 +512,11 @@ def matrix_cases():
             eid = entity(domain, variant)[0]
             dom = domain.replace("_", "-")
             add(f"m-{card_id}-{dom}-{variant}", f"{card_id}: {domain} {variant} (state matrix)", build(eid), [(domain, variant)])
+    # At 100 % the light card's arc ends in a dot GeckoView leaves out in a small card, and Vitro draws on purpose
+    # (docs/vitro-differences.md). At 98 % both draw it.
+    full = cases["m-light-light-on-full"]
+    full["title"] = "light: light on-full, at 98 % (state matrix)"
+    full["fixture"]["states"]["light.light_on_full"]["attributes"]["brightness"] = 250
     for cid, pairs, chips in chip_cases():
         eids = [entity(d, v)[0] for d, v in pairs]
         add(f"m-{cid}", f"Mushroom chips: {cid.removeprefix('mushroom-chip-')} (state matrix)",

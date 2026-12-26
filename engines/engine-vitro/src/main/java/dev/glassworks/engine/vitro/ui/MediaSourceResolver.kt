@@ -206,6 +206,8 @@ internal object MediaSourceResolver {
             if (fullColor) append("#argb8888")
         }
         val cacheKey = plainKey + VitroImageCache.boxKey(plainKey, box)
+        val shape = if (box != null && cacheable) ShapeFirst(ctx, plainKey, plainKey, name = mediaId) else null
+        if (shape?.waits(again = { loadCached(ctx, mediaId, fullColor, box = box, done = done) }, none = done) == true) return
         val load = ImageLoads.start("image", mediaId)
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
@@ -225,11 +227,12 @@ internal object MediaSourceResolver {
         if (cacheable) {
             val hit = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(cacheKey) ?: run {
-                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key, deliver)) return
+                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
                     null
                 }
             }
             if (hit != null) {
+                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }

@@ -97,7 +97,10 @@ internal class PictureImageElement(
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
     private var imageRequest = 0
-    private val filtered = CssFilteredImage(imageView)
+    private val filtered = CssFilteredImage(imageView).apply {
+        val rendering = raw.optJSONObject("style")?.text("image-rendering")?.trim()?.lowercase(java.util.Locale.ROOT)
+        nearestNeighbor = rendering == "pixelated" || rendering == "crisp-edges"
+    }
     private val broken = BrokenPicture(ctx, this) { imageView }
     private var appliedFilterCss: String? = null
     private var natWidth = 0

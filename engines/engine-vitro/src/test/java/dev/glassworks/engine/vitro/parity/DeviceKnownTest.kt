@@ -17,6 +17,21 @@ import java.io.File
 /** The device run's gate (device-known.json) and its short-run weight tolerance, on made-up cards: no device. */
 class DeviceKnownTest {
     @Test
+    fun oneWrongColorIsOneCheck() {
+        fun gates(region: Double, stray: Double) = Gates(0.0, 0.0, region, 1.0, null, null, null, null, emptyList(), 0.0, stray = stray)
+        assertEquals(setOf("stray"), gates(0.02, 0.12).checks())
+        assertEquals("not by a clear margin", emptySet<String>(), gates(0.02, 0.12).checks(clear = true))
+        assertEquals(listOf("stray color Δ0.12"), gates(0.02, 0.12).failures())
+        assertEquals(emptySet<String>(), gates(0.02, 0.10).checks())
+        // The region color names it already, near its own gate too.
+        assertEquals(setOf("region"), gates(0.72, 0.83).checks())
+        assertEquals(setOf("region"), gates(0.11, 0.83).checks())
+        assertEquals(emptySet<String>(), gates(0.11, 0.83).checks(clear = true))
+        assertTrue(gates(0.0, 0.07).clearlyPasses("stray"))
+        assertTrue(!gates(0.0, 0.09).clearlyPasses("stray"))
+    }
+
+    @Test
     fun oneUnjudgedRunLeavesTheOtherRunsMeasurable() {
         assertEquals(false, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 1, unjudged = 1))
         assertEquals(true, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 0, unjudged = 1))

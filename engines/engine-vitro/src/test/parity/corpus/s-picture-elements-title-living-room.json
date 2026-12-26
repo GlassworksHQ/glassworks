@@ -10,7 +10,6 @@
    "arm": "living-room"
   }
  ],
- "route": "frontend",
  "card": {
   "type": "picture-elements",
   "image": "/static/icons/favicon-192x192.png",
