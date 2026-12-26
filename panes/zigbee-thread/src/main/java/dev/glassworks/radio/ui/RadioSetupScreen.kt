@@ -5,6 +5,7 @@
 package dev.glassworks.radio.ui
 
 import dev.glassworks.radio.radioText
+import dev.glassworks.auth.ThreadKnown
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -17,7 +18,7 @@ import dev.glassworks.radio.RadioMode
 import java.util.concurrent.atomic.AtomicReference
 
 /**
- * The radio's step after Panes in setup (#63 round 2): whether to use it, and as what ([RadioChoiceTiles]), applied with
+ * The radio's step after Panes in setup (#63 round 2): what it should do ([RadioAnswers]), applied with
  * Continue through the same request as the installer's `radio.set_mode`; then, unless it's left off, the mode's
  * follow-up card, the one Settings → Radio shows, with what to do in Home Assistant. A Thread router can join Home Assistant's Thread
  * network from that card here: setup signed in before Panes. Main thread. Public for tests.
@@ -35,10 +36,16 @@ class RadioSetupScreen(
     private var problem: String? = null
     private var language = radioText.language()
 
-    private val picker = RadioChoiceTiles(context, def.supportedModes) { m -> host.picked(m != RadioMode.OFF); host.redraw() }
+    private val picker = RadioChoiceTiles(context) { a -> touched = true; host.picked(a.mode != RadioMode.OFF); host.redraw() }
+
+    /** Somebody picked an answer: what's learned about Home Assistant's network no longer changes it. */
+    private var touched = false
+
+    /** "Join the network you have" was just applied, and nobody has asked Home Assistant for it yet. */
+    private var joinDue = false
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
     val section = RadioSectionView(context, def.supportedModes).apply {
-        onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, "setup screen", done) { host.redraw() } }
+        onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, SOURCE, done) { host.redraw() } }
         onDataset = { hex -> if (host.preview) PREVIEW_INERT else def.setDataset(hex) }
         // No onAsk: setup has no dialog layer, so the controls that ask first (the Zigbee stack, Leave)
         // are hidden here; they're in Settings → Radio.
@@ -46,38 +53,46 @@ class RadioSetupScreen(
     private val followUp = LinearLayout(context).apply { addView(section.panel, LinearLayout.LayoutParams(-1, -2)) }
 
     override fun bind(card: SetupCard, entered: Boolean) {
-        picker.update(def.supportedModes)
-        if (language != radioText.language()) {
-            language = radioText.language()
-            picker.retranslate()
-        }
+        def.learnThread(host::redraw)
+        val network = def.threadKnown ?: ThreadKnown.UNKNOWN
+        val now = def.readout.mode()
+        val offered = RadioAnswers.offered(def.supportedModes, network, now)
+        val recommended = RadioAnswers.recommended(offered, network)
         if (entered) {
-            // Back on the step: the mode in effect, or the coordinator offered first on a fresh panel.
+            touched = false
             phase = if (def.followUpOpen) Phase.FOLLOW_UP else Phase.CHOOSE
             problem = null
-            picker.chosen = def.readout.mode().takeIf { it != RadioMode.OFF } ?: if (def.step.done()) RadioMode.OFF else RadioMode.ZIGBEE_TCP
-            host.picked(picker.chosen != RadioMode.OFF)
         }
+        // The answer in effect, or on a fresh panel the recommended one, until somebody picks. The answer lies on what's
+        // offered: a frame may offer more once its agent runs.
+        if (phase == Phase.CHOOSE && (!touched || picker.chosen !in offered)) {
+            val was = picker.chosen
+            picker.chosen = if (now != RadioMode.OFF) RadioAnswers.of(now).takeIf { it in offered } ?: recommended else if (def.step.done()) RadioAnswers.Answer.OFF else recommended
+            if (entered || was != picker.chosen) host.picked(picker.chosen.mode != RadioMode.OFF)
+        }
+        picker.offer(offered, recommended)
         when (phase) {
             Phase.CHOOSE, Phase.APPLYING -> {
                 card.title(radioText("radio.setup.title"))
-                card.body(null)
+                card.body(radioText("radio.setup.body"))
                 card.content(picker)
                 card.tightButtons()
                 picker.isEnabled = phase == Phase.CHOOSE
                 when {
-                    phase == Phase.APPLYING -> card.status(radioText("radio.startRadio"), SetupCard.Tone.AMBER)
+                    phase == Phase.APPLYING -> card.status(if (picker.chosen == RadioAnswers.Answer.JOIN) radioText("radio.setup.joining") else radioText("radio.setup.starting"), SetupCard.Tone.MUTED)
                     problem != null -> card.status(problem, SetupCard.Tone.ROSE)
                     else -> card.status(null)
                 }
-                card.primary(radioText("radio.continue"), enabled = phase == Phase.CHOOSE) { apply() }
+                card.primary(if (problem != null) radioText("radio.setup.again") else radioText("radio.continue"), enabled = phase == Phase.CHOOSE) { apply() }
+                if (problem != null && phase == Phase.CHOOSE) card.secondary(radioText("radio.setup.off")) { touched = true; picker.chosen = RadioAnswers.Answer.OFF; apply() }
+                card.more(radioText("radio.setup.more"), names())
             }
             Phase.FOLLOW_UP -> {
                 val mode = def.readout.mode()
                 card.title(if (mode == RadioMode.OFF) radioText("radio.onTitle")
                     else radioText("radio.active", "mode" to RadioStep.shortName(mode)))
                 card.body(null)
-                def.readout.facts()?.let(section::bind)
+                def.readout.facts()?.let { f -> section.bind(f); joinOnce(f) }
                 card.content(followUp)
                 card.tightButtons()
                 card.primary(radioText("radio.continue")) { finish() }
@@ -92,13 +107,35 @@ class RadioSetupScreen(
         }
     }
 
+    /**
+     * "Join the network you have" was the answer, so nobody has to ask for it again: the card's own "Get it from Home
+     * Assistant" is pressed for them, once, as soon as the card offers it.
+     */
+    private fun joinOnce(f: RadioFollowUp.Facts) {
+        if (!joinDue || host.preview || f.mode != RadioMode.THREAD_ROUTER || !def.followUpOpen) return
+        if (RadioFollowUp.Action.THREAD_JOIN_HA !in RadioFollowUp.card(f, RadioFollowUp.Place.SETUP).actions) return
+        joinDue = false
+        def.run(RadioFollowUp.Request.Act(RadioFollowUp.Action.THREAD_JOIN_HA), SOURCE, {}) { host.redraw() }
+    }
+
+    /** What the answers are called elsewhere, with the two that only Settings has. */
+    private fun names(): List<Pair<String, String>> = listOf(RadioMode.THREAD_ROUTER, RadioMode.ZIGBEE_TCP, RadioMode.ZIGBEE_ROUTER, RadioMode.THREAD)
+        .filter { it in def.supportedModes }
+        .map { m ->
+            when (m) {
+                RadioMode.THREAD_ROUTER -> radioText("radio.setup.join") to radioText("radio.setup.more.join")
+                RadioMode.ZIGBEE_TCP -> radioText("radio.setup.new") to radioText("radio.setup.more.new")
+                RadioMode.THREAD -> RadioStep.shortName(m) to radioText("radio.setup.more.border")
+                else -> RadioStep.shortName(m) to radioText("radio.setup.more.repeater")
+            }
+        }
+
     override fun tick(current: Boolean) {
+        def.learnThread(host::redraw)
         if (current && language != radioText.language()) {
             language = radioText.language()
-            picker.retranslate()
             host.redraw()
         }
-        if (current && phase == Phase.CHOOSE) picker.update(def.supportedModes)
         if (current && phase == Phase.FOLLOW_UP) {
             if (!host.preview) def.readout.controller()?.refreshSoon() // a preview doesn't poll the helper
             host.redraw()
@@ -107,22 +144,22 @@ class RadioSetupScreen(
 
     /** Continue on the mode: off the main thread, within [BUDGET_MS] (the helper can take a while). */
     private fun apply() {
-        val mode = picker.chosen
+        val mode = picker.chosen.mode
         if (host.preview) { if (mode == RadioMode.OFF) host.next() else { phase = Phase.FOLLOW_UP; host.redraw() }; return }
         def.answering = true // held from here until the follow-up's Continue, also through a failure
         phase = Phase.APPLYING
         problem = null
         host.redraw()
         val result = AtomicReference<String?>()
-        val worker = Thread({ result.set(if (mode == RadioMode.OFF) def.leaveOff() else def.setModeFrom(mode.id, "setup screen")) }, "s1-setup-radio").apply { isDaemon = true; start() }
+        val worker = Thread({ result.set(if (mode == RadioMode.OFF) def.leaveOff() else def.setModeFrom(mode.id, SOURCE)) }, "s1-setup-radio").apply { isDaemon = true; start() }
         val started = System.currentTimeMillis()
         fun check() {
             when {
                 worker.isAlive && System.currentTimeMillis() - started < BUDGET_MS -> main.postDelayed(::check, 250)
-                worker.isAlive -> { problem = DIDNT_ANSWER; phase = Phase.CHOOSE; host.redraw() }
-                result.get() != null -> { problem = result.get(); phase = Phase.CHOOSE; host.redraw() }
+                worker.isAlive -> { problem = DIDNT_ANSWER; touched = true; phase = Phase.CHOOSE; host.redraw() }
+                result.get() != null -> { problem = result.get(); touched = true; phase = Phase.CHOOSE; host.redraw() }
                 mode == RadioMode.OFF -> finish()
-                else -> { def.followUpOpen = true; phase = Phase.FOLLOW_UP; host.redraw() }
+                else -> { joinDue = mode == RadioMode.THREAD_ROUTER; def.followUpOpen = true; phase = Phase.FOLLOW_UP; host.redraw() }
             }
         }
         main.postDelayed(::check, 250)
@@ -142,6 +179,9 @@ class RadioSetupScreen(
     }
 
     companion object {
+        /** Who asks, for the log. */
+        private const val SOURCE = "setup screen"
+
         /** RadioDefinition.setMode waits up to 25 s for the controller; past this, setup says so. */
         const val BUDGET_MS = 30_000L
         val DIDNT_ANSWER: String get() = radioText("radio.timeout")

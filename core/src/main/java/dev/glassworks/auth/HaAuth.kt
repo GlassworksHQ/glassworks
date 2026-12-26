@@ -216,6 +216,20 @@ object HaAuth {
     }
 
     /**
+     * Whether the sign-in's Home Assistant has a Thread network, for setup's question about the radio. Never the network's
+     * dataset. On a thread of its own.
+     */
+    fun askThreadNetwork(done: (ThreadKnown) -> Unit) {
+        val base = stored?.haBase ?: return done(ThreadKnown.UNKNOWN)
+        accessToken(force = false) { a ->
+            val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(ThreadKnown.UNKNOWN)
+            Thread({
+                done(runCatching { HaThreadClient { url -> WsHaSocket.connect(url) }.hasPreferred(base, token) }.getOrDefault(ThreadKnown.UNKNOWN))
+            }, "ha-thread-known").apply { isDaemon = true }.start()
+        }
+    }
+
+    /**
      * Asks the dashboard's Home Assistant for the signed-in user's profile language
      * ([HaGatewayClient.profileLanguage]) and answers on a thread of its own: null when it couldn't ask or HA didn't
      * answer. Only to the Home Assistant of the sign-in stored when it starts ([ProfileLanguageAsk]). For
@@ -247,7 +261,7 @@ object HaAuth {
         // A sign-in started while a .local Home Assistant had no address yet trades its code through the one found since.
         // Once signed in, only a Manage session may replace the sign-in (signedIn).
         val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
-            reach = prefs::route, signedIn = { signedIn })
+            reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone)
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {
             val page = context.glassworks.managePage(context, signIn, tokens, prefs)
@@ -356,6 +370,7 @@ object HaAuth {
         // a connection that authenticated with the old one's (Vitro's) can tell it runs as the wrong user.
         cache.replace(first.accessToken, first.expiresIn)
         AuthLog.i("Refresh token stored for ${auth.haBase}")
+        dev.glassworks.setup.SetupSignals.onPhone(null)
         // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
         // then closes every connection still authenticated with it, so none runs on as the old user.
         if (replaced != null && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) {

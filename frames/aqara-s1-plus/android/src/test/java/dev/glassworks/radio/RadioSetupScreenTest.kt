@@ -24,6 +24,8 @@ import dev.glassworks.radio.ui.RadioFollowUp.Action
 import dev.glassworks.radio.ui.RadioFollowUp.Request
 import dev.glassworks.radio.ui.RadioSectionView
 import dev.glassworks.radio.ui.RadioSetupScreen
+import dev.glassworks.auth.ThreadKnown
+import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Mockup
 
 /**
@@ -42,19 +44,20 @@ class RadioSetupScreenTest {
     private val panePrefs get() = PanePrefs(app)
     private val init = TestInit()
 
-    private fun definition(): RadioDefinition {
+    private fun definition(thread: ThreadKnown? = null): RadioDefinition {
         val c = RadioController(S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = true, log = {}, filesDir = tmp.root)
-        return radioDefinition(app, TestReadout(c, prefs))
+        return radioDefinition(app, TestReadout(c, prefs), thread)
     }
 
     /** A card that keeps its buttons, so the test can press them. */
     private class Card : SetupCard {
-        var title = ""; var primary: (() -> Unit)? = null; var secondary: (() -> Unit)? = null
+        var title = ""; var primary: (() -> Unit)? = null; var secondary: (() -> Unit)? = null; var view: View? = null; var more = emptyList<Pair<String, String>>()
+        override fun more(title: String, items: List<Pair<String, String>>) { more = items }
         override fun title(text: String) { title = text }
         override fun body(text: String?) {}
         override fun status(text: String?, tone: SetupCard.Tone) {}
         override fun qr(url: String?) {}
-        override fun content(view: View?) {}
+        override fun content(view: View?) { this.view = view }
         override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) { primary = onClick }
         override fun secondary(text: String?, onClick: () -> Unit) { secondary = if (text == null) null else onClick }
         override fun tightButtons() {}
@@ -64,6 +67,68 @@ class RadioSetupScreenTest {
         override val preview = preview
         override fun redraw() {}
         override fun next() = onNext()
+    }
+
+    private fun Card.tiles() = (view as ViewGroup).let { g -> (0 until g.childCount).map { g.getChildAt(it) as ChoiceTile } }
+    private fun Card.names() = tiles().map { it.name.text.toString() }
+    private fun Card.lit() = tiles().single { it.on }.name.text.toString()
+
+    @Test
+    fun aFreshPanelIsAskedAboutWhatPeopleOwn() {
+        val d = definition(ThreadKnown.THERE)
+        var on: Boolean? = null
+        val screen = RadioSetupScreen(Mockup.activity(), object : SetupHost by host(false) { override fun picked(v: Boolean) { on = v } }, d)
+        val card = Card()
+        screen.tick(current = false) // while setup is still at an earlier step
+        Mockup.idle()
+        screen.bind(card, entered = true)
+        assertEquals("Got smart lights or sensors?", card.title)
+        assertEquals(listOf("Join the network you have", "Connect new devices here", "Not now"), card.names())
+        assertEquals("Join the network you have", card.lit())
+        assertEquals(true, on)
+        assertEquals("all four by their own names", 4, card.more.size)
+    }
+
+    @Test
+    fun withoutANetworkNotNowIsTheAnswerThatsThere() {
+        val screen = RadioSetupScreen(Mockup.activity(), host(false), definition(ThreadKnown.NONE))
+        val card = Card()
+        screen.tick(current = false)
+        Mockup.idle()
+        screen.bind(card, entered = true)
+        assertEquals(listOf("Connect new devices here", "Not now"), card.names())
+        assertEquals("Not now", card.lit())
+    }
+
+    /** Home Assistant answers while the question is up: it moves nothing under a finger. */
+    @Test
+    fun aLateAnswerDoesntChangeWhatSomebodyPicked() {
+        var tell: ((ThreadKnown) -> Unit)? = null
+        val c = RadioController(S1Agent(init), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = true, log = {}, filesDir = tmp.root)
+        val d = RadioDefinition(panePrefs.radio, { false }, TestReadout(c, prefs), RunningRadio(), signedIn = { true }, askThread = { tell = it })
+        for (picks in listOf(false, true)) {
+            val screen = RadioSetupScreen(Mockup.activity(), host(false), d)
+            val card = Card()
+            screen.bind(card, entered = true)
+            if (picks) { card.tiles().first { it.name.text.startsWith("Connect new") }.performClick(); screen.bind(card, entered = false) }
+            else {
+                assertEquals("Not now", card.lit())
+                tell!!(ThreadKnown.THERE)
+                Mockup.idle()
+                screen.bind(card, entered = false)
+            }
+            assertEquals(if (picks) "Connect new devices here" else "Join the network you have", card.lit())
+        }
+    }
+
+    @Test
+    fun aModeSettingsChoseIsShownByItsNameAndStays() {
+        panePrefs.radio.mode = RadioMode.THREAD.id
+        val d = definition(ThreadKnown.THERE)
+        val screen = RadioSetupScreen(Mockup.activity(), host(false), d)
+        val card = Card()
+        screen.bind(card, entered = true)
+        assertEquals(dev.glassworks.radio.ui.RadioStep.shortName(RadioMode.THREAD), card.lit())
     }
 
     @Test

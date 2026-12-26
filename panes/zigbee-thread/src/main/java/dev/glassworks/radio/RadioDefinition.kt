@@ -31,6 +31,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.ThreadJoin
+import dev.glassworks.auth.ThreadKnown
 import dev.glassworks.radio.ui.RadioFollowUp
 import dev.glassworks.radio.ui.RadioSettingsView
 import dev.glassworks.radio.ui.RadioTwin
@@ -95,6 +96,8 @@ class RadioDefinition(
     private val threadJoin: () -> ThreadJoin = { HaAuth.threadJoin },
     /** The panel is signed in to Home Assistant (the setup channel's `ha.signedIn`). */
     private val signedIn: () -> Boolean = { HaAuth.signedIn },
+    /** Asks whether Home Assistant has a Thread network, off the main thread or on it ([HaAuth.askThreadNetwork]). */
+    private val askThread: (done: (ThreadKnown) -> Unit) -> Unit = HaAuth::askThreadNetwork,
     /** The frame's agent, which the running [RadioPane]'s controller talks to the radio through ([pane]). */
     private val agent: FrameAgent? = null,
     /**
@@ -160,6 +163,18 @@ class RadioDefinition(
      * 2 s setup tick read the step as done mid-apply and showed Done over a failure (verifier 4bc205dc).
      */
     @Volatile var answering = false
+
+    /** Whether Home Assistant has a Thread network, as far as setup knows. Null until it has asked. */
+    @Volatile internal var threadKnown: ThreadKnown? = null
+        private set
+    private var threadAsked = false
+
+    /** Asks once per process, as soon as the panel is signed in: the answer is there before the question is. Main thread. */
+    internal fun learnThread(then: () -> Unit) {
+        if (threadAsked || !hasThread || !signedIn()) return
+        threadAsked = true
+        askThread { k -> main.post { threadKnown = k; then() } }
+    }
 
     val step: SetupStep = object : SetupStep {
         override val id = "radio"
