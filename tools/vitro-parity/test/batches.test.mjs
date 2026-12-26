@@ -254,7 +254,7 @@ const grid = (id, extra = {}) => ({
 /** The spilling sections of [order] with another section after them in their row, as HA and Vitro lay it out. */
 const blocked = (order, byId) => flowRows(order).flatMap((r) => r.items.slice(0, -1)).filter((s) => spillsRight(byId(s.case), s.width));
 
-test("a layout-card grid, a media player's speech row and a Bubble separator with sub-buttons spill past a narrow section", () => {
+test("a layout-card grid, a media player's speech row, a Bubble separator with sub-buttons and timer presets spill past a narrow section", () => {
   assert.ok(spillsRight(grid('g'), 150));
   assert.ok(spillsRight(grid('g'), 324), 'two tiles with long names run past 324 px');
   assert.ok(!spillsRight(grid('g'), 498), 'wider sections hold its columns');
@@ -275,6 +275,9 @@ test("a layout-card grid, a media player's speech row and a Bubble separator wit
   assert.ok(!spillsRight(sep, 498), 'wider section holds the separator sub-buttons');
   assert.ok(!spillsRight({ id: 'sep1', card: { type: 'custom:bubble-card', card_type: 'separator', sub_button: [{ entity: 'sensor.t' }] } }, 150), 'one sub-button fits');
   assert.ok(!spillsRight({ id: 'btn', card: { type: 'custom:bubble-card', card_type: 'button', sub_button: [{ entity: 'sensor.t' }, { entity: 'binary_sensor.d' }] } }, 150), 'only separator spills horizontally');
+  const timer = (feature) => ({ id: 't', card: { type: 'vertical-stack', cards: [{ type: 'tile', entity: 'timer.oven', features: [{ type: 'timer-actions' }, feature] }] } });
+  assert.deepEqual(WIDTHS.map((w) => spillsRight(timer({ type: 'timer-presets' }), w.css)), WIDTHS.map((w) => w.css <= 324), 'a row of presets runs past 324 px');
+  assert.ok(!spillsRight(timer({ type: 'timer-presets', style: 'dropdown' }), 150), 'a dropdown stays in its card');
 });
 
 test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {

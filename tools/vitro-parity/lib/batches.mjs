@@ -866,6 +866,8 @@ function needsClearSides(c) {
  *   title and sub-buttons on one non-wrapping row that spills onto the next section; when that neighbour is a
  *   transparent island (`x-census-button-card-js-custom-field-html`), HA shows the spill through it while Vitro's
  *   later island surface cannot replay an earlier island (`IslandSpill.hasSurface`).
+ * - at 150 and 324 px, a tile's timer presets as buttons (`timer-presets`) stand on one line, and a timer has as many as
+ *   Home Assistant offers: nine of them ran onto the card after them, which then wasn't judged.
  */
 export function spillsRight(c, width) {
   const [narrow, single, full] = WIDTHS.map((w) => w.css);
@@ -877,6 +879,7 @@ export function spillsRight(c, width) {
       if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2 && (width <= single || o.layout?.mediaquery)) spills = true;
       if (width === narrow && o.type === 'custom:mini-media-player' && o.tts) spills = true;
       if (width === narrow && o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
+      if (width <= single && o.type === 'timer-presets' && o.style !== 'dropdown') spills = true;
       Object.values(o).forEach(walk);
     }
   };
