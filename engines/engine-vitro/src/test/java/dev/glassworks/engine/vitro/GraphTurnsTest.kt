@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GraphTurns
+import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -106,7 +107,8 @@ class GraphTurnsTest {
         assertEquals("all drawn", n, last.count { it != null })
         if (n > 3) assertTrue("some out of sight", cards.last().top > scroll.height)
         built.clear()
-        // From now on a frame takes its time: else each frame that's asked for comes at once, and all of them in one step of [pass].
+        // The frames a page gives, each of which takes its time: else one that's asked for comes at once, and all of them in one step of [pass].
+        ctx.session.graphTurns.frames = VitroView(activity, store, 0).scheduler
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME))
         ShadowChoreographer.setPaused(true)
     }
