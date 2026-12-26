@@ -21,6 +21,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.SwipeCardView
+import java.util.WeakHashMap
 
 /**
  * The shadows of a view's cards, drawn on what the cards stand on instead of by each card ([Ground]): the content that scrolls, or a
@@ -100,11 +101,54 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         for (i in 0 until v.childCount) v.getChildAt(i).let { walk(it, if (v is ScrollView) it else on, into) }
     }
 
+    /**
+     * Where each thing that holds cards is on [ground], worked out once a frame and not again for every card in it: with 128 cards, each
+     * one's whole way up took an NSPanel 4.6 ms in the glass, which does the same as this now ([CardGlass], with a clip of its own).
+     */
+    private class Holders(private val ground: View) {
+        class Holder {
+            var frame = 0
+            var x = 0f
+            var y = 0f
+            var alpha = 1f
+            var shown = true
+
+            /** It, or something that holds it, is moved, turned or scaled: its cards are looked at one by one. */
+            var moved = false
+        }
+
+        private val all = WeakHashMap<View, Holder>()
+        private var frame = 0
+
+        fun next() { frame++ }
+
+        fun of(v: View): Holder {
+            val h = all.getOrPut(v) { Holder() }
+            if (h.frame == frame) return h
+            climbed++
+            h.frame = frame
+            h.x = 0f
+            h.y = 0f
+            h.alpha = 1f
+            h.shown = true
+            h.moved = false
+            if (v === ground) return h
+            val parent = v.parent as? ViewGroup ?: return h.also { it.shown = false }
+            val up = of(parent)
+            h.x = up.x + v.left - parent.scrollX
+            h.y = up.y + v.top - parent.scrollY
+            h.alpha = up.alpha * v.alpha
+            h.shown = up.shown && v.visibility == View.VISIBLE
+            h.moved = up.moved || !v.matrix.isIdentity
+            return h
+        }
+    }
+
     /** Nothing, a moving card's look, whether one moves or how it stands there faded, or anything its neighbors' shadows go by. */
-    internal enum class Change { NONE, MOVE, LOOK, PLACE }
+    private enum class Change { NONE, MOVE, LOOK, PLACE }
 
     /** One card on its [Ground], and where it was when the ground was last drawn. */
-    internal class Piece(val card: CardSurface) {
+    private class Piece(val card: CardSurface) {
         /** The surface whose shadow the ground draws, or null: the card draws its own, if any. */
         var surface: HaCardDrawable? = null
 
@@ -138,7 +182,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         val seenAt: RectF get() = matrix?.let { m -> RectF(0f, 0f, box.width(), box.height()).also(m::mapRect) } ?: box
 
         /** Where the card is on [ground] and whether its shadow is drawn there: what of it changed. Runs before every frame: it makes nothing. */
-        fun follow(ground: View): Change {
+        fun follow(ground: View, holders: Holders): Change {
             before.set(box)
             val hadSurface = surface
             val hadShadows = shadows
@@ -152,7 +196,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val moved = moves
             if (!casts || overlaps) giveBack() else if (surface !== s || !s!!.shadowElsewhere) take(s!!)
             shadows = s?.boxShadows
-            place(ground)
+            place(ground, holders)
             if (s != null) alpha *= s.alpha / 255f
             back = s
             tinted = Color.alpha(s?.glassFill ?: 0) > 0
@@ -191,10 +235,20 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             card.invalidate()
         }
 
-        private fun place(ground: View) {
-            val s = surface
+        private fun place(ground: View, holders: Holders) {
             // The surface's own bounds are set as it's drawn, a frame too late.
-            box.set(0f, 0f, card.width.toFloat(), (card.height - (s?.bottomInset ?: 0)).toFloat())
+            box.set(0f, 0f, card.width.toFloat(), (card.height - (surface?.bottomInset ?: 0)).toFloat())
+            val parent = card.parent as? ViewGroup ?: run { shown = false; return }
+            val on = holders.of(parent)
+            if (on.moved || !card.matrix.isIdentity) return placeMoved(ground)
+            matrix = null
+            alpha = on.alpha * card.alpha
+            shown = !box.isEmpty && on.shown && card.visibility == View.VISIBLE && alpha != 0f
+            box.offset(on.x + card.left - parent.scrollX, on.y + card.top - parent.scrollY)
+        }
+
+        /** The same, one parent after the other, with how each is moved. */
+        private fun placeMoved(ground: View) {
             alpha = 1f
             shown = !box.isEmpty
             matrix = null
@@ -202,6 +256,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             var y = 0f
             var v: View = card
             while (v !== ground) {
+                climbed++
                 if (v.visibility != View.VISIBLE) shown = false
                 alpha *= v.alpha
                 val parent = v.parent as? ViewGroup ?: run { shown = false; return }
@@ -220,8 +275,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     }
 
     /** What cards stand on: [view]'s background, then their shadows on it, then the cards, then what of a shadow lies on an earlier card. */
-    internal class Ground(val view: View) {
+    private class Ground(val view: View) {
         private var pieces: List<Piece> = emptyList()
+        private val holders = Holders(view)
         private val under = Sheet(::drawUnder)
         private val over = Sheet(::drawOver)
 
@@ -242,7 +298,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         fun follow() {
             var most = Change.NONE
-            for (p in pieces) most = maxOf(most, p.follow(view))
+            holders.next()
+            for (p in pieces) most = maxOf(most, p.follow(view, holders))
             if (most == Change.PLACE) order() else if (most == Change.LOOK) draw() else if (most == Change.MOVE) moving.invalidateSelf()
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (pieces.any { it.moves }) { view.removeCallbacks(still); view.postDelayed(still, STILL_MS + 1) }
@@ -258,7 +315,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (p.overlaps) p.giveBack()
                 val shadows = p.surface?.boxShadows ?: continue
                 if (!p.shown) continue
-                fun reached(o: Piece) = o.shown && shadows.strength(p.box, o.box) >= FAINTEST
+                // Most cards are nowhere near: only the few a shadow gets to are worth asking how strong it is there.
+                val near = RectF(p.box).apply { inset(-shadows.reach.toFloat(), -shadows.reach.toFloat()) }
+                fun reached(o: Piece) = o.shown && RectF.intersects(near, o.box) && shadows.strength(p.box, o.box).also { weighed++ } >= FAINTEST
                 earlier[i] = (0 until i).filter { reached(pieces[it]) }.toIntArray()
                 for (k in i + 1 until pieces.size) if (pieces[k].tinted && reached(pieces[k])) colored += pieces[k]
             }
@@ -377,6 +436,12 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     internal companion object {
         /** How often a ground worked out which cards its shadows reach (tests). */
         var ordered = 0
+            private set
+
+        /** Views looked at so far to find out where the cards are, each card's own aside; and pairs of cards asked how strong a shadow is (tests). */
+        var climbed = 0
+            private set
+        var weighed = 0
             private set
 
         /** How often one asked for its shadows to be drawn again (tests). */

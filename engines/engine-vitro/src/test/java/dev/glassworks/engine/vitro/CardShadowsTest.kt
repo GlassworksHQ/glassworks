@@ -315,6 +315,25 @@ class CardShadowsTest {
         }
     }
 
+    /** A frame looks at what holds the cards once, not again for each card; and only cards near each other are asked for a shadow between them. */
+    @Test fun manyCardsCostLittleMore() {
+        val counts = listOf(10, 40).map { n ->
+            show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[${List(n) { tile }.joinToString()}]}]}""", shadow = "0 8px 32px rgba(255,0,0,0.4)")
+            assertEquals(n, cards.size)
+            val climbed = CardShadows.climbed
+            view.viewTreeObserver.dispatchOnPreDraw()
+            val weighed = CardShadows.weighed
+            val ordered = CardShadows.ordered
+            cards.last().let { it.offsetTopAndBottom(1) }
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("one card laid out elsewhere", 1, CardShadows.ordered - ordered)
+            (CardShadows.climbed - climbed) / 2 to CardShadows.weighed - weighed
+        }
+        assertTrue("a frame looks at something: $counts", counts[0].first > 0)
+        assertEquals("views looked at for 10 cards and for 40", counts[0].first, counts[1].first)
+        assertTrue("each asks only its neighbors: $counts", counts[1].second <= 40 * 2 && counts[1].second > 40)
+    }
+
     /** A page at rest asks for nothing. */
     @Test fun atRestNothingIsRecorded() {
         glass("0 0 0 6px rgb(255,0,0)", scrolls = false)
