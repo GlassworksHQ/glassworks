@@ -319,17 +319,14 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private fun small(bitmap: Bitmap) {
         shrinking = bitmap.takeIf { held === it }
         held = null
-        pictures.copying(bitmap)
         val key = smallKey()
         val generation = VitroImageCache.generation
         val trim = VitroImageCache.trimEpoch
         key?.let(VitroImageCache::getBitmap)?.takeIf { max(it.width, it.height) <= VitroCardContext.MAX_IMAGE_DIM }?.let { cached ->
             // Not while the one that asked is still counting what it holds ([BigPictures.hold]).
             val (ask, turn) = asked to ++step
-            ctx.main.post {
-                if (stillSmall(ask, turn)) put(cached)
-                pictures.copiedFrom(bitmap, view)
-            }
+            postCopy(bitmap) { if (stillSmall(ask, turn)) put(cached) }
+            pictures.copying(bitmap)
             pictures.await(this)
             return
         }
@@ -341,12 +338,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val turn = ++step
         // Ahead of what's being loaded: until it's there the large one is still held.
         ImagePool.runFirst {
-            val copy = try {
+            // A rejected resize must wake the same waiters as one that ran out of memory.
+            val copy = runCatching {
                 shrink(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()))
-            } catch (_: OutOfMemoryError) {
-                null
-            }
-            ctx.main.post {
+            }.getOrNull()
+            postCopy(bitmap) {
                 // Unless another picture, or this one sharp again, came first.
                 if (copy != null && key != null) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
@@ -357,10 +353,21 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                         pictures.keep(this, bitmap) { small(bitmap) }
                     }
                 }
+            }
+        }
+        // Register only once queued. Neither the swap nor recycling can run until this main-thread call returns.
+        pictures.copying(bitmap)
+        pictures.await(this)
+    }
+
+    private inline fun postCopy(bitmap: Bitmap, crossinline swap: () -> Unit) {
+        ctx.main.post {
+            try {
+                swap()
+            } finally {
                 pictures.copiedFrom(bitmap, view)
             }
         }
-        pictures.await(this)
     }
 
     /** The copy can arrive after a scroll back but before the next look. Reclaim the original while it's still shown. */

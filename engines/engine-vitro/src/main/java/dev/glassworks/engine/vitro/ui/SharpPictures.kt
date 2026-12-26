@@ -66,7 +66,13 @@ internal object SharpPictures {
     private fun letGo(bitmap: Bitmap, view: View, released: () -> Unit = {}) {
         if (used(bitmap)) return released()
         val faded = faded(view)
-        afterAFrame { free(bitmap, view, faded); released() }
+        afterAFrame {
+            try {
+                free(bitmap, view, faded)
+            } finally {
+                released()
+            }
+        }
     }
 
     private fun free(bitmap: Bitmap, view: View, faded: Float) {
