@@ -84,9 +84,15 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     private val followed = HashSet<View>()
     private var attached = false
 
-    /** [view] asked for a redraw. A graph or a text in a card does so for its card, too ([CardSurface.onDescendantInvalidated]). */
+    /**
+     * [view] asked for a redraw. A graph or a text in a card does so for its card, too ([CardSurface.onDescendantInvalidated]). One no card
+     * depends on, as the scroller, which does so in every frame of a scroll, isn't kept: then the next look has nothing to do (#4604).
+     */
     fun changed(view: View) {
-        if (!attached || view !is ViewGroup || !changed.add(view) || changed.size <= MOST) return
+        if (!attached || view !is ViewGroup || views.values.none { grounds -> grounds.any { it.concerns(view) } }) return
+        if (!changed.add(view)) return
+        noted++
+        if (changed.size <= MOST) return
         // Behind another page for days, cards come and go: none is held for that, and all are looked at once it's back.
         changed.clear()
         all = true
@@ -115,7 +121,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     /** The frame that was looked at is drawn now, with none to keep it back. */
     override fun onDraw() {
         if (!host.isShown) return
-        undrawn.clear()
+        if (undrawn.isNotEmpty()) undrawn.clear()
         all = false
     }
 
@@ -132,8 +138,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             followed.retainAll { it.parent === content }
         }
         // What this frame's look changes itself is for the next one.
-        undrawn += changed
-        changed.clear()
+        if (changed.isNotEmpty()) {
+            undrawn += changed
+            changed.clear()
+        }
         if (undrawn.size > MOST) {
             undrawn.clear()
             all = true
@@ -174,61 +182,6 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         if (v !is ViewGroup || v is ViewFooterLayout || scrolls && (v !is ScrollView || ground.parent is ScrollView)) return
         val on = if (v !is CardSurface && v.groundBackground.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) v else ground
         for (i in 0 until v.childCount) v.getChildAt(i).let { walk(it, if (v is ScrollView) it else on, into) }
-    }
-
-    /**
-     * Where each thing that holds cards is on [ground], worked out once a frame and not again for every card in it: with 128 cards, each
-     * one's whole way up took an NSPanel 4.6 ms in the glass, which does the same as this now ([CardGlass], with a clip of its own).
-     */
-    private class Holders(private val ground: View) {
-        class Holder {
-            var frame = 0
-            var x = 0f
-            var y = 0f
-            var alpha = 1f
-            var shown = true
-            private var scrollX = 0
-            private var scrollY = 0
-
-            /** Something of this isn't as it was when it was last worked out. */
-            var changed = true
-                private set
-
-            /** [v] is there now. */
-            fun settle(v: View, x: Float, y: Float, alpha: Float, shown: Boolean, moved: Boolean) {
-                changed = this.x != x || this.y != y || this.alpha != alpha || this.shown != shown || this.moved || moved || scrollX != v.scrollX || scrollY != v.scrollY
-                this.x = x
-                this.y = y
-                this.alpha = alpha
-                this.shown = shown
-                this.moved = moved
-                scrollX = v.scrollX
-                scrollY = v.scrollY
-            }
-
-            /** It, or something that holds it, is moved, turned or scaled: its cards are looked at one by one. */
-            var moved = false
-        }
-
-        private val all = WeakHashMap<View, Holder>()
-        private var frame = 0
-
-        fun next() { frame++ }
-
-        fun of(v: View): Holder {
-            val h = all.getOrPut(v) { Holder() }
-            if (h.frame == frame) return h
-            climbed++
-            h.frame = frame
-            val parent = v.parent as? ViewGroup
-            if (v === ground || parent == null) return h.also { it.settle(v, 0f, 0f, 1f, shown = v === ground, moved = false) }
-            val up = of(parent)
-            h.settle(
-                v, up.x + v.left - parent.scrollX, up.y + v.top - parent.scrollY, up.alpha * v.alpha,
-                shown = up.shown && v.visibility == View.VISIBLE, moved = up.moved || !v.matrix.isIdentity,
-            )
-            return h
-        }
     }
 
     /** Nothing, a moving card's look, whether one moves or how it stands there faded, or anything its neighbors' shadows go by. */
@@ -376,7 +329,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             var y = 0f
             var v: View = card
             while (v !== ground) {
-                climbed++
+                Holders.climbed++
                 if (v.visibility != View.VISIBLE) shown = false
                 alpha *= v.alpha
                 val parent = v.parent as? ViewGroup ?: run { shown = false; return }
@@ -454,14 +407,22 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (piece != null || v === view) continue
                 // In a software layer nothing below it is told.
                 val any = v.layerType == View.LAYER_TYPE_SOFTWARE
+                // Most of a column's cards are in the column itself, one after the other.
+                var last: Any? = this
+                var moved = any
                 for (p in within()[v] ?: continue) {
-                    val parent = p.card.parent as? ViewGroup
-                    if (any || parent == null || p.cameOrWent || holders.of(parent).changed) pick(p)
+                    val parent = p.card.parent
+                    if (parent !== last) moved = any || parent !is ViewGroup || holders.of(parent).changed
+                    last = parent
+                    if (moved || p.cameOrWent) pick(p)
                 }
             }
             if (move) for (p in pieces) if (p.moves) pick(p)
             return picked
         }
+
+        /** Whether a change of [v] may be one of a card's here. */
+        fun concerns(v: View): Boolean = v in byCard || within?.containsKey(v) != false
 
         private fun within(): Map<View, List<Piece>> = within ?: HashMap<View, ArrayList<Piece>>().also { map ->
             for (p in pieces) {
@@ -476,6 +437,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** Looks at the cards [changed] may be about, or at all when it's null. Those it looked at. */
         fun follow(changed: Set<View>?): List<Piece> {
+            if (changed != null && changed.isEmpty() && !fresh && !redo && !move && waiting.isEmpty) return emptyList()
             holders.next()
             if (changed == null) within = null
             val these = if (changed == null || fresh || redo) pieces else among(changed)
@@ -741,6 +703,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** Whether Android tells [changed] of all that changes in [VitroView]: from Android 8 on, drawn by the graphics chip (or a test's answer). */
         internal var told: (View) -> Boolean = { Platform.hasDescendantInvalidated && it.isHardwareAccelerated }
 
+        /** Changed views kept so far for the next look (tests). */
+        var noted = 0
+            private set
+
         /** Cards looked at so far for a change (tests). */
         var looked = 0
             private set
@@ -749,9 +715,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         var ordered = 0
             private set
 
-        /** Views looked at so far to find out where the cards are, each card's own aside; and pairs of cards asked how strong a shadow is (tests). */
-        var climbed = 0
-            private set
+        /** Pairs of cards asked so far how strong a shadow is (tests). */
         var weighed = 0
             private set
 
