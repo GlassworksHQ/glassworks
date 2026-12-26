@@ -419,7 +419,9 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             heading.measure(exactly(w - nameLeft - if (middle) nameLeft else right), free)
             nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
         }
-        lineAt = nameTop + heading.measuredHeight + px(if (small) AIR_DP else 16f)
+        // Above the keys it's at the same height whatever the name's size, clear of the buttons beside that.
+        lineAt = if (small) nameTop + heading.measuredHeight + px(AIR_DP)
+            else maxOf(nameTop + heading.measuredHeight + px(AIR_DP), outTop + px(LINE_DP), outTop + (back.measuredHeight + off.measuredHeight) / 2)
         size(line, WORDS)
         val slot = briefs.maxOfOrNull { high(it, room) } ?: 0
         dotsAt = lineAt + slot + px(AIR_DP)
@@ -645,6 +647,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         const val AIR_DP = 12f
         /** Between the name and a button beside it. */
         const val BESIDE_DP = 20f
+        /** From the top of the way back down to the line under the name. */
+        const val LINE_DP = 57f
         const val WORDS = 14.5f
         val QUIET = Color.rgb(29, 30, 35)
         const val CLIMB_MS = 350L
