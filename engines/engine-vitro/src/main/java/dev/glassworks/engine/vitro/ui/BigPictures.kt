@@ -209,7 +209,8 @@ internal class BigPictures(private val limit: Long) {
         if (tight) return false
         val away = owner.away()
         // Until the copies finish, even an empty place may be needed by a visible photo still loading.
-        if (away > 0 && reusing == null) return !releasing && used + cost(bytes) <= limit
+        // Prefetch may trade color for sharpness, but it must leave every other picture sharp.
+        if (away > 0 && reusing == null) return !releasing && total(holds.values, allowDim = true) + cost(bytes) <= limit
         val nearer = holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values
         return if (reusing != null) total(nearer, listOf(reusing), allowDim = true) <= limit else total(nearer, allowDim = true) + cost(bytes) <= limit
     }

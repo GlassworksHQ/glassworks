@@ -16,6 +16,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -187,7 +189,7 @@ class BigPicturesTest {
             assertEquals(480, photo!!.width)
 
             scroll.goTo(2)
-            until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 }
+            until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 && !rows[0].picturesForTests.releasing }
             assertEquals("the photo is sharp", 1440, photo!!.width)
             assertEquals("and so is the plan", 1440 to Bitmap.Config.RGB_565, plans.last().run { width to config })
             assertTrue(rows[0].picturesForTests.used <= 10 * mb)
@@ -231,6 +233,27 @@ class BigPicturesTest {
 
     /** What a picture of 1440 x 810 counts for, in 16 bits. */
     private val pale = 2 * 2 * 1440L * 810
+
+    @Test fun theFullPlanCountsUntilItsCopyArrives() = page(limit = 8 * mb) { _, rows ->
+        val dimmer = SizedPicture.dimmer
+        val release = CountDownLatch(1)
+        val pictures = rows[0].picturesForTests
+        var plan: Bitmap? = null
+        try {
+            SizedPicture.dimmer = { if (release.await(15, TimeUnit.SECONDS)) dimmer(it) else null }
+            rows[0].load(planPng) { plan = it }
+            until { pictures.releasing }
+            assertTrue(pictures.releasing)
+            assertEquals(Bitmap.Config.ARGB_8888, plan?.config)
+            assertEquals(2 * pale, pictures.used)
+        } finally {
+            release.countDown()
+            SizedPicture.dimmer = dimmer
+        }
+        until { !pictures.releasing }
+        assertEquals(Bitmap.Config.RGB_565, plan?.config)
+        assertEquals(pale, pictures.used)
+    }
 
     /** The same plan twice, with room for it in full color but not for a copy beside it: they do without their colors together, and have them back together. */
     @Test fun aPlanInTwoCardsIsOnePicture() = served(10 * mb) { scroll, rows ->
@@ -320,7 +343,7 @@ class BigPicturesTest {
         val seen = List(2) { ArrayList<Bitmap>() }
         plans[0].load(planPng) { it?.let(seen[0]::add) }
         plans[1].load(planSvg("<rect width=\"1920\" height=\"1080\" fill=\"#1e242c\"/>")) { it?.let(seen[1]::add) }
-        until { seen.all { it.lastOrNull()?.config == Bitmap.Config.RGB_565 } }
+        until { seen.all { it.lastOrNull()?.config == Bitmap.Config.RGB_565 } && !plans[0].picturesForTests.releasing }
         assertEquals("no room for the colors of either", 2 * pale, plans[0].picturesForTests.used)
         val shown = seen[stays].size
         pass(500)
