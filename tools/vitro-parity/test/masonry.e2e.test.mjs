@@ -114,6 +114,8 @@ test('masonry: HA placed every card by its settled size the first time: nothing 
 test('masonry: a size that is always late: three re-layouts at most, and the cards left off (4: every card after the first) are counted', { skip, timeout: 60_000 }, async () => {
   const { browser, page } = await open(Infinity);
   try {
+    // As in the device run: the page's Date stands still, and the wait for HA's cards has to end all the same.
+    await page.evaluate(() => { const at = Date.now(); Date.now = () => at; });
     let r;
     for (let i = 0; i < 4; i++) r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
     assert.equal(r.masonryRelayouts, 3);
