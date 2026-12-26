@@ -790,12 +790,20 @@ class GeneratedParityShards(unittest.TestCase):
         gradle = (ROOT / 'engines/engine-vitro/build.gradle.kts').read_text(encoding='utf-8')
         self.assertIn('if (findProperty("vitroParityShards") != "true") exclude("**/VitroParityHarnessShard*", "**/VitroA11yCorpusShard*")', gradle)
 
-    def test_no_class_the_other_vitro_jobs_leave_out_goes_unrun(self):
-        tests = self.jobs['app-tests-vitro']
-        left_out = {c for line in re.findall(r'-PvitroTestsExclude=(\S+)', tests) for c in line.split(',')}
-        self.assertEqual(len(re.findall('-PvitroTestsExclude=', tests)), 2)
-        run = set(re.findall(r'--tests (\S+)', tests)) | set(re.findall(r"--tests '([^']*)'", self.jobs['vitro-parity-generated']))
-        self.assertEqual(left_out - run, set())
+    def test_each_vitro_unit_test_has_one_runner(self):
+        # Gradle assigns each class one index. Every index must run once, with exactly the
+        # classes run separately on the parity runner left out of every numbered shard.
+        tasks = re.findall(r"^ +tasks: '([^']+)'$", self.jobs['app-tests-vitro'], re.M)
+        separate = [pattern for task in tasks for pattern in re.findall(r'--tests (\S+)', task)]
+        numbered = [task for task in tasks if '--tests ' not in task]
+        self.assertTrue(separate)
+        self.assertEqual(len(separate), len(set(separate)))
+        self.assertTrue(numbered)
+        self.assertCountEqual([re.search(r'-PvitroTestsShard=(\S+)', task)[1] for task in numbered],
+                              [f'{i}/{len(numbered)}' for i in range(len(numbered))])
+        for task in numbered:
+            excluded = re.search(r'-PvitroTestsExclude=(\S+)', task)[1].split(',')
+            self.assertCountEqual(excluded, separate)
 
     def test_coverage_counts_the_shards_there_are(self):
         n = re.search(r'const val SHARDS = (\d+)\n', (self.KT / 'ParityModel.kt').read_text(encoding='utf-8'))[1]
