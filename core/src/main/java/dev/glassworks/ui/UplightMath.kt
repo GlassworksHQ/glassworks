@@ -196,7 +196,14 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                     if (.2126 * linear[r] + .7152 * linear[g] + .0722 * linear[b] <= limit) break
                     for (c in 0..2) px[o + c] = (px[o + c] - 1).toByte()
                 }
-                px[o + 3] = a.toByte()
+                // At low levels Android can round night over night a step darker. Let the ground
+                // show through at the rim, removing its share from the premultiplied picture.
+                val alpha = if (limit == null) a else pixel[3].roundToInt()
+                if (limit != null && alpha < 255) for (c in 0..2) {
+                    val ground = (night[c] * (255 - alpha) + 127) / 255
+                    px[o + c] = ((px[o + c].toInt() and 255) - ground).coerceIn(0, alpha).toByte()
+                }
+                px[o + 3] = alpha.toByte()
             }
             return px
         }

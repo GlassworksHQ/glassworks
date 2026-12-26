@@ -143,7 +143,9 @@ class UplightTest {
         val px = wash.bake((wash.width * scale).toInt(), (wash.height * scale).toInt())
         var peak = 0.0
         for (i in px.indices step 4) {
-            val rgb = ((px[i].toInt() and 255) shl 16) or ((px[i + 1].toInt() and 255) shl 8) or (px[i + 2].toInt() and 255)
+            val remaining = 255 - (px[i + 3].toInt() and 255)
+            fun overNight(c: Int, base: Int) = (px[i + c].toInt() and 255) + (base * remaining + 127) / 255
+            val rgb = (overNight(0, 10) shl 16) or (overNight(1, 11) shl 8) or overNight(2, 15)
             peak = maxOf(peak, Themes.luminance(rgb))
         }
         return peak
