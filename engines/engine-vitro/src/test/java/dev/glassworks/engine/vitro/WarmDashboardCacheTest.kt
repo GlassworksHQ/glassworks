@@ -223,6 +223,50 @@ class WarmDashboardCacheTest {
     }
 
     @Test
+    fun reconnectComparesEachAnswerWithTheRecordOnDisk() {
+        val first = cache()
+        first.putThemes(key, themes)
+        first.putUserTheme(key, ProfileTheme("glass", false))
+        first.putResources(key, resources)
+        val c = cache()
+        val stamp = now
+        c.putThemes(key, themes)
+        c.putUserTheme(key, ProfileTheme("glass", false))
+        c.putResources(key, resources)
+        assertEquals("no write on reconnect", stamp, now)
+
+        c.putResources(key, resources.toList())
+        assertFalse(load(cache()).resources!!.bubbleModules)
+        c.putResources(key, resources.reversed())
+        assertEquals(resources.reversed(), load(cache()).resources!!.toList())
+        val updated = themes.copy(haVersion = "2026.12.2")
+        c.putThemes(key, updated)
+        val saved = load(cache())
+        assertEquals(updated, saved.themes)
+        assertEquals(ProfileTheme("glass", false), saved.userTheme)
+        assertEquals(resources.reversed(), saved.resources!!.toList())
+    }
+
+    @Test
+    fun aFailedServerWriteKeepsTheOldAnswerAndRetriesTheSameChange() {
+        val c = cache()
+        c.putThemes(key, themes)
+        val old = ProfileTheme("glass", false)
+        val changed = ProfileTheme("glass", true)
+        c.putUserTheme(key, old)
+        val tmp = File(dir, "s-${key.digest}.json.tmp")
+        assertTrue(tmp.mkdir())
+        c.putUserTheme(key, changed)
+        assertEquals(old, load(c).userTheme)
+        assertEquals(old, load(cache()).userTheme)
+        if (tmp.exists()) assertTrue(tmp.delete())
+        c.putUserTheme(key, changed)
+        val saved = load(cache())
+        assertEquals(changed, saved.userTheme)
+        assertEquals(themes, saved.themes)
+    }
+
+    @Test
     fun removeDashboardForgetsOnlyThatOne() {
         val c = cache()
         c.putThemes(key, themes)
