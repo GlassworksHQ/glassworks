@@ -27,6 +27,19 @@ private const val THIN = 5f
 /** How many parts of a px the shapes are looked at in. */
 private const val FINE = 4f
 
+/** How many lines and areas were outlined to find the one under a finger (tests: none where every line is touched already). */
+internal var outlinesMade = 0
+    private set
+
+/**
+ * [under], for a chart whose [lit] lines have a point at the time and are touched anyway: only where one of [colors] isn't, as
+ * it outlines every line, for each move of a finger too.
+ */
+internal fun ChartScene.alsoUnder(x: Float, y: Float, colors: Collection<Int>, lit: Collection<Int>): Int? {
+    val touched = lit.mapTo(HashSet()) { it and RGB }
+    return if (colors.all { it and RGB in touched }) null else under(x, y, colors)
+}
+
 /**
  * The color of the line or area of [colors] that a finger at [x], [y] is on, or the nearest to it: ECharts has that series
  * touched as well as those with a point at the time (`toggleHoverEmphasis`, LineView.ts). As zrender finds it (`findHover`,
@@ -39,7 +52,7 @@ internal fun ChartScene.under(x: Float, y: Float, colors: Collection<Int>): Int?
     val near = Region(0, 0, side, side)
     val place = Matrix().apply { setTranslate(REACH + 1 - x, REACH + 1 - y); postScale(FINE, FINE) }
     val pen = Paint().apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.BEVEL; strokeCap = Paint.Cap.BUTT }
-    fun shape(path: Path) = Region().takeIf { it.setPath(Path().also { to -> path.transform(place, to) }, near) }
+    fun shape(path: Path) = Region().also { outlinesMade++ }.takeIf { it.setPath(Path().also { to -> path.transform(place, to) }, near) }
     val shapes = order.asReversed().mapNotNull { item ->
         when {
             item is ChartScene.Stroke && item.dash == null && item.color and RGB in ours ->

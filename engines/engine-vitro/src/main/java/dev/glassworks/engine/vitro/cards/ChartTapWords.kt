@@ -91,7 +91,7 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val rows = said.flatMap { rows(it, time) }
         if (rows.isEmpty()) return null
         val points = said.map { it.colorAt(time) to valueAt(it.xs, it.ys, time) }.filter { !it.second.isNaN() }
-        val marks = line(scene, time, x, ctx.theme, points, dots = true, under = scene.under(x, y, spec.linesShown().map { it.color }))
+        val marks = line(scene, time, x, ctx.theme, points, dots = true, under = scene.alsoUnder(x, y, spec.linesShown().map { it.color }, points.map { it.first }))
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, listOf(plain(time(time))) + rows))), marks, level = false)
     }
 
@@ -205,7 +205,7 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
             rows += ChartTip.Row(d.color, seriesName(id, type), words(id, value), ltr = true)
         }
         if (rows.isEmpty()) return null
-        val under = if (out.bars == null) scene.under(x, y, drawn.map { it.color }) else null
+        val under = if (out.bars == null) scene.alsoUnder(x, y, drawn.map { it.color }, points.map { it.first }) else null
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, x, ctx.theme, points, under = under), level = false)
     }
 

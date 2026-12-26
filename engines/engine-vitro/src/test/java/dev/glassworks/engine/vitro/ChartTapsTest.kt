@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.cards.TimelineWords
 import dev.glassworks.engine.vitro.cards.linesShown
 import dev.glassworks.engine.vitro.cards.nearestTime
 import dev.glassworks.engine.vitro.cards.onTapAt
+import dev.glassworks.engine.vitro.cards.outlinesMade
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
 import dev.glassworks.engine.vitro.cards.under
 import dev.glassworks.engine.vitro.data.EntityState
@@ -234,6 +235,18 @@ class ChartTapsTest {
         val x = scene.xOf(now - 2.0 * hour)
         assertEquals(setOf(inside, outside), words.at(scene, x, scene.yOf!!(3.0).toFloat())!!.marks.lit)
         assertEquals(setOf(inside), words.at(scene, x, scene.yOf!!(21.0).toFloat())!!.marks.lit)
+    }
+
+    /** A drag along a chart asks this for every move: no line is outlined where each has a point, and is touched, already. */
+    @Test fun noLineIsLookedForWhereAllAreTouched() {
+        sensor("sensor.in", "Inside")
+        sensor("sensor.out", "Outside")
+        val inside = entity("sensor.in", "Inside", 4.0 to "20", 2.0 to "21")
+        val before = outlinesMade
+        assertEquals(2, history(2.0, inside, entity("sensor.out", "Outside", 4.0 to "3", 2.0 to "4"))!!.marks.lit.size)
+        assertEquals(before, outlinesMade)
+        history(2.0, inside, entity("sensor.out", "Outside", 4.0 to "3"))
+        assertTrue("one without a point: looked for", outlinesMade > before)
     }
 
     /** ECharts' `_changePolyState`: the area under a touched line is brighter as well, as see-through as it was. */
