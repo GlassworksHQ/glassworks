@@ -129,12 +129,12 @@ internal fun VitroCardContext.headerText(): VitroCardContext {
  * `--ha-font-size-2xl`, which is 24 px unless a theme sets it. No larger than [LARGEST], whatever a theme says.
  */
 internal fun VitroCardContext.titleSize(): Float {
-    if (titleSizeCss.isNaN()) {
+    if (scope.titleSizeCss.isNaN()) {
         val size = (cssVarFontSize("ha-card-header-font-size") ?: cssVarFontSize("ha-font-size-2xl") ?: TITLE_SIZE).coerceAtMost(LARGEST)
         // The scale is taken out of HA's own size again, which leaves it a hair off.
-        titleSizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+        scope.titleSizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
     }
-    return titleSizeCss
+    return scope.titleSizeCss
 }
 
 /** A card's title's color, `--ha-card-header-color`, or [own]. */
