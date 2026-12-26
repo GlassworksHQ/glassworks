@@ -88,8 +88,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+    /** `--ha-font-size-l`: a footer's name and state, and picture-glance's title on a line twice as high. */
+    private val largeCss = ctx.pageSize(PageSize.L)
     /** The footer's state, at the end when the name shows too. */
-    private val stateCaption = textView(ctx, 16f, barText, Inter.REGULAR).apply {
+    private val stateCaption = textView(ctx, largeCss, barText, Inter.REGULAR).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
         transformationMethod = PageParagraph
@@ -272,8 +274,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" && (showName || showState)) {
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
-            caption.textSize = ctx.scaledSp(16f)
-            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            caption.textSize = ctx.scaledSp(largeCss)
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(largeCss))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = if (showName && showState) {
                 // `.footer.both`: the footer's ellipsis is on a flex container, which never draws one; its name and
@@ -294,8 +296,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
             // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
             // `justify-content: space-between` does.
-            caption.textSize = ctx.scaledSp(16f)
-            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
+            caption.textSize = ctx.scaledSp(largeCss)
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(largeCss))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val cardShowState = config.raw.opt("show_state") == true
             val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
@@ -305,7 +307,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 VitroAccess.notAControl(this)
                 setBackgroundColor(barFill)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
-                if (!glanceTitle.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
+                if (!glanceTitle.isNullOrEmpty()) minimumHeight = ctx.px(8f + 2f * largeCss * ctx.theme.fontScale)
                 addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))

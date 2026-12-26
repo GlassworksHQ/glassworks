@@ -25,7 +25,6 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -135,7 +134,7 @@ internal class TextButtonGroup(private val ctx: VitroCardContext) : ViewGroup(ct
  */
 @SuppressLint("ViewConstructor")
 internal class FeatureTextButton(private val ctx: VitroCardContext) : FrameLayout(ctx.context) {
-    private val label: TextView = cssLine(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+    private val label: TextView = cssLine(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = Int.MAX_VALUE
         ellipsize = null
         cssWrap()
