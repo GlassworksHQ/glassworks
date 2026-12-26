@@ -54,6 +54,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A media duration with fractional seconds | The browser's duration formatter can reject fractions. The fallback can round the seconds to 60 | Shows up to three decimal places and carries a rounded minute or hour | A clip lasting 59.9 seconds reads `00:59.9`, and 59.9999 seconds reads `01:00` | `HaMoneyTest` |
 | Where a line of Thai breaks in a narrow entities row | GeckoView finds Thai words with a language model, which can split one: "พฤศจิกายน" (November) loses its last letter to the next line at 150 px (seen on its page) | The word stays whole, as Android's dictionary has it | Matching it would mean shipping GeckoView's model, to break inside a word. Most text breaks the same in both | #4092, no test |
 | "fi" and "fl" in a one-line label, such as "Office" | GeckoView draws the letters apart (measured on its page, 14 px at 1.5x: "Office" is 1.75 device px wider) | Android joins them, so the label is a little narrower. Where it's too long, its "…" can stand a letter or two elsewhere, or it just fits. A text that wraps breaks where GeckoView's does | Setting them apart keeps such a label out of Android 10's text cache, so it's measured again each time. Of the 4,422 names and texts in our sample dashboards, 114 have such a pair | #3509, #2809, `OptionalLigaturesTest` |
 

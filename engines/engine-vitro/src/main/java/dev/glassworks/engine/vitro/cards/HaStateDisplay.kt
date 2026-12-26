@@ -399,14 +399,17 @@ internal object HaStateDisplay {
         return (HaDisplay.attributeLabel(s, attribute, text, HaRelease.has(HaChange.GROUP_ATTRIBUTE_VALUES, config)) ?: text) to ""
     }
 
-    /** HA's `formatDurationDigital` for whole hours, minutes and seconds: "1:02:03" or "02:03". */
+    /** Round once at the fallback formatter's millisecond precision so seconds can carry into minutes. */
     private fun durationDigital(v: Double): String {
-        val h = floor(v / 3600).toLong()
-        val m = floor((v % 3600) / 60).toLong()
-        val s = v % 60
-        val sec = HaFormat.formatNumber(s, HaLocale.current, HaFormat.NumberOptions(maximumFractionDigits = 0)).padStart(2, '0')
-        val min = m.toString().padStart(2, '0')
-        return if (h > 0) "$h:$min:$sec" else "$min:$sec"
+        if (!v.isFinite()) return jsString(v)
+        val ms = (kotlin.math.abs(v) * 1000).roundToLong()
+        val hours = ms / 3_600_000
+        val min = (ms / 60_000 % 60).toString().padStart(2, '0')
+        val seconds = ms % 60_000 / 1000.0
+        val sec = HaFormat.formatNumber(seconds, options = HaFormat.NumberOptions(maximumFractionDigits = 3, useGrouping = false))
+        val sign = if (v < 0 && ms > 0) "-" else ""
+        val time = if (hours > 0) "$hours:$min" else min
+        return "$sign$time:" + (if (seconds < 10) "0" else "") + sec
     }
 
     /** HA's `getWeatherUnit`. */
