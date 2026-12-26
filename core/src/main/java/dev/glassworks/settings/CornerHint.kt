@@ -12,6 +12,7 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -42,8 +43,10 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     private val gotIt = g.text(15f, Glass.BG, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }
-        setPadding(px(18f), px(10f), px(18f), px(10f))
+        // A finger has 48 dp; what's white of it is lower.
+        background = InsetDrawable(GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }, 0, px(5f), 0, px(5f))
+        minHeight = px(48f)
+        setPadding(px(18f), px(15f), px(18f), px(15f))
         isClickable = true
         isFocusable = true
         setOnClickListener { onDismiss?.invoke() }
@@ -61,11 +64,11 @@ class CornerHint(context: Context) : FrameLayout(context) {
             setStroke(px(1f).coerceAtLeast(1), Color.argb(30, 255, 255, 255))
         }
         elevation = 8 * g.dp
-        setPadding(px(20f), px(18f), px(20f), px(18f))
+        setPadding(px(20f), px(18f), px(20f), px(13f))
         addView(heading)
         addView(detail, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
         addView(dots, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(13f) })
-        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
+        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(9f) })
     }
 
     init {

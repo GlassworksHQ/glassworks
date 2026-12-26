@@ -472,7 +472,9 @@ This is the part that removes the login screen. Implemented in `auth/` (`OAuth.k
 The original design notes:
 
 - **QR → phone → HA OAuth.** The panel runs a tiny HTTP server (e.g. `:8099`) and shows a QR code for
-  `http://<panel-ip>:8099/signin`. That page says what signing in is for (#63: "Sign in this panel.",
+  `http://<panel-ip>:8099/signin?<six letters or digits>`. Those are new with every new code (`SetupSignals.code`) and only let the
+  panel's screen follow the phone that scanned this one ("Now sign in on your phone"). They protect nothing: without them the
+  page signs in just the same. It says what signing in is for (#63: "Sign in this panel.",
   the Home Assistant address, and that the panel never sees the password); its *Continue to Home
   Assistant* (`/signin/continue`) redirects the phone to HA's standard OAuth endpoint:
   `/auth/authorize?client_id=http://<panel-ip>:8099/&redirect_uri=http://<panel-ip>:8099/callback`.
@@ -661,7 +663,8 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    home", after 6 seconds "Still looking", after 12 "Where's your home?" with **Look again**, **Type its address** and
    **Change Wi-Fi**. It goes on looking all the same (`HaDiscovery.findAgain`), and a home that answers late is taken, unless
    somebody is typing. With more than one it asks "Which one is yours?" (`HaDiscovery.homes`); until somebody picks, the first
-   one stays, where the last one to answer used to win.
+   one stays, where the last one to answer used to win. One that was picked stays until somebody picks again, which the code's
+   back arrow leads to. The code comes once the pick is saved, so it never leads to another home.
    Then "Scan to sign in", the QR code, and "Sign in on this panel instead". The screen follows the phone
    (`SignInServer.Phone`, `SetupSignals.phone`): "Now sign in on your phone" once it opened the code, "Here's a new code"
    when that ran out, "That didn't work" when Home Assistant said no. It is answered by a refresh
@@ -700,7 +703,7 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    network's dataset); an account that isn't an administrator can't see it. The other two modes are chosen in Settings, and
    one that is on already is shown by its name. All four names are under More.
    Continue applies it through the same request as the installer's `radio.set_mode`, within 30 s. Then the mode's follow-up card,
-   the one Settings → Radio shows: the ZHA serial path, the QR codes, or the Thread join, which starts by itself after "Join the network you have". The
+   the one Settings → Radio shows: the ZHA serial path, the QR codes, or the Thread join, which starts by itself after "Join the network you have" if the radio says it has no network. The
    step stays until its Continue. Answering persists `setup_radio_done` (so does a mode set from the
    web installer over the setup channel). A panel set up before the radio step existed has it marked
    done once at the first start of the new build (`RadioDefinition`'s one-time check: a known HA,

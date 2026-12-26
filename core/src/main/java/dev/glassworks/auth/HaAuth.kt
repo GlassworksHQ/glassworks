@@ -207,8 +207,10 @@ object HaAuth {
 
     /** Asks the sign-in's Home Assistant who it is and how its theme looks ([HaGatewayClient.greeting]), on a thread of its own. */
     internal fun askGreeting(done: (HaGatewayClient.Greeting?) -> Unit) {
-        val base = stored?.haBase ?: return done(null)
+        val from = stored ?: return done(null)
+        val base = from.haBase
         accessToken(force = false) { a ->
+            if (stored != from) return@accessToken askGreeting(done) // as in [askThreadNetwork]
             val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(null)
             Thread({
                 done(runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.greeting(base, token) }.getOrNull())
@@ -221,8 +223,11 @@ object HaAuth {
      * dataset. On a thread of its own.
      */
     fun askThreadNetwork(done: (ThreadKnown) -> Unit) {
-        val base = stored?.haBase ?: return done(ThreadKnown.UNKNOWN)
+        val from = stored ?: return done(ThreadKnown.UNKNOWN)
+        val base = from.haBase
         accessToken(force = false) { a ->
+            // Another sign-in came in between: its token is for its own Home Assistant, which is the one to ask now.
+            if (stored != from) return@accessToken askThreadNetwork(done)
             val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(ThreadKnown.UNKNOWN)
             Thread({
                 done(runCatching { HaThreadClient { url -> WsHaSocket.connect(url) }.hasPreferred(base, token) }.getOrDefault(ThreadKnown.UNKNOWN))
@@ -262,7 +267,8 @@ object HaAuth {
         // A sign-in started while a .local Home Assistant had no address yet trades its code through the one found since.
         // Once signed in, only a Manage session may replace the sign-in (signedIn).
         val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
-            reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone)
+            reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone,
+            onScreen = { dev.glassworks.setup.SetupSignals.code })
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {
             val page = context.glassworks.managePage(context, signIn, tokens, prefs)

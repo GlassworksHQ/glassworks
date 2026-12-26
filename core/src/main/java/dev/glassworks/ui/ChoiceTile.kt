@@ -138,6 +138,6 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         const val RADIUS = 18f
         const val ICON = 24f
         val LINE = 0xFFCBCCD5.toInt()
-        val BADGE = 0xFFE4E4E7.toInt()
+        val BADGE = 0xFFF4F4F5.toInt()
     }
 }

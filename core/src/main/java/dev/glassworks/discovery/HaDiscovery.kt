@@ -96,6 +96,7 @@ class HaDiscovery(
     }
 
     fun stop() {
+        if (exec.isShutdown) return
         exec.execute { stopBrowse() }
         exec.shutdown()
     }
@@ -181,8 +182,8 @@ class HaDiscovery(
         return changed
     }
 
-    private fun found(url: String, source: String, id: String? = null) {
-        if (store(url, source, id)) onChanged(url, source)
+    private fun found(url: String, source: String, id: String? = null, chosen: Boolean = false) {
+        if (store(url, source, id, chosen)) onChanged(url, source)
     }
 
     /**
@@ -204,8 +205,12 @@ class HaDiscovery(
         onHomes?.invoke()
     }
 
-    /** Forgets what was heard and looks anew: the panel has just come to a network, or somebody asked for it. */
+    /**
+     * Forgets what was heard and looks anew: the panel has just come to a network, or somebody asked for it. A home that was
+     * picked without a sign-in may be on another network: from here on it gives way as one that was only found.
+     */
     fun lookAgain() = later {
+        if (prefs.haUrlChosen && prefs.signedInAt == null && prefs.haUrlSource == SOURCE_MDNS) prefs.setHaUrl(prefs.haUrl, SOURCE_MDNS, prefs.haUrlId)
         heard.clear()
         homes = emptyList()
         stopBrowse()
@@ -216,10 +221,10 @@ class HaDiscovery(
      * Whoever sets the panel up picked [home], one of [homes]. It stays the panel's while it answers, whatever else is found.
      * [done] gets whether it's saved, on this object's thread.
      */
-    fun use(home: Found, done: (Boolean) -> Unit) = later {
-        val s = heard.firstOrNull { it.second == home }?.first
+    fun use(home: Found, done: (Boolean) -> Unit) = if (exec.isShutdown) done(false) else later {
+        val s = heard.firstOrNull { it.second.url == home.url }?.first
         val changed = prefs.haUrl != home.url
-        val saved = prefs.setHaUrl(home.url, SOURCE_MDNS, s?.id, chosen = true)
+        val saved = prefs.setHaUrl(home.url, SOURCE_MDNS, s?.id ?: prefs.haUrlId.takeIf { !changed }, chosen = true)
         if (saved && changed) onChanged(home.url, SOURCE_MDNS)
         done(saved)
     }
@@ -327,9 +332,12 @@ class HaDiscovery(
             is HaChoice.Step.Take -> step.urls.firstOrNull(::probe)?.let {
                 if (prefs.signedInAt == null) hear(s, it)
                 // Not signed in yet, and there's another one that answers: the first stays until somebody picks. The last one
-                // to answer used to win.
-                val another = prefs.signedInAt == null && known.isNotEmpty() && !s.isAt(known) && (s.id == null || s.id != prefs.haUrlId) && prefs.haUrlSource == SOURCE_MDNS
-                if (!another || !answers(known)) found(it, SOURCE_MDNS, s.id)
+                // to answer used to win. One that was picked stays even while it's silent: only it can move, and only then.
+                val chosen = prefs.haUrlChosen
+                val same = s.isAt(known) || (s.id != null && s.id == prefs.haUrlId)
+                val stays = prefs.signedInAt == null && known.isNotEmpty() && prefs.haUrlSource == SOURCE_MDNS &&
+                    if (same) chosen && it != known && answers(known) else chosen || answers(known)
+                if (!stays) found(it, SOURCE_MDNS, s.id, chosen && same)
             }
             is HaChoice.Step.Own ->
                 if (!answers(known)) step.urls.filter { it != known }.firstOrNull(::probe)?.let {

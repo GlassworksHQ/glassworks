@@ -69,6 +69,7 @@ class CornerHintTest {
         assertTrue(texts.toString(), CornerHint.TITLE in texts && CornerHint.DETAIL in texts)
 
         val gotIt = views(hint).filterIsInstance<TextView>().single { it.text == "Got it" }
+        assertTrue("room for a finger: ${gotIt.height}", gotIt.height >= 48 * gotIt.resources.displayMetrics.density - 1)
         gotIt.performClick()
         h.advance(2_500)
         assertFalse("Got it hides it", hint.isShowing)

@@ -27,8 +27,26 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     var onLookAgain: (() -> Unit)? = null
     var onChangeWifi: (() -> Unit)? = null
 
-    /** "That's my home", or one of several. */
+    /** "That's my home", or one of several: [picked] has to say how that went. */
     var onPick: ((HaDiscovery.Found) -> Unit)? = null
+
+    /** The one that was picked, until the panel uses it: the code before that would lead to the other one. */
+    private var picking: HaDiscovery.Found? = null
+
+    private fun pick(h: HaDiscovery.Found) {
+        if (picking != null) return
+        picking = h
+        problem = null
+        scene.again()
+        onPick?.invoke(h)
+    }
+
+    /** The panel uses it now, or [why] not. */
+    fun picked(why: String?) {
+        picking = null
+        problem = why
+        if (why != null) scene.again()
+    }
 
     private val list = SetupList(context)
 
@@ -58,7 +76,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     }
 
     /** Nobody looks any more: the home is known, or the network went. What was typed stays for the next time. */
-    fun rest() { since = null; asksAddress = false; checking = null; problem = null }
+    fun rest() { since = null; asksAddress = false; checking = null; picking = null; problem = null }
 
     /** The screen is gone. */
     fun forget() { rest(); if (address.length() > 0) address.text.clear() }
@@ -111,7 +129,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         scene.quiet(T("onboarding.find.type_instead")) { ask() }
     }
 
-    fun ask() { asksAddress = true; scene.again() }
+    fun ask() { asksAddress = true; problem = null; scene.again() }
 
     private fun bindAddress() {
         scene.title(T("onboarding.find.nothing.title"))
@@ -125,10 +143,12 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
     fun bindFound(url: String, homes: List<HaDiscovery.Found>, news: Boolean = false) {
         if (news && !typing) asksAddress = false
         if (asksAddress) return bind(null)
+        picking?.let { h -> scene.seeks(); scene.title(T("onboarding.connecting", "home" to name(h))); return }
+        problem?.let { scene.line(it, bad = true) }
         if (homes.size > 1) {
             scene.title(T("onboarding.find.which.title"))
             scene.body(T("onboarding.find.which.body"))
-            list.rows(homes.map { h -> SetupList.Row(LineIcon.HOME, name(h), line = host(h.url), sign = LineIcon.NEXT) { onPick?.invoke(h) } })
+            list.rows(homes.map { h -> SetupList.Row(LineIcon.HOME, name(h), line = host(h.url), sign = LineIcon.NEXT) { pick(h) } })
             scene.content(list)
             scene.quiet(T("onboarding.find.type_instead")) { ask() }
             return
@@ -138,7 +158,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         scene.body(T("onboarding.found.body"))
         list.rows(listOf(SetupList.Row(LineIcon.HOME, name(h), line = host(url), tone = Glass.GREEN)))
         scene.content(list)
-        scene.go(T("onboarding.found.go")) { onPick?.invoke(h) }
+        scene.go(T("onboarding.found.go")) { pick(h) }
         scene.quiet(T("onboarding.found.other")) { ask() }
     }
 

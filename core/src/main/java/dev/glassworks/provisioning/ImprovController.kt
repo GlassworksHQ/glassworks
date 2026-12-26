@@ -645,7 +645,7 @@ object ImprovController {
                 return@Runnable
             }
             Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start: starting Improv")
-            start("no network after boot", isAuto = true)
+            start("no network after boot", isAuto = true, quietly = active && quiet) // one that only listens goes on doing that
         } else {
             Log.i(TAG, "network present after boot; Improv not needed")
         }

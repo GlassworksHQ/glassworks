@@ -178,4 +178,36 @@ class SetupDoneTest {
             assertTrue("$ms ms: the end that was called off doesn't come", s.isShowing)
         }
     }
+
+    /** An activity that Android has thrown away starts nothing any more, least of all the app. */
+    @Test
+    fun aScreenThatIsGoneStartsNothing() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        s.page = { SetupOverlay.PageState.READY }
+        val m = SetupOverlay.Model(
+            step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null, haSource = "", panelIp = null, signedIn = false,
+        )
+        var restarted = 0
+        s.render(m)
+        s.finish(m, restart = { restarted++ }) {}
+        (s.parent as ViewGroup).removeView(s)
+        after(60)
+        assertEquals(0, restarted)
+        assertTrue("nor does it end", s.isShowing)
+    }
+
+    /** The screen lives as long as the app: what it drew for setup doesn't. */
+    @Test
+    fun setupsPicturesGoWithIt() {
+        var s: SetupOverlay? = null
+        SetupScenes(1440, 720, { TestFrames.s1() }) { _, o -> s = o }.all()
+        fun field(on: Any, name: String) = on.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(on)
+        assertTrue("it has drawn a code", field(s!!, "code") != null)
+        s!!.hideNow()
+        for (name in listOf("code", "phone", "held")) assertEquals(name, null, field(s!!, name))
+        for (name in listOf("held", "beam", "before", "real")) assertEquals(name, null, field(SetupEyes.stage(s!!), name))
+    }
 }

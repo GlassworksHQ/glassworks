@@ -97,6 +97,12 @@ class SignInServer(
     private val signedIn: () -> Boolean = { false },
     /** What the phone that scanned the panel's code is doing, for the panel's own screen. On a connection thread. */
     private val onPhone: (Phone) -> Unit = {},
+    /**
+     * What goes with the code that is on the panel's screen now (`/signin?<this>`), or null without one. Only a visit with it,
+     * and a sign-in that began there, reaches [onPhone]. It decides what the screen says and nothing else: it is no
+     * protection, and `/signin` without it signs in just the same.
+     */
+    private val onScreen: () -> String? = { null },
 ) {
     /** A sign-in from the panel's QR code, as the panel hears of it. That it worked is [onSignedIn]'s to say. */
     enum class Phone {
@@ -180,7 +186,10 @@ class SignInServer(
     fun handle(req: Request): Response {
         if (req.method != "GET" && req.method != "HEAD") return page(405, "Method Not Allowed", T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
         return when (req.path) {
-            "/", "", "/signin" -> if (mayReplace(req)) landing().also { r -> if (r.status == 200 && req.path == "/signin" && req.method == "GET" && !signedIn()) onPhone(Phone.OPENED) } else alreadySignedIn()
+            "/", "", "/signin" -> if (mayReplace(req)) {
+                val shown = onScreen()?.takeIf { req.path == "/signin" && it in req.query }
+                landing(shown).also { r -> if (r.status == 200 && shown != null && req.method == "GET" && !signedIn()) onPhone(Phone.OPENED) }
+            } else alreadySignedIn()
             // Whether this sign-in may replace a stored one is decided here, once: a sign-in saved by another
             // connection between this check and the pending state doesn't lend it that right.
             CONTINUE -> if (mayReplace(req)) signin(req, replaces = req.manage) else alreadySignedIn()
@@ -205,11 +214,11 @@ class SignInServer(
     )
 
     /** What the QR code opens (#63): what signing in is for, and the one way on. */
-    private fun landing(): Response {
+    private fun landing(shown: String?): Response {
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         return page(
             200, "OK", T("auth.page.landing.title"), T("auth.page.landing.body"), Look.START,
-            tile = haTile(ha), button = button(T("auth.page.continue"), CONTINUE),
+            tile = haTile(ha), button = button(T("auth.page.continue"), if (shown == null) CONTINUE else "$CONTINUE?$SHOWN=$shown"),
             foot = T("auth.page.landing.foot"),
         )
     }
@@ -225,7 +234,7 @@ class SignInServer(
         val clientId = OAuth.clientId(host)
         val redirect = OAuth.redirectUri(host)
         val then = Then.of(req.query["then"])
-        val sign = states.create(clientId, redirect, ha, then = then, replaces = replaces)
+        val sign = states.create(clientId, redirect, ha, then = then, replaces = replaces, shown = req.query[SHOWN]?.takeIf { it == onScreen() })
         val location = OAuth.authorizeUrl(ha, clientId, redirect, sign.state, sign.codeChallenge)
         // Lax: HA's redirect back is a top-level GET from another site, and it must carry this cookie. Its slot is
         // one no other pending sign-in holds, so starting another (or a cross-site GET starting one) never replaces
@@ -249,10 +258,9 @@ class SignInServer(
         val state = req.query["state"]?.takeIf { STATE.matches(it) }
         val bound = state != null && bindings(req).any { (_, v) -> MessageDigest.isEqual(v.toByteArray(), state.toByteArray()) }
         val pending = states.consume(state, PendingSignIn.PURPOSE_SIGNIN)
-        val mine = pending?.then == Then.QR || (pending == null && !bound)
         return callback(req.query, pending, bound).also { r ->
-            // Only what began at the code on the panel, and not what a panel that is signed in turned away.
-            if (mine && r.status != 200 && !signedIn()) onPhone(if (r.ranOut) Phone.RAN_OUT else Phone.FAILED)
+            // Only what began at the code that's still on the panel, and not what a panel that is signed in turned away.
+            if (pending?.shown != null && pending.shown == onScreen() && r.status != 200 && !signedIn()) onPhone(if (r.ranOut) Phone.RAN_OUT else Phone.FAILED)
         }
     }
 
@@ -503,6 +511,9 @@ class SignInServer(
         private const val ADDRESS_POLL_MS = 200L
 
         /** The sign-in and Thread pages' "Continue to Home Assistant": the redirect to HA's sign-in. */
+        /** On [CONTINUE]: [onScreen] of the code it was scanned from. */
+        private const val SHOWN = "c"
+
         const val CONTINUE = "/signin/continue"
         const val THREAD_CONTINUE = "/thread/continue"
 

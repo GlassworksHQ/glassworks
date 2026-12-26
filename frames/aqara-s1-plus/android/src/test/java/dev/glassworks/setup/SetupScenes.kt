@@ -11,6 +11,7 @@ import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.pane.PaneChoice
+import dev.glassworks.platform.HotspotNetwork
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.radioDefinition
@@ -23,10 +24,9 @@ import java.time.Duration
 import org.robolectric.Shadows.shadowOf
 
 /** Setup on a screen of one shape, walked through every scene with a made-up home: its pictures and its tests. */
-internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, private val each: (name: String, s: SetupOverlay) -> Unit) {
+internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, private val light: SetupLight? = SetupLight.of("#fbbf6b", "#2dd4bf"), private val each: (name: String, s: SetupOverlay) -> Unit) {
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Maple Street")
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)
-    private val light = SetupLight.of("#fbbf6b", "#2dd4bf")
     private val a = Mockup.activity()
     private val f = frame(a)
     private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { false }).apply { switch.on = true }
@@ -163,6 +163,12 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         save("13-dashboard")
         s.finish(holdMs = 60_000) {}
         save("14-opening")
+    }
+
+    /** Its Wi-Fi went after the sign-in, and its own network is up for a phone: a small line says how long. In the home's light. */
+    fun ownNetwork() {
+        val on = SetupHotspot.View.On(HotspotNetwork("Glassworks_Example", "example-pass"), 9 * 60_000L, asked = true)
+        show("15-own-network", at(SetupFlow.WIFI, wifi = offline).copy(hotspot = HotspotStep.card(on, HotspotPermission.Step.Ready, null)))
     }
 
     companion object {

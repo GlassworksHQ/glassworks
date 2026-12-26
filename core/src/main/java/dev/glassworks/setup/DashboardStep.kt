@@ -90,6 +90,8 @@ class DashboardStep(
 
         override fun back() { picking = false; problem = null; host.redraw() }
 
+        override fun letGo() = sketch.letGo()
+
         override fun tick(current: Boolean) {
             if (current && choices() != last) host.redraw()
         }

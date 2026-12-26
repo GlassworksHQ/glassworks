@@ -449,4 +449,15 @@ class WifiSetupLockTest {
             h.staysLocked()
         }
     }
+
+    /** Half a minute after the start Bluetooth setup begins by itself if there's no network. Setup is listening by then: that stays quiet. */
+    @Test fun theCheckAfterTheStartDoesntMakeListeningLoud() {
+        offline()
+        panel(pin = null, before = { it.haSeen = false; it.urlSetting = KioskPrefs.AUTO }) { h ->
+            h.advance(3_000)
+            assertTrue("it listens, and nobody asked it to", ImprovController.active && ImprovController.onlyListens)
+            (ImprovController::class.java.getDeclaredField("bootCheck").apply { isAccessible = true }.get(ImprovController) as Runnable).run()
+            assertTrue(ImprovController.active && ImprovController.onlyListens)
+        }
+    }
 }

@@ -38,6 +38,9 @@ class HomeSearchScreenTest {
     private val typed = mutableListOf<String>()
     private val picked = mutableListOf<Found>()
     private var settings = 0
+
+    /** The panel's answer to a pick. */
+    private var saved: (String?) -> Unit = {}
     private lateinit var s: SetupOverlay
 
     @Before fun ready() {
@@ -46,7 +49,7 @@ class HomeSearchScreenTest {
         s = SetupOverlay(a, TestFrames.s1()).apply {
             onLookForHome = { looked += Unit }
             onManualUrl = { typed += it }
-            onPickHome = { picked += it }
+            onPickHome = { h, then -> picked += h; saved = then }
             onChooseNetwork = { settings++ }
         }
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
@@ -82,8 +85,9 @@ class HomeSearchScreenTest {
         render(model(house.url, listOf(house)))
         assertTrue(texts(s).toString(), sees(s, "There it is") && sees(s, "Harbour House") && sees(s, "192.0.2.10:8123"))
         tap(s, "That's my home")
+        assertEquals("the one the panel has is a choice too", listOf(house), picked)
+        saved(null)
         assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
-        assertEquals("the panel has it already", 0, picked.size)
     }
 
     @Test fun anAddressCanBeTypedAtOnceAndTheArrowGoesBackToLooking() {
@@ -136,6 +140,40 @@ class HomeSearchScreenTest {
         assertFalse("no answer is the white one", can(s, "That's my home"))
         tap(s, "Boat House")
         assertEquals(listOf(boat), picked)
+        assertTrue("until then the code would lead to the other home: ${texts(s)}", sees(s, "Connecting to Boat House") && SetupEyes.code(s) == null)
+        render(s.model!!)
+        assertTrue("nor at a refresh", SetupEyes.code(s) == null)
+        render(model(boat.url, listOf(house, boat)))
+        saved(null)
+        assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
+    }
+
+    @Test fun aHomeThatCouldntBeSavedSaysSoWhereItWasPicked() {
+        render(model(house.url, listOf(house, boat)))
+        tap(s, "Boat House")
+        saved("The panel couldn't save that. Try again.")
+        Mockup.idle()
+        assertTrue(texts(s).toString(), sees(s, "Which one is yours?") && sees(s, "The panel couldn't save that. Try again.") && SetupEyes.code(s) == null)
+        s.render(s.model!!)
+        assertFalse("a refresh doesn't say it again", s.isLayoutRequested)
+        tap(s, "Boat House")
+        assertEquals(2, picked.size)
+    }
+
+    /** Whoever tapped the wrong one goes back from its code to the homes there are. */
+    @Test fun theArrowLeadsFromTheCodeBackToTheHomes() {
+        render(model(house.url, listOf(house, boat)))
+        tap(s, "Harbour House")
+        render(model(house.url, listOf(house, boat)).copy(homeChosen = true))
+        saved(null)
+        assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
+        assertTrue(s.back())
+        assertTrue(texts(s).toString(), sees(s, "Which one is yours?"))
+        render(s.model!!)
+        assertTrue("it stays there", sees(s, "Which one is yours?"))
+        tap(s, "Boat House")
+        render(model(boat.url, listOf(house, boat)).copy(homeChosen = true))
+        saved(null)
         assertTrue(texts(s).toString(), sees(s, "Scan to sign in"))
     }
 

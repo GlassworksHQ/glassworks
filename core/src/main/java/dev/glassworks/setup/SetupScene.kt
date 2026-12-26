@@ -51,4 +51,7 @@ internal interface StageHost : SetupHost {
 internal interface ScenesOfItsOwn {
     val canGoBack: Boolean
     fun back()
+
+    /** Setup is off the screen: the pictures it made go. */
+    fun letGo()
 }

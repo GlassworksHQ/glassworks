@@ -1,11 +1,13 @@
 package dev.glassworks.setup
 
 import android.app.Application
+import android.graphics.drawable.PictureDrawable
 import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.improv.WifiProvisioner
@@ -54,7 +56,7 @@ class WifiHereScreenTest {
     private var choosing = 0
     private lateinit var s: SetupOverlay
 
-    private fun show(vararg nets: WifiNetwork = arrayOf(harbour, guest, office), spot: HotspotStep.Card? = offer, wifi: WifiSetupStatus.Snapshot = offline, step: String = SetupFlow.WIFI, done: Set<String> = emptySet()) {
+    private fun show(nets: List<WifiNetwork> = listOf(harbour, guest, office), spot: HotspotStep.Card? = offer, wifi: WifiSetupStatus.Snapshot = offline, step: String = SetupFlow.WIFI, done: Set<String> = emptySet()) {
         val a = Mockup.activity()
         s = SetupOverlay(a, TestFrames.s1()).apply {
             onJoinNetwork = { n, p -> joins += n to p }
@@ -63,7 +65,7 @@ class WifiHereScreenTest {
             onChoosingNetwork = { choosing++ }
         }
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
-        render(SetupOverlay.Model(step = step, done = done, wifi = wifi, haUrl = null, haSource = "", panelIp = null, signedIn = false, networks = Networks(nets.toList()), hotspot = spot))
+        render(SetupOverlay.Model(step = step, done = done, wifi = wifi, haUrl = null, haSource = "", panelIp = null, signedIn = false, networks = Networks(nets), hotspot = spot))
     }
 
     private fun render(m: SetupOverlay.Model) { s.render(m); Mockup.idle(); Mockup.layout(s) }
@@ -85,6 +87,32 @@ class WifiHereScreenTest {
         at(InstallerWifi.Phase.CONNECTING)
         assertTrue(texts(s).toString(), sees(s, "Joining Harbour") && sees(s, "This takes a few seconds."))
         assertNull("nothing to type meanwhile", anyField)
+    }
+
+    /** What fades from one scene to the next is a recording of it. One with a password would outlive its field. */
+    @Test fun noPictureIsKeptOfAPassword() {
+        fun pictures() = SetupEyes.views(s).filterIsInstance<ImageView>().count { it.drawable is PictureDrawable }
+        show()
+        s.can = SetupMove.ALL
+        SetupEyes.button(s, "Harbour").performClick()
+        assertEquals("the list fades", 1, pictures())
+        Mockup.idle()
+        type("harbour-lights")
+        SetupEyes.button(s, "Show password").performClick()
+        Mockup.idle()
+        s.render(s.model!!.copy(installer = InstallerWifi("Harbour", InstallerWifi.Phase.CONNECTING, via = Via.PANEL)))
+        assertTrue(texts(s).toString(), sees(s, "Joining Harbour"))
+        assertEquals("the password doesn't", 0, pictures())
+    }
+
+    /** Android makes the activity anew, or it goes: the field isn't on any window then, and has nothing in it. */
+    @Test fun aScreenThatGoesTakesThePasswordAlong() {
+        show()
+        tap(s, "Harbour")
+        type("harbour-lights")
+        val it = field
+        (s.parent as ViewGroup).removeView(s)
+        assertEquals("", it.text.toString())
     }
 
     @Test fun anOpenNetworkIsJoinedWithTheTap() {
@@ -218,7 +246,7 @@ class WifiHereScreenTest {
 
     @Test fun moreThanAFewWaitBehindOneRow() {
         val nets = (1..6).map { WifiNetwork("Quay $it", -40 - it, true, "WPA2") }
-        show(*nets.toTypedArray())
+        show(nets)
         assertEquals(listOf("Quay 1", "Quay 2", "Quay 3"), texts(s).filter { it.startsWith("Quay") })
         tap(s, "More networks")
         assertEquals(listOf("Quay 4", "Quay 5", "Quay 6"), texts(s).filter { it.startsWith("Quay") })

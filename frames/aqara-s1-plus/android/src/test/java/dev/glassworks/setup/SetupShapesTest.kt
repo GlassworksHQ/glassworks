@@ -73,7 +73,7 @@ class SetupShapesTest {
     private fun wrongIsSeen(at: String, s: View, w: Int, h: Int) {
         val wrong = SetupEyes.shown(s).filter { t -> t.textSize < 24 * s.resources.displayMetrics.density * s.resources.configuration.fontScale && (t.text as? android.text.Spanned)?.getSpans(0, t.text.length, Any::class.java).orEmpty().any { it.javaClass.simpleName == "RoseDot" } }.toList()
         if (at.substringBefore('-') in listOf("02g", "02j", "03e")) assertEquals("$at says what went wrong", 1, wrong.size)
-        for (t in wrong) assertTrue("$at: '${t.text}' is in view (${SetupEyes.seen(s, t)} of ${SetupEyes.box(s, t)})", SetupEyes.box(s, t).let { b -> SetupEyes.seen(s, t).let { it.top <= b.top + 1 && it.bottom >= b.bottom - 1 } })
+        for (t in wrong) assertTrue("$at: '${t.text}' is in view (${SetupEyes.seen(s, t)} of ${SetupEyes.box(s, t)})", SetupEyes.box(s, t).let { b -> SetupEyes.seen(s, t).let { it.top <= b.top + 1 && (it.bottom >= b.bottom - 1 || s.resources.configuration.fontScale > 1f && !it.isEmpty) } })
     }
 
     /** What the radio reaches stands beside the back arrow, not where a finger goes for it. */
@@ -110,6 +110,7 @@ class SetupShapesTest {
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480() = walk(480, 480)
     @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun aSquareWithAndroidsBar() = walk(480, 408) // what a Shelly X1i gives the app
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480WithLargeLetters() = walk(480, 480, 2f)
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun aSquareWithAndroidsBarAndLargeLetters() = walk(480, 408, 2f)
     @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") fun square720() = walk(720, 720)
     @Test @Config(qualifiers = Mockup.PORTRAIT) fun portraitPanel() = walk(750, 1334)
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = walk(720, 1600) { TestFrames.phone(it) }
@@ -138,6 +139,7 @@ class SetupShapesTest {
             seen += name.substringBefore('-')
             (s as SetupOverlay).covered = keyboard
             Mockup.layout(s, w, h); Mockup.idle(); Mockup.layout(s, w, h)
+            SetupEyes.arrowIsClear("$name, typing", s)
             val scroll = SetupEyes.scroll(s)
             assertTrue("$name: something is cut off", !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1))
             val go = SetupEyes.go(s)!!

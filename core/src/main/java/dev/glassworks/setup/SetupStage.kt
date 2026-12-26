@@ -245,6 +245,9 @@ class SetupStage(context: Context) : View(context) {
     }
 
     private fun go(was: Scene, s: Scene) {
+        // Something else comes up, or the panel lost what this was: it lies there at once, and what still waited to land there
+        // doesn't take the new one away.
+        if (goesDown && (s.held != null || s.plates < was.plates)) liesDown(was)
         val code = held is Held.Code
         val phone = held is Held.Phone
         val gained = s.plates > was.plates
@@ -463,6 +466,17 @@ class SetupStage(context: Context) : View(context) {
         clock.to(up, 0f, ms, IN_OUT, 90f) { there() }
     }
 
+    /** What was on its way down has arrived: the plates [was] has are lit, and nothing waits any more. */
+    private fun liesDown(was: Scene) {
+        clock.clear(PLATES)
+        for (i in 0 until was.plates.coerceAtMost(3)) { clock.set(plates[i].lit, 1f); clock.set(plates[i].flash, 0f) }
+        clock.set(gap, GAP)
+        for (n in arrayOf(up, upA, picture, cone, opened)) clock.set(n, 0f)
+        held = null
+        folding = false
+        goesDown = false
+    }
+
     /** The phone lies down into your plate, which stays. */
     private fun foldPhone() {
         clock.to(cone, 0f, 200f, LINEAR)
@@ -569,6 +583,7 @@ class SetupStage(context: Context) : View(context) {
         night = each.takeIf { picture == null } // with a picture, the plate covers it
         clock.after(OPEN_MS + 160f, OPEN) { done() }
         run()
+        awaitEnd()
     }
 
     private fun rise(picture: Bitmap?) {
@@ -593,9 +608,19 @@ class SetupStage(context: Context) : View(context) {
     private var real: Bitmap? = null
     private var night: ((Float) -> Unit)? = null
 
+    /** Setup is over: none of its pictures stays in memory. */
+    fun letGo() {
+        held = null
+        before = null
+        real = null
+        beam = null
+        scene = scene?.copy(held = null)
+    }
+
     /** Back to the stack, with the plates it has: another run of setup may follow. */
     fun fold() {
         clock.clear(OPEN)
+        removeCallbacks(ends)
         opening = false
         real = null
         night = null
@@ -664,15 +689,29 @@ class SetupStage(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         frames.cancel()
+        removeCallbacks(ends)
+        clock.clear(OPEN) // whoever waited for its end is gone too
+        opening = false
         clock.clear(SEEK)
         clock.finish()
         rings.clear()
         super.onDetachedFromWindow()
     }
 
-    override fun onVisibilityAggregated(isVisible: Boolean) {
-        super.onVisibilityAggregated(isVisible)
-        if (!isVisible) frames.cancel() else run()
+    // Not onVisibilityAggregated: Android 6 never calls that.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) look() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); windowShows = visibility == VISIBLE; if (isAttachedToWindow) look() }
+
+    /** Until Android says otherwise, as it does when the screen goes off. */
+    private var windowShows = true
+
+    /** Somebody can see it. */
+    private val seen: Boolean get() = isShown && windowShows
+
+    private fun look() {
+        if (!seen) { frames.cancel(); return }
+        run()
+        awaitEnd()
     }
 
     // ---- drawing
@@ -778,6 +817,17 @@ class SetupStage(context: Context) : View(context) {
             text.color = StagePaint.fade(0xFFC9C9D1.toInt(), k)
             c.drawText(p.name, x + 23 * dp, y + s * .35f, text)
         }
+    }
+
+    /**
+     * The dashboard never waits for frames alone. Android may end the animations halfway: then this ends the move, a while
+     * after it should have been over. Nobody sees it with the screen off, so there it goes on as the screen wakes.
+     */
+    private val ends = Runnable { if (opening && seen) clock.finish() }
+
+    private fun awaitEnd() {
+        removeCallbacks(ends)
+        if (opening && seen) postDelayed(ends, (OPEN_MS + 160f).toLong() + SPARE_MS)
     }
 
     /** With large letters, or little room beside the stack, the words say who and where alone. */
@@ -918,6 +968,9 @@ class SetupStage(context: Context) : View(context) {
         private const val LAMP = 4
 
         private const val EDGE = 5f
+
+        /** So much longer than it takes may the last move take before it's ended. */
+        private const val SPARE_MS = 1_500L
         private const val SPACE = 4f
         private const val MOST_TILES = 16
         private val NOTHING: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }

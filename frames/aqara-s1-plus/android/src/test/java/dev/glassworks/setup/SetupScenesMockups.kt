@@ -7,12 +7,14 @@ import android.graphics.Canvas
 import android.view.ViewGroup
 import dev.glassworks.frame.Frame
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.SetupLight
 import java.io.File
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,12 +31,13 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupScenesMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val light = SetupLight.of("#fbbf6b", "#2dd4bf")
 
     @Before fun ready() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         Mockup.interFromSources()
-        dev.glassworks.ui.uplightInPlace()
     }
 
     @After fun reset() { RuntimeEnvironment.setFontScale(1f); SetupLight.now = SetupLight.BRAND }
@@ -53,6 +56,30 @@ class SetupScenesMockups {
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1Large() { RuntimeEnvironment.setFontScale(2f); shape(1440, 720, "s1-200") { TestFrames.s1() }.all() }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phoneLarge() { RuntimeEnvironment.setFontScale(2f); shape(720, 1600, "phone-200") { TestFrames.phone(it) }.all() }
+
+    /** With the keyboard up, [over] px of it, and with letters twice as large: the back arrow keeps its corner. */
+    private fun arrow(w: Int, h: Int, over: Int, prefix: String, frame: (Context) -> Frame) {
+        SetupScenes(w, h, frame) { name, s ->
+            if (name.substringBefore('-') !in listOf("02h", "02j", "03d", "03e")) return@SetupScenes
+            s.covered = over
+            Mockup.layout(s, w, h); Mockup.idle()
+            Mockup.save("$prefix-typing-$name", s, w, h)
+            s.covered = 0
+            Mockup.layout(s, w, h); Mockup.idle()
+        }.all()
+        RuntimeEnvironment.setFontScale(2f)
+        SetupScenes(w, h, frame) { name, s -> if (name.substringBefore('-') in listOf("05", "07", "12", "13")) Mockup.save("$prefix-large-$name", s, w, h) }.all()
+    }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun arrow480() = arrow(480, 480, 240, "480x480") { TestFrames.tablet(it) }
+    @Test @Config(qualifiers = "w480dp-h408dp-land-mdpi") fun arrow408() = arrow(480, 408, 200, "480x408") { TestFrames.tablet(it) }
+
+    /** The palest home a theme makes: every word still has to be easy to read. */
+    private fun pale(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) = SetupScenes(w, h, frame, SetupContrastTest.PALE) { name, s ->
+        if (name.take(2) in listOf("06", "07", "08", "09", "10", "11", "12", "13", "14")) Mockup.save("$prefix-pale-$name", s, w, h)
+    }.all()
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun paleS1() = pale(1440, 720, "s1") { TestFrames.s1() }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun pale480() = pale(480, 480, "480x480") { TestFrames.tablet(it) }
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun paleUpright() = pale(800, 1280, "800x1280") { TestFrames.tablet(it) }
 
     /** The stack in three homes: the film's own three colors, the same with the middle the app works out, and Home Assistant's blue. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")

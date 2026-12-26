@@ -57,6 +57,17 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     }
 
     /** It's something else now: what [remember] saw fades. */
+    /** Nothing of it is kept: what was drawn may hold more than is on the screen now. */
+    fun forget() {
+        last = null
+        leaving.animate().cancel()
+        leaving.visibility = View.GONE
+        leaving.setImageDrawable(null)
+    }
+
+    /** The one that [remember] saw is still there. */
+    fun stays() { last = null }
+
     fun letGo() {
         val p = last ?: return
         last = null

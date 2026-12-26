@@ -281,6 +281,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private val setupTick = object : Runnable {
         override fun run() {
             checkWifiSetupIdle()
+            SetupSignals.tick()
             refreshSetup()
             syncCornerHint()
             setupOverlay.tick() // the panes' steps follow their state
@@ -989,6 +990,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             haChecking = d.haChecking,
             signinChecking = d.signinChecking,
             phone = if (preview) null else SetupSignals.phone,
+            signinCode = if (preview) "" else SetupSignals.code,
             helped = SetupChannelServer.inUse,
             closable = !preview && wifiSetupUnlocked && wifiSetupPinLocked() && step == SetupFlow.WIFI && !wifiJoinInFlight(),
         )
@@ -1431,9 +1433,19 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
-    private fun onPickHome(home: HaDiscovery.Found) {
-        if (setupPreview) return
-        glassworks.discovery?.use(home) { saved -> if (!saved) Log.w(TAG, "Setup: the home that was picked couldn't be saved") }
+    /** [then] gets null once the panel uses [home], and its code leads there; else why not. */
+    private fun onPickHome(home: HaDiscovery.Found, then: (String?) -> Unit) {
+        if (setupPreview) return then(null)
+        val d = glassworks.discovery ?: return then(T("panel.find.starting"))
+        d.use(home) { saved ->
+            if (!saved) Log.w(TAG, "Setup: the home that was picked couldn't be saved")
+            // After [onHaFound], which the same step has posted.
+            handler.post {
+                if (isFinishing || isDestroyed) return@post
+                refreshSetup()
+                then(if (saved) null else T("panel.find.not_saved"))
+            }
+        }
     }
 
     /** Discovery (or manual entry) found Home Assistant. */
@@ -1453,6 +1465,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun moved() {
         movedAt = SystemClock.elapsedRealtime()
         drawnSinceMoved = false
+        SetupSignals.otherHome()
         if (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview) movedInSetup = true
         usePanelLogin = false
         signedOutHere = false

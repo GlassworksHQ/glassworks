@@ -117,6 +117,59 @@ class OwnHomeAssistantTest {
         assertEquals("and it stays picked", TEST, prefs.haUrl)
     }
 
+    private fun pick(home: HaDiscovery.Found): Boolean? {
+        val saved = LinkedBlockingQueue<Boolean>()
+        d.use(home) { saved += it }
+        return saved.poll(5, TimeUnit.SECONDS)
+    }
+
+    /** "That's my home" to the one the panel has already is a choice too. */
+    @Test fun theOneThePanelHasIsPickedForGoodAsWell() {
+        d.onService(home)
+        d.onService(test)
+        used.clear()
+        assertEquals(true, pick(d.homes[0]))
+        assertTrue(prefs.haUrlChosen)
+        assertEquals("id-home", prefs.haUrlId)
+        assertTrue("nothing moved", used.isEmpty())
+        up -= HOME
+        d.onService(test)
+        assertEquals("another one doesn't take its place while it's silent", HOME, prefs.haUrl)
+        assertEquals("but it's there to pick", 2, d.homes.size)
+    }
+
+    /** Anybody can announce the same id, so it moves only once its own address is silent. Then it's still the one that was picked. */
+    @Test fun oneThatWasPickedMovesOnlyOnceItsAddressIsSilent() {
+        up += MOVED
+        d.onService(home)
+        pick(d.homes[0])
+        d.onService(moved)
+        assertEquals(HOME, prefs.haUrl)
+        up -= HOME
+        d.onService(moved)
+        assertEquals(MOVED, prefs.haUrl)
+        assertTrue(prefs.haUrlChosen)
+    }
+
+    /** On another network, or when somebody asks to look anew, nobody has picked yet. */
+    @Test fun lookingAnewLetsGoOfTheChoice() {
+        d.onService(home)
+        pick(d.homes[0])
+        assertTrue(prefs.haUrlChosen)
+        d.lookAgain()
+        val q = LinkedBlockingQueue<Boolean>()
+        d.check(emptyList()) { q += true }
+        q.poll(5, TimeUnit.SECONDS)
+        assertFalse(prefs.haUrlChosen)
+        assertEquals(HOME, prefs.haUrl)
+    }
+
+    @Test fun aPickAfterItStoppedSaysSo() {
+        d.onService(home)
+        d.stop()
+        assertEquals(false, pick(HaDiscovery.Found("Brightside", HOME)))
+    }
+
     @Test fun beforeSigningInASecondOneIsTakenOnceTheFirstIsSilent() {
         d.onService(home)
         up -= HOME

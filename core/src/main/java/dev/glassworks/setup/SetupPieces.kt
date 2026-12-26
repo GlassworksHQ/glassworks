@@ -154,10 +154,13 @@ internal class SetupGo(context: Context) : TextView(context) {
     /** Whether its ring turns now (tests). */
     val turning: Boolean get() = turn.isStarted
 
-    private fun follow() { if (waits && isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel() }
+    private fun follow() { if (waits && isShown && windowShows && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel() }
 
     override fun onDetachedFromWindow() { turn.cancel(); change?.cancel(); super.onDetachedFromWindow() }
-    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }
+    // Not onVisibilityAggregated: Android 6 never calls that.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) post { follow() } }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); windowShows = visibility == VISIBLE; if (isAttachedToWindow) post { follow() } }
+    private var windowShows = true
 
     override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) { super.onInitializeAccessibilityNodeInfo(info); info.className = "android.widget.Button" }
 
@@ -227,12 +230,15 @@ internal class SetupSpinner(context: Context) : View(context) {
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     private fun follow() {
-        if (!done && !still && isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel()
+        if (!done && !still && isShown && windowShows && isAttachedToWindow && Motion.animatorsOn(context)) { if (!turn.isStarted) turn.start() } else turn.cancel()
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }
     override fun onDetachedFromWindow() { turn.cancel(); super.onDetachedFromWindow() }
-    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }
+    // Not onVisibilityAggregated: Android 6 never calls that.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) post { follow() } }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); windowShows = visibility == VISIBLE; if (isAttachedToWindow) post { follow() } }
+    private var windowShows = true
 
     override fun onDraw(c: Canvas) {
         val r = minOf(width, height) / 2f
@@ -354,11 +360,13 @@ internal class SetupList(context: Context) : LinearLayout(context) {
                 if (first || !isShown || !Motion.animatorsOn(context)) check.alpha = to else check.animate().alpha(to).setDuration(180).start()
                 isSelected = r.picked == true
             }
-            minimumHeight = pieces.px(if (r.picked != null) 60f else if (r.line != null) 62f else 52f)
+            // Only what's different: Android lays out and tells a screen reader also when it's the same again.
+            pieces.px(if (r.picked != null) 60f else if (r.line != null) 62f else 52f).let { if (minimumHeight != it) minimumHeight = it }
             clickable = r.tap != null
-            setOnClickListener(r.tap?.let { t -> View.OnClickListener { t() } })
-            isClickable = clickable
-            isFocusable = clickable
+            val tap = r.tap
+            if (tap != null) setOnClickListener { tap() } else if (hasOnClickListeners()) setOnClickListener(null)
+            if (isClickable != clickable) isClickable = clickable
+            if (isFocusable != clickable) isFocusable = clickable
         }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {

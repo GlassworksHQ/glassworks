@@ -77,6 +77,15 @@ internal object SetupEyes {
     /** Every step scrolls in the one scroll there is, over its buttons. */
     fun scroll(s: View): ScrollView = views(s).filterIsInstance<ScrollView>().first { it.isShown }
 
+    /** No words are under the back arrow, or in a finger's way to it. */
+    fun arrowIsClear(at: String, s: View) {
+        val arrow = views(s).firstOrNull { it.isShown && it.contentDescription == dev.glassworks.i18n.Catalog("onboarding")("onboarding.back") }?.let { box(s, it) } ?: return
+        for (t in shown(s)) {
+            val b = seen(s, t).apply { if (!isEmpty) left += (t.totalPaddingLeft * size(t)).toInt() }
+            assertTrue("$at: '${t.text}' ($b) is on the back arrow ($arrow)", b.isEmpty || !Rect.intersects(b, arrow))
+        }
+    }
+
     /**
      * Nothing on screen is cut: every text has room for its lines and stays inside [w]; what's over the buttons is on the
      * screen, or in reach of its scroll; and no two things to tap lie over each other.
@@ -87,6 +96,7 @@ internal object SetupEyes {
             assertTrue("$at: what the stack holds is off the screen ($r)", r.left >= 0 && r.top >= 0 && r.right <= w && r.bottom <= h)
             for (t in shown(s)) seen(s, t).let { b -> assertTrue("$at: what the stack holds ($r) is over '${t.text}' ($b)", b.isEmpty || !Rect.intersects(b, r)) }
         }
+        arrowIsClear(at, s)
         for (t in shown(s)) {
             if (t.layoutParams.height == 0) continue // gave its place to the rest ([SetupColumn.spare])
             val r = box(t)

@@ -13,6 +13,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.Uplight
@@ -23,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -37,6 +39,8 @@ import org.robolectric.shadows.ShadowChoreographer
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupStageTest {
+    @get:Rule val frames = FreshFrames()
+
     private val bakeOn = Uplight.bakeOn
     /** On its own thread the light now and then ended the test run, in Robolectric's native code. */
     @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
@@ -158,7 +162,7 @@ class SetupStageTest {
         stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.MUSIC))
         stage.turnOn(booleanArrayOf(true, false))
         pass(1_900)
-        assertFalse(stage.running)
+        assertFalse(stage.busyWith(), stage.running)
         stage.turnOn(booleanArrayOf(true, false))
         assertFalse("nothing new", stage.running)
         stage.turnOn(booleanArrayOf(true, true))
@@ -255,5 +259,49 @@ class SetupStageTest {
         assertFalse(stage.running)
         stage.previewAfter(5_000f)
         assertTrue("nor does the light in its plates", s.sameAs(picture()))
+    }
+
+    /** The picture of the dashboard is under this: setup may not stay in front of it because Android ended the animations. */
+    @Test fun theLastPlateOpensAlsoWithoutFrames() {
+        val frames = SetupStage::class.java.getDeclaredField("frames").apply { isAccessible = true }.get(stage) as android.animation.ValueAnimator
+        fun open(): () -> Int { var times = 0; stage.fold(); stage.show(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END)); stage.unfold(null, each = {}, done = { times++ }); return { times } }
+        fun later(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        var done = open()
+        frames.cancel()
+        later(1_000)
+        assertEquals("not before its time", 0, done())
+        later(4_000)
+        assertEquals("and then once", 1, done())
+
+        done = open()
+        frames.cancel()
+        stage.visibility = View.GONE // nobody sees it: the screen is off
+        later(10_000)
+        assertEquals(0, done())
+        stage.visibility = View.VISIBLE
+        frames.cancel()
+        later(5_000)
+        assertEquals("it goes on as the screen wakes", 1, done())
+        ShadowChoreographer.setPaused(false)
+    }
+
+    /** The code has just been scanned and lies down, and the next thing comes up before it's there. */
+    @Test fun whatComesUpIsntTakenAwayByWhatWentDown() {
+        for (can in listOf(SetupMove.QUIET, SetupMove.ALL)) for (after in listOf(40L, 200L, 380L)) {
+            stage.can = can
+            stage.show(SetupStage.Scene())
+            stage.show(SetupStage.Scene(plates = 1, held = code))
+            pass(2_500)
+            stage.show(SetupStage.Scene(plates = 2))
+            pass(after)
+            val next = SetupStage.Held.Dashboard(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888), "Home")
+            stage.show(SetupStage.Scene(plates = 2, held = next))
+            pass(2_500)
+            val held = SetupStage::class.java.getDeclaredField("held").apply { isAccessible = true }.get(stage)
+            assertEquals("after $after ms with $can", next, held)
+            assertTrue("and its plate is lit", stage.litNow(1) > .99f)
+        }
     }
 }

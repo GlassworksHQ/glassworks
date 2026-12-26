@@ -25,6 +25,9 @@ class DashboardSketch(context: Context) {
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.TX; typeface = Inter.typeface(context, Inter.MEDIUM, 14f) }
     private val wave = Path()
     private val made = HashMap<String, Bitmap>()
+
+    /** They're drawn anew when somebody comes back. */
+    fun letGo() = made.clear()
     private val screen = context.resources.displayMetrics
 
     /**

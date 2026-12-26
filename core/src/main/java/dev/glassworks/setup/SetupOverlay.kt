@@ -136,6 +136,8 @@ class SetupOverlay(
         val signinChecking: Boolean = false,
         /** What the phone that opened the sign-in code did last ([SetupSignals.phone]). */
         val phone: SetupSignals.PhoneSignIn? = null,
+        /** What the sign-in code has at its end ([SetupSignals.code]). */
+        val signinCode: String = "",
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
@@ -156,7 +158,7 @@ class SetupOverlay(
     /** The search for Home Assistant begins, or begins again. */
     var onLookForHome: (() -> Unit)? = null
     /** One of several homes was picked. */
-    var onPickHome: ((HaDiscovery.Found) -> Unit)? = null
+    var onPickHome: ((HaDiscovery.Found, then: (String?) -> Unit) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
     /** Somebody wants another network while the panel is online. False: it's behind the settings PIN, which is asked for now. */
     var mayChangeWifi: () -> Boolean = { true }
@@ -247,14 +249,14 @@ class SetupOverlay(
     private val stage = SetupStage(context)
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
-    private val cardLabel = g.text(14f, FA, Inter.MEDIUM).apply { layoutParams = under(0f).apply { bottomMargin = px(8f) } }
+    private val cardLabel = g.text(14f, SetupPieces.SOFT, Inter.MEDIUM).apply { layoutParams = under(0f).apply { bottomMargin = px(8f) } }
     private val cardTitle = pieces.heading().apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
     private val cardBody = pieces.body().apply { layoutParams = under(9f) }
 
     /** The step's own view: a list, a line that waits, the address field, the tiles. */
     private val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; layoutParams = under(SLOT_GAP) }
     private val status = g.text(15f, MU).apply { setLineSpacing(0f, 1.15f); breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED; layoutParams = under(STATUS_GAP); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
-    private val foot = g.text(14f, FA).apply { setLineSpacing(0f, 1.15f); layoutParams = under(12f) }
+    private val foot = g.text(14f, SetupPieces.SOFT).apply { setLineSpacing(0f, 1.15f); layoutParams = under(12f) }
 
     private val primary = pieces.go()
     private val ghost = pieces.quiet()
@@ -292,7 +294,7 @@ class SetupOverlay(
     } }
     private val welcome by welcomeScene
     private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
-    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
+    private val previewChip = g.plain("").apply { textSize = 14f; minHeight = px(48f); setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
 
@@ -360,7 +362,7 @@ class SetupOverlay(
         onAddress = { onManualUrl?.invoke(it) }
         onLookAgain = { onLookForHome?.invoke() }
         onChangeWifi = { if (mayChangeWifi()) { open(SetupFlow.WIFI); if (model?.networks != null && model?.preview != true) wifiHere.change() } }
-        onPick = { h -> homeSeen = true; if (h.url != model?.haUrl) onPickHome?.invoke(h); model?.let { bind(it, true) } }
+        onPick = { h -> onPickHome?.invoke(h, ::homePicked) ?: homePicked(null) }
     }
     private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
         onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
@@ -429,6 +431,8 @@ class SetupOverlay(
             stage.shape = shape
             lamp.glass(w.toFloat(), h.toFloat(), shape.over)
             stage.namesFit = letters < StageShape.LARGE_LETTERS
+            // What the stack holds up may have no room on this one ([bare]).
+            model?.let(::bindStage)
         }
         val ends = shown() == SetupFlow.DONE
         val at = wordsAt(free / dp, ends)
@@ -440,7 +444,10 @@ class SetupOverlay(
         column.spare = spare ?: cardBody.takeIf { keyboard }
         gap(slot, if (keyboard) 10f else SLOT_GAP)
         gap(status, if (keyboard) 6f else STATUS_GAP)
-        write(ends, at.width / words.size, letters)
+        // The arrow's corner is the arrow's: a heading that begins up there stands beside it.
+        val aside = if ((keyboard || bare) && arrowOn && at.x < StageShape.BACK_ENDS) (StageShape.BACK_ENDS + 4f - at.x) / words.size else 0f
+        for (v in listOf(cardTitle, cardBody)) if (v.paddingLeft != px(aside)) v.setPadding(px(aside), 0, 0, 0)
+        write(ends, at.width / words.size - aside, letters)
         val area = words.layoutParams as LayoutParams
         area.leftMargin = (at.x * dp).toInt()
         area.topMargin = (at.y * dp).toInt()
@@ -543,7 +550,7 @@ class SetupOverlay(
     private fun goBack() { if (!sceneBack()) previous()?.let(::open) }
 
     /** The step's own scene before, if it has one. */
-    private fun sceneBack() = (wifiBack && wifiHere.back()) || (searchBack && search.back()) || inStep?.let { it.back(); true } == true
+    private fun sceneBack() = (wifiBack && wifiHere.back()) || (searchBack && search.back()) || askHomeAgain() || inStep?.let { it.back(); true } == true
 
     /** The step on screen, while it's at a scene that isn't its first. */
     private val inStep: ScenesOfItsOwn? get() = stepDrawn?.takeIf { moment == null }?.let { screens[it] as? ScenesOfItsOwn }?.takeIf { it.canGoBack }
@@ -670,18 +677,29 @@ class SetupOverlay(
     /** The mark travels as the glass has it, and the stack's plates with it. */
     private var along = false
 
-    override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); if (isVisible) lamp.retry() }
+    // Not onVisibilityAggregated: Android 6 never calls that.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) seen() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); if (isAttachedToWindow && visibility == View.VISIBLE) seen() }
+    private fun seen() { if (isShown) lamp.retry() }
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
         removeCallbacks(welcomeEnds)
         afterWelcome = null
+        // Nor does it end setup, or start the app anew, once it's gone.
+        for (r in listOf(opener, helloEnds, nameless, addedEnds, pictureLate)) removeCallbacks(r)
+        restarts = null
+        afterHello = null
+        unfolding = false
+        unfoldings++
         // Nor is it anywhere in the welcome if it's ever put on a window again.
         welcoming = false
         leavingWelcome = false
         arriving = false
         if (welcomeUp) welcome.gone()
         stage.alpha = seen
+        wifiHere.password.forget()
+        words.forget()
         super.onDetachedFromWindow()
     }
 
@@ -708,6 +726,30 @@ class SetupOverlay(
     /** "That's my home" was tapped, or needn't be. */
     private var homeSeen = false
 
+    /** Somebody went back from the code to the homes there are: they may pick again. */
+    private var homeAgain = false
+
+    /** Only now the code: it leads to whichever home the panel uses. [why]: it uses the one before. */
+    private fun homePicked(why: String?) {
+        if (why == null) { homeSeen = true; homeAgain = false }
+        search.picked(why)
+        if (why == null) model?.let { bind(it, true) }
+    }
+
+    /** Before the code comes the question whose home it is. Not on a panel that only has to sign in again: that knows its home. */
+    private val homeBack: Boolean get() = model.let { m -> m != null && !m.preview && input == Input.TOUCH && moment == null && !searchDrawn && !m.signedIn && !m.signinMoved &&
+        m.haUrl != null && m.step == SetupFlow.SIGNIN && shown() == SetupFlow.SIGNIN && !homeAgain && setsUp(m) }
+
+    /** Something other than the sign-in is still to do: this is no panel that was set up long ago. */
+    private fun setsUp(m: Model) = flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done }
+
+    private fun askHomeAgain(): Boolean {
+        if (!homeBack) return false
+        homeAgain = true
+        model?.let { bind(it, true) }
+        return true
+    }
+
     /**
      * The panel was signed in this moment, on Home Assistant's own login page too, which this screen went for: if it comes
      * back now, it's with "Hi". The activity sets it around that one draw.
@@ -722,7 +764,7 @@ class SetupOverlay(
     private val helloEnds = Runnable { endHello() }
 
     /** Whose home it is is a question still: nobody picked or typed it. Nor while somebody types: that scene stays. */
-    private fun asksHome(m: Model) = input == Input.TOUCH && !homeSeen && !m.homeChosen && m.haUrl != null && !(searchDrawn && moment == null && search.typing)
+    private fun asksHome(m: Model) = input == Input.TOUCH && (homeAgain || (!homeSeen && !m.homeChosen)) && m.haUrl != null && !(searchDrawn && moment == null && search.typing)
 
     private fun moment(m: Model): Moment? = when {
         welcoming || leavingWelcome -> Moment.WELCOME
@@ -732,7 +774,7 @@ class SetupOverlay(
         // has to sign in again has every other step done, and knows its home.
         asksHome(m) && settling(m) -> Moment.FOUND
         asksHome(m) && shown() == SetupFlow.SIGNIN && m.haUrl != null && !m.signinMoved &&
-            SetupFlow.SIGNIN !in m.done && flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done } -> Moment.FOUND
+            SetupFlow.SIGNIN !in m.done && setsUp(m) -> Moment.FOUND
         else -> null
     }
 
@@ -890,6 +932,10 @@ class SetupOverlay(
         }
     }
 
+    /** The picture of the dashboard took too long: the plate opens without it. */
+    private val pictureLate = Runnable { late?.invoke() }
+    private var late: (() -> Unit)? = null
+
     private var unfolding = false
     private var unfoldings = 0
 
@@ -909,7 +955,8 @@ class SetupOverlay(
             if (!unfolding || run != unfoldings) return // called off, or called off and started again
             stage.unfold(b, each = { lamp.show(it) }, done = { if (unfolding) over() })
         }
-        postDelayed({ go(null) }, PICTURE_MS)
+        late = { go(null) }
+        postDelayed(pictureLate, PICTURE_MS)
         takePicture(::go)
     }
 
@@ -983,11 +1030,17 @@ class SetupOverlay(
     /** Off the screen: the dashboard is there. */
     private fun gone() {
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
+        words.forget()
+        code = null
+        phone = null
+        held = null
+        screens.values.forEach { (it as? ScenesOfItsOwn)?.letGo() }
         unfolding = false
         isShowing = false
         model = null
         viewing = null
         visibility = View.GONE
+        stage.letGo()
         stage.fold()
         SetupLight.now = SetupLight.BRAND
         lamp.rest()
@@ -1078,7 +1131,8 @@ class SetupOverlay(
         if (covered) timeWelcome(m)
         // A moment is a scene of its own: the step under it may change while it's up.
         val now = moment?.name ?: shown()
-        if (scene != null && scene != Moment.WELCOME.name) words.remember()
+        // Never a password: a picture of it would outlive its field.
+        if (scene != null && scene != Moment.WELCOME.name && !wifiHere.password.isShown) words.remember()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         val focused = findFocus()
         draw(m, stepChanged)
@@ -1090,7 +1144,7 @@ class SetupOverlay(
             if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (SetupMove.STANDS in can) 1_000L else 560L)
             column.toTop()
             more.close()
-        }
+        } else words.stays()
         scene = now
         sceneTitle = title
         previewChip.put(if (m.closable && !m.preview) T("onboarding.wifi.close") else T("onboarding.preview.close"))
@@ -1115,6 +1169,7 @@ class SetupOverlay(
         back.isClickable = on
         back.isFocusable = on && !more.up
         if (on) back.visibility = View.VISIBLE
+        if (keyboard || bare) words.requestLayout()
         fun at(v: Float) { arrow = v; back.alpha = seen * v }
         val to = if (on) 1f else 0f
         if (!moves()) { at(to); if (!on) back.visibility = View.GONE; return }
@@ -1262,8 +1317,10 @@ class SetupOverlay(
         // Also when the caller saw no change: a pane step's Continue clears `viewing` before the screen draws
         // the current step again, so that draw can't tell (the tablet run on 28c157d: the camera's
         // "Android allows the camera." stayed on Sign in).
-        if (entered || shown != cardStep) status.visibility = View.GONE
-        cardStep = shown
+        // A moment under which the step changed isn't entered again at every draw: its line would go and come back, and be read out.
+        val card = moment?.name ?: shown
+        if (card != cardStep || (entered && moment == null)) status.visibility = View.GONE
+        cardStep = card
         val typing = searchDrawn && search.typing
         searchDrawn = false
         if (shown == null) return
@@ -1565,7 +1622,7 @@ class SetupOverlay(
         return if (p.did == SignInServer.Phone.OPENED && SystemClock.elapsedRealtime() - p.at >= SetupTimes.PHONE_MS) SignInServer.Phone.RAN_OUT else p.did
     }
 
-    private fun showSigninCode(m: Model, opened: Boolean = false) = showCode("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin", opened)
+    private fun showSigninCode(m: Model, opened: Boolean = false) = showCode("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin${if (m.signinCode.isEmpty()) "" else "?${m.signinCode}"}", opened)
 
     private fun bindSignin(m: Model, done: Boolean) {
         if (done) {
