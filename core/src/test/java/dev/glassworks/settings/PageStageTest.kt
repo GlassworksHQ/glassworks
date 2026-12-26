@@ -140,6 +140,54 @@ class PageStageTest {
         assertEquals(listOf(65f), set)
     }
 
+    /** The finger that came first holds the light: another one, during the drag and after it, moves nothing. */
+    @Test fun aSecondFingerMovesNothing() {
+        val o = stage().apply { dial(dial) }.lay()
+        val h = handle(o)
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, vararg fingers: Pair<Int, Float>) {
+            val ids = fingers.map { MotionEvent.PointerProperties().apply { id = it.first; toolType = MotionEvent.TOOL_TYPE_FINGER } }.toTypedArray()
+            val at = fingers.map { MotionEvent.PointerCoords().apply { x = it.second; y = 20f; pressure = 1f } }.toTypedArray()
+            h.dispatchTouchEvent(MotionEvent.obtain(t, t, action, fingers.size, ids, at, 0, 0, 1f, 1f, 0, 0, 0, 0))
+        }
+        val second = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        send(MotionEvent.ACTION_DOWN, 0 to 50f)
+        send(MotionEvent.ACTION_MOVE, 0 to 80f)
+        send(MotionEvent.ACTION_MOVE, 0 to 95f)
+        send(second, 0 to 95f, 1 to 180f)
+        send(MotionEvent.ACTION_MOVE, 0 to 110f, 1 to 180f)
+        assertEquals(50f, o.value, 0f)
+        send(MotionEvent.ACTION_POINTER_UP, 0 to 110f, 1 to 180f)
+        assertEquals("saved when the first one lifts", listOf(50f), set)
+        assertFalse(h.dragging)
+        send(MotionEvent.ACTION_MOVE, 1 to 20f)
+        send(MotionEvent.ACTION_UP, 1 to 20f)
+        assertEquals(50f, o.value, 0f)
+        assertEquals(listOf(50f), set)
+        // Lifted before it was a drag: the one that stays doesn't start one.
+        send(MotionEvent.ACTION_DOWN, 0 to 50f)
+        send(second, 0 to 50f, 1 to 60f)
+        send(MotionEvent.ACTION_POINTER_UP, 0 to 50f, 1 to 60f)
+        send(MotionEvent.ACTION_MOVE, 1 to 180f)
+        send(MotionEvent.ACTION_UP, 1 to 180f)
+        assertEquals(listOf(50f), set)
+    }
+
+    /** From 9 to 100 the number gets wider; the name beside it doesn't change for it. */
+    @Test fun theNameKeepsItsSizeWhileTheNumberGrows() {
+        for (narrow in listOf(false, true)) for (name in listOf("Sound", "Bildschirm", "Benachrichtigungen")) {
+            level = 9f
+            val o = stage(name, narrow).apply { dial(dial) }.lay(if (narrow) 440 else 692)
+            val before = at(title) to title.textSize
+            for (v in listOf(99f, 100f)) {
+                level = v
+                o.follow()
+                o.lay(if (narrow) 440 else 692)
+                assertEquals("$name at $v", before, at(title) to title.textSize)
+            }
+        }
+    }
+
     @Test fun aScreenReaderHearsASliderWithItsNameAndNamedButtons() {
         val o = stage().apply { dial(dial) }.lay()
         val info = AccessibilityNodeInfo.obtain().also { handle(o).onInitializeAccessibilityNodeInfo(it) }
@@ -157,6 +205,7 @@ class PageStageTest {
         lit = false
         o.follow()
         label(o, "Muted")
+        assertEquals("heard too", "Volume, Muted", handle(o).contentDescription)
         assertEquals(Glass.MU, label(o, "40").currentTextColor)
     }
 

@@ -148,11 +148,10 @@ class SettingsOverlayTest {
     fun switchesAndSlidersFollowTheTheme() {
         var theme = Themes.GLASSWORKS
         val a = Mockup.activity()
-        val f = dev.glassworks.manage.ManageFixture()
         fun page() = KioskSettingsOverlay.Model(listOf(SettingsSection("p", "P", listOf(
             SettingsItem.Slider("How much", { 1f }, 0f, 2f, 1f, { "$it" }) { _, d -> d(null) },
         ), master = SettingsItem.Switch("P", "", { true }) { _, d -> d(null) })), "0.4.3", setOf("p"))
-        val o = KioskSettingsOverlay(a).apply { overview = KioskSettingsOverlay.Overview({ f.status }, f.actions, theme = { theme }); reload = ::page }
+        val o = KioskSettingsOverlay(a).also { it.theme = { theme }; it.reload = ::page } // no Overview: Manage can be off
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(page())
         o.previewSection("p"); Mockup.idle()

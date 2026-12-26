@@ -103,6 +103,7 @@ class PanePageLayoutTest {
         o.show(KioskSettingsOverlay.Model(listOf(
             SettingsSection("four", "Four", listOf(link("A", "a line that needs more than one line in half of a page, so its row is higher than the other"), link("B"), SettingsItem.Note { "a note" }, link("C"))),
             SettingsSection("one", "One", listOf(link("Alone"))),
+            SettingsSection("note", "Note", listOf(link("Only"), SettingsItem.Note { "with a note" })),
             SettingsSection("address", "Address", listOf(SettingsItem.Text("Where", "", SettingsItem.TextKind.ADDRESS, { "http://homeassistant.local:8123" }) { _, d -> d(null) }, link("D"), link("E"))),
         ), "0.4.3"))
         Mockup.idle(); Mockup.layout(o)
@@ -114,6 +115,9 @@ class PanePageLayoutTest {
         o.previewSection("one")
         Mockup.idle(); Mockup.layout(o)
         assertEquals(whole, row("Alone").width())
+        o.previewSection("note")
+        Mockup.idle(); Mockup.layout(o)
+        assertEquals("a note is nothing to stand beside", whole, row("Only").width())
         o.previewSection("address")
         Mockup.idle(); Mockup.layout(o)
         assertEquals(whole, row("Where").width())

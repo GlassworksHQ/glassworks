@@ -64,8 +64,7 @@ class SettingsLampContrastTest {
         val low = ArrayList<String>()
         for (t in Themes.ALL + white) for (wrong in listOf(false, true)) {
             theme = t; bad = wrong
-            // The other pages' lamps in the light most people have, and in the brightest there is.
-            val pages = listOf(null, SettingsNav.OVERVIEW.takeIf { w < 600 }) + PAGES.takeIf { !wrong && (t === white || t === Themes.GLASSWORKS) }.orEmpty()
+            val pages = listOf(null, SettingsNav.OVERVIEW.takeIf { w < 600 }) + PAGES.takeIf { !wrong }.orEmpty()
             for (page in pages.distinct()) {
                 if (page != null) o.previewSection(page) else if (w >= 600) o.previewSection(SettingsNav.OVERVIEW) else if (o.pageShown) o.back()
                 o.refresh(); Mockup.idle(); Mockup.layout(o, w, h)

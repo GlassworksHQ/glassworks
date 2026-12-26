@@ -56,6 +56,22 @@ open class GlassSlider(
     private val thumbR = 11 * dp
     private val trackH = 4 * dp
 
+    /** The finger that came down first, which is the one it follows, by its pointer id. */
+    private var finger = NONE
+
+    /** [e]'s place from the left of the finger it follows, or null once that one has left. */
+    protected fun held(e: MotionEvent): Float? = if (finger == NONE) null else e.findPointerIndex(finger).takeIf { it >= 0 }?.let(e::getX)
+
+    protected fun take(e: MotionEvent) { finger = e.getPointerId(0) }
+
+    /** Whether [e] lifts that finger, also while another one stays down. From then on nothing is [held]. */
+    protected fun lifted(e: MotionEvent): Boolean {
+        val up = e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_POINTER_UP
+        if (!up || finger == NONE || e.getPointerId(e.actionIndex) != finger) return false
+        finger = NONE
+        return true
+    }
+
     /** The value when the finger went down: a cancelled drag goes back to it. */
     private var downValue = min
 
@@ -110,14 +126,18 @@ open class GlassSlider(
         if (!isEnabled) return false
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) { downValue = value; dragging = true }
+                if (e.actionMasked == MotionEvent.ACTION_DOWN) { take(e); downValue = value; dragging = true }
+                // A second finger that stays when the first one has left moves nothing.
+                val v = valueAt(held(e) ?: return true)
                 parent?.requestDisallowInterceptTouchEvent(true)
-                val v = valueAt(e.x)
                 if (v != value) { value = v; onMove?.invoke(v) }
             }
-            MotionEvent.ACTION_UP -> { dragging = false; value = valueAt(e.x); onMove?.invoke(value); onSet?.invoke(value) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
+                val x = held(e)
+                if (lifted(e) && x != null) { dragging = false; value = valueAt(x); onMove?.invoke(value); onSet?.invoke(value) }
+            }
             // The gesture was taken away (a scroll, the system): nothing is set, the slider goes back.
-            MotionEvent.ACTION_CANCEL -> { dragging = false; value = downValue; onMove?.invoke(value); announce() }
+            MotionEvent.ACTION_CANCEL -> if (dragging) { dragging = false; value = downValue; onMove?.invoke(value); announce() }
         }
         return true
     }
@@ -152,5 +172,10 @@ open class GlassSlider(
                 ?.let { setFromAction(it.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)) } ?: false
             else -> super.performAccessibilityAction(action, arguments)
         }
+    }
+
+    private companion object {
+        /** No finger is followed; a pointer id is 0 or more. */
+        const val NONE = -1
     }
 }
