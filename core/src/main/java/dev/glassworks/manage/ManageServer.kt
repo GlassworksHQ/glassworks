@@ -900,10 +900,11 @@ class ManageServer(
         // A change that asks first on the panel asks here too, and runs only with the answer to that question:
         // a one-shot token the dialog carries, for this session and this exact change (#269 verifier).
         val question = ManageApi.question(item, raw)
+        val fromOverview = req.form[ManagePages.FROM] == ManagePages.FROM_OVERVIEW
         val atPanel = item is SettingsItem.Action && item.needsCode && raw == SettingsItem.Action.RUN
         val confirmed = (question != null || atPanel) && answered(req.form["answer"], s.id, id, key, raw)
         if (question != null && !confirmed) {
-            return settingsPage(status, viewer, page.removePrefix("/"), ManagePages.Dialog.Confirm(key, raw, question, ask(s.id, id, key, raw)), mine = s.id)!!
+            return settingsPage(status, viewer, page.removePrefix("/"), ManagePages.Dialog.Confirm(key, raw, question, ask(s.id, id, key, raw), from = ManagePages.FROM_OVERVIEW.takeIf { fromOverview }), mine = s.id)!!
         }
         // Then, for an action that needs someone at the panel, the code it shows: the same one-shot answer binds the code to this change.
         if (atPanel) codeGate(req, s, viewer, id, key, page, item as SettingsItem.Action, confirmed)?.let { return it }
@@ -921,8 +922,8 @@ class ManageServer(
         })
         if (problem == null) return HttpResponse.seeOther(when {
             SettingsChange.restarts(item) -> "$page?done=restart"
-            // A pane's switch on the Overview: back to it there.
-            req.form[ManagePages.FROM] == ManagePages.FROM_OVERVIEW -> "/#panes"
+            // A pane's switch on the Overview: back to it there, unless it leaves something to choose on its page (the radio's role).
+            fromOverview -> host.status().sections.firstOrNull { it.id == id }?.master?.see?.let { "$page#${pages.anchor(it)}" } ?: ManagePages.TO_PANES
             else -> page
         })
         // As the panel: a typed value, a duration, a choice or a window keeps its sheet open with why; the rest say it on the page.

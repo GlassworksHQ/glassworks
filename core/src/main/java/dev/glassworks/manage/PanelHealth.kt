@@ -6,8 +6,11 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.settingsText
 import dev.glassworks.settings.statusDetail
 import dev.glassworks.settings.statusWord
+import java.util.Locale
 
 /**
  * How the panel is, for both Overviews (the Manage page's and the panel's own): what needs a look, the headline that says so,
@@ -19,14 +22,17 @@ class PanelHealth(s: PanelStatus) {
 
     val troubles: List<Trouble> = s.tiles.filter { it.tone == Tile.Tone.PROBLEM }.map { t ->
         Trouble(t.trouble ?: manageText("manage.overview.look", "name" to t.label), "${t.label} · ${t.value}", t.detail, t.href)
-    } + s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { p ->
-        Trouble(manageText("manage.overview.look", "name" to p.title), p.title, p.state.statusDetail.ifEmpty { p.state.statusWord.orEmpty() }, "/" + p.id)
+    } + s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM || stopped(s, it) }.map { p ->
+        Trouble(manageText("manage.overview.look", "name" to p.title), p.title, sentence(p.state.statusDetail).ifEmpty { p.state.statusWord.orEmpty() }, "/" + p.id)
     }
+
+    /** A pane that's on without the hardware for it isn't one to fix, but not everything works either. */
+    private val lacking = s.panes.any { isOn(s, it) && it.state.kind == PaneState.Kind.CANT_RUN }
 
     val fine: Boolean get() = troubles.isEmpty()
 
     val headline: String get() = when (troubles.size) {
-        0 -> manageText("manage.overview.fine")
+        0 -> if (lacking) settingsText("settings.overview.running") else manageText("manage.overview.fine")
         1 -> troubles.single().headline
         else -> manageText("manage.panels.needLook", "n" to troubles.size, "count" to troubles.size)
     }
@@ -43,7 +49,7 @@ class PanelHealth(s: PanelStatus) {
             val detail = state.statusDetail
             return when (state.kind) {
                 PaneState.Kind.OFF -> word
-                PaneState.Kind.CANT_RUN -> detail.ifEmpty { word }
+                PaneState.Kind.CANT_RUN -> sentence(detail).ifEmpty { word }
                 else -> {
                     // "On" with the switch's own line says no more than the switch does.
                     val own = state.chip != null && detail != switch?.detail
@@ -52,8 +58,22 @@ class PanelHealth(s: PanelStatus) {
             }
         }
 
-        /** The on/off of [p] in [s], or null for a pane without one, or one that can't run. */
+        /** A reason also said in the middle of a sentence ("it has no Bluetooth LE"), standing alone. */
+        private fun sentence(reason: String) = reason.replaceFirstChar { it.titlecase(Locale.ROOT) }
+
+        private fun section(s: PanelStatus, p: PaneRow) = s.sections.firstOrNull { it.id == p.sectionId }
+        private fun isOn(s: PanelStatus, p: PaneRow) = section(s, p)?.master?.let { runCatching(it.value).getOrDefault(false) } == true
+
+        /**
+         * On, but stopped by something that can be put right: Bluetooth or location is off, a permission is missing. Its status
+         * says it can't run ([SettingsSection.status]); what the panel doesn't have is the section's own
+         * [SettingsSection.unavailable].
+         */
+        fun stopped(s: PanelStatus, p: PaneRow): Boolean = p.state.kind == PaneState.Kind.CANT_RUN && isOn(s, p) &&
+            section(s, p)?.let { runCatching(it.unavailable).getOrNull() } == null
+
+        /** The on/off of [p] in [s], or null for a pane without one, or one this panel hasn't the hardware for. */
         fun switchOf(s: PanelStatus, p: PaneRow): SettingsItem.Switch? =
-            s.sections.firstOrNull { it.id == p.sectionId }?.master?.takeIf { p.state.kind != PaneState.Kind.CANT_RUN }
+            section(s, p)?.master?.takeIf { p.state.kind != PaneState.Kind.CANT_RUN || stopped(s, p) }
     }
 }

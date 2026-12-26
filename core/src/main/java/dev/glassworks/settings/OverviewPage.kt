@@ -286,7 +286,8 @@ class OverviewPage(context: Context) : FrameLayout(context) {
     /** A pane: its icon and its switch, its name and what it's doing. The card opens its page. */
     private fun card(s: PanelStatus, p: PaneRow) = LinearLayout(context).apply {
         val kind = p.state.kind
-        val on = kind == PaneState.Kind.RUNNING || kind == PaneState.Kind.PROBLEM
+        val stopped = PanelHealth.stopped(s, p)
+        val on = kind == PaneState.Kind.RUNNING || kind == PaneState.Kind.PROBLEM || stopped
         val id = p.sectionId
         val master = PanelHealth.switchOf(s, p)
         orientation = LinearLayout.VERTICAL
@@ -304,12 +305,12 @@ class OverviewPage(context: Context) : FrameLayout(context) {
                 addView(t)
             }
         }, LinearLayout.LayoutParams(-1, g.px(30f)))
-        addView(View(context), LinearLayout.LayoutParams(-1, 0, 1f).apply { height = g.px(8f) })
-        addView(g.text(18f, if (kind == PaneState.Kind.CANT_RUN) Glass.MU else Glass.TX, Inter.LIGHT).apply { text = p.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        // Under the icon, not up from the foot: the names in a row start at one height, however long their lines are.
+        addView(g.text(18f, if (on || kind == PaneState.Kind.OFF) Glass.TX else Glass.MU, Inter.LIGHT).apply { text = p.title; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }, gap(12f))
         val line = PanelHealth.line(p.state, master)
         if (line.isNotEmpty()) addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            if (kind == PaneState.Kind.PROBLEM) addView(g.dot(Glass.ROSE), LinearLayout.LayoutParams(g.px(7f), g.px(7f)).apply { marginEnd = g.px(8f); topMargin = g.px(5f) })
+            if (kind == PaneState.Kind.PROBLEM || stopped) addView(g.dot(Glass.ROSE), LinearLayout.LayoutParams(g.px(7f), g.px(7f)).apply { marginEnd = g.px(8f); topMargin = g.px(5f) })
             addView(g.text(14f, Glass.MU).apply { text = line; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }, LinearLayout.LayoutParams(0, -2, 1f))
         }, gap(4f))
         contentDescription = p.title

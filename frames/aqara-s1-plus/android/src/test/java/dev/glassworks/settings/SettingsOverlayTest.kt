@@ -497,21 +497,21 @@ class SettingsOverlayTest {
     }
 
     /** The Overview with the pane [id] as [state], its switch asking first when [ask]. */
-    private fun overviewWith(id: String, state: dev.glassworks.pane.PaneState, refuse: String? = null, ask: Boolean = false, haDown: Boolean = false): Pair<KioskSettingsOverlay, MutableList<Boolean>> {
+    private fun overviewWith(id: String, state: dev.glassworks.pane.PaneState, refuse: String? = null, ask: Boolean = false, haDown: Boolean = false, choose: Boolean = false, unavailable: String? = null): Pair<KioskSettingsOverlay, MutableList<Boolean>> {
         val f = dev.glassworks.manage.ManageFixture()
         val saved = mutableListOf<Boolean>()
         var on = state.kind != dev.glassworks.pane.PaneState.Kind.OFF
         val a = Mockup.activity()
-        val master = SettingsItem.Switch("Voice", "", { on }, confirm = { if (ask) SettingsItem.Confirm("Turn it off?", "It stops listening.", "Turn off") else null }) { v, d -> saved += v; if (refuse == null) on = v; d(refuse) }
-        val sec = SettingsSection(id, "Voice", listOf(SettingsItem.Note { "voice's own page" }), master = master, status = { state })
-        val m = KioskSettingsOverlay.Model(listOf(sec), "0.4.3", setOf(id))
+        fun master() = SettingsItem.Switch("Voice", "", { on }, see = if (choose && on) "Role" else null, confirm = { if (ask) SettingsItem.Confirm("Turn it off?", "It stops listening.", "Turn off") else null }) { v, d -> saved += v; if (refuse == null) on = v; d(refuse) }
+        fun sec() = SettingsSection(id, "Voice", listOf(SettingsItem.Note { "voice's own page" }), master = master(), status = { state }, unavailable = { unavailable })
+        fun m() = KioskSettingsOverlay.Model(listOf(sec()), "0.4.3", setOf(id))
         val o = KioskSettingsOverlay(a).apply {
-            overview = KioskSettingsOverlay.Overview({ f.status.copy(panes = listOf(dev.glassworks.manage.paneRow(id, sec)), sections = listOf(sec),
+            overview = KioskSettingsOverlay.Overview({ f.status.copy(panes = listOf(dev.glassworks.manage.paneRow(id, sec())), sections = listOf(sec()),
                 tiles = f.status.tiles.map { if (haDown && it.label == "Home Assistant") it.copy(value = "Not connected", tone = dev.glassworks.manage.Tile.Tone.PROBLEM) else it }) }, f.actions)
-            reload = { m }
+            reload = ::m
         }
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
-        o.show(m)
+        o.show(m())
         Mockup.idle()
         return o to saved
     }
@@ -558,6 +558,29 @@ class SettingsOverlayTest {
         Mockup.label(o, "Open settings").performClick()
         Mockup.idle()
         assertTrue(shown(o, "voice's own page"))
+    }
+
+    /** The radio turned on is still off until a role is picked (#4533): its page opens, as on Manage. */
+    @Test
+    fun aSwitchThatLeavesSomethingToChooseOpensItsPage() {
+        val (o, saved) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.OFF, "Turned off"), choose = true)
+        switch(o).performClick()
+        settle()
+        assertEquals(listOf(true), saved)
+        assertTrue(shown(o, "voice's own page"))
+    }
+
+    /** On but stopped by something to put right, a pane needs a look and keeps its switch; without the hardware it's only not "everything". */
+    @Test
+    fun theHeadlineClaimsNoMoreThanWorks() {
+        val stopped = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.CANT_RUN, "it is asleep")
+        val (o, _) = overviewWith("assist", stopped)
+        assertTrue(shown(o, "Voice needs a look") && shown(o, "It is asleep") && switch(o).checked)
+        val (none, _) = overviewWith("assist", runs, unavailable = "it has no microphone")
+        assertTrue(shown(none, "Running"))
+        assertFalse(shown(none, "Everything's working") || shown(none, "Open settings"))
+        assertTrue("a reason standing alone starts as a sentence", shown(none, "It has no microphone"))
+        assertTrue("no switch for what isn't there", views(none).none { it is dev.glassworks.ui.Glass.Toggle && it.isShown })
     }
 
     /** One white button a page: Done, until a problem has a page to open; one that has none leaves it to the next. */

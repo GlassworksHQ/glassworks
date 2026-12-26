@@ -665,6 +665,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 // Its page has the banner that offers the restart.
                 if (m.restartsApp) { restartPending = true; return@save select(id) }
                 reload?.invoke()?.let { model = it }
+                // It leaves something to choose on its page (the radio's role): there, as on Manage.
+                if (model?.let { now -> section(now, id) }?.master?.see != null) return@save select(id)
                 bindOverview()
                 bindRail()
             }

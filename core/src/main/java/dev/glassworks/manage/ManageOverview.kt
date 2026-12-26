@@ -67,11 +67,12 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
         if (s.panes.isEmpty()) return ""
         val tiles = s.panes.joinToString("") { p ->
             val kind = p.state.kind
+            val stopped = PanelHealth.stopped(s, p)
             val master = PanelHealth.switchOf(s, p)
             OVERVIEW.fill(
-                "pane", "state" to when (kind) { PaneState.Kind.RUNNING, PaneState.Kind.PROBLEM -> "on"; PaneState.Kind.CANT_RUN -> "no"; else -> "off" },
+                "pane", "state" to when (kind) { PaneState.Kind.RUNNING, PaneState.Kind.PROBLEM -> "on"; PaneState.Kind.CANT_RUN -> if (stopped) "on" else "no"; else -> "off" },
                 "icon" to PaneIcon.of(p.id).d, "switch_html" to master?.let { switch(p, it) }.orEmpty(), "href" to "/" + p.id, "name" to p.title,
-                "dot_html" to if (kind == PaneState.Kind.PROBLEM) dot("bad") else "", "detail" to PanelHealth.line(p.state, master),
+                "dot_html" to if (kind == PaneState.Kind.PROBLEM || stopped) dot("bad") else "", "detail" to PanelHealth.line(p.state, master),
             )
         }
         return OVERVIEW.fill("panes", "title" to manageText("manage.nav.panes"), "summary" to panesSummary(s.panes), "panes_html" to tiles)
@@ -81,6 +82,9 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
 
     companion object {
         private val OVERVIEW = Fragments("/dev/glassworks/manage/overview.html")
+
+        /** The form field that says a switch was on [page], to come back to. */
+        fun from(page: String): String = OVERVIEW.fill("from", "name" to ManagePages.FROM, "page" to page)
 
         /** The largest the drawing gets, in px: a wide panel fills the width, an upright one the height. */
         private const val WIDEST = 376f

@@ -99,7 +99,10 @@ class RailChipsTest {
             row("diagnostics", "Diagnostics", dev.glassworks.pane.PaneState.Kind.PROBLEM),
             row("radio", "Radio", dev.glassworks.pane.PaneState.Kind.RUNNING, "Waiting for Bluetooth to turn on"),
         )
-        val o = overview(rows.toList())
+        val o = overview(rows.toList() + dev.glassworks.manage.PaneRow("video", "Video", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.RUNNING, "Ready"), "video"))
+        // The names in a row start at one height, whatever their lines need.
+        fun top(name: String) = android.graphics.Rect().also { r -> Mockup.label(o, name).let { it.getDrawingRect(r); (o as ViewGroup).offsetDescendantRectToMyCoords(it, r) } }.top
+        assertEquals(top("Diagnostics"), top("Radio"))
         for (r in rows) {
             val card = views(o).filterIsInstance<ViewGroup>().first { it.contentDescription == r.title && it.isClickable && views(it).any { v -> v is dev.glassworks.ui.PaneIcon.IconView } }
             for (t in views(card).filterIsInstance<android.widget.TextView>()) {
