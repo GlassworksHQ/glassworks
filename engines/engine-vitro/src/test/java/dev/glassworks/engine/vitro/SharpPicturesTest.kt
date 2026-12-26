@@ -478,6 +478,7 @@ class SharpPicturesTest {
         } finally { SizedPicture.shrink = make }
         ShadowLooper.idleMainLooper(BigPictures.TIGHT_MS, TimeUnit.MILLISECONDS)
         until("the last alone is sharp, once there's memory") { scroll.to(5); turn(5); rows.map { it.sharp } == List(6) { it == 5 } }
+        until("the old ones passed their last frame") { !pictures.releasing }
         assertEquals(one, pictures.used)
         draws(scroll, rows)
     }
