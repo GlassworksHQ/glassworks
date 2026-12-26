@@ -1607,7 +1607,7 @@ class PocketModeTest {
     @Test fun onANetworkThatLooksLikeHomeItStartsOutsideAndMovesInOnceItsSure() = withBothAddresses { ha ->
         val a = atHome(sure = false, wait = 48) // it moves in by itself only for someone who just came
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
-        drawn()
+        drawn(mayMove = true)
         await("moved in: ${loads()}") { idle(); true.takeIf { loads().last().startsWith("$local/") } }
         assertTrue("not before it was sure: ${ha.sent}", ha.sent.all { it.startsWith(remote) })
         assertFalse("nobody was asked", texts(a).any { it.startsWith("Are you at") })
@@ -2018,9 +2018,14 @@ class PocketModeTest {
 
     // ---- the finder
 
+    /**
+     * What a thread of the app's still has to do takes real time, and the app's own limits go by the test's clock, which each
+     * try moves on by a second. So the tries slow down: a slow machine has seconds before the app gives up after 20 of its own.
+     */
     private fun <T> await(what: String, get: () -> T?): T {
         val end = System.nanoTime() + 10_000_000_000L
-        while (true) { get()?.let { return it }; assertTrue(what, System.nanoTime() < end); Thread.sleep(10); idle() }
+        var tries = 0
+        while (true) { get()?.let { return it }; assertTrue(what, System.nanoTime() < end); Thread.sleep(if (++tries < 5) 10 else 200); idle() }
     }
 
     /** The finder, over a home that can't be reached: "Open another home". */
@@ -2142,13 +2147,19 @@ class PocketModeTest {
     /** The words of every screen that's open, also of one under another. */
     private fun anywhere(a: Activity) = views(a.window.decorView).filterIsInstance<android.widget.TextView>().filter { it.isShown }.map { it.text.toString() }
 
-    /** The dashboard says that it's drawn, and the loading screen opens into it. */
-    private fun drawn() {
+    /**
+     * The dashboard says that it's drawn, and the loading screen opens into it. [mayMove]: the app may be on its way to the
+     * home's other address before this is over, and that page hasn't said anything yet.
+     */
+    private fun drawn(mayMove: Boolean = false) {
+        // The app starts to hear a page a moment after it asks for it, and until then nothing is listening (#4486).
+        await("the app hears the page: ${GeckoShadows.events}") { GeckoShadows.messageDelegate ?: null.also { pass(16) } }
         val port = GeckoShadows.FakePort("${KioskPrefs(app).haBase}/", true)
+        val asked = loads().size
         GeckoShadows.messageDelegate!!.onConnect(port)
         port.delegate!!.onPortMessage(JSONObject().put("type", "ready").put("why", "drawn").put("settleMs", 0), port)
         pass(1_500)
-        assertFalse(covered(opened!!.get()))
+        if (!mayMove || loads().size == asked) assertFalse("the page is on screen: ${GeckoShadows.events}", covered(opened!!.get()))
     }
 
     /** Home Assistant's own row for the app's settings, tapped on [url]'s page: there's none to tap before it's drawn. */
