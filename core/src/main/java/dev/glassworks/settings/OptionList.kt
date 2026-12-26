@@ -1,0 +1,104 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.settings
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.StateListDrawable
+import android.view.Gravity
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Inter
+
+/**
+ * A sheet's options one under the other, a round mark before each and [picked]'s filled (Uplight, #4449). A tap only marks
+ * another; the sheet applies it. Longer than its room, it scrolls, and starts where the picked one shows.
+ */
+internal class OptionList(context: Context, private val g: Glass, options: List<Pair<String, String>>, picked: String) : ScrollView(context) {
+    var picked = picked
+        private set(v) { if (field != v) { field = v; rows.forEach { it.invalidate() } } }
+
+    private val rows = options.mapIndexed { i, (id, name) -> Row(id, name, last = i == options.lastIndex) }
+    private var placed = false
+
+    init {
+        isVerticalScrollBarEnabled = false
+        isVerticalFadingEdgeEnabled = true
+        setFadingEdgeLength(g.px(28f))
+        overScrollMode = OVER_SCROLL_NEVER
+        addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; rows.forEach { addView(it, LinearLayout.LayoutParams(-1, -2)) } }, LayoutParams(-1, -2))
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (placed || height == 0) return
+        placed = true
+        rows.firstOrNull { it.id == picked }?.let { scrollTo(0, it.top - (height - it.height) / 2) }
+    }
+
+    private inner class Row(val id: String, name: String, private val last: Boolean) : TextView(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        init {
+            text = name
+            textSize = 17f
+            typeface = Inter.typeface(context, Inter.REGULAR, 17f)
+            setTextColor(Glass.TX)
+            includeFontPadding = false
+            gravity = Gravity.CENTER_VERTICAL
+            minHeight = g.px(ROW_DP)
+            setPaddingRelative(g.px(MARK_DP + 14f), g.px(10f), g.px(6f), g.px(10f))
+            isFocusable = true
+            background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(Color.argb(15, 255, 255, 255))) }
+            setOnClickListener { this@OptionList.picked = id }
+        }
+
+        override fun onDraw(c: Canvas) {
+            super.onDraw(c)
+            val r = g.px(MARK_DP) / 2f
+            val x = if (layoutDirection == LAYOUT_DIRECTION_RTL) width - r else r
+            val on = this@OptionList.picked == id
+            val wide = g.dp * if (on) 6f else 1.5f
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = wide
+            paint.color = if (on) Glass.TX else g.colors.fa
+            c.drawCircle(x, height / 2f, r - wide / 2, paint)
+            val hair = g.dp.coerceAtLeast(1f)
+            if (!last) { paint.style = Paint.Style.FILL; paint.color = Glass.BD; c.drawRect(0f, height - hair, width.toFloat(), height.toFloat(), paint) }
+            // Reached with a keyboard or a remote.
+            if (isFocused && !isInTouchMode) {
+                val ring = g.dp * 2
+                paint.style = Paint.Style.STROKE; paint.strokeWidth = ring; paint.color = Glass.TX
+                c.drawRoundRect(ring / 2, ring / 2, width - ring / 2, height - ring / 2, g.dp * 12, g.dp * 12, paint)
+            }
+        }
+
+        override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+            super.onFocusChanged(focused, direction, previouslyFocusedRect)
+            invalidate()
+        }
+
+        override fun getAccessibilityClassName(): CharSequence = RadioButton::class.java.name
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.isCheckable = true
+            @Suppress("DEPRECATION") info.isChecked = this@OptionList.picked == id
+        }
+    }
+
+    private companion object {
+        const val ROW_DP = 50f
+        const val MARK_DP = 20f
+    }
+}

@@ -145,6 +145,22 @@ class PinPadTest {
         assertTrue("nothing left over", views(o).any { it.isShown && it.contentDescription == "0 digits typed" })
     }
 
+    /** Heard: what went wrong, and once that there's a wait, but not each second of it. */
+    @Test fun aReaderHearsAWrongPinAndNotEverySecondOfTheWait() {
+        lock.set("2580")
+        val o = menu()
+        fun line() = views(o).filterIsInstance<TextView>().first { it.isShown && (it.text.startsWith("Wrong PIN") || it.text.startsWith("Too many")) }
+        tap(o, "1111"); done(o)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, line().accessibilityLiveRegion)
+        repeat(4) { tap(o, "1111"); done(o) }
+        assertTrue(line().text.startsWith("Too many"))
+        val first = line().text.toString()
+        uptime += 2_000
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertFalse(first == line().text.toString())
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, line().accessibilityLiveRegion)
+    }
+
     @Test fun withoutTouchTheRowSaysWhatThePinIsFor() {
         val o = menu(touch = false)
         o.previewSection(CoreSettings.SECURITY); Mockup.idle()
