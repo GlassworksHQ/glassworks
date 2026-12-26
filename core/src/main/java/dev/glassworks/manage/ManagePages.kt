@@ -291,8 +291,8 @@ ${foot(viewer)}"""
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.Choice -> when {
                 over is LampThemes && item === over.choice -> ManageAppearance.variants(over, anchor(key), fields(v, section, key))
-                ManageAppearance.isTwo(item) -> ManageAppearance.choice(item, anchor(key), fields(v, section, key))
-                else -> edit(item.title, safe { SettingsChange.shown(item) })
+                over is LampThemes && ManageAppearance.isTwo(item) -> ManageAppearance.choice(item, anchor(key), fields(v, section, key))
+                else -> item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
             }
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
             // As the panel: its line (amber when the last change didn't work) and Change, which opens the sheet behind the
@@ -368,6 +368,15 @@ ${foot(viewer)}"""
     /** One step of an item's key in [section]: its copy key, else the section's name for its [title]. */
     private fun step(section: String, item: SettingsItem, title: String) = item.copyKey ?: ManageApi.keyFallback(section)(title)
 
+    /** A choice whose options each need their line read first (#117): one under the other, each a button that posts it, the picked one marked. */
+    private fun cards(v: Viewer, section: String, key: String, item: SettingsItem.Choice, lines: (String) -> String): String {
+        val now = safe { item.value() }
+        return SHEET.fill("each", "id" to anchor(key), "fields_html" to fields(v, section, key), "title" to item.title,
+            "options_html" to runCatching { item.options() }.getOrDefault(emptyList()).joinToString("") { (id, name) ->
+                SHEET.fill("one", "on" to if (id == now) " on" else "", "value" to id, "picked" to (id == now).toString(), "name" to name, "line" to safe { lines(id) })
+            })
+    }
+
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
 
     private fun externalLink(address: String, title: String, detail: String) =
@@ -439,11 +448,10 @@ ${foot(viewer)}"""
             "back" to cancel, "cancel" to manageText("manage.cancel"), "more_html" to more, "action" to action,
         )
         // As the panel's sheet: one under the other, a round mark before each; Save applies the marked one.
-        fun options(title: String, now: String, list: List<Pair<String, String>>, line: (String) -> String = { "" }) = sheet(title, "", SHEET.fill(
+        fun options(title: String, now: String, list: List<Pair<String, String>>) = sheet(title, "", SHEET.fill(
             "options", "options_html" to list.withIndex().joinToString("") { (i, o) ->
                 val first = if (list.none { it.first == now }) i == 0 else o.first == now
-                SHEET.fill("option", "value" to o.first, "name" to o.second, "line_html" to line(o.first).let { if (it.isEmpty()) "" else SHEET.fill("line", "text" to it) },
-                    "picked_html" to (if (o.first == now) " checked" else "") + if (first) " autofocus" else "")
+                SHEET.fill("option", "value" to o.first, "name" to o.second, "picked_html" to (if (o.first == now) " checked" else "") + if (first) " autofocus" else "")
             }), manageText("manage.edit.save"), (d as? Dialog.Edit)?.problem, low = true)
         return when (d) {
             is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d) { title, hint, body, action, problem -> sheet(title, hint, body, action, problem) } }.orEmpty()
@@ -483,7 +491,7 @@ ${foot(viewer)}"""
                         manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
                 is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }
-                    ?: options(item.title, safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList())) { id -> safe { item.cards?.invoke(id) } }
+                    ?: options(item.title, safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList()))
                 is SettingsItem.TimeRange -> {
                     val now = safe { item.value() }
                     val (from, to) = SettingsChange.parseRange(now) ?: (22 * 60 to 7 * 60)
@@ -797,7 +805,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .pill{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none}
 .pill:hover{background:var(--hover)}.pill.danger::before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:var(--rose);vertical-align:1.5px}.pill.primary.danger::before{background:#e11d48}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
 .list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
-.lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}#panes{padding:26px 0 0;scroll-margin-top:12px}
+.lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
 .row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
 .row form{margin:0}.row .me{display:inline;font-size:inherit}
@@ -832,10 +840,13 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .sp{display:block;width:100%;height:24px;margin-top:8px}.sp polyline{fill:none;stroke:var(--sky);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:var(--glass);border:1px solid var(--edge);margin:14px 0;max-width:860px}.banner span{flex:1}.banner form{margin:0}
 a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-"]{scroll-margin-top:24px}
+.ucs{margin:0;border-bottom:1px solid var(--edge)}.uc{position:relative;display:block;width:100%;padding:12px 0 13px 36px;border:0;border-bottom:1px solid var(--edge);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.uc:last-child{border-bottom:0}
+.uc::before{content:"";position:absolute;left:0;top:14px;box-sizing:border-box;width:20px;height:20px;border:1.5px solid var(--faint);border-radius:50%}.uc.on::before{border:6px solid var(--fg)}
+.uc b{display:block;font-weight:400;font-size:16.5px}.uc span{display:block;color:var(--muted);font-size:15px;line-height:1.35}.uc:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.uc:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px;border-radius:6px}
 .chev{font-style:normal;color:var(--faint);font-size:22px;line-height:1}
 .ph{font-size:40px;font-weight:300;letter-spacing:-.022em;line-height:1.12;margin:0 0 6px}.sub{color:var(--muted);font-size:16px;margin:0 0 22px;max-width:70ch}
 .foot{color:var(--faint);font-size:14px;margin-top:6px}
-.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);margin-bottom:18px;font-size:15px}
+.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);max-width:860px;margin-bottom:18px;font-size:15px}
 .lt{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.dl{text-align:right;margin-top:10px}.dl small{display:block;color:var(--muted);font-size:14px;margin-top:8px}
 .filters{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 14px;flex-wrap:wrap}.search{margin:0;flex:0 1 380px}
 .search input{width:100%;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}.search input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
@@ -859,7 +870,7 @@ input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font
 .scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.58)}@media (prefers-color-scheme:light){.scrim{background:rgba(16,20,32,.32)}}
 .dlg{display:flex;flex-direction:column;width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:26px 28px 24px}
 .scrim .dlg{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto}
-.ops{flex:0 1 auto;min-height:150px;overflow:auto;margin:2px -8px 0;padding:0 8px}.op{display:flex;align-items:center;gap:14px;min-height:50px;padding:8px 0;border-bottom:1px solid var(--edge);font-size:17px;line-height:1.3;cursor:pointer}.op:last-child{border-bottom:0}.op span{min-width:0;overflow-wrap:anywhere}.op small{display:block;margin-top:2px;color:var(--muted);font-size:14px}
+.ops{flex:0 1 auto;min-height:150px;overflow:auto;margin:2px -8px 0;padding:0 8px}.op{display:flex;align-items:center;gap:14px;min-height:50px;padding:8px 0;border-bottom:1px solid var(--edge);font-size:17px;line-height:1.3;cursor:pointer}.op:last-child{border-bottom:0}.op span{min-width:0;overflow-wrap:anywhere}
 .op input{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid var(--faint);border-radius:50%;cursor:pointer}.op input:checked{border:6px solid var(--fg)}.op input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
 .pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
 .pc:hover{background:var(--hover)}.pc.on{background:color-mix(in srgb,var(--fg) 14%,transparent);border-color:transparent;color:var(--fg)}

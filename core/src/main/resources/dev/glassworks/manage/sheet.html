@@ -1,11 +1,12 @@
-<!-- The Manage page's dialogs (ManagePages, #4449): a question, an item's edit, and the panel's code. Each fragment starts at its
+<!-- The Manage page's dialogs (ManagePages, #4449): a question, an item's edit, and the panel's code; and a choice on its page with a line for each option. Each fragment starts at its
      @name line; {{key}} takes an escaped value, {{key_html}} markup. No words here: every text comes from the catalogs. -->
 <!--@sheet--><div class="scrim{{low}}"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">{{fields_html}}{{enter_html}}<h2 id="dlg-t">{{title}}</h2>{{hint_html}}{{body_html}}{{problem_html}}<div class="dbtns"><a class="pill" href="{{back}}">{{cancel}}</a>{{more_html}}<button class="pill primary" type="submit">{{action}}</button></div></form></div>
 <!--@enter--><button class="dflt" type="submit" tabindex="-1" aria-hidden="true">{{action}}</button>
 <!--@hint--><p>{{text}}</p>
 <!--@problem--><p class="err" role="alert">{{text}}</p>
 <!--@options--><div class="ops" role="radiogroup" aria-labelledby="dlg-t">{{options_html}}</div>
-<!--@option--><label class="op"><input type="radio" name="value" value="{{value}}" required{{picked_html}}><span>{{name}}{{line_html}}</span></label>
-<!--@line--><small>{{text}}</small>
+<!--@option--><label class="op"><input type="radio" name="value" value="{{value}}" required{{picked_html}}><span>{{name}}</span></label>
 <!--@code--><div class="dim" inert>{{behind_html}}</div><div class="scrim"><form class="dlg" method="post" action="{{to}}" role="dialog" aria-modal="true" aria-labelledby="code-t">{{fields_html}}<h2 id="code-t">{{title}}</h2><p>{{text}}</p><div class="code"><span></span><span></span><span></span><span></span><span></span><span></span><input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="{{label}}"></div>{{problem_html}}<div class="dbtns"><a class="pill" href="{{back}}">{{cancel}}</a><button class="pill primary{{danger}}" type="submit">{{action}}</button></div></form></div>
 <!--@field--><input type="hidden" name="{{name}}" value="{{value}}">
+<!--@each--><form class="ucs" id="{{id}}" method="post" action="/settings">{{fields_html}}<div class="gl">{{title}}</div>{{options_html}}</form>
+<!--@one--><button class="uc{{on}}" type="submit" name="value" value="{{value}}" aria-pressed="{{picked}}"><b>{{name}}</b><span>{{line}}</span></button>
