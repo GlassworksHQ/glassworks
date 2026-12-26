@@ -265,7 +265,7 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         val bitmap = try {
             bitmapOf(w, h, if (tint != null) Bitmap.Config.ALPHA_8 else Bitmap.Config.ARGB_8888)
         } catch (_: OutOfMemoryError) {
-            // Drawn in place, it needs none. Not tried again in every frame.
+            // Drawn in place, it needs none. Not tried again in every frame. Below Android 9 a hardware canvas blurs nothing: it's missing until then.
             noneBefore = now + NO_MEMORY_MS
             return null
         }
