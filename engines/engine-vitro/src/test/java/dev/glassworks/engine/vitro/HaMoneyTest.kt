@@ -146,6 +146,14 @@ class HaMoneyTest {
     }
 
     @Test
+    fun largeNumbersInNestedAttributesKeepTheirJavaScriptValue() {
+        val s = EntityState("sensor.counter", "1", emptyMap())
+        val data = mapOf("readings" to listOf(1e20, -1e20, 1e21, 1e-7))
+        assertEquals("""{"readings":[100000000000000000000,-100000000000000000000,1e+21,1e-7]}""",
+            HaStateDisplay.attributeValue(s, "readings", data, JSONObject()))
+    }
+
+    @Test
     fun aMediaDurationKeepsItsLeadingZero() {
         val s = EntityState("media_player.tv", "playing", emptyMap())
         fun shown(seconds: Number) = HaStateDisplay.attributeValue(s, "media_duration", seconds, JSONObject())

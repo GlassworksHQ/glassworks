@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaTimestamp
+import dev.glassworks.engine.vitro.model.VisibilityCondition
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -430,8 +431,7 @@ internal object HaStateDisplay {
 
     /** JavaScript's `String(value)` for a scalar. */
     private fun jsString(v: Any): String = when (v) {
-        is Double -> if (v == floor(v) && !v.isInfinite() && kotlin.math.abs(v) < 1e21) v.toLong().toString() else v.toString()
-        is Float -> jsString(v.toDouble())
+        is Number -> VisibilityCondition.jsNumber(v.toDouble())
         else -> v.toString()
     }
 
@@ -441,7 +441,7 @@ internal object HaStateDisplay {
         is Map<*, *> -> v.entries.joinToString(",", "{", "}") { (k, x) -> JSONObject.quote(k.toString()) + ":" + jsonStringify(x) }
         is List<*> -> v.joinToString(",", "[", "]") { jsonStringify(it) }
         is String -> JSONObject.quote(v)
-        is Number -> jsString(v)
+        is Number -> if (v.toDouble().isFinite()) jsString(v) else "null"
         else -> v.toString()
     }
 
