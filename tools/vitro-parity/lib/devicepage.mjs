@@ -458,10 +458,11 @@ export async function pageProbe(opts, topLevelViewCards) {
     const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
     return { cell, inner };
   };
-  // The view's badges (`hui-view-badges`, #2225): each is compared as a card is, after them all.
+  // The view's badges (`hui-view-badges`, #2225): each is compared as a card is, after them all. An entity-filter badge
+  // draws nothing itself: the badges in it are the slots (#4438).
   const viewBadges = () => {
     const row = all.find((e) => e.localName === 'hui-view-badges' && !e.hidden);
-    return row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')] : [];
+    return row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')].filter((b) => ![...b.children].some((c) => c.localName === 'hui-entity-filter-badge')) : [];
   };
   // The corners a badge is drawn with (`ha-badge`'s `.badge`), CSS px across, from the top left clockwise: where two
   // don't fit beside each other all of them are made smaller, as CSS does (a pill's 999 px on 36 px are 18).
