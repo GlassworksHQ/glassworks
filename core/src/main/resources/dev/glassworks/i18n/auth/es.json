@@ -8,6 +8,7 @@
   "auth.add.success": "{panel} ya está en {home}. Continúa en el panel.",
   "auth.add.later.body": "Puedes añadir este panel más tarde. Continúa en el panel.",
   "auth.add.manual": "Continúa en el panel",
+  "auth.add.unconfirmed": "No se pudo confirmar el panel",
   "auth.add.steps": "Si este panel no aparece en Home Assistant, sigue los tres pasos que se muestran en el panel.",
   "auth.add.different": "Se ha añadido otro dispositivo",
   "auth.add.remove": "Elimina «{entry}» de ESPHome en Home Assistant. No es este panel.",

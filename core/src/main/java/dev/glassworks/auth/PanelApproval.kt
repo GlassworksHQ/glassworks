@@ -134,6 +134,7 @@ internal class PanelApproval(
             g.state = when {
                 result is PanelFlow.Result.Added -> PanelPage.State.DONE
                 result is PanelFlow.Result.Different -> { g.entry = result.entry; PanelPage.State.DIFFERENT }
+                offer != null -> PanelPage.State.UNCONFIRMED
                 invite != null && pending(g) -> PanelPage.State.OFFER
                 else -> PanelPage.State.MANUAL
             }

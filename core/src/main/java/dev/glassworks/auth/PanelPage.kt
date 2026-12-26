@@ -12,7 +12,7 @@ import dev.glassworks.web.PageShell.esc
 
 /** The clean page after OAuth. Only the two buttons can send a POST. Refreshes are always reads. */
 internal object PanelPage {
-    enum class State { CHECKING, OFFER, WORKING, DONE, MANUAL, LATER, DIFFERENT }
+    enum class State { CHECKING, OFFER, WORKING, DONE, MANUAL, UNCONFIRMED, LATER, DIFFERENT }
     private val T = Catalog("auth")
     private const val PATH = PanelApproval.PATH
     private val headers = PageShell.securityHeaders() + mapOf(
@@ -33,10 +33,11 @@ internal object PanelPage {
             State.DONE -> T("auth.add.done") to T("auth.add.success", "panel" to name, "home" to home)
             State.LATER -> T("auth.page.done.title") to T("auth.add.later.body")
             State.MANUAL -> T("auth.add.manual") to T("auth.add.steps")
+            State.UNCONFIRMED -> T("auth.add.unconfirmed") to T("auth.add.steps")
             State.DIFFERENT -> T("auth.add.different") to T("auth.add.remove", "entry" to entry.orEmpty())
         }
         val look = when (state) {
-            State.DIFFERENT, State.MANUAL -> Look.PROBLEM
+            State.DIFFERENT, State.UNCONFIRMED -> Look.PROBLEM
             State.DONE, State.LATER -> Look.DONE
             else -> Look.START
         }

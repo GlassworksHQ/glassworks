@@ -8,6 +8,7 @@
   "auth.add.success": "{panel} hoort nu bij {home}. Ga verder op het paneel.",
   "auth.add.later.body": "Je kunt dit paneel later toevoegen. Ga verder op het paneel.",
   "auth.add.manual": "Ga verder op het paneel",
+  "auth.add.unconfirmed": "Het paneel kon niet worden bevestigd",
   "auth.add.steps": "Staat dit paneel niet in Home Assistant? Volg dan de drie stappen op het paneel.",
   "auth.add.different": "Er is een ander apparaat toegevoegd",
   "auth.add.remove": "Verwijder ‘{entry}’ uit ESPHome in Home Assistant. Dat is een ander apparaat.",

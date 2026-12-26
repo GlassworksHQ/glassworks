@@ -291,6 +291,7 @@ class PanelApprovalTest {
         afterAccept = { throw java.io.IOException() }
         add()
         assertEquals(ours, accepted)
+        assertTrue(html().contains("Couldn’t confirm the panel"))
         assertTrue(html().contains("three steps"))
         assertEquals(listOf("POST", "POST/mine", "DELETE/mine"), writes)
     }

@@ -8,6 +8,7 @@
   "auth.add.success": "{panel} ingår nu i {home}. Fortsätt på panelen.",
   "auth.add.later.body": "Du kan lägga till panelen senare. Fortsätt på panelen.",
   "auth.add.manual": "Fortsätt på panelen",
+  "auth.add.unconfirmed": "Det gick inte att bekräfta panelen",
   "auth.add.steps": "Om panelen saknas i Home Assistant följer du de tre stegen på panelen.",
   "auth.add.different": "En annan enhet har lagts till",
   "auth.add.remove": "Ta bort ”{entry}” från ESPHome i Home Assistant. Det är en annan enhet.",

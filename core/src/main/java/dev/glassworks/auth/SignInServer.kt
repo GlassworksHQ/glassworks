@@ -6,20 +6,18 @@ package dev.glassworks.auth
 
 import dev.glassworks.SignInNotStored
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
 import dev.glassworks.web.LocalName
 import dev.glassworks.web.LocalRoute
 import dev.glassworks.web.PageShell
 import dev.glassworks.web.PageShell.Look
 import java.io.BufferedInputStream
-import java.io.ByteArrayOutputStream
 import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
-import java.net.URI
 import java.security.MessageDigest
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -176,10 +174,11 @@ class SignInServer(
         s.use { sock ->
             try {
                 sock.soTimeout = 15_000
-                val req = readRequest(BufferedInputStream(sock.getInputStream())) ?: return
+                val http = HttpServer.read(BufferedInputStream(sock.getInputStream())) ?: return
+                val req = Request(http.method, http.path, http.query, http.headers, body = http.body)
                 val res = handle(req)
                 AuthLog.i("[$id] ${req.method} ${req.path} -> ${res.status}")
-                write(sock.getOutputStream(), res)
+                HttpServer.write(sock.getOutputStream(), HttpResponse(res.status, res.headers, res.body), head = req.method == "HEAD")
             } catch (e: IOException) {
                 AuthLog.w("[$id] ${e.message}")
             }
@@ -485,45 +484,6 @@ class SignInServer(
             }
             try { Thread.sleep(ADDRESS_POLL_MS) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); return LocalRoute.AsSet(started) }
         }
-    }
-
-    // ------------------------------------------------------------------ HTTP plumbing
-
-    private fun readRequest(input: InputStream): Request? {
-        val head = ByteArrayOutputStream()
-        var matched = 0
-        val end = byteArrayOf('\r'.code.toByte(), '\n'.code.toByte(), '\r'.code.toByte(), '\n'.code.toByte())
-        while (matched < 4) {
-            val b = input.read()
-            if (b < 0) return null
-            head.write(b)
-            matched = if (b.toByte() == end[matched]) matched + 1 else if (b.toByte() == end[0]) 1 else 0
-            if (head.size() > 16 * 1024) throw IOException("request head too large")
-        }
-        val lines = head.toString("ISO-8859-1").split("\r\n")
-        val parts = lines.first().split(' ')
-        if (parts.size < 2) return null
-        val headers = HashMap<String, String>()
-        for (l in lines.drop(1)) {
-            val i = l.indexOf(':')
-            if (i > 0) headers[l.substring(0, i).trim().lowercase()] = l.substring(i + 1).trim()
-        }
-        val target = try { URI(parts[1]) } catch (_: Exception) { return Request(parts[0], "?", emptyMap(), headers) }
-        val body = if (parts[0] == "POST" && target.rawPath == PanelApproval.PATH) {
-            val length = headers["content-length"]?.toIntOrNull()?.takeIf { it in 1..128 } ?: return null
-            ByteArray(length).also { java.io.DataInputStream(input).readFully(it) }
-        } else ByteArray(0)
-        return Request(parts[0], target.rawPath ?: "/", OAuth.parseQuery(target.rawQuery), headers, body = body)
-    }
-
-    private fun write(out: OutputStream, r: Response) {
-        val sb = StringBuilder("HTTP/1.1 ${r.status} ${dev.glassworks.web.HttpServer.reason(r.status)}\r\n")
-        for ((k, v) in r.headers) sb.append(k).append(": ").append(v).append("\r\n")
-        sb.append("Content-Length: ").append(r.body.size).append("\r\n")
-        sb.append("Connection: close\r\n\r\n")
-        out.write(sb.toString().toByteArray(Charsets.UTF_8))
-        out.write(r.body)
-        out.flush()
     }
 
     companion object {
