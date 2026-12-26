@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.Shader
+import android.text.TextPaint
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
@@ -62,7 +63,23 @@ internal class ThemeLamps(context: Context, private val g: Glass, private val on
         return if (layoutDirection == LAYOUT_DIRECTION_RTL) 1f - x else x
     }
 
-    private fun columns(w: Int) = if (!grid) count.coerceAtLeast(1) else (w / g.px(LEAST_GRID)).coerceIn(2, 4)
+    private fun columns(w: Int): Int {
+        if (!grid) return count.coerceAtLeast(1)
+        // A word never breaks: with longer names there are fewer beside each other.
+        return (4 downTo 3).firstOrNull { w / it >= g.px(LEAST_GRID) && fits(w / it, GRID_SP) } ?: 2
+    }
+
+    /** Whether all themes go side by side in [w] px, their names whole. */
+    fun fitsRow(w: Int): Boolean = count == 0 || w / count >= g.px(LEAST_ROW) && fits(w / count, LEAST_SP)
+
+    /** Whether every word of the names is whole in a place [cell] px wide, at [sp]. */
+    private fun fits(cell: Int, sp: Float): Boolean {
+        measure.textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        // A pixel over: a line is as wide as its text, rounded.
+        return themes.all { t -> t.name.split(' ').all { measure.measureText(it) <= cell - 2 * g.px(SIDE) - 1 } }
+    }
+
+    private val measure = TextPaint(g.text(NAME_SP).paint)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -70,9 +87,8 @@ internal class ThemeLamps(context: Context, private val g: Glass, private val on
         val cell = w / cols
         slit = (cell / g.dp * SLIT).coerceAtMost(if (grid) SLIT_GRID else SLIT_ROW)
         // As large as the longest word fits, all the same.
-        val room = cell - g.px(2 * SIDE)
-        val longest = lamps.maxOfOrNull { it.longest() } ?: 0f
-        val sp = if (longest > room) (NAME_SP * room / longest).coerceAtLeast(LEAST_SP) else NAME_SP
+        var sp = NAME_SP
+        while (sp > LEAST_SP && !fits(cell, sp)) sp -= 0.5f
         val wide = MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY)
         var high = 0
         for (row in lamps.chunked(cols)) {
@@ -133,10 +149,6 @@ internal class ThemeLamps(context: Context, private val g: Glass, private val on
             setOnClickListener { if (!picked) theme?.let(onPick) }
         }
 
-        fun longest() = theme?.name.orEmpty().split(' ').maxOf { word ->
-            name.paint.let { p -> p.measureText(word) * TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, NAME_SP, resources.displayMetrics) / p.textSize }
-        }
-
         fun size(sp: Float) {
             if (name.textSize != TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)) name.textSize = sp
             setPadding(g.px(SIDE), slitY + g.px(NAME_UNDER), g.px(SIDE), g.px(6f))
@@ -191,21 +203,22 @@ internal class ThemeLamps(context: Context, private val g: Glass, private val on
         }
     }
 
-    companion object {
+    private companion object {
         /** The least room for a theme beside the others; with less they stand in a [grid]. */
         const val LEAST_ROW = 72f
-        private const val LEAST_GRID = 80f
+        const val LEAST_GRID = 80f
         /** A finger's room over a slit, and the name under it, clear of the light. */
-        private const val UP_ROW = 60f
-        private const val UP_GRID = 26f
-        private const val NAME_UNDER = 14f
-        private const val GLOW = 14f
+        const val UP_ROW = 60f
+        const val UP_GRID = 26f
+        const val NAME_UNDER = 14f
+        const val GLOW = 14f
         /** A slit's share of its place, and its longest, in dp. */
-        private const val SLIT = 0.66f
-        private const val SLIT_ROW = 84f
-        private const val SLIT_GRID = 50f
-        private const val SIDE = 3f
-        private const val NAME_SP = 14f
-        private const val LEAST_SP = 10.5f
+        const val SLIT = 0.66f
+        const val SLIT_ROW = 84f
+        const val SLIT_GRID = 50f
+        const val SIDE = 3f
+        const val NAME_SP = 14f
+        const val LEAST_SP = 10.5f
+        const val GRID_SP = 12f
     }
 }

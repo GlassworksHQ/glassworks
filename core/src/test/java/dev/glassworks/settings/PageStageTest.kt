@@ -266,6 +266,22 @@ class PageStageTest {
         for (i in 0 until row.childCount) assertTrue(row.getChildAt(i).let { it.height >= g.px(60f) && it.width >= g.px(80f) })
     }
 
+    /** Names as long as they get, on every width from a small phone's to a tablet's: no word is broken or cut. */
+    @Test fun aThemesNameIsNeverBroken() {
+        for (own in listOf("Custom", "Benutzerdefiniert", "Personnalisé", "Anpassad")) for ((w, narrow) in listOf(328 to true, 440 to true, 384 to false, 527 to false, 692 to false, 1000 to false)) {
+            val names = themes.copy(themes = themes.themes.map { if (it.name == "Custom") it.copy(name = own) else it })
+            val o = stage("Appearance", narrow).apply { themes(names) }.lay(w)
+            val row = views(o).filterIsInstance<ThemeLamps>().single()
+            for (name in views(row).filterIsInstance<TextView>()) {
+                val l = name.layout
+                val why = "“${name.text}” with $own, $w wide"
+                for (n in 0 until l.lineCount - 1) assertEquals("$why breaks at a space", ' ', name.text[l.getLineEnd(n) - 1])
+                assertEquals("$why is whole", name.text.length, l.getLineEnd(l.lineCount - 1))
+                assertTrue("$why, ${name.textSize}", name.textSize >= 10f && l.lineCount <= 2)
+            }
+        }
+    }
+
     @Test fun aWordStandsOverTheLampAsLargeAsItFits() {
         val o = stage("Netzwerk", narrow = true).apply { say(LampSays.Said("Example Wi-Fi · −52 dBm", "Stark", 0.9f)) }.lay(328)
         val size = label(o, "Stark").textSize

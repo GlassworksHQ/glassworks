@@ -244,7 +244,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     }
 
     private fun measureThemes(row: ThemeLamps, w: Int, beside: Int, high: Int, big: Float) {
-        row.grid = shape.narrow || w < row.count * g.px(ThemeLamps.LEAST_ROW)
+        row.grid = shape.narrow || !row.fitsRow(w)
         row.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         number.visibility = if (row.grid) VISIBLE else GONE
         fit(beside, 1, big)
