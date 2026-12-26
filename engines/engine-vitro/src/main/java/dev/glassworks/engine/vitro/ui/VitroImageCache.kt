@@ -24,7 +24,6 @@ internal object VitroImageCache {
     /** In [shapes], for an SVG: no box has it at another size. */
     private const val DRAWN = 0L
 
-    /** What marks a key's part for a picture read for a box; no address has it, as one ends at its first "#". */
     /** Marks a key as a picture's read for a box. No address has it: the control character would be encoded there ([ImageBody.browserUrl]). */
     private const val BOX = "\u0000box"
     /**
