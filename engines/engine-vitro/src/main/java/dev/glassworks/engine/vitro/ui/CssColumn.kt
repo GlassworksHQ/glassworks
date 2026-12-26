@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.endAt
+import kotlin.math.abs
 
 /**
  * A column inside a card, whose rows, gaps and paddings are CSS sizes (#3493). Cut to whole device px one by one, as
@@ -67,6 +68,11 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         centred = gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL
     }
 
+    /** Its last height from its rows: exact, as measured, and how wide it was. */
+    private var ownPx = Float.NaN
+    private var ownAtPx = -1
+    private var ownWidth = -1
+
     /** The paddings above and below in CSS px; the sides are whole, as everywhere. */
     fun cssPadding(ctx: VitroCardContext, left: Int, topCss: Float, right: Int, bottomCss: Float) {
         lostTopPx = topCss * ctx.dp - ctx.px(topCss)
@@ -119,12 +125,23 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         exactAtPx = -1
         exactHeightPx = measuredHeight.toFloat()
-        if (stretched) return
+        if (stretched) {
+            // Measured a px higher or lower only to end where its exact height does ([endAt]), its rows as they were: that height is still its own.
+            if (!isLayoutRequested && measuredWidth == ownWidth && abs(measuredHeight - ownPx) < 2) {
+                exactHeightPx = ownPx
+                exactAtPx = ownAtPx
+            }
+            return
+        }
         val lost = lostPx()
-        if (lost == 0.0) return
-        exactHeightPx = (measuredHeight + lost).toFloat()
-        setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
-        exactAtPx = measuredHeight
+        if (lost != 0.0) {
+            exactHeightPx = (measuredHeight + lost).toFloat()
+            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
+            exactAtPx = measuredHeight
+        }
+        ownPx = exactHeightPx
+        ownAtPx = exactAtPx
+        ownWidth = measuredWidth
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
