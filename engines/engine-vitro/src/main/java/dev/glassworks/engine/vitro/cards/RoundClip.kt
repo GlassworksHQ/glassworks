@@ -42,11 +42,11 @@ internal class RoundClip(private val view: View) {
         }
     }
 
-    /** To [corners]. */
-    fun clip(canvas: Canvas, corners: CssCorners, dp: Float) {
-        corners.even?.let { return clip(canvas, it * dp) }
+    /** To [corners] of the visible box. An alert's [height] can be less than its host's. */
+    fun clip(canvas: Canvas, corners: CssCorners, dp: Float, height: Int = view.height) {
+        if (height == view.height) corners.even?.let { return clip(canvas, it * dp) }
         off()
-        box.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+        box.set(0f, 0f, view.width.toFloat(), height.toFloat())
         canvas.clipPath(corners.path(box, dp, path))
     }
 

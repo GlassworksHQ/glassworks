@@ -10,6 +10,7 @@ import android.graphics.RectF
 import android.graphics.drawable.LayerDrawable
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.HaRipple
+import dev.glassworks.engine.vitro.cards.RoundClip
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -23,6 +24,7 @@ internal fun CardModStyle.surfaceCorners(theme: ResolvedTheme, dp: Float): Surfa
 
 /** The same border box for the fill, stroke, content, shadow and foreground, even when a picture replaces the background. */
 internal class SurfaceCorners(val css: CssCorners, val dp: Float) {
+    private var clip: RoundClip? = null
     private val box = RectF()
     private var last: FloatArray? = null
     private var even: Float? = null
@@ -42,8 +44,7 @@ internal class SurfaceCorners(val css: CssCorners, val dp: Float) {
     }
 
     fun clip(canvas: Canvas, card: CardSurface) {
-        box.set(0f, 0f, card.width.toFloat(), card.surfaceHeight.toFloat())
-        canvas.clipPath(css.path(box, dp))
+        (clip ?: RoundClip(card).also { clip = it }).clip(canvas, css, dp, card.surfaceHeight)
     }
 
     /** Only when a picture replaced the drawable and the pane hasn't taken its shadow. */
