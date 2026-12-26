@@ -197,7 +197,6 @@ class ThemePageTextTest {
         assertEquals(700, ctx(mapOf("ha-font-weight-bold" to "bold")).pageWeight(PageWeight.BOLD))
     }
 
-    /** A line of the card's own keeps its say. */
     @Test fun tileLinesUsePageDefaultsUnlessTheTileSetsItsOwn() {
         val theme = mapOf(
             "ha-font-size-s" to "13px", "ha-font-weight-normal" to "600",
@@ -214,6 +213,7 @@ class ThemePageTextTest {
         assertEquals(20f, tile.infoStyle.secondary.line, 0.001f)
     }
 
+    /** A line of the card's own keeps its say. */
     @Test fun aTilesOwnVariableComesBeforeThePages() {
         val tile = TileCardView(ctx(mapOf("ha-font-weight-medium" to "600", "ha-tile-info-primary-font-weight" to "400")), LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a"}""")))
         assertSame(VitroFonts.system(400), texts(tile).first { it.text.toString() == "Attic" }.typeface)
