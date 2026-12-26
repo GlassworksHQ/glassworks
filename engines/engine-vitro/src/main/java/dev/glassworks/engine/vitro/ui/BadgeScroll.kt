@@ -12,13 +12,12 @@ import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
-import android.widget.HorizontalScrollView
 
 /**
  * A sections view's badges on one row that scrolls (`badges_wrap: scroll`, hui-view-header.ts). Where the row goes on for more
  * than 1 CSS px past an edge, its last 16 fade out there (`scrollFadeStyles`, scroll-fade-controller.ts).
  */
-internal class BadgeScroll(context: Context) : HorizontalScrollView(context) {
+internal class BadgeScroll(context: Context) : PageHorizontalScrollView(context) {
     private val dp = resources.displayMetrics.density
     private val mask = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN) }
     private var fade = 0f

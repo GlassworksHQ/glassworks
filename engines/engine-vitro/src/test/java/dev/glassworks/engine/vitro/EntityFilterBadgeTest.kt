@@ -14,6 +14,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
@@ -146,6 +148,24 @@ class EntityFilterBadgeTest {
         val filter = all(bar).filterIsInstance<EntityFilterBadge>().single()
         assertTrue("${height()} px", height() > 2 * filter.getChildAt(0).measuredHeight)
         assertTrue(filter.measuredWidth <= 300)
+    }
+
+    @Test fun aScrollingRowStartsAtItsFirstBadgeOnTheRightInHebrew() {
+        val previous = HaLocale.current
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            put("sensor.a", "42")
+            val badges = List(9) { LovelaceParser.parseCard(JSONObject("""{"type":"entity","entity":"sensor.a"}""")) }
+            val bar = VitroView(activity, store, 0xFF000000.toInt()).buildBadgeBar(badges, ctx) as ViewGroup
+            bar.measure(MeasureSpec.makeMeasureSpec(150, MeasureSpec.EXACTLY), any)
+            bar.layout(0, 0, 150, bar.measuredHeight)
+            val row = bar.getChildAt(0) as ViewGroup
+            assertTrue(row.width > bar.width)
+            assertEquals("opens at the right edge", row.width - bar.width, bar.scrollX)
+            assertEquals("first badge at the right", row.width, row.getChildAt(0).right)
+        } finally {
+            HaLocale.set(previous, notify = false)
+        }
     }
 
     @Test fun aCardOfOneEntityIsDrawnWithoutTheEntities() {

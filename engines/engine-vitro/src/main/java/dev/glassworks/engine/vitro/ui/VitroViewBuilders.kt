@@ -303,7 +303,7 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     }
     // isFillViewport makes the row at least as wide as the screen, so the gravity places the pills while they fit;
     // once they don't, the row grows and scrolls.
-    val row = LinearLayout(context).apply {
+    val row = MirrorLinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
         gapBetweenShown(px(8f), vertical = false)
