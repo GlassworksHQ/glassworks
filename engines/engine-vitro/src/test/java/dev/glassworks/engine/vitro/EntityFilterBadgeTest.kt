@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.EnergyBadge
 import dev.glassworks.engine.vitro.ui.EntityFilterBadge
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -87,6 +88,35 @@ class EntityFilterBadgeTest {
         assertEquals("empty, it keeps its place in the row", View.VISIBLE, v.visibility)
     }
 
+    @Test fun aRowCanMakeAnEnergyBadge() {
+        put("sensor.a", "one")
+        val v = badge("""{"type":"entity-filter","entities":[{"type":"power-total","entity":"sensor.a"}],"state_filter":["one"]}""")
+        assertTrue(v.getChildAt(0) is EnergyBadge)
+    }
+
+    @Test fun aLateEntityCanPassAndRebuildsReleaseTheOldBadges() {
+        val v = badge("""{"type":"entity-filter","entities":["sensor.a","sensor.b"],"state_filter":[{"operator":">","value":9}]}""")
+        assertEquals(0, v.childCount)
+        assertEquals(1, store.listenerCount("sensor.a"))
+        put("sensor.a", "10")
+        assertEquals(listOf("10"), texts(v))
+        val old = v.getChildAt(0)
+        val visible = store.listenerCount("sensor.a")
+        assertTrue(visible > 1)
+        put("sensor.b", "12")
+        assertEquals(listOf("10", "12"), texts(v))
+        assertNotSame(old, v.getChildAt(0))
+        assertEquals(null, old.parent)
+        assertEquals(visible, store.listenerCount("sensor.a"))
+        put("sensor.a", "9")
+        assertEquals(listOf("12"), texts(v))
+        assertEquals(1, store.listenerCount("sensor.a"))
+        activity.setContentView(View(activity))
+        idle()
+        assertEquals(0, store.listenerCount("sensor.a"))
+        assertEquals(0, store.listenerCount("sensor.b"))
+    }
+
     @Test fun conditionsWinOverAnyStateFilter() {
         put("sensor.a", "one")
         put("sensor.b", "two")
@@ -96,8 +126,13 @@ class EntityFilterBadgeTest {
 
     @Test fun itWrapsInARowThatWrapsAndNotInOneThatScrolls() {
         for (i in 0 until 9) put("sensor.s$i", "a state $i")
-        val v = badge("""{"type": "entity-filter", "entities": ${JSONArray((0 until 9).map { "sensor.s$it" })}, "state_filter": [{"operator": "!=", "value": ""}]}""")
-        v.measure(any, any)
+        val json = JSONObject("""{"type": "entity-filter", "entities": ${JSONArray((0 until 9).map { "sensor.s$it" })}, "state_filter": [{"operator": "!=", "value": ""}]}""")
+        val bar = VitroView(activity, store, 0xFF000000.toInt()).buildBadgeBar(listOf(LovelaceParser.parseCard(json, strip = false)), ctx)
+        val v = all(bar).filterIsInstance<EntityFilterBadge>().single()
+        bar.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), any)
+        assertTrue("the filter extends past the scroll window", v.measuredWidth > 300)
+        bar.layout(0, 0, 300, bar.measuredHeight)
+        assertEquals("one row", 1, (0 until v.childCount).map { v.getChildAt(it).top }.distinct().size)
         val line = v.measuredHeight
         v.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.AT_MOST), any)
         assertTrue("${v.measuredHeight} px", v.measuredHeight > 2 * line)
@@ -173,7 +208,11 @@ class EntityFilterBadgeTest {
         fun inner(card: String) = EntityFilterConfig.settledCard(
             CardConfig("entity-filter", JSONObject("""{"type": "entity-filter", "entities": ["sensor.a"], "state_filter": ["one"], "card": $card}""")), store::get,
         ).raw
-        assertEquals(false, inner("""{"type": "picture-entity", "entity": "sensor.b"}""").has("entities"))
+        for (type in listOf("picture-entity", "tile", "entity", "custom:button-card")) {
+            val card = inner("""{"type":"$type","entity":"sensor.b"}""")
+            assertEquals(type, false, card.has("entities"))
+            assertEquals("sensor.b", card.getString("entity"))
+        }
         assertEquals(1, inner("""{"type": "glance"}""").getJSONArray("entities").length())
     }
 }
