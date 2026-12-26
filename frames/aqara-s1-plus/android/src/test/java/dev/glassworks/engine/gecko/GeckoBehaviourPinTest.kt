@@ -508,6 +508,18 @@ class GeckoBehaviourPinTest {
         assertTrue("once it's over", restarts())
     }
 
+    @Test
+    fun `the welcome stands still while the panel's screen is off, and goes on with it`() = harness(prefs = {}).use { h ->
+        val setup = h.rootChildren().filterIsInstance<dev.glassworks.setup.SetupOverlay>().single()
+        assertTrue("the welcome is up", setup.welcoming)
+        h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+        h.advance(8_000)
+        assertFalse("in the dark", dev.glassworks.setup.SetupEyes.sees(setup, "Get started"))
+        h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+        h.advance(8_000)
+        assertTrue(dev.glassworks.setup.SetupEyes.texts(setup).toString(), dev.glassworks.setup.SetupEyes.sees(setup, "Get started"))
+    }
+
     /** The restart this used to take held the Sign in step until the page said whether one is needed: it still does. */
     @Test
     fun `setup holds the sign-in step while Home Assistant's first page loads`() = harness(prefs = { online() }).use { h ->

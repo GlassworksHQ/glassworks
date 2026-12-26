@@ -37,7 +37,7 @@ def boot(shell, package):
     if m := re.findall(r'^\s*([\d.]+).*am_proc_start[^\n]*' + re.escape(package) + r'[,\]]', events, re.M):
         at.append((int(float(m[-1]) * 1000), "the app's process starts"))
     for line in shell('logcat -d -v raw -s Glassworks.Welcome:V', check=False).splitlines():
-        if 'dearest' in line:
+        if 'dearest' in line or line.startswith('ran as'):
             print(line)
         if m := re.search(r'^(moves|its words are there).* at (\d+)$', line.strip()):
             at.append((int(m[2]), 'the glass moves' if m[1] == 'moves' else 'the button is there'))

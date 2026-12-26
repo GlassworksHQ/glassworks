@@ -344,8 +344,10 @@ class SetupOverlay(
         size(cardBody, if (!over && h / dp >= 700f) 18f else 16f)
         val area = words.layoutParams as LayoutParams
         if (over) {
-            // With a keyboard up there's only room for the words.
-            val top = if (h / dp < 330f) 0f else (h * 0.27f).coerceIn(92f * dp, 380f * dp)
+            // With a keyboard up there's only room for the words, and so there is with letters twice their size on a small
+            // screen: what a step has to say comes before the stack. Its last plate still becomes the dashboard at the end.
+            val letters = if (model?.step == SetupFlow.DONE) 1f else resources.configuration.fontScale.coerceAtLeast(1f)
+            val top = if (h / dp < 330f * letters) 0f else (h * 0.27f).coerceIn(92f * dp, 380f * dp)
             val unit = minOf(top / 104f, w * 0.6f / SetupStage.BOX)
             stage.visibility = if (top > 0f) View.VISIBLE else View.GONE
             stage.place(w / 2f - 60f * unit, 14f * dp + (top - 98f * unit) / 2f - 11f * unit, unit.coerceAtLeast(0.1f))
@@ -477,7 +479,16 @@ class SetupOverlay(
         welcomeReady = false
         welcomeSince = SystemClock.uptimeMillis()
         stage.alpha = 0f
+        welcome.screen(screenOn)
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
+    }
+
+    private var screenOn = true
+
+    /** The panel's screen went off or on: the welcome draws nothing in the dark, and its time to go on runs all the same. */
+    fun screenChanged(on: Boolean) {
+        screenOn = on
+        if (welcomeScene.isInitialized()) welcome.screen(on)
     }
 
     /** The welcome comes with this start, on a screen of [width] by [height] pixels: it gets ready beside everything else. */
@@ -515,7 +526,7 @@ class SetupOverlay(
         sky.shown = seen // under the glass, which covers it until it's gone
         // The step's words come while the mark is on its way; none do where something else waits for its end.
         fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
-        welcome.leave(stage.box, arriving = { stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
+        welcome.leave(stage.box.takeIf { stage.visibility == View.VISIBLE }, arriving = { stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
             val then = afterWelcome
             afterWelcome = null
             arriving = false
