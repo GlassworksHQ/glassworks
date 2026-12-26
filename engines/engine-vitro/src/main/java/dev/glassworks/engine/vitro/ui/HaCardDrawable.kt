@@ -269,6 +269,15 @@ class HaCardDrawable : GradientDrawable {
     /** The radius of all four corners as drawn, px, or null when they differ. */
     internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
 
+    /** The border's inside edge in a child's coordinates, including unequal sides and any padding. */
+    internal fun innerPath(into: Path, left: Int, top: Int): Path {
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        into.rewind()
+        if (!ringInner.isEmpty) into.addRoundRect(ringInner, ringInnerRadii, Path.Direction.CW)
+        into.offset(-left.toFloat(), -top.toFloat())
+        return into
+    }
+
     /** Keeps what [canvas] draws next inside the border box's corners. */
     internal fun clip(canvas: Canvas) {
         if (pathsDirty || bounds != pathBounds) buildPaths(bounds)

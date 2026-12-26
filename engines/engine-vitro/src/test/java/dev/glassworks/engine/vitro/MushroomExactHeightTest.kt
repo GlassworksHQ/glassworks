@@ -149,6 +149,9 @@ class MushroomExactHeightTest {
         highAs(64f, title(""""title": "Hall""""), bordered = false)
         highAs(56f, title(""""subtitle": "Upstairs""""), bordered = false)
         highAs(120f, title(""""title": "Hall", "subtitle": "Up\nstairs""""), bordered = false)
+        // With the arrow of a tap action too.
+        val tap = """{"action": "navigate", "navigation_path": "/hall"}"""
+        highAs(120f, title(""""title": "Hall", "title_tap_action": $tap, "subtitle": "Up\nstairs", "subtitle_tap_action": $tap"""), bordered = false)
         highAs(79f, title(""""title": "Hall", "subtitle": "Upstairs""""),
             mapOf("mush-title-padding" to "13px 5px 7px", "mush-title-spacing" to "3px"), bordered = false)
     }

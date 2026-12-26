@@ -25,8 +25,10 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
+import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -151,7 +153,8 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     /** `--control-icon-size`, resolved against effective [controlHeight], dp. */
     protected val controlIconDp = sizes.effectiveControlIconSize(horizontal || appearance.noContent)
     /** The control rows, stacked under the header. */
-    protected val controls = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+    private val controlRows = CssColumn(ctx.context)
+    protected val controls: LinearLayout = controlRows
     private val hideName = appearance.primaryInfo == "none"
     private val hideState = appearance.secondaryInfo == "none"
     private var pictureUrl: String? = null
@@ -166,13 +169,12 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // Beside the info (horizontal), the card is one padded row. Under it, as mushroom-card lays it out: the state
         // item (10 px around) takes the height the actions leave, its content centered; the actions are 0 12 12 px
         // around 42 px controls.
-        val column = LinearLayout(ctx.context).apply {
-            orientation = LinearLayout.VERTICAL
+        val column = MushroomShellColumn(ctx.context).apply {
             // Beside the controls, or with no content: the content centered in mushroom-card's box ([measureCard]).
             if (horizontal || appearance.noContent) gravity = Gravity.CENTER_VERTICAL
             // Beside the controls (horizontal): the state item's `--spacing` above and below. Its sides are the state
             // item's own padding and the actions' end padding (below), as in Mushroom.
-            if (horizontal) setPadding(0, ctx.px(sizes.spacingDp), 0, ctx.px(sizes.spacingDp))
+            if (horizontal) cssPadding(ctx, 0, sizes.spacingDp, 0, sizes.spacingDp)
             // Beside the controls (horizontal), the badge's overflow lands in this padding instead.
             clipChildren = false
             clipToPadding = false
@@ -274,16 +276,17 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } else if (appearance.noContent) {
             // `.container.no-content`: the state item isn't drawn, and the actions sit `--spacing` in on every side.
-            controls.setPadding(spacingPx, spacingPx, spacingPx, spacingPx)
+            controlRows.cssPadding(ctx, spacingPx, sizes.spacingDp, spacingPx, sizes.spacingDp)
             column.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } else {
             header.setPadding(spacingPx, spacingPx, spacingPx, spacingPx)
             column.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            controls.setPadding(controlPadPx, 0, controlPadPx, controlPadPx)
+            controlRows.cssPadding(ctx, controlPadPx, 0f, controlPadPx, controlGap)
             column.addView(controls, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(column, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
+        column.knowHeader(header) { mushroomHeaderPx(ctx, sizes, appearance, primary, secondary, controlRows) }
         container = column
 
         // Standard Mushroom `--mush-icon-border-radius`: circular by default, rounded square when a px/dp value is set.
@@ -340,6 +343,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             ctx.cardLayout == "grid" ||
             activeCardMod.fixedHeight.let { it != null && it != "auto" }
 
+    /** The padding in its column is mushroom-state-item's, which card_mod's comes on top of. */
+    override fun clearDefaultInnerPadding() = Unit
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // mushroom-card's `:host { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable, while
         // GeckoView draws the card's border floored to whole device px (1.5 -> 1 at density 1.5). The host then runs
@@ -350,19 +356,24 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
         // same rule as the tile's `ha-tile-container`.
         val over = laidBorderPx - cardTheme.cardBorderWidthDp * ctx.dp
         hostOver = over
-        placeInBorder(container, over)
+        val (top, bottom) = uncutPaddingsPx(ctx)
+        placeInBorder(container, over, top - paddingTop, bottom - paddingBottom)
         val heightSpec = if (fillsContainer) heightMeasureSpec else MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         super.measureCard(widthMeasureSpec, heightSpec)
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        if (!vertical || appearance.noContent) return
+        if (appearance.noContent) return
+        val (over, under) = uncutPaddingsPx(ctx).let { it.first + hostOver to it.second + hostOver }
+        val centre = (container as MushroomShellColumn).headerCentre(over, height - borderPastTopPx(BORDER_BOTTOM) - over - under, controlRows, horizontal)
+        alignMushroomLines(ctx, sizes, appearance, this, centre, primary, secondary)
+        if (!vertical) return
         val slot = shape.parent as? View ?: return
         val item = slot.parent as View
         val header = item.parent as View
         val below = container.height - header.height
-        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height - borderPastTopPx(BORDER_BOTTOM) - below - item.height) / 2f, sizes)
+        snapMushroomIcon(shapeIcon, badge, ctx.dp, (height + paddingTop - paddingBottom - borderPastTopPx(BORDER_BOTTOM) - below - item.height) / 2f, sizes)
     }
 
     // mushroom-state-info sets explicit `--card-primary-font-size` (14 px) and `--card-secondary-font-size` (12 px),
@@ -593,9 +604,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     protected fun controlRow(): LinearLayout = GapRow(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL; clipChildren = false
         gravity = Gravity.CENTER_VERTICAL or (if (horizontal) Gravity.END else Gravity.START)
-        controls.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            if (controls.childCount > 0) topMargin = ctx.px(controlGap)
-        })
+        controls.addView(this, ctx.cssRow(MATCH_PARENT, controlHeight, top = if (controls.childCount > 0) controlGap else 0f, least = true))
     }
 
     /** `--control-icon-size`, px (default half the effective control height). */
@@ -745,6 +754,7 @@ internal class GapRow(context: Context) : MirrorLinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        endControlsAt(b - t)
         val rtl = rtlByHand(this)
         snappedCells(r - l)?.forEach { (c, left, right, center) ->
             val lx = if (rtl) left else paddingLeft + left

@@ -114,7 +114,10 @@ object S1Settings {
                 // While it follows the room, what the room made it: a level saved by hand stays saved, but isn't the screen's.
                 runtime.screen.brightness.takeIf { prefs.autoBrightness && it >= 0f } ?: runtime.screen.currentBrightness(prefs.manualBrightness)
             },
-            wifi = WifiSettings.items(runtime.wifiChange, { dev.glassworks.platform.NetworkUp.now(context) }, openWifiSetup),
+            wifi = { dev.glassworks.platform.NetworkUp.now(context) }.let { connected ->
+                WifiSettings.withSignal(WifiSettings.items(runtime.wifiChange, connected, openWifiSetup), connected,
+                    wired = { NetworkLamp.wired(context) }, link = { runCatching { dev.glassworks.platform.WifiLink.of(context) }.getOrNull() })
+            },
             discovery = runtime::discovery,
         )
         // One pane's failure leaves the others' pages.

@@ -55,6 +55,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| A media duration with fractional seconds | Supported releases can reject fractions | Rounds down to whole seconds as in [Home Assistant frontend #56704](https://github.com/home-assistant/frontend/pull/56704) | A 59.9-second clip reads `00:59` | `HaMoneyTest` |
 | Where a line of Thai breaks in a narrow entities row | GeckoView finds Thai words with a language model, which can split one: "พฤศจิกายน" (November) loses its last letter to the next line at 150 px (seen on its page) | The word stays whole, as Android's dictionary has it | Matching it would mean shipping GeckoView's model, to break inside a word. Most text breaks the same in both | #4092, no test |
 | "fi" and "fl" in a one-line label, such as "Office" | GeckoView draws the letters apart (measured on its page, 14 px at 1.5x: "Office" is 1.75 device px wider) | Android joins them, so the label is a little narrower. Where it's too long, its "…" can stand a letter or two elsewhere, or it just fits. A text that wraps breaks where GeckoView's does | Setting them apart keeps such a label out of Android 10's text cache, so it's measured again each time. Of the 4,422 names and texts in our sample dashboards, 114 have such a pair | #3509, #2809, `OptionalLigaturesTest` |
 
@@ -62,6 +63,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| The palette sub-button on a Bubble Card slider | Gecko reports no fill color on the first render, so Bubble Card adjusts the contrast on the first state update | Uses the settled color immediately | The button keeps its color through the first update | #4590, `bubble-card-sliders-light` |
 | A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
 | Reordering a to-do list, once nobody looks at it any more | The mode never ends by itself (read in `hui-todo-list-card.ts`) | It ends when another view, the screensaver or Home Assistant's own page takes its place, or the screen goes dark | On a wall panel the next person would find drag handles there | #3587, `TodoReorderTest` |
 | A new place for a to-do item that Home Assistant refuses | The item stays where it was dropped until the list's next update, and nothing is said (read in the source, not tried) | It goes back, and a message says why | Nobody should think it worked | #3587, `TodoReorderTest` |

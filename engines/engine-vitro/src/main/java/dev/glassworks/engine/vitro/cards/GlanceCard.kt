@@ -240,7 +240,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     }
                     // Set with a picture too, which it shows until one comes.
                     icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
-                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(e.entity))
+                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(ctx, e.entity))
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)

@@ -3,7 +3,7 @@
 import { randomBytes } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Disk, Ext4, MemoryStore, mkfs, readSparse, writeSparse } from '../src';
 import { clean, cleanup, debugfs, debugfsCat, dump, fsck, haveTools, load, mke2fs, scratch } from './tools';
 
@@ -192,6 +192,21 @@ describe.skipIf(!haveTools)('ext4, judged by e2fsprogs', () => {
 });
 
 describe('ext4 without e2fsprogs', () => {
+  it('refuses a 2 GiB file without large_file before unlinking or allocating', async () => {
+    const disk = new Disk(new MemoryStore(), 4096, 17 * 32768);
+    const fs = await mkfs(disk, { time: T, journalBlocks: 0 });
+    fs.sb[100]! &= ~0x2; // clear RO_COMPAT_LARGE_FILE
+    await fs.writeFile('/keep', Uint8Array.of(7), SYSTEM);
+    // Enough free space to pass the space check, without allocating a 2 GiB array.
+    const data = { length: 2 ** 31 } as Uint8Array;
+    const write = vi.spyOn(disk, 'write').mockRejectedValue(new Error('unexpected write'));
+    await expect(fs.replaceFile('/keep', data)).rejects.toThrow(/large_file/);
+    await expect(fs.writeFile('/new', data, SYSTEM)).rejects.toThrow(/large_file/);
+    expect(write).not.toHaveBeenCalled();
+    expect(await fs.readFile('/keep')).toEqual(Uint8Array.of(7));
+    expect(await fs.exists('/new')).toBe(false);
+  });
+
   it('reads back what it wrote on a filesystem it made', async () => {
     const disk = new Disk(new MemoryStore(), 4096, 40000);
     const fs = await mkfs(disk, { time: T, journalBlocks: 1024 });

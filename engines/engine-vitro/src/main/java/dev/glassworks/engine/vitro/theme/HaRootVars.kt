@@ -42,6 +42,12 @@ object HaRootVars {
     /** HA's variables in [dark] mode or light, name (no `--`) to value; empty when the table is missing. */
     fun of(dark: Boolean): Map<String, String> = if (dark) table.dark else table.light
 
+    /**
+     * What HA sets on a card that takes a theme of its own in dark mode, whatever the theme: its dark values
+     * (`darkSemanticVariables`, `darkColorVariables` and their `rgb-`, apply_themes_on_element.ts), the names that differ from light.
+     */
+    internal val setInDark: Set<String> by lazy { table.dark.filter { (name, value) -> table.light[name] != value }.keys }
+
     /** The frontend build the table was read from. */
     val frontend: String get() = table.frontend
 }

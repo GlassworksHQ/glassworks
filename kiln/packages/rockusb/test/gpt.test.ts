@@ -11,6 +11,14 @@ const PARTS = [
 ];
 
 describe('parseGpt', () => {
+  it('can parse the same Node Buffer twice without changing the header', () => {
+    const bytes = buildGpt(PARTS);
+    const buffer = Buffer.from(bytes);
+    const first = parseGpt(buffer);
+    expect(buffer.equals(bytes)).toBe(true);
+    expect(parseGpt(buffer)).toEqual(first);
+  });
+
   it('reads the signature, header fields and every entry', () => {
     const gpt = parseGpt(buildGpt(PARTS));
     expect(gpt.header.entrySize).toBe(128);
@@ -28,8 +36,9 @@ describe('parseGpt', () => {
   });
 
   it('decodes UTF-16LE names and trims the padding', () => {
-    const gpt = parseGpt(buildGpt([{ name: 'baseparameter', startLba: 10, sectors: 2 }]));
-    expect(gpt.partitions[0]!.name).toBe('baseparameter');
+    const name = 'baseparameter-été-系统';
+    const gpt = parseGpt(buildGpt([{ name, startLba: 10, sectors: 2 }]));
+    expect(gpt.partitions[0]!.name).toBe(name);
   });
 
   it('findPartition returns undefined for a name that is not there', () => {

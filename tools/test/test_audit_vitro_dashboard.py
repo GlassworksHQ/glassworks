@@ -314,7 +314,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_a_named_theme_gets_a_note_on_its_other_card_mod_styles(self):
         tile = {"type": "tile", "entity": "light.a"}
-        for view, notes in (({"cards": [tile]}, 0), ({"cards": [{**tile, "theme": "Glass"}]}, 1), ({"theme": "Glass", "cards": [tile]}, 1), ({"theme": "default", "cards": [tile]}, 0)):
+        for view, notes in (({"cards": [tile]}, 0), ({"cards": [{**tile, "theme": "Glass"}]}, 0), ({"cards": [{**tile, "type": "button", "theme": "Glass"}]}, 1), ({"theme": "Glass", "cards": [tile]}, 1), ({"theme": "default", "cards": [tile]}, 0)):
             with self.subTest(view=view):
                 rc, out, _ = run_audit({"views": [view]})
                 self.assertEqual(rc, 0, "a note, not a reason")

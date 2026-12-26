@@ -277,8 +277,6 @@ internal class ColorTempSliderView(
         private const val MOTION_MS = 180L
         private const val HANDLE_SIZE_DP = 4f
         private const val DEFAULT_HANDLE_COLOR = 0xFF727272.toInt()
-        const val DEFAULT_MIN_K = 2000
-        const val DEFAULT_MAX_K = 6500
 
         /** Warm amber → warm white → neutral white → cool sky blue, top to bottom. */
         val GRADIENT = intArrayOf(0xFFFF9329.toInt(), 0xFFFFD6AA.toInt(), 0xFFFFFDF7.toInt(), 0xFFA6C8FF.toInt())

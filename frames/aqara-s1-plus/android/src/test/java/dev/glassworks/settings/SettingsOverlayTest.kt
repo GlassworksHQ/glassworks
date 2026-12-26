@@ -4,6 +4,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -307,17 +308,46 @@ class SettingsOverlayTest {
     }
 
     @Test
-    fun aDurationAppliesWhenPicked() {
+    fun aDurationAppliesWhenSaved() {
         val o = open()
         prefs.screenMode = "presence"; prefs.idleOffSec = 120
         o.previewSection("screen")
         Mockup.idle()
         row(o, "Turn off when idle").performClick()
         Mockup.idle()
-        Mockup.label(o, "5 minutes").performClick()
+        fun picked() = views(o.previewSheet()!!).filterIsInstance<TextView>().filter { android.view.accessibility.AccessibilityNodeInfo.obtain().also(it::onInitializeAccessibilityNodeInfo).isChecked }.map { it.text.toString() }.toList()
+        assertEquals(listOf("After 2 minutes"), picked())
+        views(o.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "After 5 minutes" }.performClick()
+        settle()
+        assertEquals("a tap marks it, and a reader hears which", listOf("After 5 minutes"), picked())
+        assertEquals("nothing until Save", 120, prefs.idleOffSec)
+        Mockup.label(o, "Save").performClick()
         settle()
         assertEquals(300, prefs.idleOffSec)
         assertTrue(shown(o, "After 5 minutes"))
+    }
+
+    /** More options than the screen is high (the time zones): the list scrolls to the one that's picked, and the buttons stay. */
+    @Test
+    fun aLongListScrollsAndItsButtonsStay() {
+        var zone = "40"
+        val saved = ArrayList<String>()
+        val o = one(listOf(SettingsItem.Choice("Zone", { zone }, { List(60) { "$it" to "Zone $it" } }) { id, done -> zone = id; saved += id; done(null) }))
+        row(o, "Zone").performClick()
+        Mockup.idle()
+        val sheet = o.previewSheet()!!
+        val at = { v: View -> android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) } }
+        val save = Mockup.label(o, "Save")
+        assertTrue("the sheet ${at(sheet)} in ${o.height}", at(sheet).top >= 0 && at(sheet).bottom <= o.height)
+        assertTrue("Save ${at(save)}", save.height > 0 && at(save).bottom <= at(sheet).bottom)
+        val list = views(sheet).filterIsInstance<android.widget.ScrollView>().single()
+        assertTrue("it scrolls", list.canScrollVertically(1) && list.canScrollVertically(-1))
+        val picked = views(list).filterIsInstance<TextView>().first { it.text.toString() == "Zone 40" }
+        val seen = at(list).apply { offset(0, list.scrollY) } // a view's own scrolling counts in its place
+        assertTrue("the picked one shows: ${at(picked)} in $seen", at(picked).top >= seen.top && at(picked).bottom <= seen.bottom)
+        save.performClick()
+        settle()
+        assertTrue("the same one again saves nothing", saved.isEmpty() && o.previewSheet() == null)
     }
 
     private fun View.findViewsWithText(desc: String): List<View> {
@@ -855,13 +885,16 @@ class SettingsOverlayTest {
     }
 
     @Test
-    fun aChoiceAppliesWhenPicked() {
+    fun aChoiceAppliesWhenSaved() {
         var word = "okay_nabu"
         val o = one(listOf(SettingsItem.Choice("Wake word", { word }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis") }) { v, done -> word = v; done(null) }))
         assertTrue(shown(o, "Okay Nabu"))
         row(o, "Wake word").performClick()
         Mockup.idle()
         Mockup.label(o, "Hey Jarvis").performClick()
+        settle()
+        assertEquals("only marked", "okay_nabu", word)
+        Mockup.label(o, "Save").performClick()
         settle()
         assertEquals("hey_jarvis", word)
         assertTrue(shown(o, "Hey Jarvis"))

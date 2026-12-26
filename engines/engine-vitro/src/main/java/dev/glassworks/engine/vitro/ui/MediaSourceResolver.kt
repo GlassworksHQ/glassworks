@@ -179,12 +179,13 @@ internal object MediaSourceResolver {
     /**
      * Resolves and decodes a `media-source://` image for [VitroCardContext.loadImage], caching decoded bitmaps in
      * [VitroImageCache] and joining concurrent in-flight loads by the unsigned [mediaId], [VitroSession.id],
-     * connection epoch, and color depth so floorplan/card toggles don't re-resolve or re-decode and signed URLs never
+     * connection epoch, color depth and decode size so floorplan/card toggles don't re-resolve or re-decode and signed URLs never
      * enter cache keys or logs (#3353).
      */
     fun loadCached(
         ctx: VitroCardContext,
         mediaId: String,
+        maxDim: Int,
         fullColor: Boolean = false,
         snapshot: SnapshotFetch? = null,
         box: PictureBox? = null,
@@ -205,9 +206,10 @@ internal object MediaSourceResolver {
             append(mediaId)
             if (fullColor) append("#argb8888")
         }
-        val cacheKey = plainKey + VitroImageCache.boxKey(plainKey, box)
+        fun cacheKey(loaded: Bitmap? = null) =
+            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded)
         val shape = if (box != null && cacheable) ShapeFirst(ctx, plainKey, plainKey, name = mediaId) else null
-        if (shape?.waits(again = { loadCached(ctx, mediaId, fullColor, box = box, done = done) }, none = done) == true) return
+        if (shape?.waits(again = { loadCached(ctx, mediaId, maxDim, fullColor, box = box, done = done) }, none = done) == true) return
         val load = ImageLoads.start("image", mediaId)
         val generation = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
@@ -223,10 +225,11 @@ internal object MediaSourceResolver {
                 }
             }
         }
-        val key = InFlight.Key(generation, cacheKey)
+        val lookup = cacheKey()
+        val key = InFlight.Key(generation, lookup)
         if (cacheable) {
             val hit = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
-                VitroImageCache.getBitmap(cacheKey) ?: run {
+                VitroImageCache.getBitmap(lookup) ?: run {
                     if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
                     null
                 }
@@ -239,14 +242,14 @@ internal object MediaSourceResolver {
         }
         var answered = true
         var refused = false
-        loadDirect(ctx, mediaId, maxDim = VitroCardContext.MAX_IMAGE_DIM, fullColor = fullColor, kind = "image", noAnswer = { answered = false }, refused = { refused = true }, box = box) { decoded ->
+        loadDirect(ctx, mediaId, maxDim = maxDim, fullColor = fullColor, kind = "image", noAnswer = { answered = false }, refused = { refused = true }, box = box) { decoded ->
             val got = decoded?.bitmap
             // Resolving its address takes the connection, so without one nothing answered.
             val end = LoadedPicture(got, answered = got != null || answered && ctx.haConnected(), refused = refused && answered)
             if (cacheable) {
                 val waiters = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                     if (got != null && ctx.haConnectionEpoch() == epoch) {
-                        VitroImageCache.putBitmap(plainKey + VitroImageCache.boxKey(plainKey, box, got), got, generation, trimEpoch)
+                        VitroImageCache.putBitmap(cacheKey(got), got, generation, trimEpoch)
                     }
                     VitroCardContext.IMAGES_IN_FLIGHT.finish(key)
                 }
@@ -331,20 +334,16 @@ internal object MediaSourceResolver {
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) {
-            val load = ImageLoads.start(kind, diagnosticLabel)
-            val generation = VitroImageCache.generation
             val natural = IntArray(2)
-            DataImageLoader.load(trimmed, fullColor, ImagePool.forBox(box), ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural, box = box) { bmp ->
-                try {
-                    if (bmp == null || generation != VitroImageCache.generation) {
-                        done(null)
-                    } else {
-                        val natW = if (natural[0] > 0) natural[0] else bmp.width
-                        val natH = if (natural[1] > 0) natural[1] else bmp.height
-                        done(DecodedBitmap(bmp, natW, natH))
-                    }
-                } finally {
-                    ImageLoads.end(load)
+            ctx.fetchDataImage(trimmed, fullColor, maxDim, box, natural, kind, diagnosticLabel) { picture ->
+                if (picture.refused) refused()
+                val bmp = picture.bitmap
+                if (bmp == null) {
+                    done(null)
+                } else {
+                    val natW = if (natural[0] > 0) natural[0] else bmp.width
+                    val natH = if (natural[1] > 0) natural[1] else bmp.height
+                    done(DecodedBitmap(bmp, natW, natH))
                 }
             }
             return

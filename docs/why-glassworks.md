@@ -54,7 +54,7 @@ Glassworks is not a thin WebView wrapper. Most of the hard work lives in five la
 
 Spec sheets and subjective "feels snappy" reviews hide real-world lag. [Clarity](clarity.md) runs a pinned build of Home Assistant's real frontend on fixed light, typical, and heavy reference dashboards over a local mock HA server and computes an **A+ to E** grade from raw measurements using published Core Web Vitals, RAIL, and Android vitals thresholds ([full spec](perf.md)).
 
-Grades are computed at build time from committed raw summaries and never tweaked per device—which is why our own flagship Aqara S1 Plus publishes an honest **D** alongside the Google Pixel Tablet (**B**) and lululemon Studio Mirror (**E**). Clarity runs on any Android panel or kiosk app, not just Glassworks.
+The site calculates grades at build time from the published measurements, using the same thresholds for every device. With the web engine, the Google Pixel Tablet earns a **B**, the Aqara S1 Plus a **D**, and the lululemon Studio Mirror an **E**. You can run Clarity on any Android panel or kiosk app.
 
 ### 5. Roadmap: dropping the browser and opening the platform
 

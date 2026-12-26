@@ -413,6 +413,7 @@ internal class SwitchTouchTarget {
 
 /** Whether ([x], [y]) in the parent's coordinates is in the switch's touch target ([SwitchTouchTarget]). */
 internal fun HaSwitchView.inTarget(x: Float, y: Float): Boolean {
+    if (width <= 0 || height <= 0) return false
     val min = SwitchTouchTarget.MIN_TOUCH_DP * resources.displayMetrics.density
     val halfW = maxOf(width.toFloat(), min) / 2f
     val halfH = maxOf(height.toFloat(), min) / 2f

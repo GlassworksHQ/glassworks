@@ -4,6 +4,23 @@
 branch) and, once a night, the whole repo. It needs no secrets, so it runs the same on forks. This page
 says which jobs run for which change, and why. The emulator tests run apart from it, on `main` and nightly only, except Vitro's device parity run, which runs on pull requests, pushes to `exp/vitro`, manual runs and nightly — never on pushes to `main`, since PRs already run it and the nightly run covers the full corpus ([Emulator tests](#emulator-tests)).
 
+## Sharing METIS
+
+When several agents use METIS, have one run the integration checks for a given revision and share
+the results. Run standalone Gradle commands in Ubuntu-24.04 through the host's queue, for example
+`~/bin/gw-gradle ./gradlew --max-workers=2 :pane-timers:testDebugUnitTest --tests '*TimerBoardTest'`.
+
+The queue defaults to two slots and requires at least 6 GiB available in WSL before admitting a
+build. A slot release wakes the next waiter. Windows can still be short of RAM even when WSL has
+room, so check host memory before starting another heavy job. Leave other sessions' processes alone.
+
+For [device comparisons](../tools/vitro-parity/README.md#device-parity-on-metis-before-you-push),
+`device.sh` builds under a separate lock (`/tmp/gw-heavy.lock`) outside the two slots, so check
+available memory first and run it without wrapping it in `gw-gradle`.
+
+To reproduce a timing or memory failure,
+use the CI job's worker settings on an idle runner.
+
 ## Only what a change needs
 
 The free runner pool is shared by every open PR. On 2026-11-18 a PR's run took 50 to 65 minutes, and most
@@ -388,6 +405,11 @@ watched, since a debugger's breakpoint is silent as well. `CI=1 ./gradlew … -P
 tries it out.
 
 ## Reruns
+
+A checkout can hang: GitHub takes the request and never answers. On 2026-12-26 that was 5 of 693 within two hours, in four different jobs,
+where the slowest other one took 39 seconds. Git waits without a limit, so `pr.yml` and `size-comment.yml` set one
+(`GIT_HTTP_LOW_SPEED_TIME`): after a minute with next to no data it fails, and `actions/checkout` tries again, three times in
+all. When the third fails too, the job is red.
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
 Maven Central both answered "not found" (HTTP 404) for files they have, three times in a row, 45 seconds apart, so a

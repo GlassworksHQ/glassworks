@@ -36,6 +36,7 @@ import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -83,6 +84,7 @@ class ViewBackgroundTest {
         haBase: String,
         store: EntityStore = EntityStore(),
         epoch: () -> Long = { 1L },
+        watchConnection: ((Boolean) -> Unit) -> () -> Unit = { {} },
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroSession(
         haBase = haBase,
@@ -95,6 +97,7 @@ class ViewBackgroundTest {
         fetchHistory = { _, _, done -> done(emptyMap()) },
         subscribeTemplate = { _, _ -> {} },
         haConnectionEpoch = epoch,
+        watchConnection = watchConnection,
     )
 
     private fun drainMain(until: () -> Boolean) {
@@ -832,6 +835,84 @@ class ViewBackgroundTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("reconnect must not re-resolve an already-loaded backdrop", 2, wsCalls.get())
         assertEquals("reconnect must not re-fetch an already-loaded backdrop", 1, httpHits.get())
+    }
+
+    @Test
+    fun aSlowImageCannotReplaceANewerBackdropOrItsCacheEntry() =
+        finishFirstLoadLast(changeImage = true, retrySucceeds = true, expectedWidth = 12)
+
+    @Test
+    fun aReconnectFailureStillLetsTheOriginalImageArrive() =
+        finishFirstLoadLast(changeImage = false, retrySucceeds = false, expectedWidth = 8)
+
+    @Test
+    fun aSuccessfulReconnectWinsEvenAtTheSameAddress() =
+        finishFirstLoadLast(changeImage = false, retrySucceeds = true, expectedWidth = 12)
+
+    @Test
+    fun aFailedReplacementDoesNotRestoreThePreviousAddress() =
+        finishFirstLoadLast(changeImage = true, retrySucceeds = false, expectedWidth = null)
+
+    private fun finishFirstLoadLast(changeImage: Boolean, retrySucceeds: Boolean, expectedWidth: Int?) {
+        val hits = AtomicInteger()
+        val release = CountDownLatch(1)
+        val workers = Executors.newFixedThreadPool(2)
+        val old = testPngBytes(8, 4)
+        val fresh = testPngBytes(12, 6)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = workers
+            createContext("/local/") { ex ->
+                val png = if (hits.incrementAndGet() == 1) {
+                    release.await(10, TimeUnit.SECONDS)
+                    old
+                } else if (retrySucceeds) fresh else {
+                    ex.sendResponseHeaders(503, -1)
+                    ex.close()
+                    return@createContext
+                }
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, png.size.toLong())
+                ex.responseBody.use { it.write(png) }
+            }
+            start()
+        }
+        server = srv
+        try {
+            val base = "http://127.0.0.1:${srv.address.port}"
+            val image = "media-source://image/image.front"
+            val store = EntityStore()
+            fun update(name: String) = store.putLocal(EntityState("image.front", name, mapOf("entity_picture" to "/local/$name.png")))
+            update("old")
+            val watchers = CopyOnWriteArrayList<(Boolean) -> Unit>()
+            val vv = VitroView(activity, store, Color.BLACK).apply {
+                session = makeSession(base, store, watchConnection = { cb ->
+                    watchers += cb
+                    { watchers.remove(cb) }
+                })
+            }
+            val started = System.nanoTime()
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{
+                "path":"a", "background":{"image":"$image"}, "cards":[{"type":"markdown","content":"A"}]
+            }]}""")), "a")
+            val controller = vv.backdropController
+            drainMain { hits.get() == 1 }
+            assertEquals("first request started", 1, hits.get())
+            if (changeImage) update("new") else watchers.forEach { it(true) }
+            drainMain { hits.get() == 2 && ImageLoads.startedSince(started) == 1 }
+            assertEquals("second request started", 2, hits.get())
+            assertEquals("only the first request remains", 1, ImageLoads.startedSince(started))
+            release.countDown()
+            drainMain { ImageLoads.startedSince(started) == 0 }
+            assertEquals(ImageLoads.describe(), 0, ImageLoads.startedSince(started))
+            val shown = controller.activeImageDrawableForTests?.bitmap
+            assertEquals(expectedWidth, shown?.width)
+            val key = VitroImageCache.BackdropKey(base, image, controller.targetDecodeDim())
+            val address = if (changeImage) "/local/new.png" else "/local/old.png"
+            assertSame(shown, VitroImageCache.getBackdrop(key, address.hashCode())?.bitmap)
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+        }
     }
 
     @Test

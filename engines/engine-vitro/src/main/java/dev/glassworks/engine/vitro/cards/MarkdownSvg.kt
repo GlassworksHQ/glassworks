@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.RectF
+import android.graphics.Typeface
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
@@ -82,7 +83,26 @@ class MdSvg private constructor(
         val fontFamily: String? = null,
         /** The shape's `opacity` when it has both a fill and a stroke: applied once to the two drawn together. */
         val groupOpacity: Float = 1f,
-    )
+    ) {
+        var preparedFont: Typeface? = null
+
+        fun font(context: Context) = MdFonts.typeface(context, textWeight, false, fontFamily, textSize)
+    }
+
+    /**
+     * For a one-shot image draw, collect text styles on the decoding thread. Only choosing the faces needs the
+     * main thread. Markdown's live SVGs still look up their fonts on every draw as web fonts arrive.
+     */
+    internal fun prepareFonts(): (Context) -> Unit {
+        val labels = shapes.asSequence().filter { it.text != null }.map(::styleOf)
+            .groupBy { Triple(it.textWeight, it.fontFamily, it.textSize) }
+        return { context ->
+            for (styles in labels.values) {
+                val font = styles.first().font(context)
+                for (style in styles) style.preparedFont = font
+            }
+        }
+    }
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
@@ -240,7 +260,7 @@ class MdSvg private constructor(
         paint.isAntiAlias = true
         paint.color = c
         paint.textSize = st.textSize
-        paint.cssTypeface = MdFonts.typeface(context, st.textWeight, false, st.fontFamily, st.textSize)
+        paint.cssTypeface = st.preparedFont ?: st.font(context)
         paint.textAlign = st.textAlign
         if (stroke) {
             paint.style = Paint.Style.STROKE

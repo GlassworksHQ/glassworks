@@ -97,7 +97,7 @@ export async function loaderSeal(copy: Uint8Array): Promise<{ hash: string; crc3
   t.setUint32(4, info.size, true);
   t.setUint32(8, info.hashLen, true);
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', buf));
-  return { hash: toHex(digest), crc32: rkCrc32(payload) };
+  return { hash: toHex(digest), crc32: rkCrc32(buf.subarray(0, info.size)) };
 }
 
 /** Parses a loader copy and checks its seal; refuses a signed image. */
