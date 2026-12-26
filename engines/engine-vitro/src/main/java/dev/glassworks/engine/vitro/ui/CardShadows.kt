@@ -325,6 +325,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (looks) movedAt = now
             // Not as it's first seen here, or laid out elsewhere.
             moves = if (looks) moves || !placed else moves && now - movedAt < STILL_MS
+            card.movesNow = moves
             return when {
                 // As it starts or stops moving, it may come to lie on another card, or leave it.
                 placed || moves != moved -> Change.PLACE
@@ -437,7 +438,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val gone = had.values.filter { it.card !in kept }
             // New ones alone are for [follow], which finds out whether they can be seen.
             if (gone.isEmpty() && had.values.toList() == pieces.filter { it.card in had }) return
-            gone.forEach { it.giveBack() }
+            gone.forEach { it.giveBack(); it.card.movesNow = false }
             order()
             draw()
         }

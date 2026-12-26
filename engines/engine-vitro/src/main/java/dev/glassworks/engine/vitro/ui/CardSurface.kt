@@ -197,6 +197,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         layerHostSpillChanged()
     }
 
+    /** It moves or fades just now ([CardShadows]): what holds it has no layer then ([LayerPool.movesInside]). */
+    internal var movesNow = false
+        set(v) { if (field != v) { field = v; layerHostSpillChanged() } }
+
     /** The views whose content spills past the card as it lays out ([spillContent]); null until one does. */
     private var spillers: ArrayList<View>? = null
 

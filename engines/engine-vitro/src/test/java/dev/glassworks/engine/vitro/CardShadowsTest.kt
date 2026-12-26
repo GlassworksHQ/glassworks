@@ -756,6 +756,27 @@ class CardShadowsTest {
     /** Whether [v] is to record itself again. */
     private fun toRecord(v: View) = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }.getInt(v) and 0x80000000.toInt() != 0
 
+    /** A button-card blinks inside its container, which would be painted anew on its layer in each frame: it has none meanwhile, with a shadow in the theme or without. */
+    @Test fun whatHoldsABlinkingCardHasNoLayerMeanwhile() {
+        for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) {
+            CardShadows.told = { false }
+            show("""{"type":"masonry","cards":[{"type":"custom:button-card","entity":"light.a","name":"Hi"},$tile]}""", shadow = shadow)
+            CardShadows.told = told
+            repeat(2) { next() }
+            val surface = ParityViews.all(view).filterIsInstance<CardSurface>().first { it.cardType != "tile" }
+            val holder = generateSequence(surface.parent as? View) { it.parent as? View }.takeWhile { it !== view }.first { it.layerType == View.LAYER_TYPE_HARDWARE }
+            surface.alpha = 0.7f
+            next()
+            assertEquals("$shadow: as it fades", View.LAYER_TYPE_NONE, holder.layerType)
+            for (alpha in listOf(0.4f, 0f, 0.5f)) { surface.alpha = alpha; next(); assertEquals("$shadow, $alpha", View.LAYER_TYPE_NONE, holder.layerType) }
+            surface.alpha = 1f
+            next()
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { next() }
+            assertEquals("$shadow: and once it's still", View.LAYER_TYPE_HARDWARE, holder.layerType)
+        }
+    }
+
     /** A card that pulses and wanders off the page: its shadow has another size and place in each frame, is whole in each, and is gone from where it was. */
     @Test fun aPulsesShadowIsWholeWhereverItIs() {
         show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""")
