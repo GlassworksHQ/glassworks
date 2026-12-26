@@ -22,6 +22,7 @@ internal object CardModLayer {
         val card = HashMap<String, String>()
         val layer = HashMap<String, String>()
         var odd = false
+        val by = HashSet<String>()
         fun read(css: String) {
             ThemeResolver.forEachRule(css) { selector, all, start, end ->
                 val head = selector.trim()
@@ -33,15 +34,17 @@ internal object CardModLayer {
                     if (before == null) { if (CardModClasses.everyCard(one)) cascade(body, card) } else {
                         val of = one.substring(0, before.range.first)
                         // With a space before it, it's the one of something in the card.
-                        if (of.trimEnd() == of && CardModClasses.everyCard(of)) { cascade(body, layer); if ('{' in body) odd = true }
+                        if (of.trimEnd() == of && CardModClasses.everyCard(of)) { cascade(body, layer); by += one.lowercase(Locale.ROOT).replace("::", ":"); if ('{' in body) odd = true }
                     }
                 }
             }
         }
         read(ThemeResolver.stripCssComments(sheet))
-        if (odd || ODD in layer || layer.keys.any { it in UNUSUAL || it.startsWith("margin") }) return null
+        // Which of two rules with different selectors holds isn't worked out.
+        if (odd || by.size > 1 || ODD in layer || layer.keys.any { it in UNUSUAL || it.startsWith("margin") }) return null
         if (layer["background-image"].let { it != null && it != "none" }) return null
-        val background = (layer["background-color"] ?: layer["background"])?.takeUnless { it in GLOBAL } ?: return null
+        // A color after a gradient lies under it.
+        val background = (layer["background"]?.takeIf { IMAGE.containsMatchIn(it) } ?: layer["background-color"] ?: layer["background"])?.takeUnless { it in GLOBAL } ?: return null
         val content = layer["content"] ?: return null
         if (content == "none" || content == "normal" || content in GLOBAL || layer["position"] != "absolute" || (layer["z-index"]?.toIntOrNull() ?: 0) >= 0) return null
         return background.takeIf { plain(layer) && covers(layer) && stacks(card, vars) }
@@ -72,13 +75,21 @@ internal object CardModLayer {
     /** Whether its color shows as written: nothing hides, fades, moves or blends the layer. */
     private fun plain(layer: Map<String, String>): Boolean =
         PLAIN.all { (name, none) -> layer[name].let { it == null || it == none } } && layer["display"] != "none" &&
-            layer["opacity"].let { it == null || it == "100%" || (it.toFloatOrNull() ?: 0f) >= 1f }
+            // Of the shapes only a polygon, whose notches are small in the one theme that has any.
+            layer["clip-path"].let { it == null || it == "none" || it.startsWith("polygon(") } && layer["opacity"].let { it == null || it == "100%" || (it.toFloatOrNull() ?: 0f) >= 1f }
 
     private fun covers(layer: Map<String, String>): Boolean {
-        fun near(side: String) = layer[side]?.let { if (it == "0") 0f else PX.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull() }?.let { it in 0f..EDGE } == true
-        fun whole(size: String) = layer[size]?.let { it == "100%" || LESS.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull()?.let { px -> px <= 2 * EDGE } == true } == true
-        // Between two sides a size of its own still counts: `inset: 0; width: 3px` is a strip.
-        fun along(from: String, to: String, size: String) = near(from) && near(to) && layer[size].let { it == null || it == "auto" } || (near(from) || near(to)) && whole(size)
+        fun near(side: String) = layer[side]?.let { if (it == "0") 0f else PX.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull() }?.takeIf { it in 0f..EDGE }
+        /** What [size] leaves of the card, px, or null for one that isn't the card's. */
+        fun less(size: String) = layer[size]?.let { if (it == "100%") 0f else LESS.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull() }
+        fun along(from: String, to: String, size: String): Boolean {
+            val at = near(from)
+            val end = near(to)
+            // Between two sides a size of its own still counts: `inset: 0; width: 3px` is a strip.
+            if (at != null && end != null && layer[size].let { it == null || it == "auto" }) return true
+            // The other edge: `left: 0; width: calc(100% - 8px)` leaves 8 px there.
+            return less(size)?.let { it - (at ?: end ?: return false) in -EDGE..EDGE } == true
+        }
         return along("left", "right", "width") && along("top", "bottom", "height")
     }
 
@@ -106,6 +117,7 @@ internal object CardModLayer {
     )
     private val FAMILIES = listOf(setOf("background", "background-color", "background-image"), setOf("inset", "top", "right", "bottom", "left"))
     private const val ODD = "!"
+    private val IMAGE = Regex("""gradient\(|url\(|image""")
     private val LAYER_IN = Regex(""":before\b""", RegexOption.IGNORE_CASE)
     private val PLAIN = mapOf("visibility" to "visible", "transform" to "none", "filter" to "none", "mix-blend-mode" to "normal")
     private val SIDES = listOf("top", "right", "bottom", "left")

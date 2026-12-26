@@ -990,7 +990,7 @@ object ThemeResolver {
 
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
-        val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"] ?: theme["card-background-color"])) }
+        val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"]) ?: parseColor(theme["card-background-color"])) }
         val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->

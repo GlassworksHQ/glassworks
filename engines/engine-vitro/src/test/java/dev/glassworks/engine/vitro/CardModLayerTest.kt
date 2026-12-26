@@ -134,6 +134,22 @@ class CardModLayerTest {
         }
     }
 
+    /** What would paint a card in a color it doesn't have. */
+    @Test fun whatWouldPaintWronglyIsLeftAlone() {
+        fun layer(css: String) = fill("ha-card { $stacks background: red; } ha-card::before { content: ''; position: absolute; z-index: -1; $css }")
+        assertEquals("a color under a gradient", "ff445566", layer("inset: 0; background: linear-gradient(blue, green); background-color: blue;"))
+        assertEquals("8 px open at one side", "ffff0000", layer("background: blue; left: 0; top: 0; width: calc(100% - 8px); height: 100%;"))
+        assertEquals("4 px at each", "ff0000ff", layer("background: blue; left: 4px; top: 4px; width: calc(100% - 8px); height: calc(100% - 8px);"))
+        for (shape in listOf("inset(50%)", "circle(10px)", "url(#a)")) assertEquals(shape, "ffff0000", layer("background: blue; inset: 0; clip-path: $shape;"))
+        assertEquals("ff0000ff", layer("background: blue; inset: 0; clip-path: polygon(0% 0%, 100% 4px, 0% 100%);"))
+        assertEquals("two rules of different weight", "ffff0000", fill("ha-card { $stacks background: red; } :host ha-card::before { background: blue; $placed } ha-card::before { background: green; }"))
+        assertEquals("the same one twice", "ff008000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed } ha-card:before { background: green; }"))
+    }
+
+    @Test fun overACardWithoutABackgroundOfItsOwn() {
+        assertNear("the theme's next one", 0xFF7F0080.toInt(), fill("ha-card { $stacks } ha-card::before { background: rgba(0, 0, 255, 0.5); $placed }", mapOf("ha-card-background" to "initial", "card-background-color" to "#ff0000")))
+    }
+
     @Test fun aSheetWithNothingButTheLayer() {
         assertEquals("ff0000ff", fill("ha-card::before { background: blue; $placed }", mapOf("ha-card-backdrop-filter" to "blur(4px)")))
         assertEquals("behind the card", "ff445566", fill("ha-card::before { background: blue; $placed }"))
