@@ -196,7 +196,7 @@ class ManageBackup(
         return HTML.fill(
             "review", "action" to RESTORE, "csrf" to viewer.csrf, "token" to w.token, "body_html" to body, "cancel" to CANCEL,
             "leave" to if (w.result == null) manageText("manage.cancel") else manageText("manage.backup.close"),
-            "submit_html" to if (changes.isEmpty() && own.isEmpty()) "" else HTML.fill("submit", "label" to manageText("manage.backup.apply")),
+            "submit_html" to if (changes.isEmpty() && own.isEmpty()) "" else HTML.fill("submit", "primary" to if (w.result?.restart == true) "" else " primary", "label" to manageText("manage.backup.apply")),
         )
     }
 

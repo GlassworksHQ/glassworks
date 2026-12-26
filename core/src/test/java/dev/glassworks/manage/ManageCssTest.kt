@@ -123,6 +123,18 @@ class ManageCssTest {
         assertEquals("none", computed(day, listOf(El("div", "lamp"), El("after")), "box-shadow", pseudoElement = ".lamp::after"))
     }
 
+    /** With the system's own colors, a picked tab and a switch that's on are the system's, whatever style comes later. */
+    @Test
+    fun whatIsOnShowsInTheSystemsColors() {
+        val rules = rules(PAGE + ManagePages.PANELS_CSS).filter { it.media == null || "forced-colors" in it.media }
+        val html = El("html")
+        for (on in listOf(listOf(html, El("button", "pc", "on")), listOf(html, El("button", "tg", "on")), listOf(html, El("nav"), El("a", "ni", "on")))) {
+            assertEquals(on.last().classes.toString(), "Highlight", computed(rules, on, "background"))
+        }
+        assertEquals("HighlightText", computed(rules, listOf(html, El("button", "tg", "on"), El("i")), "background"))
+        assertEquals("ButtonText", computed(rules, listOf(html, El("button", "tg", "mix"), El("i")), "background"))
+    }
+
     /** The cascade keeps up with the stylesheet: a row's text still gets its own look. */
     @Test
     fun rowTextStillStyled() {

@@ -43,10 +43,10 @@ class ManageLanguageTest {
         assertTrue(log.contains("""<html lang="de">"""))
         assertTrue(log.contains("""<h1 class="ph">Protokoll</h1>"""))
         // A known source in the panel's language; the line itself stays the log's English.
-        assertTrue(log, log.contains("""<time>${pages.time(0L)}</time><b class="">Bildschirm</b><span lang="en">Display turned off</span>"""))
+        assertTrue(log, log.contains("""<time>${pages.time(0L)}</time><b>Bildschirm</b><span lang="en">Display turned off</span>"""))
         // A source the page has no word for shows as the log has it, marked English.
         val other = pages.log(status, viewer, listOf(LogEntry(0L, LogEntry.Level.INFO, "Gecko", "x")), LogEntry.Level.INFO, "")
-        assertTrue(other, other.contains("""<b class="" lang="en">Gecko</b>"""))
+        assertTrue(other, other.contains("""<b lang="en">Gecko</b>"""))
         assertTrue(pages.log(status, viewer, emptyList(), LogEntry.Level.INFO, "").contains("Noch keine Einträge."))
         assertTrue(pages.security(status, viewer, emptyList(), "", null).contains("Wer dieses Panel verwalten kann"))
         assertTrue(pages.about(status, viewer).contains("Dieses Panel und seine Software."))

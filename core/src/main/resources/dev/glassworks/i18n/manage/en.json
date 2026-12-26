@@ -160,6 +160,8 @@
   "manage.log.empty": "Nothing here yet.",
   "manage.log.error": "Errors",
   "manage.log.noMatch": "Nothing here that matches.",
+  "manage.log.oneError": "Error",
+  "manage.log.oneWarning": "Warning",
   "manage.log.redacted": "Tokens and keys are removed",
   "manage.log.retention": "Kept across reboots, the last 7 days.",
   "manage.log.search": "Search",
