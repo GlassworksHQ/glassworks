@@ -287,19 +287,22 @@ class Uplight(context: Context) : View(context) {
             val save = c.save()
             c.clipRect(0, 0, width, height)
             smooth.alpha = 255
-            c.drawBitmap(old, null, box, smooth)
-            c.translate(lampX, lampY)
-            box.offset(-lampX, -lampY)
-            place.setScale(box.width() / old.width, box.height() / old.height)
-            place.postTranslate(box.left, box.top)
-            image.setLocalMatrix(place)
-            c.drawRect(box, brush)
-            // On night, laying night back over the mix dims both pictures together without a layer.
-            rest.alpha = (alpha * settle).roundToInt()
-            if (alpha < 255 || rest.alpha > 0) {
-                veil.alpha = 255 - alpha + rest.alpha
-                c.drawRect(box, veil)
+            val share = (alpha * settle).roundToInt()
+            if (share == alpha) {
+                c.drawBitmap(next, null, box, smooth)
+            } else {
+                c.drawBitmap(old, null, box, smooth)
+                c.translate(lampX, lampY)
+                box.offset(-lampX, -lampY)
+                place.setScale(box.width() / old.width, box.height() / old.height)
+                place.postTranslate(box.left, box.top)
+                image.setLocalMatrix(place)
+                c.drawRect(box, brush)
             }
+            // On night, laying night back over the mix dims both pictures together without a layer.
+            rest.alpha = if (share == alpha) 0 else share
+            veil.alpha = 255 - alpha + rest.alpha
+            if (veil.alpha > 0) c.drawRect(box, veil)
             if (rest.alpha > 0) c.drawBitmap(next, null, box, rest)
             c.restoreToCount(save)
         }
