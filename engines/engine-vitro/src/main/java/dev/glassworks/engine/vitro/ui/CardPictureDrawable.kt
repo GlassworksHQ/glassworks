@@ -84,7 +84,13 @@ internal class CardPictureDrawable(
         invalidateSelf()
     }
 
-    override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, corners?.evenAt(bounds.width(), bounds.height()) ?: cornerRadiusPx)
+    override fun getOutline(outline: Outline) {
+        val shape = corners
+        val radius = if (shape == null) cornerRadiusPx else shape.evenAt(bounds.width(), bounds.height())
+        if (radius != null) outline.setRoundRect(bounds, radius)
+        else if (card.isEmpty) outline.setEmpty()
+        else outline.setConvexPath(card)
+    }
 
     override fun setAlpha(alpha: Int) {
         picturePaint.alpha = alpha

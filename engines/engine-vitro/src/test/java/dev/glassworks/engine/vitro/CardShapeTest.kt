@@ -208,7 +208,10 @@ class CardShapeTest {
         assertEquals(page.primaryTextColor, shape(CardShape.COLOR, "nope").cardBorderColor)
         // Empty (a `var()` of nothing) is the fallback; what only Vitro can't read leaves the theme's.
         assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "").cardBackgroundColor)
-        assertEquals(page.cardBorderRadiusDp, shape(CardShape.RADIUS, "50%").cardBorderRadiusDp)
+        assertEquals(page.cardBorderRadiusDp, shape(CardShape.RADIUS, "2vw").cardBorderRadiusDp)
+        for (value in listOf("50%", "20px 4px", "20px / 10px")) {
+            assertEquals(value, shape(CardShape.RADIUS, value).cardBorderRadiusCss)
+        }
         assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "url(/local/a.png)").cardBackgroundColor)
     }
 
