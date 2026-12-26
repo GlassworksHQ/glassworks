@@ -166,7 +166,7 @@ class SignInServer(
     )
 
     class Response(
-        val status: Int, val reason: String, val headers: Map<String, String>, val body: ByteArray,
+        val status: Int, val headers: Map<String, String>, val body: ByteArray,
         /** It says that the sign-in took longer than it may ([expired]). For the panel, not for the phone. */
         val ranOut: Boolean = false,
     )
@@ -189,7 +189,7 @@ class SignInServer(
     /** Routes one request. Public for tests. */
     fun handle(req: Request): Response {
         if (req.path == PanelApproval.PATH) return approval?.handle(req) ?: PanelPage.closed()
-        if (req.method != "GET" && req.method != "HEAD") return page(405, "Method Not Allowed", T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
+        if (req.method != "GET" && req.method != "HEAD") return page(405, T("auth.page.not_allowed.title"), T("auth.page.not_allowed.body"))
         return when (req.path) {
             "/", "", "/signin" -> if (mayReplace(req)) {
                 val shown = onScreen()?.takeIf { req.path == "/signin" && it in req.query }
@@ -202,8 +202,8 @@ class SignInServer(
             ThreadJoin.PATH -> threadLanding()
             THREAD_CONTINUE -> threadStart(req)
             ThreadJoin.CALLBACK -> threadCallback(req)
-            "/favicon.ico" -> Response(404, "Not Found", mapOf("Content-Type" to "text/plain"), ByteArray(0))
-            else -> page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
+            "/favicon.ico" -> Response(404, mapOf("Content-Type" to "text/plain"), ByteArray(0))
+            else -> page(404, T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         }
     }
 
@@ -214,7 +214,7 @@ class SignInServer(
     private fun mayStore(pending: PendingSignIn): Boolean = !signedIn() || pending.replaces
 
     private fun alreadySignedIn() = page(
-        409, "Conflict", T("auth.page.already.title"), T("auth.page.already.body"),
+        409, T("auth.page.already.title"), T("auth.page.already.body"),
         footHtml = MANAGE_FOOT,
     )
 
@@ -222,20 +222,20 @@ class SignInServer(
     private fun landing(shown: String?): Response {
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         return page(
-            200, "OK", T("auth.page.landing.title"), T("auth.page.landing.body"), Look.START,
+            200, T("auth.page.landing.title"), T("auth.page.landing.body"), Look.START,
             tile = haTile(ha), button = button(T("auth.page.continue"), if (shown == null) CONTINUE else "$CONTINUE?$SHOWN=$shown"),
             foot = T("auth.page.landing.foot"),
         )
     }
 
     private fun notFoundHa() = page(
-        503, "Service Unavailable", T("auth.page.no_ha.title"), T("auth.page.no_ha.body", "example" to "<b>homeassistant.local</b>"),
+        503, T("auth.page.no_ha.title"), T("auth.page.no_ha.body", "example" to "<b>homeassistant.local</b>"),
     )
 
     private fun signin(req: Request, replaces: Boolean): Response {
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         val host = OAuth.sanitizeHost(req.headers["host"])
-            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.wrong_address"))
+            ?: return page(400, T("auth.page.cant_sign_in"), T("auth.page.wrong_address"))
         val clientId = OAuth.clientId(host)
         val redirect = OAuth.redirectUri(host)
         val then = Then.of(req.query["then"])
@@ -254,7 +254,7 @@ class SignInServer(
         }
         val bind = cookie?.let { mapOf("Set-Cookie" to it) }.orEmpty()
         return Response(
-            302, "Found",
+            302,
             mapOf("Location" to location, "Cache-Control" to "no-store", "Content-Type" to "text/plain; charset=utf-8") + bind,
             T("auth.page.redirecting").toByteArray(),
         )
@@ -288,7 +288,7 @@ class SignInServer(
             null -> T("auth.page.again.unknown")
         }
         q["error"]?.let { err ->
-            return page(400, "Bad Request", T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to again), button = back)
+            return page(400, T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to again), button = back)
         }
         pending ?: return expired(then)
         // Signed in since this sign-in started, or started by no one allowed to replace it: the code is not used.
@@ -296,14 +296,14 @@ class SignInServer(
         val seen = synchronized(saveLock) { stores }
         // Another browser finishing the setup page's sign-in (login CSRF): refused, the code is not used. Usually an
         // in-app browser that handed HA's login to the default one: the way back starts it again there.
-        if (then == Then.SETUP && !bound) return page(403, "Forbidden", T("auth.page.cant_sign_in"), T("auth.page.other_browser"), button = back)
+        if (then == Then.SETUP && !bound) return page(403, T("auth.page.cant_sign_in"), T("auth.page.other_browser"), button = back)
         val code = q["code"]?.takeIf { it.isNotEmpty() }
-            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.no_response", "again" to again), button = back)
+            ?: return page(400, T("auth.page.cant_sign_in"), T("auth.page.no_response", "again" to again), button = back)
         val base = exchangeBase(pending.haBase)
         return when (val r = tokens.exchangeCode(base.url, pending.clientId, code, pending.codeVerifier)) {
             is TokenResult.Ok -> {
                 val rt = r.refreshToken
-                    ?: return page(502, "Bad Gateway", T("auth.page.cant_sign_in"), T("auth.page.no_session"), button = back)
+                    ?: return page(502, T("auth.page.cant_sign_in"), T("auth.page.no_session"), button = back)
                 val auth = StoredAuth(base.url, pending.clientId, rt)
                 var invitation: Response? = null
                 val late = synchronized(saveLock) {
@@ -316,7 +316,7 @@ class SignInServer(
                         } catch (t: Throwable) {
                             AuthLog.w("storing the token failed", t)
                             val why = (t as? SignInNotStored)?.let { T("auth.page.key_store", "problem" to (it.message ?: "")) }
-                            return page(500, "Internal Server Error", T("auth.page.cant_sign_in"), why ?: T("auth.page.not_stored"), button = back)
+                            return page(500, T("auth.page.cant_sign_in"), why ?: T("auth.page.not_stored"), button = back)
                         }
                         stores++
                         if (fromPanel) invitation = runCatching { approval?.won(req, auth) }.getOrNull()
@@ -332,18 +332,18 @@ class SignInServer(
                 invitation?.let { return it }
                 if (then == Then.SETUP) return backToSetup()
                 if (then == Then.KILN) return kilnDone()
-                page(200, "OK", T("auth.page.done.title"), T("auth.page.done.body"), Look.DONE,
+                page(200, T("auth.page.done.title"), T("auth.page.done.body"), Look.DONE,
                     tile = haTile(pending.haBase, dot = true), footHtml = MANAGE_FOOT)
             }
             is TokenResult.Error -> {
                 AuthLog.w("code exchange failed: ${r.code} (${r.httpStatus})")
                 when {
                     r.isInvalidCode -> expired(then)
-                    r.httpStatus <= 0 && base is LocalRoute.NoAddressYet -> page(502, "Bad Gateway", T("auth.page.unreachable"),
+                    r.httpStatus <= 0 && base is LocalRoute.NoAddressYet -> page(502, T("auth.page.unreachable"),
                         noAddressYet(esc(base.name), pending.then), button = back)
-                    r.httpStatus <= 0 -> page(502, "Bad Gateway", T("auth.page.unreachable"),
+                    r.httpStatus <= 0 -> page(502, T("auth.page.unreachable"),
                         unreachable(esc(pending.haBase), pending.then), button = back)
-                    else -> page(502, "Bad Gateway", T("auth.page.cant_sign_in"),
+                    else -> page(502, T("auth.page.cant_sign_in"),
                         T("auth.page.refused", "code" to esc(r.code), "again" to again), button = back)
                 }
             }
@@ -352,18 +352,18 @@ class SignInServer(
 
     /** What the Thread QR code opens (#63): who must sign in, and why it's safe. */
     private fun threadLanding(): Response {
-        val join = thread ?: return page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
+        val join = thread ?: return page(404, T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         if (!join.armed()) return notWaiting()
         haBase() ?: return notFoundHa()
         return page(
-            200, "OK", T("auth.thread.page.title"), T("auth.thread.page.body"), Look.START,
+            200, T("auth.thread.page.title"), T("auth.thread.page.body"), Look.START,
             tile = infoTile(T("auth.thread.page.admin")),
             button = button(T("auth.page.continue"), THREAD_CONTINUE),
             foot = T("auth.thread.page.foot"),
         )
     }
 
-    private fun notWaiting() = page(409, "Conflict", T("auth.thread.page.not_waiting"), T("auth.thread.page.not_waiting.body"))
+    private fun notWaiting() = page(409, T("auth.thread.page.not_waiting"), T("auth.thread.page.not_waiting.body"))
 
     /** The panel hasn't found [name] yet: wait, then start again where [then] began. One whole sentence each. */
     private fun noAddressYet(name: String, then: Then) = when (then) {
@@ -380,7 +380,7 @@ class SignInServer(
     }
 
     /** [then] null: the panel no longer knows where this sign-in started, so the page names every start. */
-    private fun expired(then: Then? = Then.QR) = page(400, "Bad Request", T("auth.page.expired.title"),
+    private fun expired(then: Then? = Then.QR) = page(400, T("auth.page.expired.title"),
         when (then) {
             Then.QR -> T("auth.page.expired.qr")
             Then.SETUP -> T("auth.page.again.setup")
@@ -388,7 +388,7 @@ class SignInServer(
             null -> T("auth.page.expired.unknown")
         },
         button = if (then == Then.SETUP) backToSetupButton() else "", foot = T("auth.page.expired.foot"))
-        .let { Response(it.status, it.reason, it.headers, it.body, ranOut = true) }
+        .let { Response(it.status, it.headers, it.body, ranOut = true) }
 
     /**
      * Signed in from Kiln (`then=kiln`): Kiln opened this window and moves on by itself when the panel reports the
@@ -396,8 +396,8 @@ class SignInServer(
      * about other tabs. The CSP allows that one script by its hash.
      */
     private fun kilnDone(): Response {
-        val r = page(200, "OK", T("auth.page.kiln.title"), T("auth.page.kiln.body") + "<script>$CLOSE</script>", Look.DONE)
-        return Response(r.status, r.reason, r.headers + ("Content-Security-Policy" to "${r.headers["Content-Security-Policy"]}; script-src '$CLOSE_HASH'"), r.body)
+        val r = page(200, T("auth.page.kiln.title"), T("auth.page.kiln.body") + "<script>$CLOSE</script>", Look.DONE)
+        return Response(r.status, r.headers + ("Content-Security-Policy" to "${r.headers["Content-Security-Policy"]}; script-src '$CLOSE_HASH'"), r.body)
     }
 
     /**
@@ -406,22 +406,22 @@ class SignInServer(
      * it. A page that reloads to the setup page is same-site.
      */
     private fun backToSetup() = Response(
-        200, "OK",
+        200,
         mapOf("Content-Type" to "text/html; charset=utf-8", "Cache-Control" to "no-store") + PageShell.securityHeaders(formAction = "'none'"),
         PageShell.document(PageShell.PRODUCT_NAME, "", """<meta http-equiv="refresh" content="0;url=$SETUP_RETURN">""").toByteArray(Charsets.UTF_8),
     )
 
     private fun threadStart(req: Request): Response {
-        val join = thread ?: return page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
+        val join = thread ?: return page(404, T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         if (!join.armed()) return notWaiting()
         val ha = haBase()?.let(OAuth::trimBase) ?: return notFoundHa()
         val host = OAuth.sanitizeHost(req.headers["host"])
-            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.wrong_address"))
+            ?: return page(400, T("auth.page.cant_sign_in"), T("auth.page.wrong_address"))
         val clientId = OAuth.clientId(host)
         val redirect = "http://$host${ThreadJoin.CALLBACK}"
         val sign = states.create(clientId, redirect, ha, PendingSignIn.PURPOSE_THREAD)
         return Response(
-            302, "Found",
+            302,
             mapOf("Location" to OAuth.authorizeUrl(ha, clientId, redirect, sign.state, sign.codeChallenge), "Cache-Control" to "no-store",
                 "Content-Type" to "text/plain; charset=utf-8"),
             T("auth.page.redirecting").toByteArray(),
@@ -429,31 +429,31 @@ class SignInServer(
     }
 
     private fun threadCallback(req: Request): Response {
-        val join = thread ?: return page(404, "Not Found", T("auth.page.not_found.title"), T("auth.page.not_found.body"))
+        val join = thread ?: return page(404, T("auth.page.not_found.title"), T("auth.page.not_found.body"))
         val q = req.query
         q["error"]?.let { err ->
-            return page(400, "Bad Request", T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to T("auth.page.again.qr")))
+            return page(400, T("auth.page.canceled"), T("auth.page.ha_answered", "error" to esc(err), "again" to T("auth.page.again.qr")))
         }
         val pending = states.consume(q["state"], PendingSignIn.PURPOSE_THREAD)
             ?: return expired()
         // Closed on the panel, or timed out, since this sign-in started: don't join after all.
-        if (!join.armed()) return page(409, "Conflict", T("auth.thread.page.not_waiting"), T("auth.thread.page.stopped"))
+        if (!join.armed()) return page(409, T("auth.thread.page.not_waiting"), T("auth.thread.page.stopped"))
         val code = q["code"]?.takeIf { it.isNotEmpty() }
-            ?: return page(400, "Bad Request", T("auth.page.cant_sign_in"), T("auth.page.no_response", "again" to T("auth.page.again.qr")))
+            ?: return page(400, T("auth.page.cant_sign_in"), T("auth.page.no_response", "again" to T("auth.page.again.qr")))
         val base = exchangeBase(pending.haBase)
         return when (val r = tokens.exchangeCode(base.url, pending.clientId, code, pending.codeVerifier)) {
             is TokenResult.Ok -> {
                 val rt = r.refreshToken
-                    ?: return page(502, "Bad Gateway", T("auth.page.cant_sign_in"), T("auth.page.no_session"))
+                    ?: return page(502, T("auth.page.cant_sign_in"), T("auth.page.no_session"))
                 val o = join.onGrant(StoredAuth(base.url, pending.clientId, rt), r)
-                if (o.ok) page(200, "OK", o.title, esc(o.text), Look.DONE, tile = o.network?.let { networkTile(it, o.channel) }.orEmpty(),
+                if (o.ok) page(200, o.title, esc(o.text), Look.DONE, tile = o.network?.let { networkTile(it, o.channel) }.orEmpty(),
                     footHtml = MANAGE_FOOT)
-                else page(502, "Bad Gateway", o.title, esc(o.text))
+                else page(502, o.title, esc(o.text))
             }
             is TokenResult.Error -> {
                 AuthLog.w("thread: code exchange failed: ${r.code} (${r.httpStatus})")
                 if (r.isInvalidCode) expired()
-                else page(502, "Bad Gateway", T("auth.page.cant_sign_in"),
+                else page(502, T("auth.page.cant_sign_in"),
                     T("auth.page.refused", "code" to esc(r.code), "again" to T("auth.page.again.qr")))
             }
         }
@@ -517,7 +517,7 @@ class SignInServer(
     }
 
     private fun write(out: OutputStream, r: Response) {
-        val sb = StringBuilder("HTTP/1.1 ${r.status} ${r.reason}\r\n")
+        val sb = StringBuilder("HTTP/1.1 ${r.status} ${dev.glassworks.web.HttpServer.reason(r.status)}\r\n")
         for ((k, v) in r.headers) sb.append(k).append(": ").append(v).append("\r\n")
         sb.append("Content-Length: ").append(r.body.size).append("\r\n")
         sb.append("Connection: close\r\n\r\n")
@@ -582,12 +582,12 @@ class SignInServer(
          * panel. [footHtml] is HTML under the button (a done page's way on to the Manage page).
          */
         fun page(
-            status: Int, reason: String, title: String, text: String, look: Look = Look.PROBLEM,
+            status: Int, title: String, text: String, look: Look = Look.PROBLEM,
             tile: String = "", button: String = "", foot: String = "", footHtml: String = "",
         ): Response {
             val html = PageShell.qrPage(PageShell.PRODUCT_NAME, title, text, look, tile, button, foot, footHtml,
                 headerRight = PageShell.HEADER_SLOT)
-            return Response(status, reason, mapOf("Content-Type" to "text/html; charset=utf-8", "Cache-Control" to "no-store") +
+            return Response(status, mapOf("Content-Type" to "text/html; charset=utf-8", "Cache-Control" to "no-store") +
                 PageShell.securityHeaders(formAction = "'none'"), html.toByteArray(Charsets.UTF_8))
         }
 

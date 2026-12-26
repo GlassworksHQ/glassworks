@@ -1218,12 +1218,15 @@ class SetupOverlay(
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         val focused = findFocus()
         draw(m, stepChanged)
-        onApprovalStep?.invoke(when {
-            m.preview || shown() != m.step || SetupFlow.HA in m.done -> null
-            m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> SetupFlow.SIGNIN
-            m.step == SetupFlow.HA && m.signedIn -> SetupFlow.HA
-            else -> null
-        })
+        // Keep the QR attempt through the greeting. The phone can offer the action once the steps are visible.
+        if (moment != Moment.HELLO || m.preview) {
+            onApprovalStep?.invoke(when {
+                m.preview || shown() != m.step || SetupFlow.HA in m.done -> null
+                m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> SetupFlow.SIGNIN
+                m.step == SetupFlow.HA && m.signedIn && held is SetupStage.Held.Phone -> SetupFlow.HA
+                else -> null
+            })
+        }
         if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
         // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.

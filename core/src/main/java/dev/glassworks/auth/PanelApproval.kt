@@ -67,7 +67,7 @@ internal class PanelApproval(
 
     /** Called inside the sign-in save lock, only after the credentials have been stored. */
     @Synchronized fun won(req: Request, auth: StoredAuth): Response? {
-        grant = null
+        revoke()
         val a = attempts.remove(req.query["state"]) ?: return null
         if (!req.proves(a.cookie, a.proof) || a.expires <= clock() || req.headers["host"] != a.site.host ||
             a.site != here() || a.screen !== window() || auth.haBase != a.site.base) return null
@@ -92,7 +92,7 @@ internal class PanelApproval(
         val g = grant ?: return PanelPage.closed()
         val a = g.attempt
         if (req.headers["host"] != a.site.host || !req.proves(COOKIE, g.cookie) || req.query.isNotEmpty()) return PanelPage.closed()
-        if (!current(g)) { grant = null; return PanelPage.closed() }
+        if (!current(g)) { revoke(); return PanelPage.closed() }
         if (req.method == "POST") {
             if (req.headers["origin"] != "http://${a.site.host}" || req.headers["content-type"]?.substringBefore(';') != "application/x-www-form-urlencoded" ||
                 g.state != PanelPage.State.OFFER || !pending(g)) return PanelPage.closed()
@@ -129,11 +129,12 @@ internal class PanelApproval(
         val result = if (offer != null) flow?.add(site.panel, offer) else null
         synchronized(this) {
             if (grant !== g) return
+            if (!current(g)) { revoke(); return }
             g.offer = invite ?: offer
             g.state = when {
                 result is PanelFlow.Result.Added -> PanelPage.State.DONE
                 result is PanelFlow.Result.Different -> { g.entry = result.entry; PanelPage.State.DIFFERENT }
-                invite != null && current(g) && pending(g) -> PanelPage.State.OFFER
+                invite != null && pending(g) -> PanelPage.State.OFFER
                 else -> PanelPage.State.MANUAL
             }
             if (offer != null && window() === g.attempt.screen) {
@@ -142,7 +143,13 @@ internal class PanelApproval(
         }
     }
 
-    @Synchronized fun stop() { attempts.clear(); grant = null }
+    private fun revoke() {
+        val screen = grant?.attempt?.screen
+        grant = null
+        if (screen != null && screen === window() && screen.notice is Notice.Working) screen.show(null)
+    }
+
+    @Synchronized fun stop() { attempts.clear(); revoke() }
 
     companion object {
         const val PATH = "/signin/panel"

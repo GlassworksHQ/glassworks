@@ -19,11 +19,11 @@ internal object PanelPage {
         "Content-Type" to "text/html; charset=utf-8", "Cache-Control" to "no-store",
     )
 
-    fun start(cookie: String) = Response(200, "OK", headers + mapOf("Set-Cookie" to cookie, "Referrer-Policy" to "no-referrer"),
+    fun start(cookie: String) = Response(200, headers + mapOf("Set-Cookie" to cookie, "Referrer-Policy" to "no-referrer"),
         PageShell.document(PageShell.PRODUCT_NAME, "", """<meta http-equiv="refresh" content="0;url=$PATH">""").toByteArray())
 
-    fun redirect() = Response(303, "See Other", headers + ("Location" to PATH), ByteArray(0))
-    fun closed() = Response(403, "Forbidden", headers, draw(State.MANUAL).body)
+    fun redirect() = Response(303, headers + ("Location" to PATH), ByteArray(0))
+    fun closed() = Response(403, headers, draw(State.MANUAL).body)
 
     fun draw(state: State, name: String = "", home: String = "", nonce: String = "", entry: String? = null): Response {
         val (heading, body) = when (state) {
@@ -48,9 +48,9 @@ internal object PanelPage {
             </form>"""
         val reload = state == State.WORKING || state == State.CHECKING
         val html = PageShell.qrPage(PageShell.PRODUCT_NAME, heading, esc(body), look, button = form,
-            extraCss = """form{display:grid;gap:12px}button.btn{width:100%;min-height:54px;font-weight:600}
+            extraCss = """form{display:grid;grid-auto-rows:1fr;gap:12px}button.btn{width:100%;min-height:54px;font-weight:600}
             button.secondary{background:var(--glass);color:var(--fg);border:1px solid var(--edge)}
             .copy{overflow-wrap:anywhere}""")
-        return Response(200, "OK", if (reload) headers + ("Refresh" to "1; url=$PATH") else headers, html.toByteArray())
+        return Response(200, if (reload) headers + ("Refresh" to "1; url=$PATH") else headers, html.toByteArray())
     }
 }

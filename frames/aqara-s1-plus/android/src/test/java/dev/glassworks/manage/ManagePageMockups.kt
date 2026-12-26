@@ -36,7 +36,7 @@ class ManagePageMockups {
         val signIn = SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
         val f = ManageFixture(qrPages = { req ->
             // The QR flow's done page, as /callback draws it after a sign-in.
-            val r = if (req.path == "/callback") SignInServer.page(200, "OK", "Panel signed in", "It's loading your dashboard now. You can close this page.",
+            val r = if (req.path == "/callback") SignInServer.page(200, "Panel signed in", "It's loading your dashboard now. You can close this page.",
                 Look.DONE, tile = SignInServer.haTile(ha, dot = true), footHtml = SignInServer.MANAGE_FOOT)
             else signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers))
             HttpResponse(r.status, r.headers, r.body)
