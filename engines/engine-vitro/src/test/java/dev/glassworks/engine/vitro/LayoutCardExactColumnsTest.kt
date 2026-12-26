@@ -156,6 +156,40 @@ class LayoutCardExactColumnsTest {
 
     @Test @Config(qualifiers = "420dpi") fun asManyColumnsAsHomeAssistantAt2625() = asManyAsHomeAssistant()
 
+    /**
+     * A card that hides ([View.GONE], as a `visibility` condition does it) and shows again, in a row of three. In a grid
+     * the next card takes its cell, as CSS places what's shown; in the column layouts its column stays, empty.
+     */
+    @Test @Config(qualifiers = "tvdpi") fun aCardHiddenAndShownAgainInARow() {
+        val track = 316.0 / 3
+        fun at(column: Int) = (8 + column * track).let { Math.round((it * ctx.dp)).toInt() to Math.round((it + track - 8) * ctx.dp).toInt() }
+        for ((type, layout, hidden) in listOf(
+            Triple("grid", """{"grid-template-columns": "1fr 1fr 1fr"}""", listOf(0 to at(0), 2 to at(1))),
+            Triple("horizontal", """{"width": 100}""", listOf(0 to at(0), 2 to at(2))),
+        )) {
+            val cards = List(3) { """{"type": "tile", "entity": "light.a"}""" }
+            val config = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:$type-layout", "layout": $layout, "cards": $cards}"""))
+            val blocks = ArrayList<View>()
+            val card = LayoutCardView(ctx, config, { Block(ctx.context).also { blocks += it } }, widthDp = 1280)
+            fun places(): List<Pair<Int, Int>> {
+                card.measure(MeasureSpec.makeMeasureSpec(Math.round(324 * ctx.dp), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+                return blocks.map { v -> generateSequence(v) { it.parent as? View }.takeWhile { it !== card }.sumOf { it.left }.let { it to it + v.width } }
+            }
+            fun near(what: String, want: Pair<Int, Int>, got: Pair<Int, Int>) {
+                assertEquals("$type, $what: left", want.first.toFloat(), got.first.toFloat(), 1f)
+                assertEquals("$type, $what: right", want.second.toFloat(), got.second.toFloat(), 1f)
+            }
+            val shown = places()
+            for (i in 0..2) near("card $i", at(i), shown[i])
+            blocks[1].visibility = View.GONE
+            val now = places()
+            for ((i, want) in hidden) near("card $i beside a hidden one", want, now[i])
+            blocks[1].visibility = View.VISIBLE
+            assertEquals("$type, shown again", shown, places())
+        }
+    }
+
     /** A right-to-left page starts at the right, in the grid and in the column layouts, and its margins stay at their own side. */
     @Test @Config(qualifiers = "tvdpi") fun fromTheRight() {
         val saved = HaLocale.current
