@@ -109,7 +109,7 @@ class BoxShadowsTest {
             assertEquals(fill, 6f, card.elevation, 0f)
             val without = drawn(tile("ha-card { background: $fill; }"))
             assertTrue("$fill draws nothing itself", drawn(card).sameAs(without))
-            assertTrue(!LayerPool.spillsPastCard(card))
+            assertTrue("$fill: no layer, which would cut it", LayerPool.spillsPastCard(card))
         }
     }
 
