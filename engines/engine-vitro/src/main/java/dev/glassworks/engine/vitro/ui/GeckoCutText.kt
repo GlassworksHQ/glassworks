@@ -546,12 +546,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     override fun onDraw(canvas: Canvas) {
         syncCentreOrigin()
         if (clipAtExactBox || textOriginPx != 0f) {
-            // The line from its box's exact left, clipped at its exact edges (#2933): GeckoView's box, to a fraction of a px.
+            // Clip at the exact box (#2933). TextView's second clip would move the right edge left with a wider line.
             val save = canvas.save()
             canvas.clipRect(scrollX + drawClipLeftPx(), (scrollY - inkPast).toFloat(), scrollX + drawClipRightPx(), (scrollY + height + inkPast).toFloat())
             canvas.translate(textOriginPx, 0f)
             val shift = lineBoxShiftPx
-            if (shift != 0 || inkPast != 0) drawText(canvas, inkPast, shift) else super.onDraw(canvas)
+            val right = if (laidOutWider && centreExactly && textOriginPx < 0f) scrollX + drawClipRightPx() - textOriginPx else null
+            if (shift != 0 || inkPast != 0 || right != null) drawText(canvas, inkPast, shift, right) else super.onDraw(canvas)
             canvas.restoreToCount(save)
             return
         }
