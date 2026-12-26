@@ -199,7 +199,44 @@ class SettingsLayoutMockups {
         Mockup.idle()
         Mockup.layout(o, w, h)
         if (Mockup.dir != null) Mockup.save("page-$name-offline", o, w, h)
+        if (Mockup.dir == null) return
+        // The sheets: options, a typed value and a question; then the PIN.
+        val words = dev.glassworks.i18n.Catalog("settings")
+        fun sheet(shot: String, id: String, open: () -> Unit) {
+            o.previewSection(id); open(); Mockup.idle(); Mockup.layout(o, w, h)
+            Mockup.save("sheet-$name-$shot", o, w, h)
+            o.back(); Mockup.idle()
+        }
+        fun title(id: String, of: (dev.glassworks.pane.SettingsItem) -> String?) = fine().sections.first { it.id == id }.items.firstNotNullOf(of)
+        sheet("options", "screen") { o.previewEdit(title("screen") { (it as? dev.glassworks.pane.SettingsItem.Duration)?.title }) }
+        sheet("field", "dashboard") { o.previewEdit(title("dashboard") { (it as? dev.glassworks.pane.SettingsItem.Text)?.title }) }
+        val lock = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE))
+        // The update channel asks before Beta: the question takes the list's place.
+        sheet("question", "device") {
+            o.previewEdit(dev.glassworks.update.UpdateChannelRow.TITLE)
+            all(o.previewSheet()!!).last { it.accessibilityClassName == android.widget.RadioButton::class.java.name }.performClick()
+            all(o.previewSheet()!!).first { (it as? android.widget.TextView)?.text?.toString() == words("settings.edit.save") }.performClick()
+        }
+        fun type(digits: String) { for (d in digits) all(o.previewPad()!!).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "$d" }.performClick() }
+        fun pin(shot: String) { Mockup.idle(); Mockup.layout(o, w, h); Mockup.save("pin-uplight-$name-$shot", o, w, h) }
+        lock.set("2580")
+        o.hide(); Mockup.idle()
+        o.lock = lock
+        o.reload = fine
+        o.show(fine())
+        pin("empty")
+        type("1234"); pin("four")
+        type("5678"); pin("eight")
+        all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
+        val until = System.currentTimeMillis() + 10_000
+        do { Mockup.idle(); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
+        pin("wrong")
+        lock.clear()
+        o.hide(); Mockup.idle()
+        o.show(fine())
     }
+
+    private fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) }.orEmpty())
 
     /** [s] turned on: a pane that's off has no problem. */
     private fun on(s: dev.glassworks.pane.SettingsSection, status: () -> dev.glassworks.pane.PaneState? = s.status) = dev.glassworks.pane.SettingsSection(s.id, s.title, s.items, s.heading,

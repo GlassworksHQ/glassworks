@@ -95,6 +95,10 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # Git gives up on a server that sends nothing for a minute, and actions/checkout then tries again, three times in all
+  # (docs/ci.md, Reruns). By itself it waits forever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
 # results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it

@@ -389,6 +389,11 @@ tries it out.
 
 ## Reruns
 
+A checkout can hang: GitHub takes the request and never answers. On 2026-12-26 that was 5 of 693 within two hours, in four different jobs,
+where the slowest other one took 39 seconds. Git waits without a limit, so `pr.yml` and `size-comment.yml` set one
+(`GIT_HTTP_LOW_SPEED_TIME`): after a minute with next to no data it fails, and `actions/checkout` tries again, three times in
+all. When the third fails too, the job is red.
+
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
 Maven Central both answered "not found" (HTTP 404) for files they have, three times in a row, 45 seconds apart, so a
 retry inside the job didn't help. A rerun on a fresh runner passed every time: 5 of 5 portal failures on 2026-11-18

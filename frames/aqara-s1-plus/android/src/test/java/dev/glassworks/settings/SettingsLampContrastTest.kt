@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Uplight (#4449): every text on the Overview, on a narrow screen's list and on the pages with a lamp stands out at least 4.5 to 1 from what is behind it,
+ * Uplight (#4449): every text on the Overview, on a narrow screen's list, on the pages with a lamp, on a sheet and on the PIN page stands out at least 4.5 to 1 from what is behind it,
  * the lamp at full height, in each theme, on a wide, a square and an upright glass, all fine and with something to fix.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -52,6 +52,7 @@ class SettingsLampContrastTest {
         val a = Mockup.activity()
         val m = MenuFixture.model(a, radioDefinition(a, FixedReadout(null, running = true)), volume = MenuFixture.volume(index = 15), wifi = MenuFixture.network())
         val panes = m.sections.filter { it.id in m.panes }.map { paneRow(it.id, it) }
+        val pin = PinLock(a.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE)).apply { set("12345678") }
         var theme = Themes.GLASSWORKS
         var bad = false
         val o = Mockup.show(KioskSettingsOverlay(a))
@@ -82,6 +83,20 @@ class SettingsLampContrastTest {
                 } while (y < scroll.getChildAt(0).height - scroll.height + scroll.verticalFadingEdgeLength)
                 scroll.scrollTo(0, 0)
             }
+            if (wrong) continue
+            o.previewSection("screen")
+            o.previewEdit("Turn off when idle"); Mockup.idle(); Mockup.layout(o, w, h)
+            texts += measure(o, w, h, "${t.id}, a sheet", low, o.previewSheet()!!)
+            // The PIN's keys stand in the light, which is as high as it gets with the longest PIN.
+            o.hide(); Mockup.idle()
+            o.lock = pin
+            o.show(m); Mockup.idle(); Mockup.layout(o, w, h)
+            repeat(8) { views(o.previewPad()!!).filterIsInstance<TextView>().first { it.text.toString() == "1" }.performClick() }
+            Mockup.idle(); Mockup.layout(o, w, h)
+            texts += measure(o, w, h, "${t.id}, the PIN", low)
+            o.hide(); Mockup.idle()
+            o.lock = null
+            o.show(m); Mockup.idle(); Mockup.layout(o, w, h)
         }
         assertTrue("$texts texts measured", texts > 100)
         assertTrue(low.joinToString("\n"), low.isEmpty())
@@ -94,9 +109,9 @@ class SettingsLampContrastTest {
 
     private fun views(v: View): Sequence<View> = sequence { yield(v); if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i))) }
 
-    /** Draws [o] without its texts and holds each text's ink against the brightest and the darkest pixel behind it. */
-    private fun measure(o: View, w: Int, h: Int, at: String, low: MutableList<String>): Int {
-        val texts = views(o).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotBlank() }.toList()
+    /** Draws [o] without its texts (those in [from]) and holds each text's ink against the brightest and the darkest pixel behind it. */
+    private fun measure(o: View, w: Int, h: Int, at: String, low: MutableList<String>, from: View = o): Int {
+        val texts = views(from).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotBlank() }.toList()
         val inks = texts.map { it.currentTextColor }
         texts.forEach { it.setTextColor(Color.TRANSPARENT) }
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
