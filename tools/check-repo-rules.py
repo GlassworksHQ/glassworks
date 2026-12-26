@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Check mechanically enforceable repository rules (read-only).
 
-Usage: python3 tools/check-repo-rules.py
+Usage: python3 tools/check-repo-rules.py [--changed-since REV]
+For local iteration, --changed-since checks tracked changes from REV through the working tree.
+Research indexes and user-facing guides are always checked. Omit the flag for the full CI check.
 Checks invariants converted from unstructured agent prose into executable CI gates:
   1. No vendor firmware or binary blobs tracked in git (outside the small open-source allowlist).
   2. No bashisms ([[, declare, local -a, function foo, source) or POSIX bracket classes ([[:space:]]) in on-device mksh root/agent scripts.
@@ -15,6 +17,7 @@ Checks invariants converted from unstructured agent prose into executable CI gat
 
 Exits 1 and lists each violation. Changes nothing.
 """
+import argparse
 import os
 import re
 import subprocess
@@ -263,8 +266,17 @@ def check_core_license_headers(root: Path, files: list[str]) -> list[str]:
     return bad
 
 
-def run_all(root: Path = ROOT) -> list[str]:
-    files = tracked_files(root)
+def changed_files(root: Path, revision: str) -> list[str]:
+    # Include staged and unstaged edits. Treat a rename as a deletion plus a new path.
+    out = subprocess.check_output(
+        ['git', 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d',
+         '--end-of-options', revision, '--'], cwd=root,
+    )
+    return [os.fsdecode(path) for path in out.split(b'\0') if path]
+
+
+def run_all(root: Path = ROOT, *, changed_since: str | None = None) -> list[str]:
+    files = tracked_files(root) if changed_since is None else changed_files(root, changed_since)
     violations: list[str] = []
     violations.extend(check_no_vendor_binaries(files))
     violations.extend(check_mksh_scripts(root, files))
@@ -279,10 +291,14 @@ def run_all(root: Path = ROOT) -> list[str]:
 
 
 def main() -> int:
-    violations = run_all(ROOT)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--changed-since', metavar='REV', help='limit file checks to tracked changes since REV')
+    args = parser.parse_args()
+    violations = run_all(ROOT, changed_since=args.changed_since)
     for v in violations:
         print(v)
-    print(f'repo rules: {len(violations)} violation(s)')
+    scope = f' (changes since {args.changed_since})' if args.changed_since is not None else ''
+    print(f'repo rules{scope}: {len(violations)} violation(s)')
     return 1 if violations else 0
 
 
