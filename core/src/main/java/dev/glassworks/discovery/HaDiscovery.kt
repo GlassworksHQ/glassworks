@@ -42,6 +42,8 @@ class HaDiscovery(
      * screen where someone picks theirs (dev.glassworks.pocket.setup). Null, the panel's: [HaChoice] decides.
      */
     private val found: ((Found) -> Unit)? = null,
+    /** Gets every Home Assistant that's announced, as it says it itself, on this object's thread. Nobody is asked, and nothing is stored. */
+    private val heard: ((HaService) -> Unit)? = null,
     private val onChanged: (url: String, source: String) -> Unit,
 ) {
     /** One Home Assistant on this network: the name someone gave their home, "" when it has none, and where it answers. */
@@ -109,7 +111,7 @@ class HaDiscovery(
     }
 
     /** What the log says of a home's name or address: nothing on someone's phone ([found]), only that there was one. */
-    private fun said(what: Any?) = if (found == null) "$what" else "one"
+    private fun said(what: Any?) = if (found == null && heard == null) "$what" else "one"
 
     /** From the ESPHome API server (any thread). */
     fun onApiHello(clientInfo: String, remote: InetAddress?) {
@@ -252,6 +254,7 @@ class HaDiscovery(
 
     private fun onResolved(si: NsdServiceInfo) {
         val s = HaUrls.service(si.attributes ?: emptyMap(), si.host, si.port)
+        if (heard != null) { if (!exec.isShutdown) heard.invoke(s); return }
         if (found != null) {
             if (exec.isShutdown) return // nobody is choosing any more
             Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")
