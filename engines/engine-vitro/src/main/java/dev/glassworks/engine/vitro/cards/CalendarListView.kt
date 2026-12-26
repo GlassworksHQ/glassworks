@@ -338,14 +338,16 @@ internal class CalendarEmptyList(private val ctx: VitroCardContext, words: Strin
         val w = MeasureSpec.getSize(widthMeasureSpec)
         text.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         // As tall as it's given, or its words' line and 60 px over and under it.
-        val own = (text.lineCount * 14f * 1.6f * ctx.theme.fontScale + 120f) * ctx.dp
-        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) own.roundToInt() else MeasureSpec.getSize(heightMeasureSpec))
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) ownPx().roundToInt() else MeasureSpec.getSize(heightMeasureSpec))
     }
+
+    private fun ownPx(): Float = (text.lineCount * 14f * 1.6f * ctx.theme.fontScale + 120f) * ctx.dp
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val line = 14f * 1.6f * ctx.theme.fontScale * ctx.dp
         val from = shift(width / ctx.dp)
-        val lineTop = from + (height - from - text.lineCount * line) / 2f
+        // In less room than that it keeps its 60 px over the words, and its end is cut off.
+        val lineTop = from + (maxOf(height - from, ownPx()) - text.lineCount * line) / 2f
         val textWidth = (0 until text.lineCount).maxOf { text.layout.getLineWidth(it) }
         val x = (width - textWidth) / 2f
         val left = x.roundToInt()

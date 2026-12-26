@@ -150,6 +150,17 @@ class SetupHomeTest {
         assertEquals(auth(other), prefs.auth)
     }
 
+    @Test fun whetherSomeoneTypedHttpOutlastsAnAppThatWasEnded() {
+        pocket()
+        for (plain in listOf(true, false)) {
+            val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other), plain = plain), null)!!
+            assertEquals(plain, added.with(name = "Cabin").plain)
+            assertEquals(plain, prefs.homes!!.get(added.id!!)!!.address!!.plain)
+            assertEquals(plain, SetupHome.unfinished(app)!!.plain)
+            assertTrue(SetupHome.drop(app, added))
+        }
+    }
+
     @Test fun aHomeThatIsGoneIsntOpened() {
         pocket()
         val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!

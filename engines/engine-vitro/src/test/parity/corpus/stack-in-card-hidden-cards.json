@@ -1,0 +1,105 @@
+{
+ "title": "stack-in-card with its first, middle and last cards hidden: the gap is between the two that show, and nowhere else",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:stack-in-card",
+  "cards": [
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "input_boolean.guests",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.desk"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.porch"
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "visibility": [
+     {
+      "condition": "state",
+      "entity": "input_boolean.guests",
+      "state": "on"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.hall"
+   },
+   {
+    "type": "conditional",
+    "conditions": [
+     {
+      "condition": "state",
+      "entity": "input_boolean.guests",
+      "state": "on"
+     }
+    ],
+    "card": {
+     "type": "tile",
+     "entity": "light.desk"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Desk",
+     "supported_features": 0
+    }
+   },
+   "input_boolean.guests": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Guests"
+    }
+   }
+  }
+ }
+}

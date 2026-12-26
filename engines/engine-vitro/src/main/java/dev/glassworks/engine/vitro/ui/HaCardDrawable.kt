@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import dev.glassworks.platform.Platform
 
 /**
@@ -215,6 +216,26 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
+    private val again = Runnable { invalidateSelf() }
+
+    /** The shadow was drawn for a size the card may be passing through: drawn once more when it hasn't changed for a while. */
+    private fun shadowAgain() {
+        unscheduleSelf(again)
+        scheduleSelf(again, SystemClock.uptimeMillis() + BoxShadows.SETTLED_MS)
+    }
+
+    /** The fill is drawn behind the card, in its glass ([CardGlass]): not here too. */
+    internal var fillElsewhere = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidateSelf()
+        }
+
+    /** The see-through color a piece of glass takes over, or null for a surface that has none or isn't one color with even corners. */
+    internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && radii == null && Color.alpha(it) < 255 }
+    internal val glassRadius: Float get() = radius
+
     /** Whether this draws [boxShadows], round its box. */
     internal val drawsShadow: Boolean
         get() = boxShadows != null && solidFill && rectangle &&
@@ -232,14 +253,14 @@ class HaCardDrawable : GradientDrawable {
     override fun draw(canvas: Canvas) {
         if (drawsShadow && !bounds.isEmpty) {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-            boxShadows?.draw(canvas, ringOuter, ringOuterRadii)
+            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, ::shadowAgain)
         }
         if (sided && !borderHidden) {
             drawSided(canvas)
             return
         }
         if (!css) {
-            super.draw(canvas)
+            if (!fillElsewhere) super.draw(canvas)
             return
         }
         val b = bounds
@@ -248,7 +269,7 @@ class HaCardDrawable : GradientDrawable {
         if (!Platform.hasDoubleRoundRect && drawRounds(canvas)) return
         val a = alpha
         val filter = colorFilter
-        if (Color.alpha(fill) > 0) {
+        if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
@@ -325,7 +346,7 @@ class HaCardDrawable : GradientDrawable {
         val filter = colorFilter
         if (!solidFill) {
             super.draw(canvas)
-        } else if (Color.alpha(fill) > 0) {
+        } else if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)

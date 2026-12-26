@@ -17,6 +17,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import dev.glassworks.frame.SleepMode
+import dev.glassworks.platform.Platform
 import dev.glassworks.platform.WindowBrightness
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
@@ -228,8 +229,28 @@ class ScreenPolicy(
     /** Keeps the hold through a restart of the app; set once a context is known. */
     private var testHoldFile: TestHoldFile? = null
 
+    /**
+     * The hold in the file while Android doesn't say which boot this is (#1609): not applied, as it may be another
+     * boot's, and not dropped either. [tick] asks again until it is one or the other ([resumeTestHold]).
+     */
+    private var keptHold: TestHoldFile.Saved? = null
+    /** This boot's count once Android said it: it can't change while the app runs. */
+    private var boot = TestHoldFile.NO_BOOT
+
     private fun testHoldFile(c: Context): TestHoldFile =
         testHoldFile ?: TestHold.file(c).also { testHoldFile = it }
+
+    private fun boot(c: Context): Long {
+        if (boot == TestHoldFile.NO_BOOT) boot = TestHold.boot(c)
+        return boot
+    }
+
+    /** Saves the hold as it is now; one still waiting for its boot ([keptHold]) keeps the boot it was saved in. */
+    private fun saveTestHold(c: Context, dashboard: String?) {
+        val kept = keptHold?.copy(end = testHoldUntil, dashboard = dashboard)
+        keptHold = kept
+        if (kept != null) testHoldFile(c).write(kept) else testHoldFile(c).write(testHoldUntil, boot(c), dashboard)
+    }
 
     /** Activity hooks: keep-screen-on flag and window brightness (0..1, or -1 = system). */
     var onKeepScreenOn: ((Boolean) -> Unit)? = null
@@ -392,7 +413,7 @@ class ScreenPolicy(
         runCatching { ctx.unregisterReceiver(screenReceiver) }
         brightnessObserver?.let { ctx.contentResolver.unregisterContentObserver(it) }
         brightnessObserver = null
-        if (testHeld) endTestHold("stopped")
+        if (testHeld || keptHold != null) endTestHold("stopped")
         letGo()
     }
 
@@ -521,9 +542,9 @@ class ScreenPolicy(
      * can't leave the screen on, and at [stop].
      */
     fun testHold(context: Context, seconds: Int) {
-        val file = testHoldFile(context)
         if (seconds <= 0) {
-            file.clear()
+            keptHold = null
+            testHoldFile(context).clear()
             if (testHeld) endTestHold("ended")
             return
         }
@@ -531,7 +552,7 @@ class ScreenPolicy(
         Log.i(logTag, "test hold ${if (testHeld) "renewed" else "on"} for $s s")
         testHeld = true
         testHoldUntil = SystemClock.elapsedRealtime() + s * 1000L
-        file.write(testHoldUntil, TestHold.boot(context), testDashboard)
+        saveTestHold(context, testDashboard ?: keptHold?.dashboard)
         if (started) wake(TEST_HOLD, dropsWaitingSleep = false)
     }
 
@@ -541,7 +562,14 @@ class ScreenPolicy(
      */
     fun setTestDashboard(context: Context, url: String) {
         val want = url.trim().ifEmpty { null }
+        val kept = keptHold
         when {
+            // The one a hold still waiting for its boot would bring back.
+            want == null && testDashboard == null && kept?.dashboard != null -> {
+                keptHold = kept.copy(dashboard = null).also { testHoldFile(context).write(it) }
+                Log.i(logTag, "test dashboard off (cleared)")
+                return
+            }
             // Said again, so a runner that asks twice reads the same answer (perfrun.py testdash).
             want == testDashboard -> {
                 if (want != null) Log.i(logTag, "test dashboard on: ${origin(want)} (already)")
@@ -557,7 +585,7 @@ class ScreenPolicy(
             }
         }
         testDashboard = want
-        if (testHeld) testHoldFile(context).write(testHoldUntil, TestHold.boot(context), want)
+        if (testHeld) saveTestHold(context, want)
         Log.i(logTag, if (want != null) "test dashboard on: ${origin(want)}" else "test dashboard off (cleared)")
         onTestDashboard?.invoke(want)
     }
@@ -566,15 +594,35 @@ class ScreenPolicy(
      * The hold a test left in [TestHoldFile] when it restarted the app. Read at [start], and before an intent's extras
      * apply: the intent that launches the app comes before [start], and must see the hold it changes (a cold launch
      * with `test_dashboard ''` would otherwise clear nothing, and the hold's dashboard would come back at [start]).
+     * While Android doesn't say which boot this is, the hold waits ([keptHold]) and [tick] reads it again: a panel must
+     * never show a test's dashboard on a guess.
      */
     private fun resumeTestHold(c: Context) {
-        if (testHeld) return
-        val saved = testHoldFile(c).read(SystemClock.elapsedRealtime(), TestHold.boot(c), TEST_HOLD_MAX_S * 1000L) ?: return
+        val kept = keptHold
+        if (testHeld && kept == null) return
+        val file = testHoldFile(c)
+        val now = SystemClock.elapsedRealtime()
+        val saved = file.read(now, boot(c), TEST_HOLD_MAX_S * 1000L, Platform.hasBootCount)
+        if (saved == null) {
+            keptHold = file.unproven(now, TEST_HOLD_MAX_S * 1000L)
+            if (kept == null && keptHold != null) Log.i(logTag, "test hold kept: Android doesn't say which boot this is, asking again")
+            if (kept != null && keptHold == null) {
+                Log.i(logTag, "test hold dropped: it is over, or another boot's")
+                if (testHeld) saveTestHold(c, testDashboard)     // the one a test started meanwhile goes on
+            }
+            return
+        }
+        keptHold = null
+        val fresh = !testHeld
         testHeld = true
         testHoldUntil = saved.end
-        testDashboard = saved.dashboard
-        Log.i(logTag, "test hold resumed for ${(saved.end - SystemClock.elapsedRealtime() + 999) / 1000} s")
-        saved.dashboard?.let { Log.i(logTag, "test dashboard resumed: ${origin(it)}") }
+        if (fresh) Log.i(logTag, "test hold resumed for ${(saved.end - now + 999) / 1000} s")
+        if (saved.dashboard != testDashboard) {
+            testDashboard = saved.dashboard
+            saved.dashboard?.let { Log.i(logTag, "test dashboard resumed: ${origin(it)}") }
+            if (kept != null) onTestDashboard?.invoke(saved.dashboard)     // the page is up with the saved dashboard by now
+        }
+        if (kept != null && fresh && started) wake(TEST_HOLD, dropsWaitingSleep = false)
     }
 
     /** scheme://host:port, for the log. */
@@ -601,6 +649,7 @@ class ScreenPolicy(
 
     /** The idle timeout counts from now, so the screen doesn't go dark at once. */
     private fun endTestHold(why: String) {
+        keptHold = null
         testHoldFile?.clear()
         testHeld = false
         Log.i(logTag, "test hold off ($why)")
@@ -761,6 +810,7 @@ class ScreenPolicy(
             handler.postDelayed(this, TICK_MS)
             // Whatever became of the activity and Android's broadcasts: a lit display isn't left black.
             if (!arriving) pageInFront()
+            if (keptHold != null) resumeTestHold(ctx)
             if (testHeld && SystemClock.elapsedRealtime() >= testHoldUntil) endTestHold("expired")
             if (wakes.isNotEmpty()) {
                 val t = SystemClock.elapsedRealtime()

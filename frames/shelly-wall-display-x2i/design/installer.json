@@ -140,7 +140,7 @@
       "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
       "Shelly firmware before 2.8.6 (USB only), or a 240 kΩ resistor for 2.8.6+ (disassembly-verified, untested on hardware)"
     ],
-    "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots into Loader over ADB to restore its original software (alpha: full stock boot restore pending final bench check).",
+    "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots gracefully into Loader to restore stock Shelly software with cloud provisioning intact (verified end-to-end on real X2i).",
     "why": "The picker's What you'll need bar: adb reboot loader and live DOWN/SARADC CH1 2 kΩ calibration verified on a real X2i on 2026-12-25; 240 kΩ cold-boot resistor path is disassembly-verified only (untested)."
   }
 }

@@ -8,6 +8,16 @@ export type Shown = 'right' | 'bottom';
 
 type UartSignal = 'TX' | 'RX' | 'GND';
 
+/** Clear 2D pinout reference card for multi-pin headers where bridging the wrong pins could hit power (+5V). */
+export interface BridgeHeader {
+  orientation: string;
+  resistor?: string;
+  rows: readonly (readonly string[])[];
+  connect: [[number, number], [number, number]];
+  avoid?: readonly string[];
+  warning?: string;
+}
+
 export interface RecoveryData {
   frame: string;
   name: string;
@@ -23,7 +33,7 @@ export interface RecoveryData {
   stand?: { edge: Shown; depth?: number; tube?: { reach: number; inset: number; z: number; diameter: number; bend: number; closed?: boolean } };
   board?: (Rect | { kind: 'window'; at: Mm; r: number } | { kind: 'button' | 'pad'; at: Mm })[];
   /** For a bridge, hold the two named pads at `at` and `to` together. The player draws both. */
-  button?: { at: Mm; what: string; bridge?: { to: Mm; labels: [string, string] } };
+  button?: { at: Mm; what: string; bridge?: { to: Mm; labels: [string, string]; resistor?: string; header?: BridgeHeader } };
   /** Three board signals in increasing x order, centred at `at` on 2.54 mm pitch. Voltage is the adapter's logic level in volts. */
   uart?: {
     at: Mm;

@@ -131,7 +131,7 @@
   },
   "install": {
     "compatibility": "Alpha: verified on shipping Shelly 2.7.4 via adb reboot loader (later versions through 2.8.5 with USB debugging are reported/untested). Cold recovery without ADB via a ~240 kΩ resistor between the rear connector's DOWN and GND pins is disassembly-verified but untested on hardware.",
-    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via adb reboot loader, and Kiln backs up your stock software first and installs Glassworks. Note: cold-boot recovery from a non-booting image (via the rear DOWN resistor) and full post-unprovision stock boot restore are not yet bench-verified."
+    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via Kiln's ADB restart (pre-2.8.6) or a 240 kΩ resistor across DOWN and GND, and Kiln backs up your stock software first and installs Glassworks. Note: cold-boot recovery from a non-booting image (via the rear DOWN resistor) is disassembly-verified but not yet bench-tested."
   },
   "ratings": {
     "difficulty": {
@@ -140,7 +140,7 @@
     },
     "reversible": {
       "value": "yes",
-      "detail": "Kiln Undo removes Glassworks, re-enables Shelly, and reboots to Loader to restore stock boot/U-Boot (Android-side Undo and U-Boot restore verified; full stock boot restore pending bench pass)"
+      "detail": "Kiln Undo removes Glassworks, re-enables Shelly, reboots gracefully into Loader, and restores stock boot and U-Boot with Shelly Cloud provisioning intact (verified end-to-end on real X2i)"
     },
     "modifiesAndroid": {
       "value": "yes",

@@ -231,7 +231,7 @@ internal object OutlineClip {
         ) {
             return false
         }
-        if (v is LinearLayout && v.dividerDrawable != null) return false
+        if (v is LinearLayout && v.dividerDrawable != null && v.dividerDrawable !is StackGap) return false
         return v is DrawsInBox || !overridesDrawing(v.javaClass, c)
     }
 

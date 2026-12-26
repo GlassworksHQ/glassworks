@@ -8,7 +8,6 @@ import android.annotation.SuppressLint
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
-import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -75,7 +74,7 @@ internal object UpdateBackupDialog {
         if (opened.isFailure) settle(Answer.NONE, now = true)
     }
 
-    /** `width="small"`: 320 px. The footer is `ha-dialog-footer`'s: `12px 16px 16px`, No plain and Create filled at its end, 12 px apart. */
+    /** `width="small"`: 320 px. No is plain and Create filled. */
     @SuppressLint("ViewConstructor")
     internal class Question(ctx: VitroCardContext, answer: (Answer) -> Unit) : HaDialogView(ctx, HaText.ui("ui.dialogs.update_backup.title"), 320f, { answer(Answer.NONE) }) {
         val no = HaButton(ctx, accent = false).apply { setFooterLabel(HaText.ui("ui.common.no")) }
@@ -87,18 +86,7 @@ internal object UpdateBackupDialog {
             create.ignoresEarlyTouches()
             no.setOnClickListener { answer(Answer.NO_BACKUP) }
             create.setOnClickListener { answer(Answer.BACKUP) }
-            val footer = object : Row() {
-                override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-                    super.onLayout(changed, l, t, r, b)
-                    no.alignFooterLabel(create.alignFooterLabel(0f))
-                }
-            }.apply {
-                gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
-                addView(no, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
-                addView(create, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { leftMargin = ctx.px(12f) })
-            }
-            fill(footer) { addView(line(HaText.ui("ui.dialogs.update_backup.text")), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
+            fill(footer(no, create)) { addView(line(HaText.ui("ui.dialogs.update_backup.text")), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
         }
     }
 }

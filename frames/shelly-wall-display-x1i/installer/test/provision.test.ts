@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import type { PanelShell } from '@glassworks/adb';
 import { HOME, PKG, VENDOR_APPS } from '../src/app';
+import { code } from '../src/kiln';
 import { provision, unprovision } from '../src/provision';
 import { FakeX1iAndroid } from './fakes';
 
@@ -24,6 +26,37 @@ describe('X1i provision & unprovision', () => {
     expect(panel.vendorDeviceOwner).toBe(true);
   });
 
+  it('kiln giveBack queues detached graceful svc power reboot loader atomically with pm enable', async () => {
+    const panel = new FakeX1iAndroid({ stargateKillsAdb: true });
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const res = await code.giveBack(panel, () => {});
+    expect(res).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(panel.loaderRebootQueued).toBe(true);
+    expect(panel.vendorDeviceOwner).toBe(true);
+    expect(panel.disabled.size).toBe(0);
+  });
+
+  it('retrying Undo after a partial failure (app already uninstalled, enable disconnected) reaches Loader', async () => {
+    const base = new FakeX1iAndroid();
+    await provision(base, { apk: new Uint8Array([1, 2, 3]) });
+    let failEnable = true;
+    const flaky: PanelShell = {
+      push: () => Promise.resolve(),
+      run: async (cmd) => {
+        if (failEnable && cmd.startsWith('pm enable ')) {
+          failEnable = false;
+          throw new Error('USB disconnected');
+        }
+        return base.run(cmd);
+      },
+    };
+    await expect(code.giveBack(flaky, () => {})).rejects.toThrow('USB disconnected');
+    expect(base.loaderRebootQueued).toBe(false);
+    const retry = await code.giveBack(flaky, () => {});
+    expect(retry).toMatchObject({ app: 'removed', inRecovery: true });
+    expect(base.loaderRebootQueued).toBe(true);
+  });
+
   it('unprovision reports running if uninstall and disable both fail', async () => {
     const base = new FakeX1iAndroid();
     await provision(base, { apk: new Uint8Array([1, 2, 3]) });
@@ -35,8 +68,10 @@ describe('X1i provision & unprovision', () => {
         return base.run(cmd);
       },
     };
-    const res = await unprovision(panel);
+    const res = await code.giveBack(panel, () => {});
     expect(res.app).toBe('running');
+    expect((res as { inRecovery?: boolean }).inRecovery).toBeUndefined();
+    expect(base.loaderRebootQueued).toBe(false);
   });
 
   it('unprovision throws on USB disconnect before vendor apps are re-enabled', async () => {

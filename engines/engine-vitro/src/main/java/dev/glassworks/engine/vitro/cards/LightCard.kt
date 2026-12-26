@@ -197,7 +197,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private fun render(s: EntityState?) {
-        val name = config.name(s) ?: s?.displayName ?: config.entity.orEmpty()
+        val name = (config.name(s) ?: s?.displayName ?: config.entity.orEmpty()).orNoLine()
         if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
@@ -205,7 +205,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             nameText = nameView.text
             nameBox = -1
         }
-        // `name: ""`: #info holds the brightness alone, no line for the name.
+        // `name: ""` (or `" "`): #info holds the brightness alone, no line for the name.
         val nameShown = if (name.isEmpty()) GONE else VISIBLE
         if (nameView.visibility != nameShown) nameView.visibility = nameShown
         val on = s?.state == "on"

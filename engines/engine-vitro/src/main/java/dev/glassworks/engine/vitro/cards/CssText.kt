@@ -43,21 +43,43 @@ internal fun cssText(
     setTextColor(color)
     cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss)
     includeFontPadding = false
+    // A panel's own style can space every text's lines out, on top of the height they're given (the Aqara S1's by 1.1).
+    setLineSpacing(0f, 1f)
 }
+
+/**
+ * Whether a block of this text alone has no line in the browser: spaces, tabs and line feeds collapse to nothing, so a
+ * `title: " "` is truthy, and has its header, with no line in it. A no-break space keeps its line.
+ */
+internal fun CharSequence.collapses(): Boolean = all { it == ' ' || it == '\t' || it == '\n' }
+
+/**
+ * [collapses] for the text this view shows, which on a right-to-left page can start with the mark that [CssBlockText] puts
+ * before it. An empty one has no line either.
+ */
+internal val TextView.hasNoLine: Boolean
+    get() = text.let { t -> (if (t.startsWith('\u200F') || t.startsWith('\u200E')) t.subSequence(1, t.length) else t).collapses() }
+
+/** This name, or an empty one where the browser shows none ([collapses]). */
+internal fun String.orNoLine(): String = if (collapses()) "" else this
 
 /**
  * Makes [tv]'s text (set before) one CSS line box [lineHeight] times its font size, its leading split as Blink does. With
  * [cumulative] a text of several lines stacks them as GeckoView does, unrounded ([CssLineBoxSpan]). With [gecko] too,
  * each line's baseline goes where GeckoView snaps it: the device px nearest its exact top plus GeckoView's split
- * ([CssLineBoxSpan.geckoAbove]).
+ * ([CssLineBoxSpan.geckoAbove]). A text that [collapses] has none: the view is as tall as its paddings.
  */
 internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false) {
     val fm = tv.paint.fontMetrics
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
     val baseline = if (gecko) CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, total) else Float.NaN
-    val text = android.text.SpannableString(tv.text)
-    text.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline), 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+    val none = tv.text.isNotEmpty() && tv.hasNoLine
+    // One line of no height: Android starts another at a line feed.
+    val text = android.text.SpannableString(if (none) " " else tv.text)
+    val box = if (none) CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, 0f, 0f))
+        else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline)
+    text.setSpan(box, 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }
 
