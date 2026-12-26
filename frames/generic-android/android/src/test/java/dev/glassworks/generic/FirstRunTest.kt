@@ -11,6 +11,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -135,6 +137,32 @@ class FirstRunTest {
         assertTrue(c.get().isFinishing)
         assertNull("no service", shadowOf(app).nextStartedService)
     }
+
+    /** People tap an app that's starting: until the setup covers it nothing of a panel may be made, or be missing. */
+    @Test fun whatIsTappedMeanwhileGoesNowhere() {
+        val sessions = GeckoShadows.sessions.size
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        open += c
+        val a = c.start().resume().get()
+        a.onWindowFocusChanged(true)
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(0, 0, action, 50f, 50f, 0)
+            assertTrue("a finger is swallowed", a.dispatchTouchEvent(e))
+            e.recycle()
+        }
+        for (key in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_BACK)) for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(action, key))
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle()
+        assertFalse("Back doesn't close it before it's covered", a.isFinishing)
+        c.pause().stop()
+        assertTrue(a.isFinishing)
+        assertNull("no service", shadowOf(app).nextStartedService)
+        assertEquals("no page", sessions, GeckoShadows.sessions.size)
+        assertEquals("nothing of a panel", listOf(false), listOf("remoteTouch", "blackout", "darkPage").map { a.made(it) }.distinct())
+    }
+
+    /** Whether this lazy part of the panel's activity has been made. */
+    private fun MainActivity.made(name: String): Boolean = (MainActivity::class.java.getDeclaredField("$name\$delegate").apply { isAccessible = true }.get(this) as Lazy<*>).isInitialized()
 
     @Test fun theWallPanelComesWithoutASlide() {
         tap(setup(), "Wall panel")

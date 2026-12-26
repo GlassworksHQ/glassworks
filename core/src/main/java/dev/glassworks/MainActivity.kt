@@ -289,7 +289,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The app is Glassworks Pocket, or a fresh install that may become it: this activity only opened that one ([onCreate]), and nothing of it was made. */
     private var handedOver = false
 
-    /** [handedOver], and only here still until the other one has covered it ([onStop]). */
+    /** [handedOver], and only here still until the other one has covered it ([onStop]). Input may still come until then. */
     private var leavesCovered = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1497,7 +1497,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return photos
     }
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = (!handedOver && wakesByKey(event)) || super.dispatchKeyEvent(event)
 
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
@@ -1509,6 +1509,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (handedOver) return true // nothing here to touch, and nothing made that could hear of it
         // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
