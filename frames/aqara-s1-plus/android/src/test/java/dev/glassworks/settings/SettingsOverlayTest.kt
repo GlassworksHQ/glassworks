@@ -322,7 +322,7 @@ class SettingsOverlayTest {
         val o = one(listOf(SettingsItem.Note { "body" }), master = master)
         Mockup.label(o, "Test").let { } // the heading
         val toggle = generateSequence(listOf<View>(o)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null } }
-            .flatten().first { it.contentDescription == "Test on" }
+            .flatten().filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single { it.isShown && it.contentDescription == "Test" }
         toggle.performClick()
         Mockup.idle()
         assertTrue(shown(o, "Turn it off?"))
@@ -338,7 +338,7 @@ class SettingsOverlayTest {
         assertTrue(views(o).any { it.contentDescription == "status Can't run" && it.isShown }) // the sidebar's dot
         assertTrue(shown(o, "This pane can't run on this panel: it needs a part."))
         assertFalse(generateSequence(listOf<View>(o)) { l -> l.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null } }
-            .flatten().any { it.contentDescription == "Test on" && it.isShown }) // no switch for what can't run
+            .flatten().any { it is dev.glassworks.ui.Glass.Toggle && it.isShown }) // no switch for what can't run
     }
 
     @Test

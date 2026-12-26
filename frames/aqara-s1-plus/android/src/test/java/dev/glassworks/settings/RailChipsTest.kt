@@ -100,11 +100,12 @@ class RailChipsTest {
             row("radio", "Radio", dev.glassworks.pane.PaneState.Kind.RUNNING, "Waiting for Bluetooth to turn on"),
         )
         val o = overview(rows.toList() + dev.glassworks.manage.PaneRow("video", "Video", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.RUNNING, "Ready"), "video"))
+        fun card(name: String) = views(o).filterIsInstance<ViewGroup>().first { it.contentDescription?.startsWith(name) == true && it.isClickable && views(it).any { v -> v is dev.glassworks.ui.PaneIcon.IconView } }
         // The names in a row start at one height, whatever their lines need.
-        fun top(name: String) = android.graphics.Rect().also { r -> Mockup.label(o, name).let { it.getDrawingRect(r); (o as ViewGroup).offsetDescendantRectToMyCoords(it, r) } }.top
+        fun top(name: String) = android.graphics.Rect().also { r -> (o as ViewGroup).offsetDescendantRectToMyCoords(Mockup.label(card(name), name), r) }.top
         assertEquals(top("Diagnostics"), top("Radio"))
         for (r in rows) {
-            val card = views(o).filterIsInstance<ViewGroup>().first { it.contentDescription?.startsWith(r.title) == true && it.isClickable && views(it).any { v -> v is dev.glassworks.ui.PaneIcon.IconView } }
+            val card = card(r.title)
             for (t in views(card).filterIsInstance<android.widget.TextView>()) {
                 val at = android.graphics.Rect(0, 0, t.width, t.height).also { card.offsetDescendantRectToMyCoords(t, it) }
                 assertTrue("${t.text} at $at in ${card.width} by ${card.height}", at.left >= 0 && at.right <= card.width && at.bottom <= card.height)

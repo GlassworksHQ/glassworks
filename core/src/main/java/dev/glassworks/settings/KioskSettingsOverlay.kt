@@ -697,6 +697,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             masterSlot.addView(it)
             masterToggle = it
         }
+        t.contentDescription = s.title // a kept switch follows the language
         if (!masterBusy) t.checked = m.value()
     }
 

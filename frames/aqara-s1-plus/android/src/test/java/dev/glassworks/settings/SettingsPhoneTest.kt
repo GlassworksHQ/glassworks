@@ -218,7 +218,7 @@ class SettingsPhoneTest {
         Mockup.idle(); lay(o)
         said(o).single { it.text.toString() == "Overview ›" }.performClick()
         Mockup.idle(); lay(o)
-        assertTrue("and the Overview too", o.pageShown && shown(o, "2 need a look"))
+        assertTrue("and the Overview too", o.pageShown && said(o).any { it.text.toString() == "2 need a look" })
     }
 
     /** A long word for the button, as other languages have: the Overview's goes under it, and neither covers the stack. */

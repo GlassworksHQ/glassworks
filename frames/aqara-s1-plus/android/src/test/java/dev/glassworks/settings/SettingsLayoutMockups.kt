@@ -135,6 +135,14 @@ class SettingsLayoutMockups {
             Mockup.idle()
             Mockup.layout(o, w, h)
             if (Mockup.dir != null) Mockup.save(shot, o, w, h)
+            if (w > 600 && !bad && Mockup.dir != null) {
+                // Reached with a keyboard or a remote: the ring on the second card's switch.
+                fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) }.orEmpty())
+                val t = all(o).filterIsInstance<dev.glassworks.ui.Glass.Toggle>().filter { it.isShown }[1]
+                t.requestFocusFromTouch()
+                Mockup.save("$shot-focus", o, w, h)
+                t.clearFocus()
+            }
             if (w < 600 && bad && Mockup.dir != null) {
                 // As long as the button's words get in German, not in the catalogs yet (#4470).
                 Mockup.label(o, "Open settings").text = "Einstellungen öffnen"
