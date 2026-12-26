@@ -56,6 +56,11 @@ internal open class HaDialogView(
     lateinit var closeButton: View
         private set
 
+    /** Its header, with the line under it, and its footer: what the device run compares of them. */
+    internal val headerChromeView: View
+    internal var footerChromeView: View? = null
+        private set
+
     /** The dialog, without the scrim. */
     val panel: LinearLayout = object : LinearLayout(ctx.context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -78,11 +83,16 @@ internal open class HaDialogView(
         }
         panel.clipToOutline = true
         panel.contentDescription = title
-        panel.addView(header(title, action), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        if (action != null) {
+        headerChromeView = header(title, action).let { bar ->
+            if (action == null) return@let bar
             val edge = theme.vars["mdc-dialog-scroll-divider-color"]?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, theme.vars, 0)) } ?: theme.dividerColor
-            panel.addView(View(ctx.context).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, CardSurface.borderPx(1f, ctx.dp)))
+            LinearLayout(ctx.context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(bar, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                addView(View(ctx.context).apply { setBackgroundColor(edge) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, CardSurface.borderPx(1f, ctx.dp)))
+            }
         }
+        panel.addView(headerChromeView, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
     }
 
     /** Puts [views] into its body, 24 px beside and under them, and [footer] under that: 28 px where it's empty. Once. */
@@ -97,6 +107,7 @@ internal open class HaDialogView(
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
         panel.addView(scroll, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT, 1f).apply { if (footer == null) bottomMargin = ctx.px(28f) })
+        footerChromeView = footer
         footer?.let { panel.addView(it, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)) }
         val width = resources.displayWidthPx
         addView(panel, LayoutParams(if (whole) LayoutParams.MATCH_PARENT else min(ctx.px(widest), (width * 0.95f).toInt()), LayoutParams.WRAP_CONTENT, Gravity.CENTER))

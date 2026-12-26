@@ -2184,9 +2184,10 @@ export function moreInfoDialog(opts) {
 }
 
 /**
- * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`) or logbook detail (`dialog-logbook-detail`, #3989) dialog for `opts.dialogKind` (#2212):
+ * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`), logbook detail (`dialog-logbook-detail`, #3989) or
+ * media players (`dialog-join-media-players`, #4416) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, a media card's join button for `speakers`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2210,7 +2211,7 @@ export function actionDialog(opts) {
     }
     return out;
   };
-  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail' }[kind] || 'dialog-enter-code';
+  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail', speakers: 'dialog-join-media-players' }[kind] || 'dialog-enter-code';
   const hostEl = find(document, hostTag);
   if (hostEl && hostEl.shadowRoot) {
     for (const wrapper of ['wa-dialog', 'wa-drawer']) {
@@ -2249,6 +2250,9 @@ export function actionDialog(opts) {
       const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
       const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
       target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'speakers') {
+      const card = find(document, 'hui-media-control-card');
+      target = (card && card.shadowRoot && card.shadowRoot.querySelector('.join-media')) || null;
     } else if (kind === 'logbook-detail') {
       const entry = find(document, 'ha-logbook-entry');
       target = (entry && entry.shadowRoot && entry.shadowRoot.querySelector('[role="button"]')) || null;

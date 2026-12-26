@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
+import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
 import dev.glassworks.engine.vitro.cards.LogbookRow
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
@@ -55,6 +56,7 @@ object VitroDump {
     internal fun actionDialogRoot(kind: String?): View? = when (kind) {
         "confirm" -> dev.glassworks.engine.vitro.cards.HaConfirmDialog.lastShown
         "code-number", "code-text" -> dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown
+        "speakers" -> GroupSpeakersDialog.lastShown
         "logbook-detail" -> return LogbookDetailDialog.open?.window?.decorView
         else -> null
     }?.takeIf { it.isShowing }?.window?.decorView
@@ -532,7 +534,7 @@ object VitroDump {
     /**
      * The whole dump: {slots: [{x, y, w, h, type, section, island, column?}], texts: [...], regions: [...], px: true},
      * screen px. With [dialog] (a More Info screen once its sheet was asked for, or an action dialog screen with
-     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, or `"logbook-detail"`, #3989), the one slot is the open dialog surface;
+     * [dialogKind] `"confirm"`, `"code-number"`, `"code-text"`, #2212, `"logbook-detail"`, #3989, or `"speakers"`, #4416), the one slot is the open dialog surface;
      * with [panel] (a native panel screen, #2122), the one slot is the native panel (or the whole VitroView while the
      * Add target picker is open over it). [handedOff]: HA's frontend has the screen ([HandoffScreen]), so none of it is
      * Vitro's, whether or not the native view still covers HA's page: `native` is false, and there are no slots.
@@ -633,6 +635,15 @@ object VitroDump {
                 addViewRegion(regions, "footer", code.footerChromeView, false)
                 emitSurfaceContent(p, density, texts, charts, described)
             }
+        }
+        GroupSpeakersDialog.lastView?.takeIf { dialog && dialogKind == "speakers" && GroupSpeakersDialog.lastShown?.isShowing == true && it.panel.width > 0 }?.let { view ->
+            val at = screen(view.panel)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", view.panel.width).put("h", view.panel.height)
+                .put("type", "GroupSpeakersDialog").put("mode", "dialog").put("section", -1)
+                .put("island", false).put("islandIds", JSONArray()))
+            addViewRegion(regions, "header", view.headerChromeView, false)
+            addViewRegion(regions, "footer", view.footerChromeView, false)
+            emitSurfaceContent(view.panel, density, texts, charts, described)
         }
         LogbookDetailDialog.open?.takeIf { dialog && dialogKind == "logbook-detail" }?.let { detail ->
             val view = detail.view?.takeIf { it.panel.isShown && it.panel.width > 0 && it.panel.height > 0 } ?: return@let
@@ -867,7 +878,7 @@ object VitroDump {
 
     /**
      * Locates the clickable view inside [card] that triggers an action dialog (`confirm`, `code-number`,
-     * `code-text`, #2212, or `logbook-detail`). For feature-backed code dialogs, returns `null` until the requested feature view is
+     * `code-text`, #2212, `logbook-detail` or `speakers`). For feature-backed code dialogs, returns `null` until the requested feature view is
      * attached and shown rather than falling back to an unrelated clickable control on the card.
      */
     fun findActionDialogTarget(card: View, kind: String): View? = when (kind) {
@@ -883,6 +894,8 @@ object VitroDump {
             val feat = all(card).firstOrNull { it.tag == "tile-feature:lock-commands" && it.isShown } ?: return null
             all(feat).firstOrNull { it.isShown && it.isClickable && it.isEnabled }
         }
+        // The media card's button with the speakers (#4416).
+        "speakers" -> dev.glassworks.engine.vitro.data.HaText.ui("ui.card.media_player.join").let { join -> all(card).firstOrNull { it.isShown && it.hasOnClickListeners() && it.contentDescription?.toString() == join } }
         // The newest entry's row, once the logbook has answered (#3989).
         "logbook-detail" -> all(card).firstOrNull { it is LogbookRow && it.isShown && it.hasOnClickListeners() }
         else -> null
