@@ -8,7 +8,6 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.ui.Mockup
 import dev.glassworks.web.HttpResponse
-import dev.glassworks.ui.Mockup
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
