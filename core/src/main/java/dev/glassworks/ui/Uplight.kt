@@ -108,7 +108,7 @@ class Uplight(context: Context) : View(context) {
 
     /** The lamps' colors. New ones are baked while the old light stays. */
     var color = LampLight.GLASSWORKS
-        set(v) { if (field != v) { field = v; tint(); invalidate() } }
+        set(v) { if (field != v) { field = v; invalidate() } }
 
     /** A light as baked: its size and its colors. */
     private data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
@@ -128,7 +128,11 @@ class Uplight(context: Context) : View(context) {
     private lateinit var haloB: RadialGradient
     private lateinit var line: LinearGradient
 
-    private fun tint() {
+    private var tinted: LampLight? = null
+
+    private fun tint(color: LampLight) {
+        if (tinted == color) return
+        tinted = color
         haloA = halo(color.a)
         haloB = halo(color.b)
         line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(color.paleA(0.65f), Color.WHITE, color.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
@@ -140,7 +144,6 @@ class Uplight(context: Context) : View(context) {
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        tint()
     }
 
     /** [on]: a lamp each, as it is now. */
@@ -154,7 +157,10 @@ class Uplight(context: Context) : View(context) {
 
     fun turn(index: Int, on: Boolean, animate: Boolean = true) { lamps.getOrNull(index)?.turn(on, animate) }
 
-    /** One lamp on a view as large as the glass. All distances in px. A zero [slitWidth] leaves the slit to the caller. */
+    /**
+     * One lamp on a view as large as the glass. All distances in px. A zero [slitWidth] leaves the slit to the caller.
+     * [maxHeight] only limits a settings wash. Setup always covers the glass.
+     */
     fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, revealMs: Long = 0) {
         if (this.wash == null) {
             if (lamps.isNotEmpty()) release()
@@ -167,7 +173,7 @@ class Uplight(context: Context) : View(context) {
             this.wash = wash
             revealNext = revealMs
         }
-        heightLimit = maxHeight
+        heightLimit = if (wash.limit == null) maxHeight else wash.above
         if (light == null) color = wash.color
         place(x, y, slitWidth)
         if (prepared?.wash == wash) light()
@@ -403,6 +409,7 @@ class Uplight(context: Context) : View(context) {
     private fun slit(c: Canvas, w: Float, x: Float, y: Float, level: Float) {
         val h = SLIT_DP * dp
         if (level > 0f) {
+            tint(colorNow)
             glow(c, haloA, x - w * 0.14f, y + h / 2, w * 0.56f, level)
             glow(c, haloB, x + w * 0.14f, y + h / 2, w * 0.56f, level)
         }

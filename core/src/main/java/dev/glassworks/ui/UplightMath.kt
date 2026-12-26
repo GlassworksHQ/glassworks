@@ -119,12 +119,14 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 for (c in 0..2) out[c] = (l.color shr (16 - 8 * c) and 255) * a + out[c] * keep
                 out[3] = 255f * a + out[3] * keep
             }
+            // Fade the outer 6% back to night, beyond the visible glass even at setup's lowest level.
+            val side = Soft.smoothstep((.5f - abs(0f.coerceIn(x, right)) / width) / .06f)
             if (limit != null) {
-                for (c in 0..2) out[c] = 250f * (1f - exp(-out[c] / 250f))
-                out[3] = 255f
+                val end = if (y <= 0f) 1f else Soft.smoothstep((below - y) / min(below, .08f * above))
+                val mask = side * end
+                for (c in 0..2) out[c] = mask * 250f * (1f - exp(-out[c] / 250f))
+                out[3] = mask * 255f
             } else {
-                // Leave no seam where an off-centre layer meets the picture, or where the light ends under the slit.
-                val side = Soft.smoothstep((.5f - abs(x) / width) / .06f)
                 val end = if (y > 0f) fall(y / below) else 1f
                 val top = Soft.smoothstep((above + y) / (.08f * above))
                 val mask = side * top * end
@@ -137,6 +139,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
 
         /** A coarse grid rules out all but the brightest tiles. Only those need a pixel-by-pixel check. */
         internal fun gain(w: Int, h: Int): Float {
+            // Deliberately limit the actual peak on night, not the film’s estimate from the layer strengths.
             val top = limit ?: return 1f
             val pixel = FloatArray(4)
             // Allow for the full noise and rounding even at the peak.
@@ -173,12 +176,13 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             val px = ByteArray(w * h * 4)
             for (y in 0 until h) for (x in 0 until w) {
                 sample(x, y, w, h, pixel)
-                if (pixel[3] <= 0f) continue
+                if (limit == null && pixel[3] <= 0f) continue
                 val o = (y * w + x) * 4
                 val a = if (limit == null) d.quantize(pixel[3]) else 255
+                val noise = if (limit == null) 1.5f else 1.5f * (pixel[3] / 255f)
                 for (c in 0..2) {
                     val base = if (limit == null) 0 else night[c]
-                    px[o + c] = (base + gain * pixel[c] + 1.5f * d.noise()).roundToInt().coerceIn(0, a).toByte()
+                    px[o + c] = (base + gain * pixel[c] + noise * d.noise()).roundToInt().coerceIn(0, a).toByte()
                 }
                 px[o + 3] = a.toByte()
             }
@@ -186,10 +190,11 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
     }
 
-    enum class Shape(val climb: Float, val wide: Float, val roomWide: Float) {
-        WIDE(1f, 1f, 1f),
-        SQUARE(.98f, 1.12f, 1.5f),
-        UPRIGHT(.62f, 1.9f, 1.9f),
+    private enum class Shape(val climb: Float, val wide: Float, val roomWide: Float, val limit: Double) {
+        WIDE(1f, 1f, 1f, .165),
+        SQUARE(.98f, 1.12f, 1.5f, .09),
+        UPRIGHT(.80f, 1.30f, 1.5f, .083),
+        PHONE(.76f, 1.42f, 1.6f, .106),
     }
 
     companion object {
@@ -274,12 +279,14 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
 
         /** [width] and [height] are the glass, in px. Upright (including square) the lamp stands under the stack. */
-        fun setup(width: Float, height: Float, limit: Double, home: LampLight? = null,
-                  middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0, shape: Shape = when {
-                      height > width -> Shape.UPRIGHT
-                      height == width -> Shape.SQUARE
-                      else -> Shape.WIDE
-                  }): Wash {
+        fun setup(width: Float, height: Float, limit: Double? = null, home: LampLight? = null,
+                  middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0): Wash {
+            val shape = when {
+                width < height * .56f -> Shape.PHONE
+                width < height -> Shape.UPRIGHT
+                width == height -> Shape.SQUARE
+                else -> Shape.WIDE
+            }
             val primary = home?.a?.let { asLight(it) }
             val colors = if (primary == null) null else LampLight(primary, asLight(home.b) ?: primary)
             val tails = floatArrayOf(.30f, .50f, .50f, .50f, .74f)
@@ -289,8 +296,8 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 l.copy(cx = l.cx * width * (if (atFoot) 1f else .9f), cy = if (atFoot) l.cy * height else 0f,
                     rx = l.rx * wide * width, ry = l.ry * shape.climb * height, tail = if (atFoot) null else tails[i] * height)
             }
-            return Wash(width * 2.1f, height * 1.3f, if (atFoot) 0f else height * .9f, layers, colors ?: LampLight.GLASSWORKS,
-                Level(.86f, .82f), limit)
+            return Wash(width * 2.1f, height * 1.3f, height * (if (atFoot) .1f else .9f), layers, colors ?: LampLight.GLASSWORKS,
+                Level(.86f, .82f), limit ?: shape.limit)
         }
     }
 }

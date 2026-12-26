@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.ui
 
 import android.app.Application
@@ -41,9 +45,9 @@ class UplightMockups {
 
     @Test fun setup() {
         val view = light()
-        fun glass(w: Int, h: Int, x: Float, y: Float, limit: Double) {
+        fun glass(w: Int, h: Int, x: Float, y: Float) {
             for (home in listOf(null, pale)) {
-                val wash = UplightMath.setup(w.toFloat(), h.toFloat(), limit, home, middle)
+                val wash = UplightMath.setup(w.toFloat(), h.toFloat(), home = home, middle = middle)
                 view.lamp(wash, x, y, 0f)
                 val name = if (home == null) "ours" else "home"
                 if (Mockup.dir != null) Mockup.save("$name-${w}x$h", view, w, h)
@@ -54,10 +58,10 @@ class UplightMockups {
                 assertEquals(wash.color, view.colorNow)
             }
         }
-        glass(1440, 720, 354f, 720f, .165)
-        glass(480, 480, 240f, 282f, .09)
-        glass(800, 1280, 400f, 650f, .098)
-        glass(390, 844, 195f, 410f, .12)
+        glass(1440, 720, 354f, 720f)
+        glass(480, 480, 240f, 282f)
+        glass(800, 1280, 400f, 690f)
+        glass(390, 760, 195f, 420f)
     }
 
     /** Settings' 300 dp column. Its light reaches behind the list. */
@@ -114,7 +118,7 @@ class UplightMockups {
         assertEquals(start, b.getPixel(240, 132))
         view.lamp(home, 240f, 132f, 0f, revealMs = 1700)
         for (y in listOf(132, 392, 282)) {
-            view.place(240f, y.toFloat(), 0f)
+            if (y == 392) view.lamp(home, 240f, y.toFloat(), 0f) else view.place(240f, y.toFloat(), 0f)
             advance(300)
             view.draw(canvas)
             assertNotEquals(ours.color, view.colorNow)
@@ -167,6 +171,46 @@ class UplightMockups {
         view.level(0f)
         view.draw(Canvas(b))
         for (x in 0 until 960) assertNotEquals("column $x", Themes.GLASSWORKS.dark.ground, b.getPixel(x, 479))
+    }
+
+    @Test fun aLampNearEitherSideFadesToNightAtTheEdgeOfItsPicture() {
+        val view = light()
+        Mockup.layout(view)
+        val b = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
+        val wash = UplightMath.setup(1440f, 720f)
+        for (x in listOf(72f, 1368f)) {
+            view.lamp(wash, x, 720f, 0f, maxHeight = 80f)
+            view.level(0f)
+            view.draw(Canvas(b))
+            val direction = if (x < 720f) 1 else -1
+            val edge = (x + direction * wash.width * wash.level.scale(0f) / 2).toInt()
+            for (y in 0 until 720 step 20) for (dx in -1..1) {
+                assertEquals("edge $edge at $y", Themes.GLASSWORKS.dark.ground, b.getPixel(edge + dx, y))
+            }
+            assertNotEquals(Themes.GLASSWORKS.dark.ground, b.getPixel(edge - direction * 200, 700))
+            if (x == 72f && Mockup.dir != null) Mockup.save("edge-1440x720-5", view)
+        }
+        view.place(354f, 712f, 0f)
+        view.draw(Canvas(b))
+        assertNotEquals(Themes.GLASSWORKS.dark.ground, b.getPixel(354, 719))
+    }
+
+    @Test fun theSlitFollowsTheCurrentLightWhenTheHomeAppears() {
+        val view = attached(480, 480)
+        val b = Bitmap.createBitmap(480, 480, Bitmap.Config.ARGB_8888)
+        fun slit(): Int {
+            view.draw(Canvas(b))
+            return b.getPixel(158, 282)
+        }
+        view.lamp(UplightMath.setup(480f, 480f), 240f, 282f, 180f)
+        val start = slit()
+        view.lamp(UplightMath.setup(480f, 480f, home = pale, middle = middle), 240f, 282f, 180f, revealMs = 1700)
+        assertEquals(start, slit())
+        advance(850)
+        val halfway = slit()
+        advance(900)
+        assertNotEquals(start, halfway)
+        assertNotEquals(halfway, slit())
     }
 
     @Test fun reveal() {

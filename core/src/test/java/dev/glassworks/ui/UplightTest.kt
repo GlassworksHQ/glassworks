@@ -110,7 +110,7 @@ class UplightTest {
     @Test fun deepeningPreservesTheStrongestChannelAndTheAccentCanMoveAway() {
         assertEquals(0xffc83200.toInt(), UplightMath.deepened(0xffc86400.toInt(), 2.0))
         assertEquals(0xff000000.toInt(), UplightMath.deepened(0xff000000.toInt(), 1.7))
-        fun layers(colors: LampLight?) = UplightMath.setup(1f, 1f, .165, colors, middle, UplightMath.Shape.WIDE).layers
+        fun layers(colors: LampLight?) = UplightMath.setup(1f, .5f, .165, colors, middle).layers
         val ours = layers(null)
         assertEquals(0xff88ceff.toInt(), ours.first().color)
         assertEquals(.6f, ours[2].cx, 0f)
@@ -133,15 +133,31 @@ class UplightTest {
         assertTrue((cream and 255) < (pale.a and 255))
     }
 
-    @Test fun theLimitHoldsEvenAfterRoundingAndNoise() {
-        val wash = UplightMath.setup(480f, 480f, .09, pale, middle)
-        val px = wash.bake(320, 208)
+    private fun peak(wash: UplightMath.Wash): Double {
+        val scale = minOf(1f, kotlin.math.sqrt(420000f / (wash.width * wash.height)))
+        val px = wash.bake((wash.width * scale).toInt(), (wash.height * scale).toInt())
         var peak = 0.0
         for (i in px.indices step 4) {
             val rgb = ((px[i].toInt() and 255) shl 16) or ((px[i + 1].toInt() and 255) shl 8) or (px[i + 2].toInt() and 255)
             peak = maxOf(peak, Themes.luminance(rgb))
         }
-        assertTrue("peak $peak", peak in 0.083..0.09)
+        return peak
+    }
+
+    @Test fun theLimitHoldsEvenAfterRoundingAndNoise() {
+        val cream = peak(UplightMath.setup(480f, 480f, home = pale, middle = middle))
+        assertTrue("cream $cream", cream in 0.083..0.09)
+        val red = LampLight(0xffff0804.toInt(), 0xffff0011.toInt())
+        val phone = peak(UplightMath.setup(390f, 760f, home = red))
+        assertTrue("near-red $phone", phone in 0.01..0.106)
+        val opposite = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt())
+        val square = peak(UplightMath.setup(480f, 480f, home = opposite))
+        assertTrue("red/cyan $square", square in 0.01..0.09)
+    }
+
+    @Test fun thePhoneShapeStartsBelowTheBoundary() {
+        assertEquals(.083, UplightMath.setup(560f, 1000f).limit!!, 0.0)
+        assertEquals(.106, UplightMath.setup(559f, 1000f).limit!!, 0.0)
     }
 
     @Test fun aNarrowPeakBetweenGridPointsCannotEscapeTheLimit() {
@@ -165,12 +181,8 @@ class UplightTest {
 
     /** The film's clean pixels on #0a0b0f, across and down the glass (#4462, comment 8080949564). */
     @Test fun setupMatchesTheFilm() {
-        fun check(square: Boolean, home: LampLight?, vararg expected: Float) {
-            val width = if (square) 480f else 1440f
-            val height = if (square) 480f else 720f
-            val x = if (square) 240f else 354f
-            val y = if (square) 282f else 720f
-            val wash = UplightMath.setup(width, height, if (square) .09 else .165, home, middle)
+        fun check(width: Float, height: Float, x: Float, y: Float, home: LampLight?, vararg expected: Float) {
+            val wash = UplightMath.setup(width, height, home = home, middle = middle)
             val scale = minOf(1f, kotlin.math.sqrt(420000f / (wash.width * wash.height)))
             val gain = wash.gain((wash.width * scale).toInt(), (wash.height * scale).toInt())
             val c = FloatArray(4)
@@ -183,29 +195,53 @@ class UplightTest {
                 }
             }
         }
-        check(false, null,
+        check(1440f, 720f, 354f, 720f, null,
             13.2f, 16.3f, 25.5f, 14.7f, 17.1f, 28.1f, 15.4f, 16.4f, 27.7f,
             17.9f, 29.2f, 46.8f, 24.0f, 30.8f, 54.3f, 27.0f, 26.2f, 51.1f,
             27.6f, 54.2f, 83.7f, 37.5f, 52.4f, 90.8f, 43.6f, 39.8f, 81.6f,
             45.8f, 83.6f, 118.4f, 48.1f, 68.5f, 112.4f, 51.7f, 46.5f, 95.5f,
         )
-        check(true, null,
+        check(480f, 480f, 240f, 282f, null,
             17.2f, 24.1f, 39.9f, 23.0f, 37.1f, 59.6f, 29.2f, 32.1f, 59.0f,
             21.5f, 32.7f, 54.5f, 46.6f, 74.5f, 103.4f, 39.7f, 44.2f, 80.1f,
             18.4f, 26.8f, 44.4f, 32.1f, 52.4f, 77.6f, 30.9f, 34.8f, 63.4f,
             12.2f, 14.5f, 22.2f, 13.4f, 17.9f, 27.6f, 14.4f, 16.2f, 26.4f,
         )
-        check(false, pale,
+        check(800f, 1280f, 400f, 690f, null,
+            17.4f, 24.7f, 40.7f, 22.8f, 34.5f, 56.4f, 27.5f, 31.2f, 56.3f,
+            24.8f, 38.7f, 63.1f, 50.5f, 77.4f, 106.6f, 41.3f, 48.2f, 83.9f,
+            17.5f, 25.3f, 41.6f, 25.1f, 39.3f, 61.3f, 26.0f, 30.5f, 54.3f,
+            11.4f, 13.2f, 19.6f, 12.0f, 14.8f, 22.2f, 12.4f, 14.0f, 21.6f,
+        )
+        check(390f, 760f, 195f, 420f, null,
+            18.4f, 26.2f, 43.8f, 23.8f, 35.2f, 58.5f, 28.1f, 32.3f, 58.7f,
+            29.2f, 46.1f, 75.1f, 54.5f, 83.4f, 117.0f, 46.1f, 55.3f, 95.2f,
+            20.4f, 30.7f, 51.2f, 30.3f, 47.5f, 74.1f, 30.2f, 36.3f, 64.8f,
+            12.0f, 14.3f, 21.6f, 12.8f, 16.2f, 24.9f, 13.3f, 15.3f, 24.2f,
+        )
+        check(1440f, 720f, 354f, 720f, pale,
             18.9f, 17.7f, 18.3f, 18.2f, 17.3f, 18.1f, 16.2f, 18.2f, 21.9f,
             37.5f, 31.9f, 24.8f, 32.9f, 29.0f, 24.5f, 25.4f, 32.2f, 38.3f,
             69.0f, 56.8f, 37.3f, 55.9f, 48.0f, 35.3f, 37.2f, 51.1f, 60.9f,
             96.9f, 81.7f, 54.1f, 71.7f, 61.6f, 44.1f, 42.8f, 59.9f, 71.4f,
         )
-        check(true, pale,
+        check(480f, 480f, 240f, 282f, pale,
             28.1f, 27.0f, 26.0f, 44.7f, 37.8f, 27.8f, 32.2f, 34.1f, 34.9f,
             38.1f, 36.8f, 33.7f, 81.2f, 70.5f, 50.0f, 43.5f, 46.1f, 45.8f,
             31.2f, 30.1f, 28.4f, 59.9f, 51.1f, 36.7f, 35.1f, 36.8f, 36.9f,
             15.6f, 15.6f, 17.7f, 20.6f, 19.0f, 18.7f, 16.6f, 16.9f, 19.1f,
+        )
+        check(800f, 1280f, 400f, 690f, pale,
+            28.1f, 27.2f, 26.2f, 39.9f, 34.5f, 26.9f, 31.9f, 33.7f, 34.5f,
+            43.3f, 41.7f, 37.6f, 80.9f, 71.5f, 52.8f, 48.3f, 50.6f, 49.4f,
+            28.7f, 27.8f, 26.7f, 44.8f, 38.7f, 29.6f, 31.7f, 32.8f, 33.0f,
+            13.6f, 13.9f, 16.6f, 15.9f, 15.5f, 17.1f, 14.1f, 14.5f, 17.2f,
+        )
+        check(390f, 760f, 195f, 420f, pale,
+            30.0f, 28.8f, 27.2f, 40.5f, 35.3f, 28.1f, 33.9f, 35.7f, 36.1f,
+            51.1f, 49.0f, 43.0f, 87.5f, 77.6f, 57.4f, 56.6f, 58.8f, 56.3f,
+            35.0f, 33.6f, 30.9f, 53.6f, 46.5f, 35.0f, 38.5f, 39.6f, 38.7f,
+            15.1f, 15.1f, 17.4f, 17.8f, 16.9f, 17.8f, 15.8f, 16.0f, 18.3f,
         )
     }
 }
