@@ -31,6 +31,58 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 454.59,
+   "y": 24,
+   "w": 127.44,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 590.03,
+   "y": 24,
+   "w": 74.77,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 672.8,
+   "y": 24,
+   "w": 108.59,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 789.39,
+   "y": 24,
+   "w": 36,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -57,6 +109,71 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Heat",
+   "x": 37,
+   "y": 10.8,
+   "w": 25.86,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "·",
+   "x": 65.94,
+   "y": 10.8,
+   "w": 3.5,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "19.5 °C",
+   "x": 72.53,
+   "y": 10.8,
+   "w": 39.91,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "50%",
+   "x": 37,
+   "y": 10.8,
+   "w": 22.77,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Front door",
+   "x": 37,
+   "y": 10.8,
+   "w": 56.59,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

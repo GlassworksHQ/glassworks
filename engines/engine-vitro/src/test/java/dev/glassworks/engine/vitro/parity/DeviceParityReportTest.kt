@@ -400,11 +400,12 @@ class DeviceParityReportTest {
                 }
                 islandFrames = IslandFrames.line(vIdx.map { vs[it] }, islandStates, density)
                 // Unequal slot counts: the unpaired slots aren't scored below, so the count itself is the finding.
-                val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}" else null
+                val slotFinding = if (wIdx.size != vIdx.size) "the web shows ${wIdx.size} card slot(s), Vitro ${vIdx.size}"
+                    else CssRect.cornersOnOneSide(wIdx.map { CssRect.cornersOf(ws[it]) }, vIdx.map { CssRect.cornersOf(vs[it]) })
                 // A masonry view's columns (each side's slot `column`, in slot order): slots pair up in order, column by
                 // column, so a card in another column pairs every card after it with another card, and the gates would
                 // score those pairs (CI: ink 99%, SSIM −0.44 for one card a column over). The columns are the finding.
-                val columnFinding = masonryColumns(ws, wIdx, vs, vIdx)
+                val columnFinding = masonryColumns(ws, wIdx.filter { !ws[it].optBoolean("badge") }, vs, vIdx.filter { !vs[it].optBoolean("badge") })
                 if (wIdx.isEmpty() && vIdx.isEmpty()) {
                     // A More Info dialog, action dialog, toast or pop-up neither side showed: nothing compared, which the run can't let pass.
                     if (dialog) cards += card(null, null, notes, when {
@@ -568,7 +569,10 @@ class DeviceParityReportTest {
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
                         ": on or under a neighbour's spill (${leftOut.joinToString { "\"${it.web.visible.trim()}\"" }})"
                     val wt = worstWeight(prof); val wd2 = worst(prof) { it.second }
-                    val size = max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble()
+                    // A badge's corners count as its size (#2225): a pill's and a square one's look alike on a dark theme's border.
+                    val corners = CssRect.cornersOff(CssRect.cornersOf(ws[wi]), CssRect.cornersOf(vs[vi]))
+                    if (corners > 2.0) notes += "corners ${vs[vi].opt("corners")} px, the web's ${ws[wi].opt("corners")}"
+                    val size = max(max(abs(wr[2] - vr[2]), abs(wr[3] - vr[3])) / density.toDouble(), corners)
                     val chrome = if (webRegs.isNotEmpty() || vitroRegs.isNotEmpty() || ((dialog || toast || popup) && n == 0)) {
                         ParityGates.compareChromeRegions(
                             webRegs, vitroRegs, wr, vr, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density,

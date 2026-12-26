@@ -48,6 +48,12 @@ class FakeEl extends FakeNode {
         const [p, c] = part.split('>').map((s) => s.trim());
         return this.matches(c) && Boolean(this.parentElement && this.parentElement.matches(p));
       }
+      if (part.includes(' ')) {
+        const [outer, inner] = part.split(' ');
+        if (!this.matches(inner)) return false;
+        for (let e = this.parentElement; e; e = e.parentElement) if (e.matches(outer)) return true;
+        return false;
+      }
       return part.startsWith('.') ? this.classes.includes(part.slice(1)) : part === this.localName;
     });
   }
@@ -212,4 +218,64 @@ test('pageProbe does not attribute .sidebar-tabs text behind hui-view-footer to 
   });
   const res = await pageProbe({}, null);
   assert.equal(res.texts.length, 0, `sidebar-tabs text must not be assigned to overlapping footer slot: ${JSON.stringify(res.texts)}`);
+});
+
+// A sections view's badges (#2225): `hui-view-header` > `hui-view-badges` > `.badges` > `hui-badge` > the badge.
+function setupBadges(rects, { rowHidden = false } = {}) {
+  const { cardCell } = setupSectionsView({ withHeading: false });
+  const badges = rects.map(({ corner, ...rect }) => {
+    const pill = new FakeEl('div', { classes: ['badge'], rect, props: { corner } });
+    return new FakeEl('hui-badge', { children: [new FakeEl('hui-entity-badge', { shadow: [new FakeEl('ha-badge', { shadow: [pill], rect })], rect })], rect });
+  });
+  const style = globalThis.getComputedStyle;
+  globalThis.getComputedStyle = (e) => {
+    const [tl, tr = tl, br = tl, bl = tr] = [e.corner || '18px'].flat();
+    return { ...style(e), borderTopLeftRadius: tl, borderTopRightRadius: tr, borderBottomRightRadius: br, borderBottomLeftRadius: bl };
+  };
+  const row = new FakeEl('hui-view-badges', { shadow: [new FakeEl('div', { classes: ['badges'], children: badges })], props: { hidden: rowHidden } });
+  const header = globalThis.document.all().find((e) => e.localName === 'hui-sections-view').shadowRoot.children[0];
+  Object.assign(header.shadowRoot, new FakeNode([row]));
+  return { cardCell, badges };
+}
+
+test("pageProbe lists a view's badges after its cards, which keep their numbers (#2225)", async () => {
+  setupSectionsView();
+  const without = (await pageProbe({}, null)).slots.filter((s) => s.section === 0);
+  setupBadges([{ x: 32, y: 24, width: 120, height: 36 }, { x: 160, y: 24, width: 36, height: 36 }]);
+  const res = await pageProbe({}, null);
+  assert.deepEqual(res.slots.slice(0, 1), without);
+  assert.deepEqual(res.slots.slice(1), [
+    { x: 32, y: 24, w: 120, h: 36, type: 'hui-entity-badge', section: -1, badge: true, corners: [18, 18, 18, 18] },
+    { x: 160, y: 24, w: 36, h: 36, type: 'hui-entity-badge', section: -1, badge: true, corners: [18, 18, 18, 18] },
+  ]);
+});
+
+test('pageProbe leaves out a badge its conditions hide, and a hidden row of them (#2225)', async () => {
+  setupBadges([{ x: 32, y: 24, width: 0, height: 0 }, { x: 32, y: 24, width: 36, height: 36 }]);
+  assert.deepEqual((await pageProbe({}, null)).slots.map((s) => [s.type, s.w]), [['hui-tile-card', 246], ['hui-entity-badge', 36]]);
+  setupBadges([{ x: 32, y: 24, width: 36, height: 36 }], { rowHidden: true });
+  assert.deepEqual((await pageProbe({}, null)).slots.map((s) => s.type), ['hui-tile-card']);
+});
+
+test('pageProbe aligns badges to whole device pixels under opts.align (#2225)', async () => {
+  const { badges } = setupBadges([{ x: 32.4, y: 24, width: 120, height: 36 }]);
+  const res = await pageProbe({ align: true }, null);
+  const x = res.slots[1].x * 1.5;
+  assert.ok(Math.abs(x - Math.round(x)) < 0.02, `badge x should snap to whole device px, got ${res.slots[1].x}`);
+  assert.equal(res.slots[1].wholeTop, true);
+  assert.ok(badges[0].style.left.length > 0);
+});
+
+test("pageProbe says all four of a badge's corners, as they're drawn (#2225)", async () => {
+  const of = async (corner) => {
+    setupBadges([{ x: 32, y: 24, width: 120, height: 36, corner }]);
+    return (await pageProbe({}, null)).slots[1].corners;
+  };
+  assert.deepEqual(await of('6px'), [6, 6, 6, 6]);
+  assert.deepEqual(await of('0px'), [0, 0, 0, 0]);
+  assert.deepEqual(await of('999px'), [18, 18, 18, 18], 'a pill: half its 36 px');
+  assert.deepEqual(await of(['4px', '8px', '12px', '16px']), [4, 8, 12, 16]);
+  assert.deepEqual(await of(['24px', '0px', '0px', '48px']), [12, 0, 0, 24], 'two that don\'t fit make all of them smaller');
+  assert.deepEqual(await of('50%'), [60, 60, 60, 60], 'an ellipse: across');
+  assert.deepEqual(await of('6px 8px'), [6, 6, 6, 6]);
 });

@@ -234,6 +234,17 @@ class ParityHarnessSelfTest {
     }
 
     @Test
+    fun cornersOnlyOneSideSaysAreAStructuralFailure() {
+        val pill = slot.copy(corners = List(4) { 18.0 })
+        fun over(ha: List<CssRect>, vitro: List<CssRect>) = measure().copy(haSlots = ha, vitroSlots = vitro).over(Threshold())
+        assertEquals("cards, whose corners nobody says", emptyList<String>(), over(listOf(slot, slot), listOf(slot, slot)))
+        assertEquals(emptyList<String>(), over(listOf(slot, pill), listOf(slot, pill)))
+        // A reference captured from a release where the reader no longer finds the badge's element.
+        assertEquals(listOf("only Vitro says the corners of 1 slot(s): the page's reader didn't find HA's"), over(listOf(slot, slot), listOf(slot, pill)))
+        assertEquals(listOf("only HA says the corners of 1 slot(s)"), over(listOf(slot, pill), listOf(slot, slot)))
+    }
+
+    @Test
     fun aDifferentNumberOfCardsIsAStructuralFailure() {
         assertTrue(measure(ha = 3, vitro = 3).over(Threshold()).isEmpty())
         val over = measure(ha = 3, vitro = 4).over(Threshold())

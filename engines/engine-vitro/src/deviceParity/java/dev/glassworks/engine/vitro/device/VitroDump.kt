@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.StatisticsGraphCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.isBidiControl
 import dev.glassworks.engine.vitro.fonts.WebFonts
+import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssLineHeight
 import dev.glassworks.engine.vitro.ui.ExactTextClip
@@ -133,7 +134,20 @@ object VitroDump {
             ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
 
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
-    fun slots(viewRoot: VitroView): List<Pair<View, Int>> {
+    fun slots(viewRoot: VitroView): List<Pair<View, Int>> = cards(viewRoot) + badges(viewRoot).map { it to -1 }
+
+    /** The view's shown badges ([BadgePill]), in order (#2225): each is compared as a card is, after them all. */
+    fun badges(viewRoot: View): List<View> = all(viewRoot).filterIsInstance<BadgePill>()
+        .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+
+    /**
+     * The corners [v] is drawn with if it's a badge, as the page says HA's (`cornerOf`, lib/devicepage.mjs): CSS px, from the
+     * top left clockwise, cut down to its box. Vitro's four are alike. Null for a card.
+     */
+    fun badgeCorners(v: View, density: Float): List<Double>? =
+        (v as? BadgePill)?.let { pill -> List(4) { minOf(pill.corners, v.width / 2f, v.height / 2f) / density.toDouble() } }
+
+    private fun cards(viewRoot: VitroView): List<Pair<View, Int>> {
         otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
         val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
@@ -785,7 +799,7 @@ object VitroDump {
                             a.put(JSONArray().put(r[0]).put(r[1]).put(isl.width).put(isl.height))
                         }
                     })
-                    .apply { columns[v]?.let { put("column", it) } })
+                    .apply { columns[v]?.let { put("column", it) }; badgeCorners(v, density)?.let { put("badge", true).put("corners", JSONArray(it)) } })
                 appendTextsAndDescribed(v, i, density, texts, described)
                 // Each chart's box, next to the web dump's ECharts canvases (#1306).
                 all(v).filterIsInstance<ChartView>().filter { it.width > 0 && it.height > 0 && shown(it, v) }.forEach { c ->
