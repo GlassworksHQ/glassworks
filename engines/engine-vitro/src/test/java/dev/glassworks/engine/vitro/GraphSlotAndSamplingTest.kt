@@ -26,6 +26,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -170,8 +171,13 @@ class GraphSlotAndSamplingTest {
         }
         val inp = input(JSONObject().put("sensor.t", rows))
         val built = StatisticsChartData.build(inp)
-        val out = StatisticsChartData.prepare(inp, 466f, 1.5f)
-        for ((raw, line) in built.series.zip(out.lines)) assertArrayEquals(raw.xs, line.xs, 0.0)
+        val out = StatisticsChartData.sample(inp, built, 466f, 1.5f)
+        for ((raw, line) in built.series.zip(out.lines)) {
+            assertArrayEquals(raw.xs, line.xs, 0.0)
+            assertArrayEquals(raw.ys, line.ys, 0.0)
+            assertSame("no copy for a series that already fits", raw.xs, line.xs)
+            assertSame(raw.ys, line.ys)
+        }
     }
 
     @Test
