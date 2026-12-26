@@ -202,8 +202,14 @@ export function cards(ctx) {
   }
 
   /** How the home is doing, in one line. */
-  const said = (list, t) => ({ title: () => words.title, one: () => fill(words.oneLook, { name: t.look[0].name }),
-    many: () => countText(words.manyLook, t.look.length), fine: () => countText(words.allFine, list.length) })[headline(list)]();
+  function said(list, t) {
+    switch (headline(list)) {
+      case 'one': return fill(words.oneLook, { name: t.look[0].name });
+      case 'many': return countText(words.manyLook, t.look.length);
+      case 'fine': return countText(words.allFine, list.length);
+      default: return words.title;
+    }
+  }
 
   function draw(name = user) {
     user = name;
