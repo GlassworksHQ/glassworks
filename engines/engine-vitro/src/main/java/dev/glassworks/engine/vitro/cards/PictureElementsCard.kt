@@ -58,11 +58,8 @@ import dev.glassworks.engine.vitro.ui.displayLongerPx
  * `camera_image` entity's picture.
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
+    private val floorplan = FloorplanLayout(ctx.context) { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } }
     private val headerView: View? = config.title?.takeIf { it.isNotEmpty() }?.let { haCardHeader(ctx, it) }
-    private val floorplan = FloorplanLayout(
-        ctx.context,
-        exactWidthHost = { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } },
-    )
     private val headerColumn: ExactStackColumn? = if (headerView != null) object : ExactStackColumn(ctx.context) {
         private var toFloorplan = false
 
