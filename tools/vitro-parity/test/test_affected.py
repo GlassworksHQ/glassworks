@@ -135,11 +135,15 @@ class MoreInfoSheet(ctx: Ctx) {
 """
 
 
-def module(**over):
+def module_files(**over):
     files = {A.VIEW_FILE: VIEW, CARDS + "TileCard.kt": TILE, CARDS + "Gauge.kt": GAUGE, CARDS + "MoreInfoSheet.kt": MORE_INFO,
              CARDS + "Specs.kt": SPECS, A.SPECS_FILE: REGISTRY}
     files.update(over)
-    return A.Module(files)
+    return files
+
+
+def module(**over):
+    return A.Module(module_files(**over))
 
 
 def decl(m, path, name):
@@ -166,28 +170,52 @@ def real_module():
 
 class KotlinTest(unittest.TestCase):
     def test_module_reads_committed_kotlin_in_one_batch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            def git(*args):
-                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
-
-            git("init", "-q")
-            os.makedirs(os.path.join(tmp, A.VITRO_SRC))
-            files = {"A B.kt": "// café\r\nclass One", "Other.kt": "class Two\n", "ignore.txt": "skip"}
-            for name, text in files.items():
-                with open(os.path.join(tmp, A.VITRO_SRC, name), "wb") as f:
-                    f.write(text.encode())
-            git("add", ".")
-            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
-            os.remove(os.path.join(tmp, A.VITRO_SRC, "Other.kt"))
-            with patch.object(A, "Module", side_effect=dict), patch.object(A, "read_blobs", wraps=A.read_blobs) as read:
-                self.assertEqual(A.module_at("HEAD", tmp), {
-                    A.VITRO_SRC + "A B.kt": "// café\nclass One",
-                    A.VITRO_SRC + "Other.kt": "class Two\n",
+        with tempfile.TemporaryDirectory() as tmp, patch.object(A, "ROOT", tmp):
+            A.git("init", "-q")
+            self.commit_files(tmp, {CARDS + "ignore.txt": "skip"})
+            with self.assertRaisesRegex(ValueError, "No Kotlin sources"):
+                A.module_at("HEAD")
+            files = {CARDS + "A B.kt": "// café\r\nclass One", CARDS + "Other.kt": "class Two\n"}
+            self.commit_files(tmp, files)
+            os.remove(os.path.join(tmp, CARDS, "Other.kt"))
+            with patch.object(A, "read_blobs", wraps=A.read_blobs) as read:
+                self.assertEqual(A.module_at("HEAD").files, {
+                    CARDS + "A B.kt": "// café\nclass One",
+                    CARDS + "Other.kt": "class Two\n",
                 })
                 read.assert_called_once()
             with patch.object(A, "read_blobs", return_value=[None, None]):
                 with self.assertRaisesRegex(ValueError, "Missing Kotlin source"):
-                    A.module_at("HEAD", tmp)
+                    A.module_at("HEAD")
+
+    def commit_files(self, root, files):
+        for path, text in files.items():
+            dest = os.path.join(root, path)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as f:
+                f.write(text.encode())
+        A.git("add", ".")
+        A.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+              "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+
+    def test_main_selects_the_case_for_a_committed_kotlin_edit(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(A, "ROOT", tmp):
+            A.git("init", "-q")
+            files = module_files()
+            for card in ("tile", "gauge"):
+                files[A.PARITY + "/corpus/" + card + "-a.json"] = json.dumps({"card": {"type": card}})
+            self.commit_files(tmp, files)
+            self.commit_files(tmp, {CARDS + "TileCard.kt": TILE.replace("Int = 4", "Int = 6")})
+            out = os.path.join(tmp, "affected")
+            with patch.object(sys, "stdout", new_callable=io.StringIO):
+                A.main(["--base", "HEAD^", "--head", "HEAD", "--pr-no-full", "--affected-file", out])
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), ["tile-a"])
+            incomplete = module_files()
+            del incomplete[CARDS + "TileCard.kt"]
+            with patch.object(A, "module_at", return_value=A.Module(incomplete)):
+                with self.assertRaisesRegex(ValueError, "Missing changed Kotlin source"):
+                    A.main(["--base", "HEAD^", "--head", "HEAD", "--pr-no-full"])
 
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
