@@ -126,11 +126,12 @@ class DeviceFrameAgentTest {
             override fun sleep(ms: Long) {
                 ticks++
                 if (ticks == 1) {
-                    // Simulate glassworks_agent consuming the file request and starting the new update
+                    // The bridge unlinks the request before publishing the new status.
                     assertEquals("requested\n", File(reqDir, "update").readText())
-                    File(reqDir, "update").delete()
-                    props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "running: installing")
+                    assertTrue(File(reqDir, "update").delete())
                 } else if (ticks == 2) {
+                    props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "running: installing")
+                } else if (ticks == 3) {
                     props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "ok: installed 1.2.0")
                 }
             }
@@ -141,10 +142,26 @@ class DeviceFrameAgentTest {
         agent.bundle.restart()
         assertNull(agent.appUpdates.install("1.2.0", {}) { false })
 
-        assertEquals(2, ticks)
+        assertEquals(3, ticks)
         assertEquals("America/Los_Angeles\n", File(reqDir, "timezone").readText())
         assertEquals("requested\n", File(reqDir, "bundle").readText())
         assertEquals("glassworks-frame-update\n", File(reqDir, "reboot").readText())
         assertFalse("update request file should be consumed by agent", File(reqDir, "update").exists())
+    }
+
+    @Test fun consumingARequestWithoutPublishingANewStatusTimesOut() {
+        val dir = tmp.newFolder("agent-timeout")
+        var elapsed = 0L
+        val props = object : AgentProps {
+            override fun get(name: String) = "error: previous installation"
+            override fun set(name: String, value: String) = error("unexpected direct property write")
+            override fun sleep(ms: Long) {
+                File(dir, "update").delete()
+                elapsed += ms
+            }
+        }
+        val agent = DeviceFrameAgent("lululemon-mirror-1.1", props, now = { elapsed }, requestDir = dir)
+        val error = agent.appUpdates.install("1.2.0", {}) { elapsed > 60_000 }
+        assertTrue(error.orEmpty().contains("did not start"))
     }
 }

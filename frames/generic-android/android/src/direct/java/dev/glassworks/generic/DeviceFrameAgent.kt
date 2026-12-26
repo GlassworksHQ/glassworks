@@ -223,7 +223,7 @@ private class DeviceRootUpdates(
     }
 
     override fun install(version: String, installing: (String) -> Unit, over: () -> Boolean): String? {
-        val priorStatus = props.get(DeviceFrameAgent.Names.UPDATE_STATUS)
+        val priorStatus = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS))
         val usedFileBridge = writeRequest("update", "requested")
         if (!usedFileBridge) {
             props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "requested")
@@ -233,11 +233,12 @@ private class DeviceRootUpdates(
         val started = now()
         var acknowledged = !usedFileBridge
         while (!over()) {
-            val rawStatus = props.get(DeviceFrameAgent.Names.UPDATE_STATUS)
-            if (!acknowledged && (!requestPending("update") || rawStatus != priorStatus)) {
+            val current = UpdateHelper.parseStatus(props.get(DeviceFrameAgent.Names.UPDATE_STATUS))
+            // The bridge unlinks the request before publishing "requested". The old result can still be visible.
+            if (!acknowledged && current != null && current != priorStatus && !requestPending("update")) {
                 acknowledged = true
             }
-            val st = if (acknowledged) UpdateHelper.parseStatus(rawStatus) else null
+            val st = if (acknowledged) current else null
             when (st?.state) {
                 "ok" -> { installing("Installed $version; restarting"); return null }
                 "error" -> return "root update service: ${st.detail}"
