@@ -2370,6 +2370,14 @@ class PocketModeTest {
         assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
     }
 
+    /** Another Home Assistant answers there, so that address is dropped, or someone takes it away: nothing is left to wait for. */
+    @Test fun withNoAddressToWaitForThePageGivesWayToTheOtherHome() = countingEnds {
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = null) })
+        pass(1_300)
+        assertEquals("Cabin", KioskPrefs(app).homes!!.current!!.title)
+    }
+
     @Test fun aPageSomeoneReadsGoesOnWhereItsHomeMovedTo() = countingEnds {
         readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant", checked = true)) }) }
         assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))

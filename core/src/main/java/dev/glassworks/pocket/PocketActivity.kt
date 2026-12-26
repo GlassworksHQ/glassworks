@@ -328,6 +328,9 @@ class PocketActivity : Activity() {
     /** As [leftBehind], also once that page is gone, until one opens somewhere else. */
     private val addressGone get() = withHome { homes, home -> home.base == openedFor && openedAt?.let { !HomeReach.isIts(homes, home, it) } == true } == true
 
+    /** Home Assistant named another address than the page's, and it isn't known yet whether the same one answers there. A wrong one is dropped. */
+    private val awaitsAddress get() = addressGone && prefs.homes?.current?.other?.let { !it.checked && it.source == HomeFacts.SOURCE } == true
+
     private inline fun <R> withHome(ask: (Homes, Home) -> R): R? = prefs.homes?.let { homes -> homes.current?.takeIf { it.base != null }?.let { ask(homes, it) } }
 
     /** Looks where the open home is reached now. True when it isn't, and then the loading screen says why. */
@@ -561,7 +564,7 @@ class PocketActivity : Activity() {
      */
     private fun mayMove(net: HomeNetwork): Boolean = when {
         finderFrame != null || signsInElsewhere || menu.isOpen || prefs.homes?.movedOn == net.which -> false
-        closedInUse && !failed && (addressGone || withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true) -> false
+        closedInUse && !failed && (awaitsAddress || withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true) -> false
         failed || loading.isShowing -> !usingIt
         else -> untouched
     }
