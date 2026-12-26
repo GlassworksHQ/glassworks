@@ -94,7 +94,7 @@ enum class LineIcon(private val d: String) {
             else -> PLATES
         }
 
-        private val TOKEN = Regex("[MmLlHhVvCcAaZz]|-?(?:\\d+\\.?\\d*|\\.\\d+)")
+        private val TOKEN = Regex("[MmLlHhVvCcSsAaZz]|-?(?:\\d+\\.?\\d*|\\.\\d+)")
 
         /** Each icon's path is written above and drawn in LineIconTest: no error to handle, and an arc is a circle's. */
         private fun parse(d: String): Path {
@@ -102,14 +102,17 @@ enum class LineIcon(private val d: String) {
             val out = Path()
             var i = 0
             var x = 0f; var y = 0f; var x0 = 0f; var y0 = 0f
+            var bx = 0f; var by = 0f // the last curve's second handle, which a smooth one mirrors
             var op = 'M'
+            var was = ' '
             fun n() = t[i++].toFloat()
             while (i < t.size) {
                 if (t[i][0].isLetter()) op = t[i++][0]
                 val rel = op.isLowerCase()
                 val ox = if (rel) x else 0f
                 val oy = if (rel) y else 0f
-                when (op.lowercaseChar()) {
+                val shape = op.lowercaseChar()
+                when (shape) {
                     'm' -> { x = ox + n(); y = oy + n(); x0 = x; y0 = y; out.moveTo(x, y); op = if (rel) 'l' else 'L' }
                     'l' -> { x = ox + n(); y = oy + n(); out.lineTo(x, y) }
                     'h' -> { x = ox + n(); out.lineTo(x, y) }
@@ -118,6 +121,14 @@ enum class LineIcon(private val d: String) {
                         val a = ox + n(); val b = oy + n(); val c = ox + n(); val e = oy + n()
                         x = ox + n(); y = oy + n()
                         out.cubicTo(a, b, c, e, x, y)
+                        bx = c; by = e
+                    }
+                    's' -> {
+                        val a = if (was in "cs") 2 * x - bx else x; val b = if (was in "cs") 2 * y - by else y
+                        val c = ox + n(); val e = oy + n()
+                        x = ox + n(); y = oy + n()
+                        out.cubicTo(a, b, c, e, x, y)
+                        bx = c; by = e
                     }
                     'a' -> {
                         val r = n(); n(); n()
@@ -128,6 +139,7 @@ enum class LineIcon(private val d: String) {
                     }
                     else -> { out.close(); x = x0; y = y0 }
                 }
+                was = shape
             }
             return out
         }
