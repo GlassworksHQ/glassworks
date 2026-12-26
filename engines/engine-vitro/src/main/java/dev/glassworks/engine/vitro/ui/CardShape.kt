@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Color
+import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
@@ -60,7 +61,10 @@ internal object CardShape {
             else background(v, theme)?.let { (color, layers) -> out = out.copy(cardBackgroundColor = color, cardBackgroundLayers = layers) }
         }
         value(RADIUS) { v ->
-            if (mod.borderRadiusDp == null) (if (v.isEmpty()) 12f else length(v, invalid = 0f))?.let { out = out.copy(cardBorderRadiusDp = it) }
+            if (mod.borderRadiusDp == null && mod.borderRadiusCss == null) {
+                val corners = CssCorners.parse(v.ifEmpty { "12px" }, CssLength.HA_ROOT_FONT_PX * theme.fontScale) ?: return@value
+                out = out.copy(cardBorderRadiusDp = corners.even ?: theme.cardBorderRadiusDp, cardBorderRadiusCss = v.takeIf { corners.even == null })
+            }
         }
         value(WIDTH) { v ->
             if (mod.borderWidthDp != null) return@value

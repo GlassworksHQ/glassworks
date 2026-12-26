@@ -413,8 +413,9 @@ class SendspinRunsTest {
     fun theOutputTapHearsWhatThePlayerWrites() {
         val sink = object : AudioSink {
             val written = CopyOnWriteArrayList<Int>()
+            var result: Int? = null
             override fun open(sampleRate: Int, channels: Int) {}
-            override fun write(buf: ShortArray, frames: Int): Int { written += frames; return frames }
+            override fun write(buf: ShortArray, frames: Int): Int { written += frames; return result ?: frames }
             override fun timestamp(out: LongArray) = false
             override fun setGain(gain: Float) {}
             override fun close() {}
@@ -425,6 +426,12 @@ class SendspinRunsTest {
         tapped.write(ShortArray(960), 480)
         assertEquals("samples, both channels", listOf(960), heard.toList())
         assertEquals("frames, passed on", listOf(480), sink.written.toList())
+        for (result in listOf(3, 0, -6)) {
+            sink.result = result
+            assertEquals(result, tapped.write(ShortArray(20), 10))
+        }
+        assertEquals("only accepted frames reach the tap", listOf(960, 6), heard.toList())
+        sink.result = null
         val failing = TappedSink(sink) { { _: ShortArray, _: Int -> throw IllegalStateException("meter broke") } }
         assertEquals("a failing tap doesn't stop the music", 10, failing.write(ShortArray(20), 10))
         assertEquals(10, TappedSink(sink) { null }.write(ShortArray(20), 10))

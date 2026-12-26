@@ -5,6 +5,9 @@
 package dev.glassworks.shellyx1i.frame
 
 import android.app.Application
+import android.app.admin.DeviceAdminReceiver
+import android.content.Intent
+import dev.glassworks.AdminReceiver
 import dev.glassworks.KioskPrefs
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.frame.Capability
@@ -37,6 +40,12 @@ class ShellyX1iFrameTest {
         assertTrue(ShellyX1iApp.frame(app, "Cally") is ShellyX1iFrame)
         assertFalse(ShellyX1iApp.frame(app, "Blake") is ShellyX1iFrame)
         assertFalse(ShellyX1iApp.frame(app, "Jenna") is ShellyX1iFrame)
+    }
+
+    @Test fun deviceAdminEnabledReachesTheAdminReceiver() {
+        val intent = Intent(DeviceAdminReceiver.ACTION_DEVICE_ADMIN_ENABLED).setPackage(app.packageName)
+        val receivers = app.packageManager.queryBroadcastReceivers(intent, 0)
+        assertTrue(receivers.any { it.activityInfo.name == AdminReceiver::class.java.name })
     }
 
     @Test fun onlyAPanelShellyNeverNamedGetsItsNodeNameAsHostName() {

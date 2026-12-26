@@ -73,7 +73,7 @@ STATE_RE = re.compile(r"<!--\s*" + STATE + r":\s*(\{.*?\})\s*-->", re.S)
 # against the Kotlin.
 HOST_THRESHOLD = {"bounds": 3.0, "position": 8.0, "font": 1.0, "texts": 0, "text-extra": 0}
 # The device run's gates (ParityGates.kt on the device run): ink share, worst square's SSIM, a text's weight and width.
-DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.10, "stray": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
+DEVICE_GATES = {"ink": 0.15, "shape": 0.50, "region": 0.05, "stray": 0.10, "weight": 0.06, "width": 0.03, "size": 2.0,
                 "chrome-pos": 2.0, "chrome-color": 0.05, "overflow": 1.0}
 CLEAR_MARGIN = 1.3  # matches DeviceParityReportTest.CLEAR_MARGIN: borderline ceiling for "level": "borderline" entries
 DEVICE_KNOWN_META = ("level",)
