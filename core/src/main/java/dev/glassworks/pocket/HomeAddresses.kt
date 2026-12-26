@@ -54,11 +54,11 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         /** Nothing typed any more: what Home Assistant says of itself, if it says one. */
         fun forget()
 
-        /** The phone is on a Wi-Fi that isn't known as the home's for sure. */
-        fun mayBeHere(): Boolean
+        /** The Wi-Fi that the phone is on, if that isn't known as the home's for sure. */
+        fun mayBeHere(): HomeNetwork?
 
-        /** Someone says that it's the home's. */
-        fun here()
+        /** Someone says that [on] is the home's, which they were asked about. False when the phone is on another one by now. */
+        fun here(on: HomeNetwork): Boolean
 
         /** Whether the phone's VPN leads to the address at home. */
         fun vpn(home: Boolean)
@@ -185,7 +185,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         }
         if (h.atHome != null) vpn(h.vpnHome)
-        if (actions.mayBeHere()) body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { actions.here() } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) })
+        actions.mayBeHere()?.let { on -> body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { if (!actions.here(on)) show(null) } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) }) }
     }
 
     /** Only someone who has a VPN into the house knows that it leads there. */

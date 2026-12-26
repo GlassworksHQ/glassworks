@@ -1793,12 +1793,28 @@ class PocketModeTest {
     @Test fun aPageAtAnAddressThatsGoneMovesToTheOneThereIs() {
         atHome(sure = false)
         drawn()
+        session.navigationDelegate!!.onLocationChange(session, "$remote/lovelace/garden?external_auth=1", emptyList(), false)
         pass(6_000) // not only for someone who just came
         assertTrue(loads().last().startsWith("$remote/"))
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = null) }
         assertEquals("whoever asks first", local, KioskPrefs(app).haBase)
         pass(48)
-        assertEquals("$local/lovelace/0?external_auth=1", loads().last())
+        assertEquals("on the same page", "$local/lovelace/garden?external_auth=1", loads().last())
+    }
+
+    /** Asked about one Wi-Fi, and on another by the tap: that one is asked about first. */
+    @Test fun imHomeHereIsAboutTheWifiItWasAskedOn() {
+        val a = atHome()
+        on("cafe")
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        assertTrue(texts(a).toString(), "I'm home here" in texts(a))
+        on("elsewhere")
+        tap(a, "I'm home here")
+        assertEquals("nothing is noted", HOME, KioskPrefs(app).homes!!.current!!.sure)
+        assertTrue("asked again", "I'm home here" in texts(a) && "Away from home" in texts(a))
+        tap(a, "I'm home here")
+        assertEquals("elsewhere".hashCode().toLong(), KioskPrefs(app).homes!!.current!!.sure)
     }
 
     @Test fun aPageOutsideStaysWhateverTheNetwork() {

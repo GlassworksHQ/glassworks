@@ -22,7 +22,7 @@ class HomeReachTest {
     private val mobile = HomeNetwork(any = true, which = 1)
     private val ours = HomeNetwork(any = true, local = true, look = "ours", which = 2)
     private val cafe = HomeNetwork(any = true, local = true, look = "cafe", which = 3)
-    private fun HomeNetwork.vpn() = copy(vpn = true, look = look?.plus("+vpn"), which = which + 100)
+    private fun HomeNetwork.vpn() = copy(vpn = true, look = look?.plus("+vpn"), which = which + 100, routes = listOf(HomeNetwork.Route("100.64.0.0", 10)))
 
     private fun Home.on(net: HomeNetwork, silent: Boolean? = null) = HomeReach.way(this, base, net, silent)
     private val inside = Way.At(local, home = true)
@@ -132,6 +132,26 @@ class HomeReachTest {
         assertEquals(Way.Nowhere, only.on(mobile))
         val typed = one.copy(other = HomeAddress(tail, "manual", checked = true, plain = true))
         assertEquals("with someone's own http:// anywhere", Way.At(tail, home = false), typed.on(mobile))
+    }
+
+    /** A company's VPN, say, that takes only what's meant for the company: the rest goes to the café, which may have that address too. */
+    @Test fun aVpnThatDoesntTakeTailscalesAddressesIsNoWayThere() {
+        val tail = "http://100.101.102.103:8123"
+        val h = one.copy(other = HomeAddress(tail, "manual", checked = true))
+        for (routes in listOf(emptyList(), listOf(HomeNetwork.Route("198.51.100.0", 24)), listOf(HomeNetwork.Route("0.0.0.0", 0), HomeNetwork.Route("100.64.0.0", 10, through = false)))) {
+            val net = cafe.vpn().copy(routes = routes)
+            assertEquals("$routes", Way.Nowhere, h.on(net))
+            assertFalse("$routes", HomeReach.mayCarry(h, tail, net))
+        }
+        assertEquals("one that takes everything", Way.At(tail, home = false), h.on(cafe.vpn().copy(routes = listOf(HomeNetwork.Route("0.0.0.0", 0)))))
+    }
+
+    /** A name, not an address: anyone's name server may answer for it. */
+    @Test fun aNameThatLooksLikeATailscaleAddressIsNone() {
+        val name = "http://100.64.home.arpa:8123"
+        val h = one.copy(other = HomeAddress(name, "manual", checked = true))
+        assertFalse(HomeReach.mayCarry(h, name, cafe.vpn().copy(routes = listOf(HomeNetwork.Route("0.0.0.0", 0)))))
+        assertFalse(HomeReach.needsVpn(h, name))
     }
 
     /** Every address that shows is used, or says when. */

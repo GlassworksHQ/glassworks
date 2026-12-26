@@ -67,7 +67,7 @@ data class HomeFacts(
         }
 
         /** In the range Tailscale gives out, 100.64/10. Its VPN encrypts what goes there. Without it a phone's carrier may use the same addresses. */
-        fun tailnet(host: String): Boolean = host.split('.').map { it.toIntOrNull() ?: -1 }.let { it.size == 4 && it[0] == 100 && it[1] in 64..127 }
+        fun tailnet(host: String): Boolean = host.split('.').map { it.toIntOrNull() ?: -1 }.let { it.size == 4 && it[0] == 100 && it[1] in 64..127 && it.all { n -> n in 0..255 } }
 
         /**
          * Where alone Home Assistant takes a sign-in made as [clientId], or null when it takes it at each of its addresses:

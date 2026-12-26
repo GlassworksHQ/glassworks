@@ -578,6 +578,19 @@ class SetupFlowTest {
         assertEquals(listOf(one), refreshed.toList())
     }
 
+    /** It waited its turn behind something else, and the phone left meanwhile. */
+    @Test fun norOnceThePhoneLeftWhileItWaited() {
+        pocket()
+        add(); type(one); logIn(one)
+        see("Hi, Alex")
+        killed()
+        refreshed.clear()
+        HomeNetwork.read = { if (Looper.myLooper() == Looper.getMainLooper()) net else cafe }
+        add()
+        until("that there's no answer") { texts().any { "192.168.1.21" in it } }
+        assertEquals(emptyList<String>(), refreshed.toList())
+    }
+
     @Test fun norDoesAFirstRunThatGoesOnElsewhere() {
         open(); type(three); logIn(three)
         see("Hi, Alex")

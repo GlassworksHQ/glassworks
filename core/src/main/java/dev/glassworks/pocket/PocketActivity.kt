@@ -335,7 +335,7 @@ class PocketActivity : Activity() {
         hideBar()
         val net = HomeNetwork.now(this)
         val name = home.title
-        val why = if (home.away?.let { HomeReach.needsVpn(home, it) } == true) T("pocket.reach.vpnOff") else T("pocket.reach.out.why")
+        val why = if (!net.vpn && home.away?.let { HomeReach.needsVpn(home, it) } == true) T("pocket.reach.vpnOff") else T("pocket.reach.out.why")
         when {
             way == HomeReach.Way.Portal -> loading.stuck(T("pocket.reach.portal"), T("pocket.reach.portal.why"), T("pocket.loading.tryNow"), net.which, ::tryNow)
             net.local -> loading.stuck(T("pocket.reach.new", "home" to name), T("pocket.reach.new.why"), T("pocket.reach.here"), net.which) { imHome(net) }
@@ -391,8 +391,8 @@ class PocketActivity : Activity() {
         withItsAddresses { newPage(); open() }
     }
 
-    /** The page of the open home that someone has in front of them. */
-    private fun shownPage(): String? = prefs.haBase.let { base -> currentUrl?.takeIf { pageShown && HaAuth.signedIn && FrontendUrls.sameOrigin(it, base) && !FrontendUrls.isAuthorizePage(it, base) } }
+    /** The page of the open home that someone has in front of them: at the address it was opened at, which may not be the home's any more. */
+    private fun shownPage(): String? = openedAt.let { base -> currentUrl?.takeIf { pageShown && HaAuth.signedIn && FrontendUrls.sameOrigin(it, base) && !FrontendUrls.isAuthorizePage(it, base) } }
 
     /** What someone had in front of them as [leaveNetwork] closed it. */
     private var left: String? = null
@@ -712,8 +712,13 @@ class PocketActivity : Activity() {
                 else changeHome { if (!HaAuth.moveHome(id, url, plain = plain)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
             }
             override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
-            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).let { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, net) } == true }
-            override fun here() { val on = HomeNetwork.now(this@PocketActivity); closeFinder(); if (on.local) imHome(on) }
+            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).takeIf { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, net) } == true }
+            override fun here(on: HomeNetwork): Boolean {
+                if (!HaAuth.stillOn(on)) return false
+                closeFinder()
+                imHome(on)
+                return true
+            }
             override fun vpn(home: Boolean) = save { it.copy(vpnHome = home) }
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
             private fun save(edit: (Home) -> Home) { if (prefs.homes?.change(id, edit) != true) toast(T("pocket.homes.notSaved")) }

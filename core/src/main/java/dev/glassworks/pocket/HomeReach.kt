@@ -34,7 +34,7 @@ object HomeReach {
 
     /** The address that's for the home's own network, and the one for everywhere else. A plain http one that nobody typed as such is never for outside, whatever its name looks like. */
     fun inside(home: Home): String? = home.atHome?.takeIf { ready(home, it) } ?: home.away?.takeIf { ready(home, it) && !open(home, it) }
-    fun outside(home: Home, net: HomeNetwork): String? = home.away?.takeIf { ready(home, it) && open(home, it) && (net.vpn || !needsVpn(home, it)) }
+    fun outside(home: Home, net: HomeNetwork): String? = home.away?.takeIf { ready(home, it) && open(home, it) && (!needsVpn(home, it) || carried(it, net)) }
 
     /** [base]: [Home.base] as the app reaches it now ([Homes.reach]). [silent]: nobody answered on this connection at the inside one (true) or the outside one (false). */
     fun way(home: Home, base: String?, net: HomeNetwork, silent: Boolean? = null): Way {
@@ -55,7 +55,7 @@ object HomeReach {
     fun mayCarry(home: Home, url: String, net: HomeNetwork): Boolean = when {
         !net.any || net.portal && !sure(home, net) -> false // a portal at home is a router without internet
         FrontendUrls.sameOrigin(url, home.other?.url) && home.other?.checked != true -> false
-        secure(url) || FrontendUrls.sameOrigin(url, outside(home, net)) || net.vpn && tailnet(url) -> true
+        secure(url) || FrontendUrls.sameOrigin(url, outside(home, net)) || carried(url, net) -> true
         sure(home, net) -> true
         else -> outside(home, net) == null && (looks(home, net) || first(home, net))
     }
@@ -94,7 +94,7 @@ object HomeReach {
 
     private fun secure(url: String) = url.startsWith("https://")
 
-    /** [url] may be used from anywhere, one in Tailscale's range while a VPN is on. */
+    /** [url] may be used from anywhere, one in Tailscale's range while a VPN takes it there. */
     private fun open(home: Home, url: String) = secure(url) || typed(home, url) || tailnet(url)
 
     /** [home]'s address [url] only leads there, and safely, while a VPN is on. */
@@ -105,6 +105,9 @@ object HomeReach {
 
     private fun typed(home: Home, url: String) = (if (url == home.base) home.address else home.other)?.plain == true
     private fun tailnet(url: String) = HomeFacts.tailnet(TypedAddress.shown(url))
+
+    /** [url] is in Tailscale's range, and the VPN that's on takes what's sent there. Another VPN may leave it to the network under it, where someone else may have that address. */
+    private fun carried(url: String, net: HomeNetwork) = tailnet(url) && net.carries(TypedAddress.shown(url))
 
     // ---- the one in use
 

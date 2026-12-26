@@ -344,6 +344,34 @@ class HomesTest {
         assertTrue("back at that one", lock().trustsHome())
     }
 
+    /** A `.local` home that Android 11 reaches at its IP address: the panel has the same sign-in, for that one. */
+    @Test @Config(sdk = [30])
+    fun signingOutAsAPanelEndsTheHomesSignInWhicheverAddressThePanelHadItFor() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val one = prefs().homeId!!
+        HomesMove.toPanel(prefs())
+        val panels = prefs().auth!!
+        assertEquals("http://192.0.2.10:8123", panels.haBase)
+        assertEquals(local, prefs().homesFile.signIn(one)!!.haBase)
+        assertTrue(HomesMove.signedOutAsPanel(prefs(), panels))
+        prefs().auth = null
+        HomesMove.toPocket(prefs())
+        assertEquals(one, prefs().homeId)
+        assertNull("still signed out", prefs().auth)
+    }
+
+    /** Or signed in anew as a panel: another token, at the same Home Assistant. */
+    @Test fun signingOutOfANewSignInAsAPanelEndsTheHomesToo() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        HomesMove.toPanel(prefs())
+        assertTrue(HomesMove.signedOutAsPanel(prefs(), signIn("anew")))
+        prefs().auth = null
+        HomesMove.toPocket(prefs())
+        assertNull(prefs().auth)
+    }
+
     @Test fun aPanelSignedOutOrSetToAnotherHomeAssistantIsNotTheHomeItWas() {
         setUp()
         HomesMove.toPocket(prefs())

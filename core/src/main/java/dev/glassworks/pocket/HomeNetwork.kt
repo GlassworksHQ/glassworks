@@ -9,6 +9,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.RouteInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import dev.glassworks.platform.Platform
@@ -33,7 +35,19 @@ data class HomeNetwork(
     val portal: Boolean = false,
     /** This connection, and with another VPN on another one. The same Wi-Fi is another one the next time, also after the phone was started again. */
     val which: Long = 0,
+    /** Where a VPN takes what's sent over IPv4: many only carry some addresses, and leave the rest to the network under them. */
+    val routes: List<Route> = emptyList(),
 ) {
+    /** To the first [bits] of [to], [through] the VPN or past it. */
+    data class Route(val to: String, val bits: Int, val through: Boolean = true)
+
+    /** Whether what's sent to the IPv4 address [ip] goes through the VPN: the route that says most of it decides, as in Android. */
+    fun carries(ip: String): Boolean {
+        fun number(s: String) = s.split('.').map { it.toIntOrNull() ?: -1 }.takeIf { it.size == 4 && it.all { n -> n in 0..255 } }?.fold(0) { all, part -> all shl 8 or part }
+        val at = number(ip) ?: return false
+        return vpn && routes.filter { r -> number(r.to)?.let { r.bits == 0 || (it xor at) ushr (32 - r.bits) == 0 } == true }.maxByOrNull { it.bits }?.through == true
+    }
+
     /**
      * Hears when the phone is on another network, or this one changed, on the main thread: [now] as soon as Android says so,
      * and [changed] once it's settled.
@@ -96,6 +110,7 @@ data class HomeNetwork(
                 HomeNetwork(
                     any = true, local = here != null, look = here?.let(cm::getLinkProperties)?.let(::lookOf)?.let { if (vpn) "$it$VPN" else it }, vpn = vpn,
                     portal = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL) == true, which = whichOf(here?.networkHandle, active.networkHandle.takeIf { vpn || here == null }, Platform.bootCount(context) ?: 0),
+                    routes = if (vpn) cm.getLinkProperties(active)?.routes.orEmpty().filter { it.destination.address is Inet4Address }.map { Route(it.destination.address.hostAddress.orEmpty(), it.destination.prefixLength, Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || it.type == RouteInfo.RTN_UNICAST) } else emptyList(),
                 )
             }.getOrDefault(HomeNetwork(any = false))
         }

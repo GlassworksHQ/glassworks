@@ -610,9 +610,9 @@ object HaAuth {
             val open = homes.current?.id == id
             if (!homes.remove(id)) return false
             if (open) homeChanged()
-            auth?.let { it to base }
+            auth?.let { Triple(it, base, home) }
         }
-        ended?.let { (auth, base) -> revokeApart(auth, base, "home-removed") }
+        ended?.let { (auth, base, home) -> revokeApart(auth, base, home, "home-removed") }
         return true
     }
 
@@ -700,10 +700,10 @@ object HaAuth {
 
     private fun mayCarry(home: Home, url: String) = app?.let { HomeReach.mayCarry(home, url, HomeNetwork.now(it)) } == true
 
-    /** Revokes a home's sign-in, which the app has let go of already, on a thread of its own. */
-    private fun revokeApart(auth: StoredAuth, base: String?, reason: String) {
-        // Revoking sends the token: never to an address that isn't the sign-in's own.
-        if (base != null && auth.isFor(base)) apart { revoke(auth, reason) } else notRevoked(reason)
+    /** Revokes the sign-in of [home], which the app has let go of already, on a thread of its own: [home] is as it was, and may be gone. */
+    private fun revokeApart(auth: StoredAuth, base: String?, home: Home, reason: String) {
+        // Revoking sends the token: never to an address that isn't the sign-in's own, nor on a network the phone came to since.
+        if (base != null && auth.isFor(base)) apart { if (mayCarry(home, base)) revoke(auth, reason) else notRevoked(reason) } else notRevoked(reason)
     }
 
     /** Off the auth thread, where a request to a home that's out of reach may hold everything up: someone tapped, and waits. */
@@ -822,7 +822,7 @@ object HaAuth {
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
                     val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
-                    if (refused && home != null && notThere(home, signIn.haBase, r.code)) {
+                    if (refused && home != null && notThere(home, signIn, r.code)) {
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused && home != null && !proves(home, signIn.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
@@ -849,12 +849,15 @@ object HaAuth {
     private fun proves(home: String, url: String): Boolean =
         url.startsWith("https://") && !FrontendUrls.sameOrigin(url, prefs.homes?.get(home)?.other?.url)
 
-    /** The home [home]'s Home Assistant doesn't take this account, or a sign-in made elsewhere, at [url], its second address: that one is out of use. */
-    private fun notThere(home: String, url: String, code: String): Boolean {
-        if (code == "invalid_grant") return false
+    /** The home [home]'s Home Assistant doesn't take this account, or a sign-in made elsewhere, at its second address: that one is out of use. Not for [signIn] once it was replaced: the new one may be taken there. */
+    private fun notThere(home: String, signIn: StoredAuth, code: String): Boolean = synchronized(homeLock) {
+        if (code == "invalid_grant" || !signedInAs(home, signIn)) return false
         val homes = prefs.homes ?: return false
-        if (!FrontendUrls.sameOrigin(url, homes.get(home)?.other?.url)) return false
-        return homes.change(home) { h -> h.copy(other = h.other?.copy(checked = false)) }
+        var out = false
+        homes.change(home) { h ->
+            out = FrontendUrls.sameOrigin(signIn.haBase, h.other?.url)
+            if (out) h.copy(other = h.other?.copy(checked = false)) else h
+        } && out
     }
 
     /** The network the phone is on, for [signedInAt] and [imHome] later; null on a wall panel, which has one address. */
@@ -939,10 +942,11 @@ object HaAuth {
      */
     private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) = apart {
         val homes = prefs.homes
-        val (auth, base) = homes?.get(home)?.let { toRevoke(homes, it) } ?: (null to null)
+        val was = homes?.get(home)
+        val (auth, base) = was?.let { toRevoke(homes, it) } ?: (null to null)
         val cleared = if (auth == null) homes?.signInsReadable != false else clearHome(home, auth, asked = true)
         done(cleared)
-        if (cleared && auth != null) revokeApart(auth, base, reason)
+        if (cleared && auth != null && was != null) revokeApart(auth, base, was, reason)
     }
 
     /**

@@ -4,6 +4,9 @@
 
 package dev.glassworks.pocket.setup
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import dev.glassworks.KioskPrefs
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
@@ -12,6 +15,7 @@ import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomesMove
+import dev.glassworks.testing.FakeAndroidKeyStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -119,6 +123,63 @@ class SetupHomeTest {
         SetupHome.save(app, SetupHome(away, HaDiscovery.SOURCE_MANUAL, auth = auth(away), on = home))
         SetupHome.forget(app)
         assertEquals("over https from anywhere", auth(away), ended.poll(5, TimeUnit.SECONDS))
+    }
+
+    /** At home as they gave it up, and out of the house as the token is about to go. */
+    @Test fun whereThePhoneIsCountsAsTheTokenGoes() {
+        HomeNetwork.read = { if (Thread.currentThread().name == "setup-revoke") cafe else home }
+        SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), on = home))
+        SetupHome.forget(app)
+        assertNull(ended.poll(1, TimeUnit.SECONDS))
+        assertNull(prefs.auth)
+    }
+
+    /** What's known of a sign-in stays with it, so that the next try can still end it. */
+    @Test fun withTheKeyStoreOutAllOfItStays() {
+        FakeAndroidKeyStore.install()
+        try {
+            HomeNetwork.read = { home }
+            assertTrue(SetupHome.save(app, SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), on = home)))
+            FakeAndroidKeyStore.down = true
+            SetupHome.forget(app)
+            assertFalse("nor does another one take its place", SetupHome.save(app, SetupHome(other, HaDiscovery.SOURCE_MDNS)))
+            assertEquals(base, prefs.haUrl)
+            assertEquals("home", prefs.homesFile.firstRun?.first)
+            FakeAndroidKeyStore.down = false
+            SetupHome.forget(app)
+            assertEquals(auth(base), ended.poll(5, TimeUnit.SECONDS))
+            assertNull(prefs.homesFile.firstRun)
+            assertEquals("", prefs.haUrl)
+        } finally {
+            FakeAndroidKeyStore.uninstall()
+        }
+    }
+
+    /** Android says that the disk is full. What it couldn't write still reads as written, until the app ends. */
+    @Test fun aSignInWhoseNetworkCouldntBeWrittenIsntSavedAndTheNextTryWritesIt() {
+        var full = true
+        var written = 0
+        val disk = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val real = super.getSharedPreferences(name, mode)
+                return if (name != "homes") real else object : SharedPreferences by real {
+                    override fun edit(): SharedPreferences.Editor = real.edit().let { e ->
+                        object : SharedPreferences.Editor by e {
+                            private var counts = false
+                            override fun putString(key: String, value: String?) = apply { counts = counts || key == "first_run"; e.putString(key, value) }
+                            override fun commit() = e.commit() && !(full && counts).also { if (counts) written++ }
+                        }
+                    }
+                }
+            }
+        }
+        val setup = SetupHome(base, HaDiscovery.SOURCE_MDNS, auth = auth(base), on = home)
+        assertFalse(SetupHome.save(disk, setup))
+        full = false
+        assertTrue(SetupHome.save(disk, setup))
+        assertEquals("the second try too", 2, written)
+        assertEquals("home", prefs.homesFile.firstRun?.first)
     }
 
     /** Someone sends the log with a question. A panel's says where its Home Assistant is, as ever. */

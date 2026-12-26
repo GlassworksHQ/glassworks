@@ -313,9 +313,12 @@ class Homes internal constructor(
     internal fun withSignIn(refreshToken: String): Home? = signIns()?.entries?.firstOrNull { it.value.refreshToken == refreshToken }?.let { get(it.key) }
 
     /** A first run that isn't done, before there's any home: what the network looked like that its sign-in was made on ([HomeNetwork.look]), and whether someone typed the address's "http://". */
-    internal var firstRun: Pair<String?, Boolean>?
+    internal val firstRun: Pair<String?, Boolean>?
         get() = sp.getString(KEY_FIRST_RUN, null)?.let(::JSONObject)?.let { it.opt("look") as? String to it.optBoolean("plain") }
-        set(v) { sp.edit().run { if (v == null) remove(KEY_FIRST_RUN) else putString(KEY_FIRST_RUN, JSONObject().putOpt("look", v.first).put("plain", v.second).toString()) }.commit() }
+
+    /** Sets [firstRun]. False when it couldn't be written: it reads as if it had been, until the app ends, so the next try writes it too. */
+    internal fun noteFirstRun(v: Pair<String?, Boolean>?): Boolean =
+        sp.edit().run { if (v == null) remove(KEY_FIRST_RUN) else putString(KEY_FIRST_RUN, JSONObject().putOpt("look", v.first).put("plain", v.second).toString()) }.commit()
 
     /** Every home, sign-in and cache, for a factory reset. False when something couldn't be removed. */
     internal fun clear(): Boolean = synchronized(lock) {

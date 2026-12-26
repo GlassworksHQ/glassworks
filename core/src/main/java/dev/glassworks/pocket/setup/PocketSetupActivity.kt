@@ -572,7 +572,8 @@ class PocketSetupActivity : Activity() {
         if (!SetupHome.mayAsk(this, at)) return stage.show(scenes.noAnswer(TypedAddress.shown(at.url)), Pose.HELLO) // out by now: whoever has that address here gets nothing
         ask({
             var signedOut = false
-            val access = first ?: when (val r = tokens.refresh(auth)) {
+            // Asked again right before each goes: this may have waited its turn, and the phone gone somewhere else.
+            val access = first ?: if (!SetupHome.mayAsk(this, at)) null else when (val r = tokens.refresh(auth)) {
                 is TokenResult.Ok -> r.accessToken
                 is TokenResult.Error -> { signedOut = r.isRevoked; null }
             }

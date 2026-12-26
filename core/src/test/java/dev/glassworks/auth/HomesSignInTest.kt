@@ -949,6 +949,23 @@ class HomesSignInTest {
         }
     }
 
+    /** Home Assistant refuses the old sign-in at the second address, and by then someone has made a new one that it takes. */
+    @Test fun aLateRefusalOfAReplacedSignInLeavesTheSecondAddressAlone() {
+        val a = twoWays()
+        net = away
+        look()
+        x.slow = "x-one"
+        x.refusal = 403 to "access_denied"
+        val late = ask(force = true)
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        homes.keepSignIn(a, secured("anew"))
+        homes.change(a) { it.copy(other = HomeAddress(secure, "manual", checked = true)) }
+        x.go.countDown()
+        assertTrue(late.get() is HaAuth.Access.Failed)
+        assertTrue(homes.get(a)!!.other!!.checked)
+        assertEquals(secured("anew"), homes.signIn(a))
+    }
+
     /** Out, with nothing at home to ask: someone signs in at the address for outside, and the one at home has to prove itself later. */
     @Test fun signingInAtTheSecondAddressMakesItTheOneTheHomeGoesBy() {
         val (a, _) = two()
@@ -982,6 +999,23 @@ class HomesSignInTest {
         assertTrue(HaAuth.removeHome(a))
         finished("ha-home")
         assertEquals(emptyList<String>(), x.asked.toList())
+    }
+
+    /** Asked at home, and the phone is somewhere else as the token is about to go. The home isn't there any more to ask about. */
+    @Test fun aSignOutThatIsOvertakenByAnotherNetworkTellsNobody() {
+        val (a, b) = two(second = x.signIn("two"))
+        token()
+        HaAuth.openHome(b)
+        HaAuth.openHome(a)
+        HomeNetwork.read = { if (Thread.currentThread().name == "ha-home") away else home }
+        x.asked.clear()
+        assertTrue(HaAuth.removeHome(a))
+        finished("ha-home")
+        assertEquals(emptyList<String>(), x.asked.toList())
+        HomeNetwork.read = { home }
+        homes.change(b) { it.copy(networks = listOf("home"), sure = home.which) }
+        assertTrue(HaAuth.removeHome(b))
+        x.await { it.startsWith("/auth/revoke") }
     }
 
     @Test fun signingOutElsewhereGoesOverHttps() {

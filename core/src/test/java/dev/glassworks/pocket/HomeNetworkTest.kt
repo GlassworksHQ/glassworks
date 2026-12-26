@@ -61,6 +61,22 @@ class HomeNetworkTest {
         assertNull("nothing to know it by", HomeNetwork.lookOf(emptyList(), listOf(ip("2001:db8::1") to 64), listOf(ip("192.0.2.1")), ""))
     }
 
+    /** As Android: of the routes that lead to an address, the one that says most of it counts. */
+    @Test fun aVpnCarriesWhatItsClosestRouteSays() {
+        fun via(vararg r: HomeNetwork.Route) = HomeNetwork(any = true, vpn = true, routes = r.toList())
+        val all = HomeNetwork.Route("0.0.0.0", 0)
+        val tail = HomeNetwork.Route("100.64.0.0", 10)
+        assertTrue(via(tail).carries("100.127.255.255"))
+        assertFalse(via(tail).carries("100.128.0.0"))
+        assertTrue(via(HomeNetwork.Route("100.101.102.103", 32)).carries("100.101.102.103"))
+        assertFalse(via(HomeNetwork.Route("100.101.102.103", 32)).carries("100.101.102.104"))
+        assertTrue(via(all).carries("100.64.0.1"))
+        assertFalse(via(all, tail.copy(through = false)).carries("100.64.0.1"))
+        assertTrue(via(tail.copy(through = false), HomeNetwork.Route("100.64.0.0", 16)).carries("100.64.0.1"))
+        assertFalse("a name", via(all).carries("harbour.example"))
+        assertFalse("off", via(all).copy(vpn = false).carries("100.64.0.1"))
+    }
+
     private val app = RuntimeEnvironment.getApplication()
 
     /** What Android says of the network that's in use. */
