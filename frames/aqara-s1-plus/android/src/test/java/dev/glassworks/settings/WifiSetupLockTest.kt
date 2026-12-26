@@ -54,6 +54,7 @@ import org.robolectric.shadows.ShadowNetworkCapabilities
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+        GeckoShadows.ShadowPreferences::class,
     ],
 )
 class WifiSetupLockTest {
@@ -245,6 +246,9 @@ class WifiSetupLockTest {
         }
     }
 
+    /** Without [GeckoShadows.ShadowPreferences] Gecko refuses it, and the app restarts a minute later: that ends the tests' process. */
+    private fun GeckoPinHarness.takesTheAddress() = assertFalse("Gecko takes the new address", logs("Glassworks").any { "restart deferred" in it })
+
     /** A new dashboard address counts as setup's start again (#4411), and is no way past the PIN. */
     @Test fun aNewAddressDoesntCarryTheUnlockedSetupAcross() {
         offline()
@@ -252,6 +256,7 @@ class WifiSetupLockTest {
             h.unlock()
             h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/lovelace/0"))
             h.advance(1_000)
+            h.takesTheAddress()
             h.controller.recreate()
             h.advance(3_000)
             assertFalse("locked", h.setup.isShowing)
@@ -266,6 +271,7 @@ class WifiSetupLockTest {
             h.unlock()
             h.newIntent(Intent().putExtra("url", "http://192.0.2.30:8123/lovelace/0"))
             h.advance(1_000)
+            h.takesTheAddress()
             h.controller.recreate()
             h.advance(3_000) // well before a lost network opens it by itself
             assertTrue(h.setup.isShowing)
@@ -285,6 +291,8 @@ class WifiSetupLockTest {
 
     @Test fun theScreenStaysOnAndSetupOpenWhileItsHotspotRuns() {
         offline()
+        // The waiting dots draw every frame, and this waits 13 minutes of them.
+        android.provider.Settings.Global.putFloat(app.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         panel { h ->
             h.unlock()
             hotspot.ask()
