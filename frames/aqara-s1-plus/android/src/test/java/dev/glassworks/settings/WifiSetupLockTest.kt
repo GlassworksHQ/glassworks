@@ -373,11 +373,16 @@ class WifiSetupLockTest {
         }
     }
 
+    /** Not for a moment either, before the lock's next look puts it away. */
+    private fun GeckoPinHarness.neverWelcomed() = assertFalse("a welcome came up", logs("Glassworks").any { "Welcome to Glassworks" in it })
+
     /** Setup's first scene is due (its answers were forgotten), on a panel that was set up and has a PIN. */
     @Test fun theWelcomeIsNoWayAroundThePin() {
         offline()
         panel(before = { SetupPrefs(app).reset() }) { h ->
+            h.neverWelcomed()
             h.staysLocked()
+            h.neverWelcomed()
             val texts = h.loadingTexts()
             assertTrue("the connecting screen isn't held for it: $texts", texts.any { it.startsWith(OfflineText.CONNECTING_TITLE) })
             h.opensWithThePin()
@@ -391,7 +396,7 @@ class WifiSetupLockTest {
         panel(before = { SetupPrefs(app).reset() }) { h ->
             set("signedOutHere", true, h.activity)
             h.advance(3_000)
-            assertFalse(h.setup.welcoming)
+            h.neverWelcomed()
             offline()
             h.staysLocked()
         }
