@@ -528,20 +528,22 @@ class GeckoBehaviourPinTest {
             power.setIsInteractive(!startOff)
             harness(prefs = {}).use { h ->
                 val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
-                h.advance(300)
+                // Advance one vsync at a time. Welcome caps how far it can move in a single frame.
+                repeat(18) { h.advance(16) }
                 assertTrue("the welcome is up", setup.welcoming)
                 assertFalse("before the button comes", SetupEyes.sees(setup, "Get started"))
                 if (!startOff) {
                     power.setIsInteractive(false)
                     h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
                 }
-                h.advance(4_000)
+                repeat(250) { h.advance(16) }
                 assertFalse("screen off", h.app.glassworks.screen.screenOn)
                 assertFalse("in the dark", SetupEyes.sees(setup, "Get started"))
                 power.setIsInteractive(true)
                 h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-                h.advance(4_000)
-                assertTrue(SetupEyes.texts(setup).toString(), SetupEyes.sees(setup, "Get started"))
+                repeat(250) { h.advance(16) }
+                assertTrue("screen on", h.app.glassworks.screen.screenOn)
+                assertTrue("after wake: ${SetupEyes.texts(setup)}, ${h.logs("Glassworks.Welcome")}", SetupEyes.sees(setup, "Get started"))
             }
         } finally {
             power.setIsInteractive(true)
