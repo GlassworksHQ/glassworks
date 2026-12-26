@@ -256,6 +256,36 @@ class HomeSummaryCardTest {
         assertEquals("a lock isn't climate's or an unset summary's", before.drop(1), listOf(climate, energy).map { it.rendersRun })
     }
 
+    /** #4654: the maintenance summary follows its batteries, problems and charging sensors, also as one joins or leaves them, and no other sensor of the home. */
+    @Test fun theMaintenanceSummaryWakesOnlyForWhatItCanShow() {
+        HaDisplay.applyRegistry(JSONObject().put("entity_categories", JSONObject().put("1", "diagnostic")).put("entities", JSONArray()
+            .put(JSONObject().put("ei", "sensor.battery").put("di", "phone"))
+            .put(JSONObject().put("ei", "binary_sensor.charging").put("di", "phone").put("ec", 1))))
+        put("sensor.battery", "50", "device_class" to "battery"); put("binary_sensor.charging", "off", "device_class" to "battery_charging")
+        put("sensor.power", "1", "device_class" to "power"); put("binary_sensor.motion", "off", "device_class" to "motion"); put("sensor.plain", "1")
+        val vv = render(summary("maintenance"))
+        val card = cards(vv).single()
+        fun after(what: String, renders: Int, line: String, change: () -> Unit) {
+            val before = card.rendersRun
+            change()
+            ShadowLooper.idleMainLooper()
+            assertEquals(what, renders, card.rendersRun - before)
+            assertEquals(what, listOf("Maintenance", line), lines(card))
+        }
+        after("none of them can show", 0, "All good") {
+            for (i in 1..50) { put("sensor.power", "$i", "device_class" to "power"); put("sensor.plain", "$i"); ShadowLooper.idleMainLooper() }
+            put("binary_sensor.motion", "on", "device_class" to "motion")
+        }
+        after("a battery", 1, "1 low battery") { put("sensor.battery", "5", "device_class" to "battery") }
+        after("its device charges", 1, "All good") { put("binary_sensor.charging", "on", "device_class" to "battery_charging") }
+        after("the charging sensor is gone", 1, "1 low battery") { store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("binary_sensor.charging"))) }
+        after("a new problem", 1, "1 low battery, 1 problem") { put("binary_sensor.leak", "on", "device_class" to "problem") }
+        after("one that becomes a battery", 1, "2 low batteries, 1 problem") { put("sensor.plain", "3", "device_class" to "battery") }
+        after("and is none any more", 1, "1 low battery, 1 problem") { put("sensor.plain", "3") }
+        after("then nothing of it counts", 0, "1 low battery, 1 problem") { put("sensor.plain", "4") }
+        after("the battery is gone", 1, "1 problem") { store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("sensor.battery"))) }
+    }
+
     @Test fun itsLinesGrowWithTheFontScale() {
         // 14 px on 1.6 and 12 px on 1.2, at the dashboard's font scale: at 1.5 the text isn't cut by a 1x line.
         put("light.kitchen", "on")
