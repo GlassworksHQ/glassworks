@@ -547,22 +547,25 @@ class DeviceParityReportTest {
                     // on either side, is weighed over that card's pixels too: not weighed (its text is still checked as text).
                     fun webBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (wr[0] - m), it[1] - (wr[1] - m), it[2], it[3]) }
                     fun vitroBox(r: ParityGates.Run) = (r.weighBox ?: r.box)?.let { intArrayOf(it[0] - (vr[0] - m), it[1] - (vr[1] - m), it[2], it[3]) }
-                    val weighed = pairs.filter { p ->
+                    // A line HA draws in several texts is measured as the one Vitro draws (JoinedTexts).
+                    val lines = JoinedTexts.of(pairs, webRuns)
+                    notes += lines.colors
+                    val weighed = lines.pairs.filter { p ->
                         !NeighbourSpill.onAnotherCard(p.web.box, wi, webCells, webNeighbour) && !NeighbourSpill.onAnotherCard(p.vitro?.box, vi, vitroCells, vitroNeighbour) &&
                             !outside.under(webBox(p.web)) && !outside.under(p.vitro?.let(::vitroBox))
                     }
                     val counts = WeightCounts()
-                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, webRuns, vitroRuns, counts)
+                    val prof = profiles(weighed, wpx, wb.width, wb.height, vpx, vb.width, vb.height, density, lines.runs, vitroRuns, counts)
                     val unjudged = counts.unjudged + counts.rowEnds
                     if (counts.flat > 0) notes += "Flat background for ${counts.flat} paired runs"
                     if (unjudged.isNotEmpty()) notes += "Weight and width not judged for ${unjudged.size} runs: ${unjudged.joinToString()}"
-                    val leftOut = pairs.filter { it !in weighed }
+                    val leftOut = lines.pairs.filter { it !in weighed }
                     // A run drawn off its place or cut off at the bottom is a text problem in every case, and one off the
                     // web's rows at either edge in a case that gates them (`text_rows`).
                     val rows = if (caseTextRows(id)) {
-                        ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns)
+                        ParityGates.rowProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, lines.runs, vitroRuns)
                     } else {
-                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, webRuns, vitroRuns, lefts = wr[0] to vr[0])
+                        ParityGates.placeProblems(weighed, wpx, wb.width, wb.height, wr[1], vpx, vb.width, vb.height, vr[1], density, notes, lines.runs, vitroRuns, lefts = wr[0] to vr[0])
                     }
                     // Neither a pass nor a fail where it isn't measured ([Gates.unmeasured]).
                     if (leftOut.isNotEmpty()) notes += (if (prof.isEmpty()) "weight and width not measured" else "weight and width not measured for some of its text") +
@@ -584,7 +587,7 @@ class DeviceParityReportTest {
                     gates = gates?.let { old -> worse(old, g) } ?: g
                     val accepted = if (!PixelShift.sameSize(ws[wi], dpr, vr) || !PixelShift.textsInPlace(pairs, wr, vr)) null else
                         PixelShift.judge(g, PixelShift.Crop(a, c, cw, ch, density, unread, textBoxes + masked, inkMask)) {
-                            reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, webRuns, vitroRuns)
+                            reweigh(g, weighed, wpx, wb.width, wb.height, wr, vpx, vb.width, vb.height, vr, density, lines.runs, vitroRuns)
                         }
                     accepted?.let { moves += it.moves }
                     unshifted = (accepted?.gates ?: g).let { next -> unshifted?.let { old -> worse(old, next) } ?: next }

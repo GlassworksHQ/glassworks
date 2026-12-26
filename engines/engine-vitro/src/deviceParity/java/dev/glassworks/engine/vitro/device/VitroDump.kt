@@ -9,6 +9,7 @@ import android.graphics.PathMeasure
 import android.graphics.Rect
 import android.os.Build
 import android.text.Layout
+import android.text.StaticLayout
 import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
@@ -20,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.ChartTips
 import dev.glassworks.engine.vitro.cards.ChartView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.InputValueText
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
@@ -41,6 +43,8 @@ import dev.glassworks.engine.vitro.ui.SidebarStackLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -822,53 +826,63 @@ object VitroDump {
         overlayHost: View? = null,
         overlayRect: Rect? = null,
     ) {
+        // Behind an open menu or sheet, as the web probe leaves it out.
+        fun behind(view: View, run: JSONObject): Boolean {
+            if (overlayHost == null || overlayRect == null || isDescendantOf(view, overlayHost)) return false
+            val b = run.optJSONObject("box") ?: return false
+            return overlayRect.contains(b.getInt("x") + b.getInt("w") / 2, b.getInt("y") + b.getInt("h") / 2)
+        }
         val runs = drawnTexts(root).flatMap { d ->
             RunColor.ranges(d.text, d.paint).map { d to it }
         }.mapNotNull { (d, part) ->
-            val r = run(d, part, root, slotIndex, density) ?: return@mapNotNull null
-            if (overlayHost != null && overlayRect != null && !isDescendantOf(d.view, overlayHost)) {
-                val b = r.optJSONObject("box")
-                if (b != null) {
-                    val cx = b.getInt("x") + b.getInt("w") / 2
-                    val cy = b.getInt("y") + b.getInt("h") / 2
-                    if (overlayRect.contains(cx, cy)) return@mapNotNull null
-                }
-            }
+            val r = run(d, part, root, slotIndex, density)?.takeUnless { behind(d.view, it) } ?: return@mapNotNull null
             d.view to r
         }
         val under = covered(runs)
         runs.forEachIndexed { k, r -> if (k !in under) texts.put(r.second) }
         // Text a view draws on its canvas (a thermostat's dial, a gauge, a tapped chart's box, in a window of its own): read
-        // as it's drawn (CanvasTexts, #4409). One that draws none is described for screen readers: present, with nothing to
-        // measure, as the host harness reads it (ParityViews.describedViews). A chart's own texts are in `charts`, and what a [DrawnTextSource] reports is read above.
+        // as it's drawn (CanvasTexts, #4409). Only a view that draws none is described for screen readers: present, with
+        // nothing to measure, as the host harness reads it (ParityViews.describedViews). One that draws text nobody could read
+        // isn't, so what the web shows there is missing here and fails. A chart's own texts are in `charts`.
         val drawing = all(root).filter { it !is TextView && it !is ViewGroup && !it.contentDescription.isNullOrBlank() && it.width > 0 && it.height > 0 && shown(it, root) }
         val box = ChartTips.owner?.takeIf { isDescendantOf(it, root) }?.let { ChartTips.placed?.first }?.let { all(it).firstOrNull { v -> v is ChartTips.Box } }
         for (v in drawing + listOfNotNull(box)) {
-            val read = if (v is ChartView) emptyList() else canvasRuns(v, if (v === box) null else root, slotIndex, density)
-            read.forEach(texts::put)
-            if (read.isEmpty()) described.put(JSONObject().put("slot", slotIndex).put("text", readable(v.contentDescription)))
+            val read = if (v is ChartView) null else CanvasTexts.read(v)
+            if (read?.draws != true) {
+                described.put(JSONObject().put("slot", slotIndex).put("text", readable(v.contentDescription)))
+                continue
+            }
+            canvasRuns(v, read.texts, if (v === box) v else root, slotIndex, density).filterNot { behind(v, it) }.forEach(texts::put)
         }
     }
 
-    /** Each text [view] draws on its canvas, as [run] gives a laid-out one. [slot]: the card it's in, which may cut it. */
-    private fun canvasRuns(view: View, slot: View?, slotIndex: Int, density: Float): List<JSONObject> {
+    /** Each of the texts [view] draws on its canvas, as [run] gives a laid-out one. [slot]: the card it's in, which may cut it. */
+    private fun canvasRuns(view: View, drawn: List<CanvasTexts.Drawn>, slot: View, slotIndex: Int, density: Float): List<JSONObject> {
         val at = screen(view)
-        val clip = if (slot == null) Rect(at[0], at[1], at[0] + view.width, at[1] + view.height) else SlotClip.visibleRect(view, slot) ?: return emptyList()
-        val reported = (view as? DrawnTextSource)?.drawnTexts().orEmpty().map { readable(it.text) }
-        val drawn = CanvasTexts.read(view)
+        val reported = (view as? DrawnTextSource)?.drawnTexts().orEmpty()
         return drawn.mapNotNull { t ->
-            if (reported.any { readable(t.text) in it }) return@mapNotNull null
-            val box = RunBox.glyphs(at[0] + t.left, at[0] + t.right, at[1] + t.baseline, t.paint.fontMetrics, t.paint, t.text, 0, t.text.length)
-            // Its sides to the nearest px, as the report rounds the web's, and no further than the px the next text starts on:
-            // a dial's unit starts where its number ends, and that px holds the unit's ink.
-            val next = drawn.filter { it !== t && it.left > (t.left + t.right) / 2 && it.baseline > t.baseline - t.paint.textSize && it.baseline <= t.baseline + 1f }.minOfOrNull { it.left }
-            box.left = (at[0] + t.left).roundToInt()
-            box.right = max(box.left + 1, min((at[0] + t.right).roundToInt(), next?.let { (at[0] + it).toInt() } ?: Int.MAX_VALUE))
-            if (!clip.contains(box.centerX(), box.centerY())) return@mapNotNull null
-            JSONObject().put("slot", slotIndex).put("text", readable(t.text)).put("visible", readable(t.text)).put("lines", 1).put("ellipsized", t.text.endsWith('…'))
-                .put("box", rect(box)).put("size", (t.paint.textSize / density).toDouble()).put("weight", weightOf(t.paint))
-                .put("color", String.format("#%08x", t.paint.color)).put("view", view.javaClass.simpleName).put("canvas", true)
+            if (reported.any { isLineOf(it, t) }) return@mapNotNull null
+            val wide = ceil(t.paint.measureText(t.text)).toInt() + 1
+            val layout = StaticLayout.Builder.obtain(t.text, 0, t.text.length, t.paint, wide).setIncludePad(false).build()
+            val d = Drawn(view, t.text, layout, t.left - layout.getLineLeft(0), t.baseline - layout.getLineBaseline(0), t.paint, t.clip)
+            val r = run(d, RunColor(0, t.text.length, t.paint.color, t.paint), slot, slotIndex, density) ?: return@mapNotNull null
+            if (r.getString("visible") == readable(t.text)) {
+                // Its sides to the nearest px, as the report rounds the web's, and no further than the px the next text starts on:
+                // a dial's unit starts where its number ends, and that px holds the unit's ink.
+                val next = drawn.filter { it !== t && it.left > (t.left + t.right) / 2 && it.baseline > t.baseline - t.paint.textSize && it.baseline <= t.baseline + 1f }.minOfOrNull { it.left }
+                val left = (at[0] + t.left).roundToInt()
+                val right = min((at[0] + t.right).roundToInt(), next?.let { (at[0] + it).toInt() } ?: Int.MAX_VALUE)
+                r.getJSONObject("box").put("x", left).put("w", max(1, right - left))
+            }
+            r.put("ellipsized", t.text.endsWith('…')).put("canvas", true)
         }
+    }
+
+    /** Whether [t] is a line, or part of one, of a text its view reports itself: the same words on the same baseline. */
+    private fun isLineOf(reported: EntityRowView.DrawnText, t: CanvasTexts.Drawn): Boolean = (0 until reported.layout.lineCount).any { i ->
+        val l = reported.layout
+        abs(reported.top + reported.lineShift(i) + l.getLineBaseline(i) - t.baseline) <= 2f &&
+            readable(t.text) in readable(l.text.subSequence(l.getLineStart(i), l.getLineEnd(i)))
     }
 
     /** Stable toast id the device parity runner assigns to its configured notification (#2213). */
