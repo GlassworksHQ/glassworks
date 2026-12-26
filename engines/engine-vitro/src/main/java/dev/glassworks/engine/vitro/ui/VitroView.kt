@@ -362,6 +362,9 @@ class VitroView(
     var drawnDashboard: () -> String? = { null }
     var onThemeResolved: ((ResolvedTheme) -> Unit)? = null
 
+    /** What [dev.glassworks.engine.vitro.icons.IconSets] reads this view's icons with ([followIcons]). */
+    internal var iconSets: dev.glassworks.engine.vitro.icons.IconSets.Host? = null
+
     /**
      * The page's [VitroSession] for the Home Assistant it shows: every view build, More Info sheet and backdrop makes
      * its cards' contexts on it ([cardContext]). The engine sets it when the page's origin changes, and clears it when
@@ -369,7 +372,7 @@ class VitroView(
      */
     var session: VitroSession? = null
         set(value) {
-            field = value.also { followIcons(field, it) }
+            field = value.also(::followIcons)
             value?.stateDraws?.sheetOpen = { sheetOpen }
             value?.graphTurns?.frames = scheduler
             value?.viewport = viewport

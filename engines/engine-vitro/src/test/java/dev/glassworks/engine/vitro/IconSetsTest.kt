@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.cards.MdIconSpan
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -29,6 +30,7 @@ import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.BubblePopUps
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.ui.IdleBlock
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -535,6 +537,49 @@ class IconSetsTest {
             assertEquals(null, IconSets.unread(names, page.scripts))
         } finally {
             VitroClock.reset()
+        }
+    }
+
+    /** A block over the page has the page's connection and icons of its own: gone, or built again, it leaves the page's asking as it was. */
+    @Test fun aBlockOverThePageLeavesItsIconsAlone() {
+        file("/set.js", set)
+        val base = server()
+        for (again in listOf(false, true)) {
+            IconSets.resetForTests()
+            File(temporary.root, HaPageData.ICONS_CACHE).deleteRecursively()
+            var title = "One"
+            var changed: ((JSONObject) -> Unit)? = null
+            val store = EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }
+            val view = VitroView(activity, store, 0xFF000000.toInt())
+            view.useTestSession(testSession(
+                store, base,
+                callWs = { msg, done ->
+                    if (msg.optString("type") == "lovelace/config") done(true, JSONObject("""{"views": [{"title": "$title", "cards": [{"type": "tile", "entity": "light.desk"}]}]}"""), null)
+                    else done(false, null, null)
+                },
+                subscribeWs = { msg, onEvent, _ -> if (msg.optString("event_type") == "lovelace_updated") changed = onEvent; { } },
+            ))
+            view.resourcesList = listOf(LovelaceResource("/set.js", "module"))
+            view.setDashboard(views("""{"type": "tile", "entity": "light.desk"}"""), null)
+            activity.setContentView(view)
+            val blocks = ArrayList<View?>()
+            val block = IdleBlock(view, ViewBlock("idle", null, 360, true), mayOpen = { true }, inFrontend = { false }) { v, _ -> blocks += v }
+            block.open()
+            pass(5)
+            if (again) {
+                title = "Two"
+                changed!!(JSONObject().put("data", JSONObject().put("url_path", "idle")))
+                pass(5)
+            } else {
+                block.close()
+            }
+            assertEquals("$again: shown", if (again) 2 else 1, blocks.filterNotNull().size)
+            assertTrue("what nobody holds is collected", isLetGo(asks = false))
+            repeat(5) { System.gc(); System.runFinalization() }
+            val wide = MdiIcons.pathFor("tst:wide")
+            pass(40)
+            assertFalse("built again $again: the icon comes", wide.isEmpty)
+            block.close()
         }
     }
 
