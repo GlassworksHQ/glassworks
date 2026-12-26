@@ -115,7 +115,7 @@ internal fun normalLineOf(tv: TextView, exact: Boolean = false): Pair<Int, Float
 private fun otherFontsLine(tv: TextView): IntArray? {
     val em = 1_000f
     // Before Android 9 a layout doesn't say so: the "▸" of a speaker's place comes from a font that reaches this far there too.
-    val line = if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P && '\u25B8' in tv.text) intArrayOf(1_069, 293)
+    val line = if (!dev.glassworks.platform.Platform.hasFallbackLineSpacing && '\u25B8' in tv.text) intArrayOf(1_069, 293)
     else HaControlSelectMenu.fallbackLine(android.text.TextPaint(tv.paint).apply { textSize = em }, tv.text)
     val own = android.text.TextPaint(tv.paint).apply { textSize = em }.fontMetrics
     if (line[0] <= -own.ascent + 1 && line[1] <= own.descent + 1) return null
