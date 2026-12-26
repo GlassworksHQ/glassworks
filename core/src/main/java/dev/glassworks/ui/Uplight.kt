@@ -330,10 +330,17 @@ class Uplight(context: Context) : View(context) {
     /** Keep one next picture off screen. If asked for while still baking, that same job finishes the change. */
     fun prepare(wash: UplightMath.Wash) {
         val key = key(wash) ?: return
-        if (key == prepared || key == baking || key == lightIs) return
-        prepared = key
-        prepareFailed = false
-        ready = null
+        if (key == prepared || key == lightIs) return
+        if (key == baking) {
+            // An explicit request can retry the foreground light without waiting for the panel to wake.
+            if (!failed) return
+            failed = false
+            baking = key
+        } else {
+            prepared = key
+            prepareFailed = false
+            ready = null
+        }
         bake(key)
     }
 
