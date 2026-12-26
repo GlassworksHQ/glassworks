@@ -100,9 +100,12 @@ class CardShadowsTest {
 
     @Test fun sections() = show("""{"type":"sections","sections":[{"cards":[$tile,$tile]},{"cards":[$tile]}]}""").run { assertOnGround(3) }
 
-    @Test fun panel() = show("""{"type":"panel","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""").run {
-        assertTrue(cards.none { it.drawsShadow })
-        picture().let { bmp -> cards.forEach { assertRing(it, bmp, by = 3) } }
+    /** A panel view's cards have no shadow of the theme's, as in Home Assistant, only one of their own. */
+    @Test fun panel() {
+        val own = """{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card { box-shadow: 0 0 0 6px rgb(255,0,0); }"}}"""
+        show("""{"type":"panel","cards":[{"type":"vertical-stack","cards":[$tile,$own]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 20px rgb(0,0,255)")
+        assertTrue("none draws its own", cards.none { it.drawsShadow || it.elevation != 0f })
+        assertRing(cards[1], picture(), by = 3)
     }
 
     /** Over the section's own color, not under it. */
