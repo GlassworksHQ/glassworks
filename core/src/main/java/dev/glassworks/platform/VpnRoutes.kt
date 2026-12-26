@@ -10,5 +10,10 @@ import android.os.Build
 /** What a VPN says of where it leads. */
 internal object VpnRoutes {
     /** Whether what [route] is for goes through the VPN. From Android 13 one may also be for addresses it leaves out. */
-    fun leadsThrough(route: RouteInfo): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || route.type == RouteInfo.RTN_UNICAST
+    fun leadsThrough(route: RouteInfo): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || Api33.leadsThrough(route)
+
+    /** In a class of its own: Android 10 can't verify one that calls this. */
+    private object Api33 {
+        fun leadsThrough(route: RouteInfo): Boolean = route.type == RouteInfo.RTN_UNICAST
+    }
 }
