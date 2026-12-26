@@ -207,6 +207,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         // their text on every render, so the same text is told apart char by char, with no copy of it.
         if (TextUtils.equals(text, lastText)) return
         lastText = text?.toString()
+        ownPx = -1
         // A new text may need the mark the old one didn't, or none. Showing it sets the text again, which is the same.
         direct()
         if (!measuring && !clip && oneLine()) recut()
@@ -313,21 +314,76 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         measuredHeightSpec = heightMeasureSpec
         measuring = true
         try {
+            if (measureInOwnBox(widthMeasureSpec, heightMeasureSpec)) return
             measureText(widthMeasureSpec, heightMeasureSpec)
-            askForGeckosWidth(widthMeasureSpec, heightMeasureSpec)
+            rememberOwnBox(widthMeasureSpec)
         } finally {
             measuring = false
         }
     }
 
-    /** Asked how wide it wants to be, the text asks for the px it's then cut by ([geckosWholePx]). */
-    private fun askForGeckosWidth(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY || clip || gecko || !oneLine()) return
-        val most = limit(widthMeasureSpec) ?: Int.MAX_VALUE
-        if (measuredWidth >= most) return
-        val pads = compoundPaddingLeft + compoundPaddingRight
-        val wants = geckosWholePx(measuredWidth - pads, cutPaint()) + pads
-        if (wants in measuredWidth + 1..most) super.onMeasure(MeasureSpec.makeMeasureSpec(wants, MeasureSpec.EXACTLY), heightMeasureSpec)
+    /**
+     * The box this text asked for itself, when a measure left it the choice: its content's whole px (-1: none that needs care), and GeckoView's
+     * width, up to a px more ([geckosWidthPast]). Given just that box, it's shown whole. It asks for the same px either way, so what adds up
+     * widths (a row of chips, a legend) wraps where it did.
+     */
+    private var ownPx = -1
+    private var ownWidth = 0f
+
+    /** [layOutWhole] laid the line out a px wider than its box; and [originPx] is its. */
+    private var laidOutWider = false
+    private var ownOrigin = false
+
+    private fun asksItself(widthMeasureSpec: Int) = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.EXACTLY && !clip && oneLine() &&
+        measuredWidth < (limit(widthMeasureSpec) ?: Int.MAX_VALUE)
+
+    private fun rememberOwnBox(widthMeasureSpec: Int) {
+        // Given no more than it takes, it wasn't asked.
+        if (gecko || !asksItself(widthMeasureSpec)) return
+        val px = measuredWidth - compoundPaddingLeft - compoundPaddingRight
+        val width = geckosWidthPast(px, laidOutWider, cutPaint())
+        ownPx = if (width != null) px else -1
+        ownWidth = width ?: 0f
+    }
+
+    private fun measureInOwnBox(widthMeasureSpec: Int, heightMeasureSpec: Int): Boolean {
+        val limit = limit(widthMeasureSpec) ?: return false
+        if (ownPx < 0 || limit - compoundPaddingLeft - compoundPaddingRight != ownPx || clip || exactBox != null || !oneLine()) return false
+        direct()
+        // [direct] can set the text anew.
+        if (ownPx < 0 || gecko && !fitsAgain(ownWidth)) return false
+        memoValid = false
+        dropOwnOrigin()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (androidKeep() != GeckoTextCut.WHOLE) layOutWhole(heightMeasureSpec)
+        return true
+    }
+
+    /** TextView's own measure. A text that's a whole px wide to a hair, it cuts in the px it asked for itself: not so here. */
+    private fun measureAsAndroid(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        dropOwnOrigin()
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (asksItself(widthMeasureSpec) && androidKeep() != GeckoTextCut.WHOLE) layOutWhole(heightMeasureSpec)
+    }
+
+    /** Lays the line out a px wider than the view, which keeps its size, and draws it from the box's left. */
+    private fun layOutWhole(heightMeasureSpec: Int) {
+        val width = measuredWidth
+        super.onMeasure(MeasureSpec.makeMeasureSpec(width + 1, MeasureSpec.EXACTLY), heightMeasureSpec)
+        setMeasuredDimension(width, measuredHeight)
+        laidOutWider = true
+        // A centered or right-aligned line starts up to that px too far right. (On a line that scrolls, TextView sees to it.)
+        val left = layout?.getLineLeft(0) ?: 0f
+        if (left <= 0f || left > 1f || centreExactly || rtlEllipsis) return
+        originPx = -left
+        ownOrigin = true
+    }
+
+    private fun dropOwnOrigin() {
+        laidOutWider = false
+        if (!ownOrigin) return
+        originPx = 0f
+        ownOrigin = false
     }
 
     /**
@@ -386,7 +442,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         direct()
         if (!clip && memoHit(widthMeasureSpec)) {
             if (memoGecko && centredWidth > 0) return measureCentred(limit(widthMeasureSpec)!!, heightMeasureSpec)
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            measureAsAndroid(widthMeasureSpec, heightMeasureSpec)
             if (memoGecko) keepWholeWidth(memoWants, limit(widthMeasureSpec), widthMeasureSpec, heightMeasureSpec)
             return
         }
@@ -407,7 +463,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
             remember(widthMeasureSpec, measureCut(box, limit, widthMeasureSpec, heightMeasureSpec))
             return
         }
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        measureAsAndroid(widthMeasureSpec, heightMeasureSpec)
         val l = layout
         if (box == null || !oneLine() || l == null || l.lineCount == 0 ||
             (!cutFromRight && l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT)) {
