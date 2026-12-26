@@ -88,6 +88,7 @@ internal class BigPictures(private val limit: Long) {
             if (far === owner) return false
             hold.letGo()
         }
+        waiting -= owner
         listen()
         return true
     }
@@ -326,7 +327,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             // Not while the one that asked is still counting what it holds ([BigPictures.hold]).
             val (ask, turn) = asked to ++step
             ctx.main.post {
-                if (ask == asked && turn == step) put(cached)
+                if (stillSmall(ask, turn)) put(cached)
                 pictures.copiedFrom(bitmap, view)
             }
             pictures.await(this)
@@ -348,7 +349,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             ctx.main.post {
                 // Unless another picture, or this one sharp again, came first.
                 if (copy != null && key != null) VitroImageCache.putBitmap(key, copy, generation, trim)
-                if (ask == asked && turn == step) {
+                if (stillSmall(ask, turn)) {
                     natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
                     put(copy ?: bitmap)
                     if (copy == null) {
@@ -360,6 +361,13 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             }
         }
         pictures.await(this)
+    }
+
+    /** The copy can arrive after a scroll back but before the next look. Reclaim the original while it's still shown. */
+    private fun stillSmall(ask: Int, turn: Int): Boolean {
+        if (ask != asked || turn != step) return false
+        if (shrinking != null && away() == 0 && due()) sharpen()
+        return turn == step
     }
 
     /** Whether its box needs a sharper copy than the one shown. */
