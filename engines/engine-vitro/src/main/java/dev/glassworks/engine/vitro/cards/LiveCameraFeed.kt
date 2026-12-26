@@ -415,8 +415,8 @@ internal class LiveCameraFeed(
         if (SystemClock.elapsedRealtime() - hiddenAt >= LONG_HIDE_MS) forgetFailures()
         // WebRTC connects afresh: HLS beside it waits its turn again.
         extraDue = false
-        // Nothing of before is on screen (a closed player): a fresh still while the stream connects.
-        if (slots.values.none { it.hasFrame }) snapshot()
+        // A closed or paused player shows nothing of before: a fresh still while the stream connects, as the one there can be hours old.
+        snapshot()
         // A video camera takes its slot again first; without one it goes to MJPEG (recompute closes the rest). A camera
         // that was capped before it hid starts over too: recompute asks for a slot, or waits for one, from its plan now.
         capped = false

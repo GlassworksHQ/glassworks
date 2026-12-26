@@ -1938,19 +1938,37 @@ class LiveCameraFeedTest {
         assertTrue(WEB_RTC in other.runningKinds)
     }
 
-    private fun playing(ctx: VitroCardContext = context(store()), firstMs: Long = 42): LiveCameraFeed {
-        val f = feed(ctx)
+    private fun playing(ctx: VitroCardContext = context(store()), firstMs: Long = 42, kind: CameraStreamKind = WEB_RTC, f: LiveCameraFeed = feed(ctx)): LiveCameraFeed {
         f.start()
         idle()
-        picture(firstMs)
+        picture(firstMs, kind)
         return f
     }
 
     /** The open stream shows its first picture, [ms] after its start. */
-    private fun picture(ms: Long = 42) {
-        live(WEB_RTC).frame()
-        live(WEB_RTC).listener?.onFirstFrame(ms)
+    private fun picture(ms: Long = 42, kind: CameraStreamKind = WEB_RTC) {
+        live(kind).frame()
+        live(kind).listener?.onFirstFrame(ms)
         idle()
+    }
+
+    /** What shows until a rested camera is live again is a new still, not the one from before, which can be hours old: with a paused player too. */
+    @Test
+    fun aCameraThatWakesAsksForANewStill() {
+        closesWhenHiddenFor += WEB_RTC
+        for (kind in listOf(WEB_RTC, HLS)) {
+            capabilities = JSONObject().put("frontend_stream_types", JSONArray().put(if (kind == HLS) "hls" else "web_rtc"))
+            var asked = 0
+            val f = playing(kind = kind, f = LiveCameraFeed(context(store()), "camera.porch", { "/api/camera_proxy/camera.porch?token=t" }, host = FrameLayout(activity)) {})
+            f.snapshotsForTests = { asked++ }
+            f.seen(3_000, 1000)
+            ms(CameraRest.AFTER_MS)
+            assertEquals("$kind rests", 0, CameraVideoBudget.inUse)
+            assertEquals("$kind asks for none meanwhile", 0, asked)
+            f.seen(500, 1000)
+            assertEquals("$kind wakes", 1, asked)
+            f.stop()
+        }
     }
 
     /** Out of sight for half a minute with nothing moving, a camera rests: its stream closes, and opens again as its card comes near (#1549). */
@@ -2005,12 +2023,15 @@ class LiveCameraFeedTest {
     @Test
     fun aSlowCameraStaysOpenAndNoneWakesAtAnothersCost() {
         closesWhenHiddenFor += WEB_RTC
-        val slow = playing(firstMs = CameraRest.SLOW_MS + 1)
-        slow.seen(3_000, 1000)
-        ms(CameraRest.AFTER_MS)
-        assertEquals("slow to start", listOf(WEB_RTC), slow.runningKinds)
-        slow.stop()
-        assertEquals("HLS has longer", listOf(false, true), listOf(CameraRest.SLOW_HLS_MS, CameraRest.SLOW_HLS_MS + 1).map { CameraRest.slow(HLS, it) })
+        for ((kind, limit) in listOf(WEB_RTC to CameraRest.SLOW_MS, HLS to CameraRest.SLOW_HLS_MS)) for (over in listOf(false, true)) {
+            capabilities = JSONObject().put("frontend_stream_types", JSONArray().put(if (kind == HLS) "hls" else "web_rtc"))
+            val f = playing(firstMs = if (over) limit + 1 else limit, kind = kind)
+            f.seen(3_000, 1000)
+            ms(CameraRest.AFTER_MS)
+            assertEquals("$kind, over its limit: $over", if (over) 1 else 0, CameraVideoBudget.inUse)
+            f.stop()
+        }
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
 
         CameraVideoBudget.max = 1
         val below = playing()
