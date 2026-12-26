@@ -104,7 +104,12 @@ internal fun VitroCardContext.pageSize(size: PageSize): Float {
 }
 
 /** [weight] as the card or the theme sets it, else Home Assistant's. */
-internal fun VitroCardContext.pageWeight(weight: PageWeight): Int = cssVar(weight.variable)?.let(ThemeResolver::parseFontWeight) ?: weight.css
+internal fun VitroCardContext.pageWeight(weight: PageWeight): Int {
+    val value = cssVar(weight.variable) ?: return weight.css
+    val number = value.toFloatOrNull()
+    if (number != null && number !in 1f..1000f) return weight.css
+    return ThemeResolver.parseFontWeight(value) ?: weight.css
+}
 
 /**
  * [cssVar] as a box's width or height in CSS px, or null for HA's own: nothing sets it, or it's no length that Vitro reads,

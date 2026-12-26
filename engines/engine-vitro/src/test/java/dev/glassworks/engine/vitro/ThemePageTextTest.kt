@@ -47,6 +47,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** The text size and weights a theme sets for the whole page (`--ha-font-size-l`, `--ha-font-weight-medium` and `-bold`) reach the texts Home Assistant gives them to. */
 @RunWith(RobolectricTestRunner::class)
@@ -147,15 +148,36 @@ class ThemePageTextTest {
         assertEquals(button(null) + 12f, button("26px").toFloat(), 1f)
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPlantNameOnAPictureKeepsItsSixteenPixelLinesWhenItWraps() {
+        store.putLocal(EntityState("plant.fern", "ok", mapOf("entity_picture" to "/local/fern.png")))
+        val ctx = ctx(mapOf("ha-font-size-l" to "15px"))
+        fun height(name: String): Int {
+            val config = LovelaceParser.parseCard(JSONObject("""{"type":"plant-status","entity":"plant.fern","name":"$name"}"""))
+            val card = PlantStatusCardView(ctx, config)
+            card.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(140f), View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            val header = texts(card).single { it.text.toString() == name }
+            assertEquals(15f * ctx.dp, header.textSize, 0.01f)
+            assertEquals(if (name == "Fern") 1 else 2, header.lineCount)
+            assertEquals(ctx.px(16f * header.lineCount), header.measuredHeight - header.paddingTop - header.paddingBottom)
+            return card.measuredHeight
+        }
+        assertEquals(height("Fern") + ctx.px(16f), height("Greenhouse Fern"))
+    }
+
     /** These read the variables in Home Assistant's own style sheets: `.time-parts` and Markdown's `h2`. */
     @Test fun theClocksDigitsAndAMarkdownHeadingToo() {
-        for ((vars, digits, heading) in listOf(Triple(emptyMap(), 500, 700), Triple(mapOf("ha-font-weight-medium" to "300", "ha-font-weight-bold" to "900"), 300, 900))) {
-            val clock = ClockCardView(ctx(vars), LovelaceParser.parseCard(JSONObject("""{"type":"clock"}""")))
-            assertTrue("$vars: ${texts(clock).map { it.text }}", texts(clock).any { it.typeface === VitroFonts.system(digits) })
-            val markdown = MarkdownCardView(ctx(vars), LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"## Bins"}""")))
+        fun check(ctx: VitroCardContext, digits: Int, heading: Int) {
+            val clock = ClockCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"clock"}""")))
+            assertTrue("digits at $digits", texts(clock).any { it.typeface === VitroFonts.system(digits) })
+            val markdown = MarkdownCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"## Bins"}""")))
             val faces = texts(markdown).flatMap { t -> listOf(t.typeface) + ((t.text as? Spanned)?.getSpans(0, t.text.length, MdTypefaceSpan::class.java)?.map { it.face }.orEmpty()) }
-            assertTrue("$vars: ${texts(markdown).map { it.text }}", faces.any { it === VitroFonts.system(heading) })
+            assertTrue("heading at $heading", faces.any { it === VitroFonts.system(heading) })
         }
+        val theme = mapOf("ha-font-weight-medium" to "300", "ha-font-weight-bold" to "900")
+        check(ctx(emptyMap()), 500, 700)
+        check(ctx(theme), 300, 900)
+        check(ctx(theme, mapOf("ha-font-weight-medium" to "900", "ha-font-weight-bold" to "300")), 900, 300)
     }
 
     @Test fun theLogbooksDatesAndTheCalendarListsDaysToo() {
@@ -171,7 +193,7 @@ class ThemePageTextTest {
     @Test fun theCardsOwnComesFirstAndNonsenseIsNone() {
         val own = ctx(mapOf("ha-font-weight-medium" to "600"), mapOf("ha-font-weight-medium" to "300"))
         assertEquals(300, own.pageWeight(PageWeight.MEDIUM))
-        for (bad in listOf("heavy", "", "inherit", "var(--none)", "12px")) assertEquals(bad, 500, ctx(mapOf("ha-font-weight-medium" to bad)).pageWeight(PageWeight.MEDIUM))
+        for (bad in listOf("heavy", "", "inherit", "var(--none)", "12px", "0", "-5", "1001")) assertEquals(bad, 500, ctx(mapOf("ha-font-weight-medium" to bad)).pageWeight(PageWeight.MEDIUM))
         assertEquals(700, ctx(mapOf("ha-font-weight-bold" to "bold")).pageWeight(PageWeight.BOLD))
     }
 
