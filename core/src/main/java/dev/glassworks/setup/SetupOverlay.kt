@@ -1027,6 +1027,14 @@ class SetupOverlay(
     /** Continue on the Panes step, in this process (SetupInputs.panesChosen). */
     val panesChosen: Boolean get() = panes.chosen
 
+    /** Back opens a completed pane's step. Once it asks again it becomes the current step on the next tick. */
+    fun paneFacts(step: SetupStep): PaneStepFacts {
+        val m = model
+        val reopened = m != null && !m.preview && SetupFlow.PANES in m.done &&
+            (m.step == step.id || viewing == step.id && step.id in m.done)
+        return PaneStepFacts(step.id, step.done(), step.reason, wanted(step.id), reopened)
+    }
+
     /** The step [id] of a pane belongs to a pane that is on: as chosen on the Panes step, else as it runs. */
     fun wanted(id: String): Boolean = stepsById[id]?.let { wanted(it.first) } ?: true
 
