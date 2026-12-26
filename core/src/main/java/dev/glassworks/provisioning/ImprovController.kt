@@ -298,7 +298,7 @@ object ImprovController {
     fun connectFromInstaller(
         ssid: String,
         psk: String,
-        /** Where it came from: Kiln over USB, or the panel's setup page. The done card says so. */
+        /** Where it came from: Kiln over USB, the panel's setup page, or its own screen. The done card says so. */
         via: ImprovDone.Via,
         hidden: Boolean? = null,
         done: ((WifiProvisioner.Outcome) -> Unit)? = null,
@@ -310,7 +310,7 @@ object ImprovController {
         }
         val seq = ++installerSeq
         Log.i(TAG, "installer Wi-Fi: joining the chosen network")
-        installerWifi = InstallerWifi(ssid, InstallerWifi.Phase.CONNECTING)
+        installerWifi = InstallerWifi(ssid, InstallerWifi.Phase.CONNECTING, via = via)
         installerJoining = true
         joinPath.sent(via, ssid)
         app.glassworks.screen.wake("installer wifi")
@@ -330,16 +330,30 @@ object ImprovController {
         return true
     }
 
+    /** Whether [joinsHere] has asked for the scan once: a device owner gets the permission for it that way. */
+    private var askedToScan = false
+
+    /**
+     * Somebody can pick a network on the panel's own screen and type its password: the app may join it without Android
+     * asking anybody, and may read what a scan finds. Elsewhere Android's own Wi-Fi page does it.
+     */
+    val joinsHere: Boolean
+        get() {
+            if (!initialized || !wifi.legacyApiAllowed) return false
+            if (!wifi.hasLocationAccess && !askedToScan) { askedToScan = true; wifi.scan() }
+            return wifi.hasLocationAccess
+        }
+
     private fun onInstallerOutcome(seq: Int, ssid: String, via: ImprovDone.Via, o: WifiProvisioner.Outcome) {
         settleUntil = SystemClock.elapsedRealtime() + SETTLE_MS
         val result = when (o) {
             is WifiProvisioner.Outcome.Connected -> {
                 Log.i(TAG, "installer Wi-Fi: connected to the chosen network")
-                InstallerWifi(ssid, InstallerWifi.Phase.CONNECTED, o.ip)
+                InstallerWifi(ssid, InstallerWifi.Phase.CONNECTED, o.ip, via = via)
             }
             is WifiProvisioner.Outcome.Failed -> {
                 Log.i(TAG, "installer Wi-Fi: joining the chosen network failed: $o")
-                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, o.reason, o.restored)
+                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, o.reason, o.restored, via)
             }
         }
         if (seq != installerSeq) return // superseded by a newer request: that one is on screen

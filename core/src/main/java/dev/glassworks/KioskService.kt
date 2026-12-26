@@ -165,7 +165,7 @@ open class KioskService : Service() {
         val scanFirst = dev.glassworks.setup.HotspotScanStep(
             scan = { done ->
                 ImprovController.scanFromInstaller { nets ->
-                    done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
+                    done(nets.map(dev.glassworks.setup.WifiNetwork::of))
                 }
             },
             store = { glassworks.hotspotScan = it },

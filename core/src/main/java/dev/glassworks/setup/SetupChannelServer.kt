@@ -138,7 +138,7 @@ object SetupChannelServer {
             val started = InstallerGlue.onMain { ImprovController.scanFromInstaller { got.set(it); done.countDown() } } == true
             if (!started) return emptyList()
             done.await(SCAN_WAIT_MS, TimeUnit.MILLISECONDS)
-            return got.get().map { WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") }
+            return got.get().map(WifiNetwork::of)
         }
 
         /** Joins as an installer's join, so the panel's Wi-Fi step shows the progress and the outcome. */

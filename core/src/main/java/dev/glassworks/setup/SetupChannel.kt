@@ -4,6 +4,7 @@
 
 package dev.glassworks.setup
 
+import dev.glassworks.improv.ScannedNetwork
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SetupOp
@@ -121,10 +122,26 @@ data class ChannelState(
 enum class DisplayEngine(val wire: String) { BROWSER("browser"), VITRO("vitro") }
 
 /** A network the panel sees: its name, its signal in dBm, and whether it asks for a password. */
-data class WifiNetwork(val ssid: String, val rssi: Int, val secure: Boolean) {
+data class WifiNetwork(
+    val ssid: String,
+    val rssi: Int,
+    val secure: Boolean,
+    /** How it's protected, as Improv says it ([ScannedNetwork.auth]: "WPA2/WPA3"); "" where nobody said. */
+    val auth: String = "",
+) {
+    private val kinds get() = auth.split('/')
+
+    /** It asks for a user name too (WPA Enterprise), which the panel can't send. */
+    val asksForUser: Boolean get() = kinds.any { it.endsWith("EAP") } && kinds.none { it == "WPA" || it == "WPA2" || it == "WPA3" }
+
+    /** [password] is shorter than any this network can have. */
+    fun tooShort(password: String): Boolean = password.length < 8 && kinds.any { it == "WPA" || it == "WPA2" }
+
     fun toJson(): JSONObject = JSONObject().put("ssid", ssid).put("rssi", rssi).put("secure", secure)
 
     companion object {
+        fun of(n: ScannedNetwork) = WifiNetwork(n.ssid, n.rssi, secure = n.auth != "NO", auth = n.auth)
+
         /** One entry per name, the strongest; strongest first. Hidden networks (no name) are left out. */
         fun list(seen: List<WifiNetwork>): List<WifiNetwork> =
             seen.filter { it.ssid.isNotEmpty() }.groupBy { it.ssid }.map { (_, same) -> same.maxBy { it.rssi } }.sortedByDescending { it.rssi }
