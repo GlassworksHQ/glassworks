@@ -772,7 +772,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun stop(anim: ValueAnimator) {
         anim.cancel()
         val v = (anim as? ObjectAnimator)?.takeIf { it.propertyName == View.ALPHA.name }?.target as? View ?: return
-        if (v.alpha == anim.animatedValue) v.alpha = restingAlpha.remove(anim) ?: return
+        if (v.alpha == anim.animatedValue) v.alpha = restingAlpha[anim] ?: return
     }
 
     private fun animEnded(anim: ValueAnimator) = anim.repeatCount != ValueAnimator.INFINITE && !anim.isStarted && anim.animatedFraction >= 1f
