@@ -193,6 +193,15 @@ show('ha');
 const events = new EventSource('/events');
 events.addEventListener('hello', async () => { $('log').textContent = ''; for (const l of await (await fetch('/log')).json()) line(l); refresh(); picture(); });
 events.addEventListener('state', refresh); events.addEventListener('frame', picture); events.addEventListener('log', (e) => line(JSON.parse(e.data)));
-events.onerror = () => { $('run').textContent = 'Studio ended. Start it again with ./gradlew shardStudio'; $('run').style.setProperty('--c', 'var(--fa)'); };
+let disconnectTimer;
+events.addEventListener('open', () => { clearTimeout(disconnectTimer); disconnectTimer = undefined; });
+events.addEventListener('error', () => {
+  // Allow EventSource to reconnect, but don't keep a camera live across failed retries.
+  disconnectTimer ??= setTimeout(() => {
+    if (S.running) draw({ ...S, running: false });
+    $('run').textContent = 'Studio ended. Start it again with ./gradlew shardStudio';
+    $('run').style.setProperty('--c', 'var(--fa)');
+  }, 5_000);
+});
 </script>
 </html>
