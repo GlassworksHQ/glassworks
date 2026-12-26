@@ -217,7 +217,8 @@ internal class LayerPool(context: Context) {
          * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills.
          */
         fun spillsPastCard(v: View): Boolean =
-            (v as? CardSurface)?.paintsPastEdges == true ||
+            // Its shadow too, drawn by itself or, with an elevation, by Android.
+            (v as? CardSurface)?.let { it.paintsPastEdges || !cardLayerWanted(0f, it.elevation) } == true ||
                 // layout-card's grid and columns are `overflow: visible` boxes: a `1fr` track at its card's min-content, or
                 // a column wider than the card, paints past it (HA: layout-card at 150 px holding a 254 px tile).
                 v is SpillsPastEdges ||
