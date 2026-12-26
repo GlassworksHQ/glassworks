@@ -1,0 +1,104 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import dev.glassworks.pane.PaneState
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsSection
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The Overview in Uplight (#4449): the lamp says how the panel is, and what to fix comes first. */
+class ManageOverviewPageTest {
+    private val f = ManageFixture()
+    private val b by lazy { f.Browser().apply { signInWithHa() } }
+    private fun page() = b.get("/").text().substringAfter("<main")
+    private fun count(html: String, what: String) = html.split(what).size - 1
+    private val down = Tile("Home Assistant", "Not connected", "homeassistant.local", Tile.Tone.PROBLEM, trouble = "Reconnecting to Home Assistant")
+
+    private fun pane(id: String, state: PaneState) { f.status = f.status.copy(panes = f.status.panes.map { if (it.id == id) it.copy(state = state) else it }) }
+
+    @Test fun allFineTheLampIsHighAndNoButtonIsWhite() {
+        val html = page()
+        assertTrue(html, html.contains("<h1>Everything's working</h1>"))
+        assertTrue(html.contains("""<div class="lamp" style="--h:1">"""))
+        assertEquals("one lamp a page", 1, count(html, "class=\"lamp"))
+        assertFalse(html.contains("pill primary"))
+        assertFalse(html.contains("class=\"alert\""))
+        assertFalse("no scripts", html.contains("<script"))
+    }
+
+    @Test fun aProblemSinksTheLampAndItsFixIsTheOneWhiteButton() {
+        pane("radio", PaneState(PaneState.Kind.PROBLEM, "ZHA disconnected"))
+        val html = page()
+        assertTrue(html, html.contains("<h1>Radio needs a look</h1>"))
+        assertTrue(html.contains("""style="--h:.3""""))
+        assertTrue(html.contains("<b>Radio</b><small>ZHA disconnected</small>"))
+        assertEquals(1, count(html, "pill primary"))
+        assertTrue(html.contains("""<a class="pill primary" href="/radio">Open settings</a>"""))
+        assertTrue("before the lamp", html.indexOf("class=\"alert\"") < html.indexOf("class=\"wall\""))
+        assertFalse("not all's well as well", html.substringBefore("class=\"wall\"").contains("dot ok"))
+    }
+
+    @Test fun whileThePanelIsOnItTheHeadlineSaysSo() {
+        f.status = f.status.copy(tiles = listOf(down) + f.status.tiles.drop(1))
+        val html = page()
+        assertTrue(html, html.contains("<h1>Reconnecting to Home Assistant</h1>"))
+        assertTrue(html.contains("<b>Home Assistant · Not connected</b><small>homeassistant.local</small>"))
+        assertFalse("nothing to open, so no white button", html.contains("pill primary"))
+    }
+
+    @Test fun severalProblemsAreCountedAndEachIsShown() {
+        f.status = f.status.copy(tiles = listOf(down) + f.status.tiles.drop(1))
+        pane("radio", PaneState(PaneState.Kind.PROBLEM, "ZHA disconnected"))
+        val html = page()
+        assertTrue(html, html.contains("<h1>2 need a look</h1>"))
+        assertEquals(2, count(html, "class=\"alert\""))
+        assertTrue(count(html, "pill primary") <= 1)
+    }
+
+    @Test fun aPaneCarriesItsSwitchWhichComesBackHere() {
+        var on = true
+        val switch = SettingsItem.Switch("Voice", "Listens for its wake word", { on }) { v, done -> on = v; done(null) }
+        f.status = f.status.copy(
+            panes = f.status.panes.map { if (it.id == "assist") it.copy(sectionId = "assist") else it },
+            sections = f.status.sections + SettingsSection("assist", "Voice", emptyList(), master = switch))
+        val html = page()
+        val voice = html.substringAfter("""<div class="pn on">""").substringBefore("""<div class="pn """)
+        assertTrue(voice, voice.contains("""<a href="/assist">Voice</a>""") && voice.contains("""role="switch" aria-checked="true" aria-label="Voice""""))
+        val r = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "assist", "key" to dev.glassworks.pane.SettingsChange.MASTER, "value" to "off", "from" to "overview"))
+        assertEquals("/#panes", r.headers["Location"])
+        assertFalse(on)
+        val own = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "assist", "key" to dev.glassworks.pane.SettingsChange.MASTER, "value" to "on", "from" to "//example.com"))
+        assertEquals("any other page is the pane's own", "/assist", own.headers["Location"])
+    }
+
+    @Test fun aPaneThatCantRunHasNoSwitchAndSaysWhatItNeeds() {
+        f.status = f.status.copy(
+            panes = f.status.panes.map { if (it.id == "wall-base") it.copy(sectionId = "wall-base") else it },
+            sections = f.status.sections + SettingsSection("wall-base", "Wall base", emptyList(), master = SettingsItem.Switch("Wall base", "", { true }) { _, d -> d(null) }))
+        val base = page().substringAfter("""<div class="pn no">""").substringBefore("</small>")
+        assertTrue(base, base.endsWith("Needs the wall base attached"))
+        assertFalse(base.contains("role=\"switch\""))
+    }
+
+    @Test fun aPanesOwnWordIsKept() {
+        assertTrue(page().contains("Playing · Sendspin · Music Assistant"))
+    }
+
+    @Test fun anUpdateIsNamedOnlyWhenThereIsOne() {
+        f.update = PanelUpdate(null, installing = false)
+        assertFalse(page().contains("is ready"))
+        f.update = PanelUpdate("1.3.1", installing = false)
+        assertTrue(page().contains("Glassworks 1.3.1 is ready"))
+    }
+
+    @Test fun theDrawingHasThePanelsShape() {
+        f.status = f.status.copy(aspect = 1f)
+        assertTrue(page().contains("""style="--w:210;--ht:210""""))
+    }
+}

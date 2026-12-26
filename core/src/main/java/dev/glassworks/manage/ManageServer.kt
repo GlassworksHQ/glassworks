@@ -807,7 +807,7 @@ class ManageServer(
         // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
         if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
-            path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"])))
+            path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update()))
             path == "/log" -> {
                 val level = when (req.query["level"]) { "warning" -> LogEntry.Level.WARNING; "error" -> LogEntry.Level.ERROR; else -> LogEntry.Level.INFO }
                 val q = req.query["q"].orEmpty().take(100)
@@ -919,7 +919,12 @@ class ManageServer(
             item is SettingsItem.Choice -> "${who(s)} set $what to ${runCatching { item.options() }.getOrNull()?.firstOrNull { it.first == raw }?.second ?: raw}"
             else -> "${who(s)} $did $what"
         })
-        if (problem == null) return HttpResponse.seeOther(if (SettingsChange.restarts(item)) "$page?done=restart" else page)
+        if (problem == null) return HttpResponse.seeOther(when {
+            SettingsChange.restarts(item) -> "$page?done=restart"
+            // A pane's switch on the Overview: back to it there.
+            req.form[ManagePages.FROM] == ManagePages.FROM_OVERVIEW -> "/#panes"
+            else -> page
+        })
         // As the panel: a typed value, a duration, a choice or a window keeps its sheet open with why; the rest say it on the page.
         val dialog = if (item is SettingsItem.Switch || item is SettingsItem.Slider || item is SettingsItem.Action || (item is SettingsItem.Choice && (item.cards != null || item.swatch != null))) null
             else ManagePages.Dialog.Edit(key, problem, typed = raw.takeIf { item is SettingsItem.Text })
@@ -1183,7 +1188,7 @@ class ManageServer(
         pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.restart"),
             "/confirm/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog.
-            behindHtml = pages.overview(status, viewer, host.actions, null).substringAfter("<body>").substringBeforeLast("</body>"))
+            behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
 
     internal fun busyText(b: PanelCode.Show.Busy): String = when (b.why) {
         PanelCode.Why.SHOWING -> {

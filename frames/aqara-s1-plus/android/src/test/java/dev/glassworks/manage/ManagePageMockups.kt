@@ -129,7 +129,27 @@ class ManagePageMockups {
             ),
             sections = f.status.sections + SettingsSection("time-zone", "Time zone", listOf(SettingsItem.Note { NOT_RUNNING }), master = on),
         )
+        // Each pane with its switch, as on a real panel.
+        val plain = f.status
+        val panes = f.status.panes.map { it.copy(sectionId = it.sectionId ?: it.id) }
+        f.status = f.status.copy(panes = panes, sections = panes.map { p ->
+            val old = f.status.sections.firstOrNull { it.id == p.sectionId }
+            SettingsSection(p.sectionId!!, p.title, old?.items.orEmpty(), master = SettingsItem.Switch(p.title, p.state.detail, { p.state.kind != PaneState.Kind.OFF }) { _, d -> d(null) })
+        } + f.status.sections.filter { s -> panes.none { it.sectionId == s.id } })
         save("11-overview-panes-on-off", b.get("/"))
+        // #4449: something's wrong, and in German with the texts the catalogs have.
+        val fine = f.status
+        f.status = fine.copy(panes = fine.panes.map { if (it.id == "radio") it.copy(state = PaneState(PaneState.Kind.PROBLEM, "Zigbee coordinator (TCP) · ZHA disconnected")) else it })
+        save("15-overview-problem", b.get("/"))
+        dev.glassworks.i18n.Language.setProfile("de")
+        try {
+            save("15b-overview-problem-de", b.get("/"))
+            f.status = fine
+            save("15c-overview-de", b.get("/"))
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+        f.status = plain
         save("11b-pane-off", b.get("/sendspin"))
         save("11c-pane-switch-only", b.get("/time-zone"))
 

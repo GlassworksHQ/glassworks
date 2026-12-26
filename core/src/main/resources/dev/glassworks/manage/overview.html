@@ -1,0 +1,12 @@
+<!-- The Overview on the Manage page (ManageOverview). Each fragment starts at its @name line; {{key}} takes an escaped
+     value, {{key_html}} markup. No words here: every text comes from the catalogs. -->
+<!--@head--><div class="hdr"><div><h1>{{title}}</h1><div class="say">{{dot_html}}<p class="meta{{legacy}}">{{line}}{{chip_html}}</p></div></div><div class="acts">{{buttons_html}}</div></div>
+<!--@more--><details class="more"><summary class="pill">{{label}}<i aria-hidden="true">›</i></summary><div>{{items_html}}</div></details>
+<!--@alert--><div class="alert"><i class="dot bad"></i><div><b>{{title}}</b>{{detail_html}}</div>{{buttons_html}}</div>
+<!--@line--><small>{{text}}</small>
+<!--@link--><a class="pill{{style}}" href="{{href}}">{{label}}</a>
+<!--@wall--><section class="wall">{{lamp_html}}<div class="hang"><div class="dev" style="--w:{{width}};--ht:{{height}}"><div class="scrn">{{mark_html}}</div></div></div><div class="vit">{{facts_html}}</div></section><div class="under"><span>{{about}}</span><a href="{{href}}">{{label}} <span aria-hidden="true">›</span></a></div>
+<!--@fact--><div class="vt"><small>{{label}}</small><b>{{dot_html}}{{value}}</b><span>{{detail}}</span></div>
+<!--@factlink--><a class="vt" href="{{href}}"><small>{{label}}</small><b>{{dot_html}}{{value}}</b><span>{{detail}}</span></a>
+<!--@panes--><div class="lh" id="panes"><h2>{{title}}</h2><span>{{summary}}</span></div><section class="pts">{{panes_html}}</section>
+<!--@pane--><div class="pn {{state}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{icon_html}}</svg>{{switch_html}}<b><a href="{{href}}">{{name}}</a></b><small>{{dot_html}}{{detail}}</small></div>
