@@ -408,8 +408,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             // In the middle of the glass, or of what the two buttons leave.
             val left = margin + back.measuredWidth + px(10f)
             val right = if (off.visibility == VISIBLE) margin + off.measuredWidth + px(10f) else left
-            fit(heading, 27f) { t -> t.paint.measureText(t.text.toString()) <= w - left - right }
-            val middle = heading.paint.measureText(heading.text.toString()) <= w - 2 * maxOf(left, right)
+            fun name() = heading.paint.measureText(heading.text.toString())
+            // Rather a little smaller than beside the middle the dots stand in.
+            fit(heading, 27f) { it.textSize < 23.5f * resources.displayMetrics.scaledDensity || name() <= w - 2 * maxOf(left, right) }
+            val middle = name() <= w - 2 * maxOf(left, right)
+            if (!middle) fit(heading, 27f) { name() <= w - left - right }
             nameLeft = if (middle) maxOf(left, right) else left
             heading.measure(exactly(w - nameLeft - if (middle) nameLeft else right), free)
             nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2

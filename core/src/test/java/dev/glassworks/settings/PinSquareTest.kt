@@ -136,6 +136,7 @@ class PinSquareTest {
                 pad.settle(px)
                 check(pad, px, "$tag, choosing, $set")
                 assertTrue("how many digits", pad.says(settingsText("settings.pin.chooseHint")))
+                if (px / dp == 480f && app.resources.configuration.fontScale == 1f) assertEquals("the name over the dots", pad.dots()!!.let { it.left + it.right }, pad.name().let { it.left + it.right })
                 pad.type("1234"); pad.key(KeyEvent.KEYCODE_ENTER); pad.settle(px)
                 check(pad, px, "$tag, again, $set")
                 pad.type("1235"); pad.key(KeyEvent.KEYCODE_ENTER); pad.settle(px)
