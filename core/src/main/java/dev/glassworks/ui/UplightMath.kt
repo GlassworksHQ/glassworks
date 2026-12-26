@@ -118,8 +118,9 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             } else {
                 // Leave no seam where an off-centre layer meets the picture, or where the light ends under the slit.
                 val side = Soft.smoothstep((.5f - abs(x) / width) / .06f)
-                val end = if (y > 0f) (1f - y / below).coerceIn(0f, 1f) else 1f
-                val mask = side * end * end
+                val end = if (y > 0f) fall(y / below) else 1f
+                val top = Soft.smoothstep((above + y) / (.08f * above))
+                val mask = side * top * end
                 for (c in 0..3) out[c] *= mask
             }
         }
@@ -169,8 +170,14 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
     }
 
+    enum class Shape(val climb: Float, val wide: Float, val roomWide: Float) {
+        WIDE(1f, 1f, 1f),
+        SQUARE(.98f, 1.12f, 1.5f),
+        UPRIGHT(.62f, 1.9f, 1.9f),
+    }
+
     companion object {
-        private val night = intArrayOf(10, 11, 15)
+        private val night = IntArray(3) { Themes.GLASSWORKS.dark.ground shr (16 - it * 8) and 255 }
         private val linear = DoubleArray(256) { Themes.luminance(it * 0x010101) }
         private const val CY = 1.02f
         private const val STEPS = 256
@@ -201,6 +208,21 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             return 0xff000000.toInt() or channel(16) or channel(8) or channel(0)
         }
 
+        /** Pale colors need more saturation as light. Keep the hue and the brightest channel. Gray has no hue. */
+        internal fun asLight(color: Int): Int? {
+            val r = color shr 16 and 255
+            val g = color shr 8 and 255
+            val b = color and 255
+            val high = maxOf(r, g, b)
+            val span = high - minOf(r, g, b)
+            val saturation = span.toDouble() / high.coerceAtLeast(1)
+            if (saturation < .06) return null
+            if (saturation >= .55) return color
+            val scale = .55 * (saturation / .55).pow(.09) / saturation
+            fun lift(v: Int) = (high - (high - v) * scale).roundToInt()
+            return 0xff000000.toInt() or (lift(r) shl 16) or (lift(g) shl 8) or lift(b)
+        }
+
         private fun hue(color: Int): Float {
             val r = color shr 16 and 255
             val g = color shr 8 and 255
@@ -215,7 +237,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
 
         /** The five layers in shares of the glass, before placing them around the lamp. */
-        internal fun setupLayers(home: LampLight?, middle: Int): List<Layer> {
+        private fun setupLayers(home: LampLight?, middle: Int): List<Layer> {
             if (home == null) return listOf(
                 Layer(0f, .07f, .40f, .44f, .36f, 0xff88ceff.toInt()),
                 Layer(0f, .05f, .66f, 1.06f, .47f, 0xff2288d8.toInt()),
@@ -231,20 +253,27 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 Layer(0f, .05f, .64f, 1.06f, .44f, deepened(home.a, 1.7)),
                 Layer(if (far) .76f else .60f, .06f, if (far) .70f else .86f, 1.26f, .38f, accent),
                 Layer(-.86f, .06f, .72f, 1.10f, .24f, accent),
-                Layer(.08f, .10f, 1.50f, 1.90f, .14f, deepened(Themes.mix(home.a, middle, .6f), 1.4)),
+                Layer(.08f, .10f, 1.50f, 1.90f, .14f, deepened(Themes.mix(home.a, asLight(middle) ?: home.a, .6f), 1.4)),
             )
         }
 
         /** [width] and [height] are the glass, in px. Upright (including square) the lamp stands under the stack. */
         fun setup(width: Float, height: Float, lampY: Float, limit: Double, home: LampLight? = null,
-                  middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0, upright: Boolean = height >= width): Wash {
+                  middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0, shape: Shape = when {
+                      height > width -> Shape.UPRIGHT
+                      height == width -> Shape.SQUARE
+                      else -> Shape.WIDE
+                  }): Wash {
+            val primary = home?.a?.let { asLight(it) }
+            val colors = if (primary == null) null else LampLight(primary, asLight(home.b) ?: primary)
             val tails = floatArrayOf(.30f, .50f, .50f, .50f, .74f)
-            val layers = setupLayers(home, middle).mapIndexed { i, l ->
-                if (upright) l.copy(cx = l.cx * .9f * width, cy = 0f, rx = l.rx * 1.9f * width,
-                    ry = l.ry * .62f * height, tail = tails[i] * height)
-                else l.copy(cx = l.cx * width, cy = l.cy * height, rx = l.rx * width, ry = l.ry * height)
+            val atFoot = shape == Shape.WIDE
+            val layers = setupLayers(colors, middle).mapIndexed { i, l ->
+                val wide = if (i == tails.lastIndex) shape.roomWide else shape.wide
+                l.copy(cx = l.cx * width * (if (atFoot) 1f else .9f), cy = if (atFoot) l.cy * height else 0f,
+                    rx = l.rx * wide * width, ry = l.ry * shape.climb * height, tail = if (atFoot) null else tails[i] * height)
             }
-            return Wash(width * 2, lampY * 1.3f, (height - lampY) * 1.3f, layers, home ?: LampLight.GLASSWORKS,
+            return Wash(width * 2, lampY * 1.3f, (height - lampY) * 1.3f, layers, colors ?: LampLight.GLASSWORKS,
                 Level(.86f, .82f), limit)
         }
     }
