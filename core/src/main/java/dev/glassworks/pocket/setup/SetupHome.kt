@@ -111,7 +111,8 @@ internal class SetupHome(
             val was = saved(context)
             if (!noHomesYet(prefs)) return false
             val before = prefs.auth
-            if (before != null && before != home.auth && !end(context, prefs, was)) return false
+            // One that can't be read right now is there all the same.
+            if (prefs.hasAuth && (before == null || before != home.auth) && !end(context, prefs, was)) return false
             if (!prefs.setHaUrl(home.url, home.source)) return false
             prefs.urlSetting = home.opensWith
             // First: a sign-in without it is good for nothing at home either, once the app was ended ([mayAsk]).

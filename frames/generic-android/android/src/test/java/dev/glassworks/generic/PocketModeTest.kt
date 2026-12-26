@@ -1805,8 +1805,9 @@ class PocketModeTest {
     /** Asked about one Wi-Fi, and on another by the tap: that one is asked about first. */
     @Test fun imHomeHereIsAboutTheWifiItWasAskedOn() {
         val a = atHome()
-        on("cafe")
+        drawn()
         settings("$local/lovelace/0")
+        on("cafe")
         tap(a, "Addresses")
         assertTrue(texts(a).toString(), "I'm home here" in texts(a))
         on("elsewhere")
