@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.testing.RepoFiles
@@ -428,5 +429,103 @@ class PictureElementsPart2Test {
         assertEquals("state-label updated to late @font-face after sheet arrived post-attach", loaded400, labelView().typeface)
         assertEquals("state-badge updated to late @font-face after sheet arrived post-attach", loaded400, badgeView().textPaints.first().typeface)
         assertEquals("service-button updated to late @font-face after sheet arrived post-attach", loaded500, buttonLabel().typeface)
+    }
+
+    @Test
+    fun fontStyleAppliesToLabelsAndBadgesWhileServiceButtonStaysUpright() {
+        for (v in listOf("normal", "italic", "oblique", "inherit")) {
+            val c = LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","font-style":"$v"}}]}"""))
+            assertNull("font-style: $v is native", WebFallback.cardReason(c))
+        }
+        for (bad in listOf("oblique 14deg", "var(--fs)", "slanted")) {
+            val c = LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","font-style":"$bad"}}]}"""))
+            assertNotNull("unsupported font-style '$bad' stays on HA's page", WebFallback.cardReason(c))
+        }
+
+        val card = buildCard(
+            """{
+                "type": "picture-elements",
+                "image": "/x.png",
+                "elements": [
+                    {"type": "state-label", "entity": "sensor.t", "prefix": "It ", "style": {"left": "25%", "top": "20%", "font-style": "italic"}},
+                    {"type": "state-label", "entity": "sensor.t", "prefix": "Ob ", "style": {"left": "25%", "top": "50%", "font-style": "oblique", "font-family": "serif"}},
+                    {"type": "state-label", "entity": "sensor.t", "prefix": "No ", "style": {"left": "25%", "top": "80%", "font-style": "normal"}},
+                    {"type": "state-badge", "entity": "sensor.t", "style": {"left": "70%", "top": "30%", "font-style": "italic"}},
+                    {"type": "service-button", "title": "Btn", "action": "light.toggle", "style": {"left": "70%", "top": "75%", "font-style": "italic"}}
+                ]
+            }""",
+        )
+        val lbls = all(card).filterIsInstance<TextView>()
+        val itLbl = lbls.first { it.text.toString().startsWith("It ") }
+        val obLbl = lbls.first { it.text.toString().startsWith("Ob ") }
+        val noLbl = lbls.first { it.text.toString().startsWith("No ") }
+        assertTrue("italic state-label uses italic typeface", itLbl.typeface.isItalic)
+        assertTrue("oblique serif state-label uses italic serif typeface", obLbl.typeface.isItalic)
+        assertFalse("normal state-label stays upright", noLbl.typeface.isItalic)
+
+        // Draw badge so onDraw re-applies valuePaint/labelPaint sizes too; every badge paint must stay italic.
+        val badge = all(card).filterIsInstance<PictureStateBadge>().single()
+        val bmp = Bitmap.createBitmap(card.measuredWidth, card.measuredHeight, Bitmap.Config.ARGB_8888)
+        card.draw(android.graphics.Canvas(bmp))
+        assertTrue("state-badge value/label/title paints stay italic after draw", badge.textPaints.all { it.typeface.isItalic })
+
+        // Web Awesome's ha-button resets font-style inside its shadow DOM: service-button stays upright as on HA's page.
+        val btnLbl = lbls.first { it.text.toString() == "Btn" }
+        assertFalse("service-button stays upright even when style.font-style is italic", btnLbl.typeface.isItalic)
+    }
+
+    @Test
+    fun plainColorBackgroundCascadeAndGeckoViewVerifiedSmoothingKeys() {
+        for (bg in listOf("#37474f", "rgba(33, 150, 243, 0.35)", "transparent", "currentcolor")) {
+            val c = LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","background":"$bg"}}]}"""))
+            assertNull("background: $bg is native", WebFallback.cardReason(c))
+        }
+        for (bad in listOf("url(/local/bg.png)", "linear-gradient(red, blue)", "red no-repeat", "var(--bg)")) {
+            val c = LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","background":"$bad"}}]}"""))
+            assertNotNull("non-plain background '$bad' stays on HA's page", WebFallback.cardReason(c))
+        }
+
+        // Smoothing & text-rendering keys verified on Android 10 GeckoView; optimizeSpeed stays on HA's page.
+        val okSmooth = LovelaceParser.parseCard(
+            JSONObject("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","font-smoothing":"antialiased","-webkit-font-smoothing":"antialiased","-moz-osx-font-smoothing":"grayscale","text-rendering":"optimizeLegibility"}}]}"""),
+        )
+        assertNull("GeckoView-verified smoothing and text-rendering keys stay native", WebFallback.cardReason(okSmooth))
+        val speedCard = LovelaceParser.parseCard(
+            JSONObject("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","text-rendering":"optimizeSpeed"}}]}"""),
+        )
+        assertNotNull("text-rendering: optimizeSpeed stays on HA's page", WebFallback.cardReason(speedCard))
+
+        // Declaration order between background and background-color, transparent override, invalid value preservation
+        // (both plain ColorDrawable and bordered ElementBox/HaCardDrawable), currentcolor, and non-label elements.
+        val card = buildCard(
+            """{
+                "type": "picture-elements",
+                "image": "/x.png",
+                "elements": [
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "15%", "top": "20%", "background": "#c62828", "background-color": "#2e7d32"}},
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "40%", "top": "20%", "background-color": "#2e7d32", "background": "#1565c0"}},
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "65%", "top": "20%", "color": "#ffd54f", "background": "currentcolor"}},
+                    {"type": "icon", "icon": "mdi:lamp", "style": {"left": "85%", "top": "20%", "background": "#455a64"}},
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "15%", "top": "60%", "background-color": "#c62828", "background": "transparent"}},
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "40%", "top": "60%", "background-color": "#2e7d32", "background": "not-a-color"}},
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "65%", "top": "60%", "border": "1px solid #fff", "background-color": "#c62828", "background": "transparent"}},
+                    {"type": "state-label", "entity": "sensor.t", "style": {"left": "85%", "top": "60%", "border": "1px solid #fff", "background-color": "#2e7d32", "background": "not-a-color"}}
+                ]
+            }""",
+        )
+        val floor = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
+        fun bgColorOf(childIndex: Int): Int = when (val bg = floor.getChildAt(childIndex).background) {
+            is android.graphics.drawable.ColorDrawable -> bg.color
+            is HaCardDrawable -> bg.color!!.defaultColor
+            else -> error("unexpected background $bg at child $childIndex")
+        }
+        assertEquals("background-color after background wins", Color.parseColor("#2e7d32"), bgColorOf(1))
+        assertEquals("background after background-color wins", Color.parseColor("#1565c0"), bgColorOf(2))
+        assertEquals("background: currentcolor uses element text color", Color.parseColor("#ffd54f"), bgColorOf(3))
+        assertEquals("icon element takes plain-color background", Color.parseColor("#455a64"), bgColorOf(4))
+        assertEquals("background: transparent after background-color ends up transparent", Color.TRANSPARENT, bgColorOf(5))
+        assertEquals("invalid background does not wipe earlier background-color", Color.parseColor("#2e7d32"), bgColorOf(6))
+        assertEquals("bordered ElementBox: background: transparent after color ends up transparent", Color.TRANSPARENT, bgColorOf(7))
+        assertEquals("bordered ElementBox: invalid background does not wipe earlier color", Color.parseColor("#2e7d32"), bgColorOf(8))
     }
 }

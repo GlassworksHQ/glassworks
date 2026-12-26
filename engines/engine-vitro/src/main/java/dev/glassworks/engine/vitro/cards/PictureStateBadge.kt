@@ -65,6 +65,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 internal class PictureStateBadge(private val ctx: VitroCardContext, private val raw: JSONObject) : View(ctx.context), DrawnTextSource {
     private val dp = ctx.dp
+    private val italic = ElementTextStyle.isItalic(raw.optJSONObject("style"))
     private var state: EntityState? = null
     private var missing = false
     private var value: String? = null
@@ -78,16 +79,16 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
     }
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         color = Color.WHITE
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT, italic = italic)
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TITLE_FONT * dp
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT, italic = italic)
         isElegantTextHeight = false
         color = ctx.theme.primaryTextColor
     }
@@ -307,7 +308,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         value?.let { v ->
             val size = if (v.length > 4) BIG_VALUE_FONT else VALUE_FONT
             valuePaint.textSize = size * dp
-            valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size, italic = italic)
             valuePaint.color = text
             canvas.drawText(directed(TextUtils.ellipsize(v, valuePaint, inner, TextUtils.TruncateAt.END).toString()), cx, baseline, valuePaint)
         }
@@ -336,7 +337,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val side = OUTER * (if (big) 0.12f else 0.16f)
         val bottom = OUTER * (if (big) 0.07f else 0.08f)
         labelPaint.textSize = size * dp
-        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size)
+        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size, italic = italic)
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
         val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
         val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)

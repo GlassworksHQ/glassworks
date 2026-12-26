@@ -32,6 +32,7 @@ internal class ElementTextStyle(ctx: VitroCardContext, style: JSONObject?) {
         "bold" -> Inter.BOLD
         else -> v.toIntOrNull() ?: Inter.REGULAR
     }
+    val italic: Boolean = isItalic(style)
     val color: Int = style?.text("color")?.let(CssColors::parse) ?: ctx.theme.primaryTextColor
 
     /** `direction`: true from right to left; null: the page's. It turns the text alone: `left` stays the left. */
@@ -47,6 +48,12 @@ internal class ElementTextStyle(ctx: VitroCardContext, style: JSONObject?) {
 
     companion object {
         private val PERCENT = Regex("""^[\u0020\t\n\r\f]*([0-9]{1,6}(?:\.[0-9]+)?|\.[0-9]+)%[\u0020\t\n\r\f]*$""")
+
+        /** Whether CSS `font-style` asks for an italic or oblique face (#3994). */
+        fun isItalic(style: JSONObject?): Boolean = when (style?.text("font-style")?.trim()?.lowercase(Locale.ROOT)) {
+            "italic", "oblique" -> true
+            else -> false
+        }
 
         /** Resolves CSS `font-family` (`inherit` or blank -> null), appending `, serif` on [SERIF_PAGES]. */
         fun resolveFamily(raw: String?): String? {
@@ -135,7 +142,7 @@ internal class ElementLabel(ctx: VitroCardContext, style: ElementTextStyle) : Te
     init {
         textSize = style.size
         setTextColor(style.color)
-        cssTypeface = VitroFonts.typeface(ctx.context, style.weight, style.size, fontFamily = style.family)
+        cssTypeface = VitroFonts.typeface(ctx.context, style.weight, style.size, italic = style.italic, fontFamily = style.family)
         includeFontPadding = false
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL

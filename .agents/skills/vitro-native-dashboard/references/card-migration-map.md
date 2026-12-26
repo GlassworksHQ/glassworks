@@ -476,11 +476,17 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.elementFilter.why` | Vitro draws an element's opacity() filter only |
 | `defs.elementFontSize.why` | Vitro reads an element's font size in px or % only |
 | `defs.elementFontFamily.why` | Vitro resolves CSS font-family lists through VitroFonts (bundled Inter, Android system/generic families, dashboard @font-face web fonts, and HA's fallback for unknown names); var() and CSS-wide keywords other than inherit stay on HA's page |
+| `defs.elementFontStyle.why` | Vitro draws CSS font-style normal, italic, oblique (without an angle), and inherit only |
+| `defs.elementBackgroundColor.why` | Vitro reads a plain CSS color literal or currentcolor for background (images, gradients, and shorthands stay on HA's page) |
+| `defs.elementFontSmoothing.why` | Vitro accepts non-standard CSS font-smoothing values that Android GeckoView ignores |
+| `defs.elementWebkitFontSmoothing.why` | Vitro accepts -webkit-font-smoothing values that are macOS-only no-ops in Android GeckoView |
+| `defs.elementMozFontSmoothing.why` | Vitro accepts -moz-osx-font-smoothing values that are macOS-only no-ops in Android GeckoView |
+| `defs.elementTextRendering.why` | Vitro accepts text-rendering auto, optimizeLegibility, and geometricPrecision (verified identical in Android 10 GeckoView); optimizeSpeed stays on HA's page |
 | `defs.elementImageRendering.why` | Vitro draws CSS image-rendering auto, smooth, crisp-edges, and pixelated only |
 | `defs.elementTextShadow.why` | Vitro draws one text-shadow: two offsets, a blur and a color |
-| `defs.elementStyle.why` | Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer, font-family and 2D transform |
-| `defs.stateIconStyle.why` | Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, transform and (ignored) color/font-family |
-| `defs.iconElementStyle.why` | Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform |
+| `defs.elementStyle.why` | Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer, font-family, font-style, plain-color background and 2D transform |
+| `defs.stateIconStyle.why` | Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, plain-color background, transform and (ignored) color/font-family |
+| `defs.iconElementStyle.why` | Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color, plain-color background and 2D transform |
 | `defs.elementBorderWidthSide.why` | Vitro reads border widths in px, 0, or thin/medium/thick only |
 | `defs.elementBorderWidth.why` | Vitro reads 1 to 4 border widths in px, 0, or thin/medium/thick only |
 | `defs.elementBorderStyleSide.why` | Vitro draws solid, none, or hidden borders only |
@@ -491,8 +497,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.elementBoxShadow.why` | Vitro draws outer CSS box-shadow layers in px or 0 only (no inset) |
 | `defs.elementPaddingSide.why` | Vitro reads image padding in non-negative px, %, or 0 only |
 | `defs.elementPaddingBox.why` | Vitro reads 1 to 4 image padding values in non-negative px, %, or 0 only |
-| `defs.imageElementStyle.why` | Vitro reads only an image element's left, right, top, bottom, width, height, padding, image-rendering, opacity, layer and 2D transform |
-| `defs.stateLabelStyle.why` | Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip) |
+| `defs.imageElementStyle.why` | Vitro reads only an image element's left, right, top, bottom, width, height, padding, plain-color background, image-rendering, opacity, layer and 2D transform |
+| `defs.stateLabelStyle.why` | Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, plain-color background, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip) |
 | `defs.serviceButton.why` | HA's service button needs an action or a service |
 | `defs.serviceButtonAction.why` | HA's service button shows an error for an action without a domain and an action name |
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
