@@ -43,7 +43,7 @@ class LayoutGridRouteTest {
 
     private fun view(layout: String, gap: String? = null): VitroView = show("""{"type": "custom:grid-layout", "layout": $layout, "cards": $cards}""", gap)
 
-    /** A view of one card, in the theme `mine`; a theme `wide` sets `--my-gap: 2vw`, `narrow` 6px. */
+    /** A view of one card in the theme `mine`; the theme `wide` sets `--my-gap: 2vw`, `narrow` 6px. */
     private fun card(json: String, gap: String? = null): VitroView = show("""{"cards": [$json]}""", gap)
 
     private fun grid(more: String = "", gap: String = "var(--my-gap)") = """{"type": "custom:layout-card", "layout_type": "custom:grid-layout",
@@ -109,23 +109,21 @@ class LayoutGridRouteTest {
         assertEquals(listOf("the view `layout.grid-gap` isn't drawn natively: a variable whose value Vitro doesn't read as a length"), web)
     }
 
-    @Test fun theCardsOwnThemeGivesItsGap() {
-        card(grid(""", "theme": "narrow""""), "2vw")
-        assertEquals("the view's own can't be read, the card's can", emptyList<String>(), web)
+    /** Neither layout-card nor a stack reads `theme:` in Home Assistant. */
+    @Test fun aThemeOnTheCardOrItsStackIsntRead() {
+        val narrow = """, "theme": "narrow""""
+        assertEquals("the view's gap", listOf(12f), drawnGaps(card(grid(narrow), "12px")))
+        assertEquals("in a stack", listOf(12f), drawnGaps(card(stack(":host {}", grid(), narrow), "12px")))
         card(grid(""", "theme": "wide""""), "12px")
-        assertEquals(1, web.size)
-        card(stack(":host { --my-gap: 16px }", grid(""", "theme": "wide"""")), "12px")
-        assertEquals("the theme is set on the card itself, inside the stack", 2, web.size)
-        card(stack(":host { --my-gap: 16px }", grid(), """, "theme": "wide""""), "12px")
-        assertEquals("the stack's card_mod is inside its theme", 2, web.size)
+        assertEquals(emptyList<String>(), web)
+        card(grid(narrow), "2vw")
+        assertEquals("the view's can't be read", 1, web.size)
     }
 
     @Test fun aStacksCardModGivesTheGapInsideIt() {
         val vv = card(stack(":host { --my-gap: 16px }", grid()), "2vw")
         assertEquals("the stack's 16px, not the theme's", emptyList<String>(), web)
         assertEquals(listOf(16f), drawnGaps(vv))
-        assertEquals("the card's own theme", listOf(6f), drawnGaps(card(stack(":host { --my-gap: 16px }", grid(""", "theme": "narrow"""")))))
-        assertEquals(emptyList<String>(), web)
         card(stack(":host { --my-gap: 2vw }", grid()), "12px")
         assertEquals(1, web.size)
     }
