@@ -260,14 +260,21 @@ class SharpPicturesTest {
         rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
         until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
         val first = rows[0].now!!
-        val frames = android.view.Choreographer.getInstance()
-        var fading = true
-        fun fade() { if (fading) { rows[0].view.alpha *= 0.999f; frames.postFrameCallback { fade() } } }
-        fade()
-        scroll.to(3)
-        until("it gave way") { !rows[0].sharp }
-        turn(10)
-        fading = false
+        // Frames come with the clock here: one that asks for the next would go on for ever otherwise.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(15))
+        try {
+            val frames = android.view.Choreographer.getInstance()
+            var left = 2_000
+            fun fade() { if (left-- > 0) { rows[0].view.alpha *= 0.9995f; frames.postFrameCallback { fade() } } }
+            fade()
+            scroll.to(3)
+            until("it gave way") { !rows[0].sharp }
+            turn(10)
+            assertTrue("still fading", left > 0)
+        } finally {
+            org.robolectric.shadows.ShadowChoreographer.setPaused(false)
+        }
         assertFalse("the collector's", first.isRecycled)
     }
 
