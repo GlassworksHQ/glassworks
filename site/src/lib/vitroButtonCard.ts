@@ -158,8 +158,6 @@ function problem(part: string, name: string, value: string): string | null {
         return !isPictureSize(v);
       case "background-repeat":
         return !["repeat", "no-repeat", "repeat-x", "repeat-y"].includes(v);
-      case "box-shadow":
-        return v.includes("inset");
       case "transform":
         return v !== "none" && !/^translate(x|y)?\([^)]*\)$/.test(v);
       case "animation":

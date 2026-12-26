@@ -751,7 +751,6 @@ object CardCompat {
         }
         "box-shadow" -> when {
             value == "none" -> null
-            "inset" in value -> "isn't drawn natively (inset shadow)"
             else -> {
                 if (GLOW.containsMatchIn(value)) notes += gap("box-shadow: glow", shown())
                 null

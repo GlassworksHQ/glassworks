@@ -1,0 +1,58 @@
+{
+ "title": "A theme's inset card shadow: a light rim of a ring and two lines (#4097)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-card-box-shadow": "0 4px 16px rgba(0,0,0,0.25), inset 0 0 0 1px rgba(255,255,255,0.08), inset 1px 1px 0 0 rgba(255,255,255,0.14)",
+  "ha-card-border-radius": "20px",
+  "ha-card-border-width": "0px",
+  "card-background-color": "#151231",
+  "primary-background-color": "#0a0817"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/album.png"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

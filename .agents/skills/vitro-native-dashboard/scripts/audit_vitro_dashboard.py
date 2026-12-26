@@ -1877,8 +1877,6 @@ def unsupported_mod_value(prop: str, value: str) -> bool:
         return bool(BORDER_STYLES.intersection(value.split())) or unread_side_border(prop, value)
     if prop in COMPAT["cardSideBorderProperties"]:
         return unread_side_border(prop, value)
-    if prop == "box-shadow":
-        return "inset" in value
     if prop == "height":
         return value not in UNSET | {"100%", "inherit", "fit-content"}
     return False

@@ -919,7 +919,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", false],
     ];
     for (const [card, css, noted] of cases) {
       const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
@@ -1010,7 +1010,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { border: 2px dashed #fff }"), "only solid borders");
     island(mushroom("ha-card { height: 120px }"), "height");
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
-    island(mushroom("ha-card { box-shadow: inset 0 0 4px #000 }"), "inset");
+    native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
     island(mushroom("ha-card { color: red }"), "`color: red` isn't supported here");
     island(mushroom("ha-card::before { content: '' }"), "pseudo-element");
     island(mushroom("ha-card { pointer-events: none }"), "pointer-events");

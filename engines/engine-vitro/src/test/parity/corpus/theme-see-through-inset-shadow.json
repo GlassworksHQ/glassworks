@@ -1,0 +1,87 @@
+{
+ "title": "See-through cards whose theme has inset and outer shadows in one list, as Frosted Glass has: the outer ones all round, no marks at the corners (#4386)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "ha-card-background": "transparent",
+  "card-background-color": "#1f3f5f",
+  "primary-text-color": "#ffffff",
+  "primary-background-color": "#5b8ab9",
+  "ha-card-border-width": "1px",
+  "ha-card-border-color": "rgba(234, 235, 238, 0.22)",
+  "ha-card-border-radius": "18px",
+  "ha-card-box-shadow": "3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.30) inset, -2px -2px 0.5px -2px rgba(255, 255, 255, 0.20) inset, 0 0 8px 1px rgba(255, 255, 255, 0.06) inset, 0 0 2px 0 rgba(0, 0, 0, 0.18), 0 14px 38px rgba(0, 0, 0, 0.34), 0 2px 10px rgba(0, 0, 0, 0.24)"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     },
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     }
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "vertical-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "tile",
+    "entity": "light.shelf"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

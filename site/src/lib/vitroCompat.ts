@@ -2226,7 +2226,6 @@ function shownValue(value: string): string {
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
-  if (name === "--ha-card-box-shadow") return value.includes("inset");
   if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
@@ -2344,7 +2343,6 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
       return "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)";
     case "box-shadow":
       if (value === "none") return null;
-      if (value.includes("inset")) return "isn't drawn natively (inset shadow)";
       if (GLOW.test(value)) notes.add(gap("box-shadow: glow", shown()));
       return null;
     default:

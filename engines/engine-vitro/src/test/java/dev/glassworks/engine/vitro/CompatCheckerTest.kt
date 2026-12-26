@@ -218,7 +218,7 @@ class CompatCheckerTest {
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
-            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", false),
         )
         for ((json, css, noted) in cases) {
             val card = JSONObject(json).put("card_mod", JSONObject().put("style", "ha-card { $css }"))
@@ -494,7 +494,7 @@ class CompatCheckerTest {
         assertIsland(tileWith("ha-card { border: 2px dashed #fff }"), "only solid borders")
         assertIsland(tileWith("ha-card { height: 120px }"), "height")
         assertIsland(tileWith("ha-card { width: 50% }"), "only applies to pinned")
-        assertIsland(tileWith("ha-card { box-shadow: inset 0 0 4px #000 }"), "inset")
+        assertNative(tileWith("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"))
         assertIsland(tileWith("ha-card { color: red }"), "`color: red` isn't supported here")
         // The same `color` on a Markdown card flows into its text through the cascade.
         assertNative("""{"type": "markdown", "content": "x", "card_mod": {"style": ${style("ha-card { color: red; font-size: 18px }")}}}""")

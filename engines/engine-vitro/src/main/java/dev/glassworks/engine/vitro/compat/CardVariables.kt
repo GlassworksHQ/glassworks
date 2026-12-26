@@ -30,10 +30,9 @@ internal object CardVariables {
         }.toList()
     }
 
-    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (`50%`, corners that differ, an inset shadow): the theme's stays. */
+    /** Whether Vitro can't draw [value] of one of `ha-card`'s own (`50%`, corners that differ): the theme's stays. */
     fun undrawnShape(name: String, value: String): Boolean = when (name) {
         "--ha-card-border-radius", "--ha-card-border-width" -> if (value.startsWith("calc(")) '%' in value else ODD_LENGTH.containsMatchIn(value)
-        "--ha-card-box-shadow" -> "inset" in value
         else -> false
     }
 
