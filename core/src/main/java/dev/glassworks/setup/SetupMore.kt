@@ -110,7 +110,7 @@ internal class SetupMore(context: Context) : FrameLayout(context) {
         items.removeAllViews()
         for (i in what) {
             i.lead?.takeIf { it.isNotEmpty() }?.let { items.addView(pieces.g.text(16f, Glass.TX, 600).apply { text = it }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(14f) }) }
-            items.addView(pieces.g.text(15f, Glass.MU).apply { text = i.text; setLineSpacing(0f, 1.18f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(if (i.lead.isNullOrEmpty()) 14f else 4f) })
+            items.addView(pieces.g.text(15f, Glass.MU).apply { text = i.text; setLineSpacing(0f, 1.18f); breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED; setPadding(0, 0, pieces.px(12f), 0) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = pieces.px(if (i.lead.isNullOrEmpty()) 14f else 4f) })
         }
         visibility = VISIBLE
         up = true

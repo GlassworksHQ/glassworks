@@ -40,13 +40,18 @@ internal class FlowRow(context: Context, private val gap: Int, private val lines
             val need = if (out.isEmpty() || x == 0) v.measuredWidth else x + gap + v.measuredWidth
             if (out.isEmpty() || need > w) { out += arrayListOf(v); x = v.measuredWidth } else { out.last().add(v); x = need }
         }
+        // The one at the end is never alone down there: the one before it comes along.
+        if (!centered && out.size > 1 && out.last().singleOrNull().let { it != null && it === last }) {
+            val above = out[out.size - 2]
+            if (above.size > 1 && above.last().measuredWidth + gap + last!!.measuredWidth <= w) out.last().add(0, above.removeAt(above.lastIndex))
+        }
         var y = 0
         out.forEachIndexed { i, line ->
             if (i > 0) y += lines
             val tall = line.maxOf { it.measuredHeight }
             var at = if (centered) (w - line.sumOf { it.measuredWidth } - gap * (line.size - 1)) / 2 else 0
             for (v in line) {
-                if (v === last && !centered && line.size > 1) at = w - v.measuredWidth
+                if (v === last && !centered && (line.size > 1 || i > 0)) at = w - v.measuredWidth
                 put(v, at, y + (tall - v.measuredHeight) / 2)
                 at += v.measuredWidth + gap
             }
