@@ -48,6 +48,7 @@ class ChartStretchedLabelTest {
         }
         v.measure(View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(90, View.MeasureSpec.EXACTLY))
         v.layout(0, 0, widthPx, 90)
+        settleChartLabels()
         return Bitmap.createBitmap(widthPx + 2, 90, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
     }
 

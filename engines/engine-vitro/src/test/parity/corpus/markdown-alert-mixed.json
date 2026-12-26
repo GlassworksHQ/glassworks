@@ -1,0 +1,14 @@
+{
+ "title": "An alert among paragraphs with an icon, a link and code (#4571)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "Status\n\n<ha-alert title=\"Entry\"><ha-icon icon=\"mdi:door\"></ha-icon> **Open**<br>[Go](/entry) `A1`</ha-alert>\n\nNext"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

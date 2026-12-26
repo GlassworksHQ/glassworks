@@ -20,8 +20,9 @@ import { FakeAndroid, fakeGenericApk } from './test/fakes';
 export async function cli(argv: string[], log: (l: string) => void = (l) => console.log(l), shell?: PanelShell): Promise<number> {
   const flag = (f: string) => argv.includes(f);
   const value = (f: string) => { const i = argv.indexOf(f); return i >= 0 ? argv[i + 1] : undefined; };
-  const mode = (['--plan', '--install', '--undo'] as const).find(flag);
-  if (!mode) { log('usage: run-node.ts (--plan | --install | --undo) [--apk <file>] [--ha-url <url>] [--serial-file <file>] [--dry-run]'); return 2; }
+  const modes = (['--plan', '--install', '--undo'] as const).filter(flag);
+  if (modes.length !== 1) { log('usage: run-node.ts (--plan | --install | --undo) [--apk <file>] [--ha-url <url>] [--serial-file <file>] [--dry-run]'); return 2; }
+  const [mode] = modes;
   const dry = flag('--dry-run');
   const p: PanelShell = shell ?? (dry ? new FakeAndroid({ ip: '192.0.2.10' }) : hostAdb(readSerial(value('--serial-file') ?? '/tmp/tablet-serial')));
   const apkFile = value('--apk');

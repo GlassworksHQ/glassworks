@@ -2,19 +2,21 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-// All panels' cards: each panel with how it's doing, its screen on request, and what can be done to it, alone or to every
-// picked one at once. The logic is panels-fleet.js'; panels.js keeps the list and the sign-in.
+// All panels' first part (Uplight, #4449): the home's panels over one long lamp, and under it each panel with how it's doing and what
+// can be done to it, alone or to every picked one at once. The logic is panels-fleet.js'; panels.js keeps the list and the sign-in.
 
 import { fill, usable, words } from './panels-core.js';
-import { ASKS, backupOf, can, fileName, identify, picture, run, tally, verdict, zip } from './panels-fleet.js';
-import { chip, countText, dot, h, head, note, pressing, redraw, save } from './panels-bits.js';
+import { ASKS, backupOf, can, drawn, fileName, headline, identify, level, looksFirst, needs, picture, run, tally, verdict, zip } from './panels-fleet.js';
+import { countText, dot, h, note, pressing, redraw, save } from './panels-bits.js';
 
 /**
  * [ctx]: `card` (the section to draw in), `panels()` (the list now), `access()` (a token, or null once it has said why
- * there's none), `again(p)` (asks one panel anew), `open(p)` (its own Manage page), `signOut`, `stale()` (makes a check for
+ * there's none), `head(title, ...line)` (the page's headline and the line under it), `again(p)` (asks one panel anew), `open(p)` (its own Manage page), `signOut`, `stale()` (makes a check for
  * "signed out since"): what a panel answers after a sign-out is neither drawn nor saved, and no token goes out again.
  */
 export function cards(ctx) {
+  /** The app's mark, for a panel whose screen nobody asked for yet. */
+  const mark = document.getElementById('gw-mark');
   /** By address: `shot` ({ url, asleep, at }), `why` there's none, `drawing`, and `said`, the last action's line. */
   const more = new Map();
   /** The panels left out of the toolbar's actions; the rest are in. */
@@ -133,82 +135,96 @@ export function cards(ctx) {
     } }, sure ? words.sure : label);
   }
 
-  function screen(p) {
+  /** [p] over the lamp, drawn in its own shape; once someone asked for it, with what its screen shows. A tap shows that large. */
+  function hung(p) {
     const m = of(p);
-    // A panel with no screen to show here has no empty frame for one either.
-    if (!m.shot && !m.why && !m.drawing && !can(p, 'screen')) return null;
-    const name = fill(words.screenOf, { name: p.name });
-    if (m.shot) return h('button', { class: 'fscreen has', type: 'button', 'data-f': p.origin + ':screen', 'aria-label': name, onclick: () => { enlarge(p); look([p], 'full'); } },
-      h('img', { src: m.shot.url, alt: '' }), h('span', {}, when(m.shot)));
-    return h('div', { class: 'fscreen' }, m.drawing ? h('span', { class: 'fwait' }, words.drawing) : [m.why ? h('p', {}, m.why) : null,
-      can(p, 'screen') ? h('button', { class: 'pill sm', type: 'button', 'data-f': p.origin + ':screen', 'aria-label': name, onclick: () => look([p]) }, m.why ? words.lookAgain : words.look) : null]);
+    const [w, ht] = drawn(p);
+    const dark = p.reach.state !== 'asking' && needs(p);
+    const seen = m.shot ? h('img', { src: m.shot.url, alt: '' }) : mark.content.cloneNode(true);
+    const kids = [h('span', { class: 'dev' }, h('span', { class: 'scrn', style: `--w:${w};--ht:${ht}` }, seen)),
+      h('span', { class: 'hn' }, p.name), h('small', { class: m.drawing ? 'fwait' : '' }, m.drawing ? words.drawing : m.shot ? when(m.shot) : m.why || '')];
+    const cls = 'fscreen' + (m.shot ? ' has' : '') + (dark ? ' dark' : '');
+    if (!can(p, 'screen')) return h('div', { class: cls }, kids);
+    return h('button', { class: cls, type: 'button', 'data-f': p.origin + ':screen', 'aria-label': fill(words.screenOf, { name: p.name }), onclick: () => { enlarge(p); look([p], 'full'); } }, kids);
   }
 
   /** The rest of what a panel (or every picked one) can do, folded away. */
   function menu(list, whose) {
     const kids = ACTIONS.map(([a, w]) => [a, w, list.filter((p) => can(p, a))]).filter(([, , l]) => l.length)
       .map(([a, w, l]) => button(a, words[w], l, whose, 'fitem'));
+    const seen = list.filter((p) => can(p, 'screen'));
+    if (seen.length) kids.unshift(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':identify', onclick: () => show(seen) }, words.identify));
+    if (seen.length && whose !== 'all') kids.unshift(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':screen', onclick: () => look(seen) }, words.look));
     const save = list.filter((p) => can(p, 'backup'));
     if (save.length && whose !== 'all') kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':backup', onclick: () => backUp(save) }, words.backUp));
     if (whose !== 'all' && list.some((p) => can(p, 'screen'))) kids.push(h('button', { class: 'fitem', type: 'button', 'data-f': whose + ':control', onclick: () => ctx.open(list[0], '/remote') }, words.control));
     if (!kids.length) return null;
-    return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => { if (e.target.open) opened = whose; else if (opened === whose) opened = null; } }, h('summary', { class: 'pill sm', 'data-f': whose + ':more' }, words.more), h('div', {}, ...kids));
+    return h('details', { class: 'fmenu', open: opened === whose || undefined, ontoggle: (e) => { if (e.target.open) opened = whose; else if (opened === whose) opened = null; } }, h('summary', { class: 'pill sm', 'data-f': whose + ':more', 'aria-label': words.more }, whose === 'all' ? words.more : '···'), h('div', {}, ...kids));
   }
 
-  function card(p) {
+  /** One panel's row. [main]: it has the page's one white button. */
+  function card(p, main) {
     const v = verdict(p);
     const m = of(p);
     const up = p.reach.state === 'up';
-    const [tone, word] = up ? [v.tone, v.tone === 'bad' ? words.look2 : words.online] : ctx.tone[p.reach.state];
+    const [tone, word] = up ? [v.tone, needs(p) ? words.look2 : words.online] : ctx.tone[p.reach.state];
     const where = [p.area || words.noArea, up ? p.settings.frame : p.host, p.reach.version, p.health && fill(words.upFor, { time: p.health.up })].filter(Boolean).join(' · ');
-    const install = up && can(p, 'install');
-    return h('article', { class: 'fcard ' + (up ? v.tone : 'none'), 'data-panel': p.origin, 'aria-label': p.name },
-      screen(p),
-      h('div', { class: 'fname' },
-        h('label', {}, usable(p) ? h('input', { type: 'checkbox', checked: !out.has(p.origin), 'data-f': p.origin + ':pick', 'aria-label': fill(words.pick, { name: p.name }), onchange: (e) => {
-          if (e.target.checked) out.delete(p.origin); else out.add(p.origin);
-          draw();
-        } }) : null, h('b', {}, p.name)), chip(tone, word)),
-      h('p', { class: 'fwhere' }, where + (p.self ? words.self : '')),
-      v.notes.length ? h('ul', { class: 'fnotes' }, ...v.notes.map((n) => h('li', { class: n.tone }, dot(n.tone), h('span', {}, n.text)))) : null,
-      p.health ? h('dl', { class: 'ftiles' }, ...p.health.tiles.map((t) => h('div', {}, h('dt', {}, t.label), h('dd', {}, dot(t.tone), t.value), t.detail ? h('dd', { class: 'fd' }, t.detail) : null))) : null,
-      m.said ? h('p', { class: 'fsaid ' + m.said.tone, role: 'status' }, m.said.text) : null,
-      h('div', { class: 'facts' },
-        h('button', { class: 'pill sm primary mg', type: 'button', 'data-f': p.origin + ':open', disabled: !up, onclick: () => ctx.open(p) }, words.manage),
-        install ? button('install', words.install, [p], p.origin) : null,
-        can(p, 'screen') ? h('button', { class: 'pill sm', type: 'button', 'data-f': p.origin + ':identify', onclick: () => show([p]) }, words.identify) : null,
+    return h('article', { class: 'fcard', 'data-panel': p.origin, 'aria-label': p.name },
+      usable(p) ? h('input', { type: 'checkbox', checked: !out.has(p.origin), 'data-f': p.origin + ':pick', 'aria-label': fill(words.pick, { name: p.name }), onchange: (e) => {
+        if (e.target.checked) out.delete(p.origin); else out.add(p.origin);
+        draw();
+      } }) : h('i', { class: 'fno' }),
+      h('div', {}, h('b', {}, p.name), h('p', { class: 'fwhere' }, h('span', { class: 'chip' }, v.notes.length ? null : dot(tone), word), ' · ' + where + (p.self ? words.self : '')),
+        v.notes.length ? h('ul', { class: 'fnotes' }, ...v.notes.map((n) => h('li', {}, dot(n.tone), h('span', {}, n.text)))) : null,
+        m.said ? h('p', { class: 'fsaid', role: 'status' }, dot(m.said.tone), h('span', {}, m.said.text)) : null),
+      h('div', { class: 'facts' }, up && can(p, 'install') ? button('install', words.install, [p], p.origin) : null,
+        h('button', { class: 'pill sm mg' + (main ? ' primary' : ''), type: 'button', 'data-f': p.origin + ':open', disabled: !up, onclick: () => ctx.open(p) }, words.manage),
         menu([p], p.origin + ':menu')));
   }
 
-  function toolbar(list) {
+  /** What can be done to every picked panel at once. [main]: looking for updates has the page's one white button. */
+  function toolbar(list, main) {
     const all = list.filter(usable);
     if (all.length < 2) return null;
     const on = picked();
-    const seen = on.filter((p) => can(p, 'screen'));
-    const saved = on.filter((p) => can(p, 'backup'));
+    const able = (what) => on.filter((p) => can(p, what));
+    const [seen, saved, looks] = [able('screen'), able('backup'), able('update')];
     const box = h('input', { type: 'checkbox', checked: on.length === all.length, 'data-f': 'all:pick', onchange: () => {
       if (on.length === all.length) all.forEach((p) => out.add(p.origin)); else out.clear();
       draw();
     } });
     box.indeterminate = on.length > 0 && on.length < all.length;
     return h('div', { class: 'fbar' }, h('label', {}, box, countText(words.picked, on.length)),
-      h('button', { class: 'pill sm', type: 'button', 'data-f': 'all:screen', disabled: !seen.length, onclick: () => look(seen) }, words.lookAll),
-      h('button', { class: 'pill sm', type: 'button', 'data-f': 'all:identify', disabled: !seen.length, onclick: () => show(seen) }, words.identify),
-      h('button', { class: 'pill sm', type: 'button', 'data-f': 'all:backup', disabled: !saved.length, onclick: () => backUp(saved) }, words.backUp),
-      menu(on, 'all'));
+      h('div', { class: 'acts' }, h('button', { class: 'pill' + (main ? ' primary' : ''), type: 'button', 'data-f': 'all:update', disabled: !looks.length, onclick: () => act(looks, 'update') }, words.findUpdate),
+        h('button', { class: 'pill', type: 'button', 'data-f': 'all:backup', disabled: !saved.length, onclick: () => backUp(saved) }, words.backUp),
+        h('button', { class: 'pill', type: 'button', 'data-f': 'all:screen', disabled: !seen.length, onclick: () => look(seen) }, words.lookAll),
+        menu(on, 'all')));
+  }
+
+  /** How the home is doing, in one line. */
+  function said(list, t) {
+    switch (headline(list)) {
+      case 'one': return fill(words.oneLook, { name: t.look[0].name });
+      case 'many': return countText(words.manyLook, t.look.length);
+      case 'fine': return countText(words.allFine, list.length);
+      default: return words.title;
+    }
   }
 
   function draw(name = user) {
     user = name;
     if (held()) return;
-    const list = ctx.panels();
+    const list = looksFirst(ctx.panels());
     const t = tally(list);
-    const sum = [t.fine && countText(words.fine, t.fine), t.look && countText(words.needLook, t.look), t.asking && countText(words.stillAsking, t.asking)].filter(Boolean).join(' · ');
+    ctx.head(said(list, t), fill(words.user, { user }) + ' · ', h('button', { class: 'lk', type: 'button', 'data-f': 'signout', onclick: ctx.signOut }, words.signOut),
+      t.asking ? ' · ' + countText(words.stillAsking, t.asking) : '');
+    // The first panel to look at that has a page to open; else the way to look for updates.
+    const main = t.look.find((p) => p.reach.state === 'up');
+    // Out only when every one of them needs a look.
+    const none = list.length > 0 && t.look.length === list.length;
     redraw(ctx.card,
-      head(list.length ? countText(words.count, list.length) : words.heading, h('span', { class: 'fsum', role: 'status' }, sum),
-        h('span', {}, fill(words.user, { user }) + ' · ', h('button', { class: 'lk', type: 'button', 'data-f': 'signout', onclick: ctx.signOut }, words.signOut))),
-      toolbar(list),
-      list.length ? h('div', { class: 'fgrid' }, ...list.map(card)) : note(words.empty));
+      list.length ? h('div', { class: 'home' + (list.length > 6 ? ' many' : '') }, h('div', { class: 'lamp' + (none ? ' off' : ''), style: `--h:${level(list).toFixed(2)}` }), ...ctx.panels().map(hung)) : null,
+      ...(list.length ? list.map((p) => card(p, p === main)) : [note(words.empty)]), toolbar(list, !main));
   }
 
   /** The list is gone (signed out): the pictures go with it. */

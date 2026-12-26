@@ -365,9 +365,9 @@ class MoreInfoLightTest {
     }
 
     /** The color temperature slider of a 2000 to 6500 K light at 4000 K, 450 px tall: 10 K for each px (#3652). */
-    private fun temperature(): ColorTempSliderView {
+    private fun temperature(min: Int? = 2000): ColorTempSliderView {
         val sheet = open("on", "supported_color_modes" to listOf("color_temp"), "color_mode" to "color_temp", "brightness" to 200,
-            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to 2000, "max_color_temp_kelvin" to 6500)
+            "color_temp_kelvin" to 4000, "min_color_temp_kelvin" to min, "max_color_temp_kelvin" to 6500)
         all(sheet).first { it.isShown && it is LightModeButton && it.contentDescription == HaText.ui("ui.dialogs.more_info_control.light.color_temp") }.performClick()
         ShadowLooper.idleMainLooper()
         return all(sheet).filterIsInstance<ColorTempSliderView>().single { it.isShown }
@@ -381,6 +381,13 @@ class MoreInfoLightTest {
     }
 
     private fun kelvins() = services.map { JSONObject(it.removePrefix("light.turn_on ")).also { d -> assertEquals(setOf("entity_id", "color_temp_kelvin"), d.keys().asSequence().toSet()) }.getInt("color_temp_kelvin") }
+
+    @Test fun aLightWithoutAMinimumUsesHomeAssistantsWarmEnd() {
+        val temp = temperature(min = null)
+        temp.finger(MotionEvent.ACTION_DOWN, 2000) // the top edge
+        temp.finger(MotionEvent.ACTION_UP, 2000)
+        assertEquals(listOf(2700), kelvins())
+    }
 
     @Test fun theColorTemperatureIsSentToTheKelvin() {
         val temp = temperature()

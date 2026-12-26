@@ -58,11 +58,11 @@ internal class TfliteWakeWord private constructor(
                 loaded += Interpreter(mel, opts())
                 loaded += Interpreter(map(files[1]), opts())
                 loaded += Interpreter(map(files[2]), opts())
+                return TfliteWakeWord(modelName(wakeModelFile), loaded[0], loaded[1], loaded[2])
             } catch (e: Throwable) {
-                loaded.forEach { it.close() }
+                loaded.forEach { model -> runCatching { model.close() }.onFailure(e::addSuppressed) }
                 throw WakeEngineException("Failed to load TFLite models from $dir: ${e.message}", e)
             }
-            return TfliteWakeWord(modelName(wakeModelFile), loaded[0], loaded[1], loaded[2])
         }
 
         /** Whole file in a writable direct buffer (needed to patch it). */

@@ -36,6 +36,7 @@ import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PaneFixtures
 import dev.glassworks.settings.S1Settings
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Mockup
 import dev.glassworks.s1.manage.S1Manage
@@ -96,7 +97,8 @@ class HaLinkSurfacesTest {
         assertTrue(shown(o, HA_NOT_CONNECTED))
         assertTrue(shown(o, "Idle"))
         assertEquals("the name is dimmed", Glass.MU, colour(o, "Camera stream"))
-        assertEquals("the value is dimmed", Glass.FA, colour(o, "Idle"))
+        fun stands(color: Int) = Themes.contrast(color, Glass.Colors.NIGHT.bg)
+        assertTrue("the value is dimmed, and can still be read", stands(colour(o, "Idle")) in 4.5..stands(Glass.MU) - 1)
         val html = manage()
         assertTrue(html.contains(esc(HA_NOT_CONNECTED)))
         assertTrue("every row is quiet", html.contains("""<div class="sr quiet"><span>Camera stream</span><em>Idle</em></div>"""))

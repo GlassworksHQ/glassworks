@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FloorplanLayout
 import dev.glassworks.engine.vitro.cards.HaStateColor
@@ -16,8 +19,11 @@ import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -28,6 +34,8 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
 
 /** HA's picture-elements overlays: a bare 40 px state-badge for `state-icon`, a padded 14 px `state-label`. */
 @RunWith(RobolectricTestRunner::class)
@@ -98,6 +106,67 @@ class PictureElementsLookTest {
         for (e in listOf("", ", \"state_color\": false")) assertEquals("unavailable$e", hex(HaStateColor.of(ctx, gone)!!), hex(tint(gone, "\"type\": \"state-icon\"$e")))
         assertEquals("state_color: false", hex(plain), hex(tint(lamp, "\"type\": \"state-icon\", \"state_color\": false")))
         assertEquals("an icon has the text's color, whatever its entity's state", hex(ctx.theme.primaryTextColor), hex(tint(lamp, "\"type\": \"icon\", \"icon\": \"mdi:lamp\"")))
+    }
+
+    /** The device run's `s-picture-elements-aspect_ratio-2-1` at 498 CSS px (#4482): a column of 746.7 px, laid out at 747. */
+    @Test
+    fun aFloorplanIsAsTallAsItsExactWidthMakesIt() {
+        for (title in listOf(null, "Plan")) {
+            val config = JSONObject("""{"type":"picture-elements","image":"/x.png","aspect_ratio":"2:1","elements":[]}""")
+            if (title != null) config.put("title", title)
+            for (exact in listOf(746.7f, 747f, 747.4f)) {
+                val card = PictureElementsCardView(testContext(activity), LovelaceParser.parseCard(config))
+                card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = exact / activity.resources.displayMetrics.density }
+                card.measure(MeasureSpec.makeMeasureSpec(747, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val plan = ParityViews.all(card).filterIsInstance<FloorplanLayout>().single()
+                val inner = exact - card.paddingLeft - card.paddingRight
+                assertEquals("title=$title, width=$exact", Math.round(inner / 2f), plan.measuredHeight)
+            }
+        }
+    }
+
+    @Test
+    fun anSvgFloorplanKeepsItsOwnRatioAndDrawsAtTheExactColumnsHeight() {
+        val before = VitroCardContext.pendingImageLoads.get()
+        val image = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><rect width='200' height='100'/></svg>"
+        val config = JSONObject("""{"type":"picture-elements","image":"$image","elements":[]}""")
+        val card = PictureElementsCardView(testContext(activity), LovelaceParser.parseCard(config))
+        val slot = object : FrameLayout.LayoutParams(247, ViewGroup.LayoutParams.WRAP_CONTENT), ExactOrigin.WidthCarrier {
+            override var exactWidthPx = 246.7f
+            override var widthKnown = true
+            override var originFraction = 0f
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(card, slot) })
+        ShadowLooper.idleMainLooper()
+        awaitImageLoads(before)
+        val plan = ParityViews.all(card).filterIsInstance<FloorplanLayout>().single()
+        val bitmap = ((plan.getChildAt(0) as ImageView).drawable as BitmapDrawable).bitmap
+        val height = (slot.exactWidthPx - card.paddingLeft - card.paddingRight) / 2f
+        assertEquals("the SVG sets the shape even after rounding to whole pixels", height, plan.exactHeightPx, 0.001f)
+        assertEquals("draw at the height the plan needs", Math.round(height), bitmap.height)
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun untransformedLabelEdgesSnapFromTheExactFloorplanHeight() {
+        // GeckoView's four borders in picture-elements-label-overflow-align and its RTL counterpart (#4605).
+        val elements = listOf(12, 34, 56, 78).joinToString(",") { top ->
+            """{"type":"state-label","entity":"sensor.long_text","style":{"top":"$top%","width":"40px","border":"2px solid red","transform":"none"}}"""
+        }
+        val config = JSONObject("""{"type":"picture-elements","aspect_ratio":"4:3","elements":[$elements]}""")
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.long_text", "Long state", emptyMap()))
+        val card = PictureElementsCardView(testContext(activity, store), LovelaceParser.parseCard(config))
+        val plan = ParityViews.all(card).filterIsInstance<FloorplanLayout>().single()
+        fun edges(css: Float): List<Pair<Int, Int>> {
+            card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = css }
+            card.measure(MeasureSpec.makeMeasureSpec(Math.round(css * 1.5f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+            return (1..4).map { plan.getChildAt(it).let { box -> box.top to box.bottom } }
+        }
+        assertEquals(listOf(20 to 84, 57 to 120, 94 to 157, 130 to 194), edges(150f))
+        assertEquals(listOf(67 to 131, 190 to 253, 313 to 376, 436 to 499), edges(497.8f))
     }
 
     @Test

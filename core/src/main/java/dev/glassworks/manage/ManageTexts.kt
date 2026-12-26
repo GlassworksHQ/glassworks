@@ -135,6 +135,8 @@ internal fun panelWords(): JSONObject {
         put("noBackup", manageText("manage.panels.noBackup"))
         put("lookAll", manageText("manage.panels.lookAll"))
         put("control", manageText("manage.panels.control"))
+        put("silent", manageText("manage.panels.silent"))
+        put("oneLook", manageText("manage.panels.oneLook"))
         put("findSetting", manageText("manage.panels.findSetting"))
         put("tabPanels", manageText("manage.panels.tabPanels"))
         put("tabSettings", manageText("manage.panels.tabSettings"))
@@ -167,11 +169,10 @@ internal fun panelWords(): JSONObject {
         put("noSetting", manageText("manage.panels.noSetting"))
         put("allSame", manageText("manage.panels.allSame"))
         put("nothingToSet", manageText("manage.panels.nothingToSet"))
+        put("allFine", forms { n -> manageText("manage.panels.allFine", "n" to n) })
+        put("manyLook", forms { n -> manageText("manage.panels.manyLook", "n" to n) })
         put("picked", forms { n -> manageText("manage.panels.picked", "n" to n) })
-        put("fine", forms { n -> manageText("manage.panels.fine", "n" to n) })
-        put("needLook", forms { n -> manageText("manage.panels.needLook", "n" to n) })
         put("stillAsking", forms { n -> manageText("manage.panels.stillAsking", "n" to n) })
-        put("count", forms { n -> manageText("manage.panels.count", "n" to n) })
         put("shards", manageText("manage.panels.shards"))
         put("shardsHint", manageText("manage.panels.shardsHint"))
         put("shardWorking", manageText("manage.panels.shardWorking"))
@@ -202,6 +203,20 @@ internal fun remoteWords(): JSONObject = JSONObject().apply {
     put("ended", manageText("manage.remote.ended"))
     put("gone", manageText("manage.remote.gone"))
     put("lost", manageText("manage.remote.lost"))
+    put("signedOut", manageText("manage.remote.signedOut"))
+    put("screen", manageText("manage.remote.screen"))
+}
+
+/** What the Overview's script says (overview.js). */
+internal fun overviewWords(): JSONObject = JSONObject().apply {
+    put("drawing", manageText("manage.overview.drawing"))
+    put("show", manageText("manage.overview.live"))
+    put("live", manageText("manage.overview.liveOn", "minutes" to ManageRemote.WATCH_MS / 60_000))
+    put("ended", manageText("manage.overview.liveOff"))
+    put("lost", manageText("manage.overview.liveLost"))
+    put("looking", manageText("manage.remote.looking"))
+    put("stop", manageText("manage.remote.stop"))
+    put("gone", manageText("manage.remote.gone"))
     put("signedOut", manageText("manage.remote.signedOut"))
     put("screen", manageText("manage.remote.screen"))
 }
