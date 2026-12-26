@@ -17,6 +17,7 @@ import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.Uplight
 import dev.glassworks.ui.uplightInPlace
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -25,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
 
 /** The line under the offline screen's time lies on the light: it reads at 4.5:1 or better all along, in every theme and shape. */
 @RunWith(RobolectricTestRunner::class)
@@ -68,7 +70,7 @@ class OfflineClockContrastTest {
                 dev.glassworks.i18n.Language.setProfile(l)
                 org.robolectric.RuntimeEnvironment.setFontScale(scale)
                 print("$l at $scale, ")
-                reads(480, 480, listOf(Themes.GLASSWORKS, Themes.AURORA, themes.last()))
+                reads(480, 480, listOf(Themes.GLASSWORKS, Themes.AURORA, themes.last()), everywhere = false)
             }
         } finally {
             dev.glassworks.i18n.Language.setProfile(null)
@@ -79,13 +81,13 @@ class OfflineClockContrastTest {
     @Config(qualifiers = "w480dp-h480dp-hdpi")
     @Test fun shellyX1i() = reads(720, 720)
 
-    private fun reads(w: Int, h: Int, themes: List<Themes.Theme> = this.themes) {
-        val worst = themes.associate { it.name to worst(it, w, h) }
+    private fun reads(w: Int, h: Int, themes: List<Themes.Theme> = this.themes, everywhere: Boolean = true) {
+        val worst = themes.associate { it.name to worst(it, w, h, everywhere) }
         println("${w}x$h: " + worst.entries.joinToString { "%s %.2f".format(it.key, it.value) })
         assertTrue("$worst", worst.values.all { it >= 4.5 })
     }
 
-    private fun worst(theme: Themes.Theme, w: Int, h: Int): Double {
+    private fun worst(theme: Themes.Theme, w: Int, h: Int, everywhere: Boolean): Double {
         val a = Mockup.activity()
         val screen = OfflineRelayScreen(a, { 0L }, { OfflineStatus() }, OfflineClock({ NOW }, { NOW - 60_000 }), { LampLight.of(theme) }) { _, _, done -> done(true) }
         a.setContentView(screen)
@@ -96,6 +98,15 @@ class OfflineClockContrastTest {
         val line = views(screen).filterIsInstance<TextView>().single { it.text.toString() == Catalog("panel")("panel.offline.returns") }
         val color = line.currentTextColor
         line.alpha = 0f // the light behind it alone
+        val light = views(screen).filterIsInstance<Uplight>().single()
+        ReflectionHelpers.setField(ReflectionHelpers.getField<Any>(screen, "mAttachInfo"), "mWindowVisibility", View.VISIBLE) // else it won't glide
+        // Wherever the light rests: it glides on once a minute.
+        return (1..if (everywhere) 7 else 1).minOf {
+            least(screen, line, color, w, h).also { if (everywhere) { light.glide(); Mockup.idle(); Mockup.idle(); Mockup.layout(screen, w, h) } }
+        }
+    }
+
+    private fun least(screen: View, line: TextView, color: Int, w: Int, h: Int): Double {
         val shot = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { screen.draw(Canvas(it)) }
         var x = 0; var y = 0
         var v: View = line
