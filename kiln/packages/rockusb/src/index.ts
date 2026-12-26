@@ -30,6 +30,7 @@ export {
 } from './protocol.ts';
 export {
   CHUNK_SECTORS,
+  MalformedResetStatus,
   RockUsbDevice,
   RockUsbError,
   type ChipInfo,

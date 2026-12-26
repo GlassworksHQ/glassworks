@@ -873,7 +873,8 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             lineHeight = lineHeightFactor * fontSize
         }
         color = ctx.theme.primaryTextColor
-        custom = emptyMap()
+        // Clock and Markdown inherit custom properties through the cards around them, before their own sheets.
+        custom = ctx.cardVars
     }
 
     /**
@@ -882,8 +883,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
      * text views of the changed runs get their new text in place ([updateInPlace]); anything else is built again.
      */
     fun render(markdown: String, into: LinearLayout, parentStyle: MdStyle = defaultRootStyle(), sheet: MdSheet = MdSheet.EMPTY, breaks: Boolean = true) {
-        val root = MdHtml.fromMarkdown(markdown, breaks)
-        MarkdownAlerts.convert(root)
+        val root = MdHtml.fromMarkdown(markdown, breaks).also(MarkdownAlerts::convert)
         val rtl = rtl(into)
         MdCascade.apply(root, parentStyle, sheet, ctx.theme.vars, rtl)
         val prev = last

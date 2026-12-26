@@ -26,11 +26,12 @@ class GapCardTest {
     private fun parse(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
     @Test fun aGapIsAsTallAsItSays() {
-        val gap = GapCardView(RuntimeEnvironment.getApplication(), 20f)
+        // 25 CSS px on a phone, rounded and not cut.
+        val gap = GapCardView(RuntimeEnvironment.getApplication(), 25 * 2.625f)
         for (spec in listOf(MeasureSpec.UNSPECIFIED, MeasureSpec.makeMeasureSpec(300, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY))) {
             gap.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), spec)
             assertEquals(200, gap.measuredWidth)
-            assertEquals(20, gap.measuredHeight)
+            assertEquals(66, gap.measuredHeight)
         }
     }
 

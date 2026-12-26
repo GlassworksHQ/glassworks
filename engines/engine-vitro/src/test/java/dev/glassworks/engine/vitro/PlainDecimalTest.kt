@@ -16,7 +16,7 @@ class PlainDecimalTest {
 
     @Test
     fun everyShortStringIsReadAsTheRuleReadsIt() {
-        val letters = charArrayOf('0', '7', '.', '+', '-', 'e', 'E', 'x')
+        val letters = charArrayOf('0', '7', '.', '+', '-', 'e', 'E', 'x', ' ', '\u0663')
         var checked = 0
         fun check(s: String) {
             assertEquals("\"$s\"", rule.matches(s), HaFormat.isPlainDecimal(s))
@@ -24,7 +24,7 @@ class PlainDecimalTest {
             if (s.length < 6) for (c in letters) check(s + c)
         }
         check("")
-        assertEquals(299_593, checked)
+        assertEquals(1_111_111, checked)
     }
 
     @Test

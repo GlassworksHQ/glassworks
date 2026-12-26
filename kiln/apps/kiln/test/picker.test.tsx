@@ -68,7 +68,7 @@ describe('the picker', () => {
     // the summary and install tags reach screen readers as the card's description
     const s1 = screen.getByRole('radio', { name: 'Aqara S1 Plus' });
     const described = (s1.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(described).toMatch(/The reference frame\./);
+    expect(described).toContain(FRAMES.find((f) => f.id === 'aqara-s1-plus')!.summary);
     expect(described).toMatch(/Medium install.*Reversible.*Modifies Android/);
   });
 

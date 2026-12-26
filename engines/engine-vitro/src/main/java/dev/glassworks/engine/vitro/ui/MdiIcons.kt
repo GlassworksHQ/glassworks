@@ -494,21 +494,18 @@ object MdiIcons {
         var lastWasCubic = false
         var lastWasQuad = false
 
-        fun nextF(): Float = if (i < tokens.size) tokens[i++].toFloatOrNull() ?: 0f else 0f
+        fun number(): Float? = tokens.getOrNull(i++)?.toFloatOrNull()
+        fun nextF(): Float = number() ?: 0f
         fun isNum(t: String): Boolean = t.firstOrNull()?.let { it.isDigit() || it == '-' || it == '.' || it == '+' } == true
         fun hasNum(): Boolean = i < tokens.size && isNum(tokens[i])
         // A whole parameter group is there: SVG stops at an incomplete one instead of filling in zeros.
         fun hasNums(n: Int): Boolean = (0 until n).all { k -> i + k < tokens.size && isNum(tokens[i + k]) }
         // Arc flags may be packed against the next number ("0 01 1" = 0, 0, 1, 1); take one digit.
-        fun nextFlag(): Boolean {
-            if (i >= tokens.size) return false
-            val t = tokens[i]
-            if (t.length > 1 && (t[0] == '0' || t[0] == '1')) {
-                tokens[i] = t.substring(1)
-                return t[0] == '1'
-            }
-            i++
-            return (t.toFloatOrNull() ?: 0f) != 0f
+        fun nextFlag(): Boolean? {
+            val t = tokens.getOrNull(i) ?: return null
+            if (t[0] != '0' && t[0] != '1') return null
+            if (t.length > 1) tokens[i] = t.substring(1) else i++
+            return t[0] == '1'
         }
 
         while (i < tokens.size) {
@@ -586,9 +583,13 @@ object MdiIcons {
                     quad = true
                 }
                 'A', 'a' -> {
-                    val rx = nextF(); val ry = nextF(); val rot = nextF()
-                    val large = nextFlag(); val sweep = nextFlag()
-                    val x = nextF(); val y = nextF()
+                    val rx = number() ?: break
+                    val ry = number() ?: break
+                    val rot = number() ?: break
+                    val large = nextFlag() ?: break
+                    val sweep = nextFlag() ?: break
+                    val x = number() ?: break
+                    val y = number() ?: break
                     val ex = if (cmd == 'a') cx + x else x
                     val ey = if (cmd == 'a') cy + y else y
                     arcTo(sink, cx, cy, rx, ry, rot, large, sweep, ex, ey)
