@@ -268,6 +268,8 @@ internal class SetupList(context: Context) : LinearLayout(context) {
 
     fun relight() = glass.relight()
 
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); relight() }
+
     /** One row: [icon], [name] and a [line] under it, a [word] or a sign at its end. [tap] null: nothing to press. */
     data class Row(
         val icon: LineIcon,

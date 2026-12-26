@@ -105,6 +105,9 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         if (view != null) words.addView(view, LayoutParams(-1, -2).apply { topMargin = g.px(gap) })
     }
 
+    /** Made before somebody's home had its colors, and shown after: it takes them as it comes. */
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); relight() }
+
     /** Draws it in the light there is now ([SetupLight.now]). */
     fun relight() = glass.relight()
 

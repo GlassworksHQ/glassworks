@@ -30,18 +30,25 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
     private val a = Mockup.activity()
     private val f = frame(a)
     private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { false }).apply { switch.on = true }
-    private val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.OFF, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"))
+    private val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.OFF, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"), dev.glassworks.auth.ThreadKnown.THERE)
+    /** The panes an S1 has, in the language there is. */
+    private fun pane(title: String, detail: String, icon: String, on: Boolean): SetupPane {
+        val c = dev.glassworks.i18n.Catalog(title.substringBefore('.'))
+        return SetupPane(PaneChoice(c(title), c(detail), on = { on }, apply = { null }, icon = icon), emptyList())
+    }
+
     private val panes = listOf(
-        SetupPane(PaneChoice("Voice", "Assist and timers", on = { true }, apply = { null }, icon = "mdi:microphone"), emptyList()),
-        SetupPane(PaneChoice("Music", "Play on this panel", on = { true }, apply = { null }, icon = "mdi:music"), emptyList()),
-        SetupPane(PaneChoice("Bluetooth proxy", "For BLE sensors", on = { false }, apply = { null }, icon = "mdi:bluetooth"), emptyList()),
+        pane("assist.title", "assist.detail", "mdi:microphone", on = true), pane("sendspin.title", "sendspin.detail", "mdi:music", on = true),
+        pane("notifications.title", "notifications.detail", "mdi:bell-outline", on = true),
+        pane("bluetooth-proxy.setup.title", "bluetooth-proxy.detail", "mdi:bluetooth", on = false), pane("wallbase.title", "wallbase.detail", "mdi:light-switch", on = true),
         SetupPane(camera.setupChoice!!, camera.setupSteps, "camera"),
         SetupPane(radio.setupChoice, radio.setupSteps, "radio"),
     )
     private val dashboards = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
     private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
     private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
-    private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", listOf("network")), PanelExtensions.Offer("intercom", "Intercom", "", listOf("network", "microphone", "speaker"))) }, { _, _ -> })
+    private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", listOf("network")), PanelExtensions.Offer("intercom", "Intercom", "", listOf("network", "microphone", "speaker")),
+        PanelExtensions.Offer("aquarium", "Aquarium", "A quiet tank of fish for the evening.", listOf("network"), by = "Harbour Labs")) }, { _, _ -> })
     private val answer = PanesStep(panes, start = { r, _ -> r.run() })
     private val own = listOf(ShardsStep(shards, { false }, {}), device, dashboards)
     val overlay get() = s
@@ -128,7 +135,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         wifiHere()
         find()
         show("04-found", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
-        SetupEyes.tap(s, "That's my home")
+        SetupEyes.tap(s, words("onboarding.found.go"))
         save("05-signin")
         for ((n, did) in listOf("05b-signin-phone" to SignInServer.Phone.OPENED, "05c-signin-expired" to SignInServer.Phone.RAN_OUT, "05d-signin-failed" to SignInServer.Phone.FAILED))
             show(n, at(SetupFlow.SIGNIN).copy(phone = SetupSignals.PhoneSignIn(did, android.os.SystemClock.elapsedRealtime())))
@@ -144,15 +151,15 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         Mockup.idle()
         save("07-add")
         show("08-panes", at(SetupFlow.PANES))
-        check(answer.apply(booleanArrayOf(true, true, false, true, true)) == null) { "the panes applied" }
+        check(answer.apply(booleanArrayOf(true, true, true, false, true, true, true)) == null) { "the panes applied" }
         show("09-camera", at("camera"))
         show("10-radio", at("radio"))
         show("10b-shards", at(ShardsStep.ID))
-        SetupEyes.tap(s, "Photos")
+        SetupEyes.tap(s, "Aquarium")
         save("10c-shards-picked")
         show("11-device", at(ThisDeviceStep.ID))
         show("12-engine", at("dashboard"))
-        SetupEyes.tap(s, "Continue")
+        SetupEyes.tap(s, words("onboarding.continue"))
         save("13-dashboard")
         s.finish(holdMs = 60_000) {}
         save("14-opening")

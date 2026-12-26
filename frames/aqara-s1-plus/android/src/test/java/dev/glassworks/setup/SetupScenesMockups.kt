@@ -54,6 +54,15 @@ class SetupScenesMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1Large() { RuntimeEnvironment.setFontScale(2f); shape(1440, 720, "s1-200") { TestFrames.s1() }.all() }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phoneLarge() { RuntimeEnvironment.setFontScale(2f); shape(720, 1600, "phone-200") { TestFrames.phone(it) }.all() }
 
+    /** German is the longest of the languages setup speaks, nearly everywhere. */
+    private fun german(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) {
+        dev.glassworks.i18n.Language.setProfile("de")
+        try { shape(w, h, prefix, frame).all() } finally { dev.glassworks.i18n.Language.setProfile(null) }
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1German() = german(1440, 720, "s1-de") { TestFrames.s1() }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480German() = german(480, 480, "480x480-de") { TestFrames.tablet(it) }
+
     /** What moves, stopped at each moment: the code comes up, you're in, and the last plate opens into the dashboard. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun moving() {

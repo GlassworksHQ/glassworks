@@ -40,6 +40,7 @@ import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -395,6 +396,7 @@ class SetupOverlay(
         if (SetupLight.now != SetupLight.BRAND) { lamp.lamp(SetupLight.now); stage.turnTo(SetupLight.now) }
         stage.lamp = lamp
         visibility = View.GONE
+        onKeyboardCovers { covered = it }
     }
 
     // ------------------------------------------------------------------ where things are
@@ -405,6 +407,10 @@ class SetupOverlay(
     /** The width and height it was made for, in pixels, and the size of the letters. */
     private val shapedFor = floatArrayOf(0f, 0f, 1f)
 
+    /** So much of this view the keyboard covers, in pixels: Android makes no full-screen window smaller for it. */
+    private var covered = 0
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
     /** The keyboard takes a good part of the screen: the words have the rest, and the stack is small or not there. */
     private var keyboard = false
 
@@ -413,7 +419,8 @@ class SetupOverlay(
         val h = MeasureSpec.getSize(heightMeasureSpec)
         val dp = g.dp
         val letters = resources.configuration.fontScale
-        val typing = w.toFloat() == shapedFor[0] && h < shapedFor[1] * 0.85f && letters == shapedFor[2]
+        val free = h - covered
+        val typing = w.toFloat() == shapedFor[0] && free < shapedFor[1] * 0.85f && letters == shapedFor[2]
         if (typing != keyboard) { keyboard = typing; post { model?.let(::bindStage) } }
         if (!typing && (w.toFloat() != shapedFor[0] || h.toFloat() != shapedFor[1] || letters != shapedFor[2])) {
             shapedFor[0] = w.toFloat(); shapedFor[1] = h.toFloat(); shapedFor[2] = letters
@@ -423,7 +430,7 @@ class SetupOverlay(
             stage.namesFit = letters < StageShape.LARGE_LETTERS
         }
         val ends = shown() == SetupFlow.DONE
-        val at = wordsAt(h / dp, ends)
+        val at = wordsAt(free / dp, ends)
         words.size = if (ends) 1f else shape.scale
         words.under = shape.over || ends
         column.fromTop = ends || (shape.over && (at == shape.words || letters >= StageShape.LARGE_LETTERS))
@@ -1047,14 +1054,14 @@ class SetupOverlay(
         if (covered) timeWelcome(m)
         // A moment is a scene of its own: the step under it may change while it's up.
         val now = moment?.name ?: shown()
-        val changed = now != scene
         if (scene != null && scene != Moment.WELCOME.name) words.remember()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         val focused = findFocus()
         draw(m, stepChanged)
         if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
-        if (changed || title != sceneTitle) {
+        // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.
+        if (title != sceneTitle) {
             words.letGo()
             if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (SetupMove.STANDS in can) 1_000L else 560L)
             column.toTop()

@@ -85,6 +85,10 @@ class SetupShapesTest {
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = walk(720, 1600) { TestFrames.phone(it) }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phoneWithLargeLetters() = walk(720, 1600, 2f) { TestFrames.phone(it) }
 
+    private fun german(walk: () -> Unit) { dev.glassworks.i18n.Language.setProfile("de"); try { walk() } finally { dev.glassworks.i18n.Language.setProfile(null) } }
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1InGerman() = german { walk(1440, 720) { TestFrames.s1() } }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480InGerman() = german { walk(480, 480) }
+
     /** A slow panel keeps no picture of the step that goes, and has the new light at once. What it holds up comes without its way there. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aSlowPanelDrawsLess() {
