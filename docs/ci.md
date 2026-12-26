@@ -333,6 +333,18 @@ If it happens again, read the end of the collection log. `GCLocker Initiated GC`
 filled up again while packaging. A `Pause Full` that leaves the heap nearly full means it's too small, as in #3257, whose
 build had only 512 MB.
 
+### A test process that ends early
+
+A test can end the process it runs in: `exitProcess(0)`, `Runtime.halt(0)`, an app that restarts itself. The classes
+that process still had never run. Gradle only looks at the exit code, so with code 0 the task could pass: `app-tests
+(kiosk)` was green on #4440 while one test cut its process short.
+
+So every test task checks its processes (`TestProcessGuard`, the root `build.gradle.kts`). One that ended early fails the
+task, and the message names the test that was running. A task that passes prints how many tests ran
+(`:kiosk:testDebugUnitTest: 1818 tests, 12 skipped`). There's no number or list to keep: Gradle tells the task about each process.
+
+In a test, replace what ends the process (`RestartActivity.exit` is a function for this).
+
 ## Reruns
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
