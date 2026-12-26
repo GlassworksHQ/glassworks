@@ -93,8 +93,8 @@ class ShardsStepTest {
         r.go()
         assertEquals(0, r.next)
         assertFalse(r.answered)
-        r.installs.single().second("no network")
-        assertEquals("Photos: no network", r.card.status)
+        r.installs.single().second("No network.")
+        assertEquals("Photos didn't download: No network. Try again, or add it later in Settings.", r.card.status)
         assertTrue(r.card.enabled)
         r.go()
         assertEquals(1, r.next)
@@ -125,7 +125,7 @@ class ShardsStepTest {
         r.installs[0].second("There isn't enough free space on the panel.")
         r.installs[1].second(null)
         assertEquals(0, r.next)
-        assertEquals("Photos: There isn't enough free space on the panel.", r.card.status)
+        assertEquals("Photos didn't download: There isn't enough free space on the panel. Try again, or add it later in Settings.", r.card.status)
         assertEquals("its tile goes", listOf(false, true), r.card.tiles().map { it.on })
         r.go()
         assertEquals(1, r.next)
@@ -158,12 +158,12 @@ class ShardsStepTest {
         r.go()
         r.installs[0].second("no network")
         r.installs[1].second("no room")
-        assertEquals("Photos: no network\nIntercom: no room", r.card.status)
+        assertEquals("Photos didn't download: no network Try again, or add it later in Settings.\nIntercom didn't download: no room Try again, or add it later in Settings.", r.card.status)
         r.pick(0); r.pick(1)
         r.go()
         r.installs[2].second("no network")
         r.installs[3].second("no network")
-        assertEquals("one reason, said once", "Photos, Intercom: no network", r.card.status)
+        assertEquals("one reason, said once", "Photos, Intercom didn't download: no network Try again, or add it later in Settings.", r.card.status)
     }
 
     /** What it uses is there to read before it's picked, in the words Settings has for it. */
@@ -175,6 +175,13 @@ class ShardsStepTest {
         assertEquals("Add", r.card.tiles()[0].word.text.toString())
         r.pick(0)
         assertEquals("not added yet", "Picked", r.card.tiles()[0].word.text.toString())
+    }
+
+    @Test fun oneFromSomebodyElseSaysWhoMadeIt() {
+        val r = Rig(listOf(Offer("tides", "Tides", "When the water comes.", listOf("network"), "Harbour Labs"), Offer("photos", "Photos", "p", listOf("network"), "Glassworks")))
+        val (theirs, ours) = r.card.tiles().map { it.line.text.toString() }
+        assertTrue(theirs, "Made by Harbour Labs" in theirs)
+        assertFalse(ours, "Made by" in ours)
     }
 
     /** A slow download goes on behind the next steps. If it fails there, the dashboard says so. */
@@ -189,8 +196,8 @@ class ShardsStepTest {
         assertEquals("not twice", 1, r.next)
         assertFalse(r.shards.needsRestart)
         val says = ShardsNote.of(r.shards)!!
-        assertEquals("Couldn't add Intercom", says.title)
-        assertEquals("no luck\nYou can add it in Settings.", says.body)
+        assertEquals("Intercom isn't here yet", says.title)
+        assertEquals("no luck\nAdd it in Settings when you like.", says.body)
         assertFalse(says.restart)
         r.shards.told(says.those)
         assertNull("once", ShardsNote.of(r.shards))
@@ -206,7 +213,7 @@ class ShardsStepTest {
         assertNull("nothing while it downloads", ShardsNote.of(r.shards))
         r.installs[0].second(null)
         val says = ShardsNote.of(r.shards)!!
-        assertEquals("Photos: ready", says.title)
+        assertEquals("Photos is ready", says.title)
         assertTrue(says.restart)
         // The app restarts: it runs now, and there's nothing to say.
         val next = Rig(offered = offers.drop(1))
@@ -225,7 +232,7 @@ class ShardsStepTest {
         r.installs[0].second("no network")
         val next = Rig()
         next.shards.start()
-        assertEquals("Couldn't add Photos", ShardsNote.of(next.shards)!!.title)
+        assertEquals("Photos isn't here yet", ShardsNote.of(next.shards)!!.title)
         assertTrue("not tried by itself", next.installs.isEmpty())
     }
 
@@ -244,11 +251,11 @@ class ShardsStepTest {
         val third = Rig(offered = offers.drop(1))
         third.shards.start()
         assertTrue(third.installs.isEmpty())
-        assertEquals("The app restarted before the download was done.\nYou can add it in Settings.", ShardsNote.of(third.shards)!!.body)
+        assertEquals("The app restarted before the download was done.\nAdd it in Settings when you like.", ShardsNote.of(third.shards)!!.body)
         // Not cut off: it's ready.
         kept = null
         second.installs[0].second(null)
-        assertEquals("Intercom: ready", ShardsNote.of(second.shards)!!.title)
+        assertEquals("Intercom is ready", ShardsNote.of(second.shards)!!.title)
     }
 
     /** Whoever comes back to the step reads there what failed meanwhile, and the dashboard doesn't say it again. */
@@ -259,7 +266,7 @@ class ShardsStepTest {
         pass(ShardsStep.WAIT_MS + 100)
         r.installs[0].second("no network")
         val back = Rig(over = r.shards)
-        assertEquals("Photos: no network", back.card.status)
+        assertEquals("Photos didn't download: no network Try again, or add it later in Settings.", back.card.status)
         assertNull(ShardsNote.of(r.shards))
     }
 

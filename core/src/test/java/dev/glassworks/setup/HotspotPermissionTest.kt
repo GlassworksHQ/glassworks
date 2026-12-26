@@ -25,14 +25,14 @@ class HotspotPermissionTest {
         assertTrue(s is Step.Explain)
         s as Step.Explain
         assertEquals(nearby, s.permission)
-        assertTrue(s.why, "Nearby devices" in s.why && "doesn't use it to find where you are" in s.why)
+        assertTrue(s.why, "nearby devices" in s.why && "never uses this to find where you are" in s.why)
     }
 
     @Test
     fun `Android 8 to 12 - location, with its reason`() {
         val s = step(29) as Step.Explain
         assertEquals(fine, s.permission)
-        assertTrue("doesn't use your location" in s.why)
+        assertTrue(s.why, "asks about location" in s.why && "never uses where you are" in s.why)
     }
 
     @Test

@@ -107,10 +107,10 @@ class ShardsNote(context: Context) : FrameLayout(context) {
             if (shards.busy) return null
             shards.failures.takeIf { it.isNotEmpty() }?.let { failed ->
                 val why = if (failed.map { it.why }.distinct().size == 1) failed.first().why.orEmpty() else ShardsStep.said(failed)
-                return Says(T("onboarding.extras.note.failed", "names" to failed.joinToString { it.name }), "$why\n${T("onboarding.extras.note.settings")}", failed, restart = false)
+                return Says(T("onboarding.extras.note.failed", "count" to failed.size, "names" to failed.joinToString { it.name }), "$why\n${T("onboarding.extras.note.settings")}", failed, restart = false)
             }
             shards.ready.takeIf { it.isNotEmpty() }?.let { ready ->
-                return Says(T("onboarding.extras.note.ready", "names" to ready.joinToString { it.name }), T("onboarding.extras.note.starts"), ready, restart = true)
+                return Says(T("onboarding.extras.note.ready", "count" to ready.size, "names" to ready.joinToString { it.name }), T("onboarding.extras.note.starts", "count" to ready.size), ready, restart = true)
             }
             return null
         }

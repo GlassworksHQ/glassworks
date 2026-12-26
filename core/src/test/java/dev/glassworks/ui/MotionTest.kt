@@ -115,4 +115,12 @@ class MotionTest {
         tile.busy = false
         assertFalse(tile.looping)
     }
+
+    /** Android 8's battery saver ends every animation, and the setting still says that they're on. */
+    @Test fun aBatterySaverTurnsThemOffToo() {
+        val scale = android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType)
+        assertTrue(Motion.animatorsOn(app))
+        scale.invoke(null, 0f)
+        try { assertFalse(Motion.animatorsOn(app)) } finally { scale.invoke(null, 1f) }
+    }
 }

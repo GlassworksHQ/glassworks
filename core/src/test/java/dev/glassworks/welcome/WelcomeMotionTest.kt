@@ -148,4 +148,18 @@ class WelcomeMotionTest {
         assertEquals(a.count, b.count)
         for (k in 0 until a.count * WelcomeShow.FLOATS) assertEquals("$k", a.pieces[k], b.pieces[k], 0f)
     }
+
+    /** The corners' light is the burst's: once the stack is whole there's the lamp under it, and what's behind the picture shows. */
+    @Test fun theCornersGoOutAndTheLampShowsThrough() {
+        val m = WelcomeMotion().apply { layout = layout(960f, 480f) }
+        m.at(WelcomeMotion.HANG)
+        assertEquals("nothing shows through while it flies", 0f, m.through, 0f)
+        assertTrue("the corners are lit, ${m.lit.toList()}", m.lit[0] > .24f && m.lit[1] > .25f)
+        m.at(WelcomeMotion.LAMP)
+        assertEquals("the lamp comes on behind a picture that lets it through", 1f, m.through, 0f)
+        m.at(WelcomeMotion.LOCK + .7f)
+        assertTrue("only what's left of the burst, ${m.lit.toList()}", m.lit[0] < .005f && m.lit[1] < .005f)
+        m.at(12f, .5f)
+        assertEquals("also on its way out", 1f, m.through, 0f)
+    }
 }

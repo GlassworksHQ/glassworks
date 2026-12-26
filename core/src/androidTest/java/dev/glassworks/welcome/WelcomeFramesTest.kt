@@ -61,15 +61,22 @@ class WelcomeFramesTest {
                 r.draw(m, 0)
                 dots.clear()
                 GLES30.glReadPixels(0, 0, W, H, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, dots)
-                var sum = 0L; var black = 0
+                var sum = 0L; var black = 0; var invalid = 0
                 for (i in 0 until W * H) {
-                    val c = (0..2).sumOf { dots.get(i * 4 + it).toInt() and 255 }
+                    val alpha = dots.get(i * 4 + 3).toInt() and 255
+                    // After the burst the glass lets setup's night and lamp through. Read it over the night alone.
+                    val c = (0..2).sumOf {
+                        val channel = dots.get(i * 4 + it).toInt() and 255
+                        if (channel > alpha) invalid++
+                        channel
+                    } + (10 + 11 + 15) * (255 - alpha) / 255
                     sum += c
                     if (c < 6) black++
                 }
                 val mean = sum / (3f * W * H)
                 Log.i(WelcomeGlass.TAG, "frame $l at $t${if (gone >= 0) " and $gone" else ""}: mean $mean, $black black")
                 assertTrue("$l at $t, $gone: mean $mean", mean >= least)
+                assertTrue("$l at $t, $gone: $invalid channels exceed alpha", invalid == 0)
                 assertTrue("$l at $t, $gone: $black dots are black, the night is 10, 11, 15", black < W * H / 500)
                 assertTrue("$l at $t: ${GLES30.glGetError()}", GLES30.glGetError() == GLES30.GL_NO_ERROR)
             }

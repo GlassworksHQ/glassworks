@@ -5,7 +5,6 @@ import dev.glassworks.frame.Frame
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -25,26 +24,26 @@ class SetupHaOrderTest {
     private val s1 = mapOf(
         "neither" to (SetupFlow.SIGNIN to "There it is"),
         "neither-page-loading" to (SetupFlow.SIGNIN to "There it is"),
-        "signed-in-not-added" to (SetupFlow.HA to "Say yes on your phone"),
+        "signed-in-not-added" to (SetupFlow.HA to "Add it in Home Assistant"),
         "added-not-signed-in" to (SetupFlow.SIGNIN to "There it is"),
         "both" to (SetupFlow.PANES to "What should it do?"),
-        "moved" to (SetupFlow.SIGNIN to "Scan to sign in"),
-        "not-found" to (SetupFlow.SIGNIN to "Find Home Assistant"),
+        "moved" to (SetupFlow.SIGNIN to "Please sign in again"),
+        "not-found" to (SetupFlow.SIGNIN to "Looking for your home"),
     )
 
     /** Without touch, Sign in is the setup page's until Home Assistant added the panel. */
     private val mirror = s1 + mapOf(
-        "neither" to (SetupFlow.SIGNIN to "Scan to set it up"),
-        "neither-page-loading" to (SetupFlow.SIGNIN to "Scan to set it up"),
-        "not-found" to (SetupFlow.SIGNIN to "Scan to set it up"),
-        "both" to (SetupFlow.PANES to "Scan to set it up"),
+        "neither" to (SetupFlow.SIGNIN to "Choose the rest on your phone"),
+        "neither-page-loading" to (SetupFlow.SIGNIN to "Choose the rest on your phone"),
+        "not-found" to (SetupFlow.SIGNIN to "Choose the rest on your phone"),
+        "both" to (SetupFlow.PANES to "Choose the rest on your phone"),
         "added-not-signed-in" to (SetupFlow.SIGNIN to "Scan to sign in"),
     )
 
     private fun check(frame: (android.content.Context) -> Frame, expected: Map<String, Pair<String, String>>) {
         for ((name, i) in HaOrderCases.all) {
             val (step, title) = expected.getValue(name)
-            val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val a = Mockup.activity()
             val f = frame(a)
             val s = HaOrderCases.screen(a, f, i)
             assertEquals(name, step, SetupState.decide(HaOrderCases.inputs(i, f.input)).step)
@@ -56,7 +55,7 @@ class SetupHaOrderTest {
 
     /** "There it is" comes once, before the first sign-in: one tap, and the code is there. */
     @Test fun thatsMyHomeLeadsToTheCode() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
         SetupEyes.tap(s, "That's my home")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
@@ -66,18 +65,20 @@ class SetupHaOrderTest {
 
     @Test fun continueOnAnAddItDoneBeforeTheSignInGoesBackToSignIn() {
         // Home Assistant added the panel first: Add it is done but Panes isn't open yet, so Continue returns to Sign in.
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         SetupEyes.tap(s, "That's my home")
+        SetupEyes.tap(s, "Back") // to whose home it is
+        assertEquals(texts(s).toString(), true, "There it is" in texts(s))
         SetupEyes.tap(s, "Back") // to Wi-Fi, which is done, and on again
-        assertEquals(texts(s).toString(), true, "Connected to Example-WiFi" in texts(s))
+        assertEquals(texts(s).toString(), true, "You're online" in texts(s))
         SetupEyes.tap(s, "Continue")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
     }
 
     /** The page shows its login behind "There it is", so Sign in comes first after all: the scene stays as it is. */
     @Test fun aStepThatChangesUnderAMomentDoesntDrawItAnew() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
         a.setContentView(s, android.view.ViewGroup.LayoutParams(-1, -1))
         s.page = { SetupOverlay.PageState.LOADING }
@@ -94,21 +95,21 @@ class SetupHaOrderTest {
     /** Android makes the screen again when Glassworks becomes the home screen: it's in the home's light, not the brand's. */
     @Test fun aScreenMadeAgainKeepsTheLight() {
         try {
-            val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val a = Mockup.activity()
             HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
                 .greet("Alex Rivera", dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"))
-            val b = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val b = Mockup.activity()
             val again = HaOrderCases.screen(b, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
-            assertEquals(dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"), (again.background as SetupSky).light)
+            assertEquals(dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"), again.lampColors)
         } finally { dev.glassworks.ui.SetupLight.now = dev.glassworks.ui.SetupLight.BRAND }
     }
 
     /**
      * Right after the app's restart the page has the dashboard's address, though Home Assistant is about to send it to its
-     * login page: "Say yes on your phone" doesn't flash by before the code. A page that did have a session goes on to it.
+     * login page: "Add it in Home Assistant" doesn't flash by before the code. A page that did have a session goes on to it.
      */
     @Test fun addItDoesntFlashByWhileThePageSettles() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
         s.page = { SetupOverlay.PageState.LOADING }
         val m = s.model!!
@@ -116,17 +117,17 @@ class SetupHaOrderTest {
         s.render(early)
         assertEquals(texts(s).toString(), true, "There it is" in texts(s))
         SetupEyes.tap(s, "That's my home")
-        assertEquals(texts(s).toString(), true, SetupOverlay.SIGNIN_CHECKING in texts(s))
+        assertEquals(texts(s).toString(), true, "Connecting to Home Assistant" in texts(s))
         s.render(m) // the login page
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
         s.page = { SetupOverlay.PageState.READY }
         s.render(early)
-        assertEquals("drawn without asking: a session it has", true, "Say yes on your phone" in texts(s))
+        assertEquals("drawn without asking: a session it has", true, "Add it in Home Assistant" in texts(s))
     }
 
     /** A page with a session of its own goes on, and stays there when the page loads again. */
     @Test fun aPageThatLoadsAgainTakesNothingBack() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         val m = s.model!!.let { it.copy(step = SetupFlow.PANES, done = it.done + SetupFlow.SIGNIN) }
         s.render(m) // drawn, and it asked for nothing
@@ -141,7 +142,7 @@ class SetupHaOrderTest {
      * starts as the first time, and goes from Hi to the next step that asks, with Add it never on screen.
      */
     @Test fun afterAResetItStartsOverAndAddItNeverShows() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         assertEquals(texts(s).toString(), true, "There it is" in texts(s))
         val m = s.model!!
@@ -155,7 +156,7 @@ class SetupHaOrderTest {
         SetupEyes.tap(s, "That's my home")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
         s.render(m.copy(step = SetupFlow.PANES, done = m.done + SetupFlow.SIGNIN, signedIn = true))
-        assertEquals("before the name is known", true, "Signed in" in texts(s))
+        assertEquals("until the name is known, the code stays", true, "Scan to sign in" in texts(s))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
         s.greet("Alex Rivera", null)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))

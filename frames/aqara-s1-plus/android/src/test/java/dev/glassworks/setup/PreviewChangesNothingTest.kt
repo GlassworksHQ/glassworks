@@ -119,6 +119,7 @@ class PreviewChangesNothingTest {
                     if (!h.setup().isShowing) return@repeat
                     val next = h.taps().firstOrNull { seen.add(name(it)) } ?: return@repeat
                     on += name(next)
+                    views(h.setup()).filterIsInstance<EditText>().filter { it.isShown }.forEach { it.setText("homeassistant.local") }
                     next.performClick()
                     h.advance(1_000)
                 }
@@ -147,7 +148,7 @@ class PreviewChangesNothingTest {
         val tapped = walk(h)
         for (step in listOf("wifi", "signin", "ha", "panes", "radio", "extras", "silent_updates", "dashboard", "done")) assertTrue("$step was walked: ${tapped.keys}", step in tapped)
         assertTrue("the panes were tapped: $tapped", "Voice" in tapped.getValue("panes") && "Continue" in tapped.getValue("panes"))
-        assertTrue("the radio's tiles were tapped: $tapped", tapped.getValue("radio").containsAll(listOf("Zigbee", "Thread", "Leave it off", "Continue")))
+        assertTrue("the radio's tiles were tapped: $tapped", tapped.getValue("radio").containsAll(listOf("Connect new devices here", "Not now", "Continue")))
         assertTrue("the setup screen is gone after", !h.setup().isShowing)
         assertEquals("still signed in", base, KioskPrefs(h.app).auth?.haBase)
     }

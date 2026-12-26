@@ -109,7 +109,7 @@ class SetupShardsInAppTest {
         assertEquals("no restart of its own accord", 0, h.count("restart deferred"))
         s.installs[1].second(null)
         h.until("told") { h.note() != null }
-        assertTrue(SetupEyes.sees(h.note()!!, "Photos, Intercom: ready"))
+        assertTrue(SetupEyes.sees(h.note()!!, "Photos, Intercom are ready"))
         assertFalse("the corner hint waits for it", h.rootChildren().filterIsInstance<dev.glassworks.settings.CornerHint>().any { it.isShowing })
         SetupEyes.button(h.note()!!, "Restart now").performClick()
         h.advance(200)
@@ -137,7 +137,7 @@ class SetupShardsInAppTest {
         assertEquals(null, h.note())
         s.installs.single().second("Couldn't download it.")
         h.until("told") { h.note() != null }
-        assertTrue(SetupEyes.sees(h.note()!!, "Couldn't add Photos"))
+        assertTrue(SetupEyes.sees(h.note()!!, "Photos isn't here yet"))
         assertFalse("nothing to restart for", SetupEyes.sees(h.note()!!, "Restart now"))
         h.advance(20_000)
         assertTrue("it stays", h.note() != null)

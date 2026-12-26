@@ -159,8 +159,10 @@ data class SetupInputs(
      * so the steps left follow the sign-in (#665).
      */
     val hidForPanelLogin: Boolean = false,
-    /** The page shows Home Assistant without asking to sign in (a session it already has). */
+    /** The page is at Home Assistant and not at its login page (a session it already has, or it hasn't been sent there yet). */
     val dashboardLoaded: Boolean = false,
+    /** That page is drawn too. Home Assistant's own page always comes first, and only then sends whoever has no session to sign in. */
+    val dashboardDrawn: Boolean = true,
     /** Continue on the Panes step, in this process. */
     val panesChosen: Boolean = false,
     /** The panes' steps, in order. */
@@ -284,10 +286,11 @@ object SetupState {
         // Up, moments after it found Home Assistant: not done until the page shows
         // whether a sign-in is needed, so the screen doesn't move on, then come back when the login page loads.
         // Only once Home Assistant's address is known: until then the step finds it (its address field stays put).
-        val signinUnknown = i.addressIsNew && i.haKnown && !i.signedIn && !i.dashboardLoaded && !i.usePanelLogin && !wantsSignin &&
+        val loaded = i.dashboardLoaded && (i.dashboardDrawn || !i.addressIsNew)
+        val signinUnknown = i.addressIsNew && i.haKnown && !i.signedIn && !loaded && !i.usePanelLogin && !wantsSignin &&
             i.uptimeMs < rules.signinCheckMs
         val signinDone = i.signedIn ||
-            (wifiDone && i.haKnown && !wantsSignin && !signinUnknown && (!laterWaiting || i.dashboardLoaded || i.usePanelLogin))
+            (wifiDone && i.haKnown && !wantsSignin && !signinUnknown && (!laterWaiting || loaded || i.usePanelLogin))
         val step = when {
             !wifiDone -> SetupFlow.WIFI
             !signinDone -> SetupFlow.SIGNIN

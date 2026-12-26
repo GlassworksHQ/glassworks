@@ -13,6 +13,7 @@ import dev.glassworks.radio.radioDefinition
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.SilentUpdatesStep
@@ -20,6 +21,7 @@ import java.time.Duration
 import java.util.Collections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,11 +35,13 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupWaysBackTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val applied: MutableList<String> = Collections.synchronizedList(ArrayList())
     private val on = mutableMapOf("Voice" to true, "Music" to false, "Bluetooth proxy" to true)
 
     /** Every step setup can have, over a screen that draws them as the app does. */
-    private inner class Setup(offers: List<dev.glassworks.PanelExtensions.Offer> = TestShards.BOTH) {
+    private inner class Setup(offers: List<dev.glassworks.PanelExtensions.Offer> = TestShards.BOTH + TestShards.ELSES) {
         private val a = Mockup.activity()
         private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { true }).apply { switch.on = true }
         val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.ZIGBEE_TCP, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"))
@@ -68,17 +72,44 @@ class SetupWaysBackTest {
             haUrl = "http://homeassistant.local:8123", haSource = "mdns", panelIp = "192.0.2.10", signedIn = signedIn,
         )
 
-        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle() }
+        /** Until what only shows for a moment and goes on by itself is over: "Hi" is the longest. */
+        fun go(m: SetupOverlay.Model) { current = m; s.render(m); settle(); pass(SetupOverlay.HELLO_MS) }
+
+        fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+        fun hasBack() = SetupEyes.views(s).any { it.isShown && it.contentDescription == "Back" }
 
         fun title() = SetupEyes.views(s).filterIsInstance<TextView>().first { it.accessibilityLiveRegion != View.ACCESSIBILITY_LIVE_REGION_NONE && it.isShown }.text.toString()
 
         /** The button that goes on: the one white one. */
-        fun go() = SetupEyes.shown(s).filter { it.isClickable && it.isEnabled }.toList().let { b -> b.firstOrNull { it.text.toString() == "Continue" } ?: b.first { it.text.startsWith("Open") } }
+        fun go() = SetupEyes.go(s)!!.also { assertTrue("${title()}: \"${it.text}\" can be tapped", it.isEnabled) }
 
-        fun back() { SetupEyes.button(s, "Back").performClick(); settle() }
+        fun back() { assertTrue("\"${title()}\" has a way back", hasBack()); SetupEyes.button(s, "Back").performClick(); settle() }
 
-        /** What Continue started on another thread has come back too. */
-        fun settle() = repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(3) }
+        /** Advancing the animation clock doesn't give pane workers any real time. */
+        fun settle() {
+            pass(2_400)
+            val end = System.nanoTime() + 5_000_000_000L
+            while (SetupEyes.go(s)?.isEnabled == false) {
+                assertTrue("${title()}: still waiting for '${SetupEyes.go(s)?.text}' after 5 seconds", System.nanoTime() < end)
+                Thread.sleep(10)
+                pass(50)
+            }
+        }
+    }
+
+    /** "Hi" goes on by itself, so it has no arrow. The step after it has: nobody is left without a way back. */
+    @Test
+    fun theArrowIsBackOnceHiIsOver() {
+        val x = Setup()
+        x.go(x.at(SetupFlow.SIGNIN, signedIn = false))
+        x.s.render(x.at(SetupFlow.HA))
+        x.pass(SetupOverlay.HELLO_MS - 300)
+        val hi = x.title()
+        assertTrue("\"$hi\" is still up, without an arrow", !x.hasBack())
+        x.pass(700)
+        assertTrue("then comes the step itself: ${x.title()}", x.title() != hi)
+        assertTrue("\"${x.title()}\" has a way back", x.hasBack())
     }
 
     @Test
@@ -129,7 +160,7 @@ class SetupWaysBackTest {
                     x.s.page = { SetupOverlay.PageState.LOADING }
                     x.go(x.at(SetupFlow.PANES, signedIn = false))
                     SetupEyes.tap(x.s, "That's my home")
-                    assertEquals(SetupOverlay.SIGNIN_CHECKING, x.title())
+                    assertEquals("Connecting to Home Assistant", x.title())
                     x.s.page = { SetupOverlay.PageState.READY }
                     x.go(x.current)
                 }
@@ -145,7 +176,7 @@ class SetupWaysBackTest {
                 }
             }
             assertEquals(cover, "What should it do?", x.title())
-            assertEquals("after \"$cover\"", listOf(true, false, true, true), SetupEyes.tiles(x.s).map(ChoiceTile::on))
+            assertEquals("after \"$cover\"", listOf(true, false, true, true, false, false), SetupEyes.tiles(x.s).map(ChoiceTile::on))
             x.go().performClick()
             x.settle()
             assertEquals("after \"$cover\": Continue changes nothing", listOf("Bluetooth proxy true", "Music false", "Radio true", "Voice true"), applied.sorted())
@@ -180,6 +211,21 @@ class SetupWaysBackTest {
         Mockup.idle()
         assertTrue("it applies", s.holdsPanes && !back())
         release.countDown()
+    }
+
+    /** The panel's own shards were asked about with the panes. With no other there's nothing left to ask, so the arrow goes past it. */
+    @Test
+    fun whatWasAskedWithThePanesIsNotAskedAgain() {
+        val x = Setup(offers = TestShards.BOTH)
+        x.go(x.at(SetupFlow.PANES))
+        x.go().performClick()
+        x.settle()
+        assertTrue("answered", x.shards.left.isEmpty())
+        assertTrue("the rules never choose it then", ShardsStep(x.shards, { false }, {}).done())
+        x.go(x.at(ThisDeviceStep.ID))
+        x.back()
+        assertTrue(x.title(), x.title() != "Add a little extra?")
+        assertTrue("\"${x.title()}\" has a way back", x.hasBack())
     }
 
     /** Nothing to add: the arrow after it leads past it, not to an empty scene. */

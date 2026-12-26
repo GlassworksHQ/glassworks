@@ -52,8 +52,10 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.util.concurrent.Executors
+import org.junit.Rule
 
 /**
  * Mock-ups of the camera pane's screens (#117) on a panel with a camera, at the panel's 1440x720 px:
@@ -66,6 +68,8 @@ import java.util.concurrent.Executors
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CameraMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     @Before fun interFromSources() = Mockup.interFromSources()
 

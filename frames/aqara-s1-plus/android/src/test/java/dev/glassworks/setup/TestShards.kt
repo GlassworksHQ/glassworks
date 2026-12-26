@@ -17,6 +17,9 @@ internal class TestShards(private val app: Application, val offers: List<PanelEx
     fun put() = apply { GlassworksRuntime::class.java.getDeclaredField("shardsInSetup").apply { isAccessible = true }.set(app.glassworks, shards) }
 
     companion object {
+        /** Somebody else's: setup asks about it in a step of its own. */
+        val ELSES = PanelExtensions.Offer("aquarium", "Aquarium", "A quiet tank of fish for the evening.", listOf("network"), by = "Harbour Labs")
+
         val BOTH = listOf(
             PanelExtensions.Offer("photos", "Photos", "", listOf("network")),
             PanelExtensions.Offer("intercom", "Intercom", "", listOf("network", "microphone", "speaker")),

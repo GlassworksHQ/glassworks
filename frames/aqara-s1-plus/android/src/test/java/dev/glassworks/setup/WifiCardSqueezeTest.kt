@@ -14,7 +14,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The first Wi-Fi step on a small screen (#2130): when its words need more room than it has, it scrolls; nothing in it is
@@ -24,6 +26,8 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text measurement
 class WifiCardSqueezeTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     @After fun reset() {
@@ -39,13 +43,13 @@ class WifiCardSqueezeTest {
     private fun offer() = HotspotStep.card(SetupHotspot.View.Off(null, null), ready, null)
     private fun wifiOff() = HotspotStep.card(SetupHotspot.View.Off(null, HotspotFailure.WIFI_OFF), ready, null)
 
-    private fun screen(spot: HotspotStep.Card): SetupOverlay {
+    private fun screen(spot: HotspotStep.Card, improv: ImprovFacts = btOn): SetupOverlay {
         val a = Mockup.activity()
         val s = SetupOverlay(a, TestFrames.tablet(a))
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(
             step = SetupFlow.WIFI, done = emptySet(), wifi = offline, haUrl = null, haSource = "", panelIp = null,
-            signedIn = false, improv = WifiStep.improv(btOn), hotspot = spot,
+            signedIn = false, improv = WifiStep.improv(improv), hotspot = spot,
         ))
         Mockup.idle()
         Mockup.layout(s, 720, 1200)
@@ -57,6 +61,7 @@ class WifiCardSqueezeTest {
             Language.setProfile(l)
             SetupEyes.assertWhole("$l, Bluetooth on", screen(offer()), 720, 1200)
             SetupEyes.assertWhole("$l, Wi-Fi off", screen(wifiOff()), 720, 1200)
+            SetupEyes.assertWhole("$l, a phone asks", screen(offer(), btOn.copy(clients = 1)), 720, 1200)
         }
     }
 

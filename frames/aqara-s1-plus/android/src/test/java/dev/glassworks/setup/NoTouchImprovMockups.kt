@@ -13,7 +13,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The Mirror's Wi-Fi step without touch (#611), at its portrait size: Bluetooth setup open by itself, a failed join,
@@ -24,6 +26,8 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w540dp-h960dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NoTouchImprovMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)

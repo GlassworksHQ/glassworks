@@ -8,10 +8,11 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -20,11 +21,14 @@ import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.SetupLight
 
 /**
  * Teaches the settings gesture once. After setup finishes on a screen that takes a tap, a ring pulses over the
  * top-left corner ([SettingsMenu.CORNER_DP]) and a card beside it says that tapping there five times opens settings.
- * It stays until Got it, or until the gesture opens the menu, and then never comes back ([due]).
+ * It can be tried right there: a dot fills for each tap ([tapped]). It stays until Got it, or until the gesture opens the
+ * menu, and then never comes back ([due]).
  *
  * A frame without touch (the Mirror) never shows it, since nobody can tap there. Only Got it takes a touch: the rest
  * goes through to the dashboard, taps in the corner included, so the gesture works with the hint up. Main thread only.
@@ -40,8 +44,10 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     private val gotIt = g.text(15f, Glass.BG, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }
-        setPadding(px(18f), px(10f), px(18f), px(10f))
+        // A finger has 48 dp; what's white of it is lower.
+        background = InsetDrawable(GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }, 0, px(5f), 0, px(5f))
+        minHeight = px(48f)
+        setPadding(px(18f), px(15f), px(18f), px(15f))
         isClickable = true
         isFocusable = true
         setOnClickListener { onDismiss?.invoke() }
@@ -49,19 +55,21 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     private val heading = g.text(17f, TX, Inter.MEDIUM)
     private val detail = g.text(14.5f, MU).apply { setLineSpacing(0f, 1.2f) }
+    private val dots = Dots(context)
     private val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         // Opaque night glass, as the notifications' cards: it reads the same on a light dashboard and a dark one.
         background = GradientDrawable().apply {
             cornerRadius = 20 * g.dp
             setColor(CARD)
-            setStroke(px(1f).coerceAtLeast(1), Color.argb(30, 255, 255, 255))
+            setStroke(px(1f).coerceAtLeast(1), Color.argb(36, 255, 255, 255))
         }
         elevation = 8 * g.dp
-        setPadding(px(20f), px(18f), px(20f), px(18f))
+        setPadding(px(20f), px(18f), px(20f), px(13f))
         addView(heading)
         addView(detail, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
-        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
+        addView(dots, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(13f) })
+        addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(9f) })
     }
 
     init {
@@ -87,8 +95,27 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     val isShowing: Boolean get() = visibility == View.VISIBLE
 
-    /** Shows it (the ring pulses a few times, then rests), or hides it. */
-    fun show(on: Boolean) {
+    /** The light setup ended in: the ring glows in it, and the dots are its first color, pale. */
+    var light: SetupLight = SetupLight.BRAND
+        set(v) { field = v; ring.color = v.a; dots.color = v.a }
+
+    /** The corner was tapped, for the [n]th time in a row (0: somewhere else): a dot fills for each, and the ring says it felt it. */
+    fun tapped(n: Int) {
+        if (!isShowing) return
+        dots.filled = n
+        if (n > 0) ring.felt()
+        // They count for so long from the first of them on.
+        if (n <= 1) removeCallbacks(startOver)
+        if (n == 1) postDelayed(startOver, SettingsMenu.CORNER_WINDOW_MS)
+    }
+
+    private val startOver = Runnable { dots.filled = 0 }
+
+    /** How many of its dots are full (tests). */
+    val filled: Int get() = dots.filled
+
+    /** Shows it (the ring pulses a few times, then rests), or hides it. [softly]: it fades in. */
+    fun show(on: Boolean, softly: Boolean = false) {
         if (on) {
             heading.text = TITLE
             detail.text = DETAIL
@@ -96,30 +123,82 @@ class CornerHint(context: Context) : FrameLayout(context) {
         }
         if (on == isShowing) return
         visibility = if (on) View.VISIBLE else View.GONE
+        removeCallbacks(startOver)
+        dots.filled = 0
+        animate().cancel()
+        alpha = 1f
+        if (on && softly && Motion.animatorsOn(context)) { alpha = 0f; animate().alpha(1f).setDuration(COMES_MS).start() }
         if (on) ring.pulse() else ring.stop()
     }
 
-    /** The ring over the corner: sky to violet, the brand's "lit", with a few pulses that grow out of it. */
+    /** One for each tap it takes. */
+    private class Dots(context: Context) : View(context) {
+        private val dp = resources.displayMetrics.density
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = Color.argb(85, 255, 255, 255) }
+        private val full = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = pale(Glass.SKY) }
+
+        var color = Glass.SKY
+            set(v) { field = v; full.color = pale(v); invalidate() }
+
+        private fun pale(c: Int) = SetupLight.mix(c, Color.WHITE, .55f)
+
+        var filled = 0
+            set(v) { if (field != v) { field = v; invalidate() } }
+
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(((SIZE + (SettingsMenu.CORNER_TAPS - 1) * STEP) * dp).toInt(), (SIZE * dp).toInt())
+
+        override fun onDraw(canvas: Canvas) {
+            for (i in 0 until SettingsMenu.CORNER_TAPS) {
+                val x = (SIZE / 2 + STEP * i) * dp
+                val r = SIZE / 2 * dp
+                if (i < filled) canvas.drawCircle(x, r, r, full)
+                else canvas.drawCircle(x, r, r - line.strokeWidth / 2, line)
+            }
+        }
+
+        private companion object {
+            const val SIZE = 11f
+            const val STEP = 20f
+        }
+    }
+
+    /** The ring over the corner: a thin white line with a glow of the home's color, and a few pulses that grow out of it. */
     private class Ring(context: Context) : View(context) {
         private val dp = resources.displayMetrics.density
-        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dp }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = Color.argb(217, 255, 255, 255) }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f * dp }
         private var phase = -1f
         private var anim: ValueAnimator? = null
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-            val shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), Glass.SKY, Glass.VIOLET, Shader.TileMode.CLAMP)
-            stroke.shader = shader
-            wave.shader = shader
-            fill.color = Color.argb(46, Color.red(Glass.SKY), Color.green(Glass.SKY), Color.blue(Glass.SKY))
+            glows()
         }
+
+        var color = Glass.SKY
+            set(v) { field = v; glows() }
+
+        /** Brightest at the line, gone a little way in and out of it. */
+        private fun glows() {
+            if (width == 0) return
+            val out = (RING_DP + GLOW_DP) * dp
+            fun at(a: Int) = SetupLight.fade(color, a / 255f)
+            haze.shader = RadialGradient(width / 2f, height / 2f, out, intArrayOf(at(18), at(28), at(120), at(0)), floatArrayOf(0f, .45f, RING_DP / (RING_DP + GLOW_DP), 1f), Shader.TileMode.CLAMP)
+            fill.color = SetupLight.fade(color, 0f)
+            wave.color = SetupLight.mix(color, Color.WHITE, .45f)
+            invalidate()
+        }
+
+        private val haze = Paint(Paint.ANTI_ALIAS_FLAG)
 
         override fun onDraw(canvas: Canvas) {
             val cx = width / 2f
             val cy = height / 2f
             val r = RING_DP * dp
-            canvas.drawCircle(cx, cy, r, fill)
+            canvas.drawCircle(cx, cy, r + GLOW_DP * dp, haze)
+            if (fill.alpha > 0) canvas.drawCircle(cx, cy, r, fill)
             canvas.drawCircle(cx, cy, r, stroke)
             if (phase >= 0f) {
                 wave.alpha = (255 * (1f - phase)).toInt()
@@ -141,7 +220,17 @@ class CornerHint(context: Context) : FrameLayout(context) {
             }
         }
 
+        private var glow: ValueAnimator? = null
+
+        /** A finger was on it. */
+        fun felt() {
+            glow?.cancel()
+            fun at(v: Float) { fill.alpha = (130 * v).toInt(); invalidate() }
+            glow = ValueAnimator.ofFloat(1f, 0f).apply { duration = 380; addUpdateListener { at(it.animatedValue as Float) }; start() }
+        }
+
         fun stop() {
+            glow?.cancel()
             anim?.cancel()
             anim = null
             phase = -1f
@@ -153,8 +242,9 @@ class CornerHint(context: Context) : FrameLayout(context) {
         val DETAIL: String get() = settingsText("settings.hint.detail")
         private const val CARD_MAX_DP = 320f
         private const val RING_DP = 22f
+        private const val GLOW_DP = 9f
         private const val PULSES = 4
-        private val CARD = Color.parseColor("#16171c")
+        private val CARD = Color.parseColor("#14161e")
 
         /**
          * Whether the hint shows now. [touch]: the screen takes a tap. [armed]: setup finished and the hint hasn't been
@@ -162,5 +252,12 @@ class CornerHint(context: Context) : FrameLayout(context) {
          * screen, the menu, a test's dashboard), so it waits until that is gone.
          */
         fun due(touch: Boolean, armed: Boolean, covered: Boolean): Boolean = touch && armed && !covered
+
+        /** Setup's last plate has just become the dashboard: for so long nothing comes over it. */
+        const val DASHBOARD_ALONE_MS = 2_500L
+        private const val COMES_MS = 300L
+
+        /** What's left of that, [ms] after setup went (null: it wasn't there). */
+        fun waits(ms: Long?): Long = if (ms == null) 0L else (DASHBOARD_ALONE_MS - ms).coerceAtLeast(0L)
     }
 }

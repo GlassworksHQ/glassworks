@@ -4,6 +4,7 @@ import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.os.Looper
 import android.view.ViewGroup
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,11 +16,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import dev.glassworks.ui.Mockup
 import java.time.Duration
+import org.junit.Rule
 
 /** Done: the real end of setup fades out; a preview (`--es setup_step done`) holds it until it is closed. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupDoneTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     private fun overlay(preview: Boolean): SetupOverlay {
         val a = Mockup.activity()
@@ -116,7 +120,7 @@ class SetupDoneTest {
         assertFalse(s.isShowing)
         state = SetupOverlay.PageState.STUCK
         s.finish(m) {}
-        after(3)
+        after(4)
         assertFalse("no network: the screen behind says so", s.isShowing)
         state = SetupOverlay.PageState.LOADING
         s.finish(m) {}
@@ -150,7 +154,7 @@ class SetupDoneTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         fun frames(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
-        for (touch in listOf(true, false)) for (ms in listOf(1_350L, 1_500L, 1_800L, 2_100L, 2_300L)) {
+        for (touch in listOf(true, false)) for (ms in listOf(100L, 250L, 500L, 800L, 1_000L).map { SetupOverlay.DONE_MS + it }) {
             val a = Mockup.activity()
             val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
             a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
@@ -163,7 +167,7 @@ class SetupDoneTest {
             s.finish(m) {}
             frames(ms)
             assertTrue("$ms ms: still there", s.isShowing)
-            if (ms > 1_300L) assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
+            assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
             s.render(m.copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
             frames(3_000)
             assertTrue("$ms ms: up", s.isShowing)
@@ -173,5 +177,37 @@ class SetupDoneTest {
             frames(5_000)
             assertTrue("$ms ms: the end that was called off doesn't come", s.isShowing)
         }
+    }
+
+    /** An activity that Android has thrown away starts nothing any more, least of all the app. */
+    @Test
+    fun aScreenThatIsGoneStartsNothing() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        s.page = { SetupOverlay.PageState.READY }
+        val m = SetupOverlay.Model(
+            step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null, haSource = "", panelIp = null, signedIn = false,
+        )
+        var restarted = 0
+        s.render(m)
+        s.finish(m, restart = { restarted++ }) {}
+        (s.parent as ViewGroup).removeView(s)
+        after(60)
+        assertEquals(0, restarted)
+        assertTrue("nor does it end", s.isShowing)
+    }
+
+    /** The screen lives as long as the app: what it drew for setup doesn't. */
+    @Test
+    fun setupsPicturesGoWithIt() {
+        var s: SetupOverlay? = null
+        SetupScenes(1440, 720, { TestFrames.s1() }) { _, o -> s = o }.all()
+        fun field(on: Any, name: String) = on.javaClass.getDeclaredField(name).apply { isAccessible = true }.get(on)
+        assertTrue("it has drawn a code", field(s!!, "code") != null)
+        s!!.hideNow()
+        for (name in listOf("code", "phone", "held")) assertEquals(name, null, field(s!!, name))
+        for (name in listOf("held", "shaft", "before", "real")) assertEquals(name, null, field(SetupEyes.stage(s!!), name))
     }
 }

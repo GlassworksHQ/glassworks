@@ -8,6 +8,7 @@ import dev.glassworks.frame.Input
 import dev.glassworks.improv.ImprovState
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.improv.WifiProvisioner
+import dev.glassworks.provisioning.ImprovDone
 
 private val T = Catalog("onboarding")
 
@@ -43,7 +44,7 @@ data class ImprovFacts(
     val expired: Boolean = false,
 )
 
-/** Wi-Fi details sent from the computer (web installer, over Improv Serial): one attempt. */
+/** Wi-Fi details from a computer (Kiln, over USB), the setup page on a phone, or this panel's own screen: one attempt. */
 data class InstallerWifi(
     val ssid: String,
     val phase: Phase,
@@ -51,6 +52,7 @@ data class InstallerWifi(
     val detail: String? = null,
     /** Once failed, the network the panel went back to, if it did. */
     val restored: String? = null,
+    val via: ImprovDone.Via = ImprovDone.Via.COMPUTER,
 ) {
     enum class Phase { CONNECTING, CONNECTED, FAILED }
 }
@@ -177,15 +179,10 @@ object WifiStep {
     }
 
     /**
-     * A failed join, in words: the reason as a sentence (and the network the panel went back to, [restored]), then
-     * "check the password" unless the reason already says what to do. That's decided on the library's own reason
-     * ([WifiProvisioner.saysWhatToDo]), never on the words shown ([WifiWords]). The setup step and the Improv overlay both
-     * say it this way (#418 verifier).
+     * A failed join, in words: why and what to do, and the network the panel went back to ([restored]). The setup step and
+     * the Improv overlay both say it this way (#418 verifier).
      */
-    fun failureText(fail: String, restored: String? = null): String {
-        val said = sentence(WifiWords.failure(fail, restored))
-        return if (WifiProvisioner.saysWhatToDo(fail)) said else T("onboarding.improv.check_password", "reason" to said)
-    }
+    fun failureText(fail: String, restored: String? = null): String = WifiWords.failure(fail, restored)
 
     private fun sentence(s: String): String {
         val t = s.trim().replaceFirstChar { it.uppercaseChar() }

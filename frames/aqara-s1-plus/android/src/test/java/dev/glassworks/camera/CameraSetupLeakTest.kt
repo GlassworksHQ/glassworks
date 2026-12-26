@@ -30,7 +30,9 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The tablet run on 28c157d: setup's Sign in step showed "Android allows the camera." The camera was
@@ -40,6 +42,8 @@ import dev.glassworks.ui.Mockup
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class CameraSetupLeakTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val app get() = RuntimeEnvironment.getApplication()
     private val file get() = PanePrefs(app).paneFile("camera")
 
@@ -118,7 +122,7 @@ class CameraSetupLeakTest {
         val (s, m) = setUp()
         val find = m.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), haUrl = null, signedIn = false)
         s.render(find)
-        s.manualResult(false, "No Home Assistant answered at that address.")
+        s.manualResult("No Home Assistant answered at that address.")
         fun shown() = all(s).filterIsInstance<TextView>().any { it.text.toString() == "No Home Assistant answered at that address." && visible(it) }
         assertTrue(shown())
         s.render(find) // the screen draws the same state again (every discovery or Wi-Fi refresh)

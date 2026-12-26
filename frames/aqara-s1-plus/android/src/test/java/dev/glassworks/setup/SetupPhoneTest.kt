@@ -7,11 +7,13 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,6 +28,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h640dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text sizes: what fits is what the fonts leave
 class SetupPhoneTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val names = listOf(
@@ -70,9 +74,9 @@ class SetupPhoneTest {
 
     /** The steps a phone shows most, each with its heading. */
     private val steps = listOf(
-        model(SetupFlow.WIFI, done = setOf(SetupFlow.WIFI)) to "Connected to Example-WiFi",
-        model(SetupFlow.HA) to "Say yes on your phone",
-        model(SetupFlow.HA).copy(haUrl = null) to "Find Home Assistant",
+        model(SetupFlow.WIFI, done = setOf(SetupFlow.WIFI)) to "You're online",
+        model(SetupFlow.HA) to "Add it in Home Assistant",
+        model(SetupFlow.HA).copy(haUrl = null) to "Looking for your home",
         model(SetupFlow.SIGNIN) to "There it is",
         model(SetupFlow.PANES) to "What should it do?",
     )
@@ -103,6 +107,8 @@ class SetupPhoneTest {
     @Test @Config(qualifiers = Mockup.PORTRAIT)
     fun keyboardResizeKeepsTheAddressFieldInPortrait() {
         val s = screen(model(SetupFlow.HA).copy(haUrl = null), 750, 1334)
+        SetupEyes.tap(s, "Type the address instead")
+        Mockup.layout(s, 750, 1334)
         val address = views(s).filterIsInstance<android.widget.EditText>().single { it.isShown }
         address.requestFocus()
         val width = address.width
@@ -141,8 +147,8 @@ class SetupPhoneTest {
         SetupEyes.tap(s, "That's my home")
         Mockup.idle()
         assertFalse("title cut short", cut(heading(s, "Scan to sign in")))
-        val qr = views(s).filterIsInstance<android.widget.ImageView>().single { it.isShown && it.drawable is android.graphics.drawable.BitmapDrawable }
-        assertTrue("the code is all there without scrolling: ${rect(qr)}", whole(qr) && rect(s).contains(rect(qr)))
+        assertTrue(SetupEyes.code(s) != null)
+        SetupEyes.assertWhole("720x720", s, 720, 720)
     }
 
     /** The S1's own size: the words beside the stack, and nothing to scroll. */

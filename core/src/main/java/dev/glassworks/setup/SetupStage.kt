@@ -4,217 +4,641 @@
 
 package dev.glassworks.setup
 
-import android.animation.Animator
-import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.Rect
-import android.graphics.Shader
 import android.view.View
-import android.view.ViewGroup
-import android.view.animation.LinearInterpolator
+import dev.glassworks.setup.StageClock.Companion.IN
+import dev.glassworks.setup.StageClock.Companion.IN_OUT
+import dev.glassworks.setup.StageClock.Companion.LINEAR
+import dev.glassworks.setup.StageClock.Companion.OUT
+import dev.glassworks.setup.StageClock.Companion.OUT3
+import dev.glassworks.setup.StageClock.Companion.SETTLE
+import dev.glassworks.setup.StageClock.Companion.SMOOTH
+import dev.glassworks.setup.StageClock.Num
+import dev.glassworks.setup.StagePaint.Companion.COS30
+import dev.glassworks.setup.StagePaint.Companion.mix
+import dev.glassworks.setup.StagePaint.Companion.smooth
+import dev.glassworks.ui.Bakery
+import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
-import dev.glassworks.welcome.WelcomeMotion
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
 
 /**
- * The stack of plates beside setup's words (#1878): what the panel has so far. The lowest plate lands when Home
- * Assistant is found, the middle one when the panel is signed in, and everything turned on lands on that one as a small
- * tile. The last plate is the dashboard: [unfold] turns it into one.
+ * The stack of plates beside setup's words (#1878), and what it does with them. Each empty plate stands up, turns to face
+ * you with something to scan or to look at, and lies down lit once the panel has it: your home, you, your dashboard. The
+ * last one opens into the real dashboard ([unfold]).
  *
- * Its own drawing around [PlateStack], which has the plates: one under the tiles with the lower two, one over them with
- * the last. Nothing here loops but the Wi-Fi step's [rings]. Not read out: the words beside it say all of it. Main thread.
+ * The setup screen says what there is ([show]) and this finds the way there from what was: [Scene] is the same for a redraw
+ * every couple of seconds, and nothing moves twice. Where things are on each screen is [StageShape]'s, how glass looks
+ * [StagePaint]'s, and everything that moves hangs on one [StageClock]. With animations off each scene is its own last
+ * picture. Not read out: the words beside it say all of it. Main thread.
  */
-class SetupStage(context: Context) : ViewGroup(context) {
-    private val lower = PlateStack(context, SIDE, SIDE, CORNER)
-    private val upper = PlateStack(context, SIDE, SIDE, CORNER)
-    private val marks = Marks(context)
-    private val ripples = Ripples(context)
-    private val page = PageOnPlate(context)
+class SetupStage(context: Context) : View(context) {
+    /** What the stack holds up. */
+    sealed interface Held {
+        /** A code to scan. [opened]: a phone has it, and the plate shows that instead. */
+        data class Code(val picture: Bitmap, val opened: Boolean = false, val radius: Float = .085f) : Held {
+            constructor(plate: dev.glassworks.ui.QrCode.Plate, opened: Boolean = false) : this(plate.picture, opened, plate.radius)
+        }
 
-    /** Where the mark's box of 120 units is, in this view's pixels. */
-    private var boxLeft = 0f
-    private var boxTop = 0f
-    private var unit = 1f
+        /** A phone with [picture] on it. */
+        data class Phone(val picture: PhonePicture) : Held
 
-    /** The children have the whole screen, for [unfold]; else only the stack's own corner of it, so a landing redraws little. */
-    private var open = false
-
-    /** How many plates there are, from the bottom up. */
-    var plates = 0
-        private set
-
-    init {
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-        // Each has three plates of its own, and starts with them as the mark: only the ones it's here for may show.
-        for (v in arrayOf(lower, upper)) v.plates.forEach { it.look.set(NOTHING) }
-        clipChildren = false
-        addView(ripples)
-        addView(lower)
-        addView(marks)
-        addView(page)
-        addView(upper)
-        page.visibility = GONE
+        /** The dashboard called [name]. Another name turns the plate around. */
+        data class Dashboard(val picture: Bitmap, val name: String) : Held
     }
 
-    /** The mark's box: [left] and [top] in pixels, [unit] pixels to a unit. */
-    fun place(left: Float, top: Float, unit: Float) {
-        if (left == boxLeft && top == boxTop && unit == this.unit) return
-        boxLeft = left; boxTop = top; this.unit = unit
-        requestLayout()
+    enum class Camera { REST, BIG, KEYBOARD, END }
+
+    /** What there is to see at a step. */
+    data class Scene(
+        /** How many plates are lit, from the bottom up. */
+        val plates: Int = 0,
+        val held: Held? = null,
+        /** The panel looks for something: rings go out over the floor. */
+        val seeks: Boolean = false,
+        val camera: Camera = Camera.REST,
+        /** Your home's name and yours, beside their plates. */
+        val names: List<String> = emptyList(),
+        /** The devices around the stack: null for none, else whether they're linked to it. */
+        val linked: Boolean? = null,
+        /** Something went wrong: the light goes low. */
+        val trouble: Boolean = false,
+    )
+
+    private val clock = StageClock()
+    private val paint = StagePaint()
+    private val dp = resources.displayMetrics.density
+
+    /** What this panel can hold of its movement. */
+    var can: Set<SetupMove> = SetupMove.ALL
+
+    var shape: StageShape = StageShape.of(960f, 480f)
+        set(v) {
+            if (v === field) return
+            field = v
+            settle()
+            if (lampCame && scene == null) lampComes(still = true) // the welcome is up, and has another size
+        }
+
+    // ---- what there is now
+
+    /** The camera: where the stack's middle is, how large, how far its plates are apart, and whether it's there. */
+    private val camX = Num(0f); private val camY = Num(0f); private val camU = Num(1f); private val gap = Num(GAP); private val camA = Num(1f)
+
+    private class Plate {
+        val lit = Num(0f); val drop = Num(0f); val flash = Num(0f); val sweep = Num(-1f); val label = Num(0f)
+        var name = ""
+    }
+    private val plates = List(3) { Plate() }
+
+    private val glow = Num(0f)
+    private val seeking = Num(0f)
+    private val labels = Num(1f)
+    private val floats = Num(0f)
+    private val sparks = Num(0f)
+
+    /**
+     * The lamp under the stack: how far its light reaches (0 to 1), that it's on, where its line stands and how long that is;
+     * how much of the line there is, and how high its light climbs. Its light itself is [lamp]'s.
+     */
+    private val level = Num(0f); private val lampOn = Num(1f); private val lampX = Num(0f); private val lampY = Num(0f)
+    private val lampLong = Num(0f); private val lampShows = Num(1f); private val lampFlat = Num(1f)
+
+    /** The light behind all of it goes along with the scenes. */
+    var lamp: SetupLamp? = null
+        set(v) { field = v; v?.level(level.goal); v?.let(::light) }
+
+    /** How far the light reaches now, for whoever draws it. */
+    val lampLevel: Float get() = level.now
+
+    // What's held up: 0 lying as plate [from], 1 standing.
+    private var held: Held? = null
+    private var from = 1
+    private val up = Num(0f); private val upA = Num(0f); private val picture = Num(0f); private val cone = Num(0f); private val lum = Num(.25f)
+    private val opened = Num(0f); private val turn = Num(1f); private val upFlash = Num(0f); private val upSweep = Num(-1f); private val full = Num(0f)
+    private var before: Bitmap? = null
+
+    /** It goes back into a plate that stays lit meanwhile: the phone, into yours. */
+    private var folding = false
+
+    /** What was held up is on its way down. A name that comes meanwhile, or any other news, doesn't stop it. */
+    private var goesDown = false
+
+    private class Ring(val back: Boolean, val ms: Float, val far: Float, val born: Float) { var kill = Float.MAX_VALUE }
+    private val rings = ArrayList<Ring>()
+
+    private class Chip(val icon: LineIcon) { val t = Num(0f); val gone = Num(0f); var on = false; val drawn = icon.drawable(Color.BLACK) }
+    private var chips = emptyList<Chip>()
+
+    private class Device(val icon: LineIcon, val x: Float, val y: Float) { val t = Num(0f); val line = Num(0f); val gone = Num(0f); val spark = Num(0f); val drawn = icon.drawable(0xFFA1A1AA.toInt()) }
+    private var devices = emptyList<Device>()
+
+    private var scene: Scene? = null
+
+    // ---- the light: each plate turns to a new one a little after the one under it
+
+    private var old = StagePaint.Tones(SetupLight.BRAND)
+    private var new = old
+    private val turned = Num(1f)
+    private val between = arrayOfNulls<StagePaint.Tones>(STEPS + 1)
+
+    fun turnTo(light: SetupLight, ms: Float = 0f) {
+        if (light == new.light) return
+        old = tones(0)
+        new = StagePaint.Tones(light)
+        between.fill(null)
+        clock.set(turned, 0f)
+        move { clock.to(turned, 1f, ms, SMOOTH, TURN_AFTER.takeIf { ms > 0f } ?: 0f) }
+        run()
     }
 
-    /** Where the mark's box is, for what flies here ([WelcomeScene.leave]). */
-    val box: PlateStack.Place get() = PlateStack.Place(boxLeft, boxTop, unit)
+    /** For the tests: [turnTo] as it runs on a screen, to be played with [previewAfter]. */
+    fun previewTurn(light: SetupLight) { turnTo(light); clock.set(turned, 0f); clock.to(turned, 1f, TURN_MS, SMOOTH, TURN_AFTER) }
 
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = MeasureSpec.getSize(heightMeasureSpec)
-        fun exact(v: Float) = MeasureSpec.makeMeasureSpec(v.toInt().coerceAtLeast(1), MeasureSpec.EXACTLY)
-        // The stack's own corner of the screen: the box, and the room a plate in the air above it needs, as far as there is any.
-        corner.set((boxLeft - ROOM_X * unit).toInt(), (boxTop - ROOM_TOP * unit).toInt(), (boxLeft + (BOX + ROOM_X) * unit).toInt(), (boxTop + (BOX + ROOM_TOP) * unit).toInt())
-        if (open || !corner.intersect(0, 0, w, h)) corner.set(0, 0, w, h)
-        for (v in arrayOf(lower, upper, marks)) v.measure(exact(corner.width().toFloat()), exact(corner.height().toFloat()))
-        page.measure(exact(w.toFloat()), exact(h.toFloat()))
-        val ring = min(unit, 2f * min(boxLeft + SIDE * unit, w - boxLeft - SIDE * unit) / RINGS_W)
-        ripples.measure(exact(RINGS_W * ring), exact(RINGS_H * ring))
-        setMeasuredDimension(w, h)
+    /** The light plate [i] is in. */
+    private fun tones(i: Int): StagePaint.Tones {
+        if (turned.now >= 1f) return new
+        val t = smooth((turned.now * 1.5f - i * .22f - .30f) / .42f)
+        val k = (t * STEPS + .5f).toInt()
+        if (k == 0) return old
+        if (k == STEPS) return new
+        return between[k] ?: k.toFloat().div(STEPS).let { f ->
+            StagePaint.Tones(SetupLight.between(old.light, new.light, f))
+        }.also { between[k] = it }
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val x = corner.left
-        val y = corner.top
-        for (v in arrayOf(lower, upper, marks)) v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
-        page.layout(0, 0, page.measuredWidth, page.measuredHeight)
-        val cx = (boxLeft + SIDE * unit).toInt()
-        val cy = (boxTop + RINGS_Y * unit).toInt()
-        ripples.layout(cx - ripples.measuredWidth / 2, cy - ripples.measuredHeight / 2, cx + ripples.measuredWidth / 2, cy + ripples.measuredHeight / 2)
-        at = PlateStack.Place(boxLeft - x, boxTop - y, unit)
-        marks.at(at)
-        // Open, the way to the dashboard has them where it wants them ([Unfolding]).
-        if (!open) for (i in 0..2) if (!landings[i].isRunning) rest(i)
+    // ---- the scenes
+
+    /** How many plates there are by now, and small tiles on them. */
+    val lit: Int get() = chips.count { it.on }
+    val plateCount: Int get() = scene?.plates ?: 0
+
+    /** How much of what's held up is there, down to its last moment on the way, and how brightly plate [i] is lit (tests). */
+    val heldUp: Float get() = if (held == null) 0f else upA.now
+    fun litNow(i: Int): Float = plates[i].lit.now
+
+    /** What's held up now, for the tests. */
+    val holding: Held? get() = scene?.held
+
+    /** Where that stands once it's up, in this view's pixels; null while nothing is held up. */
+    val heldAt: android.graphics.RectF? get() = scene?.held?.let(::sizeOf)?.let { (w, h) ->
+        val x = shape.held.x * dp; val y = shape.held.y * dp
+        android.graphics.RectF(x - w * dp / 2, y - h * dp / 2, x + w * dp / 2, y + h * dp / 2)
     }
 
-    private val corner = Rect()
-
-    /** The box as the stack's own views have it. */
-    private var at = PlateStack.Place(0f, 0f, 1f)
-
-    // ---- the plates
-
-    /** Plate [i] from the bottom up, in the view that draws it. */
-    private fun plate(i: Int) = (if (i == 2) upper else lower).plates[2 - i]
-    private fun view(i: Int) = if (i == 2) upper else lower
-
-    /** Plate [i] as it lies there: lit, or not there at all. */
-    private fun rest(i: Int) {
-        val p = plate(i)
-        lower.stacked(2 - i, at, p.pose)
-        if (i < plates) glass(p.look, i, 1f, 0f) else p.look.set(NOTHING)
-        view(i).invalidate()
+    /** How large what's held up is, in dp, and how round. */
+    private fun sizeOf(what: Held) = when (what) {
+        is Held.Code -> Triple(shape.code, shape.code, shape.code * what.radius)
+        is Held.Phone -> Triple(shape.phone.x, shape.phone.y, shape.phone.x * .15f)
+        is Held.Dashboard -> Triple(shape.dashboard.x, shape.dashboard.y, shape.dashboard.x * .04f + 3f)
     }
 
-    private fun glass(look: PlateStack.Look, i: Int, alpha: Float, flash: Float) {
-        look.glass = alpha
-        look.lit = LIT[i]
-        look.sheen = if (i == 2) 1f else 0.35f
-        look.rim = alpha
-        look.flash = flash
+    /** This is what there is. Does nothing while that's what there was. */
+    fun show(next: Scene) {
+        val was = scene
+        if (next == was || opening) return
+        scene = next
+        move { if (was == null) place(next) else go(was, next) }
+        run()
     }
 
-    private val from = PlateStack.Pose()
-    private val landed = PlateStack.Pose()
+    /** Runs [what] with everything it moves there at once where nothing may move. */
+    private fun move(what: () -> Unit) {
+        rests = !moving()
+        clock.still = rests
+        what()
+        clock.still = false
+    }
 
-    /** One plate's landing: it drops into place, a little past it and back, and flashes. */
-    private val landings = List(3) { i ->
-        ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = LAND_MS
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                val ms = it.animatedFraction * LAND_MS
-                landing(i, ms)
+    /** Nothing may move just now: what would go on by itself holds still too. */
+    private var rests = false
+
+    private fun moving() = isAttachedToWindow && isShown && awake && width > 0 && Motion.animatorsOn(context)
+
+    /** Everything as the scene has it, with no way there. */
+    private fun settle() {
+        clock.finish()
+        rings.clear()
+        scene?.let { s -> clock.still = true; place(s); clock.still = false }
+        invalidate()
+    }
+
+    private fun place(s: Scene) {
+        plates.forEachIndexed { i, p -> clock.set(p.lit, if (i < s.plates) 1f else 0f); clock.set(p.flash, 0f); clock.set(p.sweep, -1f); clock.set(p.drop, 0f); name(i, s) }
+        clock.set(camA, 1f)
+        aim(s, 0f)
+        held = null
+        goesDown = false
+        if (s.held != null) lift(s.held, s)
+        seek(s.seeks)
+        clock.set(level, reach(s))
+        lamp?.level(reach(s))
+        light(s, 0f)
+        link(s.linked)
+    }
+
+    private fun go(was: Scene, s: Scene) {
+        // Something else comes up, or the panel lost what this was: it lies there at once, and what still waited to land there
+        // doesn't take the new one away.
+        if (goesDown && (s.held != null || s.plates < was.plates)) liesDown(was)
+        val code = held is Held.Code
+        val phone = held is Held.Phone
+        val gained = s.plates > was.plates
+        // The same place and light again are no news to what's on its way there.
+        val moves = s.camera != was.camera || (s.held == null) != (was.held == null)
+        val relit = reach(s) != reach(was)
+        if (!s.seeks || !was.seeks) seek(s.seeks)
+        // It reaches further as the plate lands, not before.
+        val lands = if (gained && s.plates == 2 && code) 780f else if (gained && s.plates == 1) 480f else if (s.camera == Camera.END) 760f else 0f
+        val to = reach(s)
+        if (relit) {
+            clock.to(level, to, LEVEL_MS, OUT3, lands)
+            clock.clear(LAMP)
+            clock.after(lands, LAMP) { lamp?.level(to, if (clock.still) 0 else LEVEL_MS.toLong()) }
+        }
+        if (moves) light(s, if (s.camera == Camera.END) 1_000f else 900f)
+        for (i in 0..2) name(i, s)
+        for (i in 0..2) if (i >= s.plates && plates[i].lit.goal > 0f) { clock.to(plates[i].lit, 0f, 240f, LINEAR); clock.to(plates[i].label, 0f, 200f, LINEAR) }
+        when {
+            s.held != null -> lift(s.held, s)
+            held == null || (goesDown && !gained) -> {}
+            // What was scanned becomes your plate; the phone folds into it, and the dashboard into the last one.
+            gained && code && from == s.plates - 1 -> { layDown(s, 760f); aim(s, 900f, 60f); return }
+            gained && s.plates == 3 -> { layDown(s, 960f); aim(s, if (SetupMove.STANDS in can) 1_050f else 560f, 60f); return }
+            phone && s.plates == 2 -> { foldPhone(); aim(s, 900f, 200f); link(s.linked); return }
+            else -> drop()
+        }
+        if (gained) {
+            val first = was.plates
+            for (i in first until s.plates) if (!(held != null && from == i)) {
+                if (i == 0 && was.seeks) found(s) else clock.after(LAND_APART * (i - first), PLATES) { land(i, s) }
             }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { marks.ghost(i, if (i < plates) 0f else 1f); rest(i) }
-            })
+        }
+        if (s.held == null && moves) aim(s, if (s.camera == Camera.KEYBOARD) 420f else if (s.camera == Camera.BIG) 1_000f else 800f)
+        if (was.linked != s.linked) link(s.linked)
+    }
+
+    private fun reach(s: Scene) = when {
+        s.trouble -> LOW
+        s.camera == Camera.END -> 1f
+        else -> LEVELS[s.plates.coerceIn(0, 3)]
+    }
+
+    /** The lamp to where [s] has it. */
+    private fun light(s: Scene, ms: Float) {
+        val end = s.camera == Camera.END
+        val to = if (end) shape.lampEnd else if (s.held != null) shape.lampHeld else shape.lamp
+        // Past the words: the line and its own light go out here and come on there, and the room's light slides along.
+        val passes = shape.over && !clock.still && lampOn.now > 0f && kotlin.math.abs(lampY.now - to.y * dp) > PASSES * dp
+        // Nor is it where somebody types: the field is there.
+        if (shape.over && s.camera == Camera.KEYBOARD) clock.to(lampShows, 0f, 180f, LINEAR)
+        else if (passes) clock.to(lampShows, 0f, 170f, LINEAR) { clock.to(lampShows, 1f, 480f, OUT3, 330f) }
+        else if (lampShows.goal < 1f) clock.to(lampShows, 1f, 480f, OUT3)
+        val takes = if (passes) 600f else ms
+        clock.to(lampX, to.x * dp, takes, IN_OUT)
+        clock.to(lampY, to.y * dp, takes, IN_OUT)
+        clock.to(lampLong, to.width * dp, takes, IN_OUT)
+        // Under the last words it lies low.
+        clock.to(lampFlat, if (end && !shape.over) FLAT else 1f, ms, IN_OUT)
+        lamp?.let(::light)
+    }
+
+    /** As it is now, to whoever draws it. As the dashboard opens, the lamp goes out under it. */
+    private fun light(l: SetupLamp) = l.place(lampX.now, lampY.now, lampLong.now, lampShows.now * (1f - smooth(full.now * 2.2f)), lampFlat.now)
+
+    /** The camera to where [s] has it. */
+    private fun aim(s: Scene, ms: Float, delay: Float = 0f) {
+        val to = when {
+            s.held != null -> shape.hold ?: run { clock.to(camA, 0f, 160f, LINEAR); return }
+            s.camera == Camera.BIG -> shape.big
+            s.camera == Camera.END -> shape.end
+            s.camera == Camera.KEYBOARD -> shape.rest.let { if (shape.over) { clock.to(camA, 0f, 160f, LINEAR); return } else it.copy(y = it.y * .49f, unit = it.unit * .55f) }
+            else -> shape.rest
+        }
+        val ease = if (s.camera == Camera.KEYBOARD) OUT else IN_OUT
+        clock.to(camX, to.x * dp, ms, ease, delay)
+        clock.to(camY, to.y * dp, ms, ease, delay)
+        clock.to(camU, to.unit * dp, ms, ease, delay)
+        clock.to(camA, 1f, ms * .5f, LINEAR, delay)
+        clock.to(floats, if (s.camera == Camera.END) 1f else 0f, 600f, LINEAR)
+        clock.to(labels, if (s.camera == Camera.REST && s.linked == null) 1f else 0f, 260f, LINEAR, if (s.camera == Camera.REST) 300f else 0f)
+    }
+
+    private fun name(i: Int, s: Scene) {
+        val p = plates[i]
+        p.name = s.names.getOrElse(i) { "" }
+        if (i < s.plates && p.label.goal < 1f) clock.to(p.label, 1f, 700f, OUT, 420f)
+    }
+
+    /** Plate [i] is there now: a flash, and a band of light that crosses it once. */
+    private fun land(i: Int, s: Scene, atOnce: Boolean = false) {
+        val p = plates[i]
+        if (atOnce) clock.set(p.lit, 1f) else clock.to(p.lit, 1f, 120f, LINEAR)
+        if (clock.still || !moving()) return
+        clock.set(p.flash, .85f); clock.to(p.flash, 0f, 900f, OUT)
+        clock.set(p.sweep, 0f); clock.to(p.sweep, 1f, 1_100f, SMOOTH, 120f) { p.sweep.now = -1f }
+        clock.set(glow, .7f); clock.to(glow, 0f, 1_300f, OUT)
+        name(i, s)
+        run()
+    }
+
+    /** The stack takes a landing: its plates go closer, and back. */
+    private fun press() = clock.to(gap, GAP - 3.4f, 110f, OUT3) { clock.to(gap, GAP, 620f, OUT) }
+
+    /** The last ring comes back in, and the lowest plate lights. */
+    private fun found(s: Scene) {
+        rings.forEach { it.kill = min(it.kill, clock.time) }
+        ring(back = true, ms = 520f)
+        clock.after(500f, PLATES) { land(0, s); press() }
+    }
+
+    private fun seek(on: Boolean) {
+        clock.clear(SEEK)
+        clock.to(seeking, if (on) 1f else 0f, 300f, LINEAR)
+        if (!on || clock.still) return
+        fun next() { ring(false, RING_MS); clock.after(RING_EVERY_MS, SEEK) { next() } }
+        clock.after(150f, SEEK) { next() }
+    }
+
+    private fun ring(back: Boolean, ms: Float, far: Float = 2.45f) {
+        if (clock.still) return
+        rings += Ring(back, ms, far, clock.time)
+        if (rings.size > 6) rings.removeAt(0)
+    }
+
+    // ---- under the welcome
+
+    /**
+     * The welcome's mark is on its way here from [mark], [seconds] after "Get started": the empty plates are inside its
+     * outlines, in the same places, and their glass comes up as they travel. Null: it has arrived.
+     */
+    fun alongWelcome(seconds: Float?, mark: PlateStack.Place? = null) {
+        val to = shape.rest
+        val t = seconds ?: 1f
+        val x = ((t - .04f) / .8f).coerceIn(0f, 1f)
+        val k = if (mark == null) 1f else x * x * x * (x * (x * 6 - 15) + 10)
+        val from = mark ?: PlateStack.Place(0f, 0f, 1f)
+        clock.set(camU, mix(from.unit, to.unit * dp, k))
+        clock.set(camX, mix(from.left + 60 * from.unit, to.x * dp, k))
+        clock.set(camY, mix(from.top + 60 * from.unit, to.y * dp, k))
+        val up = if (mark == null) 1f else smooth((t - .08f) / .8f)
+        clock.set(camA, up)
+        // The lamp goes with the stack, from under the one to under the other. It's on already, unless nobody saw it come.
+        val on = if (lampCame) 1f else up
+        clock.set(lampOn, on)
+        travels(k)
+        lamp?.let { light(it); it.turn(on) }
+        invalidate()
+    }
+
+    /** How far down the lamp may stand above the welcome's words, in pixels. */
+    var welcomeLimit = Float.MAX_VALUE
+        set(v) {
+            if (field == v) return
+            field = v
+            if (lampCame && shape.over) { travels(0f); lamp?.let(::light) }
+        }
+
+    /** The lamp [k] of the way from the welcome's stack to setup's. */
+    private fun travels(k: Float) {
+        val a = shape.lampEnd; val b = shape.lamp
+        val y = if (shape.over) min(a.y * dp, welcomeLimit) else a.y * dp
+        clock.set(lampX, mix(a.x, b.x, k) * dp)
+        clock.set(lampY, mix(y, b.y * dp, k))
+        clock.set(lampLong, mix(a.width, b.width, k) * dp)
+    }
+
+    /** The lamp came on under the welcome's stack ([lampComes]): the first scene doesn't switch it on once more. */
+    private var lampCame = false
+
+    /** The welcome's stack is about to be whole: the lamp comes on under it. [still]: it's there at once. */
+    fun lampComes(still: Boolean) {
+        lampCame = true
+        travels(0f)
+        clock.set(lampShows, 1f)
+        clock.set(lampFlat, 1f)
+        val quick = still || !moving()
+        clock.set(lampOn, if (quick) 1f else 0f)
+        clock.set(level, if (quick) LEVELS[0] else .02f)
+        lamp?.let { it.level(level.now); light(it); it.turn(lampOn.now) }
+        if (quick) return
+        clock.to(lampOn, 1f, 1_100f, SMOOTH)
+        clock.to(level, LEVELS[0], 1_500f, OUT3)
+        lamp?.level(LEVELS[0], 1_500)
+        run()
+    }
+
+    /** The plain welcome's mark is on its way here: the lamp goes along. */
+    fun lampTravels() {
+        if (!lampCame || !moving()) return
+        travels(0f)
+        clock.to(lampX, shape.lamp.x * dp, 800f, IN_OUT, 40f)
+        clock.to(lampY, shape.lamp.y * dp, 800f, IN_OUT, 40f)
+        clock.to(lampLong, shape.lamp.width * dp, 800f, IN_OUT, 40f)
+        lamp?.let(::light)
+        run()
+    }
+
+    /** How much of the empty plates there is on their way here (tests). */
+    val glassUp: Float get() = camA.now
+
+    // ---- what it holds up
+
+    private fun lift(what: Held, s: Scene) {
+        val now = held
+        if (now != null && now::class == what::class && up.goal > 0f) {
+            held = what
+            if (what is Held.Code && now is Held.Code) {
+                if (what.opened != now.opened) clock.to(opened, if (what.opened) 1f else 0f, 420f, LINEAR)
+                else if (what.picture !== now.picture) { clock.set(upFlash, .8f); clock.to(upFlash, 0f, 700f, OUT) }
+            }
+            if (what is Held.Dashboard && now is Held.Dashboard && what.name != now.name) {
+                before = now.picture
+                clock.set(turn, 0f)
+                clock.to(turn, 1f, TURN_OVER_MS, SMOOTH)
+            } else if (what is Held.Dashboard && now is Held.Dashboard && what.picture !== now.picture) sweep()
+            return
+        }
+        held = what
+        folding = false
+        goesDown = false
+        shine(what)
+        if (what is Held.Phone && !clock.still) what.picture.start(clock.time)
+        from = if (what is Held.Code) min(s.plates, 1).coerceAtLeast(0).let { if (s.plates >= 2) 2 else 1 } else 2
+        clock.set(lum, if (plates[from].lit.now > 0f) LIT[from] else .25f)
+        clock.set(full, 0f); clock.set(turn, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(cone, 0f)
+        clock.set(opened, if ((what as? Held.Code)?.opened == true) 1f else 0f)
+        clock.set(upA, 0f); clock.set(picture, 0f)
+        if (SetupMove.STANDS !in can) {
+            clock.set(up, 1f); clock.set(picture, 1f)
+            clock.to(upA, 1f, 220f, LINEAR, 260f)
+            clock.to(cone, 1f, 220f, LINEAR, 260f)
+            aim(s, 420f, 60f)
+        } else {
+            clock.set(up, 0f)
+            clock.to(upA, 1f, 160f, LINEAR, LIFT_AFTER)
+            clock.to(up, 1f, UP_MS, IN_OUT, LIFT_AFTER)
+            clock.to(picture, 1f, 380f, LINEAR, LIFT_AFTER + 470f)
+            clock.to(cone, 1f, 700f, LINEAR, LIFT_AFTER + 500f)
+            aim(s, UP_MS, LIFT_AFTER - 100f)
+        }
+        clock.to(labels, 0f, 200f, LINEAR)
+    }
+
+    private var shaft: StagePaint.Shaft? = null
+
+    /** The light on its way up is made on this thread, for pictures and tests. */
+    var inPlace = false
+
+    /** The lamp's light up to [what], once it stands: made beside its way up, which it only comes at the end of. */
+    private fun shine(what: Held) {
+        val wide = sizeOf(what).first
+        val long = shape.lampHeld.width
+        if (shaft?.fits(long, wide) == true) return
+        shaft = null
+        val asked = shape
+        fun use(b: StagePaint.Shaft) { if (shape === asked && held?.let { it::class } == what::class) { shaft = b; invalidate() } }
+        if (rests || inPlace || !isAttachedToWindow) use(StagePaint.Shaft(long, wide))
+        else Bakery.bake("setup's light on its way up", { StagePaint.Shaft(long, wide) }, ::use)
+    }
+
+    /** What was held up lies down on its place, lit: it's what the panel has now. */
+    private fun layDown(s: Scene, ms: Float) {
+        val i = from
+        goesDown = true
+        fun there() {
+            held = null
+            goesDown = false
+            land(i, s, atOnce = true)
+            press()
+            if (s.camera == Camera.END) finale()
+        }
+        clock.to(cone, 0f, 200f, LINEAR)
+        if (SetupMove.STANDS !in can || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; clock.after(if (s.camera == Camera.END) 620f else 420f, PLATES) { there() }; return }
+        clock.to(lum, LIT[i], 200f, LINEAR)
+        clock.to(picture, 0f, 260f, LINEAR, 60f)
+        clock.to(opened, 0f, 160f, LINEAR)
+        clock.to(up, 0f, ms, IN_OUT, 90f) { there() }
+    }
+
+    /** What was on its way down has arrived: the plates [was] has are lit, and nothing waits any more. */
+    private fun liesDown(was: Scene) {
+        clock.clear(PLATES)
+        for (i in 0 until was.plates.coerceAtMost(3)) { clock.set(plates[i].lit, 1f); clock.set(plates[i].flash, 0f) }
+        clock.set(gap, GAP)
+        for (n in arrayOf(up, upA, picture, cone, opened)) clock.set(n, 0f)
+        held = null
+        folding = false
+        goesDown = false
+    }
+
+    /** The phone lies down into your plate, which stays. */
+    private fun foldPhone() {
+        clock.to(cone, 0f, 200f, LINEAR)
+        if (SetupMove.STANDS !in can || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; return }
+        from = 1
+        folding = true
+        goesDown = true
+        clock.to(picture, 0f, 240f, LINEAR, 80f)
+        clock.to(up, 0f, 760f, IN_OUT, 60f)
+        clock.to(lum, LIT[1], 300f, LINEAR)
+        clock.to(upA, 0f, 130f, LINEAR, 800f) { held = null; folding = false; goesDown = false }
+        clock.after(790f, PLATES) { clock.set(plates[1].flash, .5f); clock.to(plates[1].flash, 0f, 800f, OUT); press() }
+    }
+
+    /** Nothing came of it: it's gone. */
+    private fun drop() {
+        clock.to(cone, 0f, 200f, LINEAR)
+        clock.to(upA, 0f, 240f, LINEAR) { held = null }
+    }
+
+    /** A band of light crosses what's held up: something about it changed. */
+    fun sweep() { move { clock.set(upSweep, 0f); clock.to(upSweep, 1f, 800f, SMOOTH) { upSweep.now = -1f } }; run() }
+
+    /** All three plates are there. */
+    private fun finale() {
+        if (!moving()) return
+        plates.forEachIndexed { i, p ->
+            clock.set(p.flash, if (i == 2) .62f else .34f); clock.to(p.flash, 0f, 1_100f, OUT)
+            if (SetupMove.BAND in can) { clock.set(p.sweep, 0f); clock.to(p.sweep, 1f, 1_200f, SMOOTH, 60f + 70f * (2 - i)) { p.sweep.now = -1f } }
+        }
+        ring(false, 1_500f, 1.95f)
+        clock.after(300f, PLATES) { ring(false, 1_500f, 1.95f) }
+        clock.set(glow, 1.3f); clock.to(glow, 0f, 1_500f, OUT)
+        if (SetupMove.GLOW in can) clock.to(sparks, 1f, 1_300f, OUT, 0f)
+        chips.forEachIndexed { i, c -> clock.to(c.gone, 1f, 420f, LINEAR, 40f * i) }
+    }
+
+    // ---- the small tiles on your plate
+
+    /** There's room for one of each of [icons]. */
+    fun tiles(icons: List<LineIcon>) {
+        val n = icons.take(MOST_TILES)
+        if (n != chips.map { it.icon }) { chips = n.map(::Chip); invalidate() }
+    }
+
+    fun turnOn(on: BooleanArray) {
+        // Asked at every refresh: nothing new starts no frames.
+        if (chips.indices.all { on.getOrElse(it) { false } == chips[it].on }) return
+        move {
+            var fresh = 0
+            chips.forEachIndexed { i, c ->
+                val now = on.getOrElse(i) { false }
+                if (now == c.on) return@forEachIndexed
+                c.on = now
+                clock.set(c.gone, 0f)
+                if (now) clock.to(c.t, 1f, 460f, LINEAR, 80f * fresh++) else clock.to(c.t, 0f, 180f, LINEAR)
+            }
+        }
+        run()
+    }
+
+    // ---- the devices the radio reaches
+
+    private fun link(on: Boolean?) {
+        if (on == null) { devices.forEach { clock.to(it.gone, 1f, 260f, LINEAR) }; if (clock.still) devices = emptyList(); return }
+        if (devices.isEmpty() || devices.first().gone.goal > 0f) {
+            // Around the stack: as far from it as the screen is wide, where they're over the words.
+            val k = if (max(shape.width, shape.height) > 1_000f) 1.48f else if (shape.over) .86f * min(1f, shape.width / 390f) else min(shape.rest.unit / 1.9f, 1.48f)
+            val least = (if (shape.scale > 1f) 29f else 21f) + 6f // never past the edge
+            devices = DEVICES.map { (icon, wide, tall) ->
+                val (x, y) = (if (shape.over) tall else wide).let { (x, y) -> besideBack(shape.rest.x + x * k, max(least, shape.rest.y + y * k), least - 6f) }
+                Device(icon, x * dp, y * dp)
+            }
+            devices.forEachIndexed { j, d -> clock.to(d.t, 1f, 520f, LINEAR, 300f + 70f * j) }
+        }
+        devices.forEachIndexed { j, d ->
+            clock.to(d.line, if (on) 1f else 0f, if (on) 520f else 220f, OUT, if (on) 60f * j else 0f)
+            if (on && !clock.still) { clock.set(d.spark, 0f); clock.to(d.spark, 1f, 800f, SMOOTH, 380f + 60f * j) }
         }
     }
 
-    private fun landing(i: Int, ms: Float) {
-        val p = plate(i)
-        lower.stacked(2 - i, at, landed)
-        from.set(landed).lift(DROP)
-        p.pose.mix(from, landed, PlateStack.SETTLE.getInterpolation((ms / DROP_MS).coerceIn(0f, 1f)))
-        val f = ((ms - FLASH_AT) / FLASH_MS).coerceIn(0f, 1f)
-        val flash = if (f <= 0f || f >= 1f) 0f else if (f < 0.2f) f / 0.2f * FLASH else (1f - f) / 0.8f * FLASH
-        glass(p.look, i, (ms / FADE_MS).coerceIn(0f, 1f), flash)
-        marks.ghost(i, 1f - ((ms - 250f) / 400f).coerceIn(0f, 1f))
-        view(i).invalidate()
+    /** Where those are (tests). */
+    val around: List<android.graphics.RectF> get() = ((if (shape.scale > 1f) 29f else 21f) * dp).let { r -> devices.map { android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r) } }
+
+    /** Where a tile goes that is [half] of its width to each side: beside the back arrow or under it, whichever is closer, never in a finger's way. */
+    private fun besideBack(x: Float, y: Float, half: Float): Pair<Float, Float> {
+        val free = StageShape.BACK_ENDS + 6f + half
+        return if (x >= free || y >= free) x to y else if (free - x <= free - y) free to y else x to free
     }
-
-    /** [count] plates are there. The new ones land one after the other when [land], else they're simply there. */
-    fun show(count: Int, land: Boolean) {
-        val before = plates
-        if (count == before) return
-        plates = count
-        val moves = land && moving()
-        for (i in 0..2) {
-            landings[i].cancel()
-            val new = i in before until count
-            if (new && moves) {
-                landing(i, 0f)
-                landings[i].startDelay = 150L * (i - before)
-                landings[i].start()
-            } else {
-                marks.ghost(i, if (i < count) 0f else 1f)
-                rest(i)
-            }
-        }
-    }
-
-    private fun moving() = isAttachedToWindow && isShown && width > 0 && Motion.animatorsOn(context)
-
-    // ---- the tiles on the middle plate
-
-    /** There's room for [count] tiles, each at its own place on the plate. */
-    fun tiles(count: Int) = marks.slots(count)
-
-    /** Which tiles are there. New ones drop on one after the other when [land]. */
-    fun turnOn(on: BooleanArray, land: Boolean) = marks.turnOn(on, land && moving())
-
-    /** How many tiles lie on the stack. */
-    val lit: Int get() = marks.lit
-
-    // ---- the light
-
-    fun turnTo(light: SetupLight) {
-        lower.setColors(light.a, light.middle, light.b)
-        upper.setColors(light.a, light.middle, light.b)
-        marks.turnTo(light)
-        ripples.color = light.a
-    }
-
-    /** The rings that go out from the stack while the panel looks for a network. */
-    var rings: Boolean
-        get() = ripples.on
-        set(v) { ripples.on = v }
 
     // ---- the last plate becomes the dashboard
 
-    private var unfolding: ValueAnimator? = null
+    private var opening = false
 
     /**
      * The last plate lifts off, turns to face you and fills the screen, and as its light fades it is the dashboard:
@@ -222,331 +646,444 @@ class SetupStage(context: Context) : ViewGroup(context) {
      * [done] comes once the dashboard fills the screen. The two plates left behind sink away.
      */
     fun unfold(picture: Bitmap?, each: (Float) -> Unit, done: () -> Unit) {
-        landings.forEach { it.end() }
-        show(3, land = false)
-        marks.land()
+        clock.finish()
         if (!moving()) { done(); return }
-        openUp(picture)
-        val lying = lower.stacked(0, PlateStack.Place(boxLeft, boxTop, unit))
-        val path = Unfolding(lying)
-        unfolding = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = OPEN_MS
-            interpolator = LinearInterpolator()
-            addUpdateListener {
-                val tint = path.at(it.animatedFraction * OPEN_MS)
-                // The night only goes where there's no picture: with one, the plate covers it.
-                each(if (picture == null) tint else 1f)
-            }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { unfolding = null; done() }
-            })
-            start()
-        }
+        rise(picture)
+        night = each.takeIf { picture == null } // with a picture, the plate covers it
+        clock.after(OPEN_MS + 160f, OPEN) { done() }
+        run()
+        awaitEnd()
     }
 
-    private fun openUp(picture: Bitmap?) {
-        open = true
-        requestLayout()
-        page.picture(picture)
-        page.visibility = if (picture == null) GONE else VISIBLE
+    private fun rise(picture: Bitmap?) {
+        opening = true
+        real = picture
+        held = Held.Dashboard(picture ?: NOTHING, "")
+        from = 2
+        folding = false
+        goesDown = false
+        for (n in arrayOf(up, this.picture, full, upSweep, upFlash)) clock.set(n, 0f)
+        clock.set(upSweep, -1f); clock.set(upA, 1f); clock.set(turn, 1f); clock.set(lum, 1f); clock.set(cone, 0f)
+        clock.set(plates[2].lit, 1f)
+        clock.to(labels, 0f, 150f, LINEAR); clock.to(sparks, 0f, 300f, LINEAR)
+        clock.to(full, 1f, OPEN_MS, IN_OUT, 150f)
+        clock.to(this.picture, 1f, 430f, SMOOTH, 520f)
+        clock.to(camA, 0f, 420f, SMOOTH, 330f)
+        clock.to(lampOn, 0f, 520f, LINEAR, 420f)
+        for (i in 0..1) clock.to(plates[i].drop, -34f, 560f, IN, 150f)
+        chips.forEach { clock.to(it.t, 0f, 300f, LINEAR, 200f) }
     }
 
-    /** For the mock-ups: [unfold] stopped at [ms]. */
-    fun previewUnfold(picture: Bitmap?, ms: Float) {
-        openUp(picture)
-        Unfolding(lower.stacked(0, PlateStack.Place(boxLeft, boxTop, unit))).at(ms)
-    }
+    private var real: Bitmap? = null
+    private var night: ((Float) -> Unit)? = null
 
-    /** The last plate's way from [lying] on the stack to the whole screen. */
-    private inner class Unfolding(private val lying: PlateStack.Pose) {
-        private val place = PlateStack.Place(boxLeft, boxTop, unit)
-        private val lift = PlateStack.Pose()
-        private val high = PlateStack.Pose().set(lying).grow(1.35f).lift(HIGH)
-        private val full = PlateStack.Pose().fill(0f, 0f, width.toFloat(), height.toFloat(), 0f, unit)
-
-        /** Puts it where it is [o] ms in, and says how much of its light is left. */
-        fun at(o: Float): Float {
-            lift.set(lying).lift(-4f * sine((o / 150f).coerceIn(0f, 1f)))
-            val p = upper.plates[0]
-            val e = ((o - 150f) / 900f).coerceIn(0f, 1f)
-            if (e > 0f) p.pose.bend(lift, high, full, PlateStack.IN_OUT.getInterpolation(e)) else p.pose.set(lift)
-            val tint = 1f - sine(((o - 520f) / 420f).coerceIn(0f, 1f))
-            p.look.glassAt(tint)
-            p.look.rim = 1f - ((o - 250f) / 330f).coerceIn(0f, 1f)
-            page.pose.set(p.pose)
-            page.invalidate()
-            upper.invalidate()
-            away((o - 150f) / 500f, place)
-            return tint
-        }
-    }
-
-    /** The two plates that stay behind, and their tiles, sink and fade. */
-    private fun away(t: Float, at: PlateStack.Place) {
-        val k = t.coerceIn(0f, 1f).let { it * it }
-        for (i in 0..1) {
-            val p = plate(i)
-            lower.stacked(2 - i, at, p.pose).lift(-31f * k)
-            glass(p.look, i, 1f - k, 0f)
-        }
-        lower.invalidate()
-        marks.away(k)
+    /** Setup is over: none of its pictures stays in memory. */
+    fun letGo() {
+        held = null
+        before = null
+        real = null
+        shaft = null
+        scene = scene?.copy(held = null)
     }
 
     /** Back to the stack, with the plates it has: another run of setup may follow. */
     fun fold() {
-        unfolding?.cancel()
-        unfolding = null
-        page.picture(null)
-        page.visibility = GONE
-        marks.away(0f)
-        if (open) { open = false; requestLayout() }
-        for (i in 0..2) { landings[i].cancel(); rest(i) }
+        clock.clear(OPEN)
+        removeCallbacks(ends)
+        opening = false
+        real = null
+        night = null
+        clock.set(full, 0f); clock.set(lampOn, 1f); clock.set(sparks, 0f)
+        lampCame = false
+        lamp?.turn(1f)
+        settle()
     }
 
+    // ---- the frames
+
+    /** A frame after the other for as long as something moves. Nothing here draws a frame for nothing. */
+    private val frames = ValueAnimator.ofFloat(0f, 1f).apply {
+        duration = 1_000
+        repeatCount = ValueAnimator.INFINITE
+        addUpdateListener { frame(it.currentPlayTime) }
+    }
+    private var lastFrame = 0L
+    private var stepping = false
+
+    private val busy: Boolean get() = !clock.idle || rings.isNotEmpty() || seeking.now > 0f || floats.now > 0f || sparks.now > 0f || held is Held.Phone
+
+    /** What keeps it drawing, in words, for a test that says why it still does. */
+    internal fun busyWith(): String = listOf(clock.time, clock.left(), rings.size, seeking.now, floats.now, sparks.now, held).toString()
+
+    /** Whether it's drawing frames now (tests). */
+    val running: Boolean get() = frames.isStarted
+
+    private fun run() {
+        invalidate()
+        if (!moving()) { clock.finishStill(); return }
+        // Anew with every change: Robolectric plays what never ends only twice, and this move has to end there too.
+        // Not from within a frame: the next one comes anyway.
+        if (busy && !stepping && seen) { frames.cancel(); lastFrame = 0L; frames.start() }
+    }
+
+    private fun StageClock.finishStill() { finish(); rings.clear() }
+
+    private fun frame(played: Long) {
+        // A frame that took long counts for a short one: nothing jumps.
+        val ms = (played - lastFrame).coerceIn(0L, 50L)
+        lastFrame = played
+        step(ms.toFloat())
+        if (!busy) frames.cancel()
+    }
+
+    private fun step(ms: Float) {
+        stepping = true
+        clock.advance(ms)
+        stepping = false
+        rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
+        lamp?.let { light(it); it.turn(lampOn.now) }
+        night?.invoke(1f - smooth((full.now - .45f) / .45f))
+        invalidate()
+    }
+
+    /** For the mock-ups: [unfold], to be played with [previewAfter]. */
+    fun previewUnfold(picture: Bitmap?) { clock.finish(); rise(picture) }
+
+    /** For the mock-ups and tests: everything [ms] later, a frame at a time. */
+    fun previewAfter(ms: Float) { var left = ms; while (left > 0f) { step(min(left, 16f)); left -= 16f } }
+
+    /** Moves also where nothing is on screen (mock-ups). */
+    fun preview(next: Scene) { rests = false; inPlace = true; val was = scene; scene = next; if (was == null) { clock.still = true; place(next); clock.still = false } else go(was, next) }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (scene?.seeks == true) move { seek(true) }; run() }
+
     override fun onDetachedFromWindow() {
-        landings.forEach { it.end() }
-        unfolding?.end()
+        frames.cancel()
+        removeCallbacks(ends)
+        clock.clear(OPEN) // whoever waited for its end is gone too
+        opening = false
+        clock.clear(SEEK)
+        clock.finish()
+        rings.clear()
         super.onDetachedFromWindow()
+    }
+
+    // Not onVisibilityAggregated: Android 6 never calls that.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) look() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); windowShows = visibility == VISIBLE; if (isAttachedToWindow) look() }
+
+    /** Until Android says otherwise, as it does when the screen goes off. */
+    private var windowShows = true
+
+    /** Somebody can see it. */
+    private val seen: Boolean get() = isShown && windowShows && awake
+
+    /**
+     * The panel's screen is on. Off, nothing is drawn: what was on its way waits there and goes on afterwards, and what
+     * changes meanwhile is there at once. Only the dashboard doesn't wait: it's there when the screen is on again.
+     */
+    var awake = true
+        set(v) {
+            if (field == v) return
+            field = v
+            if (!v && opening) clock.finish()
+            if (v) move { if (scene?.seeks == true) seek(true) }
+            look()
+        }
+
+    private fun look() {
+        if (!seen) { frames.cancel(); return }
+        run()
+        awaitEnd()
+    }
+
+    // ---- drawing
+
+    init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+    private val pose = StagePaint.Pose(); private val lying = StagePaint.Pose(); private val high = StagePaint.Pose(); private val standing = StagePaint.Pose()
+    private val glass = StagePaint.Glass()
+    private val lineInk = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val dotInk = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f) }
+    private val phoneMark = LineIcon.PHONE.drawable(Color.WHITE)
+
+    /** Plate [i] as it lies there, [lift] units up. */
+    private fun plate(i: Int, out: StagePaint.Pose, lift: Float = 0f) = out.lie(camX.now, camY.now + (1 - i) * gap.now * camU.now - lift * camU.now, camU.now)
+
+    /** How much of the lamp's light reaches plate [i]. */
+    private fun low(i: Int) = LOWS[i] * mix(.62f, 1f, level.now) * lampOn.now
+
+    override fun onDraw(canvas: Canvas) {
+        val u = camU.now
+        val a = camA.now
+        val t = clock.time
+        held?.let { shaft(canvas, it, u) }
+        if (a > 0f) {
+            val sum = plates.sumOf { it.lit.now.toDouble() }.toFloat()
+            if (SetupMove.GLOW in can) paint.glow(canvas, camX.now, camY.now, 127f * u, 89f * u, a * (.05f + .075f * sum + .5f * glow.now), tones(1))
+            for (r in rings) ring(canvas, r, t, u, a)
+            links(canvas)
+            if (sparks.now > 0f) bits(canvas, t, u, a, far = true)
+            for (i in 0..2) plate(canvas, i, t, u, a)
+            if (sparks.now > 0f) bits(canvas, t, u, a, far = false)
+            names(canvas, u, a)
+            for (d in devices) device(canvas, d)
+        }
+        held?.let { held(canvas, it, u) }
+    }
+
+    private fun ring(c: Canvas, r: Ring, now: Float, u: Float, a: Float) {
+        val t = (now - r.born) / r.ms
+        if (t !in 0f..1f) return
+        val gone = 1f - ((now - r.kill) / 260f).coerceIn(0f, 1f)
+        val k = if (r.back) mix(2.35f, 1f, SMOOTH(t)) else mix(1f, r.far, OUT3(t))
+        val alpha = (if (r.back) smooth(t * 2.5f) * .95f else .80f * (1 - t).pow(1.5f) * smooth(t * 6f)) * gone * a
+        pose.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
+        paint.ring(c, pose, alpha, u, tones(0), plain = SetupMove.GLOW !in can)
+    }
+
+    private fun plate(c: Canvas, i: Int, t: Float, u: Float, a: Float) {
+        val p = plates[i]
+        val float = if (floats.now > 0f) i * .75f * (.5f - .5f * cos(t / 1000f * 1.5f - i * .6f)) * floats.now else 0f
+        // While the panel looks for something, light goes up through the plates again and again.
+        val wave = if (seeking.now > 0f && !rests) (.5f + .5f * cos(t / 1000f * 4.2f - i * 1.15f)).pow(3) * seeking.now else 0f
+        plate(i, pose, p.drop.now + float + 2.2f * wave)
+        val tone = tones(i)
+        val lit = p.lit.now
+        if (held != null && !folding && from == i && (up.now > 0f || full.now > 0f)) {
+            plate(i, pose)
+            paint.mark(c, pose, .2f * a * (1 - full.now) * upA.now + (1 - upA.now) * .36f * a, u)
+        } else {
+            if (lit < 1f) paint.clear(c, pose, (1 - lit) * a, u, low(i), wave, tone)
+            if (lit > 0f) {
+                if (SetupMove.GLOW in can) paint.glow(c, camX.now, pose.v[5] + 30 * u, 68 * u, 42 * u, (.20f * lit + .7f * p.flash.now) * a, tone)
+                glass.a = lit * a; glass.lit = LIT[i]; glass.low = min(1.25f, low(i) + .3f * wave); glass.flash = p.flash.now; glass.sweep = p.sweep.now; glass.standing = 0f
+                paint.glass(c, pose, glass, u, tone)
+            }
+        }
+        if (i == 1 && lit > 0f) chips(c, u, a * lit, tone)
+    }
+
+    private fun chips(c: Canvas, u: Float, a: Float, tone: StagePaint.Tones) {
+        val across = if (chips.size > 9) 4 else if (chips.size > 4) 3 else 2
+        val rows = (chips.size + across - 1) / across
+        val step = (StagePaint.SIDE - 2 * EDGE + SPACE) / max(3, across)
+        val side = step - SPACE
+        val cells = max(3, across)
+        chips.forEachIndexed { j, k ->
+            val t = k.t.now
+            if (t <= .01f) return@forEachIndexed
+            val x = EDGE + (cells - across) * step / 2 + step * (j % across)
+            val y = EDGE + (cells - rows) * step / 2 + step * (j / across)
+            plate(1, lying)
+            // Its far corner on the plate, then the middle of a tile that lies there.
+            val far = StagePaint.COS30 * (x - y) * u
+            val rise = (1 - SETTLE(t)) * 15f - 3f * k.gone.now
+            pose.lie(lying.v[4] + far, lying.v[5] + (x + y) / 2 * u - (3.2f + rise) * u + side * u / 2, u, side, .24f)
+            paint.chip(c, pose, min(1f, t * 3f) * a * (1 - k.gone.now), u, tone, k.drawn)
+        }
+    }
+
+    /** Your home's name and yours, beside their plates. */
+    private fun names(c: Canvas, u: Float, a: Float) {
+        if (labels.now <= 0f || !namesFit) return
+        val s = resources.displayMetrics.scaledDensity * if (shape.scale > 1f) 17f else 13.5f
+        plates.forEachIndexed { i, p ->
+            val k = p.label.now * a * labels.now * min(1f, p.lit.now)
+            if (k <= .01f || p.name.isEmpty()) return@forEachIndexed
+            val x = camX.now + 52 * u
+            val y = camY.now + (1 - i) * gap.now * u
+            lineInk.color = StagePaint.fade(0xFFF4F4F5.toInt(), k * .5f)
+            lineInk.strokeWidth = dp
+            c.drawLine(x + 5 * dp, y, x + (5 + 12 * min(1f, p.label.now * 1.6f)) * dp, y, lineInk)
+            text.textSize = s
+            text.color = StagePaint.fade(0xFFC9C9D1.toInt(), k)
+            c.drawText(p.name, x + 23 * dp, y + s * .35f, text)
+        }
+    }
+
+    /**
+     * The dashboard never waits for frames alone. Android may end the animations halfway: then this ends the move, a while
+     * after it should have been over. Nobody sees it with the screen off, so there it goes on as the screen wakes.
+     */
+    private val ends = Runnable { if (opening && seen) clock.finish() }
+
+    private fun awaitEnd() {
+        removeCallbacks(ends)
+        if (opening && seen) postDelayed(ends, (OPEN_MS + 160f).toLong() + SPARE_MS)
+    }
+
+    /** With large letters, or little room beside the stack, the words say who and where alone. */
+    var namesFit = true
+
+    private fun links(c: Canvas) {
+        val tone = tones(1)
+        for (d in devices) {
+            val a = d.line.now * (1 - d.gone.now)
+            if (a <= 0f) continue
+            val k = smooth(d.line.now)
+            lineInk.color = StagePaint.fade(SetupLight.mix(tone.light.b, Color.WHITE, .3f), .6f * a)
+            lineInk.strokeWidth = 1.6f * dp
+            c.drawLine(d.x, d.y, mix(d.x, camX.now, k), mix(d.y, camY.now, k), lineInk)
+            if (d.spark.now > 0f && d.spark.now < 1f) {
+                dotInk.color = StagePaint.fade(Color.WHITE, sin(PI.toFloat() * d.spark.now) * a)
+                val s = smooth(d.spark.now)
+                c.drawCircle(mix(d.x, camX.now, s), mix(d.y, camY.now, s), 3.2f * dp, dotInk)
+            }
+        }
+    }
+
+    private fun device(c: Canvas, d: Device) {
+        val a = min(1f, d.t.now) * (1 - d.gone.now)
+        if (a <= 0f) return
+        val s = (if (shape.scale > 1f) 58f else 42f) * dp * mix(.7f, 1f, SETTLE(min(1f, d.t.now)))
+        val k = a * mix(.5f, 1f, d.line.now)
+        dotInk.color = StagePaint.fade(0xFF1A1D27.toInt(), k)
+        c.drawRoundRect(d.x - s / 2, d.y - s / 2, d.x + s / 2, d.y + s / 2, s * .3f, s * .3f, dotInk)
+        lineInk.strokeWidth = 1.5f * dp
+        lineInk.color = StagePaint.fade(if (d.line.now > 0f) tones(1).light.b else Color.WHITE, k * if (d.line.now > 0f) .35f + .55f * d.line.now else .15f)
+        c.drawRoundRect(d.x - s / 2, d.y - s / 2, d.x + s / 2, d.y + s / 2, s * .3f, s * .3f, lineInk)
+        d.drawn.color = StagePaint.fade(if (d.line.now > .5f) Color.WHITE else 0xFFA1A1AA.toInt(), k)
+        d.drawn.setBounds((d.x - s / 4).toInt(), (d.y - s / 4).toInt(), (d.x + s / 4).toInt(), (d.y + s / 4).toInt())
+        d.drawn.draw(c)
+    }
+
+    /** What's left of the welcome's burst goes around the last stack. */
+    private fun bits(c: Canvas, t: Float, u: Float, a: Float, far: Boolean) {
+        for (i in 0..5) {
+            val f = (i * 37 % 10) / 10f; val g = (i * 53 % 10) / 10f; val h = (i * 29 % 10) / 10f
+            val w = t / 1000f * (.16f + .1f * f) + i * 1.047f
+            val s = cos(w) + sin(w)
+            if ((s < 0) != far) continue
+            val r = (84f + 30f * g) * (1f + (1f - sparks.now) * 1.3f)
+            val z = (2.7f + 2.2f * f) * u
+            val x = camX.now + COS30 * r * u * (cos(w) - sin(w)) * .72f
+            val y = min(height.toFloat(), camY.now + r * u * .36f * s + (h * 50f - 36f) * u)
+            val an = t / 1000f * (.4f + i * .09f) + i
+            pose.v.let { v ->
+                v[0] = z * 2 * cos(an); v[1] = z * 1.2f * sin(an); v[2] = -z * 1.4f * sin(an); v[3] = z * 1.3f * cos(an); v[4] = x; v[5] = y; v[6] = .25f; v[7] = .25f
+            }
+            val light = tones(1).light
+            paint.bit(c, pose, .8f * sparks.now * a, SetupLight.mix(when (i % 3) { 0 -> light.a; 1 -> light.middle; else -> light.b }, Color.WHITE, .25f), dp)
+        }
+    }
+
+    /** [what] on its way up or into the dashboard, as [pose]. */
+    private fun held(what: Held, u: Float) {
+        plate(from, lying)
+        val x = shape.held.x * dp; val y = shape.held.y * dp
+        val (w, h, r) = sizeOf(what)
+        standing.stand(x, y, w * dp, h * dp, r * dp)
+        val f = full.now
+        val e = up.now
+        when {
+            f > 0f -> { standing.stand(width / 2f, height / 2f, width.toFloat(), height.toFloat(), .01f); high.set(lying).grow(1.4f).lift(44 * u); pose.bend(lying, high, standing, f) }
+            e <= 0f -> pose.set(lying)
+            else -> { high.set(lying).grow(1.18f).lift(46 * u); pose.bend(lying, high, standing, e) }
+        }
+        if (turn.now < 1f && f <= 0f) pose.turn(turn.now)
+    }
+
+    /** The lamp's light goes up behind the stack and lands on the lower edge of what's held up. */
+    private fun shaft(c: Canvas, what: Held, u: Float) {
+        val b = shaft ?: return
+        val a = cone.now * smooth(up.now) * upA.now * lampOn.now * lampShows.now
+        if (a <= .004f || full.now > 0f) return
+        held(what, u)
+        paint.shaft(c, b, pose.midX, max(pose.v[5], pose.v[5] + pose.v[1]) + pose.v[3] - 3 * dp, kotlin.math.abs(pose.v[0]) + kotlin.math.abs(pose.v[2]) * .5f, lampY.now, lampLong.now, dp, a, tones(0))
+    }
+
+    private fun held(c: Canvas, what: Held, u: Float) {
+        val a = upA.now
+        if (a <= 0f) return
+        val tone = tones(from)
+        held(what, u)
+        val f = full.now
+        val e = up.now
+        val st = smooth(if (f > 0f) f * 1.4f else e * 1.15f)
+        val edge = mix(u, shape.rest.unit * dp, e)
+        if (e > 0f && f <= 0f && camA.now > 0f) {
+            if (SetupMove.GLOW in can) paint.glow(c, pose.midX, pose.midY, max(pose.v[0], pose.v[3]) * .80f, max(pose.v[0], pose.v[3]) * .7f, .10f * e * a, tone)
+        }
+        val shows = picture.now
+        val open = f > 0f && real == null
+        // Without a picture of it, the plate itself fades into whatever is there.
+        glass.a = if (open) a * (1 - smooth((f - .45f) / .45f)) else a
+        glass.lit = mix(if (f > 0f) 1f else lum.now, if (what is Held.Code) .9f else .8f, min(1f, e * 2 + f * 2))
+        glass.low = .75f * lampOn.now; glass.flash = 0f; glass.sweep = -1f; glass.standing = st
+        paint.glass(c, pose, glass, edge, tone)
+        when (what) {
+            is Held.Code -> {
+                paint.picture(c, pose, what.picture, shows * (1 - opened.now) * a)
+                if (opened.now > 0f) {
+                    val s = min(pose.v[0], pose.v[3]) * .17f
+                    phoneMark.color = StagePaint.fade(Color.WHITE, opened.now * a * shows)
+                    phoneMark.setBounds((pose.midX - s).toInt(), (pose.midY - s).toInt(), (pose.midX + s).toInt(), (pose.midY + s).toInt())
+                    phoneMark.draw(c)
+                }
+            }
+            is Held.Phone -> paint.page(c, pose, what.picture.at(clock.time), shows * a)
+            is Held.Dashboard -> if (!open) paint.picture(c, pose, real ?: if (turn.now < .5f) before ?: what.picture else what.picture, shows * a)
+        }
+        paint.over(c, pose, upSweep.now, upFlash.now)
+        if (what !is Held.Code || e < 1f || opened.now > 0f) paint.rim(c, pose, a * (1 - smooth((f - .45f) / .45f)) * mix(1f, if (what is Held.Code) opened.now * .95f else .8f, shows * e), 1f, edge, .8f * lampOn.now, tone)
     }
 
     override fun hasOverlappingRendering() = false
 
-    // ---- what's drawn around the plates
-
-    /** The outlines of the plates that aren't there yet, and the tiles on the middle one. */
-    private inner class Marks(context: Context) : View(context) {
-        private val outlines = List(3) { Path() }
-        private val ghosts = floatArrayOf(1f, 1f, 1f)
-        private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFF4F4F5.toInt(); strokeCap = Paint.Cap.ROUND }
-        private val shade = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val white = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var light = SetupLight.BRAND
-        private var at = PlateStack.Place(0f, 0f, 1f)
-        private var tiles = emptyList<Tile>()
-        private var gone = 0f
-
-        private inner class Tile(private val i: Int) {
-            val path = Path()
-            var on = false
-            /** 0 in the air and not there, 1 landed. */
-            var t = 0f
-            val drop: ValueAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = CHIP_MS
-                interpolator = LinearInterpolator()
-                addUpdateListener { t = it.animatedFraction; invalidate() }
-                addListener(object : AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: Animator) { t = if (on) 1f else 0f; invalidate() }
-                })
-            }
-
-            fun lay(across: Int) {
-                val step = (SIDE - 2 * EDGE + GAP) / across
-                val side = step - GAP
-                val x = EDGE + step * (i % across)
-                val y = EDGE + step * (i / across)
-                path.rewind()
-                val pose = PlateStack.Pose().lean(SIDE + COS30 * (x - y), MIDDLE_TOP - RISE + (x + y) / 2f, side, side, side * 0.23f, at)
-                pose.addTo(path)
-            }
-        }
-
-        fun at(at: PlateStack.Place) {
-            this.at = at
-            val pose = PlateStack.Pose()
-            for (i in 0..2) { outlines[i].rewind(); lower.stacked(2 - i, at, pose).addTo(outlines[i]) }
-            // As the welcome leaves them, which they take over from: thin, and solid.
-            ink.strokeWidth = 2f * WelcomeMotion.EMPTY_WIDTH * SIDE / 2f * at.unit
-            lay()
-            shade()
-        }
-
-        private fun lay() { val across = if (tiles.size > 9) 4 else 3; tiles.forEach { it.lay(across) } }
-
-        fun ghost(i: Int, k: Float) { if (ghosts[i] != k) { ghosts[i] = k; invalidate() } }
-
-        fun slots(count: Int) {
-            val n = min(count, 16)
-            if (n == tiles.size) return
-            tiles = List(n) { Tile(it) }
-            lay()
-            invalidate()
-        }
-
-        val lit: Int get() = tiles.count { it.on }
-
-        fun turnOn(on: BooleanArray, land: Boolean) {
-            var fresh = 0
-            tiles.forEachIndexed { i, tile ->
-                val now = on.getOrElse(i) { false }
-                if (now == tile.on) return@forEachIndexed
-                tile.on = now
-                if (now && land) {
-                    tile.drop.cancel()
-                    tile.on = true
-                    tile.t = 0f
-                    tile.drop.startDelay = 90L * fresh++
-                    tile.drop.start()
-                } else { tile.drop.cancel(); tile.t = if (now) 1f else 0f }
-            }
-            invalidate()
-        }
-
-        fun land() { tiles.forEach { it.drop.end() } }
-
-        fun away(k: Float) { if (gone != k) { gone = k; invalidate() } }
-
-        fun turnTo(light: SetupLight) { this.light = light; shade(); invalidate() }
-
-        private fun shade() {
-            val u = at.unit
-            tint.shader = LinearGradient(at.left + 8 * u, at.top + 45 * u, at.left + 112 * u, at.top + 75 * u, intArrayOf(light.a, light.middle, light.b), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val here = 1f - gone
-            if (here <= 0f) return
-            canvas.save()
-            canvas.translate(0f, 31f * at.unit * gone)
-            for (i in 0..2) {
-                if (i == 2) tiles(canvas, here)
-                if (ghosts[i] <= 0f) continue
-                ink.alpha = (ghosts[i] * WelcomeMotion.EMPTY * here * 255f).toInt()
-                canvas.drawPath(outlines[i], ink)
-            }
-            canvas.restore()
-        }
-
-        private fun tiles(canvas: Canvas, here: Float) {
-            for (tile in tiles) {
-                val t = tile.t
-                if (t <= 0f) continue
-                val a = min(1f, t * CHIP_MS / 180f) * here
-                val up = (1f - PlateStack.SETTLE.getInterpolation(t)) * 13.5f * at.unit
-                canvas.save()
-                canvas.translate(0f, -up + 3f * at.unit)
-                shade.color = SetupLight.fade(0xFF12131A.toInt(), 0.5f * a)
-                canvas.drawPath(tile.path, shade)
-                canvas.translate(0f, -3f * at.unit)
-                white.color = SetupLight.fade(Color.WHITE, 0.9f * a)
-                canvas.drawPath(tile.path, white)
-                tint.alpha = (0.35f * a * 255f).toInt()
-                canvas.drawPath(tile.path, tint)
-                canvas.restore()
-            }
-        }
-
-        override fun hasOverlappingRendering() = false
-    }
-
-    /** Two rings that go out from the foot of the stack, over and over, while [on]. Still, there are none. */
-    private class Ripples(context: Context) : View(context) {
-        private val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * resources.displayMetrics.density }
-        private var t = 0f
-        var color = SetupLight.BRAND.a
-        private val loop = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2_400L
-            repeatCount = ValueAnimator.INFINITE
-            interpolator = LinearInterpolator()
-            addUpdateListener { t = it.animatedFraction; invalidate() }
-        }
-        var on = false
-            set(v) { if (field != v) { field = v; follow() } }
-
-        private fun follow() {
-            val runs = on && isAttachedToWindow && isShown && Motion.animatorsOn(context)
-            if (runs) { if (!loop.isStarted) loop.start() } else loop.cancel()
-            invalidate()
-        }
-
-        override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }
-        override fun onDetachedFromWindow() { loop.cancel(); super.onDetachedFromWindow() }
-        override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); follow() }
-
-        override fun onDraw(canvas: Canvas) {
-            if (!loop.isStarted) return
-            for (k in 0..1) {
-                val p = PlateStack.OUT.getInterpolation((t + k * 0.5f) % 1f)
-                val s = (0.8f + 1.8f * p) / 2.6f
-                val w = (width - ink.strokeWidth) / 2f * s
-                val h = (height - ink.strokeWidth) / 2f * s
-                ink.color = SetupLight.fade(color, 0.5f * (1f - p))
-                canvas.drawOval(width / 2f - w, height / 2f - h, width / 2f + w, height / 2f + h, ink)
-            }
-        }
-
-        override fun hasOverlappingRendering() = false
-    }
-
-    /** A picture of the dashboard, lying where the last plate does. */
-    private class PageOnPlate(context: Context) : View(context) {
-        val pose = PlateStack.Pose()
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        private val matrix = Matrix()
-        private val scratch = FloatArray(9)
-        private var bitmap: Bitmap? = null
-
-        fun picture(b: Bitmap?) {
-            bitmap = b
-            paint.shader = b?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
-        }
-
-        override fun onDraw(canvas: Canvas) {
-            val b = bitmap ?: return
-            val w = b.width.toFloat()
-            val h = b.height.toFloat()
-            pose.toMatrix(matrix, w, h, scratch)
-            canvas.save()
-            canvas.concat(matrix)
-            canvas.drawRoundRect(0f, 0f, w, h, pose.v[6] * w, pose.v[7] * h, paint)
-            canvas.restore()
-        }
-
-        override fun hasOverlappingRendering() = false
-    }
+    /** Where the mark's box is while nothing is held up, for what flies here ([dev.glassworks.welcome.WelcomeScene.leave]). */
+    val box: PlateStack.Place get() = shape.rest.let { PlateStack.Place((it.x - 60 * it.unit) * dp, (it.y - 60 * it.unit) * dp, it.unit * dp) }
 
     companion object {
-        // The mark, in units of its box of 120, as PlateStack has it.
-        private const val SIDE = 60f
-        private const val CORNER = 9f
-        private const val MIDDLE_TOP = 30f
+        private const val GAP = 19f
+        private const val STEPS = 16
 
-        /** What the stack's views have around the box: for a plate in the air above it. */
-        private const val ROOM_X = 6f
-        private const val ROOM_TOP = 26f
+        /** How brightly each plate is lit, and how much of the lamp's light reaches it, from the bottom up. */
+        private val LIT = floatArrayOf(.62f, .8f, 1f)
+        private val LOWS = floatArrayOf(1f, .74f, .52f)
 
-        private const val RINGS_W = 78f * 2.6f
-        private const val RINGS_H = 40f * 2.6f
-        private const val RINGS_Y = 76f
+        /** How far the light reaches with nothing yet, your home, you, and all of it; and when something is wrong. */
+        val LEVELS = floatArrayOf(.2f, .5f, .8f, 1f)
+        const val LOW = .09f
 
-        /** A tile's gap to the plate's edge and to the next, and how far over the plate it lies. */
+        /** How high the lamp's light climbs at the very end, beside [LEVELS]'s last: the words stand in it. */
+        private const val FLAT = .49f
+
+        /** Further than this up or down, the lamp has words on its way. In dp. */
+        private const val PASSES = 90f
+        private const val LEVEL_MS = 550f
+
+        /** The home's light comes in over this long, and a moment after your plate begins to land. */
+        const val TURN_MS = 1_700f
+        const val TURN_AFTER = 300f
+
+        private const val RING_MS = 2_300f
+        private const val RING_EVERY_MS = 1_150f
+        private const val UP_MS = 900f
+        private const val LIFT_AFTER = 120f
+        private const val LAND_APART = 150f
+        private const val TURN_OVER_MS = 620f
+        const val OPEN_MS = 1_050f
+
+        /** What's called off together ([StageClock.clear]). */
+        private const val PLATES = 1
+        private const val SEEK = 2
+        private const val OPEN = 3
+        private const val LAMP = 4
+
         private const val EDGE = 5f
-        private const val GAP = 4f
-        private const val RISE = 3.5f
-        private val COS30 = cos(PI / 6).toFloat()
 
-        /** How brightly each plate is lit, from the bottom up, against the mark's top one. */
-        private val LIT = floatArrayOf(0.44f, 0.65f, 1f)
-        private val NOTHING = PlateStack.Look()
+        /** So much longer than it takes may the last move take before it's ended. */
+        private const val SPARE_MS = 1_500L
+        private const val SPACE = 4f
+        private const val MOST_TILES = 16
+        private val NOTHING: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
-        private const val DROP = 24f
-        private const val DROP_MS = 620f
-        private const val FADE_MS = 220f
-        private const val FLASH_AT = 300f
-        private const val FLASH_MS = 900f
-        private const val FLASH = 0.38f
-        const val LAND_MS = 1_200L
-        private const val CHIP_MS = 500L
-
-        private const val HIGH = 36f
-        const val OPEN_MS = 1_060L
-
-        private fun sine(x: Float) = 0.5f - 0.5f * cos(PI.toFloat() * x)
-
-        /** The box's width and height, for whoever places it: the plates fill it to about 109 units. */
-        const val BOX = 120f
-
-        fun fit(width: Float, height: Float) = max(0.1f, min(width, height) / BOX)
+        /** Around the stack: beside the words, and over them. */
+        private val DEVICES = listOf(
+            Triple(LineIcon.BULB, -150f to -150f, -190f to -52f), Triple(LineIcon.PERSON, 132f to -168f, 186f to -60f), Triple(LineIcon.WARM, -176f to 30f, -178f to 44f),
+            Triple(LineIcon.BLIND, 168f to -20f, 188f to 40f), Triple(LineIcon.DOOR, -116f to 168f, -120f to -92f),
+        )
     }
 }

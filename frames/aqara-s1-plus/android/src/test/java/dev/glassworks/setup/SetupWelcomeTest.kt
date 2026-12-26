@@ -5,6 +5,8 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.i18n.Language
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.welcome.GlassTry
 import dev.glassworks.welcome.WelcomeGlass
@@ -14,17 +16,21 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 
 /** "Welcome to Glassworks" (#1878): one tap to the first step, and never a place to be stuck in. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupWelcomeTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val title = "Welcome to Glassworks"
     private val offline = SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
         haUrl = null, haSource = "", panelIp = null, signedIn = false)
@@ -45,6 +51,32 @@ class SetupWelcomeTest {
         s.render(m)
         after(300)
         return s
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLampStaysAboveTheWelcomesWords() {
+        Mockup.interFromSources()
+        fun check(text: String, lines: Int) {
+            val a = Mockup.activity()
+            val s = SetupOverlay(a, TestFrames.tablet(a))
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            s.welcome(still = true)
+            s.render(offline)
+            Mockup.layout(s, 720, 720)
+            val heading = Mockup.label(s, text)
+            val light = SetupEyes.stage(s).lamp!!.y
+            assertEquals(text, lines, heading.lineCount)
+            assertTrue("$text starts at ${heading.top}, lamp at $light", light > 0f && light + 14 * s.resources.displayMetrics.density <= heading.top)
+        }
+        check(title, 1)
+        try {
+            Language.setProfile("de")
+            org.robolectric.RuntimeEnvironment.setFontScale(2f)
+            check("Willkommen bei Glassworks", 2)
+        } finally {
+            Language.setProfile(null)
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
     }
 
     @Test fun itComesFirstAndOneTapLeadsToTheFirstStep() {
@@ -69,7 +101,7 @@ class SetupWelcomeTest {
         SetupEyes.button(s, "Get started").performClick()
         after(1_500)
         assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "There it is"))
-        assertEquals("its plate landed", 1, SetupEyes.views(s).filterIsInstance<SetupStage>().single().plates)
+        assertEquals("its plate landed", 1, SetupEyes.stage(s).plateCount)
     }
 
     @Test fun withoutTouchItGoesOnByItself() {
@@ -147,7 +179,7 @@ class SetupWelcomeTest {
         s.render(offline)
         after(500)
         assertTrue(SetupEyes.sees(s, "Let's get you online"))
-        assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
+        assertEquals(1f, SetupEyes.stage(s).alpha, 0f)
     }
 
     /** The activity is made again, with the restart still waiting: the old one's timers restart nothing. */
@@ -164,7 +196,7 @@ class SetupWelcomeTest {
         after(500)
         assertTrue("on a window again, it's at its step: ${SetupEyes.texts(s)}", SetupEyes.sees(s, "Let's get you online"))
         assertFalse(SetupEyes.sees(s, title))
-        assertEquals(1f, SetupEyes.views(s).filterIsInstance<SetupStage>().single().alpha, 0f)
+        assertEquals(1f, SetupEyes.stage(s).alpha, 0f)
     }
 
     /** A graphics driver took the app down in its first try: the next start has the plain one, once. */

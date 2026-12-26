@@ -125,7 +125,8 @@ class GlassworksRuntime(
         val host = extensions.takeIf { touch } ?: return null
         val ctx = context.applicationContext
         shardsInSetup ?: SetupPrefs(ctx).let { kept ->
-            ShardsInSetup({ host.offers(ctx) }, { id, done -> host.installAndEnable(ctx, listOf(id), done) }, { kept.extrasOutcome }, { kept.extrasOutcome = it })
+            ShardsInSetup({ host.offers(ctx) }, { id, done -> host.installAndEnable(ctx, listOf(id), done) }, { kept.extrasOutcome }, { kept.extrasOutcome = it },
+                answered = { kept.extrasAnswered }, markAnswered = { kept.extrasAnswered = true })
         }.also { shardsInSetup = it }
     }
 

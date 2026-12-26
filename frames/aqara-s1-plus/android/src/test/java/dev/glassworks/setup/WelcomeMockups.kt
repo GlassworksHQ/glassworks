@@ -5,11 +5,13 @@ import android.content.Context
 import android.view.ViewGroup
 import dev.glassworks.frame.Frame
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.welcome.WelcomeScene
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +27,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WelcomeMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun ready() { assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null); Mockup.interFromSources() }
     @After fun reset() = RuntimeEnvironment.setFontScale(1f)
 
@@ -45,6 +49,7 @@ class WelcomeMockups {
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1() = play(1440, 720, "s1") { TestFrames.s1() }
     @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") fun square() = play(720, 720, "square") { TestFrames.tablet(it) }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480() = play(480, 480, "square480") { TestFrames.tablet(it) }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = play(720, 1600, "phone") { TestFrames.phone(it) }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = play(1280, 800, "tablet", every = 400) { TestFrames.tablet(it) }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480Large() { RuntimeEnvironment.setFontScale(2f); play(480, 480, "square480-200", every = 750) { TestFrames.tablet(it) } }

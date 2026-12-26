@@ -11,7 +11,7 @@
   "notifications.critical": "Krytyczne",
   "notifications.criticalSound": "Wł. · krytyczne nadal dzwonią",
   "notifications.criticalTag": "Krytyczne · {tag}",
-  "notifications.detail": "Alerty na ekranie",
+  "notifications.detail": "Powiadomienia z domu",
   "notifications.dismiss": "Odrzuć",
   "notifications.dnd": "Nie przeszkadzać",
   "notifications.empty": "Gotowe · nic na panelu",

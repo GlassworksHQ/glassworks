@@ -12,6 +12,7 @@ import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +26,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 
 /**
@@ -37,13 +39,13 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsLayoutMockups {
+    @get:Rule val lightInPlace = LightInPlace()
     private val S1DeviceApps = dev.glassworks.s1.frame.S1Device.AQARA_APPS.keys
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
 
     @Before fun setUp() {
         Mockup.interFromSources()
-        dev.glassworks.ui.uplightInPlace()
         KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
     }
 

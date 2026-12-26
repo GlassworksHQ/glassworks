@@ -22,10 +22,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.Rule
 
 /**
  * Setup's Panes group (#63 round 2): the Panes step only chooses which panes are on, Continue applies
@@ -35,6 +37,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupPanesTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     private val applied = Collections.synchronizedList(ArrayList<String>())
     private var voice = true
@@ -170,9 +174,9 @@ class SetupPanesTest {
         val s = overlay(slow)
         s.panesBudgetMs = 300
         shown(s, "Continue")!!.performClick()
-        waitFor("named") { shown(s, "Music didn't respond in time.") != null }
+        waitFor("named") { shown(s, "Music didn't start. Everything else is on. Try again, or go on without it.") != null }
         assertTrue(s.holdsPanes) // there is a way out: try again, or turn it off
-        assertTrue(shown(s, "Continue")!!.isEnabled)
+        assertTrue(shown(s, "Try again")!!.isEnabled && shown(s, "Go on without it")!!.isEnabled)
         stuck.countDown()
     }
 
@@ -256,7 +260,7 @@ class SetupPanesTest {
         assertFalse(done)
         assertFalse(voice) // applied live: no restart owed
         refuse = false
-        shown(s, "Continue")!!.performClick()
+        shown(s, "Try again")!!.performClick()
         waitFor("done") { done }
         assertFalse(s.holdsPanes)
     }
@@ -301,28 +305,29 @@ class SetupPanesTest {
         assertFalse(all(s, ChoiceTile::class.java)[1].on) // the radio as it runs: off
     }
 
+    /** The address to add the panel by hand, also once it's added: under More, which closes with the step. */
     @Test
-    fun addItByHandFoldsAgainOnAnotherStep() {
+    fun theAddressForAddingItByHandIsUnderMore() {
         val s = overlay(m = model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.HA), preview = true))
-        shown(s, "Show manual address")!!.performClick()
+        val address = { all(s, TextView::class.java).any { it.isShown && "192.0.2.10" in it.text && "6053" in it.text } }
+        assertFalse(address())
+        SetupEyes.tap(s, "More")
+        assertTrue(address())
+        assertTrue(s.back())
         Mockup.idle()
-        assertTrue(shown(s, "192.0.2.10 · port 6053") != null)
-        SetupEyes.tap(s, "Back") // Sign in, and on again
-        shown(s, "Continue")!!.performClick()
-        Mockup.idle()
-        assertTrue(shown(s, "Show manual address") != null) // folded again
-        shown(s, "Show manual address")!!.performClick()
+        assertFalse(address())
+        SetupEyes.tap(s, "More")
         s.hide()
         s.render(model(SetupFlow.HA, done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.HA), preview = true))
         Mockup.idle()
-        assertTrue(shown(s, "Show manual address") != null) // and after the screen was closed
+        assertFalse("nor after the screen was closed", address())
     }
 
     @Test
     fun aWifiStepThatIsDoneLeadsWithContinue() {
         // Reopened on a connected panel (a preview here): Continue moves on, another network is second.
         val s = overlay(m = model(SetupFlow.WIFI, done = setOf(SetupFlow.WIFI), preview = true))
-        assertTrue(shown(s, "Connected to Example-WiFi") != null)
+        assertTrue(shown(s, "Example-WiFi") != null)
         assertTrue(shown(s, "Use another network") != null)
         shown(s, "Continue")!!.performClick()
         Mockup.idle()
@@ -335,11 +340,11 @@ class SetupPanesTest {
     fun backGoesToTheStepBeforeWhereThatIsDone() {
         val s = overlay()
         SetupEyes.tap(s, "Back")
-        assertTrue(shown(s, "Added to Home Assistant") != null)
+        assertTrue(shown(s, "You're connected") != null)
         SetupEyes.tap(s, "Back")
         assertTrue(shown(s, "Signed in") != null)
         SetupEyes.tap(s, "Back")
-        assertTrue(shown(s, "Connected to Example-WiFi") != null)
+        assertTrue(shown(s, "Example-WiFi") != null)
         assertTrue("the first step has none", SetupEyes.views(s).none { it.isShown && it.contentDescription == "Back" })
         repeat(3) { SetupEyes.tap(s, "Continue") }
         assertTrue("and Continue comes back to it", shown(s, "What should it do?") != null)

@@ -110,6 +110,9 @@ class ThisDeviceStep(
             updates.visibility = if (lastSilent == null) View.GONE else View.VISIBLE
             updates.shows(UPDATES, lastSilent == true, if (noUpdates && lastSilent == false) SilentUpdatesStep.NO_SETTINGS else UPDATES_LINE)
             card.content(rows)
+            card.more(T("onboarding.device.more"), listOfNotNull(
+                HOME to T("onboarding.device.more.home"), SCREEN to T("onboarding.device.more.screen"), (UPDATES to T("onboarding.device.more.updates")).takeIf { lastSilent != null },
+            ))
             // None of it is required: Continue answers the step whatever is allowed by then.
             card.primary(T("onboarding.continue")) {
                 if (!host.preview) { markAnswered(); if (silent?.row() != null) silent.settle() }

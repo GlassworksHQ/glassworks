@@ -124,7 +124,7 @@ class HotspotNearbyPermissionTest {
         advance(2_500)
     }
 
-    private fun GeckoPinHarness.reason() = texts().any { "“Nearby devices” permission" in it && "doesn't use it to find where you are" in it }
+    private fun GeckoPinHarness.reason() = texts().any { "Android asks about nearby devices" in it && "never uses this to find where you are" in it }
 
     @Test fun theReasonShowsFirstAndAllowAsksForNearbyDevicesAlone() = offline { h ->
         h.tap(HotspotStep.Action.OPEN.label)
@@ -150,7 +150,7 @@ class HotspotNearbyPermissionTest {
         h.activity.packageManager.let { shadowOf(it).setShouldShowRequestPermissionRationale(nearby, false) }
         h.answer(PackageManager.PERMISSION_DENIED)
         val texts = h.texts()
-        assertTrue(texts.toString(), texts.any { "Android won't ask again" in it && "“Nearby devices”" in it && "under Apps" in it })
+        assertTrue(texts.toString(), texts.any { "Android has blocked this" in it && "“Nearby devices”" in it && "under Apps" in it })
         assertNull("no Allow left: ${texts}", h.taps(HotspotStep.Action.ALLOW.label))
         assertEquals(0, starts)
     }

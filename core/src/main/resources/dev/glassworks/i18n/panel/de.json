@@ -23,8 +23,7 @@
   "panel.no_wifi_settings": "Auf diesem Gerät gibt es keine WLAN-Einstellungen",
   "panel.find.preview": "Vorschau: Es wurde nichts gespeichert.",
   "panel.find.starting": "Glassworks startet noch. Versuche es gleich noch einmal.",
-  "panel.find.found": "Home Assistant unter {url} gefunden",
-  "panel.find.none": "Unter {url} hat kein Home Assistant geantwortet.",
+  "panel.find.none": "Home Assistant hat dort nicht geantwortet. Prüfe die Adresse und versuche es noch mal.",
   "panel.dock.docked": "Angedockt",
   "panel.dock.on_its_dock": "In seiner Halterung",
   "panel.dock.not_docked": "Nicht angedockt",
@@ -41,5 +40,8 @@
   "panel.http.too_many": "Zu viele offene Verbindungen. Versuche es gleich noch einmal.",
   "panel.http.busy": "Das Panel ist beschäftigt. Versuche es gleich noch einmal.",
   "panel.screensaver.name": "Bildschirmschoner",
-  "panel.screensaver.close": "Schließen"
+  "panel.screensaver.close": "Schließen",
+  "panel.find.not_saved": "Das Panel konnte das nicht speichern. Versuche es noch mal.",
+  "panel.find.not_one": "Das sieht nicht wie eine Adresse aus. Versuche es zum Beispiel mit 192.168.1.20.",
+  "panel.find.no_local_names": "Dieses Android kann Namen mit .local am Ende nicht finden. Gib stattdessen die Zahlen ein, zum Beispiel 192.168.1.20."
 }

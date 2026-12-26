@@ -3,7 +3,7 @@
   "assist.certificate": "Modellen för väckningsordet kunde inte laddas ner: panelen kunde inte verifiera GitHubs certifikat. Kontrollera panelens datum och tid.",
   "assist.checkFailed": "Modellkontrollen misslyckades",
   "assist.default": " · ordets eget värde",
-  "assist.detail": "Assist och timrar",
+  "assist.detail": "Säg vad du vill ha",
   "assist.dialog.listen": "Börja lyssna",
   "assist.dialog.title": "Assist",
   "assist.dialog.type": "Skriv i stället",

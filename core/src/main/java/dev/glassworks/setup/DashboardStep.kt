@@ -24,6 +24,8 @@ data class DashboardChoices(
     val dashboard: String,
     /** Opening view by picker label. Missing means unchecked, -1 means HA, otherwise the number of browser cards. */
     val compatibility: Map<String, Int>,
+    /** What an opening view looks like, by picker label ([dev.glassworks.dashboard.DashboardOutline]), where the app has read it. */
+    val outlines: Map<String, List<String>> = emptyMap(),
 )
 
 class DashboardStep(
@@ -44,7 +46,12 @@ class DashboardStep(
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
-    private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
+    companion object {
+        /** The one setup recommends, while Vitro is a beta. */
+        val RECOMMENDED = DisplayEngine.BROWSER
+    }
+
+    private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen, ScenesOfItsOwn {
         /** What draws the dashboard is asked first, then which one opens. */
         private var picking = false
         private var preview = host.preview
@@ -52,19 +59,38 @@ class DashboardStep(
         private var engine: String? = null
         private var dashboard: String? = null
         private var problem: String? = null
-        private var carousel: Pair<List<String>, DashboardCarousel>? = null
+        private val sketch = DashboardSketch(context)
+        private val list = SetupList(context)
 
         private val browser = tile(LineIcon.BROWSER, DisplayEngine.BROWSER)
         private val vitro = tile(LineIcon.VITRO, DisplayEngine.VITRO)
         private val modes = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             addView(browser, LinearLayout.LayoutParams(-1, -2))
-            addView(vitro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (10 * resources.displayMetrics.density).toInt() })
+            addView(vitro, LinearLayout.LayoutParams(-1, -2).apply { topMargin = (9 * resources.displayMetrics.density).toInt() })
         }
 
         private fun tile(icon: LineIcon, mode: DisplayEngine) = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
-            onTap = { engine = mode.wire; problem = null; host.redraw() }
+            onTap = {
+                if (!on) (host as? StageHost)?.sweep()
+                engine = mode.wire
+                problem = null
+                host.redraw()
+            }
         }
+
+        /** The stack holds up a picture of [label], the [seed]th of them. */
+        private fun hold(label: String, seed: Int) { (host as? StageHost)?.hold(sketch.of(if (named(label)) label else HomeSearch.UNNAMED, seed, last?.outlines?.get(label)), label) }
+
+        /** Home Assistant's own default and a custom address have no name to open by. */
+        private fun named(label: String) = label != DashboardOptions.DEFAULT && label != DashboardOptions.CUSTOM
+
+        /** From the list back to the question before it. */
+        override val canGoBack get() = picking
+
+        override fun back() { picking = false; problem = null; host.redraw() }
+
+        override fun letGo() = sketch.letGo()
 
         override fun tick(current: Boolean) {
             if (current && choices() != last) host.redraw()
@@ -81,8 +107,9 @@ class DashboardStep(
             }
             last = options
             if (options == null) {
-                card.title(title)
-                card.body(T("onboarding.dashboard.unavailable"))
+                card.title(T("onboarding.dashboard.none.title"))
+                card.body(T("onboarding.dashboard.none.body"))
+                hold(DashboardOptions.DEFAULT, 0)
                 card.primary(T("onboarding.continue")) {
                     // Nothing to pick: Home Assistant's page signed itself in and the app has no sign-in to list with.
                     // Going on is the answer then, or setup asks for this step forever.
@@ -95,11 +122,17 @@ class DashboardStep(
             dashboard = dashboard?.takeIf { it in options.dashboards }
             val selected = dashboard ?: options.dashboard
             val mode = engine ?: options.engine
+            val names = options.dashboards.ifEmpty { listOf(options.dashboard) }
+            hold(selected, names.indexOf(selected).coerceAtLeast(0))
             if (!picking) {
                 card.title(T("onboarding.dashboard.mode"))
                 card.body(null)
-                browser.say(T("onboarding.dashboard.browser"), T("onboarding.dashboard.browser_detail"))
-                vitro.say(T("onboarding.dashboard.vitro"), T("onboarding.dashboard.vitro_detail"), T("onboarding.dashboard.beta"))
+                browser.say(T("onboarding.dashboard.familiar"), T("onboarding.dashboard.familiar.detail"), badge = T("onboarding.dashboard.recommended").takeIf { RECOMMENDED == DisplayEngine.BROWSER })
+                vitro.say(T("onboarding.dashboard.faster"), T("onboarding.dashboard.faster.detail"),
+                    badge = if (RECOMMENDED == DisplayEngine.VITRO) T("onboarding.dashboard.recommended") else T("onboarding.dashboard.beta"), quiet = RECOMMENDED != DisplayEngine.VITRO)
+                card.more(T("onboarding.dashboard.more"), listOf(
+                    T("onboarding.dashboard.familiar") to T("onboarding.dashboard.more.browser"), T("onboarding.dashboard.faster") to T("onboarding.dashboard.more.vitro"),
+                ))
                 browser.on = mode == DisplayEngine.BROWSER.wire
                 vitro.on = mode == DisplayEngine.VITRO.wire
                 card.content(modes)
@@ -110,23 +143,15 @@ class DashboardStep(
                 return
             }
 
-            val names = options.dashboards.ifEmpty { listOf(options.dashboard) }
-            val row = carousel?.takeIf { it.first == names }?.second
-                ?: DashboardCarousel(context, names) { dashboard = it; problem = null; host.redraw() }.also { carousel = names to it }
-            row.show(selected)
+            list.rows(names.map { name ->
+                SetupList.Row(if (named(name)) LineIcon.BROWSER else LineIcon.HOME, name, picked = name == selected) { dashboard = name; problem = null; host.redraw() }
+            })
             card.title(T("onboarding.dashboard.title"))
             card.body(null)
-            card.content(row)
+            card.content(list)
             val note = compatibility(options.copy(engine = mode, dashboard = selected), selected)
             if (problem != null) card.status(problem, SetupCard.Tone.ROSE) else card.status(note, SetupCard.Tone.MUTED)
-            card.secondary(if (mode == DisplayEngine.VITRO.wire) T("onboarding.dashboard.back_vitro") else T("onboarding.dashboard.back_browser")) {
-                picking = false
-                problem = null
-                host.redraw()
-            }
-            // Home Assistant's own default and a custom address have no name to open by.
-            val named = selected != DashboardOptions.DEFAULT && selected != DashboardOptions.CUSTOM
-            card.primary(if (named) T("onboarding.dashboard.open", "name" to selected) else T("onboarding.dashboard.open_default")) {
+            card.primary(if (named(selected)) T("onboarding.dashboard.open", "name" to selected) else T("onboarding.dashboard.open_default")) {
                 if (host.preview) {
                     host.next()
                     return@primary
@@ -147,13 +172,13 @@ class DashboardStep(
 }
 
 /** The line under the dashboards: how [label] is drawn on this panel. */
-private fun compatibility(choices: DashboardChoices, label: String): String {
+private fun compatibility(choices: DashboardChoices, label: String): String? {
     val count = choices.compatibility[label]
     return when {
-        choices.engine == DisplayEngine.BROWSER.wire -> T("onboarding.dashboard.browser_view")
+        choices.engine == DisplayEngine.BROWSER.wire -> null
         count == null -> if (label == DashboardOptions.DEFAULT) T("onboarding.dashboard.default_view") else T("onboarding.dashboard.unknown_view")
         count < 0 -> T("onboarding.dashboard.frontend_view")
-        count == 0 -> T("onboarding.dashboard.native_view")
+        count == 0 -> null
         else -> T("onboarding.dashboard.mixed_view", "count" to count)
     }
 }
