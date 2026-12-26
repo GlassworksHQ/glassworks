@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.util.Log
 import com.caverock.androidsvg.RenderOptions
 import com.caverock.androidsvg.SVG
@@ -337,7 +336,7 @@ internal object SvgPicture {
             else -> DEFAULT_HEIGHT
         }
         Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888).also {
-            svg.renderToCanvas(Canvas(it).apply { scale(1f, bh / port) }, RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), port))
+            svg.renderToCanvas(SvgTextCanvas(it, SvgTextCanvas.starts(String(bytes, 0, length, Charsets.UTF_8))).apply { scale(1f, bh / port) }, RenderOptions.create().viewPort(0f, 0f, bw.toFloat(), port))
             PictureColors.lookThrough(it)
             VitroImageCache.recordDrawn(it, ratio)
             VitroImageCache.recordNaturalSize(it, Math.round(natW).coerceAtLeast(1), Math.round(natH).coerceAtLeast(1))

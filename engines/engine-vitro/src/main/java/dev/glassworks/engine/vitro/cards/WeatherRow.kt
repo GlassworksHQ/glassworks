@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -71,7 +72,10 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
     private var exactAu: Int? = null
 
     private val line get() = 22.4f * ctx.dp * ctx.theme.fontScale
-    private val iconPx = ctx.px(40f)
+    private val iconPx = ctx.span(16f, 56f)
+    /** From the icon to the text, and from the text to the end: 16 and 8 px. */
+    private val textGap = ctx.span(56f, 72f)
+    private val endGap = ctx.span(0f, 8f)
     private val extraIconPx = ctx.px(24f)
     private val space = extra.paint.measureText(" ")
 
@@ -81,7 +85,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
 
     init {
         clipToPadding = false
-        setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+        setPadding(ctx.span(0f, 16f), 0, ctx.span(0f, 16f), 0)
         for (v in listOf(picture, glyph, info, temperature, extraIcon, extra)) addView(v)
         isClickable = true
         applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
@@ -186,7 +190,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val content = max(0, width - paddingLeft - paddingRight)
-        val rest = content - iconPx - ctx.px(24f)
+        val rest = content - iconPx - textGap - endGap
         // `.info` never gets under its 60 px (`flex: 1 0 60px`); `.attributes` shrinks to its longest word, then runs out of the row.
         val (tFull, tWord) = EntityRowSupport.textWrapWidths(temperature)
         val (eFull, eWord) = if (extra.visibility == GONE) 0 to 0 else EntityRowSupport.textWrapWidths(extra)
@@ -215,9 +219,9 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         val start = paddingLeft
         put(picture, start, iconPx)
         put(glyph, start, iconPx)
-        put(info, start + iconPx + ctx.px(16f), info.measuredWidth)
+        put(info, start + iconPx + textGap, info.measuredWidth)
         // The end's own lines are right-aligned and left to right on every page.
-        val endStart = start + iconPx + ctx.px(24f) + info.measuredWidth
+        val endStart = start + iconPx + textGap + info.measuredWidth + endGap
         val end = if (rtl) this.width - endStart else endStart + endWidth
         temperature.layout(end - temperature.measuredWidth, 0, end, temperature.measuredHeight)
         extra.layout(end - extra.measuredWidth, 0, end, extra.measuredHeight)
