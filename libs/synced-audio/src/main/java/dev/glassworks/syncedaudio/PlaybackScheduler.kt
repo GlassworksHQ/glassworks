@@ -265,6 +265,9 @@ public class PlaybackScheduler(
     private var active = false
     private var format: PcmFormat? = null
     private var reopen = false
+    // Frames already consumed from the head chunk but still at the front of buf if the output filled up.
+    private var pendingFrames = 0
+    private var pendingChunkUs = 0L
 
     /** How much earlier than its time to write each sample: the speaker's own delay. */
     @Volatile public var outputDelayUs: Long = 0L
@@ -307,7 +310,13 @@ public class PlaybackScheduler(
 
     /** Without [fromUs], drops everything, also what the output already holds; with it, only audio at or after it. */
     public fun clear(fromUs: Long? = null): Unit = synchronized(lock) {
-        if (fromUs == null) { jb.clear(); reopen = true } else jb.clearFrom(fromUs)
+        if (fromUs == null) {
+            jb.clear()
+            reopen = true
+        } else {
+            jb.clearFrom(fromUs)
+            if (pendingChunkUs >= fromUs) pendingFrames = 0
+        }
         lock.notifyAll()
     }
 
@@ -341,6 +350,7 @@ public class PlaybackScheduler(
             if (reopen) {
                 // Re-created below if still active: drops whatever the output still holds.
                 reopen = false
+                pendingFrames = 0
                 close = openFormat != null
                 openFormat = null
             }
@@ -367,6 +377,10 @@ public class PlaybackScheduler(
         var silence = 0
         var n = 0
         synchronized(lock) {
+            if (pendingFrames > 0) {
+                n = pendingFrames
+                return@synchronized
+            }
             val snap = clock()
             val next = jb.nextTsUs()
             stats.bufferedMs = next?.let { s -> jb.endTsUs()!!.minus(s) / 1000.0 } ?: 0.0
@@ -392,6 +406,7 @@ public class PlaybackScheduler(
                 }
                 else -> {
                     smooth += smoothAlpha * (err - smooth)
+                    pendingChunkUs = jb.head()!!.streamUs
                     n = jb.read(buf, 0, block)
                     if (smooth > deadUs && n > 0) {
                         // Early: repeat the last frame once (wait one frame).
@@ -405,6 +420,7 @@ public class PlaybackScheduler(
                         smooth += framePeriodUs
                         stats.dropped++
                     }
+                    pendingFrames = n
                 }
             }
             stats.smoothErrUs = smooth
@@ -415,9 +431,9 @@ public class PlaybackScheduler(
             java.util.Arrays.fill(buf, 0, silence * ch, 0)
             n = silence
         }
-        var off = 0
-        while (off < n) {
-            val w = sink.write(if (off == 0) buf else buf.copyOfRange(off * ch, n * ch), n - off)
+        var remaining = n
+        while (remaining > 0) {
+            val w = sink.write(buf, remaining)
             if (!owns()) return false
             if (w < 0) {
                 // The output died (on Android, the audio server restarted): a new one, from the next step on.
@@ -425,12 +441,21 @@ public class PlaybackScheduler(
                 synchronized(lock) { reopen = true }
                 break
             }
-            if (w == 0) break
+            if (w == 0) {
+                // A sink that keeps returning zero must not spin the audio thread.
+                if (remaining == n) synchronized(lock) { if (active && !reopen) lock.wait(1L) }
+                break
+            }
             failedWrites = 0
-            off += w
+            if (w < remaining) buf.copyInto(buf, 0, w * ch, remaining * ch)
+            remaining -= w
         }
-        framesWritten += off
-        synchronized(lock) { stats.framesPlayed += off }
+        val written = n - remaining
+        framesWritten += written
+        synchronized(lock) {
+            stats.framesPlayed += written
+            if (pendingFrames != 0) pendingFrames = remaining
+        }
         return true
     }
 

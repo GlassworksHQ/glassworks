@@ -172,6 +172,55 @@ class PlaybackSchedulerTest {
     }
 
     /** A sink whose writes fail (as a dead AudioTrack's do) while [failing]. */
+    private fun interruptedBlock(clear: ((PlaybackScheduler, Long) -> Unit)? = null): Pair<PlaybackScheduler, SimSink> {
+        val sim = SimSink(ppm = 0.0, latencyNs = 0L, jitterNs = 0L)
+        val out = object : AudioSink by sim {
+            var calls = 0
+            override fun timestamp(out: LongArray): Boolean {
+                out[0] = 0
+                out[1] = sim.now
+                return true
+            }
+
+            override fun write(buf: ShortArray, frames: Int): Int = when (++calls) {
+                1 -> sim.write(buf, 123)
+                2, 3 -> 0
+                else -> sim.write(buf, frames)
+            }
+        }
+        val sched = PlaybackScheduler(out, { snapshot }, { sim.now })
+        val start = sim.now / 1000 + serverOffsetUs
+        sched.start(PcmFormat(rate, 2))
+        sched.push(Feeder(start).chunk(rate))
+        sched.step()
+        assertEquals(123L, sched.stats().framesPlayed)
+        clear?.invoke(sched, start)
+        sched.step()
+        assertEquals(123L, sched.stats().framesPlayed)
+        sched.step()
+        return sched to sim
+    }
+
+    @Test
+    fun zeroWritesKeepTheRestOfTheBlockWithoutRepeatingFrames() {
+        val (sched, sim) = interruptedBlock()
+        assertEquals(480L, sched.stats().framesPlayed)
+        sched.step()
+        assertEquals((1..960).toList(), sim.presented.map { it.second })
+        assertEquals(960L, sched.stats().framesPlayed)
+        assertEquals(0L, sched.stats().snapsEarly)
+    }
+
+    @Test
+    fun aFlushAlsoDropsUnwrittenFrames() {
+        val (_, full) = interruptedBlock { sched, _ -> sched.clear() }
+        val (_, from) = interruptedBlock { sched, start -> sched.clear(start) }
+        val (_, later) = interruptedBlock { sched, start -> sched.clear(start + 20_000L) }
+        assertEquals((1..123).toList(), full.presented.map { it.second })
+        assertEquals(full.presented, from.presented)
+        assertEquals((1..480).toList(), later.presented.map { it.second })
+    }
+
     private class Failing(private val sim: AudioSink) : AudioSink by sim {
         var failing = 0
         override fun write(buf: ShortArray, frames: Int): Int = if (failing > 0) { failing--; -6 } else sim.write(buf, frames)
