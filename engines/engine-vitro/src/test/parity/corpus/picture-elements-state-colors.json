@@ -1,5 +1,5 @@
 {
- "title": "picture-elements: the colors of state icons (batteries, a lock, a climate entity cooling, an alarm, a dim light), and an icon with an entity (#4515)",
+ "title": "picture-elements: the colors of state icons: batteries, a lock, a climate entity cooling, an alarm, a dim light (#4515)",
  "frames": [
   "s1"
  ],
@@ -61,15 +61,6 @@
     "entity": "light.hall_ceiling",
     "style": {
      "left": "60%",
-     "top": "60%"
-    }
-   },
-   {
-    "type": "icon",
-    "entity": "switch.fan",
-    "icon": "mdi:fan",
-    "style": {
-     "left": "80%",
      "top": "60%"
     }
    }
@@ -155,13 +146,6 @@
      ],
      "friendly_name": "Hall ceiling",
      "supported_features": 0
-    }
-   },
-   "switch.fan": {
-    "state": "on",
-    "last_changed": "-50m",
-    "attributes": {
-     "friendly_name": "Fan"
     }
    }
   }
