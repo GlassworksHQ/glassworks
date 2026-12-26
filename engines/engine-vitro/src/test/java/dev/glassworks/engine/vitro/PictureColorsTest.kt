@@ -79,18 +79,46 @@ class PictureColorsTest {
         }
     }
 
-    @Test fun aDrawingWithFewColorsHasNoPattern() {
+    /** 16 bits tint its dark rooms: it's in full color while there's room ([BigPicturesTest]), and without a pattern else. */
+    @Test fun aDrawingWithFewColorsKeepsThemAndHasNoPattern() {
         val plan = plan(640, 360)
         assertFalse(PictureColors.isSoft(plan))
         assertTrue(PictureColors.isSoft(sky(640, 360)))
         assertTrue("one that's nearly dark too: ten steps from top to bottom", PictureColors.isSoft(picture(640, 360) { _, y -> Color.rgb(20 + y / 36, 20 + y / 36, 24 + y / 36) }))
         for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.JPEG)) {
-            val out = ImageBody.decodeBytes(bytes(plan, format))!!
+            val read = ImageBody.decodeBytes(bytes(plan, format))!!
+            assertEquals("$format", Bitmap.Config.ARGB_8888, read.config)
+            assertFalse("$format", read.hasAlpha())
+            if (format == Bitmap.CompressFormat.PNG) assertArrayEquals(px(plan), px(read))
+            val out = PictureColors.dimmed(read)
+            assertEquals("$format", Bitmap.Config.RGB_565, out.config)
             val room = (40 until 80).flatMap { y -> (40 until 120).map { x -> out.getPixel(x, y) } }.toSet()
             assertEquals("$format", 1, room.size)
             // (30, 36, 44) by its nearest: Android's cut gave (25, 36, 41).
             assertTrue("$format", room.single().let { maxOf(abs(Color.red(it) - 30), abs(Color.green(it) - 36), abs(Color.blue(it) - 44)) } <= 4)
         }
+    }
+
+    /** However it's read: strip by strip, scaled in one go, or as it is. */
+    @Test fun aLargeDrawingKeepsItsColors() {
+        val large = plan(1920, 1080)
+        val box = PictureBox(1440, 0, fills = false, most = 1440)
+        for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.JPEG)) {
+            val file = bytes(large, format)
+            val got = ImageBody.decodeBytes(file, box = box)!!
+            assertEquals("$format", 1440 to Bitmap.Config.ARGB_8888, got.width to got.config)
+            assertTrue("$format can do without them", PictureColors.canDim(got))
+            assertTrue("$format", apart(ImageBody.decodeBytes(file, fullColor = true, box = box)!!, got) < 1.5)
+        }
+    }
+
+    @Test fun aDrawingWithNothingSeeThroughSaysSo() {
+        val full = plan(64, 48).also { it.setHasAlpha(true) }
+        PictureColors.lookThrough(full)
+        assertTrue(PictureColors.canDim(full))
+        val hole = plan(64, 48).copy(Bitmap.Config.ARGB_8888, true).also { it.setHasAlpha(true); it.setPixel(63, 47, 0xFEFFFFFF.toInt()) }
+        PictureColors.lookThrough(hole)
+        assertFalse(PictureColors.canDim(hole))
     }
 
     /** A PNG goes through whole, as Android reads no strips of it quickly; one too large for that keeps its 16 bits as before. */

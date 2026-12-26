@@ -98,7 +98,8 @@ class BigPicturesTest {
     }
 
     private val large: String by lazy {
-        val photo = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        // From dark to light: a flat one would be in full color.
+        val photo = Bitmap.createBitmap(IntArray(1920 * 1080) { (it / 1920 / 5).let { c -> android.graphics.Color.rgb(c, c, 40) } }, 1920, 1080, Bitmap.Config.ARGB_8888)
         "data:image/jpeg;base64," + java.io.ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray().let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
     }
 
@@ -142,6 +143,94 @@ class BigPicturesTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         assertEquals("standing still reads nothing", before, sharp.toList())
+    }
+
+    private val planPng: String by lazy {
+        val plan = Bitmap.createBitmap(IntArray(1920 * 1080) { if (it % 1920 % 480 < 8) WALL else ROOM }, 1920, 1080, Bitmap.Config.ARGB_8888).also { it.setHasAlpha(false) }
+        "data:image/png;base64," + java.io.ByteArrayOutputStream().also { plan.compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray().let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+    }
+
+    private fun planSvg(ground: String) = "data:image/svg+xml;base64," + android.util.Base64.encodeToString(
+        """<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">$ground<rect x="300" y="100" width="8" height="800" fill="#c8cdd2"/></svg>""".toByteArray(), android.util.Base64.NO_WRAP,
+    )
+
+    private fun ScrollView.goTo(row: Int) {
+        scrollTo(0, row * 720)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(viewTreeObserver, "dispatchOnScrollChanged")
+    }
+
+    private fun pass(ms: Long) = repeat((ms / 50).toInt()) { org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(2) }
+
+    private fun Bitmap.at() = Triple(width, config, getPixel(700, 400))
+
+    /** Room for a plan in full color, or for the two at 16 bits: the plan does without its colors while a photo is near, and both stay sharp. */
+    @Test fun aPlanGivesUpItsColorsForAPhotoAndHasThemBack() {
+        val inside = """<rect width="1920" height="1080" fill="#1e242c"/>"""
+        for (plan in listOf(planPng, planSvg(inside))) page(limit = 10 * mb) { scroll, rows ->
+            val plans = ArrayList<Bitmap>()
+            var photo: Bitmap? = null
+            rows[0].load(plan) { plans += it!! }
+            rows[4].load(large) { photo = it }
+            until { plans.isNotEmpty() && photo != null }
+            pass(1_500)
+            assertEquals("in full color, exactly", Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plans.last().at())
+            assertEquals(480, photo!!.width)
+
+            scroll.goTo(2)
+            until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 }
+            assertEquals("the photo is sharp", 1440, photo!!.width)
+            assertEquals("and so is the plan", 1440 to Bitmap.Config.RGB_565, plans.last().run { width to config })
+            assertTrue(rows[0].picturesForTests.used <= 10 * mb)
+            val shown = plans.size
+            pass(5_000)
+            assertEquals("no room for its colors: nothing's read", shown, plans.size)
+
+            scroll.goTo(0)
+            // The page goes on moving a little: no colors yet, though there's room.
+            repeat(8) { pass(500); scroll.goTo(0) }
+            assertEquals("the photo went back", 480, photo!!.width)
+            assertEquals("not while somebody scrolls", shown, plans.size)
+            until { plans.size > shown }
+            assertEquals("its colors are back", Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plans.last().at())
+            pass(5_000)
+            assertEquals("once", shown + 1, plans.size)
+            assertTrue("none was a small copy", plans.all { it.width == 1440 })
+        }
+    }
+
+    /** A panel with 1 GB: a plan as wide as the screen is sharp in 16 bits, and stays so. */
+    @Test fun aPlanThatNeverFitsInFullColorIsSharpAllTheSame() = page(limit = 8 * mb) { _, rows ->
+        val seen = ArrayList<Bitmap>()
+        rows[0].load(planPng) { seen += it!! }
+        until { seen.lastOrNull()?.config == Bitmap.Config.RGB_565 }
+        pass(5_000)
+        assertEquals(1440 to Bitmap.Config.RGB_565, seen.last().run { width to config })
+        assertTrue("not again and again: ${seen.size}", seen.size <= 2)
+    }
+
+    /** The same plan twice: they do without their colors together, with one copy, and it counts once. */
+    @Test fun aPlanInTwoCardsHasOneCopy() = page(limit = 10 * mb) { scroll, rows ->
+        val seen = arrayOfNulls<Bitmap>(5)
+        for (i in listOf(0, 1)) rows[i].load(planPng) { seen[i] = it }
+        until { seen[0]?.config == Bitmap.Config.RGB_565 && seen[1]?.config == Bitmap.Config.RGB_565 || seen[0] != null && seen[0] === seen[1] }
+        rows[4].load(large) { seen[4] = it }
+        until { seen[4] != null }
+        scroll.goTo(2)
+        until { seen[4]!!.width == 1440 }
+        pass(500)
+        assertEquals(listOf(1440, 1440, 1440), listOf(0, 1, 4).map { seen[it]!!.width })
+        assertTrue("one copy for both", seen[0] === seen[1])
+        assertEquals(Bitmap.Config.RGB_565, seen[0]!!.config)
+        assertEquals(2 * 2 * 1440L * 810 * 2, rows[0].picturesForTests.used)
+    }
+
+    /** An SVG with nothing behind its walls can't do without its full color: 16 bits have no see-through. */
+    @Test fun aSeeThroughPlanKeepsItsColors() = page(limit = 10 * mb) { _, rows ->
+        val seen = ArrayList<Bitmap>()
+        rows[0].load(planSvg("")) { seen += it!! }
+        until { seen.isNotEmpty() }
+        assertEquals(1440 to Bitmap.Config.ARGB_8888, seen.last().run { width to config })
+        assertTrue(seen.last().hasAlpha())
     }
 
     /** Large ones wait for each other, but never on every thread: an icon asked for behind twenty photos comes at once. */
@@ -203,5 +292,10 @@ class BigPicturesTest {
         assertEquals(listOf(false, false, false, true, true, true), rows.map { it.near() })
         rows[5].view.visibility = View.GONE
         assertFalse("one that doesn't show isn't near", rows[5].near())
+    }
+
+    private companion object {
+        val ROOM = 0xFF1E242C.toInt()
+        val WALL = 0xFFC8CDD2.toInt()
     }
 }

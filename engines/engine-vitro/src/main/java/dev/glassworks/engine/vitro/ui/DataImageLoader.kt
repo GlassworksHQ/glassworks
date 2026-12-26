@@ -94,6 +94,7 @@ internal object DataImageLoader {
             naturalSizeOut[0] = natW
             naturalSizeOut[1] = natH
         }
+        PictureColors.lookThrough(bmp)
         VitroImageCache.recordDrawn(bmp, w0 / h0)
         VitroImageCache.recordNaturalSize(bmp, natW, natH)
         return bmp
