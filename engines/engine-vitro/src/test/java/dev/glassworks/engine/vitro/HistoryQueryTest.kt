@@ -118,19 +118,27 @@ class HistoryQueryTest {
         assertEquals(ms("2026-03-08T08:30:00Z"), HistoryQuery.parseDate("2026-03-08T02:30", chicago).ms)
     }
 
+    /** UTC, and how often a calendar asked it: once or more for each date it works out, however fast the computer is. */
+    private class CountingUtc : java.util.SimpleTimeZone(0, "UTC") {
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        override fun getOffset(date: Long): Int = 0.also { asked.incrementAndGet() }
+        override fun getRawOffset(): Int = 0.also { asked.incrementAndGet() }
+    }
+
     @Test
     fun aRangeOfMillenniaMovesByItsDaysWithoutWalkingThem() {
-        // Day ranges: the start a midnight's millisecond (0), the end 999. Thousands of years, as fast as a day.
-        val utc = TimeZone.getTimeZone("UTC")
+        // Day ranges: the start a midnight's millisecond (0), the end 999. Thousands of years, with as little work as a day.
+        val utc = CountingUtc()
         val start = ms("1000-01-02T00:00:00Z")
         val end = ms("9998-01-02T23:59:59.999Z")
-        val t0 = System.nanoTime()
+        HistoryQuery.shift(start, start + 86_399_999L, forward = true, utc)
+        val aDay = utc.asked.getAndSet(0)
         val (s, e) = HistoryQuery.shift(start, end, forward = true, utc)
-        val took = (System.nanoTime() - t0) / 1_000_000
+        val millennia = utc.asked.get()
         val days = java.time.temporal.ChronoUnit.DAYS.between(Instant.ofEpochMilli(start), Instant.ofEpochMilli(end + 1))
         assertEquals(start + days * 86_400_000L, s)
         assertEquals(end + days * 86_400_000L, e)
-        assertTrue("took $took ms", took < 250)
+        assertTrue("the calendars ask their zone: $aDay times for a day, $millennia for 3 million", aDay > 0 && millennia <= 10 * aDay)
         // A partial last day isn't counted (`differenceInDays(end, start) + 1`): Dec 1 to Dec 3, 22:59 is 2 + 1 days.
         val (s2, _) = HistoryQuery.shift(ms("2026-12-01T00:00:00Z"), ms("2026-12-03T22:59:59.999Z"), forward = true, utc)
         assertEquals(ms("2026-12-04T00:00:00Z"), s2)

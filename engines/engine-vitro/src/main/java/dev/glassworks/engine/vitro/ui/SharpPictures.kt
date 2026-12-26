@@ -54,19 +54,25 @@ internal object SharpPictures {
     }
 
     /** The copy for [view] is made, or came to nothing. */
-    fun copiedFrom(bitmap: Bitmap, view: View) {
+    fun copiedFrom(bitmap: Bitmap, view: View, released: () -> Unit = {}) {
         VitroThreads.assertMain("SharpPictures.copiedFrom")
-        val n = (copied[bitmap] ?: return) - 1
+        val n = (copied[bitmap] ?: return released()) - 1
         if (n > 0) copied[bitmap] = n else copied.remove(bitmap)
-        letGo(bitmap, view)
+        letGo(bitmap, view, released)
     }
 
     private fun used(bitmap: Bitmap) = bitmap in copied || shown.values.any { it === bitmap }
 
-    private fun letGo(bitmap: Bitmap, view: View) {
-        if (used(bitmap)) return
+    private fun letGo(bitmap: Bitmap, view: View, released: () -> Unit = {}) {
+        if (used(bitmap)) return released()
         val faded = faded(view)
-        afterAFrame { free(bitmap, view, faded) }
+        afterAFrame {
+            try {
+                free(bitmap, view, faded)
+            } finally {
+                released()
+            }
+        }
     }
 
     private fun free(bitmap: Bitmap, view: View, faded: Float) {

@@ -160,7 +160,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         make(into)
         if (pane.glass == null) return true
         // A fling takes its step as the page is drawn, after this: the pieces would be where the cards were a frame ago, hundreds of px off on
-        // a slow panel. Taken now, that one finds nothing left to do: the animation clock stands still during a frame (Android 7 and later).
+        // a slow panel. Taken now, that one finds nothing left to do: from Android 7.1 on the animation clock stands still during a frame.
         for (s in scrollers) if (s.isShown) s.computeScroll()
         if (seen != IslandSpill.epoch) find(into)
         var changed = false
