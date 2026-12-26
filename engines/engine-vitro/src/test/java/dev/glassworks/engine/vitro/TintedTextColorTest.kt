@@ -14,6 +14,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.BubbleTextLine
+import dev.glassworks.engine.vitro.cards.CoverFavoritesView
+import dev.glassworks.engine.vitro.cards.CoverMode
 import dev.glassworks.engine.vitro.cards.GlanceCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -129,6 +131,22 @@ class TintedTextColorTest {
     @Test fun anAlarmsDisarmTintsItsLabel() {
         put("alarm_control_panel.a", "triggered", "friendly_name" to "Alarm", "supported_features" to 3)
         assertLabel("Disarm", 194, 194, 194, sheet("alarm_control_panel.a").text("Disarm"))
+    }
+
+    @Test fun aCoversFavoritePositionsTintTheirLabels() {
+        for (dark in listOf(true, false)) {
+            val view = CoverFavoritesView(ctx(dark))
+            view.bind(listOf(25.0, 75.0), current = 75.0, disabled = false, mode = CoverMode.POSITION)
+            activity.setContentView(view)
+            card(view, 384)
+            val page = if (dark) Color.BLACK else Color.WHITE
+            val grey = if (dark) 194 else 54
+            assertLabel("25%", grey, grey, grey, view.text("25%"), page)
+            // Where the cover is: the open cover's purple.
+            val tint = ctx(dark).theme.activeColor("cover")
+            fun part(of: (Int) -> Int) = (0.8f * of(ctx(dark).theme.primaryTextColor) + 0.2f * of(tint)).toInt()
+            assertLabel("75%", part(Color::red), part(Color::green), part(Color::blue), view.text("75%"), page)
+        }
     }
 
     @Test fun aGlanceItemWithoutItsEntityTintsItsTextsUntilItsBack() {
