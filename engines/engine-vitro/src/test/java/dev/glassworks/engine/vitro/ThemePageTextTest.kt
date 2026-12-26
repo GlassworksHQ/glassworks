@@ -12,9 +12,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.PictureCardView
@@ -34,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -137,6 +140,17 @@ class ThemePageTextTest {
         val button = { size: String? -> height("""{"type":"button","entity":"light.a","show_icon":false}""", size) { c, config -> ButtonCardView(c, config) } }
         assertEquals(button(null), button("16px"))
         assertEquals(button(null) + 12f, button("26px").toFloat(), 1f)
+    }
+
+    /** These read the variables in Home Assistant's own style sheets: `.time-parts` and Markdown's `h2`. */
+    @Test fun theClocksDigitsAndAMarkdownHeadingToo() {
+        for ((vars, digits, heading) in listOf(Triple(emptyMap(), 500, 700), Triple(mapOf("ha-font-weight-medium" to "300", "ha-font-weight-bold" to "900"), 300, 900))) {
+            val clock = ClockCardView(ctx(vars), LovelaceParser.parseCard(JSONObject("""{"type":"clock"}""")))
+            assertTrue("$vars: ${texts(clock).map { it.text }}", texts(clock).any { it.typeface === VitroFonts.system(digits) })
+            val markdown = MarkdownCardView(ctx(vars), LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"## Bins"}""")))
+            val faces = texts(markdown).flatMap { t -> listOf(t.typeface) + ((t.text as? Spanned)?.getSpans(0, t.text.length, MdTypefaceSpan::class.java)?.map { it.face }.orEmpty()) }
+            assertTrue("$vars: ${texts(markdown).map { it.text }}", faces.any { it === VitroFonts.system(heading) })
+        }
     }
 
     @Test fun theCardsOwnComesFirstAndNonsenseIsNone() {
