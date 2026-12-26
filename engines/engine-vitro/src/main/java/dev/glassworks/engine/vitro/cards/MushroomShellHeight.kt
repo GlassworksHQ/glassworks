@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.content.Context
 import android.view.View
 import android.view.View.GONE
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
@@ -48,6 +49,19 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
         val px = headerPx()
         // More than its sizes can lose: something in it has a height this doesn't know, and it keeps its own.
         return if (px.isNaN() || abs(px - c.measuredHeight) > 4) super.exactOf(c) else px.toDouble()
+    }
+}
+
+/**
+ * Ends the controls of this row, [bottom] px high, with it: its exact edges can be a px further apart (or closer) than the controls measured,
+ * and what's in them then centres in that.
+ */
+internal fun ViewGroup.endControlsAt(bottom: Int) {
+    for (i in 0 until childCount) {
+        val c = getChildAt(i)
+        if (c.visibility == GONE || c.layoutParams.height <= 0 || abs(bottom - c.measuredHeight) != 1) continue
+        c.offsetTopAndBottom(-c.top)
+        c.endAt(bottom)
     }
 }
 

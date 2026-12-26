@@ -34,7 +34,6 @@ import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
-import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
@@ -755,13 +754,7 @@ internal class GapRow(context: Context) : MirrorLinearLayout(context) {
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // In a row whose exact edges are a px further apart (or closer) than its controls measured, they end with it, and centre in it (#3493).
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            if (c.visibility == GONE || c.layoutParams.height <= 0 || abs(b - t - c.measuredHeight) != 1) continue
-            c.offsetTopAndBottom(-c.top)
-            c.endAt(b - t)
-        }
+        endControlsAt(b - t)
         val rtl = rtlByHand(this)
         snappedCells(r - l)?.forEach { (c, left, right, center) ->
             val lx = if (rtl) left else paddingLeft + left
