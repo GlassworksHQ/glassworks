@@ -50,7 +50,7 @@ class ParityWholePageTest {
         return ParityCompare.measureVisual(c, frame, ref, render).first
     }
 
-    private fun check(what: String, case: String) = stray(case).let { assertTrue("$what: ${it.stray} at ${it.strayAt}", it.stray < StrayColor.LIMIT) }
+    private fun check(what: String, case: String) = stray(case).let { assertTrue("$what: ${it.stray}", it.stray.delta < StrayColor.LIMIT) }
 
     @Test
     fun theCardsBelowTheWindowAreInThePicture() {
