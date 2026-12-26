@@ -87,6 +87,22 @@ class UplightViewTest {
         assertFalse(current.isRecycled)
     }
 
+    @Test fun aLateSetupLightRecyclesBothLayers() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        val jobs = mutableListOf<Runnable>()
+        val layers = mutableListOf<Bitmap>()
+        Uplight.bakeOn = { jobs.add(it) }
+        Uplight.picture = { w, h, bytes -> picture(w, h, bytes).also { layers.add(it) } }
+        val lamp = UplightThrow(200f, 96f, 4f, under = false, thick = 2f, light = LampLight.GLASSWORKS)
+        view.layout(0, 0, 200, 100)
+        view.lamp(UplightMath.setup(200f, 100f).copy(lamp = lamp), 50f, 100f, 0f)
+        view.frame()
+        view.release()
+        jobs.single().run()
+        assertEquals(2, layers.size)
+        assertTrue(layers.all { it.isRecycled })
+    }
+
     @Test fun onlyTheSupersededPreparationIsRecycled() {
         val view = Uplight(RuntimeEnvironment.getApplication())
         view.layout(0, 0, 200, 100)

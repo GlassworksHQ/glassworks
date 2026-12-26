@@ -560,8 +560,9 @@ class Uplight(context: Context) : View(context) {
                 } else if (baking === key) {
                     if (bmp == null) failed = true else install(key, bmp)
                 } else {
-                    // Only this late picture was never handed to a frame or kept for the next wash.
-                    bmp?.recycle()
+                    // Neither layer of this late light was handed to a frame or kept for the next wash.
+                    bmp?.room?.recycle()
+                    bmp?.cast?.recycle()
                 }
             }
             if (Looper.myLooper() == main.looper) done.run() else main.post(done)
