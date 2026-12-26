@@ -102,7 +102,7 @@ class CardModLayerTest {
 
     @Test fun aStripBetweenTwoSidesDoesntCover() {
         val between = "content: ''; position: absolute; z-index: -1; inset: 0;"
-        for (size in listOf("width: 3px", "height: 8px", "width: 50%", "height: calc(100% - 20px)", "max-width: 3px", "max-height: 8px")) {
+        for (size in listOf("width: 3px", "height: 8px", "width: 50%", "height: calc(100% - 20px)", "max-width: 3px", "max-height: 8px", "margin: 20px", "margin-left: 20px", "margin-inline-end: 20px")) {
             assertEquals(size, "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $between $size; }"))
         }
         for (size in listOf("width: 100%", "height: auto", "width: calc(100% - 2px)")) {

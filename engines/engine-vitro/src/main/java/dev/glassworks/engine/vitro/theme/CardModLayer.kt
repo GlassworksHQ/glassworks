@@ -39,7 +39,7 @@ internal object CardModLayer {
             }
         }
         read(ThemeResolver.stripCssComments(sheet))
-        if (odd || ODD in layer || UNUSUAL.any { it in layer }) return null
+        if (odd || ODD in layer || layer.keys.any { it in UNUSUAL || it.startsWith("margin") }) return null
         if (layer["background-image"].let { it != null && it != "none" }) return null
         val background = (layer["background-color"] ?: layer["background"])?.takeUnless { it in GLOBAL } ?: return null
         val content = layer["content"] ?: return null
@@ -100,9 +100,9 @@ internal object CardModLayer {
     /** What each of these leaves on a card is what it has of its own: none. */
     private val GLOBAL = setOf("unset", "initial", "revert", "revert-layer", "inherit")
 
-    /** What makes the layer another size, moves it or hides some of it. */
+    /** What makes the layer another size, moves it or hides some of it, as any margin does. */
     private val UNUSUAL = setOf(
-        "max-width", "max-height", "inline-size", "block-size", "margin", "scale", "rotate", "translate", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image",
+        "max-width", "max-height", "inline-size", "block-size", "scale", "rotate", "translate", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image",
     )
     private val FAMILIES = listOf(setOf("background", "background-color", "background-image"), setOf("inset", "top", "right", "bottom", "left"))
     private const val ODD = "!"
