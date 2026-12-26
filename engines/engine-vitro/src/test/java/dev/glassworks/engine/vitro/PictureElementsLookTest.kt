@@ -80,7 +80,7 @@ class PictureElementsLookTest {
         assertEquals("89 % of 255, 170, 89", hex(0xFFE3974F.toInt()), hex(tint(lamp)))
         assertEquals("full", hex(0xFFFFAA59.toInt()), hex(tint(lamp.copy(attributes = mapOf("brightness" to 255, "rgb_color" to rgb)))))
         val plain = ctx.theme.stateIconColor
-        fun state(id: String, state: String, vararg more: Pair<String, Any?>) = EntityState(id, state, mapOf(*more))
+        fun state(id: String, state: String, vararg more: Pair<String, Any?>) = EntityState(id, state, more.toMap())
         val battery = "device_class" to "battery"
         for ((s, name) in listOf(
             state("sensor.b", "80", battery) to "state-sensor-battery-high-color",
