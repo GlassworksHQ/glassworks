@@ -101,13 +101,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     class Overview(
         val status: () -> PanelStatus, val actions: PanelActions, val log: ManageLog? = null,
         val only: () -> List<OnlyOnManage> = { emptyList() },
-        /** The picked theme as it is now: every page's lamp and switches are lit in its colors. Null: the last [status]'s. */
-        val theme: (() -> Themes.Theme)? = null,
         val address: () -> String? = { null },
     )
 
     /** Where the Log page reads the log; tests read it at once. */
     var logReader: (() -> Unit) -> Unit = { Thread(it, "glassworks-log-page").start() }
+
+    /** The picked theme as it is now: every page's lamp, switches and sliders are lit in its colors. Null: the Overview's last. */
+    var theme: (() -> Themes.Theme)? = null
 
     /** The Overview's source; without one the menu has no Overview and opens on its first section. */
     var overview: Overview? = null
@@ -638,7 +639,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private var lampIs: String? = null
 
     /** The picked theme's lights. */
-    private fun themeLight(): LampLight = (overview?.theme?.let { runCatching(it).getOrNull() } ?: lastStatus?.theme)?.let(LampLight::of) ?: LampLight.GLASSWORKS
+    private fun themeLight(): LampLight = (theme?.let { runCatching(it).getOrNull() } ?: lastStatus?.theme)?.let(LampLight::of) ?: LampLight.GLASSWORKS
 
     /** What a switch or a slider is drawn with: lit in the theme's colors. */
     private fun lit() = Glass(context, SETTINGS_COLORS.lit(themeLight()))

@@ -67,8 +67,7 @@ class SettingsLampContrastTest {
             theme = t; bad = wrong
             // The Appearance page's lamp is in its own pick's colors.
             KioskPrefs(a).apply { if (t === white) { customTheme = white; overlayTheme = "custom/dark" } else overlayTheme = "${t.id}/dark" }
-            // The other pages' lamps in the light most people have, and in the brightest there is.
-            val pages = listOf(null, SettingsNav.OVERVIEW.takeIf { w < 600 }) + PAGES.takeIf { !wrong && (t === white || t === Themes.GLASSWORKS) }.orEmpty() + CoreSettings.APPEARANCE.takeIf { !wrong }
+            val pages = listOf(null, SettingsNav.OVERVIEW.takeIf { w < 600 }) + PAGES.takeIf { !wrong }.orEmpty()
             for (page in pages.distinct()) {
                 if (page != null) o.previewSection(page) else if (w >= 600) o.previewSection(SettingsNav.OVERVIEW) else if (o.pageShown) o.back()
                 o.refresh(); Mockup.idle(); Mockup.layout(o, w, h)

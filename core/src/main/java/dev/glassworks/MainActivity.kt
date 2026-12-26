@@ -407,7 +407,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
         }
-        settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess; lock = glassworks.pinLock(this@MainActivity) }
+        settingsOverlay = KioskSettingsOverlay(this).apply { onRestart = ::restartProcess; lock = glassworks.pinLock(this@MainActivity); theme = { prefs.overlayPick.theme } }
         // Improv-aware from the start: KioskService (which registers the provider) starts after this.
         wifiStatus = ImprovWifiStatus(this)
         root = android.widget.FrameLayout(this)
@@ -1770,7 +1770,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Resolved once per opening: the model is made again on each refresh tick (#235 N4).
         deviceSettings = S1Settings.hasDeviceSettings(glassworks, this)
         settingsOverlay.reload = ::settingsModel
-        settingsOverlay.overview = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere, { prefs.overlayPick.theme }) {
+        settingsOverlay.overview = HaAuth.manage?.let { m -> KioskSettingsOverlay.Overview(m::status, m.actions, m.log, m::onlyHere) {
             dev.glassworks.platform.PanelAddress.now(this)?.let { "$it:${dev.glassworks.auth.OAuth.SIGNIN_PORT}" }
         } }
         settingsOverlay.show(settingsModel())

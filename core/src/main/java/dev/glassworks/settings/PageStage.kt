@@ -59,7 +59,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     private var set: LampDial? = null
     private var said: LampSays.Said? = null
     private var lamps: ThemeLamps? = null
-    private var shown: LampThemes.Shown? = null
+    private var choices: LampThemes.Shown? = null
 
     /** The page has a lamp. */
     val lit: Boolean get() = set != null || picture != null || said != null || lamps != null
@@ -87,7 +87,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
 
     fun clear() {
         listOfNotNull(handle, picture, label, number, lower, higher, lamps).forEach { if (it.parent === this) removeView(it) }
-        handle = null; picture = null; pictured = null; set = null; said = null; lamps = null; shown = null
+        handle = null; picture = null; pictured = null; set = null; said = null; lamps = null; choices = null
         number.visibility = VISIBLE
     }
 
@@ -117,8 +117,8 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
 
     /** A lamp for each theme. On a narrow page they stand under the page's own, which has the picked one's name over it. */
     fun themes(s: LampThemes.Shown) {
-        if (shown == s) return
-        val row = lamps ?: ThemeLamps(context, g) { t -> shown?.let { onTheme?.invoke(it.id(t)) } }.also {
+        if (choices == s) return
+        val row = lamps ?: ThemeLamps(context, g) { t -> choices?.let { onTheme?.invoke(it.id(t)) } }.also {
             clear()
             lamps = it
             // Heard once: the picked lamp says its name.
@@ -127,7 +127,7 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             addView(number)
             addView(it)
         }
-        shown = s
+        choices = s
         number.text = s.picked?.name.orEmpty()
         row.show(s)
         requestLayout()
@@ -143,7 +143,6 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             clear()
             set = d
             handle = LampHandle(context, d.slider.min, d.slider.max, d.slider.step).also { h ->
-                h.contentDescription = d.slider.title
                 h.onMove = { v -> say(v); onMove?.invoke(v) }
                 h.onSet = { v -> onSet?.invoke(v) }
                 for (v in listOf(label, number)) v.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -160,6 +159,9 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         val h = handle ?: return
         val words = d.label()
         if (label.text != words) label.text = words
+        // Heard as it's read, "Volume, Muted", before the number: a state of its own would be heard in the number's place.
+        val name = if (words == d.slider.title) words else "${d.slider.title}, $words"
+        if (h.contentDescription != name) h.contentDescription = name
         number.setTextColor(if (d.lit()) Glass.TX else Glass.MU)
         if (h.dragging) return
         val v = d.slider.value()
@@ -167,8 +169,10 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         say(h.value)
     }
 
+    private fun shown(v: Float) = String.format(Locale.ROOT, "%d", v.roundToInt())
+
     private fun say(v: Float) {
-        val n = String.format(Locale.ROOT, "%d", v.roundToInt())
+        val n = shown(v)
         if (number.text.toString() != n) number.text = n
     }
 
@@ -202,7 +206,9 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             for (b in listOf(lower, higher)) exactly(b, g.px(ROUND), g.px(ROUND))
             top = (g.px(shape.height * AT_DIAL - shape.above) - (label.measuredHeight + number.measuredHeight) / 2).coerceAtLeast(0)
             exactly(h, g.px(HANDLE), high - top)
-            middle = maxOf(label.measuredWidth, number.measuredWidth)
+            // The highest number's width, whatever it says now: the name keeps its size while it's dragged.
+            val widest = number.paint.measureText(shown(set!!.slider.max)).roundToInt()
+            middle = maxOf(label.measuredWidth, number.measuredWidth, widest)
         } else if (said != null) {
             label.measure(MeasureSpec.makeMeasureSpec(w * 3 / 5, MeasureSpec.AT_MOST), free)
             word(if (shape.narrow) 64f else (shape.height * 0.3f).coerceIn(60f, 100f), w)
@@ -327,22 +333,23 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
                 // The page would scroll from the first few dp up or down, however far sideways the finger went: it waits while that's open.
-                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; parent?.requestDisallowInterceptTouchEvent(true) }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = abs(e.x - downX)
+                MotionEvent.ACTION_DOWN -> { take(e); downX = e.x; downY = e.y; parent?.requestDisallowInterceptTouchEvent(true) }
+                // The first finger's, whichever others come and go: another one left alone moves nothing.
+                MotionEvent.ACTION_MOVE -> held(e)?.let { x ->
+                    val dx = abs(x - downX)
                     val dy = abs(e.y - downY)
                     if (!dragging) {
                         dragging = dx > slop && dx > dy
                         if (dragging) {
-                            downX = e.x
+                            downX = x
                             from = value // as it's shown now: the room can have changed it since the finger came down
                         }
                         // Up or down: let go of before the page's own slop, so it scrolls as soon as it does from anywhere else.
                         parent?.requestDisallowInterceptTouchEvent(dragging || dx > dy || dy <= slop / 2)
                     }
-                    if (dragging) moveTo(from + (e.x - downX) / (SIDEWAYS_DP * dp) * (max - min) / 100f)
+                    if (dragging) moveTo(from + (x - downX) / (SIDEWAYS_DP * dp) * (max - min) / 100f)
                 }
-                MotionEvent.ACTION_UP -> if (dragging) { dragging = false; if (value != from) onSet?.invoke(value) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> if (lifted(e) && dragging) { dragging = false; if (value != from) onSet?.invoke(value) }
                 MotionEvent.ACTION_CANCEL -> if (dragging) { dragging = false; moveTo(from) }
             }
             return true

@@ -13,9 +13,10 @@ import dev.glassworks.ui.Glass
 import kotlin.math.roundToInt
 
 /**
- * A settings page's rows, two side by side where there's room and one under the other where there isn't (#4449). A wide one, and
- * one that is the only one here, takes the whole width; the last of an odd number keeps to its column. With [lines], rows side by side are as high as each other, with a hairline between
- * each row and the next. They are read in the order they were added. Main thread.
+ * A settings page's rows, two side by side where there's room and one under the other where there isn't (#4449). A wide one takes
+ * the whole width, and so does the only one that isn't; the last of an odd number keeps to its column. With [lines], rows side by
+ * side are as high as each other, with a hairline between each row and the next. They are read in the order they were added.
+ * Main thread.
  */
 internal class Columns(context: Context, private val lines: Boolean) : ViewGroup(context) {
     /** [wide]: never beside another. [plain]: no hairline above or below it (a name, a note). */
@@ -52,8 +53,8 @@ internal class Columns(context: Context, private val lines: Boolean) : ViewGroup
         val half = (width - gap) / 2
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val rows = rows(two)
-        // One row alone needs no half of its own.
-        val whole = !two || rows.size == 1 && rows[0].size == 1
+        // One alone, or with only wide ones, has nothing to stand beside.
+        val whole = !two || rows.sumOf { row -> row.count { !it.cell.wide } } == 1
         var y = 0
         rows.forEachIndexed { n, row ->
             var high = 0
