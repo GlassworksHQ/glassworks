@@ -378,7 +378,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val on = to != null && host.shell.isShown
             if ((visibility == VISIBLE) != on) visibility = if (on) VISIBLE else GONE
             if (to == null || !on) return
-            if (parent == null) host.addView(this, host.indexOfChild(host.shell), LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+            // Right on the page's background, so below any glass.
+            if (parent == null) host.addView(this, host.indexOfChild(host.backdrop) + 1, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
             val v = to.view
             if (page.width != v.width || page.height != v.height) page.layout(0, 0, v.width, v.height)
             // What scrolls ends at its scroller's edges, and fades with whatever holds it.
