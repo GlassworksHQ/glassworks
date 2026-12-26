@@ -26,6 +26,7 @@ import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.platform.Platform
+import java.util.Collections
 import java.util.WeakHashMap
 
 /**
@@ -66,13 +67,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     private var laidOut = true
 
     /** The views that changed since the last frame, those that aren't a card's content: cards, what holds them, a scroller. */
-    private val changed = HashSet<View>()
+    private val changed = views()
 
     /**
      * Those that were looked at and not drawn since, as something kept the frame back or nobody sees the window. Android tells of a view once,
      * till it's drawn: whatever else it does meanwhile isn't told, so they're looked at again.
      */
-    private val undrawn = HashSet<View>()
+    private val undrawn = views()
 
     /** The same for all of them. */
     private var all = true
@@ -109,18 +110,16 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
     override fun onGlobalLayout() { laidOut = true }
 
-    private val shows: Boolean get() = host.isShown && host.windowVisibility == View.VISIBLE
-
     /** The frame that was looked at is drawn now, with none to keep it back. */
     override fun onDraw() {
-        if (!shows) return
+        if (!host.isShown) return
         undrawn.clear()
         all = false
     }
 
     override fun onPreDraw(): Boolean {
         // Behind something else nothing in here is drawn, and a card says only once that it changed till it is: that's kept.
-        if (!shows) return true
+        if (!host.isShown) return true
         val content = host.contentHost
         val again = laidOut || seen != IslandSpill.epoch
         if (again) {
@@ -743,6 +742,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** Cards whose shadow a sheet drew so far (tests). */
         var cast = 0
             private set
+
+        /** Views that aren't kept for being in here: a page that's gone may wait long for the next draw. */
+        private fun views(): MutableSet<View> = Collections.newSetFromMap(WeakHashMap())
 
         /** A shadow fainter than this on the card before it isn't worth drawing there: 2 of 255. */
         private const val FAINTEST = 0.01f
