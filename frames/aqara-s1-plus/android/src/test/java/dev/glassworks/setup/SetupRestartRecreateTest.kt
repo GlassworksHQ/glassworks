@@ -110,12 +110,12 @@ class SetupRestartRecreateTest {
             SetupEyes.button(h.setup(), "Back").performClick()
             h.advance(500)
             assertTrue(h.setupTexts().toString(), h.setupTexts().any { it.startsWith("Home Assistant didn't answer there.") })
-            SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("192.0.2.40")
+            SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText(THERE) // an example address is none of a home, so its http:// has to be typed
             SetupEyes.button(h.setup(), "Connect").performClick()
             val end = System.nanoTime() + 10_000_000_000L
             while (dev.glassworks.KioskPrefs(h.app).haBase != THERE && System.nanoTime() < end) { Thread.sleep(10); h.advance(100) }
             val now = dev.glassworks.KioskPrefs(h.app)
-            assertEquals("the panel means that one now", THERE, now.haBase)
+            assertEquals("the panel means that one now: ${h.setupTexts()}", THERE, now.haBase)
             h.advance(2_000)
             assertEquals("and its code leads there: ${h.setupTexts()}", THERE, h.setup().model?.haUrl)
             assertTrue(h.setupTexts().toString(), "Connecting to Home Assistant" in h.setupTexts() || "Scan to sign in" in h.setupTexts())
@@ -128,9 +128,9 @@ class SetupRestartRecreateTest {
     /** Behind a settings PIN an address that was set stays as it is, and so does the Wi-Fi: the arrow's page asks for the PIN before it shows a network. */
     @Test fun anAddressBehindThePinStays() = GeckoPinHarness(prefs = {
         online()
-        it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
+        it.urlSetting = "http://homeassistant.local:8123/lovelace/0" // a PIN needs a home on this network: the way back in without it
         it.markSetupUpAtRestart(true)
-        org.robolectric.RuntimeEnvironment.getApplication().glassworks.pinLock(org.robolectric.RuntimeEnvironment.getApplication()).set("2580")
+        assertEquals(null, RuntimeEnvironment.getApplication().run { glassworks.pinLock(this).set("2580") })
     }).use { h ->
         try {
             h.advance(2_000)
