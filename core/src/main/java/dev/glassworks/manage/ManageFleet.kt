@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 /**
  * What All panels asks of one panel beyond its settings: how it's doing, a picture of its screen, to show which one it is,
@@ -75,6 +76,7 @@ class ManageFleet(
             Tile.Tone.OFF, null -> "off"
         }
         val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
+            .put("aspect", (s.aspect * 1000).roundToInt() / 1000.0)
         o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.detail).put("tone", tone(it.tone)) }))
         o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
         o.put("screen", host.screen != null).put("backup", true)

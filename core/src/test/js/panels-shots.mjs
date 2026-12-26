@@ -416,24 +416,27 @@ async function fleet() {
   await call('Page.navigate', { url: PAGE });
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels, with the check in hand');
   // How each panel is doing, from the panel itself.
-  await until("document.querySelectorAll('#gw-list .ftiles').length === 2", 'both panels\' health');
+  await until("document.querySelectorAll('button.fscreen').length === 2", 'both panels\' health');
+  const hung = (name) => `[...document.querySelectorAll('.fscreen')].find((r) => r.textContent.includes('${name}'))`;
   const of = (name) => `[...document.querySelectorAll('#gw-list .fcard')].find((r) => r.textContent.includes('${name}'))`;
   assert.equal(await js(of('Kitchen') + ".querySelector('.chip').textContent"), 'Up');
   assert.equal(await js(of('Bedroom') + ".querySelector('.chip').textContent"), 'Needs a look');
   assert.deepEqual(await js('[...' + of('Bedroom') + ".querySelectorAll('.fnotes li')].map((x) => x.textContent)"), ['Camera: Android refused the camera', 'Glassworks 0.9.2 is ready']);
-  assert.equal(await js("document.querySelector('.fsum').textContent"), '1 fine · 5 need a look');
+  assert.equal(await js("document.querySelector('h1').textContent"), '5 panels need a look');
+  assert.equal(await js("document.querySelectorAll('#gw-list .pill.primary').length"), 1, 'one white button');
+  assert.equal(await js("[...document.querySelectorAll('#gw-list .fcard')].findIndex((r) => r.textContent.includes('Kitchen'))"), 5, 'the ones to look at come first');
   // No picture until someone asks for one.
   assert.deepEqual(did, [], 'opening the page asks no panel to do anything');
   await shot('20-fleet');
   await js("document.querySelector('[data-f=\"all:screen\"]').click()");
   await until("document.querySelectorAll('.fscreen.has img').length === 2 && [...document.querySelectorAll('.fscreen.has img')].every((i) => i.naturalWidth)", 'both screens');
   assert.deepEqual(did.splice(0).sort(), ['bedroom screen small', 'kitchen screen small']);
-  assert.ok((await js(of('Bedroom') + ".querySelector('.fscreen').textContent")).startsWith('Screen off'), 'a dark screen says so');
+  assert.ok((await js(hung('Bedroom') + ".querySelector('small').textContent")).startsWith('Screen off'), 'a dark screen says so');
   await js("document.querySelector('[data-f=\"all:identify\"]').click()");
   await until("document.querySelectorAll('.fsaid').length === 2", 'both said they show their name');
   assert.deepEqual(did.splice(0).sort(), ['bedroom identify Bedroom panel', 'kitchen identify Kitchen panel']);
   await shot('21-fleet-screens');
-  await js(of('Kitchen') + ".querySelector('.fscreen').click()");
+  await js(hung('Kitchen') + '.click()');
   await until("document.querySelector('dialog[open] img')?.naturalWidth", 'the large screen');
   for (let i = 0; i < 50 && !did.length; i++) await sleep(50);
   assert.deepEqual(did.splice(0), ['kitchen screen full'], 'a full picture for the large view');
@@ -442,17 +445,17 @@ async function fleet() {
   await js("document.querySelector('dialog[open] .fbigh button:last-child').click()");
   // A restart asks first, on the same button; left alone it does nothing.
   await js(of('Kitchen') + ".querySelector('summary').click()");
-  await js("document.querySelector('[data-f$=\":menu:restart\"]').click()");
-  assert.equal(await js("document.querySelector('[data-f$=\":menu:restart\"]').textContent"), 'Tap again to do it');
+  await js("document.querySelector('[data-f$=\"kitchen-panel.local:8099:menu:restart\"]').click()");
+  assert.equal(await js("document.querySelector('[data-f$=\"kitchen-panel.local:8099:menu:restart\"]').textContent"), 'Tap again to do it');
   assert.deepEqual(did, [], 'one click restarts nothing');
-  await js("document.querySelector('[data-f$=\":menu:restart\"]').click()");
-  await until("document.querySelector('.fsaid')?.textContent.startsWith('Restarting')", 'the restart');
+  await js("document.querySelector('[data-f$=\"kitchen-panel.local:8099:menu:restart\"]').click()");
+  await until(of('Kitchen') + ".querySelector('.fsaid')?.textContent.startsWith('Restarting')", 'the restart');
   assert.deepEqual(did.splice(0), ['kitchen action restart']);
   // A panel left out of the toolbar gets nothing from it. Its settings menu open, a panel says why there's no picture.
   await js("document.querySelector('[data-f$=\"bedroom-panel.local:8099:pick\"]').click()");
   noPicture['kitchen-panel.local:8099'] = 'The panel shows its settings, its setup or a QR code, and pictures leave those out.';
   await js("document.querySelector('[data-f=\"all:screen\"]').click()");
-  await until(of('Kitchen') + ".querySelector('.fscreen').textContent.includes('leave those out')", 'why there is no picture');
+  await until(hung('Kitchen') + ".textContent.includes('leave those out')", 'why there is no picture');
   assert.deepEqual(did.splice(0), ['kitchen screen small'], 'only the picked panel');
   delete noPicture['kitchen-panel.local:8099'];
   await js("document.querySelector('[data-f$=\"bedroom-panel.local:8099:pick\"]').click()");
@@ -578,11 +581,12 @@ async function fleet() {
   Object.assign(panels, JSON.parse(initial));
   await call('Page.navigate', { url: PAGE });
   await until(listed + ' && ' + of('Bedroom') + "?.textContent.includes('older Glassworks')", 'the older panel');
-  assert.equal(await js(of('Bedroom') + ".querySelectorAll('.fscreen button, summary').length"), 0);
+  assert.equal(await js(of('Bedroom') + ".querySelectorAll('summary').length"), 0);
+  assert.equal(await js(hung('Bedroom') + '.tagName'), 'DIV', 'nothing to tap');
   olderBedroom = false;
   await look(390, 'light');
   await call('Page.navigate', { url: PAGE });
-  await until(listed + " && document.querySelectorAll('#gw-list .ftiles').length === 2", 'the panels on a phone');
+  await until(listed + " && document.querySelectorAll('button.fscreen').length === 2", 'the panels on a phone');
   // The tab shown last is still the one, after a reload too. Each fits a phone.
   assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
   for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
@@ -826,7 +830,7 @@ async function signInAndCopy() {
   await shot('07-not-admin');
   // Sign out while Home Assistant won't take the revoke: the page says the sign-in may stay active, and Try again ends it.
   revokeOk = false;
-  await js("[...document.querySelectorAll('#gw-list button')].find((b) => b.textContent === 'Sign out').click()");
+  await js("document.querySelector('[data-f=signout]').click()");
   await until("document.querySelector('#gw-list .note')?.textContent.includes(\"didn't confirm it ended the sign-in\")", 'the revoke warning');
   await shot('10-sign-out-not-confirmed');
   revokeOk = true;
@@ -836,7 +840,7 @@ async function signInAndCopy() {
   admin = true;
   await js("document.querySelector('#gw-list button').click()");
   await until("[...document.querySelectorAll('#gw-list .chip')].some((c) => c.textContent === 'Asking')", 'a panel still being read');
-  await js("[...document.querySelectorAll('#gw-list button')].find((b) => b.textContent === 'Sign out').click()");
+  await js("document.querySelector('[data-f=signout]').click()");
   await sleep(2500);
   assert.ok(await js("document.querySelector('#gw-list .note')?.textContent.includes('Sign in with a Home Assistant administrator') && !document.querySelector('#gw-list .chip') && document.getElementById('gw-copy').hidden"),
     'still signed out after the slow panel answered');
@@ -885,10 +889,10 @@ async function signInAndCopy() {
   assert.equal(await pages(), pagesBefore + 1, 'the click reserved a tab');
   forgetHeld = Promise.withResolvers();
   const forgetsBefore = forgetCsrfs.length;
-  await js("[...document.querySelectorAll('#gw-list button')].find((b) => b.textContent === 'Sign out').click()");
+  await js("document.querySelector('[data-f=signout]').click()");
   // While the panel ends it, there is no second Sign out to click: one attempt decides what the page shows next.
   await until("document.querySelector('#gw-list .note')?.textContent === 'Signing out…'", 'signing out');
-  assert.ok(!(await js("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent === 'Sign out')")), 'no second Sign out while the first waits');
+  assert.ok(!(await js("!!document.querySelector('[data-f=signout]')")), 'no second Sign out while the first waits');
   for (let i = 0; i < 50 && forgetCsrfs.length === forgetsBefore; i++) await sleep(100);
   assert.deepEqual(forgetCsrfs.slice(forgetsBefore), [csrfOnPage], "one forget, with the page's form token");
   forgetHeld.resolve();
@@ -990,7 +994,7 @@ async function signInAndCopy() {
   // Sign out there, and the panel confirms: Continue, with no question to the panel after it (2026-11-19 run's 404).
   const accessBeforeSignOut = accessAsked;
   forgetOk = true;
-  await js("[...document.querySelectorAll('#gw-list button')].find((b) => b.textContent === 'Sign out').click()");
+  await js("document.querySelector('[data-f=signout]').click()");
   await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent.startsWith('Continue with Home Assistant'))", 'Continue after a confirmed sign-out');
   await sleep(300);
   assert.equal(accessAsked, accessBeforeSignOut, 'no renewal asked after the panel ended its sign-in');

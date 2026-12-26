@@ -115,24 +115,27 @@ class AppearanceTest {
         assertEquals("glassworks/dark", KioskPrefs(app).overlayTheme)
     }
 
-    @Test fun theManagePageDrawsTheSameCardsAndAPickChangesIt() {
+    @Test fun theManagePageHasTheSameLampsAndAPickChangesIt() {
         val s = section()
         val f = ManageFixture()
         f.statusFn = { f.status.copy(sections = listOf(s)) }
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
-        assertEquals(6, Regex("""class="tc[ "]""").findAll(page).count())
-        assertEquals(12, Regex("""<button class="sw""").findAll(page).count())
-        assertTrue("the default is ringed, with a moon", page.contains("""value="glassworks/dark" aria-pressed="true""""))
-        assertTrue(page.contains("""class="bd moon""""))
+        assertEquals("a lamp each", 6, Regex("""<button class="th[ "]""").findAll(page).count())
+        assertEquals("only the picked one lit", 1, Regex("""<i class="lamp">""").findAll(page).count())
+        assertTrue("the default", page.contains("""<button class="th on" type="submit" name="value" value="glassworks/dark" aria-pressed="true" aria-label="Glassworks, Default""""))
+        assertTrue("another keeps the dark that's picked", page.contains("""value="dune/dark" aria-pressed="false""""))
+        assertTrue(page.contains("""value="glassworks/light" aria-pressed="false">Light</button>""") && page.contains("""value="glassworks/dark" aria-pressed="true">Dark</button>"""))
         assertTrue(page.contains(CoreSettings.THEME_NOTE))
         val r = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "Theme/Theme", "value" to "dune/light"))
         assertEquals(303, r.status)
         assertEquals("dune/light", prefs.overlayTheme)
         val after = b.get("/${CoreSettings.APPEARANCE}").text()
-        assertTrue(after.contains("""value="dune/light" aria-pressed="true""""))
-        assertTrue(after.contains("""class="bd sun""""))
-        assertTrue("the Assist look's two cards", after.contains(">Orb</b>") && after.contains(">Edge glow</b>"))
+        assertTrue(after.contains("""<button class="th on" type="submit" name="value" value="dune/light" aria-pressed="true""""))
+        assertTrue("another keeps the light that's picked", after.contains("""value="aurora/light" aria-pressed="false""""))
+        assertTrue(after.contains("""value="dune/light" aria-pressed="true">Light</button>"""))
+        assertTrue("the Assist look, both on its row, with the picked one's line", after.contains("""aria-pressed="true">Orb</button>""") &&
+            after.contains("""aria-pressed="false">Edge glow</button>""") && after.contains(CoreSettings.ASSIST_ORB_LINE) && !after.contains(CoreSettings.ASSIST_GLOW_LINE))
     }
 
     // ---- #691's Custom themes: six colors, a light and a dark of each, on both surfaces
@@ -413,14 +416,14 @@ class AppearanceTest {
         assertEquals(c.dark, prefs.overlayPick.palette)
     }
 
-    @Test fun theSwitchIsUnderTheCardsOnManageToo() {
+    @Test fun theSwitchIsUnderTheLampsOnManageToo() {
         val s = section()
         val f = ManageFixture()
         f.statusFn = { f.status.copy(sections = listOf(s)) }
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains(CoreSettings.FOLLOW_HA_DARK))
-        assertTrue("under the theme cards", page.indexOf(CoreSettings.FOLLOW_HA_DARK) > page.indexOf("""<button class="sw"""))
+        assertTrue("under the lamps", page.indexOf(CoreSettings.FOLLOW_HA_DARK) > page.indexOf("""<button class="th"""))
         val r = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to CoreSettings.APPEARANCE, "key" to "${CoreSettings.THEME_TITLE}/${CoreSettings.FOLLOW_HA_DARK}", "value" to "on"))
         assertEquals(303, r.status)
         assertTrue(prefs.followHaDark)
@@ -476,7 +479,7 @@ class AppearanceTest {
         assertEquals(Themes.HA_PICK, picker(section()).value())
     }
 
-    @Test fun onManageTheHomeAssistantCardHasTheHalfBadge() {
+    @Test fun onManageLightOrDarkIsHomeAssistantsForItsOwnTheme() {
         prefs.haColors = haDarkColors
         prefs.overlayTheme = Themes.HA_PICK
         val s = section()
@@ -485,9 +488,8 @@ class AppearanceTest {
         val b = f.Browser().also { it.signInWithHa() }
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertTrue(page.contains("""value="${Themes.HA_PICK}" aria-pressed="true""""))
-        assertTrue(page.contains("""class="bd auto""""))
+        assertEquals("both are grayed out", 2, Regex("""aria-pressed="(true|false)" disabled>""").findAll(page).count())
         assertTrue(page.contains("Home Assistant, light or dark as Home Assistant is"))
-        assertTrue(page.contains(CoreSettings.HA_THEME_NOTE))
     }
 }
 

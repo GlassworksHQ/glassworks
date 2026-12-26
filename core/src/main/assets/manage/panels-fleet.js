@@ -56,11 +56,22 @@ export function verdict(p) {
 
 const line = (name, ...rest) => name + ': ' + rest.filter(Boolean).join(' · ');
 
-/** How many of [panels] are fine and how many need a look; the ones still being asked count as neither. */
+/** The [panels] that need a look, and how many are still being asked. An update that's ready or a panel that's busy is no trouble. */
 export function tally(panels) {
-  const asked = panels.filter((p) => p.reach.state !== 'asking').map(verdict);
-  const fine = asked.filter((v) => v.tone === 'ok').length;
-  return { fine, look: asked.length - fine, asking: panels.length - asked.length };
+  return { look: panels.filter((p) => p.reach.state !== 'asking' && needs(p)), asking: panels.filter((p) => p.reach.state === 'asking').length };
+}
+
+/** Whether something is wrong with [p], or it can't be reached. */
+export const needs = (p) => verdict(p).notes.some((n) => n.tone === 'bad');
+
+/** [panels] with the ones that need a look first, else in the order they came. */
+export const looksFirst = (panels) => [...panels.filter((p) => p.reach.state !== 'asking' && needs(p)), ...panels.filter((p) => p.reach.state === 'asking' || !needs(p))];
+
+/** How large [p]'s screen is drawn, `[width, height]` in px, by the shape it says it has; twice as wide as high until it does. */
+export function drawn(p, widest = 112, tallest = 92) {
+  const a = Number(p.health?.aspect) > 0 ? Math.min(Math.max(p.health.aspect, 0.4), 4) : 2;
+  const w = Math.min(widest, tallest * a);
+  return [Math.round(w), Math.round(w / a)];
 }
 
 /** Whether [p] can do [what]: `screen` (a picture, and saying which one it is), `backup`, or an action's name. */
