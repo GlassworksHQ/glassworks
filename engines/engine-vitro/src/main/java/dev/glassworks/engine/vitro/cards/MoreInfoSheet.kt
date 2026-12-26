@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -114,10 +115,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     internal val historyTabButton: View get() = header.historyButton
     internal val isShowingHistory: Boolean get() = showingHistory
     private val footerSlot = FrameLayout(ctx.context).apply { visibility = GONE }
-    private val body = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
-    }
+    private val body = MoreInfoBody(ctx).apply { insets(24f, if (compact) 4f else 8f, if (compact) 12f else 24f) }
 
     /**
      * What Clarity's native harness times (VitroClarity): the open animation's start and end, the history graph's data,
@@ -193,7 +191,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.isClickable = true // swallows taps so only the scrim dismisses
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
         panel.style(theme, wide, (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp)
-        panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
+        panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.span(0f, MoreInfoSheetHeader.HEIGHT_DP)))
 
         val scroll = ScrollView(ctx.context).apply {
             isVerticalScrollBarEnabled = false
@@ -213,7 +211,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
         return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = ctx.px(DIALOG_MARGIN / 2f)
+            topMargin = ctx.span(0f, DIALOG_MARGIN / 2f)
         }
     }
 
@@ -239,6 +237,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             lastWidth = width
             lastHeight = height
         }
+        val top = if (!wide) SHEET_TOP else if (fillWindow) 0f else DIALOG_MARGIN / 2f
+        val end = top + MoreInfoSheetHeader.HEIGHT_DP
+        header.bar.layoutParams.height = ctx.span(top, end)
+        body.startAt(if (panel.fullscreen) 0f else end)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -569,11 +571,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun pad(padding: MoreInfoPadding) {
         controlPadding = padding == MoreInfoPadding.CONTROL
         when (padding) {
-            MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
-            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
-            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
-            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+            MoreInfoPadding.CAMERA -> body.insets(0f, 0f, 0f)
+            MoreInfoPadding.UPDATE -> body.insets(0f, 24f, 0f)
+            MoreInfoPadding.CONTENT -> body.insets(24f, 24f, 24f)
+            MoreInfoPadding.SENSOR -> body.insets(0f, 24f, 24f)
+            MoreInfoPadding.CONTROL -> body.insets(24f, if (compact) 4f else 8f, if (compact) 12f else 24f)
         }
     }
 
@@ -593,7 +595,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
         if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(DIALOG_WIDTH)
-        if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
+        if (showingHistory) body.insets(0f, 8f, 24f)
         else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
@@ -738,7 +740,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fillHeight(false)
         child = c
         releasers += c.release
-        body.setPadding(0, 0, 0, 0)
+        body.insets(0f, 0f, 0f)
         body.addView(c.content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
