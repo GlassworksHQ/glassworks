@@ -151,11 +151,11 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             // 8 px before it, `white-space: nowrap` with no `overflow`, so a title wider than the card stays on one line
             // and ha-card's `overflow: hidden` cuts it at the card's edge, with no "…". Its baseline where GeckoView
             // snaps it (34.1 device px under the line's top at 1.5x, where the Blink-style split gave 33: a row high).
-            val title = label(24f, ctx.theme.primaryTextColor).apply {
-                text = t
+            val title = label(ctx.titleSize(), ctx.titleColor()).apply {
+                text = t.also { tag = CARD_TITLE_IN_ITS_FONT }
                 maxLines = 1
                 setHorizontallyScrolling(true)
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
             }
             val line = NoWrapLine(title).apply { setPaddingRelative(ctx.px(8f), ctx.px(16f), 0, 0) }
             titleLine = line
@@ -234,7 +234,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             (ctx.cardLayout == "grid" || ctx.viewType == null || ctx.viewType == "panel")
         val h = if (fills) 0 else if (autoHeight) WRAP_CONTENT else (400f * ctx.dp).roundToInt()
         val w = if (fills) 1f else 0f
-        val under = if (fills && config.title?.collapses() == true) ctx.px(28.8f * ctx.theme.fontScale) else 0 // `100% - var(--header-height)`, the line's room too
+        val under = if (fills && config.title?.collapses() == true) ctx.px(1.2f * ctx.titleSize() * ctx.theme.fontScale) else 0 // `100% - var(--header-height)`, the line's room too
         if (lp.height != h || lp.weight != w || lp.bottomMargin != under) { lp.height = h; lp.weight = w; lp.bottomMargin = under }
         val wide = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
             MeasureSpec.getSize(widthMeasureSpec) / ctx.dp >= DESKTOP_WIDTH
@@ -407,7 +407,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
      */
     private fun headerShift(): Float {
         val line = titleLine
-        val exact = (if (line != null) 16f + (if (config.title.orEmpty().collapses()) 0f else 24f * 1.2f * ctx.theme.fontScale) else 0f) + (if (warning != null) WARNING else 0f)
+        val exact = (if (line != null) 16f + (if (config.title.orEmpty().collapses()) 0f else ctx.titleSize() * 1.2f * ctx.theme.fontScale) else 0f) + (if (warning != null) WARNING else 0f)
         return exact * ctx.dp - (line?.measuredHeight ?: 0) - (warning?.measuredHeight ?: 0)
     }
 
@@ -593,7 +593,7 @@ class CalendarCardView(ctx: VitroCardContext, private val config: CardConfig) : 
                 cornerRadius = 4f * ctx.dp
             }
             for (c in 0 until cols) {
-                names += label(10f, ctx.theme.primaryTextColor, 700).apply {
+                names += label(10f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.BOLD)).apply {
                     isAllCaps = true
                     // Centered at its exact x by [textAt], from the view's start.
                     gravity = Gravity.START or Gravity.TOP

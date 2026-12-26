@@ -138,16 +138,16 @@ class IframeCardView(
         raw.text("title")?.let { title ->
             col.addView(TextView(ctx.headerText().context).apply {
                 tag = CARD_TITLE
-                val sp = ctx.scaledSp(24f)
+                val sp = ctx.scaledSp(ctx.titleSize())
                 textSize = sp
                 cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, sp)
-                setTextColor(ctx.theme.primaryTextColor)
+                setTextColor(ctx.titleColor())
                 includeFontPadding = false
                 maxLines = 1
                 ellipsize = TextUtils.TruncateAt.END
                 setCssLetterSpacing(-0.012f)
                 text = title
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }

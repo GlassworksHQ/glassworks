@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.applyElegantRuns
@@ -65,6 +66,7 @@ import kotlin.math.roundToInt
 @SuppressLint("ViewConstructor")
 internal class PictureStateBadge(private val ctx: VitroCardContext, private val raw: JSONObject) : View(ctx.context), DrawnTextSource {
     private val dp = ctx.dp
+    private val italic = ElementTextStyle.isItalic(raw.optJSONObject("style"))
     private var state: EntityState? = null
     private var missing = false
     private var value: String? = null
@@ -73,21 +75,24 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private var upper = true
     private var pictureUrl: String? = null
     private var picture: Bitmap? = null
+    private val smallPicture = SmallPicture(ctx, this) { ctx.px(INNER).let { it to it } }
     private var titleLayout: StaticLayout? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
     }
+    /** Asked once: the label picks its font each time it's drawn. */
+    private val labelWeight = ctx.pageWeight(PageWeight.MEDIUM)
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         color = Color.WHITE
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TITLE_FONT * dp
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT, italic = italic)
         isElegantTextHeight = false
         color = ctx.theme.primaryTextColor
     }
@@ -165,7 +170,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         if (image != pictureUrl) {
             pictureUrl = image
             picture = null
-            if (image != null) ctx.loadImage(image, this) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
+            smallPicture.clear()
+            if (image != null) smallPicture.load(image) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
         }
     }
 
@@ -302,12 +308,17 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
             canvas.restore()
         }
         // `.value`'s 52.5 px line at 18.9 px: its baseline from the half-leading, where the icon centres on the x-height.
-        val baseline = (RING + (INNER - (ASCENT + DESCENT) * VALUE_FONT) / 2f + ASCENT * VALUE_FONT) * dp
+        valuePaint.textSize = VALUE_FONT * dp
+        valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
+        val vm = valuePaint.fontMetrics
+        val baseline = RING * dp + (inner - (-vm.ascent + vm.descent)) / 2f + -vm.ascent
         icon?.let { drawIcon(canvas, it, cx, baseline - XHEIGHT * VALUE_FONT / 2f * dp, text) }
         value?.let { v ->
             val size = if (v.length > 4) BIG_VALUE_FONT else VALUE_FONT
-            valuePaint.textSize = size * dp
-            valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            if (size != VALUE_FONT) {
+                valuePaint.textSize = size * dp
+                valuePaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size, italic = italic)
+            }
             valuePaint.color = text
             canvas.drawText(directed(TextUtils.ellipsize(v, valuePaint, inner, TextUtils.TruncateAt.END).toString()), cx, baseline, valuePaint)
         }
@@ -335,20 +346,26 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val top = OUTER * (if (big) 0.10f else 0.09f)
         val side = OUTER * (if (big) 0.12f else 0.16f)
         val bottom = OUTER * (if (big) 0.07f else 0.08f)
-        labelPaint.textSize = size * dp
-        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size)
+        labelPaint.textSize = LABEL_FONT * dp
+        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
+        val strut = labelPaint.fontMetrics
+        val line = LABEL_FONT * dp
+        val bottomY = (RING + INNER) * dp + CssLineBoxSpan.geckoAbove(-strut.ascent, strut.descent, line, line, labelPaint.typeface)
+        if (big) {
+            labelPaint.textSize = size * dp
+            labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, size, italic = italic)
+        }
+        val lm = if (big) labelPaint.fontMetrics else strut
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
         val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
         val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)
         val h = (LABEL_FONT + top + bottom) * dp
-        val line = LABEL_FONT * dp
-        val bottomY = (RING + INNER) * dp + CssLineBoxSpan.geckoAbove(ASCENT * line, DESCENT * line, line, line)
         val box = RectF(cx - w / 2f, bottomY - h, cx + w / 2f, bottomY)
         fill.color = color
         val radius = min(RADIUS * dp, h / 2f)
         canvas.drawRoundRect(box, radius, radius, fill)
         // Its line is 1em of the label's 10.5 px: the text's baseline from its own half-leading.
-        val textBaseline = box.top + (top + (LABEL_FONT - (ASCENT + DESCENT) * size) / 2f + ASCENT * size) * dp
+        val textBaseline = box.top + top * dp + (line - (-lm.ascent + lm.descent)) / 2f + -lm.ascent
         canvas.drawText(directed(shown), cx, textBaseline, labelPaint)
     }
 
@@ -388,9 +405,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         const val ICON = 24f
         const val WARNING = 24f
 
-        // Roboto's metrics (hhea 1900 / 500 of 2048, x-height 1082), as GeckoView lays its lines out with them.
-        const val ASCENT = 0.92773438f
-        const val DESCENT = 0.24414062f
+        // Roboto's x-height (1082 of 2048), where the icon centres on the value line.
         const val XHEIGHT = 0.52832031f
     }
 }

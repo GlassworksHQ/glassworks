@@ -10,7 +10,7 @@ import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -2620,6 +2620,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
   if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
   if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
+  for (const note of cardGridNotes(NATIVE_OPTIONS, type, card)) view.warnings.push(`${loc}: ${note}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
@@ -2649,14 +2650,17 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     const entries = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
     // Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
     const off: [Obj, Verdict][] = [];
+    const grids = new Set<string>();
     const scan = (c: Obj) => {
       const v = verdict(c);
+      if (v.native) for (const note of cardGridNotes(NATIVE_OPTIONS, cardType(c), c)) grids.add(note);
       if (!v.native) off.push([c, v]);
       // An iframe's page runs in a GeckoView island, as a listed one's does.
       else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
     for (const [, g] of producedCards(card, true).slice(children.length + (explicit >= 0 ? entries : 0))) scan(g);
+    for (const note of grids) view.warnings.push(`${loc}.generated: ${note}`);
     const first = off.find(([, v]) => v.frontend) ?? off[0];
     if (first) {
       const [g, gv] = first;
@@ -2756,6 +2760,8 @@ export function auditDashboard(input: string): VitroAuditResult {
     if (own.length > 0) {
       view.tier3++;
       view.triggers.push({ view: name, path: name, type: "view", reasons: own.map((r) => `${FRONTEND} ${r}`) });
+    } else if (v.type === "custom:grid-layout") {
+      for (const note of gridNotes(NATIVE_OPTIONS, v.layout, v.cards)) view.warnings.push(`${name}: ${note}`);
     }
     const roots: [Obj, string][] = [];
     const root = (card: Obj, loc: string) => {

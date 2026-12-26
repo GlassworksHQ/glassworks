@@ -198,6 +198,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         layerHostSpillChanged()
     }
 
+    /** It moves or fades just now ([CardShadows]): what holds it has no layer then ([LayerPool.movesInside]). */
+    internal var movesNow = false
+        set(v) { if (field != v) { field = v; layerHostSpillChanged() } }
+
     /** The views whose content spills past the card as it lays out ([spillContent]); null until one does. */
     private var spillers: ArrayList<View>? = null
 
@@ -1151,12 +1155,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         IslandSpill.treeChanged()
+        // While what holds it can still be told: taken out of a stack that keeps its size, nothing else gives that its layer back.
+        movesNow = false
         animate().cancel()
         scaleX = 1f
         scaleY = 1f
-        subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
-        subscriptions.removeAll { !it.renewable }
-        subscriptionsDropped = true
+        endSubscriptions()
         // The next attach catches every one of them up.
         synchronized(renderLock) { subscriptions.forEach { it.stale = false } }
     }

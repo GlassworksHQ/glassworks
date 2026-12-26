@@ -31,6 +31,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -477,7 +478,7 @@ internal class EnterCodeView(
 
     /** `.keypad`: HA's `BUTTONS` in its grid ([KeypadGrid]), each an `ha-control-button`. */
     private fun keypad(submitText: String?): View {
-        val grid = KeypadGrid(ctx.context, columns, ctx.px(56f), ctx.px(24f)).apply { setPadding(ctx.px(12f), ctx.px(12f), ctx.px(12f), ctx.px(12f)) }
+        val grid = KeypadGrid(ctx.context, columns)
         for (value in KeypadGrid.order(columns)) {
             val key: View = when (value) {
                 "clear" -> controlButton(icon = "mdi:close", tint = red(), name = HaText.ui("ui.common.clear").ifEmpty { "Clear" })
@@ -610,27 +611,31 @@ internal class EnterCodeView(
 }
 
 /**
- * `.keypad`: a grid of [columns] equal cells, [cell] px square, [gap] px apart, as wide as its content. HA's CSS grid
- * places its keys ([order]).
+ * `.keypad`: a grid of [columns] equal cells, 56 px square, 24 px apart in 12 px of padding, as wide as its content. The
+ * lengths are added up uncut and each edge is rounded once, as GeckoView does. HA's CSS grid places its keys ([order]).
  */
 @SuppressLint("ViewConstructor")
-internal class KeypadGrid(context: android.content.Context, private val columns: Int, private val cell: Int, private val gap: Int) : ViewGroup(context) {
+internal class KeypadGrid(context: android.content.Context, private val columns: Int) : ViewGroup(context) {
+    private val dp = resources.displayMetrics.density.toDouble()
+
+    /** The left or top edge, px, of the key at [n] across or down. */
+    private fun start(n: Int): Int = ExactOrigin.roundHalfUp((12 + n * 80) * dp)
+    private fun end(n: Int): Int = ExactOrigin.roundHalfUp((68 + n * 80) * dp)
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val spec = MeasureSpec.makeMeasureSpec(cell, MeasureSpec.EXACTLY)
-        for (i in 0 until childCount) getChildAt(i).measure(spec, spec)
+        for (i in 0 until childCount) {
+            val (c, r) = i % columns to i / columns
+            getChildAt(i).measure(MeasureSpec.makeMeasureSpec(end(c) - start(c), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(end(r) - start(r), MeasureSpec.EXACTLY))
+        }
         val rows = (childCount + columns - 1) / columns
-        setMeasuredDimension(
-            paddingLeft + paddingRight + columns * cell + (columns - 1) * gap,
-            paddingTop + paddingBottom + rows * cell + (rows - 1).coerceAtLeast(0) * gap,
-        )
+        setMeasuredDimension(ExactOrigin.roundHalfUp(columns * 80 * dp), ExactOrigin.roundHalfUp(rows * 80 * dp))
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         // `direction: ltr`: the keypad reads left to right in every language.
         for (i in 0 until childCount) {
-            val x = paddingLeft + (i % columns) * (cell + gap)
-            val y = paddingTop + (i / columns) * (cell + gap)
-            getChildAt(i).layout(x, y, x + cell, y + cell)
+            val (c, r) = i % columns to i / columns
+            getChildAt(i).layout(start(c), start(r), end(c), end(r))
         }
     }
 
