@@ -633,6 +633,23 @@ test("visible text: a text under its row's fade says so, as HA's scrolling rows 
   }
 });
 
+test('visible text: a line something above or below cuts into says so, as a scrolled calendar\'s days under its header', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // Each row scrolls its line by some px: 20 px of font in a 24 px line, so the middle still shows at 9 and is gone at 16.
+    const row = (name, top, height = 24) => `<div class="r" style="height:${height}px"><span style="top:${top}px">${name}</span></div>`;
+    await page.setContent(`<style>body{margin:0;font:20px/24px sans-serif}.r{position:relative;width:200px;overflow:hidden}
+        .r span{position:absolute;left:0;white-space:pre}</style>
+      <masonry-layout><hui-card>${row('whole', 0)}${row('blank', -2)}${row('top', -9)}${row('gone', -16)}${row('bottom', 0, 15)}${row('two\nlines', -9, 48)}</hui-card></masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    assert.deepEqual(r.texts.map((t) => [t.visible, t.cut]), [['whole', undefined], ['blank', undefined], ['top', true], ['bottom', true], ['two lines', undefined]]);
+  } finally {
+    await browser.close();
+  }
+});
+
 test("visible text: a text whose line-height is well under its font's height reads its line box, as Vitro's dump does", { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
   const { launch } = await import('../lib/browser.mjs');
   const browser = await launch();
