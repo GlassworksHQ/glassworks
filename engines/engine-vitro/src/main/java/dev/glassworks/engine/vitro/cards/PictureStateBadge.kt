@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.applyElegantRuns
@@ -74,6 +75,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private var upper = true
     private var pictureUrl: String? = null
     private var picture: Bitmap? = null
+    private val smallPicture = SmallPicture(ctx, this) { ctx.px(INNER).let { it to it } }
     private var titleLayout: StaticLayout? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -166,7 +168,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         if (image != pictureUrl) {
             pictureUrl = image
             picture = null
-            if (image != null) ctx.loadImage(image, this) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
+            smallPicture.clear()
+            if (image != null) smallPicture.load(image) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
         }
     }
 

@@ -12,9 +12,16 @@ import kotlin.math.min
  * The box a card shows a picture in, px, for the loader to read the picture at the size it's drawn at (#4153): at no more than
  * [VitroCardContext.MAX_IMAGE_DIM], and halved until it fits that, a 1920 px photo came in at 480 px and was stretched to three
  * times that across a tablet. [height] 0: the picture's own shape makes it. [fills]: the picture covers the box (`cover`), else it
- * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past.
+ * lies whole in it (`contain`). [most]: the screen's long side, which no picture's own long side goes past. [small]: one that's drawn small
+ * ([SmallPicture]), read at the half, quarter, … that's just no smaller, in full color, and cached as the usual ones are.
  */
-data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val most: Int) {
+data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val most: Int, val small: Boolean = false) {
+    /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
+    fun part(w: Int, h: Int): Int {
+        val scale = max(width.toDouble() / w, height.toDouble() / h)
+        return ImageBody.sampleOf(max(w, h), min(VitroCardContext.MAX_IMAGE_DIM, max(1, ceil(2 * max(w, h) * scale).toInt() - 1)))
+    }
+
     /**
      * The long side a picture [w] x [h] px is read at: as it's drawn, up to the next [STEP] so cards of nearly the same size share
      * one, and never larger than the picture itself. 0 for a box without a size.
