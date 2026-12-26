@@ -506,6 +506,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val deliver: (LoadedPicture?) -> Unit = { got ->
             main.post {
                 try {
+                    // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
+                    shape?.over(got ?: LoadedPicture(null))
                     if (got != null && generation == VitroImageCache.generation) done(got) else {
                         if (snapshot != null) got?.bitmap?.recycle()
                         done(LoadedPicture(null))
@@ -521,12 +523,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(cacheKey) ?: run {
-                    if (!IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
+                    if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
             }
             if (hit != null) {
-                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }
