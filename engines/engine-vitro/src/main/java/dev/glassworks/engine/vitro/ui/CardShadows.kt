@@ -432,7 +432,12 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             (own as? Glazed)?.drawGlass(canvas)
         }
 
-        override fun invalidateDrawable(who: Drawable) = invalidateSelf()
+        /** The glass or the picture in here changed: the shadows between them are recorded again, too. */
+        override fun invalidateDrawable(who: Drawable) {
+            recorded++
+            invalidateSelf()
+        }
+
         override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) = scheduleSelf(what, at)
         override fun unscheduleDrawable(who: Drawable, what: Runnable) = unscheduleSelf(what)
         override fun setAlpha(alpha: Int) { inner?.alpha = alpha }

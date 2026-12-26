@@ -280,18 +280,23 @@ class CardShadowsTest {
         assertEquals("on the see-through card before it", Color.RED, picture().getPixel(first.centerX(), first.bottom - 3))
     }
 
-    /** The shadows behind the glass go with the scroll, and end where the page that scrolls does. */
-    @Test fun theShadowsBehindTheGlassScroll() {
-        glass("0 0 0 6px rgb(255,0,0)", scrolls = false)
-        val scroll = ParityViews.all(view).filterIsInstance<android.widget.ScrollView>().first { s -> generateSequence<View>(cards[0]) { it.parent as? View }.any { it === s } }
-        scroll.getChildAt(0).bottom += 400
-        scroll.scrollTo(0, 30)
-        assertEquals(30, scroll.scrollY)
-        view.viewTreeObserver.dispatchOnPreDraw()
-        assertRing(cards[1], picture())
-        val ordered = CardShadows.ordered
-        repeat(3) { view.viewTreeObserver.dispatchOnPreDraw() }
-        assertEquals("a scroll works nothing out again", ordered, CardShadows.ordered)
+    /** The shadows go with the scroll, behind the glass too, and end where the page does. A scroll neither works anything out nor records a shadow again. */
+    @Test fun aScrollRecordsNoShadow() {
+        for (scrolls in listOf(false, true)) {
+            glass("0 0 0 6px rgb(255,0,0)", scrolls)
+            val scroll = ParityViews.all(view).filterIsInstance<android.widget.ScrollView>().first { s -> generateSequence<View>(cards[0]) { it.parent as? View }.any { it === s } }
+            scroll.getChildAt(0).bottom += 400
+            view.viewTreeObserver.dispatchOnPreDraw()
+            val (ordered, recorded) = CardShadows.ordered to CardShadows.recorded
+            for (y in 1..30) {
+                scroll.scrollTo(0, y)
+                view.viewTreeObserver.dispatchOnPreDraw()
+            }
+            assertEquals(30, scroll.scrollY)
+            assertRing(cards[1], picture())
+            assertEquals("scrolls along: $scrolls, worked out", ordered, CardShadows.ordered)
+            assertEquals("scrolls along: $scrolls, recorded", recorded, CardShadows.recorded)
+        }
     }
 
     private val behind get() = (0 until view.childCount).map(view::getChildAt).filterIsInstance<CardShadows.Behind>().singleOrNull()
