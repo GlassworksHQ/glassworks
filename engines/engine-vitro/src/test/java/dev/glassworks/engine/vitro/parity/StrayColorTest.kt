@@ -67,14 +67,14 @@ class StrayColorTest {
     private fun check(what: String, case: String, from: Int, to: Int) {
         val ha = picture(case)
         val wrong = stray(ha, recolored(ha, from, to))
-        assertTrue("$what in another color: ${wrong.stray}", wrong.stray > StrayColor.LIMIT)
-        assertEquals("$what, the other way round", wrong.stray, stray(recolored(ha, from, to), ha).stray, 0.02)
-        assertEquals("$what is what it should be", 0.0, stray(ha, picture(case)).stray, 0.0)
+        assertTrue("$what in another color: ${wrong.stray.delta}", wrong.stray.delta > StrayColor.LIMIT)
+        assertEquals("$what, the other way round", wrong.stray.delta, stray(recolored(ha, from, to), ha).stray.delta, 0.02)
+        assertEquals("$what is what it should be", 0.0, stray(ha, picture(case)).stray.delta, 0.0)
         // 2 CSS px: a card a little lower, its colors all still near.
-        assertTrue("$what moved by 2 px: ${stray(ha, moved(ha, 3)).stray}", stray(ha, moved(ha, 3)).stray < StrayColor.LIMIT / 2)
-        val at = wrong.strayAt!!
+        assertTrue("$what moved by 2 px: ${stray(ha, moved(ha, 3)).stray.delta}", stray(ha, moved(ha, 3)).stray.delta < StrayColor.LIMIT / 2)
+        val at = wrong.stray.at!!
         val masked = stray(ha, recolored(ha, from, to), listOf(Rect(0, at.top - 60, 2000, at.bottom + 200)))
-        assertTrue("$what under a mask isn't read: ${masked.strayAt}", masked.strayAt == null || !Rect.intersects(masked.strayAt!!, at))
+        assertTrue("$what under a mask isn't read: ${masked.stray.at}", masked.stray.at == null || !Rect.intersects(masked.stray.at!!, at))
     }
 
     @Test
@@ -103,8 +103,8 @@ class StrayColorTest {
             val v = (255 * share(i % w - 18) * share(i / w - 14)).roundToInt()
             Color.rgb(v, v, v)
         }
-        assertEquals(0.0, StrayColor.worst(shape(true), shape(false), w, h).first, 0.0)
-        assertEquals(0.0, StrayColor.worst(shape(false), shape(true), w, h).first, 0.0)
+        assertEquals(0.0, StrayColor.worst(shape(true), shape(false), w, h).delta, 0.0)
+        assertEquals(0.0, StrayColor.worst(shape(false), shape(true), w, h).delta, 0.0)
     }
 
     @Test
@@ -112,8 +112,8 @@ class StrayColorTest {
         val w = 60
         val h = 40
         fun square(x: Int, y: Int) = IntArray(w * h) { i -> if (i % w in x until x + 4 && i / w in y until y + 4) Color.MAGENTA else Color.BLACK }
-        assertEquals("12 px each way", 0.0, StrayColor.worst(square(20, 14), square(32, 26), w, h).first, 0.0)
-        assertTrue("15 px away it's another thing", StrayColor.worst(square(20, 14), square(35, 14), w, h).first > StrayColor.LIMIT)
+        assertEquals("12 px each way", 0.0, StrayColor.worst(square(20, 14), square(32, 26), w, h).delta, 0.0)
+        assertTrue("15 px away it's another thing", StrayColor.worst(square(20, 14), square(35, 14), w, h).delta > StrayColor.LIMIT)
     }
 
     @Test fun aBarInAnotherColorIsSeen() = check("a bar card's bar", "bar-card", Color.rgb(34, 197, 94), Color.rgb(245, 158, 11))

@@ -122,6 +122,9 @@ def mat(card, *pairs):
 # Cases whose reference HA's page draws with a bug of its own fixed (oracle-patches/), by id: the issue that has it.
 ORACLE_PATCHES = {"s-statistics-graph-period-null": "#2440", "s-statistics-graph-period-empty": "#2440"}
 
+# The same for every case of a target, the transitions' (transitions.py) included.
+ORACLE_TARGETS = {"feature:media-player-playback": "#4287"}
+
 # The fields a minimal config keeps from its base (besides `type` and the type's required fields): without them the card
 # has nothing to draw, which is one arm, not the start of every other.
 KEEP = {"entity", "entities", "cards", "card", "chips", "content", "image", "camera_image", "elements", "url", "statistic",
@@ -241,6 +244,7 @@ def bases():
         "row:conditional": ({"type": "conditional", "conditions": [{"entity": E(*SWITCH), "state": "on"}], "row": {"entity": E(*LIGHT)}}, [LIGHT, SWITCH]),
         "row:divider": ({"type": "divider"}, []),
         "row:custom:slider-entity-row": ({"type": "custom:slider-entity-row", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:custom:multiple-entity-row": ({"type": "custom:multiple-entity-row", "entity": E(*LIGHT), "entities": [E(*SWITCH), {"entity": E(*SWITCH), "toggle": True}]}, [LIGHT, SWITCH]),
     }
     for target, (row, pairs) in rows.items():
         b[target] = mat({"type": "entities", "entities": [row]}, *pairs)
@@ -837,7 +841,8 @@ def plan(native=None):
             entity = explicit["entity"]
             case["warmup_card"] = explicit
             case["expect"] = {entity: fx["states"][entity]["state"]}
-        case["fixture"] = {"oracle_patch": ORACLE_PATCHES[cid], **fx} if cid in ORACLE_PATCHES else fx
+        patch = ORACLE_PATCHES.get(cid) or ORACLE_TARGETS.get(target)
+        case["fixture"] = {"oracle_patch": patch, **fx} if patch else fx
         cases[cid] = case
         by_config[key] = cid
         return cid

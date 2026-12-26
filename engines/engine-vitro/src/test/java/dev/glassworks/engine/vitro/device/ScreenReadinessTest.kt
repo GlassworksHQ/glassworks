@@ -267,4 +267,13 @@ class ScreenReadinessTest {
             ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "history", slots = 0, dialogPresent = true, dialogPending = 1, dialogOpenElapsedMs = 45_000, dialogSwitchExhausted = false),
         )
     }
+
+    /** What an entity's details lack is said by its name (devicepage.mjs, `__gwDetails.waits`). */
+    @Test
+    fun aViewThatIsMissingAPartSaysWhich() {
+        fun reason(problem: String?) = ScreenReadiness.dialogAbortReason("web", dialogOpen = true, moreInfoTab = "details-yaml", slots = 0,
+            dialogPresent = true, dialogPending = 0, dialogOpenElapsedMs = 11_000, dialogSwitchExhausted = true, problem = problem)
+        assertEquals("HA couldn't switch to the Details-yaml tab: the editor has no \"undo\"", reason("the editor has no \"undo\""))
+        assertEquals("HA couldn't switch to the Details-yaml tab", reason(null))
+    }
 }

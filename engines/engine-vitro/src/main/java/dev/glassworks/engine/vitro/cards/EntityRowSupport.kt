@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -99,7 +100,7 @@ internal object EntityRowSupport {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
-        EntityRowConfig.SLIDER_ROW -> RowMode.PLAIN_STATE
+        EntityRowConfig.SLIDER_ROW, EntityRowConfig.MULTI_ROW -> RowMode.PLAIN_STATE
         else -> when (rowCfg.entity.substringBefore('.')) {
             in STATIC_TOGGLE_DOMAINS -> RowMode.STATIC_TOGGLE
             in DYNAMIC_TOGGLE_DOMAINS -> RowMode.DYNAMIC_TOGGLE
@@ -577,6 +578,10 @@ internal object EntityRowSupport {
         /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
         private var loading: String? = null
         private var lastCtx: VitroCardContext? = null
+        private var small: SmallPicture? = null
+
+        /** The side it was last drawn at, px. */
+        private var side = 0
         private var shaderSize = -1
 
         init {
@@ -594,6 +599,8 @@ internal object EntityRowSupport {
             lastCtx = ctx
             if (newUrl != url) {
                 url = newUrl
+                small?.clear()
+                loading = null
                 bitmap = null
                 paint.shader = null
                 shaderSize = -1
@@ -604,16 +611,17 @@ internal object EntityRowSupport {
             if (bitmap != null || loading == u || PictureFallback.skip(u)) return
             loading = u
             val gen = PictureFallback.started()
-            ctx.loadImage(u, owner = owner) { bmp ->
+            small?.clear()
+            small = SmallPicture(ctx, owner, usual = 40f) { side to side }.also { it.load(u) { bmp ->
                 if (loading == u) loading = null
                 PictureFallback.ended(u, gen, bmp)
-                if (url != u || bmp == null) return@loadImage
+                if (url != u || bmp == null) return@load
                 bitmap = bmp
                 paint.shader = null
                 shaderSize = -1
                 owner.invalidate()
                 onChanged()
-            }
+            } }
         }
 
         /** Draws the picture at ([left], [top]) of side [size]. True when it did (hiding the icon). */
@@ -621,6 +629,7 @@ internal object EntityRowSupport {
             if (url == null) return false
             val b = bitmap ?: return false
             if (b.width <= 0 || b.height <= 0 || size <= 0) return false
+            if (side != size) { side = size; small?.look() }
             if (paint.shader == null || shaderSize != size) {
                 val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
                 val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())

@@ -209,7 +209,7 @@ export function verdict(driver, results) {
     const line = `${r.width}/${r.case}: ${(r.reasons ?? []).slice(0, 3).join('; ')}`;
     const other = (suffix) => rows.get(`${r.batch}${suffix}\n${r.width}\n${r.case}`);
     if (r.status === 'error') unjudged.push(`${line} (this draw failed, which says nothing about the stored picture)`);
-    else if (r.status === 'unsettled') unjudged.push(`${r.width}/${r.case}: it was still moving`);
+    else if (r.status === 'unsettled') unjudged.push(`${r.width}/${r.case}: ${r.unsettled || 'the report gives no reason'}`);
     else if (!clear(r)) {
       if (!(r.batch in driver.unjudged)) judged.add(r.batch);
       if (r.checks?.length) borderline.push(line);

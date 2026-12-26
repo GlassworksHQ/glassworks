@@ -70,6 +70,12 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         return maxOf(ctx.px(132f), nameMin) + paddingLeft + paddingRight
     }
 
+    override fun minContentExactPx(): Float {
+        if (col.visibility == GONE) return 0f
+        val nameMin = if (nameView.visibility == GONE) 0f else kotlin.math.ceil(PlantReadingsRow.minContent(nameView)) + 32f * ctx.dp
+        return maxOf(132f * ctx.dp, nameMin) + paddingLeft + paddingRight
+    }
+
     override fun maxContentWidthPx(): Int {
         if (col.visibility == GONE) return 0
         val nameMax = if (nameView.visibility == GONE) 0 else kotlin.math.ceil(nameView.paint.measureText(nameText.toString())).toInt() + ctx.px(32f)

@@ -135,11 +135,15 @@ class MoreInfoSheet(ctx: Ctx) {
 """
 
 
-def module(**over):
+def module_files(**over):
     files = {A.VIEW_FILE: VIEW, CARDS + "TileCard.kt": TILE, CARDS + "Gauge.kt": GAUGE, CARDS + "MoreInfoSheet.kt": MORE_INFO,
              CARDS + "Specs.kt": SPECS, A.SPECS_FILE: REGISTRY}
     files.update(over)
-    return A.Module(files)
+    return files
+
+
+def module(**over):
+    return A.Module(module_files(**over))
 
 
 def decl(m, path, name):
@@ -165,6 +169,54 @@ def real_module():
 
 
 class KotlinTest(unittest.TestCase):
+    def test_module_reads_committed_kotlin_in_one_batch(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(A, "ROOT", tmp):
+            A.git("init", "-q")
+            self.commit_files(tmp, {CARDS + "ignore.txt": "skip"})
+            with self.assertRaisesRegex(ValueError, "No Kotlin sources"):
+                A.module_at("HEAD")
+            files = {CARDS + "A B.kt": "// café\r\nclass One", CARDS + "Other.kt": "class Two\n"}
+            self.commit_files(tmp, files)
+            os.remove(os.path.join(tmp, CARDS, "Other.kt"))
+            with patch.object(A, "read_blobs", wraps=A.read_blobs) as read:
+                self.assertEqual(A.module_at("HEAD").files, {
+                    CARDS + "A B.kt": "// café\nclass One",
+                    CARDS + "Other.kt": "class Two\n",
+                })
+                read.assert_called_once()
+            with patch.object(A, "read_blobs", return_value=[None, None]):
+                with self.assertRaisesRegex(ValueError, "Missing Kotlin source"):
+                    A.module_at("HEAD")
+
+    def commit_files(self, root, files):
+        for path, text in files.items():
+            dest = os.path.join(root, path)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "wb") as f:
+                f.write(text.encode())
+        A.git("add", ".")
+        A.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+              "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+
+    def test_main_selects_the_case_for_a_committed_kotlin_edit(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(A, "ROOT", tmp):
+            A.git("init", "-q")
+            files = module_files()
+            for card in ("tile", "gauge"):
+                files[A.PARITY + "/corpus/" + card + "-a.json"] = json.dumps({"card": {"type": card}})
+            self.commit_files(tmp, files)
+            self.commit_files(tmp, {CARDS + "TileCard.kt": TILE.replace("Int = 4", "Int = 6")})
+            out = os.path.join(tmp, "affected")
+            with patch.object(sys, "stdout", new_callable=io.StringIO):
+                A.main(["--base", "HEAD^", "--head", "HEAD", "--pr-no-full", "--affected-file", out])
+            with open(out, encoding="utf-8") as f:
+                self.assertEqual(f.read().splitlines(), ["tile-a"])
+            incomplete = module_files()
+            del incomplete[CARDS + "TileCard.kt"]
+            with patch.object(A, "module_at", return_value=A.Module(incomplete)):
+                with self.assertRaisesRegex(ValueError, "Missing changed Kotlin source"):
+                    A.main(["--base", "HEAD^", "--head", "HEAD", "--pr-no-full"])
+
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
         self.assertEqual([(n, p) for n, _, _, p in ds], [("UNUSED", True), ("tilePadding", True), ("TileCardView", False)])
@@ -183,14 +235,7 @@ class KotlinTest(unittest.TestCase):
         self.assertEqual(len(specs), 7)
 
     def test_the_real_registry_parses(self):
-        files = {}
-        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
-            for n in names:
-                if n.endswith(".kt"):
-                    p = os.path.join(d, n)
-                    with open(p, encoding="utf-8") as fh:
-                        files[os.path.relpath(p, A.ROOT)] = fh.read()
-        specs, built = A.dispatch(A.Module(files))
+        specs, built = A.dispatch(real_module())
         self.assertIn("plant-status", built["PlantStatusCardView"])
         self.assertIn("custom:mushroom-template-card", built["TileCardView"])
         self.assertIn("tile", built["TileCardView"])
@@ -260,6 +305,8 @@ class KotlinTest(unittest.TestCase):
                                                      "TodoItemEditDialog.kt:TodoItemEditDialog",
                                                      "TodoListCard.kt:TodoListCardView",
                                                      "VitroCardContext.kt:VitroCardContext", "VitroEngine.kt:VitroEngine"},
+        # The media card's button with the speakers opens it, as More Info's does (#4416).
+        ("GroupSpeakersDialog.kt", "GroupSpeakersDialog"): {"MediaControlCard.kt:MediaControlCardView"},
         # A row's tap opens its entry's detail, its card closes it when it goes, and the engine when the page does (#3989).
         ("LogbookDetailDialog.kt", "LogbookDetailDialog"): {"VitroEngine.kt:VitroEngine"},
         ("LogbookDetailDialog.kt", "LogbookDetails"): {"LogbookCard.kt:LogbookCardView", "LogbookRows.kt:LogbookRows"},
@@ -358,19 +405,12 @@ class KotlinTest(unittest.TestCase):
         self.assertEqual(len(m.at(CARDS + "TileCard.kt", [(1, 1)])), 3)
 
     def test_a_comment_in_the_real_plant_card_picks_the_plant_cases(self):
-        files = {}
-        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
-            for n in names:
-                if n.endswith(".kt"):
-                    p = os.path.join(d, n)
-                    with open(p, encoding="utf-8") as fh:
-                        files[os.path.relpath(p, A.ROOT)] = fh.read()
-        m = A.Module(files)
+        m = real_module()
         path = next(p for p, ds in m.decls.items() for d in ds if d[0] == "PlantStatusCardView")
         _, first, last, _ = next(d for d in m.decls[path] if d[0] == "PlantStatusCardView")
         types, why = A.card_types((m, m), m.at(path, [(last - 1, last - 1)]))
         self.assertEqual((types, why), ({"plant-status"}, None))
-        cases = A.load_cases(A.ROOT)
+        cases = A.Corpus(A.ROOT)
         hit = A.cases_for_types(cases, types)
         self.assertTrue(hit)
         self.assertTrue(all("plant-status" in A.types_of(cases[c]) for c in hit))
@@ -531,6 +571,13 @@ class ChooseTest(unittest.TestCase):
             plan = A.plan(sel, self.cases, pr_no_full=True)
             self.assertEqual((plan["mode"], plan["affected_cases"]), ("selected", gauges), (shared, list(ranges)))
             self.assertEqual(sel.full is None, not shared and ranges is dial)
+            # With the label everything is drawn, and the change's own cases are the same ones (#1612).
+            sel = self.choose(*shared, *ranges, kotlin=lambda r=ranges: ((m, m), {p: (x, x) for p, x in r.items()}),
+                              full_label=True, pr_no_full=True)
+            plan = A.plan(sel, self.cases, full_label=True)
+            self.assertEqual((plan["mode"], plan["cases"], plan["affected"], plan["affected_cases"]), ("full", [], 2, gauges))
+            # A push that draws everything has none.
+            self.assertEqual(A.plan(sel, self.cases)["affected_cases"], [])
         # A declaration more cases than the limit draw with is shared too: the smoke set checks it.
         with patch.object(A, "SHARED_CASES", 1):
             sel = self.choose(*dial, kotlin=lambda: ((m, m), {p: (x, x) for p, x in dial.items()}), pr_no_full=True)
@@ -930,7 +977,25 @@ class SelectionWorkflowTest(unittest.IsolatedAsyncioTestCase):
 
 
 class CorpusTest(unittest.TestCase):
-    cases = A.load_cases(A.ROOT)
+    cases = A.Corpus(A.ROOT)
+
+    def test_case_bodies_are_read_only_when_needed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = os.path.join(tmp, A.PARITY, "corpus")
+            os.makedirs(directory)
+            for name, text in [("broken.json", "{"), ("clock.json", "{}"), ("other.txt", "")]:
+                with open(os.path.join(directory, name), "w", encoding="utf-8") as f:
+                    f.write(text)
+            cases = A.Corpus(tmp)
+            self.assertEqual(list(cases), ["broken", "clock"])
+            self.assertIn("broken", cases)
+            self.assertEqual(cases["clock"], {})
+            os.remove(os.path.join(directory, "clock.json"))
+            self.assertEqual(cases["clock"], {})
+            with self.assertRaises(KeyError):
+                cases["missing"]
+            with self.assertRaises(json.JSONDecodeError):
+                list(cases.items())
 
     def test_kotlin_option_checks_reach_island_cards_but_renderer_edits_do_not(self):
         path = CARDS + "CustomButtonCard.kt"
@@ -1032,6 +1097,24 @@ internal object CustomButtonCardSpec : CardSpec(
                 affected_only = f.read().splitlines()
         self.assertEqual(affected_only, ["clock"])
         self.assertEqual(drawn_cases, ["clock", *A.SMOKE])
+
+    def test_the_full_label_still_names_the_changes_own_cases(self):
+        # #1612: with `device-full` the list was empty, so nothing of the pull request's own could fail its run.
+        change = [("M", "engines/engine-vitro/src/test/parity/corpus/clock.json"), ("M", ".github/workflows/pr.yml")]
+        with tempfile.TemporaryDirectory() as d, patch.object(A, "changed_files", return_value=change):
+            for flag, mode, own in (("--full-label", "full", "clock"), ("--pr-no-full", "selected", "clock"), (None, "full", "")):
+                out = os.path.join(d, f"out{flag}")
+                with patch.object(sys, "stdout", new_callable=io.StringIO):
+                    A.main(["--base", "HEAD", "--github-output", out, *filter(None, [flag])])
+                with open(out, encoding="utf-8") as f:
+                    got = dict(line.split("=", 1) for line in f.read().splitlines())
+                self.assertEqual((got["mode"], got["affected_cases"]), (mode, own), flag)
+        with open(os.path.join(ROOT, ".github/workflows/pr.yml"), encoding="utf-8") as f:
+            step = f.read().split("- name: The change's own cases\n")[1].split("- name:")[0]
+        self.assertIn("if: github.event_name != 'push' && (", step)  # a push's own cases only warn
+        self.assertIn("|| needs.vitro-parity-select.outputs.affected_cases != '')", step)
+        self.assertIn("-PvitroDeviceAffected=$RUNNER_TEMP/device-affected.txt", step)
+
 
 if __name__ == "__main__":
     unittest.main()

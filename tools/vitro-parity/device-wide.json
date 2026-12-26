@@ -3,6 +3,7 @@
  "readers": [
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceParityReportTest.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/DeviceTextRuns.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/JoinedTexts.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/NeighbourSpill.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ChartTexts.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/SharedEdge.kt",
@@ -14,6 +15,8 @@
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/ParityDiff.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/PixelShift.kt",
   "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/TextEdgeMask.kt",
-  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt"
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/WebPx.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/IslandFrames.kt",
+  "engines/engine-vitro/src/test/java/dev/glassworks/engine/vitro/parity/StrayColor.kt"
  ]
 }

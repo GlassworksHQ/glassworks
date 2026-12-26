@@ -92,7 +92,6 @@
   "settings.manage.scan": "Scanne le code avec un téléphone connecté au même réseau, ou ouvre {address} dans un navigateur.",
   "settings.manage.title": "Uniquement sur la page Gestion",
   "settings.menu.dimmed": "Les entités grisées sont désactivées par défaut dans Home Assistant. Active-les dans Home Assistant pour conserver leur historique.",
-  "settings.menu.master": "Activer {title}",
   "settings.menu.restart": "Redémarrer maintenant",
   "settings.menu.restartHint": "La modification prendra effet au redémarrage de l’application, qui dure environ 5 secondes.",
   "settings.menu.unavailable": "Ce volet ne peut pas fonctionner sur ce panneau : {it}.",
