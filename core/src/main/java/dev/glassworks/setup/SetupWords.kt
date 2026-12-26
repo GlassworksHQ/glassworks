@@ -21,7 +21,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     private val dp = resources.displayMetrics.density
 
     /** The step before, as it fades out over the one that comes in. */
-    private val leaving = ImageView(context).apply { visibility = View.GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private val leaving = ImageView(context).apply { scaleType = ImageView.ScaleType.MATRIX; pivotX = 0f; pivotY = 0f; visibility = View.GONE; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
     /** The old ones fade, and the new ones come line by line. Else they come as one, at once in the old ones' place ([SetupMove.WORDS]). */
     var lines = true
@@ -48,7 +48,11 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     /** What's there now, in case the draw that comes makes something else of it. No pixels: only what was drawn. */
     private var last: Picture? = null
 
+    /** Where that was, and how large: the step that comes may have another place, and the old one doesn't go there with it. */
+    private val was = FloatArray(3)
+
     fun remember() {
+        was[0] = left.toFloat(); was[1] = top.toFloat(); was[2] = size
         last = if (!lines || !moves()) null else Picture().apply { column.draw(beginRecording(column.width, column.height)); endRecording() }
     }
 
@@ -57,10 +61,21 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
         val p = last ?: return
         last = null
         leaving.setImageDrawable(PictureDrawable(p))
+        stay()
         leaving.alpha = 1f
         leaving.visibility = View.VISIBLE
         leaving.animate().cancel()
         leaving.animate().alpha(0f).setDuration(GOES_MS).withEndAction { leaving.visibility = View.GONE; leaving.setImageDrawable(null) }.start()
+    }
+
+    private fun stay() {
+        leaving.scaleX = was[2] / size; leaving.scaleY = was[2] / size
+        leaving.translationX = (was[0] - left) / size; leaving.translationY = (was[1] - top) / size
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (leaving.visibility == View.VISIBLE) stay()
     }
 
     /** What's there now is new. [after]: when the first of it comes. */
