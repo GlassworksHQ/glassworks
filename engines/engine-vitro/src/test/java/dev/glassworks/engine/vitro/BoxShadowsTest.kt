@@ -339,6 +339,7 @@ class BoxShadowsTest {
             held.at(60)
             val bitmap = BoxShadows.tiles.values.single().get()!!.bitmap!!
             assertEquals(css, bytes, bitmap.byteCount / (bitmap.width * bitmap.height))
+            assertTrue("$css: nothing changes it any more", !bitmap.isMutable)
         }
     }
 

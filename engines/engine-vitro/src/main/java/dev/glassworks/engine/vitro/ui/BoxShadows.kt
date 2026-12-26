@@ -263,13 +263,15 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         val now = SystemClock.uptimeMillis()
         if (now < noneBefore || !roomFor(w * h * if (tint != null) 1 else 4) && !must) return null
         val bitmap = try {
-            bitmapOf(w, h, if (tint != null) Bitmap.Config.ALPHA_8 else Bitmap.Config.ARGB_8888)
+            val work = bitmapOf(w, h, if (tint != null) Bitmap.Config.ALPHA_8 else Bitmap.Config.ARGB_8888)
+            paint(Canvas(work), RectF(reach.toFloat(), reach.toFloat(), (reach + key.width).toFloat(), (reach + key.height).toFloat()), key.radii.toFloatArray())
+            // One that could still change is held for each copy of it in every frame by HWUI, and a page has thousands ([CardShadows]).
+            work.copy(work.config!!, false)?.also { work.recycle() } ?: work
         } catch (_: OutOfMemoryError) {
             // Drawn in place, it needs none. Not tried again in every frame. Below Android 9 a hardware canvas blurs nothing: it's missing until then.
             noneBefore = now + NO_MEMORY_MS
             return null
         }
-        paint(Canvas(bitmap), RectF(reach.toFloat(), reach.toFloat(), (reach + key.width).toFloat(), (reach + key.height).toFloat()), key.radii.toFloatArray())
         bitmap.prepareToDraw()
         made++
         return Tile(key, bitmap).also { tiles[key] = WeakReference(it) }
