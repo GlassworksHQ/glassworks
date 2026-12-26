@@ -131,6 +131,14 @@ class PrTypes(unittest.TestCase):
                         running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
         self.assertNotIn('app_vitro', running('frames/aqara-s1-plus/android/src/main/java/a/B.kt'))
 
+    def test_frame_sources_alone_do_not_build_or_deploy_the_site(self):
+        for path in ('frames/aqara-s1-plus/android/src/main/java/a/B.kt',
+                     'frames/generic-android/android/src/test/java/a/B.java',
+                     'frames/aqara-s1-plus/panes/wall-base/src/main/java/a/B.kt'):
+            self.assertNotIn('site', running(path))
+            self.assertIn('site', running(path, 'frames/aqara-s1-plus/design/render.webp'))
+            self.assertIn('site', running(path, deleted=[path]))
+
     def test_core_kotlin_runs_the_android_jobs_but_not_the_libraries_or_web(self):
         # And Vitro's tests and device parity, which draw in the core.
         self.assertEqual(running('core/src/main/java/dev/glassworks/setup/SetupOverlay.kt'),
@@ -222,8 +230,15 @@ class PrTypes(unittest.TestCase):
 
     def test_workflows_and_shared_build_files_run_everything(self):
         for f in ('.github/workflows/pr.yml', 'settings.gradle.kts', 'build.gradle.kts', 'gradle/wrapper/gradle-wrapper.properties',
-                  'package.json', 'package-lock.json', 'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
+                  'tools/ci/changes.py', 'frames/lululemon-mirror/design/frame.json'):
             self.assertEqual(running(f), set(changes.RULES), f)
+
+    def test_root_npm_inputs_run_the_jobs_that_install_them(self):
+        consumers = {'web', 'site', 'gather', 'root'}
+        android = 'core/src/main/java/dev/glassworks/MainActivity.kt'
+        for path in ('package.json', 'package-lock.json'):
+            self.assertEqual(running(path), consumers)
+            self.assertEqual(running(path, android), consumers | running(android))
 
     def test_non_pr_workflows_are_scoped(self):
         for f in ('.github/workflows/core-emulators.yml', '.github/workflows/web-deploy.yml',
