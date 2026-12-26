@@ -344,8 +344,10 @@ class SetupOverlay(
         size(cardBody, if (!over && h / dp >= 700f) 18f else 16f)
         val area = words.layoutParams as LayoutParams
         if (over) {
-            // With a keyboard up there's only room for the words.
-            val top = if (h / dp < 330f) 0f else (h * 0.27f).coerceIn(92f * dp, 380f * dp)
+            // With a keyboard up there's only room for the words, and so there is with letters twice their size on a small
+            // screen: what a step has to say comes before the stack. Its last plate still becomes the dashboard at the end.
+            val letters = if (model?.step == SetupFlow.DONE) 1f else resources.configuration.fontScale.coerceAtLeast(1f)
+            val top = if (h / dp < 330f * letters) 0f else (h * 0.27f).coerceIn(92f * dp, 380f * dp)
             val unit = minOf(top / 104f, w * 0.6f / SetupStage.BOX)
             stage.visibility = if (top > 0f) View.VISIBLE else View.GONE
             stage.place(w / 2f - 60f * unit, 14f * dp + (top - 98f * unit) / 2f - 11f * unit, unit.coerceAtLeast(0.1f))
