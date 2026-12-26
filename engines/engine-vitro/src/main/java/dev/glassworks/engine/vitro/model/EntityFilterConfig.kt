@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.data.EntityState
 import org.json.JSONArray
 import org.json.JSONObject
@@ -54,9 +55,12 @@ object EntityFilterConfig {
     fun innerCard(outer: CardConfig): CardConfig {
         val inner = outer.raw.optJSONObject("card")?.let { JSONObject(it.toString()) } ?: JSONObject()
         if (!inner.has("type")) inner.put("type", "entities")
-        outer.raw.optJSONArray("entities")?.let { inner.put("entities", stripFilterKeys(it)) }
+        if (takesEntities(inner)) outer.raw.optJSONArray("entities")?.let { inner.put("entities", stripFilterKeys(it)) }
         return LovelaceParser.parseCard(inner)
     }
+
+    /** Whether the card [inner] reads the `entities` it's given; one that doesn't is drawn without them ([NativeOptions.filterSingleCards]). */
+    private fun takesEntities(inner: JSONObject): Boolean = inner.text("type") !in NativeOptions.filterSingleCards
 
     /** Copies an entity list without entity-filter-only `state_filter` and `conditions` keys on object entries. */
     private fun stripFilterKeys(list: JSONArray): JSONArray = JSONArray().apply {
@@ -75,11 +79,12 @@ object EntityFilterConfig {
     }
 
     /**
-     * Pre-parses [raw]'s valid entity rows once: each entry's `state_filter` and `conditions` are stripped once and
+     * Pre-parses [raw]'s valid entity rows once ([badge]: hui-entity-filter-badge's, whose `conditions` win over any
+     * `state_filter`, and which shows no entity without either): each entry's `state_filter` and `conditions` are stripped once and
      * its conditions/filters resolved once so live refreshes only evaluate match flags without copying or serializing
      * JSON rows.
      */
-    fun prepareEntries(raw: JSONObject): List<PreparedEntry> {
+    fun prepareEntries(raw: JSONObject, badge: Boolean = false): List<PreparedEntry> {
         val out = ArrayList<PreparedEntry>()
         val cardConditions = raw.optJSONArray("conditions")
         val cardFilters = raw.optJSONArray("state_filter")
@@ -94,9 +99,9 @@ object EntityFilterConfig {
             // filters it out. One with a `type` and an entity is filtered by it like any other.
             val id = conf.text("entity") ?: continue
             val entryConditions = conf.optJSONArray("conditions") ?: cardConditions
-            val useConditions = entryConditions != null && !conf.has("state_filter")
+            val useConditions = entryConditions != null && (badge || !conf.has("state_filter"))
             val conditions = if (useConditions) aimedOnce(entryConditions!!, id) else null
-            val filters = if (useConditions) null else (conf.optJSONArray("state_filter") ?: cardFilters)
+            val filters = if (useConditions) null else conf.optJSONArray("state_filter") ?: cardFilters ?: if (badge) JSONArray() else null
             out += PreparedEntry(id, stripFilterKeysOne(conf), conditions, filters)
         }
         return out
@@ -126,7 +131,7 @@ object EntityFilterConfig {
      * every listed entity id, plus every entity referenced by card-level or per-entity `conditions` (including other
      * entities named in `entity` / `entity_id` and entity-id operands in `state` / `state_not` / `above` / `below`).
      */
-    fun watchedEntities(raw: JSONObject): Set<String> {
+    fun watchedEntities(raw: JSONObject, badge: Boolean = false): Set<String> {
         val out = LinkedHashSet<String>()
         val cardConditions = raw.optJSONArray("conditions")
         val list = raw.optJSONArray("entities") ?: JSONArray()
@@ -139,7 +144,7 @@ object EntityFilterConfig {
             val id = conf.text("entity") ?: continue
             out += id
             val conditions = conf.optJSONArray("conditions") ?: cardConditions
-            if (conditions != null && !conf.has("state_filter")) {
+            if (conditions != null && (badge || !conf.has("state_filter"))) {
                 for (cond in aimedOnce(conditions, id)) cond.referencedEntities(out)
             }
         }
@@ -153,13 +158,17 @@ object EntityFilterConfig {
     fun passingEntities(raw: JSONObject, lookup: (String) -> EntityState?): List<JSONObject> =
         prepareEntries(raw).filter { it.matches(lookup) }.map { it.stripped }
 
-    /** Builds the inner card config (`{type: "entities", ...config.card, entities: passing}`) for [passing]. */
-    fun buildInnerCard(raw: JSONObject, passing: List<JSONObject>): CardConfig {
+    /** hui-entity-filter-card's `_baseCardConfig`: `{type: "entities", entities: [], ...config.card}`. */
+    private fun baseCard(raw: JSONObject): JSONObject {
         val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
         raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-        val arr = JSONArray()
-        for (e in passing) arr.put(e)
-        inner.put("entities", arr)
+        return inner.apply { if (!takesEntities(this)) remove("entities") }
+    }
+
+    /** Builds the inner card config (`{type: "entities", ...config.card, entities: passing}`) for [passing]. */
+    fun buildInnerCard(raw: JSONObject, passing: List<JSONObject>): CardConfig {
+        val inner = baseCard(raw)
+        if (takesEntities(inner)) inner.put("entities", JSONArray().apply { passing.forEach(::put) })
         return LovelaceParser.parseCard(inner)
     }
 
@@ -174,14 +183,7 @@ object EntityFilterConfig {
     fun settledCard(outer: CardConfig, lookup: (String) -> EntityState?): CardConfig {
         val raw = outer.raw
         val passing = passingEntities(raw, lookup)
-        val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
-        raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-        if (passing.isNotEmpty() || raw.opt("show_empty") != false) {
-            val arr = JSONArray()
-            for (e in passing) arr.put(e)
-            inner.put("entities", arr)
-        }
-        return LovelaceParser.parseCard(inner)
+        return if (passing.isNotEmpty() || raw.opt("show_empty") != false) buildInnerCard(raw, passing) else LovelaceParser.parseCard(baseCard(raw))
     }
 
     /** HA's `addEntityToCondition`: an entity-less state or numeric_state condition (in and/or/not too) aimed at [id]. */

@@ -253,7 +253,7 @@ The shared keys are `card_mod`, `grid_options`, `layout_options`, `theme`, `type
 - `alert` — `alert_color`, `clear_color`, `double_tap_action`, `entity`, `hide_state: true | false | "true" | "" | 0`, `hold_action`, `icon`, `name`, `pulse: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `area` — `alert_classes`, `area`, `aspect_ratio`, `camera_view`, `color`, `display_type: picture | compact | camera`, `exclude_entities`, `features`, `features_position: bottom | inline`, `image_tap_action`, `name`, `navigation_path`, `sensor_classes`, `show_camera: true | false`, `tap_action`, `vertical: true | false | "true" | "" | 0`
 - `button` when `show_state: false | true` — `color`, `double_tap_action`, `entity`, `hold_action`, `icon`, `icon_height`, `name`, `show_icon: true | false`, `show_name: true | false`, `state_color: true | false`, `tap_action`
-- `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth | dayGridDay | listWeek`, `show_add_event: false`, `title`
+- `calendar` — `add_event_size`, `add_event_style`, `entities`, `initial_view: dayGridMonth | dayGridDay | listWeek | dayGridWeek`, `show_add_event: false`, `title`
 - `clock` when `clock_style: analog` — `border: true | false`, `clock_size: small | medium | large`, `date_format`, `face_style: markers | numbers | numbers_upright | roman | roman_upright`, `no_background: true | false`, `seconds_motion: continuous | tick`, `show_seconds: true | false`, `ticks: none | quarter | hour | minute`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `clock` when `clock_style: digital` — `border`, `clock_size: small | medium | large`, `date_format`, `face_style`, `no_background: true | false`, `seconds_motion`, `show_seconds: true | false`, `ticks`, `time_format: language | system | "12" | "24"`, `time_zone`, `title`
 - `conditional` — `card`, `conditions`
@@ -471,6 +471,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.pictureElement.cases.conditional.keys.conditions.why` | HA's conditional element throws on conditions that aren't a list |
 | `defs.pictureElement.cases.conditional.keys.elements.why` | HA's conditional element throws on elements that aren't a list |
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
+| `defs.badgeStateFilter.list.anyOf[1].why` | only HA's evaluateStateFilter operators are drawn, and a regex only in the card |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
 | `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |

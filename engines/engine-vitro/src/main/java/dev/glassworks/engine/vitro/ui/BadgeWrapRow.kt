@@ -20,7 +20,7 @@ import kotlin.math.max
  * [boundChildren] a child is at most the row's width, as a flex item without that rule shrinks to it (the empty-state
  * card's buttons, `flex-shrink: 1`, whose text then wraps).
  */
-internal class BadgeWrapRow(
+internal open class BadgeWrapRow(
     context: Context,
     private val gap: Int,
     private val horizontal: Int,
@@ -40,7 +40,8 @@ internal class BadgeWrapRow(
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val bound = max(room.coerceAtLeast(0), (c as? FlexMinWidth)?.minContentWidth() ?: 0)
-            c.measure(if (boundChildren && bounded) MeasureSpec.makeMeasureSpec(bound, MeasureSpec.AT_MOST) else unspecified, unspecified)
+            // A filter's badges wrap within the row (`min-width: fit-content`, of a flex row of its own).
+            c.measure(if ((boundChildren || c is EntityFilterBadge) && bounded) MeasureSpec.makeMeasureSpec(bound, MeasureSpec.AT_MOST) else unspecified, unspecified)
             if (row.isNotEmpty() && bounded && x + gap + c.measuredWidth > room) {
                 rows += row
                 row = ArrayList()
