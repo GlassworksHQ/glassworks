@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.collapses
 
 /**
  * A vertical stack that keeps its cards' exact heights (#2475): HA's vertical stack (`hui-stack-card`'s `#root`, and
@@ -630,8 +631,12 @@ internal fun TextView.startLinesAt(px: Float) {
     forceLayout()
 }
 
-/** A text's exact height, device px: [linePx] for each of its lines. NaN when it's GONE or has no lines. */
+/** A text's exact height, device px: [linePx] for each of its lines, none of which a text that [collapses] has. NaN when it's GONE or has no lines. */
 internal fun exactLinesPx(text: TextView, linePx: Float): Float {
     val lines = text.lineCount
-    return if (text.visibility == View.GONE || lines <= 0) Float.NaN else lines * linePx
+    return when {
+        text.visibility == View.GONE || lines <= 0 -> Float.NaN
+        text.text.isNotEmpty() && text.text.collapses() -> 0f
+        else -> lines * linePx
+    }
 }

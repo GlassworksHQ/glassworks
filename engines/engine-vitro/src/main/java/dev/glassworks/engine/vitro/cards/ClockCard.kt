@@ -189,7 +189,7 @@ class ClockCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
 
         title?.let { t ->
             // A title left empty in YAML (JSON null) is an empty `.time-title`, as Lit draws a null (#1659).
-            val text = if (raw.isNull("title")) "" else raw.optString("title")
+            val text = if (raw.isNull("title")) "" else raw.optString("title").orNoLine()
             wrapper.gap = rowGap
             if (text.isEmpty()) {
                 // An empty `.time-title` is an empty div: no line box, so no height, but still a flex item that takes

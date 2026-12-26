@@ -96,7 +96,7 @@ internal object HomesMove {
         val same = auth?.let { homes.withSignIn(it.refreshToken) }
             ?: lent?.takeIf { OAuth.origin(it.base.orEmpty()) == OAuth.origin(now.base.orEmpty()) }
         val home = same ?: homes.add(now.address?.url.orEmpty(), now.address?.source.orEmpty(), signIn = auth) ?: return false
-        val changed = homes.change(home.id) { it.copy(dashboard = now.dashboard, addresses = now.addresses, colors = now.colors, dark = now.dark, dashboards = now.dashboards) }
+        val changed = homes.change(home.id) { it.copy(dashboard = now.dashboard, addresses = now.addresses.map { a -> it.address?.takeIf { o -> o.url == a.url }?.let { o -> a.copy(checked = o.checked, plain = o.plain) } ?: a }, colors = now.colors, dark = now.dark, dashboards = now.dashboards) }
         // Signed in anew as a panel: the sign-in the home had is over at Home Assistant. With none, the home keeps its own: a
         // sign-out has ended it already ([signedOutAsPanel]), and a refusal may have been another house's Home Assistant's.
         if (!changed || !homes.signInsReadable) return false
