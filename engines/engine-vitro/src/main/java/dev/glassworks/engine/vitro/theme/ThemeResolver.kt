@@ -1114,13 +1114,11 @@ object ThemeResolver {
      * [CardModStyle.hasComplexSelectors]. `var(--x)` resolves against [vars] (theme variables, no `--` prefix), then
      * against what Home Assistant's page declares itself under [theme] ([ResolvedTheme.pageVar]).
      */
-    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
-        val key = CardModKey(css, vars, theme)
-        synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, CardModUnset.declaredVars(css, vars, it), it) } ?: vars, theme != null, theme?.fontScale ?: 1f)
-        synchronized(cardModCache) { cardModCache[key] = parsed }
-        return parsed
-    }
+    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle =
+        CardModCache.getOrParse(css, vars, theme) {
+            val scope = theme?.let { withPageVars(css, CardModUnset.declaredVars(css, vars, it), it) } ?: vars
+            parseCardModUncached(css, scope, theme != null, theme?.fontScale ?: 1f)
+        }
 
     /** [vars] and, only for a [css] that names one they lack, Home Assistant's own of those names under [theme]. */
     internal fun withPageVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
@@ -1132,21 +1130,6 @@ object ThemeResolver {
             theme.pageVar(name)?.let { (own ?: HashMap<String, String>().also { map -> own = map })[name] = it }
         }
         return own?.let { vars + it } ?: vars
-    }
-
-    /**
-     * A view parses the same `card_mod` text several times per card (layout, pinning, visibility, the surface, its
-     * variables) and often across cards, against the same theme. [CardModStyle] is an immutable value, so the result is
-     * kept per text and theme variable map (by identity: a theme resolves to one map), at most [CARD_MOD_CACHE] of them.
-     */
-    private class CardModKey(val css: String, val vars: Map<String, String>, val theme: ResolvedTheme?) {
-        override fun equals(other: Any?) = other is CardModKey && other.vars === vars && other.theme === theme && other.css == css
-        override fun hashCode() = css.hashCode() * 31 + System.identityHashCode(vars)
-    }
-
-    private const val CARD_MOD_CACHE = 256
-    private val cardModCache = object : LinkedHashMap<CardModKey, CardModStyle>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CardModKey, CardModStyle>?) = size > CARD_MOD_CACHE
     }
 
     /**

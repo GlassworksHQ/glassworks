@@ -6,11 +6,15 @@ package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.MdSheet
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import java.lang.ref.WeakReference
 
 /** What a view parses once and reuses: the same answers as parsing again, from a cache or a faster check. */
 class ParseOnceTest {
@@ -36,6 +40,30 @@ class ParseOnceTest {
         val b = ThemeResolver.parseCardMod(css, HashMap(vars))
         assertNotSame(a, b)
         assertEquals(a, b)
+    }
+
+    @Test
+    fun aSharedVariableMapDoesNotMakeTwoThemesTheSameEvenAfterCollection() {
+        val base = ThemeResolver.resolve(ThemeCatalog())
+        val css = "ha-card { border-radius: 1em; }"
+        fun style(theme: ResolvedTheme?) = ThemeResolver.parseCardMod(css, base.vars, theme)
+        fun larger(): WeakReference<ResolvedTheme> {
+            val theme = base.copy(fontScale = 2f)
+            val large = style(theme)
+            assertSame(large, style(theme))
+            assertEquals(28f, large.borderRadiusDp)
+            assertEquals(14f, style(base).borderRadiusDp)
+            return WeakReference(theme)
+        }
+        val old = larger()
+        for (i in 0 until 40) {
+            System.gc()
+            if (old.get() == null) break
+            Thread.sleep(25)
+        }
+        assertNull("the shared variables shouldn't keep the old theme", old.get())
+        assertEquals(14f, style(null).borderRadiusDp)
+        assertEquals(21f, style(base.copy(fontScale = 1.5f)).borderRadiusDp)
     }
 
     @Test
