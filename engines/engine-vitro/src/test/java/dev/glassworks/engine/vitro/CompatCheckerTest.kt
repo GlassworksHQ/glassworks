@@ -219,6 +219,8 @@ class CompatCheckerTest {
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(20px / 2)", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(50% + 4px)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(25% + 2pt)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", true),
