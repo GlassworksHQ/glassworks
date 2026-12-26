@@ -95,6 +95,7 @@ internal class BigPictures(private val limit: Long) {
     /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy: it counts, no other is read sharp in its place ([fits]), and it's asked again in its turn. */
     fun keep(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit) {
         waiting -= owner
+        if (!owner.view.isAttachedToWindow) return
         holds[owner] = Hold(bitmap, stuck = true, letGo = letGo)
         tightUntil = SystemClock.uptimeMillis() + TIGHT_MS
         main.removeCallbacks(retry)
@@ -107,7 +108,10 @@ internal class BigPictures(private val limit: Long) {
      * trip down a page of twenty photos than as it opened (S1, 2026-12-25). Not a hidden view's, which comes back as it was.
      */
     private fun leaveBehind() {
-        for (owner in holds.keys.filter { it.view.isShown && it.leftBehind() && !(tight && holds[it]?.stuck == true) }) holds.remove(owner)?.letGo?.invoke()
+        val leaving = holds.filter { (owner, hold) ->
+            owner.view.isShown && if (hold.stuck) !tight && owner.away() > 0 else owner.leftBehind()
+        }
+        for (owner in leaving.keys) holds.remove(owner)?.letGo?.invoke()
     }
 
     /**
@@ -117,10 +121,10 @@ internal class BigPictures(private val limit: Long) {
     fun fits(owner: SizedPicture, bytes: Long, reusing: Bitmap? = null): Boolean {
         if (tight) return false
         val away = owner.away()
+        // Prefetch uses spare room only. It shouldn't displace a photo just as the one on screen needs its place.
+        if (away > 0 && reusing == null) return used + cost(bytes) <= limit
         val nearer = holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values
-        // Only prefetch waits for outgoing copies. Neither the picture on screen nor one already in hand needs to wait.
-        if (reusing != null) return total(nearer, listOf(reusing)) <= limit
-        return total(nearer, if (away == 0) emptyList() else outgoing) + cost(bytes) <= limit
+        return if (reusing != null) total(nearer, listOf(reusing)) <= limit else total(nearer) + cost(bytes) <= limit
     }
 
     fun drop(owner: SizedPicture) {
@@ -152,7 +156,11 @@ internal class BigPictures(private val limit: Long) {
         look = Runnable {
             look = null
             leaveBehind()
-            waiting.toList().forEach { if (it.view.isAttachedToWindow && it.due()) { waiting -= it; it.sharpen() } }
+            for (owner in waiting.toList()) {
+                if (!owner.view.isAttachedToWindow || !owner.due()) continue
+                waiting -= owner
+                owner.sharpen()
+            }
             listen()
         }.also { main.postDelayed(it, LOOK_MS) }
     }
