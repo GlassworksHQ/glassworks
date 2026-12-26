@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GridCardLayout
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -39,7 +40,7 @@ class RowExactHeightTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
 
     /** A card [px] tall that reports [exact], or nothing. */
-    private inner class Block(var px: Int, var exact: Float) : View(activity), ExactHeight {
+    private open inner class Block(var px: Int, var exact: Float) : View(activity), ExactHeight {
         override val exactHeightPx get() = exact
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), if (MeasureSpec.getMode(h) == MeasureSpec.EXACTLY) MeasureSpec.getSize(h) else px)
     }
@@ -142,6 +143,25 @@ class RowExactHeightTest {
         }
     }
 
+    /** A tile centers its lines in the exact height of its cell, even when the rounded bounds stay put. */
+    @Test fun onlyTheHeightFractionChanges() {
+        val tall = card(100.2)
+        val tile = object : Block(60, 60f), LaysOutFromOriginY {
+            var seen = Float.NaN
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = layOutFromOriginY()
+            override fun layOutFromOriginY() { seen = (layoutParams as ExactOrigin.CarrierY).exactHeightPx }
+        }
+        val grid = grid(2, false, tall, tile)
+        for (h in listOf(100.2f, 100.4f, Float.NaN)) {
+            tall.exact = h
+            tall.requestLayout()
+            grid.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            grid.layout(0, 0, 486, grid.measuredHeight)
+            assertEquals(100, tile.height)
+            assertEquals(h, tile.seen, 0f)
+        }
+    }
+
     @Test fun aGridsCardsStartWhereTheirRowDoesAtEveryTenth() {
         val cards = listOf(74.4, 60.0, 30.2, 40.4, 20.0, 33.3).map(::card)
         for (square in listOf(false, true)) {
@@ -154,6 +174,8 @@ class RowExactHeightTest {
                 grid.inCell(from)
                 for ((i, c) in cards.withIndex()) {
                     val top = from + tops[i / 2]
+                    val height = if (square) 237f else listOf(74.4f, 40.4f, 33.3f)[i / 2]
+                    assertEquals(height, (c.layoutParams as ExactOrigin.CarrierY).exactHeightPx, 1e-3f)
                     assertEquals("square $square, card $i at .$tenth", ExactOrigin.roundHalfUp(top), grid.top + c.top)
                     assertEquals("square $square, card $i's fraction at .$tenth", ExactOrigin.fraction(top), ExactOrigin.ofY(c), 1e-3f)
                 }
@@ -171,5 +193,7 @@ class RowExactHeightTest {
         assertEquals(200, grid.height)
         assertEquals(0 to ExactOrigin.roundHalfUp(74.4 + 36.6 + 12), one.top to two.top)
         assertEquals(200, two.bottom)
+        assertEquals(111f, (one.layoutParams as ExactOrigin.CarrierY).exactHeightPx, 1e-3f)
+        assertEquals(77f, (two.layoutParams as ExactOrigin.CarrierY).exactHeightPx, 1e-3f)
     }
 }

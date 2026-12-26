@@ -93,9 +93,10 @@ class GridCardLayout(
     /** The rows' heights the last measure settled on (px), for tests. */
     internal val rowHeights: List<Int> get() = rowHeight.toList()
 
-    /** A cell's params: they carry its card's exact-top fraction ([ExactOrigin.ofY]) and its height before the row stretched it. */
+    /** The cell's unrounded height and top fraction, and the card's height before the row stretched it. */
     class CellParams(width: Int, height: Int) : ViewGroup.MarginLayoutParams(width, height), ExactOrigin.CarrierY {
         override var originFractionY = 0f
+        override var exactHeightPx = Float.NaN
         internal val own = OwnHeight()
 
         /** The height it's laid out at without a measure for it, a px more than its own; -1 for the one it measured. */
@@ -120,12 +121,15 @@ class GridCardLayout(
 
     private fun own(v: View) = (v.layoutParams as CellParams).own
 
-    /** Gives [v] the exact-top fraction [f]. True when it has to be measured again for it. */
-    private fun aim(v: View, f: Float): Boolean {
+    /** The first measure knows only the top. Once the row settles, its height also affects a tile's layout. */
+    private fun aim(v: View, f: Float, height: Float = (v.layoutParams as CellParams).exactHeightPx): Boolean {
         val lp = v.layoutParams as CellParams
-        if (lp.originFractionY == f) return false
+        val moved = lp.originFractionY != f
+        if (!moved && lp.exactHeightPx.compareTo(height) == 0) return false
         lp.originFractionY = f
+        lp.exactHeightPx = height
         if (readsFractionInMeasure(v)) {
+            if (!moved) return false
             ExactOrigin.remeasureY(v)
             return true
         }
@@ -212,7 +216,7 @@ class GridCardLayout(
                     for (r in 0 until rows) heights[r] += free / rows + (if (r < free % rows) 1 else 0)
                     content = available
                 }
-                for (i in cards.indices) if (aim(cards[i], fy)) { measureOwn(i); settled = false }
+                for (i in cards.indices) if (aim(cards[i], fy, Float.NaN)) { measureOwn(i); settled = false }
                 continue
             }
             // Stretched past its own height, each row gets the same share of what's free.
@@ -221,9 +225,10 @@ class GridCardLayout(
             var top = 0.0
             for (r in 0 until rows) {
                 val f = ExactOrigin.fraction(fy + paddingTop + top)
-                heights[r] = ExactOrigin.snap(fy, top + exact[r] + share) - ExactOrigin.snap(fy, top)
-                for (i in r * n until min(cards.size, (r + 1) * n)) if (aim(cards[i], f)) { measureOwn(i); settled = false }
-                top += exact[r] + share + gap
+                val height = exact[r] + share
+                heights[r] = ExactOrigin.snap(fy, top + height) - ExactOrigin.snap(fy, top)
+                for (i in r * n until min(cards.size, (r + 1) * n)) if (aim(cards[i], f, height.toFloat())) { measureOwn(i); settled = false }
+                top += height + gap
             }
             content = ExactOrigin.snap(fy, total + share * rows)
         }
