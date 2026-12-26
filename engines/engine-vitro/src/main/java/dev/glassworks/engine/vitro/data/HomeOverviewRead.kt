@@ -31,17 +31,22 @@ internal object HomeOverviewRead {
      * The overview's area cards and devices tile name their views so; Vitro navigates by absolute paths.
      */
     fun absolutePaths(json: Any?, viewPath: String) {
+        val base = runCatching { java.net.URI("http", "h", viewPath, null) }.getOrNull() ?: return
+        absolutePaths(json, base)
+    }
+
+    private fun absolutePaths(json: Any?, base: java.net.URI) {
         when (json) {
-            is JSONObject -> for (k in json.keys().asSequence().toList()) {
+            is JSONObject -> for (k in json.keys()) {
                 val v = json.opt(k)
                 if (k == "navigation_path" && v is String && v.isNotEmpty() && !v.startsWith("/") && !SCHEME.containsMatchIn(v)) {
-                    val resolved = runCatching { java.net.URI("http", "h", viewPath, null).resolve(v) }.getOrNull()
+                    val resolved = runCatching { base.resolve(v) }.getOrNull()
                     if (resolved != null) json.put(k, resolved.rawPath + (resolved.rawQuery?.let { "?$it" } ?: "") + (resolved.rawFragment?.let { "#$it" } ?: ""))
                 } else {
-                    absolutePaths(v, viewPath)
+                    absolutePaths(v, base)
                 }
             }
-            is JSONArray -> for (i in 0 until json.length()) absolutePaths(json.opt(i), viewPath)
+            is JSONArray -> for (i in 0 until json.length()) absolutePaths(json.opt(i), base)
         }
     }
 
@@ -62,37 +67,59 @@ internal object HomeOverviewRead {
      */
     class Alerts(val strategy: JSONObject, val ids: List<String>, val severities: List<String?>)
 
+    fun loaded(config: JSONObject, component: String): Boolean {
+        val components = config.optJSONArray("components") ?: return false
+        return (0 until components.length()).any { components.optString(it) == component }
+    }
+
+    fun overviewCommands() = linkedMapOf(
+        "states" to JSONObject().put("type", "get_states"),
+        "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
+    )
+
     /**
-     * [dashboard] with its overview generated, to [done] with the overview's [Alerts]; as it was when there's none to
+     * The result of [makeDashboard] with its overview generated, to [done] with the overview's [Alerts]. Unchanged if there's none to
      * make. Null while it can't be made yet (the registry feed hasn't answered, or the connection dropped): the feed's
      * next answer or the reconnect generates it again, and the page isn't sent to HA's frontend for a blip. Answers come
-     * on the socket's thread.
+     * on the socket thread or, when energy is slow, from the deadline callback.
      */
-    fun expand(transport: HaWsTransport, dashboard: JSONObject, known: Known, done: (JSONObject?, Alerts?) -> Unit) {
+    fun expand(
+        transport: HaWsTransport,
+        makeDashboard: () -> JSONObject,
+        known: Known,
+        early: Map<String, JSONObject?>,
+        energy: HomeEnergy?,
+        done: (JSONObject?, Alerts?) -> Unit,
+    ) {
+        val dashboard = makeDashboard()
         val views = dashboard.optJSONArray("views") ?: return done(dashboard, null)
         val index = (0 until views.length()).firstOrNull { views.optJSONObject(it)?.optJSONObject("strategy")?.optString("type") == "home-overview" }
             ?: return done(dashboard, null)
         if (known.registries == null) return done(null, null)
         val strategy = views.getJSONObject(index).getJSONObject("strategy")
-        val components = known.haConfig.optJSONArray("components")
-        fun loaded(c: String) = components != null && (0 until components.length()).any { components.optString(it) == c }
-        val predictions = loaded("usage_prediction")
-        val commands = linkedMapOf(
-            "states" to JSONObject().put("type", "get_states"),
-            "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
-        )
-        if (loaded("energy")) commands["energy"] = JSONObject().put("type", "energy/get_prefs")
+        val predictions = loaded(known.haConfig, "usage_prediction")
+        val commands = overviewCommands().apply { keys.removeAll(early.keys) }
         if (HomeOverviewStrategy.asksForPrediction(strategy, predictions)) commands["prediction"] = JSONObject().put("type", "usage_prediction/common_control")
-        val results = HashMap<String, JSONObject?>()
+        val results = HashMap(early)
+        fun finish() {
+            val all = synchronized(results) { HashMap(results) }
+            if (all.values.any { it == null || HaDashboardClient.isTransportError(it) }) return done(null, null)
+            // The skeleton belongs to this generation. A late energy answer gets a fresh one, never a
+            // mutation of the config the user can already see.
+            var first = true
+            fun render(prefs: JSONObject?) {
+                val own = if (first) dashboard else makeDashboard()
+                first = false
+                val (expanded, alerts) = generate(own, index, strategy, known, predictions, all, prefs)
+                done(expanded, alerts)
+            }
+            if (energy == null || "energy" !in known.panels) render(null) else energy.receive(::render)
+        }
+        if (commands.isEmpty()) return finish()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
         val settle = { key: String, res: JSONObject? ->
             synchronized(results) { results[key] = res }
-            if (left.decrementAndGet() == 0) {
-                val all = synchronized(results) { HashMap(results) }
-                // A dropped connection isn't Home Assistant's answer: nothing now, the reconnect asks again.
-                if (all.values.any { it == null || HaDashboardClient.isTransportError(it) }) done(null, null)
-                else generate(dashboard, index, strategy, known, predictions, all).let { (d, a) -> done(d, a) }
-            }
+            if (left.decrementAndGet() == 0) finish()
         }
         for ((key, msg) in commands) if (transport.request(msg) { settle(key, it) } < 0) settle(key, null)
     }
@@ -106,6 +133,7 @@ internal object HomeOverviewRead {
         known: Known,
         predictions: Boolean,
         results: Map<String, JSONObject?>,
+        energyPrefs: JSONObject?,
     ): Pair<JSONObject, Alerts?> {
         val registries = known.registries ?: return dashboard to null
         val states = results["states"]?.takeIf(::ok)?.optJSONArray("result") ?: return dashboard to null
@@ -143,11 +171,10 @@ internal object HomeOverviewRead {
             prediction = prediction,
             panels = known.panels,
             // The energy preferences HA couldn't read are none (`getEnergyPreferences(...).catch(() => undefined)`).
-            energyPrefs = results["energy"]?.takeIf(::ok)?.optJSONObject("result"),
+            energyPrefs = energyPrefs,
             isAdmin = known.isAdmin,
         )
-        val out = JSONObject(dashboard.toString())
-        val views = out.getJSONArray("views")
+        val views = dashboard.getJSONArray("views")
         fun expandView(i: Int, generated: JSONObject) {
             val base = views.getJSONObject(i)
             absolutePaths(generated, "/${HomeDashboardStrategy.PANEL}/${base.getString("path")}")
@@ -168,10 +195,10 @@ internal object HomeOverviewRead {
         try {
             expandView(index, HomeOverviewStrategy.generate(strategy, inputs))
         } catch (_: HomeOverviewStrategy.ConfigError) {
-            return out to null
+            return dashboard to null
         }
         val alerts = Alerts(strategy, HomeOverviewStrategy.alertEntityIds(strategy),
             HomeOverviewStrategy.alertSeverities(strategy, inputs::hasState, inputs.deviceClass))
-        return out to alerts
+        return dashboard to alerts
     }
 }

@@ -461,6 +461,8 @@ class FakeHaServer {
     /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
     @Volatile var floorRegistryError: String = "unknown_command"
 
+    @Volatile var energyPrefs: JSONObject? = null
+
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
      * then, on the connection that sent them, as a Home Assistant slow to work them out would.
@@ -742,6 +744,7 @@ class FakeHaServer {
             }
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
+            "energy/get_prefs" -> energyPrefs?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "frontend/get_system_data" -> {
                 val key = m.optString("key")
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")

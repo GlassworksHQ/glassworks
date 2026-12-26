@@ -155,6 +155,32 @@ class WarmStartTest {
 
     private fun liveThemes() = ThemeCatalog.parse(server.themes, server.haVersion)
 
+    @Test fun lateEnergyWaitsForTheFingerToLiftAndBuildsHomeOnlyOnceMore() {
+        dashboardUrl = "$base/home"
+        server.haConfig.put("state", "RUNNING").put("components", org.json.JSONArray().put("energy"))
+        server.otherPanels = mapOf("home" to "home", "energy" to "energy")
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.grid"}]}""")
+        server.holdTypes += "energy/get_prefs"
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val page = open(engine(warm = false), builds)
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("Home without the late summary") { builds.isNotEmpty() }
+        val shown = vv.dashboard
+        val draws = vv.session!!.stateDraws
+        draws.touched(true)
+        server.release("energy/get_prefs")
+        awaitMain("HA answered") { "energy/get_prefs" in server.answered }
+        settle()
+        assertTrue(shown === vv.dashboard)
+        assertEquals(1, builds.size)
+        draws.touched(false)
+        awaitMain("Home updated after release") { builds.size >= 2 }
+        assertTrue(vv.dashboard!!.source!!.contains("/energy?"))
+        assertEquals(2, builds.size)
+        assertEquals(1, server.commands("get_states").size)
+    }
+
     @Test
     fun aRestartDrawsTheKeptDashboardBeforeHomeAssistantAnswersAndItsSameAnswerBuildsNothing() {
         firstStart()
