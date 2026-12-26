@@ -136,14 +136,16 @@ class Uplight(context: Context) : View(context) {
     private fun tint(color: LampLight) {
         if (tinted == color) return
         tinted = color
-        haloA = halo(color.a)
-        haloB = halo(color.b)
+        haloA = halo(color.a, if (wash == null) 120 else 52)
+        haloB = halo(color.b, if (wash == null) 120 else 48)
         line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(color.paleA(0.65f), Color.WHITE, color.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
     }
 
-    private fun halo(color: Int) = RadialGradient(0f, 0f, 1f,
-        intArrayOf(Color.argb(120, Color.red(color), Color.green(color), Color.blue(color)), Color.argb(62, Color.red(color), Color.green(color), Color.blue(color)), Color.TRANSPARENT),
-        floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    private fun halo(color: Int, alpha: Int): RadialGradient {
+        fun at(a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+        return RadialGradient(0f, 0f, 1f, intArrayOf(at(alpha), at((alpha * 62f / 120).roundToInt()), Color.TRANSPARENT),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    }
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -158,7 +160,16 @@ class Uplight(context: Context) : View(context) {
         invalidate()
     }
 
-    fun turn(index: Int, on: Boolean, animate: Boolean = true) { lamps.getOrNull(index)?.turn(on, animate) }
+    /** For a single [lamp], switch index 0 off and on without losing its [level]. */
+    fun turn(index: Int, on: Boolean, animate: Boolean = true) {
+        val lamp = lamps.getOrNull(index) ?: return
+        if (wash != null && !on) {
+            finishReveal()
+            revealNext = 0L
+            washLevel.stop()
+        }
+        lamp.turn(on, animate)
+    }
 
     /**
      * One lamp on a view as large as the glass. All distances in px. A zero [slitWidth] leaves the slit to the caller.
@@ -168,6 +179,7 @@ class Uplight(context: Context) : View(context) {
         if (this.wash == null) {
             if (lamps.isNotEmpty()) release()
             lamps = listOf(Lamp(true))
+            washLevel.move(1f, 0)
             stacked = false
         }
         if (this.wash != wash) {
@@ -175,12 +187,12 @@ class Uplight(context: Context) : View(context) {
             baking = null
             failed = false
             this.wash = wash
-            revealNext = revealMs
+            revealNext = if (lamps.single().on) revealMs else 0L
         }
         heightLimit = if (wash.limit == null) maxHeight else wash.above
         if (light == null) color = wash.color
         place(x, y, slitWidth)
-        if (prepared?.wash == wash) light()
+        if (lamps.single().on && prepared?.wash == wash) light()
     }
 
     /** Move the slit and any reveal in progress without changing the picture. */
@@ -193,7 +205,7 @@ class Uplight(context: Context) : View(context) {
 
     /** A drag sets the level directly. A step can take [durationMs] (550 in setup). */
     fun level(value: Float, durationMs: Long = 0) {
-        if (wash != null) lamps.single().move(value.coerceIn(0f, 1f), durationMs)
+        if (wash != null) washLevel.move(value.coerceIn(0f, 1f), if (lamps.single().on) durationMs else 0L)
     }
 
     /** The colors for rings and rims, including while the home's colors spread across the glass. */
@@ -202,6 +214,8 @@ class Uplight(context: Context) : View(context) {
     } ?: color
 
     private var wash: UplightMath.Wash? = null
+    // The dimmer and the switch fade independently. Even at its lowest level the lamp is still lit.
+    private val washLevel = Lamp(true)
     private var lampX = 0f
     private var lampY = 0f
     private var slitWidth = 0f
@@ -277,16 +291,17 @@ class Uplight(context: Context) : View(context) {
     }
 
     private fun drawWash(c: Canvas, wash: UplightMath.Wash) {
-        val level = lamps.single().level
-        val bmp = light()
+        val lamp = lamps.single()
+        val level = washLevel.level
+        val bmp = if (lamp.on) light() else light?.takeIf { lamp.level > 0f && lightIs?.wash == wash }
         if (bmp != null) {
-            val scale = wash.level.scale(level) * min(1f, heightLimit / wash.above)
+            val scale = wash.level.scale(level * lamp.level) * min(1f, heightLimit / wash.above)
             val half = wash.width * scale / 2
             box.set(lampX - half, lampY - wash.above * scale, lampX + half, lampY + wash.below * scale)
-            smooth.alpha = (wash.level.opacity(level) * 255).roundToInt()
+            smooth.alpha = (wash.level.opacity(level) * lamp.level * 255).roundToInt()
             front?.draw(c, smooth.alpha) ?: c.drawBitmap(bmp, null, box, smooth)
         }
-        if (slitWidth > 0f) slit(c, slitWidth, lampX, lampY - SLIT_DP * dp / 2, 1f)
+        if (slitWidth > 0f) slit(c, slitWidth, lampX, lampY - SLIT_DP * dp / 2, lamp.level)
     }
 
     /** The panel woke: one more try for a light there was no memory for. */
@@ -307,6 +322,8 @@ class Uplight(context: Context) : View(context) {
         finishReveal()
         revealNext = 0L
         lamps.forEach { it.stop() }
+        washLevel.stop()
+        tinted = null
         light = null
         lightIs = null
         baking = null
