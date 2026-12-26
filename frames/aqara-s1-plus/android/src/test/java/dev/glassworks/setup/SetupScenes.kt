@@ -140,6 +140,9 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         for ((n, did) in listOf("05b-signin-phone" to SignInServer.Phone.OPENED, "05c-signin-expired" to SignInServer.Phone.RAN_OUT, "05d-signin-failed" to SignInServer.Phone.FAILED))
             show(n, at(SetupFlow.SIGNIN).copy(phone = SetupSignals.PhoneSignIn(did, android.os.SystemClock.elapsedRealtime())))
         show("05e-signin-moved", at(SetupFlow.SIGNIN).copy(signinMoved = true))
+        s.page = { SetupOverlay.PageState.STUCK }
+        show("05f-signin-no-answer", at(SetupFlow.SIGNIN).copy(homes = homes.take(1)))
+        s.page = { SetupOverlay.PageState.READY }
         s.render(at(SetupFlow.SIGNIN))
         // Signed in: the second plate lands, and it says hi until its time is over.
         s.greet("Alex Rivera", light)
@@ -173,6 +176,6 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     companion object {
         /** How many scenes [all] has. */
-        const val COUNT = 39
+        const val COUNT = 40
     }
 }

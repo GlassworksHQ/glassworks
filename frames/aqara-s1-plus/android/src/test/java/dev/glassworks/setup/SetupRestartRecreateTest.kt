@@ -90,7 +90,7 @@ class SetupRestartRecreateTest {
     private fun GeckoPinHarness.setup() = (activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup).let { r -> (0 until r.childCount).map(r::getChildAt) }.filterIsInstance<SetupOverlay>().single()
 
     /** Nothing answers where the home should be, however the panel came by that address: there's a way on without a restart. */
-    private fun leadsOutOf(set: (dev.glassworks.KioskPrefs) -> Unit) = GeckoPinHarness(prefs = { online(); set(it); it.markSetupUpAtRestart(true) }).use { h ->
+    private fun leadsOutOf(waits: Boolean = false, set: (dev.glassworks.KioskPrefs) -> Unit) = GeckoPinHarness(prefs = { online(); set(it); it.markSetupUpAtRestart(true) }).use { h ->
         val http = object : dev.glassworks.auth.HttpPoster {
             override fun postForm(url: String, body: String) = -1 to ""
             override fun get(url: String, maxBytes: Int) = if (url.startsWith(THERE)) 200 to """{"name":"Home Assistant"}""" else -1 to ""
@@ -103,6 +103,10 @@ class SetupRestartRecreateTest {
             h.progress.onPageStop(h.session, false)
             h.advance(2_000)
             assertTrue("still at it: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
+            if (waits) {
+                h.advance(25_000)
+                assertTrue("the code says how it stands: ${h.setupTexts()}", "Scan to sign in" in h.setupTexts() && h.setupTexts().any { "Tap the arrow" in it })
+            }
             SetupEyes.button(h.setup(), "Back").performClick()
             h.advance(500)
             assertTrue(h.setupTexts().toString(), h.setupTexts().any { it.startsWith("Home Assistant didn't answer there.") })
@@ -119,9 +123,9 @@ class SetupRestartRecreateTest {
     }
 
     @Test fun anAddressSetInSettingsOrKilnThatDoesntAnswerIsNoDeadEnd() = leadsOutOf { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }
-    @Test fun aHomePickedBeforeTheRestartThatDoesntAnswerIsNoDeadEnd() = leadsOutOf { it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home", chosen = true) }
+    @Test fun aHomePickedBeforeTheRestartThatDoesntAnswerIsNoDeadEnd() = leadsOutOf(waits = true) { it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home", chosen = true) }
 
-    /** Behind a settings PIN an address that was set stays as it is. */
+    /** Behind a settings PIN an address that was set stays as it is, and so does the Wi-Fi: the arrow's page asks for the PIN before it shows a network. */
     @Test fun anAddressBehindThePinStays() = GeckoPinHarness(prefs = {
         online()
         it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
@@ -130,9 +134,20 @@ class SetupRestartRecreateTest {
     }).use { h ->
         try {
             h.advance(2_000)
+            h.progress.onPageStop(h.session, false)
+            h.advance(25_000)
+            assertTrue("nothing of an arrow: ${h.setupTexts()}", "Home Assistant hasn't answered yet." in h.setupTexts())
             SetupEyes.button(h.setup(), "Back").performClick()
             h.advance(500)
-            assertTrue("to Wi-Fi, as before: ${h.setupTexts()}", "You're online" in h.setupTexts())
+            assertTrue("only that it's online: ${h.setupTexts()}", "You're online" in h.setupTexts() && !h.setup().listsNetworks)
+            SetupEyes.button(h.setup(), "Use another network").performClick()
+            h.advance(500)
+            val menu = h.rootChildren().filterIsInstance<dev.glassworks.settings.KioskSettingsOverlay>().single()
+            assertTrue("it asks for the PIN", menu.isShowing)
+            assertFalse("and shows no network: ${h.setupTexts()}", h.setup().listsNetworks || "Which Wi-Fi is yours?" in h.setupTexts())
+            menu.hide()
+            h.advance(3_000)
+            assertFalse("nor without it", h.setup().listsNetworks)
         } finally { h.app.glassworks.pinLock(h.app).clear() }
     }
 

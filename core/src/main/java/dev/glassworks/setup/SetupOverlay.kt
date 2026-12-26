@@ -1661,6 +1661,9 @@ class SetupOverlay(
         if (phone == SignInServer.Phone.FAILED) { trouble = true; low = true }
         cardTitle.put(title)
         cardBody.put(body)
+        // The phone gets nowhere either then. It may only be starting again, so the code stays.
+        if (page() == PageState.STUCK && m.wifi.online && !m.preview) showStatus(if (homeBack) T("onboarding.signin.no_answer.arrow") else T("onboarding.signin.no_answer"), MU)
+        else status.visibility = View.GONE
         plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 

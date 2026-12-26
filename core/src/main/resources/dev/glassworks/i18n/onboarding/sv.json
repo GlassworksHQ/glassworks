@@ -284,5 +284,7 @@
   "onboarding.phone.add": "Lägg till",
   "onboarding.phone.integration": "ESPHome",
   "onboarding.wifi.close": "Stäng",
-  "onboarding.done.opening_name": "Öppnar {name}."
+  "onboarding.done.opening_name": "Öppnar {name}.",
+  "onboarding.signin.no_answer": "Home Assistant har inte svarat än.",
+  "onboarding.signin.no_answer.arrow": "Home Assistant har inte svarat än. Tryck på pilen för att prova en annan adress."
 }

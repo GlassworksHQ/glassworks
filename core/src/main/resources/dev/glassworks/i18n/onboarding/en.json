@@ -288,5 +288,7 @@
   "onboarding.phone.add": "Add",
   "onboarding.phone.integration": "ESPHome",
   "onboarding.wifi.close": "Close",
-  "onboarding.done.opening_name": "Opening {name}."
+  "onboarding.done.opening_name": "Opening {name}.",
+  "onboarding.signin.no_answer": "Home Assistant hasn't answered yet.",
+  "onboarding.signin.no_answer.arrow": "Home Assistant hasn't answered yet. Tap the arrow to try another address."
 }

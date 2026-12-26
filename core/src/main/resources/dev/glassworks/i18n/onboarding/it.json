@@ -284,5 +284,7 @@
   "onboarding.phone.add": "Aggiungi",
   "onboarding.phone.integration": "ESPHome",
   "onboarding.wifi.close": "Chiudi",
-  "onboarding.done.opening_name": "Apro {name}."
+  "onboarding.done.opening_name": "Apro {name}.",
+  "onboarding.signin.no_answer": "Home Assistant non ha ancora risposto.",
+  "onboarding.signin.no_answer.arrow": "Home Assistant non ha ancora risposto. Tocca la freccia per provare un altro indirizzo."
 }

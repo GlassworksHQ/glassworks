@@ -60,7 +60,7 @@ class SetupShapesTest {
     }
 
     /** The scenes that go on by themselves, or by something on a row or on a phone. */
-    private val byThemselves = setOf("02a", "02b", "02d", "02e", "02f", "02g", "02i", "02m", "03", "03b", "03f", "05", "05b", "05c", "05d", "05e", "06", "07", "14")
+    private val byThemselves = setOf("02a", "02b", "02d", "02e", "02f", "02g", "02i", "02m", "03", "03b", "03f", "05", "05b", "05c", "05d", "05e", "05f", "06", "07", "14")
 
     /** Only a list, or tiles, may be longer than the screen; everything else is there at once, at the usual size of letters. */
     private fun nothingCut(at: String, s: View, w: Int, h: Int) {
