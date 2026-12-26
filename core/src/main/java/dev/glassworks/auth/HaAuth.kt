@@ -356,6 +356,7 @@ object HaAuth {
     @Synchronized // with startServer, which makes the store: a reset never runs between its read of the saved copy and this
     fun forgetPendingSignIns(context: Context): Boolean {
         init(context)
+        approval?.stop()
         signInStates?.clear()
         return try { prefs.pendingSignIns = null; true } catch (e: SignInNotStored) { AuthLog.w(e.message ?: "pending sign-ins not removed"); false }
     }

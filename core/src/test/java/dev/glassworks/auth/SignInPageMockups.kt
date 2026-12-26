@@ -12,7 +12,7 @@ import java.io.File
 /**
  * The pages the panel serves from its QR codes (#63), as HTML files to render in a browser at phone and
  * desktop sizes. Illustrative values only. Skipped unless asked:
- *   ./gradlew :kiosk:testDebugUnitTest --tests '*SignInPageMockups*' -Ps1MockupDir=<dir>
+ *   ./gradlew :glassworks-core:testDebugUnitTest --tests '*SignInPageMockups*' -Ps1MockupDir=<dir>
  */
 class SignInPageMockups {
     private val ha = "http://homeassistant.local:8123"
@@ -27,8 +27,14 @@ class SignInPageMockups {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", System.getProperty("s1.mockupDir") != null)
         val server = SignInServer(0, { ha }, HaTokenClient(UrlConnectionPoster()), { _, _ -> })
         save("01-sign-in", server.handle(SignInServer.Request("GET", "/signin", emptyMap(), emptyMap())))
-        save("02-signed-in", SignInServer.page(200, "OK", "Panel signed in", "It's loading your dashboard now. You can close this page.", Look.DONE,
-            tile = SignInServer.haTile(ha, dot = true)))
+        val auth = dev.glassworks.i18n.Catalog("auth")
+        save("02-signed-in", SignInServer.page(200, "OK", auth("auth.page.done.title"), auth("auth.page.done.body"), Look.DONE,
+            tile = SignInServer.haTile(ha, dot = true), footHtml = SignInServer.MANAGE_FOOT))
+        for ((device, name) in listOf("s1" to "Aqara S1 Plus", "tablet" to "Pixel Tablet")) {
+            for (state in PanelPage.State.entries) {
+                save("add-$device-${state.name.lowercase()}", PanelPage.draw(state, name, "Harbour House", entry = "Garden light"))
+            }
+        }
         save("03-thread", SignInServer.page(200, "OK", "Share your Thread network", "The panel joins it as a Thread router.", Look.START,
             tile = SignInServer.infoTile("Sign in as a Home Assistant <b>administrator</b>. The panel uses it once to copy the network's settings, then signs out."),
             button = SignInServer.button("Continue to Home Assistant", SignInServer.THREAD_CONTINUE), foot = "Your network key is never shown or logged."))

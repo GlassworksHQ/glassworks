@@ -1668,7 +1668,9 @@ class SetupOverlay(
             m.haChecking -> HA_CHECKING
             else -> T("onboarding.ha.waiting")
         })
-        m.differentEntry?.let { showStatus(addText("auth.add.remove", "entry" to it), ROSE) }
+        val different = m.differentEntry
+        if (different != null) showStatus(addText("auth.add.remove", "entry" to different), ROSE)
+        else status.visibility = View.GONE
         // Shared with the hotspot's card, so it may be there still.
         if (waiting.parent !== addSteps) { (waiting.parent as? ViewGroup)?.removeView(waiting); addSteps.addView(waiting, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) }) }
         showPhone(steps)
