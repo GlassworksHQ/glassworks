@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.addPeriodicCheck
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.removePeriodicCheck
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.scheduleTick
 import org.json.JSONArray
@@ -233,6 +234,44 @@ class GuardedCardCallbacksTest {
 
     @Test fun aNewCheckDuringASecondBoundaryDoesNotDelayThePendingTick() =
         assertPendingTick(30_000L, listOf(30))
+
+    @Test fun anOverdueTickRunsOnceAfterTheMainThreadFinishesRegisteringCards() {
+        val vv = oneView(JSONObject().put("type", "markdown").put("content", "a"))
+        var ticks = 0
+        try {
+            VitroClock.freeze(59_900L)
+            vv.addPeriodicCheck({ ticks++ })
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500))
+            VitroClock.freeze(60_400L)
+            assertEquals(0, ticks)
+            vv.addPeriodicCheck({})
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, ticks)
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            assertEquals(1, ticks)
+        } finally {
+            VitroClock.reset()
+        }
+    }
+
+    @Test fun removingTheLastCheckAllowsALaterOneToScheduleItsOwnTick() {
+        val vv = oneView(JSONObject().put("type", "markdown").put("content", "a"))
+        val old: (Boolean) -> Unit = { throw AssertionError("removed check ran") }
+        var ticks = 0
+        try {
+            VitroClock.freeze(59_900L)
+            vv.addPeriodicCheck(old)
+            vv.removePeriodicCheck(old)
+            VitroClock.freeze(60_400L)
+            vv.addPeriodicCheck({ ticks++ })
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            assertEquals(0, ticks)
+            ShadowLooper.idleMainLooper(59, TimeUnit.SECONDS)
+            assertEquals(1, ticks)
+        } finally {
+            VitroClock.reset()
+        }
+    }
 
     private fun assertPendingTick(offset: Long, existing: List<Int>) {
         val vv = oneView(JSONObject().put("type", "markdown").put("content", "a"))

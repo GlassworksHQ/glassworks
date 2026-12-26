@@ -404,8 +404,10 @@ class VitroView(
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
+    internal var nextTickUptime = Long.MAX_VALUE
     internal val periodicTick = object : Runnable {
         override fun run() {
+            nextTickUptime = Long.MAX_VALUE
             runPeriodicChecks(catchUp = false)
             scheduleTick()
         }
@@ -1180,7 +1182,7 @@ class VitroView(
         scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()
         viewTreeObserver.removeOnPreDrawListener(drawTogether)
-        removeCallbacks(periodicTick)
+        cancelPeriodicTick()
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()

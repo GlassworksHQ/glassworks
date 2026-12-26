@@ -19,13 +19,18 @@ internal typealias PeriodicCheck = (catchUp: Boolean) -> Unit
 internal fun VitroView.addPeriodicCheck(check: PeriodicCheck, boundaries: List<Int> = emptyList()) {
     periodicChecks += check
     if (boundaries.isNotEmpty()) checkBoundaries[check] = boundaries
-    if (isAttachedToWindow) scheduleTick(keepPending = periodicChecks.size > 1)
+    if (isAttachedToWindow) scheduleTick()
 }
 
 internal fun VitroView.removePeriodicCheck(check: PeriodicCheck) {
     periodicChecks -= check
     checkBoundaries -= check
-    if (periodicChecks.isEmpty()) removeCallbacks(periodicTick)
+    if (periodicChecks.isEmpty()) cancelPeriodicTick()
+}
+
+internal fun VitroView.cancelPeriodicTick() {
+    removeCallbacks(periodicTick)
+    nextTickUptime = Long.MAX_VALUE
 }
 
 /**
@@ -35,7 +40,7 @@ internal fun VitroView.removePeriodicCheck(check: PeriodicCheck) {
  */
 internal fun VitroView.followPeriodicChecks() {
     if (!nativeShown) {
-        removeCallbacks(periodicTick)
+        cancelPeriodicTick()
         return
     }
     if (periodicChecks.isEmpty() || !isAttachedToWindow) return
@@ -72,16 +77,13 @@ internal fun VitroView.secondBoundaries(conds: List<VisibilityCondition>): List<
  * Next tick just after the coming minute boundary, so `after: "07:00"` flips at 07:00, not up to 60 s late; or
  * sooner, just after a bound with seconds (`08:00:30`) when one comes first.
  */
-internal fun VitroView.scheduleTick(keepPending: Boolean = false) {
-    removeCallbacks(periodicTick)
+internal fun VitroView.scheduleTick() {
     // Nobody sees the dashboard (HA's frontend in front, the activity behind, the screen off): no checks until it
     // shows again, when [followPeriodicChecks] runs them at once.
     if (periodicChecks.isEmpty() || !nativeShown) return
     val now = VitroClock.now()
-    // A check registered just after the boundary must still wake the others at :00.250.
     val grace = 250L
-    val untilTick = grace - now % PERIODIC_CHECK_MS
-    var delay = if (keepPending && untilTick >= 0) untilTick else PERIODIC_CHECK_MS + untilTick
+    var delay = PERIODIC_CHECK_MS - now % PERIODIC_CHECK_MS + grace
     if (checkBoundaries.isNotEmpty()) {
         // In the zone the conditions are read in: the profile's, which can be another one than the panel's.
         val cal = java.util.Calendar.getInstance(HaLocale.timeZone()).apply { timeInMillis = now }
@@ -90,11 +92,13 @@ internal fun VitroView.scheduleTick(keepPending: Boolean = false) {
             cal.get(java.util.Calendar.SECOND)
         val msInSecond = cal.get(java.util.Calendar.MILLISECOND)
         for (b in checkBoundaries.values.flatten()) {
-            val ahead = ((b - nowSec) % 86_400 + 86_400) % 86_400
-            if (ahead == 0 && !keepPending) continue
-            val ms = ahead * 1_000L - msInSecond + grace
-            if (ms in 0 until delay) delay = ms
+            val ahead = (b - nowSec).mod(86_400)
+            if (ahead > 0) delay = minOf(delay, ahead * 1_000L - msInSecond + grace)
         }
     }
-    postDelayed(periodicTick, delay)
+    // A card being built can run past the deadline of a tick still waiting on the main thread.
+    val due = android.os.SystemClock.uptimeMillis() + delay
+    if (due >= nextTickUptime) return
+    cancelPeriodicTick()
+    if (postDelayed(periodicTick, delay)) nextTickUptime = due
 }
