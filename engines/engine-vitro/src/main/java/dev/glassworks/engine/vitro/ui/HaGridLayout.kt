@@ -240,13 +240,13 @@ internal class HaGridLayout(
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
         failedChildren?.let { if (it.remove(child) && it.isEmpty()) failedChildren = null }
-        cull?.owner?.removed(child)
+        cull?.removed(child)
     }
 
     // A card placed in its slot (a chunk of a sliced build) may not change the grid's size: the culling looks again.
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
-        cull?.owner?.onLayout()
+        cull?.onLayout()
     }
 
     private fun span(child: View): Int {

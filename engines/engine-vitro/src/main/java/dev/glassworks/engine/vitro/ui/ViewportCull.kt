@@ -124,6 +124,18 @@ internal class ViewportCull(private val scroll: ScrollView) {
             allSkipped = false
         }
 
+        /** This column may have changed while it was out of the scroller's list. */
+        fun onLayout() {
+            reset()
+            owner.onLayout()
+        }
+
+        /** A removed child may be used again outside this column. */
+        fun removed(child: View) {
+            owner.clear(child)
+            onLayout()
+        }
+
         fun update(top: Int, bandHeight: Int) {
             if (height == bandHeight && top in first..last && !view.isLayoutRequested) return
             height = bandHeight
@@ -168,12 +180,6 @@ internal class ViewportCull(private val scroll: ScrollView) {
             }
             return true
         }
-    }
-
-    /** A removed child may be used again outside this column. */
-    fun removed(child: View) {
-        clear(child)
-        onLayout()
     }
 
     private fun clear(child: View) {
@@ -238,7 +244,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
             if (v is CullableContainer && v.cullsChildren && v is ViewGroup) {
                 if (v.cull == null) {
                     // A card that grows, a chunk of the build that lands: the places in the column change.
-                    v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> v.cull?.owner?.onLayout() }
+                    v.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> v.cull?.onLayout() }
                 }
                 found += v.cull?.takeIf { it.owner === this } ?: Column(this, v).also { v.cull = it }
                 return

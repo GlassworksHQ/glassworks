@@ -82,14 +82,13 @@ class DenseScrollTest {
         val end = 200 * 64 - scroll.height
         assertEquals(end, content.height - scroll.height)
         val bean = ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
-        val thread = Thread.currentThread().id
         fun sweep(): Long {
             var bytes = 0L
             for (y in 0..end step 16) {
                 scroll.scrollTo(0, y)
-                val before = bean.getThreadAllocatedBytes(thread)
+                val before = bean.currentThreadAllocatedBytes
                 cull.onScrolled()
-                bytes += bean.getThreadAllocatedBytes(thread) - before
+                bytes += bean.currentThreadAllocatedBytes - before
             }
             return bytes
         }
@@ -176,7 +175,52 @@ class DenseScrollTest {
         assertFalse(cull.skips(card))
     }
 
-    @Test fun claimsWithRoomDoNotVisitOtherCardsAndRechecksDoNotHashThem() {
+    @Test fun aSectionChangedWhileDetachedDrawsItsNewFirstCardAtTheSameOffset() {
+        val content = FrameLayout(activity)
+        // A layout requested during the first column's pause drops the list while the pass finishes the second.
+        val first = grid()
+        first.addView(object : CardSurface(testContext(activity)) {
+            override fun onPausedChanged(paused: Boolean) {
+                if (paused) cull.onLayout()
+            }
+        }, HaGridLayout.LayoutParams(1, 64))
+        content.addView(first, FrameLayout.LayoutParams(320, 64).apply { topMargin = 800 })
+        val section = grid()
+        section.setPadding(0, 500, 0, 0)
+        section.addView(Card(), HaGridLayout.LayoutParams(1, 64))
+        content.addView(section, 320, 640)
+        show(content)
+        assertTrue(section.cull!!.allSkipped)
+        content.removeView(section)
+        cull.update()
+        val added = Card()
+        section.setPadding(0, 0, 0, 0)
+        section.addView(added, 0, HaGridLayout.LayoutParams(1, 64))
+        content.addView(section)
+        assertFalse("a reattached section can draw before the posted update", section.cull!!.allSkipped)
+        ShadowLooper.idleMainLooper()
+        cull.update()
+        assertEquals(0, section.top + added.top)
+        assertFalse("the new first card must draw", section.cull!!.allSkipped)
+        assertFalse(cull.skips(section.getChildAt(1)))
+    }
+
+    @Test fun replacingACardDoesNotKeepEveryOldTreeUntilTheBudgetFills() {
+        val root = FrameLayout(activity)
+        val budget = LayerPool.CardLayerBudget(LayerPool.BIG_LAYER_BUDGET_BYTES).apply { roots += root }
+        val cards = List(200) { Card() }
+        for (card in cards) {
+            root.removeAllViews()
+            root.addView(card)
+            assertTrue(budget.claim(card, 16, 16))
+            card.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        }
+        assertTrue(budget.holds(cards.last()))
+        assertTrue("at most one small batch remains", cards.count(budget::holds) <= 16)
+        assertEquals(LayerPool.layerBytes(16, 16), budget.used)
+    }
+
+    @Test fun growingClaimsCostLinearWorkAndRechecksDoNotHashCards() {
         val one = LayerPool.layerBytes(16, 16)
         val pool = LayerPool(activity)
         val root = FrameLayout(activity)
@@ -188,7 +232,10 @@ class DenseScrollTest {
         }
         layers = 0
         for (card in cards) assertTrue(budget.claim(card, 16, 16))
-        assertEquals(0, layers)
+        assertTrue("layer checks while growing: $layers", layers < 2 * cards.size)
+        layers = 0
+        for (card in cards) assertTrue(budget.claim(card, 16, 16))
+        assertEquals("steady claims visit no other cards", 0, layers)
         hashes = 0
         for (card in cards) assertTrue(pool.again(card))
         assertEquals(0, hashes)

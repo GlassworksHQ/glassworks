@@ -134,6 +134,7 @@ internal class LayerPool(context: Context) {
 
         private val held = LinkedHashMap<View, Share>()
         private var usedBytes = 0L
+        private var pruneAt = MIN_PRUNE_SIZE
 
         /** The view's tree and its pinned cards' frame, once built: a card under neither has left the view. */
         val roots = ArrayList<View>(2)
@@ -151,6 +152,7 @@ internal class LayerPool(context: Context) {
             parked = held.keys.toList().onEach { it.setLayerType(View.LAYER_TYPE_NONE, null) }
             held.clear()
             usedBytes = 0
+            pruneAt = MIN_PRUNE_SIZE
         }
 
         /** Layers may be claimed again; answers the cards that had one. */
@@ -171,17 +173,16 @@ internal class LayerPool(context: Context) {
             if (parked != null) return false
             remove(card)
             val bytes = layerBytes(w, h)
+            if (held.size >= pruneAt || bytes > limit - usedBytes) prune()
             if (bytes > limit - usedBytes && !makeRoom(bytes, rank)) return false
             held[card] = Share(bytes, rank)
             usedBytes += bytes
             return true
         }
 
-        /** Only a full budget needs to check the other cards. Evict none if even all of them wouldn't suffice. */
+        /** Evict none if even all the lower ranks wouldn't suffice. */
         private fun makeRoom(bytes: Long, rank: Int): Boolean {
-            prune()
             var room = limit - usedBytes
-            if (room >= bytes) return true
             if (rank == 0 || bytes > limit) return false
             val candidates = held.entries.filter { it.value.rank < rank }.reversed().sortedBy { it.value.rank }
             var count = 0
@@ -195,6 +196,10 @@ internal class LayerPool(context: Context) {
             return true
         }
 
+        /**
+         * A replaced card can keep its whole tree alive even when its layer is tiny. Check when the number held
+         * doubles, so a growing view pays for a linear number of checks across all its claims.
+         */
         private fun prune() {
             val entries = held.entries.iterator()
             while (entries.hasNext()) {
@@ -203,6 +208,7 @@ internal class LayerPool(context: Context) {
                 usedBytes -= share.bytes
                 entries.remove()
             }
+            pruneAt = maxOf(MIN_PRUNE_SIZE, held.size * 2)
         }
 
         private fun remove(card: View) {
@@ -229,6 +235,9 @@ internal class LayerPool(context: Context) {
     }
 
     companion object {
+        /** Batch replacements on small views so a handful of cards can lay out without scanning one another. */
+        private const val MIN_PRUNE_SIZE = 16
+
         /**
          * Takes every hardware layer off the views between [island] and the VitroView holding it ([cacheCardAsLayer]):
          * an island attached into a card that already has a layer (an auto-entities or conditional child made later,

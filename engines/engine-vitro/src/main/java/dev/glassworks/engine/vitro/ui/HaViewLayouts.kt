@@ -320,12 +320,12 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
 
     override fun onViewAdded(child: View) {
         super.onViewAdded(child)
-        cull?.owner?.onLayout()
+        cull?.onLayout()
     }
 
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
-        cull?.owner?.removed(child)
+        cull?.removed(child)
     }
 
     override fun drawChild(canvas: android.graphics.Canvas, child: View, drawingTime: Long): Boolean {
