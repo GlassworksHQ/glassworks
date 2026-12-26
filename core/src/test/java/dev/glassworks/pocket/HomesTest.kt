@@ -79,7 +79,7 @@ class HomesTest {
         val home = prefs().homes!!.all.single()
         assertEquals("what the app kept so far is this home's", "", home.space)
         assertTrue(home.used)
-        assertFalse("the id says nothing of the address", home.id.contains("192") || home.id.contains("home"))
+        assertEquals("the id says nothing of the address: it is random", 4, java.util.UUID.fromString(home.id).version())
         assertFalse("one place for a sign-in", app.getSharedPreferences("auth", 0).contains("refresh_token"))
     }
 

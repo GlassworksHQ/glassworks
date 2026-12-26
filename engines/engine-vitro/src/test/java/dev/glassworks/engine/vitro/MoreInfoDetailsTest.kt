@@ -16,7 +16,6 @@ import android.os.Looper
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
@@ -62,10 +61,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
-import org.robolectric.annotation.RealObject
-import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowLog
-import org.robolectric.shadows.ShadowTextView
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter.from
 
@@ -527,20 +523,6 @@ class MoreInfoDetailsTest {
                     File(dir!!, "$name-${if (dark) "dark" else "light"}-$id$mode.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                 }
             }
-        }
-    }
-
-    /** TextView on a panel whose own style spaces lines out, as the Aqara S1's does. */
-    @Implements(TextView::class)
-    class SpacedText : ShadowTextView() {
-        @RealObject private lateinit var real: TextView
-
-        @Implementation
-        @Suppress("TestFunctionName")
-        override fun __constructor__(context: Context, attrs: AttributeSet?, style: Int, styleRes: Int) {
-            val int = Int::class.javaPrimitiveType
-            Shadow.invokeConstructor(TextView::class.java, real, from(Context::class.java, context), from(AttributeSet::class.java, attrs), from(int, style), from(int, styleRes))
-            real.setLineSpacing(0f, 1.1f)
         }
     }
 
