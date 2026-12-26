@@ -133,7 +133,7 @@ class DeviceParityReportTest {
 
         /**
          * Whether [check] passes by a clear margin ([CLEAR_MARGIN]: ink at most 11.5%, SSIM at least 0.65, a region
-         * under Δ 0.077, weight and width within their gate over 1.3, size under 1.54 px, chrome-pos under 1.54 px,
+         * under Δ 0.038, weight and width within their gate over 1.3, size under 1.54 px, chrome-pos under 1.54 px,
          * chrome-color under Δ 0.038), so a known entry dropped for it can't fail the next run by landing on the gate's
          * other side. Text is exact: it passes when the card shows none of that kind. A weight or width no run measured
          * passes only when the texts match (else the runs weren't compared at all), and never on a capture that left

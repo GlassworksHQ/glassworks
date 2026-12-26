@@ -30,7 +30,7 @@ class GraphWorkLeftTest {
     private val slow = 900L
 
     @Test fun aSlowJobOnAnyOfItsThreadsLandsFirst() {
-        for (on in listOf(graph, GraphWork.lines, ImagePool.executor)) {
+        for (on in listOf(graph, GraphWork.lines, GraphWork.labels, ImagePool.executor)) {
             var landed = false
             GraphWork.run(main, { Thread.sleep(slow) }, on) { landed = true }
             assertEquals("none is left behind", before, graphWorkLeft())

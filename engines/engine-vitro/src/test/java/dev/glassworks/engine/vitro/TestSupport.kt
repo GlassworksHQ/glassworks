@@ -292,6 +292,8 @@ class FakeHaServer {
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
 
+    val todoItems = org.json.JSONArray()
+
     /** `weather/subscribe_forecast`'s first event: the forecast list (HA's `forecast` array). */
     @Volatile var forecast: org.json.JSONArray = org.json.JSONArray(
         """[{"datetime": "2026-11-25T12:00:00+00:00", "condition": "sunny", "temperature": 14.0, "templow": 6.0}]""",
@@ -732,7 +734,7 @@ class FakeHaServer {
             }
             "todo/item/subscribe" -> {
                 ok(sock, id, JSONObject.NULL)
-                event(sock, id, JSONObject().put("items", org.json.JSONArray()))
+                event(sock, id, JSONObject().put("items", todoItems))
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
@@ -1019,9 +1021,10 @@ internal fun graphWorkLeft(): Int {
     val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
     while (GraphWork.pending.get() > graphJobsLost) {
         if (System.nanoTime() > until) fail("an earlier test's graph jobs have been starting new ones for 30 s")
-        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1)
-        getThrough(GraphWork.lines, 1)
-        getThrough(ImagePool.executor, ImagePool.THREADS)
+        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1, until)
+        getThrough(GraphWork.lines, 1, until)
+        getThrough(GraphWork.labels, 1, until)
+        getThrough(ImagePool.executor, ImagePool.THREADS, until)
         if (main.isIdle) { graphJobsLost = GraphWork.pending.get(); break }
         main.idle()
     }
@@ -1029,10 +1032,20 @@ internal fun graphWorkLeft(): Int {
 }
 
 /** Waits until [on], [threads] threads that take their jobs in order, is done with all it had: each of them holds an empty job at once then. */
-private fun getThrough(on: Executor, threads: Int) {
+private fun getThrough(on: Executor, threads: Int, until: Long) {
     val all = CountDownLatch(threads)
-    repeat(threads) { on.execute { all.countDown(); all.await(30, TimeUnit.SECONDS) } }
-    if (!all.await(30, TimeUnit.SECONDS)) fail("a graph or picture job of an earlier test has been running for 30 s")
+    // Only the caller can release a worker. Otherwise a worker that times out could take a second
+    // place at the barrier while another thread is still busy with an earlier test.
+    val release = CountDownLatch(1)
+    try {
+        repeat(threads) { on.execute { all.countDown(); release.await() } }
+        val remaining = until - System.nanoTime()
+        if (remaining <= 0 || !all.await(remaining, TimeUnit.NANOSECONDS)) {
+            fail("an earlier test's graph or picture jobs have not finished within 30 s")
+        }
+    } finally {
+        release.countDown()
+    }
 }
 
 /** Those known to be lost, so that only the first test after one asks the threads. */

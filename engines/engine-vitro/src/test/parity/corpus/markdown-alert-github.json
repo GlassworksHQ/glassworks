@@ -1,0 +1,14 @@
+{
+ "title": "All five GitHub markers, mixed case, strong text and a link (#4571)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "> [!NOTE]\n> Dryer on\n\n> [!tip]\n> **Save** power\n\n> [!Important]\n> [Doors](/doors)\n\n> [!WARNING]\n> Low battery\n\n> [!caution]\n> Leak"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

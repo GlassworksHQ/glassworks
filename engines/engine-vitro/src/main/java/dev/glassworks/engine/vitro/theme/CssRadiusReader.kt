@@ -2,10 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.engine.vitro.cards
+package dev.glassworks.engine.vitro.theme
 
-import dev.glassworks.engine.vitro.theme.CssLength
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
 
 /**
@@ -18,7 +16,11 @@ internal class CssRadiusReader(value: String, private val em: Float) {
     private var depth = 0
     private var tooDeep = false
 
-    /** A unit, a function or a second set of corners that only the browser reads. Says nothing when [read] gives null. */
+    /** The heights after a slash, or null when the widths apply down the sides too. */
+    var heights: List<CssLength.Value>? = null
+        private set
+
+    /** A unit or function that only the browser reads. Says nothing when [read] gives null. */
     var unread = false
         private set
 
@@ -44,8 +46,7 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         if (at < css.length) {
             // `8px / 4px`: the corners' heights.
             if (css[at++] != '/') return null
-            unread = true
-            set() ?: return null
+            heights = set() ?: return null
         }
         return across.takeIf { at == css.length }
     }
@@ -106,6 +107,13 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         return when (val unit = word()) {
             "" -> Part(Kind.NUMBER, n)
             "px" -> Part(Kind.LENGTH, n)
+            // CSS Values 4 §6.2: 1in = 96px = 72pt = 6pc = 2.54cm, and 1Q is a quarter millimetre.
+            "in" -> Part(Kind.LENGTH, n * 96f)
+            "pt" -> Part(Kind.LENGTH, n * (96f / 72f))
+            "pc" -> Part(Kind.LENGTH, n * 16f)
+            "cm" -> Part(Kind.LENGTH, n * (96f / 2.54f))
+            "mm" -> Part(Kind.LENGTH, n * (96f / 25.4f))
+            "q" -> Part(Kind.LENGTH, n * (96f / 101.6f))
             "em" -> Part(Kind.LENGTH, n * em)
             "rem" -> Part(Kind.LENGTH, n * CssLength.HA_ROOT_FONT_PX)
             else -> if (unit in UNITS) Part(Kind.LENGTH, n).also { if (n != 0f) unread = true } else null
@@ -217,21 +225,37 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         return function()
     }
 
-    private companion object {
-        const val DEEPEST = 32
+    companion object {
+        private val KEYWORDS = setOf("inherit", "initial", "unset", "revert", "revert-layer")
+
+        // A bad declaration drops out before the cascade. A var() still competes, even when substitution
+        // will make the winner invalid and leave square corners.
+        fun validDeclaration(value: String): Boolean =
+            value.lowercase(Locale.ROOT) in KEYWORDS || CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).read() != null
+
+        /** Only a fixed radius common to both axes can use the usual round rectangle. */
+        fun fixed(value: String, fontScale: Float): Float? {
+            val reader = CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX * fontScale)
+            val across = reader.read() ?: return 0f
+            val first = across.first()
+            if (reader.unread || first.isPercent || across.any { it != first } || reader.heights?.any { it != first } == true) return null
+            return first.amount
+        }
+
+        private const val DEEPEST = 32
 
         /** Corners shrink to their box: any length past the largest one is the same. */
-        const val HUGE = 1e6f
+        private const val HUGE = 1e6f
 
-        /** The lengths of CSS that Vitro doesn't work out: of the window, of a font's measures, and those of print. */
-        val UNITS = HashSet<String>().apply {
+        /** The lengths of CSS that Vitro doesn't work out: of the viewport, a container or a font's measures. */
+        private val UNITS = HashSet<String>().apply {
             for (u in listOf("vw", "vh", "vi", "vb", "vmin", "vmax")) for (size in listOf("", "s", "l", "d")) add(size + u)
             for (u in listOf("ex", "ch", "cap", "ic", "lh")) { add(u); add("r$u") }
-            addAll(listOf("cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax", "cm", "mm", "q", "in", "pc", "pt"))
+            addAll(listOf("cqw", "cqh", "cqi", "cqb", "cqmin", "cqmax"))
         }
-        val SAME_KIND = setOf("min", "max", "clamp", "round", "mod", "rem", "abs", "hypot")
-        val NUMBERS = setOf("sign", "sqrt", "pow", "exp", "log", "sin", "cos", "tan")
-        val ROUNDINGS = setOf("nearest", "up", "down", "to-zero")
-        val CONSTANTS = mapOf("pi" to Math.PI.toFloat(), "e" to Math.E.toFloat(), "infinity" to Float.POSITIVE_INFINITY, "nan" to Float.NaN)
+        private val SAME_KIND = setOf("min", "max", "clamp", "round", "mod", "rem", "abs", "hypot")
+        private val NUMBERS = setOf("sign", "sqrt", "pow", "exp", "log", "sin", "cos", "tan")
+        private val ROUNDINGS = setOf("nearest", "up", "down", "to-zero")
+        private val CONSTANTS = mapOf("pi" to Math.PI.toFloat(), "e" to Math.E.toFloat(), "infinity" to Float.POSITIVE_INFINITY, "nan" to Float.NaN)
     }
 }
