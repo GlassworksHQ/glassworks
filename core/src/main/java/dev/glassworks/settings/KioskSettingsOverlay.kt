@@ -286,6 +286,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun askPin(m: Model) {
         val l = lock ?: return
         menu.visibility = View.GONE
+        pad.colors = themeLight()
         pad.ask(l, overview?.address?.invoke(), l.trustsHome(), opened = {
             locked = false
             closePad()
@@ -302,6 +303,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** The keypad for a new PIN, over the page, which is drawn again after. */
     private fun choosePin(i: SettingsItem.SignIn) {
         menu.visibility = View.GONE
+        pad.colors = themeLight()
         pad.choose(i) { closePad(); build() }
         requestFocus()
     }
@@ -721,12 +723,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
     }
 
-    /** One white button a page (#4449): Done, unless something needs a look and the page has the way to it. */
+    /** One white button a page (#4449): Done, unless a sheet is open or something needs a look and the page has the way to it. */
     private fun quietDone() {
-        val quiet = page.getChildAt(0) === overviewPage && overviewPage.hasPrimary
+        val quiet = sheet.isOpen || page.getChildAt(0) === overviewPage && overviewPage.hasPrimary
         g.quiet(pageDone, quiet, BAR_INSET_DP)
         // The sidebar stands beside the page, the narrow list by itself.
-        g.quiet(listDone, if (narrow == true) listPage.hasPrimary else quiet, if (narrow == true) BAR_INSET_DP else 0f)
+        g.quiet(listDone, if (narrow == true) sheet.isOpen || listPage.hasPrimary else quiet, if (narrow == true) BAR_INSET_DP else 0f)
         // The Overview's first cards stay readable to the screen's edge.
         scroll.setFadingEdgeLength(px(if (page.getChildAt(0) === overviewPage) 14f else 36f))
     }
@@ -1446,10 +1448,10 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      * The sheet a row opens (not in the design: the rows' chevrons open it): a typed value, a duration's
      * choices, a time window, or a question before a change. A sheet with a text field sits near the top, and makes do
      * with less while the keyboard is up ([arrange]), so its fields and its button stay in view; one without (a question,
-     * choices) sits in the middle of the screen (#2825).
+     * choices) sits in the middle of the screen (#2825). Its button is the white one while it's open ([quietDone]).
      */
     private inner class Sheet {
-        private val name = g.heading(26f)
+        private val name = g.heading(27f)
         private val hint = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
         private val fieldSp = if (resources.configuration.screenWidthDp < NARROW_DP) 16f else 18f
         private fun edit() = TypingField(context).apply {
@@ -1477,47 +1479,58 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
         /** What the sheet shows under its name: the field, the choices or the window. */
         private val body = FrameLayout(context)
-        private val why = g.text(15f, ROSE)
-        private val cancel = g.plain("").apply { setOnClickListener { close() } }
-        private val saveButton = g.primary("").apply { setOnClickListener { onSave?.invoke() } }
+        private val why = g.text(15f, TX).apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+        /** Why a change didn't apply, after a red dot. */
+        private val whyRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(g.dot(ROSE), LinearLayout.LayoutParams(px(8f), px(8f)).apply { marginEnd = px(11f) })
+            addView(why, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        /** Narrower than a page's buttons: three of them share a line. */
+        private fun small(b: TextView) = b.apply { setPadding(px(20f), px(14f), px(20f), px(14f)) }
+        private val cancel = small(g.ghost("")).apply { setOnClickListener { close() } }
+        private val saveButton = small(g.primary("")).apply { setOnClickListener { onSave?.invoke() } }
         private var onSave: (() -> Unit)? = null
         /** A sign-in's Clear, while one is set. */
-        private val clearButton = g.plain("").apply { setOnClickListener { onClear?.invoke() } }
+        private val clearButton = small(g.ghost("")).apply { setOnClickListener { onClear?.invoke() } }
         private var onClear: (() -> Unit)? = null
-        private val buttons = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            addView(cancel, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
-            addView(clearButton, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(14f) })
+        private val buttons = Wrap(context, px(10f), px(10f)).apply {
+            addView(cancel)
+            addView(clearButton)
             addView(saveButton)
         }
         private val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = g.surface(28f, Color.parseColor("#17181e"))
-            setPadding(px(30f), px(26f), px(30f), px(22f))
+            background = g.surface(28f, SHEET)
+            setPadding(px(SIDE_DP), px(24f), px(SIDE_DP), px(20f))
             isClickable = true
             addView(name)
             addView(hint, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-            addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(18f) })
-            addView(why, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(8f) })
-            addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
+            // Of a sheet taller than the screen, only this gives way: a list scrolls, the buttons stay.
+            addView(body, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(18f) })
+            addView(whyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
+            addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(16f); gravity = Gravity.END })
         }
         val view = object : FrameLayout(context) {
-            // 560 dp, or the room less a margin on a narrow screen: from the width it has now, so a phone turned upright
+            // [widest], or the room less a margin on a narrow screen: from the width it has now, so a phone turned upright
             // while a sheet is open keeps the card inside it.
             override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
                 val lp = card.layoutParams as LayoutParams
-                val w = minOf(px(560f), MeasureSpec.getSize(widthMeasureSpec) - px(32f))
+                val w = minOf(px(widest), MeasureSpec.getSize(widthMeasureSpec) - px(32f))
                 if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && lp.width != w) lp.width = w
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
         }.apply {
-            setBackgroundColor(Color.argb(170, 10, 11, 15))
+            setBackgroundColor(DIM)
             isClickable = true
             setOnClickListener { close() }
             addView(card, LayoutParams(minOf(px(560f), context.resources.displayMetrics.widthPixels - px(32f)), -2, Gravity.CENTER_HORIZONTAL or Gravity.TOP).apply { topMargin = px(TOP_DP) })
             visibility = View.GONE
         }
+
+        /** A list of options reads better narrower than fields or a picture beside its words. */
+        private var widest = WIDE_DP
 
         /** How much of the screen's height the keyboard takes, and whether the open sheet has a text field. */
         private var covered = 0
@@ -1541,7 +1554,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val short = up && view.height - covered < px(TIGHT_DP)
             name.visibility = if (short) View.GONE else View.VISIBLE
             hint.visibility = if (short || hint.text.isEmpty()) View.GONE else View.VISIBLE
-            card.setPadding(px(30f), px(if (short) 14f else 26f), px(30f), px(if (short) 12f else 22f))
+            card.setPadding(px(SIDE_DP), px(if (short) 14f else 24f), px(SIDE_DP), px(if (short) 12f else 20f))
             (body.layoutParams as LinearLayout.LayoutParams).topMargin = if (short) 0 else px(18f)
             (card.layoutParams as LayoutParams).topMargin = px(if (!typing) EDGE_DP else if (short) 8f else TOP_DP)
             pair?.let { p ->
@@ -1561,6 +1574,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private fun open(title: String, hintText: String, content: View?, action: String?, typing: Boolean = false) {
             this.typing = typing
             pair = null
+            widest = if (content is OptionList) LIST_DP else WIDE_DP
             cancel.text = settingsText("settings.edit.cancel")
             clearButton.text = settingsText("settings.edit.clear")
             val lp = card.layoutParams as LayoutParams
@@ -1581,7 +1595,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             body.removeAllViews()
             content?.let { body.addView(it, LayoutParams(-1, -2)) }
             body.visibility = if (content != null) View.VISIBLE else View.GONE
-            why.visibility = View.GONE
+            whyRow.visibility = View.GONE
             cancel.visibility = View.VISIBLE
             saveButton.visibility = if (action != null) View.VISIBLE else View.GONE
             saveButton.text = action.orEmpty()
@@ -1589,6 +1603,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             arrange()
             view.visibility = View.VISIBLE
             view.bringToFront()
+            quietDone()
         }
 
         /** The color sheet's content while it is open ([text] for a [SettingsItem.TextKind.COLOR]). */
@@ -1604,7 +1619,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 // A change that saved needs its restart, also when the sheet was closed meanwhile.
                 if (problem == null && restarts) { restartPending = true; banner.bind() }
                 if (onSave !== open || view.visibility != View.VISIBLE) return@save
-                if (problem != null) { why.text = problem; why.visibility = View.VISIBLE; busy(false) }
+                if (problem != null) { why.text = problem; whyRow.visibility = View.VISIBLE; busy(false) }
                 else {
                     this@KioskSettingsOverlay.problem.visibility = View.GONE
                     close()
@@ -1708,19 +1723,18 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             if (near.isEmpty()) field.requestFocus()
         }
 
-        /** The choices as chips; picking one applies it. */
+        /** [options] in a list with [now] marked; Save hands over another one, and closes the sheet when it's still the same. */
+        private fun list(title: String, options: List<Pair<String, String>>, now: String, pick: (String) -> Unit) {
+            val list = OptionList(context, g, options, now)
+            open(title, "", list, settingsText("settings.edit.save"))
+            onSave = { list.picked.let { if (it == now) close() else pick(it) } }
+        }
+
+        /** The choices as a list. */
         fun duration(i: SettingsItem.Duration, after: () -> Unit) {
             val now = i.value()
             val choices = (i.choices + now).distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
-            val chips = Wrap(context, px(10f), px(10f))
-            onSave = null
-            choices.forEach { sec ->
-                chips.addView(g.chip(i.shown(sec).removePrefix(settingsText("settings.edit.after"))).apply {
-                    chosen = sec == now
-                    setOnClickListener { onSave = {}; commit(false, after) { done -> i.save(sec, done) } }
-                })
-            }
-            open(i.title, "", chips, null)
+            list(i.title, choices.map { "$it" to i.shown(it) }, "$now") { sec -> commit(false, after) { done -> i.save(sec.toInt(), done) } }
         }
 
         /** On or off, then From and To, each a step back or forward; Save applies both. */
@@ -1753,7 +1767,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(g.text(16.5f, TX).apply { text = settingsText("settings.edit.on") }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(g.toggle(on, i.title) { v -> on = v; bind() })
+                    addView(lit().toggle(on, i.title) { v -> on = v; bind() })
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
                 addView(times, LinearLayout.LayoutParams(-1, -2))
             }
@@ -1762,23 +1776,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             open(i.title, "", content, settingsText("settings.edit.save"))
         }
 
-        /** The options as chips; picking one applies it. */
-        fun choice(i: SettingsItem.Choice, after: () -> Unit) {
-            val now = i.value()
-            val chips = Wrap(context, px(10f), px(10f))
-            onSave = null
-            i.options().forEach { (id, name) ->
-                chips.addView(g.chip(name).apply {
-                    chosen = id == now
-                    setOnClickListener {
-                        // One that asks first (the radio's role, #269): the question replaces the list, then it applies.
-                        val ask = i.confirm(id)
-                        if (ask == null) { onSave = {}; commit(false, after) { done -> i.save(id, done) } }
-                        else confirm(ask) { save({ done -> i.save(id, done) }) { why -> after(); if (why != null) showProblem(why) } } // rebuild first: it hides the problem line
-                    }
-                })
-            }
-            open(i.title, "", chips, null)
+        /** The options as a list. */
+        fun choice(i: SettingsItem.Choice, after: () -> Unit) = list(i.title, i.options(), i.value()) { id ->
+            // One that asks first (the radio's role, #269): the question replaces the list, then it applies.
+            val ask = i.confirm(id)
+            if (ask == null) commit(false, after) { done -> i.save(id, done) }
+            else confirm(ask) { save({ done -> i.save(id, done) }) { why -> after(); if (why != null) showProblem(why) } } // rebuild first: it hides the problem line
         }
 
         /**
@@ -1826,10 +1829,17 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             colour?.release(); colour = null
             hideKeyboard()
             view.visibility = View.GONE
+            quietDone()
         }
     }
 
     companion object {
+        /** An open sheet, how far its words are from its sides, and what it dims the page behind it to. */
+        private val SHEET = Color.rgb(17, 19, 25)
+        private val DIM = Color.argb(148, 0, 0, 0)
+        private const val SIDE_DP = 26f
+        private const val WIDE_DP = 560f
+        private const val LIST_DP = 500f
         /** A sheet with a text field: this far from the top, above where the keyboard comes up (#2825). */
         private const val TOP_DP = 40f
         /** Less than this above the keyboard, and a sheet with a text field makes do without its title and words. */

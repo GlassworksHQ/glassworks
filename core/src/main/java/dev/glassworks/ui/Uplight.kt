@@ -264,6 +264,9 @@ class Uplight(context: Context) : View(context) {
         if (wash != null) washLevel.move(value.coerceIn(0f, 1f), if (lamps.single().on) durationMs else 0L)
     }
 
+    /** How high the lamp stands now, 0 to 1. */
+    internal val levelNow: Float get() = washLevel.level
+
     /** The colors for rings and rims, including while the home's colors spread across the glass. */
     val colorNow: LampLight get() = front?.let {
         LampLight(Themes.mix(it.from.a, color.a, it.progress), Themes.mix(it.from.b, color.b, it.progress))

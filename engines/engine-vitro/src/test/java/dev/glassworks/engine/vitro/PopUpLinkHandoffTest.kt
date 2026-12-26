@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.HaDashboardClient
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Links with a `#fragment` targeting a Bubble Card `card_type: pop-up` Vitro doesn't draw itself (#3456): hand off to Home Assistant's frontend
@@ -134,6 +137,55 @@ class PopUpLinkHandoffTest {
         fun texts(v: View): List<String> = if (v is android.widget.TextView) listOf(v.text.toString())
             else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
         return texts(sheet).single { it.startsWith("In ") }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun markdownTapsKeepTheEncodedAddressAndReachTheNamedViewAndPopUp() = tapLinks(todo = false)
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun todoTapsKeepTheEncodedAddressAndReachTheNamedViewAndPopUp() = tapLinks(todo = true)
+
+    private fun tapLinks(todo: Boolean) {
+        val links = "[Kitchen](/wall-test/küche) [Room](</wall-test/Upper floor>) " +
+            "[Open](/wall-test/start#küche) [Web](</wall-test/Küche plan>)"
+        server.initialEntities.put("todo.chores", JSONObject("""{"s":"1","a":{"supported_features":4}}"""))
+        server.todoItems.put(JSONObject().put("uid", "a").put("summary", "Check").put("status", "needs_action").put("description", links))
+        val card = if (todo) """{"type":"todo-list","entity":"todo.chores"}""" else """{"type":"markdown","content":"$links"}"""
+        server.dashboardConfig = JSONObject("""{"views":[
+            {"path":"start","cards":[$card,
+                {"type":"custom:bubble-card","card_type":"pop-up","hash":"#k%C3%BCche","name":"Kitchen",
+                    "cards":[{"type":"tile","entity":"light.lounge_lamp","name":"In the kitchen"}]}]},
+            {"path":"küche","cards":[{"type":"tile","entity":"light.lounge_lamp"}]},
+            {"path":"Upper floor","cards":[{"type":"tile","entity":"light.lounge_lamp"}]},
+            {"path":"Küche plan","cards":[{"type":"map"}]}
+        ]}""")
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        fun tap(word: String) {
+            fun text() = ParityViews.all(page.view).filterIsInstance<TextView>().firstOrNull {
+                it.isShown && it.text.startsWith("Kitchen Room") && it.width > 0 && it.layout != null
+            }
+            awaitCondition("links visible after the previous view or sheet closed", tick = {
+                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(16))
+            }) { text() != null && vitroView(page).popUps.sheet == null }
+            val v = text()!!
+            v.tapMarkdownAt(v.text.toString().indexOf(word))
+        }
+        for ((index, link) in listOf("Kitchen" to "k%C3%BCche", "Room" to "Upper%20floor").withIndex()) {
+            tap(link.first)
+            assertEquals(link.first, "$base/wall-test/${link.second}", host.locations.last())
+            assertEquals(link.first, index + 1, vitroView(page).currentViewIndex)
+            page.goBack()
+            awaitMain("back to start") { host.locations.last() == start }
+        }
+        tap("Open")
+        assertEquals("In the kitchen", openPopUp(page))
+        assertEquals("$start#k%C3%BCche", host.locations.last())
+        page.goBack()
+        awaitMain("pop-up closed") { openPopUp(page) == null && host.locations.last() == start }
+        tap("Web")
+        awaitMain("web view opened") { fb.opens.any { it.background == Color.BLACK } }
+        assertEquals("$base/wall-test/K%C3%BCche%20plan", fb.fallbackPage().loads.single())
     }
 
     @Test fun popUpsVitroDrawsOpenOverTheNativeViewAndAddNoBackStep() {

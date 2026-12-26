@@ -17,34 +17,35 @@ const unescape = (s: string) => s.replace(/\\(.)/g, "$1");
 const strings = (body: string) => [...body.matchAll(STRING)].map((m) => unescape(m[1]));
 
 /** The text between `open` and its matching `)`, from the first `val NAME … = open`. */
-function body(name: string, open: "setOf(" | "mapOf("): string {
-  const start = kotlin.search(new RegExp(`val ${name}(?::[^=]+)? = ${open.replace("(", "\\(")}`));
+function body(name: string, open: "setOf(" | "mapOf(", source = kotlin): string {
+  const start = source.search(new RegExp(`val ${name}(?::[^=]+)? = ${open.replace("(", "\\(")}`));
   if (start < 0) throw new Error(`${name} not found in the Vitro engine's Kotlin`);
-  let i = kotlin.indexOf(open, start) + open.length;
+  let i = source.indexOf(open, start) + open.length;
   let depth = 1;
   let quote = false;
   let out = "";
-  for (; i < kotlin.length; i++) {
-    const c = kotlin[i];
+  for (; i < source.length; i++) {
+    const c = source[i];
     if (quote) {
-      if (c === "\\") out += kotlin[i++];
+      if (c === "\\") out += source[i++];
       else if (c === '"') quote = false;
-    } else if (c === "/" && kotlin[i + 1] === "/") {
+    } else if (c === "/" && source[i + 1] === "/") {
       // a line comment: skip to the end of the line
-      while (i < kotlin.length && kotlin[i] !== "\n") i++;
+      while (i < source.length && source[i] !== "\n") i++;
     } else if (c === '"') quote = true;
     else if (c === "(") depth++;
     else if (c === ")" && --depth === 0) break;
-    out += kotlin[i];
+    out += source[i];
   }
+  if (depth !== 0) throw new Error(`${name}: unterminated initializer`);
   // The literal must be the whole initializer: `setOf(…) + other` would leave part of the set unread.
-  if (!/^[ \t]*(\/\/[^\n]*)?(\n|$)/.test(kotlin.slice(i + 1))) throw new Error(`${name}: ${open}…) isn't its whole initializer`);
+  if (!/^[ \t]*(\/\/[^\n]*)?(\n|$)/.test(source.slice(i + 1))) throw new Error(`${name}: ${open}…) isn't its whole initializer`);
   return out;
 }
 
 /** `val NAME = setOf("a", "b")`, in source order. */
-export function kotlinSet(name: string): string[] {
-  return strings(body(name, "setOf("));
+export function kotlinSet(name: string, source = kotlin): string[] {
+  return strings(body(name, "setOf(", source));
 }
 
 /** Splits a `mapOf(…)` body into its top-level `key to value` entries. */

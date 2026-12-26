@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.ceil
 
@@ -34,13 +35,15 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         "info" -> ctx.theme.color("info-color")
         "warning" -> ctx.theme.color("warning-color")
         "success" -> ctx.theme.color("success-color")
-        else -> ctx.theme.color("error-color")
+        "error" -> ctx.theme.color("error-color")
+        else -> 0
     }
     private val icon = when (type) {
         "info" -> "mdi:information-outline"
         "warning" -> "mdi:alert-outline"
         "success" -> "mdi:checkbox-marked-circle-outline"
-        else -> "mdi:alert-circle-outline"
+        "error" -> "mdi:alert-circle-outline"
+        else -> null
     }
     // `.main-content`'s 14 px text, wrapped where GeckoView breaks it ([GeckoWrapText]): at a narrow card the alert's
     // lines break as HA's do ("Unable to load" / "history:"), where Android's StaticLayout breaks a line earlier.
@@ -56,7 +59,13 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
 
     private var bodyView: TextView = text
 
-    private val sign = MdiIconView(ctx.context).apply { setIcon(this@HaAlert.icon, error) }
+    private val sign = MdiIconView(ctx.context).apply {
+        val path = this@HaAlert.icon
+        if (path != null) setIcon(path, error) else visibility = INVISIBLE
+    }
+
+    private var forceLtr = false
+    override val mirrors: Boolean get() = !forceLtr && super.mirrors
 
     /**
      * For a notice Home Assistant doesn't have, in a place that may be lower than its words: there they have the whole
@@ -103,7 +112,7 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
         // `.issue-type::after`: the 12 % tint is a positioned layer, painted over the alert's text and icon, not under
         // them (what overlaps the alert, a narrow card's value, is tinted with it too).
-        foreground = GradientDrawable().apply {
+        if (icon != null) foreground = GradientDrawable().apply {
             cornerRadius = 4f * ctx.dp
             setColor(CardSurface.withAlpha(error, 0.12f))
         }
@@ -201,15 +210,25 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         contentDescription = desc
     }
 
-    /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
-    fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
-        val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }
-        val at = indexOfChild(text)
+    /** A slotted body keeps its own text views and links. Only an untitled alert centers the icon. */
+    fun bindSlot(body: LinearLayout, titled: Boolean, ltr: Boolean) {
+        forceLtr = ltr
+        if (ltr) layoutDirection = LAYOUT_DIRECTION_LTR
+        if (titled) (sign.layoutParams as LayoutParams).gravity = Gravity.TOP
         removeView(text)
-        addView(body, at, LayoutParams(0, WRAP_CONTENT, 1f).apply {
+        // On an RTL page a Latin (or absent) title puts the icon on the left, but --float-start is still
+        // right. Flex sizes the text column to its widest line, so short text stays beside the icon.
+        val shrink = ltr && pageRtl(this)
+        addView(body, LayoutParams(if (shrink) WRAP_CONTENT else 0, WRAP_CONTENT, if (shrink) 0f else 1f).apply {
             marginStart = ctx.px(8f)
             marginEnd = ctx.px(8f)
         })
+    }
+
+    /** The alert's slot as Markdown (`<ha-markdown>` inside the alert), in place of its plain text. */
+    fun bindMarkdown(markdown: String, renderer: MarkdownRenderer) {
+        val body = LinearLayout(ctx.context).apply { orientation = VERTICAL }
+        bindSlot(body, titled = false, ltr = false)
         val root = renderer.defaultRootStyle().apply {
             lineHeight = -1f
             lineHeightFactor = -1f
