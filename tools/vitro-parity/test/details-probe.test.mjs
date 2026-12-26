@@ -86,7 +86,7 @@ test('a part that is gone keeps the screen from counting, and says which', () =>
   for (const [gone, words] of [[{ parts: { ...PARTS, '#fullscreen': 0 } }, 'fill the screen'], [{ parts: { ...PARTS, '#undo, #redo': 1 } }, 'undo'], [{ lines: { ...LINES, '.cm-activeLine': 0 } }, 'mark a line']]) {
     const p = page(gone);
     for (let i = 0; i < 40; i++) { assert.equal(p.ask('details-yaml'), null, words); p.pass(500); }
-    assert.match(p.window.__gwDetails.waits, new RegExp(`the editor has no "${words}"`));
+    assert.ok(p.window.__gwDetails.waits.includes(`the editor has no "${words}"`), p.window.__gwDetails.waits);
   }
 });
 
