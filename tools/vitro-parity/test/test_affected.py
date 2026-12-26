@@ -165,6 +165,30 @@ def real_module():
 
 
 class KotlinTest(unittest.TestCase):
+    def test_module_reads_committed_kotlin_in_one_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
+
+            git("init", "-q")
+            os.makedirs(os.path.join(tmp, A.VITRO_SRC))
+            files = {"A B.kt": "// café\r\nclass One", "Other.kt": "class Two\n", "ignore.txt": "skip"}
+            for name, text in files.items():
+                with open(os.path.join(tmp, A.VITRO_SRC, name), "wb") as f:
+                    f.write(text.encode())
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+            os.remove(os.path.join(tmp, A.VITRO_SRC, "Other.kt"))
+            with patch.object(A, "Module", side_effect=dict), patch.object(A, "read_blobs", wraps=A.read_blobs) as read:
+                self.assertEqual(A.module_at("HEAD", tmp), {
+                    A.VITRO_SRC + "A B.kt": "// café\nclass One",
+                    A.VITRO_SRC + "Other.kt": "class Two\n",
+                })
+                read.assert_called_once()
+            with patch.object(A, "read_blobs", return_value=[None, None]):
+                with self.assertRaisesRegex(ValueError, "Missing Kotlin source"):
+                    A.module_at("HEAD", tmp)
+
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
         self.assertEqual([(n, p) for n, _, _, p in ds], [("UNUSED", True), ("tilePadding", True), ("TileCardView", False)])
@@ -183,14 +207,7 @@ class KotlinTest(unittest.TestCase):
         self.assertEqual(len(specs), 7)
 
     def test_the_real_registry_parses(self):
-        files = {}
-        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
-            for n in names:
-                if n.endswith(".kt"):
-                    p = os.path.join(d, n)
-                    with open(p, encoding="utf-8") as fh:
-                        files[os.path.relpath(p, A.ROOT)] = fh.read()
-        specs, built = A.dispatch(A.Module(files))
+        specs, built = A.dispatch(real_module())
         self.assertIn("plant-status", built["PlantStatusCardView"])
         self.assertIn("custom:mushroom-template-card", built["TileCardView"])
         self.assertIn("tile", built["TileCardView"])
@@ -360,14 +377,7 @@ class KotlinTest(unittest.TestCase):
         self.assertEqual(len(m.at(CARDS + "TileCard.kt", [(1, 1)])), 3)
 
     def test_a_comment_in_the_real_plant_card_picks_the_plant_cases(self):
-        files = {}
-        for d, _, names in os.walk(os.path.join(A.ROOT, A.VITRO_SRC)):
-            for n in names:
-                if n.endswith(".kt"):
-                    p = os.path.join(d, n)
-                    with open(p, encoding="utf-8") as fh:
-                        files[os.path.relpath(p, A.ROOT)] = fh.read()
-        m = A.Module(files)
+        m = real_module()
         path = next(p for p, ds in m.decls.items() for d in ds if d[0] == "PlantStatusCardView")
         _, first, last, _ = next(d for d in m.decls[path] if d[0] == "PlantStatusCardView")
         types, why = A.card_types((m, m), m.at(path, [(last - 1, last - 1)]))
