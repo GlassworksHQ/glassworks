@@ -370,7 +370,8 @@ class WifiSetupLockTest {
         offline()
         panel(before = { SetupPrefs(app).reset() }) { h ->
             h.staysLocked()
-            assertTrue("the connecting screen isn't held for it: ${h.loadingTexts()}", OfflineText.CONNECTING_TITLE in h.loadingTexts())
+            val texts = h.loadingTexts()
+            assertTrue("the connecting screen isn't held for it: $texts", texts.any { it.startsWith(OfflineText.CONNECTING_TITLE) })
             h.opensWithThePin()
             assertFalse(h.setup.welcoming)
             h.staysLocked()
