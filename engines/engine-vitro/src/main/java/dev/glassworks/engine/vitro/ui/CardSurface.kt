@@ -119,7 +119,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * Whether the card's surface asks to clip its content to its rounded outline (a fill or a border). The view clips
-     * only while some of its content reaches the corners: [updateOutlineClip] decides as the card records
+     * only while some of its content reaches the corners: [applyOutlineClip] decides as the card records
      * ([ScrollPath.contentClip]).
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
@@ -485,14 +485,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
-     * Keeps clipToOutline only while the content reaches the rounded corners ([OutlineClip]): most cards keep theirs
-     * inside the padding, and a card that clips has every draw inside it clipped to an anti-aliased rounded rect, on
-     * every frame it's drawn without a layer. Run as the card records, which every change inside it (a state, a layout,
-     * a background) leads to, so the test sees what draws.
-     */
-    private fun updateOutlineClip() = applyOutlineClip()
-
-    /**
      * What to run when the card records itself again, set by the islands it spills onto ([IslandSpill]): the drawing
      * of it their pages were given is old. Null for nearly every card. Main thread.
      */
@@ -520,7 +512,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         val saved = canvas.saveCount
         try {
-            if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) updateOutlineClip()
+            if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
             surfaceCorners?.drawReplacedShadow(canvas, this)
             super.draw(canvas)
             // Recorded again (anything in the card changed): the islands this card spills onto draw it for their pages again.
