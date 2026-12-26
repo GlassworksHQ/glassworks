@@ -180,7 +180,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         col.clipChildren = false
         col.clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
-        header = AlarmHeader(titleView, chip, chipLabel, this).apply {
+        header = AlarmHeader(titleView, chip, chipIcon, chipLabel, this).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
             // The chip runs past the header's 16 px of padding (`h1.card-header` has no overflow): drawn up to the card's
@@ -254,6 +254,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private class AlarmHeader(
         private val title: TextView,
         private val chip: View,
+        private val icon: View,
         private val label: TextView,
         private val card: View,
     ) : android.view.ViewGroup(title.context) {
@@ -324,6 +325,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val left = ExactOrigin.snap(origin, from)
             val chipTop = top(chip)
             chip.layout(left, chipTop, ExactOrigin.snap(origin, from + chipW), chipTop + chip.measuredHeight)
+            placeIcon(chipTop)
             // The label's baseline where GeckoView puts it in the chip (#3075).
             if (label.visibility != GONE && label.lineCount <= 1) {
                 label.offsetTopAndBottom(geckoBaselineIn(label, chip.height) - label.baseline - label.top)
@@ -331,6 +333,23 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             // GeckoView draws the label's glyphs from the chip's exact left, not from the px it rounds the chip's box to.
             (label as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
         }
+
+        /**
+         * The icon isn't in the chip's middle: its box is (ha-chip-base's `::slotted([slot])`, [CHIP_ICON] px and as large a
+         * font), and in it the svg sits on the middle of a text line, where the strut puts it. The button's `line-height`
+         * is 1 (ha-button.ts). GeckoView draws an svg from a whole px (#4514).
+         */
+        private fun placeIcon(chipTop: Int) {
+            if (icon.visibility == GONE) return
+            val dp = resources.displayMetrics.density
+            strut.set(label.paint)
+            strut.textSize = CHIP_ICON * dp
+            val inBox = SpecialRows.iconOverflowAu(strut, dp, GeckoSnap.au(CHIP_ICON * dp, dp), CHIP_ICON).toDouble() / GeckoSnap.perPx(dp)
+            val top = ExactOrigin.snap(ExactOrigin.ofY(this), chipTop + (chip.height - CHIP_ICON * dp) / 2.0 + inBox)
+            icon.offsetTopAndBottom(top - chipTop - icon.top)
+        }
+
+        private val strut = android.text.TextPaint()
 
         private fun exactWidth(w: Int): Double = exactChildWidth(card, w)
 
@@ -349,6 +368,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
         private companion object {
             val WHITESPACE = Regex("\\s+")
+
+            /** `--ha-chip-icon-size`, CSS px. */
+            const val CHIP_ICON = 18f
         }
     }
 

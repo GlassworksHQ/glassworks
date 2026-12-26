@@ -129,7 +129,33 @@ class ManagePageMockups {
             ),
             sections = f.status.sections + SettingsSection("time-zone", "Time zone", listOf(SettingsItem.Note { NOT_RUNNING }), master = on),
         )
+        // Each pane with its switch, as on a real panel.
+        val plain = f.status
+        val panes = f.status.panes.map { it.copy(sectionId = it.sectionId ?: it.id) }
+        f.status = f.status.copy(panes = panes, sections = panes.map { p ->
+            val old = f.status.sections.firstOrNull { it.id == p.sectionId }
+            SettingsSection(p.sectionId!!, p.title, old?.items.orEmpty(), master = SettingsItem.Switch(p.title, p.state.detail, { p.state.kind != PaneState.Kind.OFF && p.id != "wall-base" }) { _, d -> d(null) },
+                unavailable = { p.state.detail.takeIf { p.id == "wall-base" } })
+        } + f.status.sections.filter { s -> panes.none { it.sectionId == s.id } })
         save("11-overview-panes-on-off", b.get("/"))
+        // #4449: something's wrong, and in German with the texts the catalogs have.
+        val fine = f.status
+        f.status = fine.copy(panes = fine.panes.map { if (it.id == "radio") it.copy(state = PaneState(PaneState.Kind.PROBLEM, "Zigbee coordinator (TCP) · ZHA disconnected")) else it })
+        save("15-overview-problem", b.get("/"))
+        // The radio's switch asks first: the question over the page, with the sidebar beside it.
+        f.status = fine.copy(sections = fine.sections.map { if (it.id == "radio") SettingsSection("radio", it.title, it.items, master = SettingsItem.Switch(it.title, "", { true },
+            confirm = { SettingsItem.Confirm("Turn the radio off?", "Zigbee devices stop responding until it's on again.", "Turn off") }) { _, d -> d(null) }) else it })
+        save("16-ask-from-overview", b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "radio", "key" to dev.glassworks.pane.SettingsChange.MASTER, "value" to "off", "from" to "overview")))
+        f.status = fine.copy(panes = fine.panes.map { if (it.id == "radio") it.copy(state = PaneState(PaneState.Kind.PROBLEM, "Zigbee coordinator (TCP) · ZHA disconnected")) else it })
+        dev.glassworks.i18n.Language.setProfile("de")
+        try {
+            save("15b-overview-problem-de", b.get("/"))
+            f.status = fine
+            save("15c-overview-de", b.get("/"))
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+        f.status = plain
         save("11b-pane-off", b.get("/sendspin"))
         save("11c-pane-switch-only", b.get("/time-zone"))
 

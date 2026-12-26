@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Het dashboard wordt opnieuw geladen.",
   "manage.overview.restart": "App herstarten",
   "manage.overview.restartStarted": "De app herstart. Het paneel toont het dashboard over een paar seconden weer.",
-  "manage.overview.running": "Actief",
   "manage.overview.summary": "{on} aan · {off} uit",
   "manage.overview.update": "Op updates controleren",
   "manage.overview.updateStarted": "Controleren op updates. De updatekaart van Home Assistant toont wat er gevonden wordt.",

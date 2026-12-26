@@ -549,7 +549,7 @@
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "state-icon", "entity": "light.a", "style": {"left": "50%", "top": "50%", "--iron-icon-width": "200%", "--iron-icon-height": "200%"}}]} },
     { "what": "#3993: a label in fonts no Android has", "route": "native",
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "font-family": "Candara"}}, {"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "font-family": "'Trebuchet MS', Helvetica, sans-serif"}}]} },
-    { "what": "#3993: a label in a font a panel might have, or load", "route": "frontend",
+    { "what": "#3993/#3994: a label in a font a panel might have, or load (native via WebFonts)", "route": "native",
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "font-family": "segment7"}}]} },
     { "what": "#3993: a custom:text-element element", "route": "frontend",
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "custom:text-element", "text": "Hall", "style": {"left": "50%", "top": "50%"}}]} },
@@ -569,6 +569,19 @@
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "state-label", "entity": "sensor.t", "style": {"right": "10%", "bottom": "20%"}}, {"type": "state-icon", "entity": "light.a", "style": {"right": 0, "bottom": "0"}}, {"type": "icon", "icon": "mdi:home", "style": {"right": "-8px", "bottom": "-4px"}}]} },
     { "what": "#3994: unsupported right/bottom units fall back", "route": "frontend",
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "state-label", "entity": "sensor.t", "style": {"right": "2em", "bottom": "10%"}}]} },
+    { "what": "#3994: font-style, plain-color background, and GeckoView-verified smoothing/text-rendering stay native", "route": "native",
+      "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [
+        {"type": "state-label", "entity": "sensor.t", "style": {"left": "25%", "top": "25%", "font-style": "italic", "background": "rgba(0, 0, 0, 0.4)", "font-smoothing": "antialiased", "-webkit-font-smoothing": "antialiased", "-moz-osx-font-smoothing": "grayscale", "text-rendering": "optimizeLegibility"}},
+        {"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "font-style": "oblique", "background": "currentcolor", "text-rendering": "geometricPrecision"}},
+        {"type": "state-badge", "entity": "sensor.t", "style": {"left": "75%", "top": "25%", "font-style": "italic"}},
+        {"type": "icon", "icon": "mdi:lamp", "style": {"left": "75%", "top": "75%", "background": "#263238"}}
+      ]} },
+    { "what": "#3994: oblique angle, text-rendering optimizeSpeed, and gradient/shorthand background fall back", "route": "frontend",
+      "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [
+        {"type": "state-label", "entity": "sensor.t", "style": {"left": "25%", "top": "25%", "font-style": "oblique 14deg"}},
+        {"type": "state-label", "entity": "sensor.t", "style": {"left": "50%", "top": "50%", "text-rendering": "optimizeSpeed"}},
+        {"type": "state-label", "entity": "sensor.t", "style": {"left": "75%", "top": "75%", "background": "linear-gradient(red, blue)"}}
+      ]} },
     { "what": "#3993: the state-attribute and username elements", "route": "frontend",
       "card": {"type": "picture-elements", "image": "/local/plan.png", "elements": [{"type": "custom:state-attribute-element", "entity": "sensor.t", "attribute": "a", "style": {"left": "50%", "top": "50%"}}, {"type": "custom:username-element", "style": {"left": "50%", "top": "50%"}}]} },
     { "what": "B10/I5: a custom picture-elements element", "route": "frontend",
@@ -2246,6 +2259,21 @@
         { "type": "state-label", "entity": "sensor.t", "style": { "left": "50%", "top": "50%", "color": "rebeccapurple" } },
         { "type": "icon", "icon": "mdi:home", "style": { "left": "25%", "top": "25%", "color": "rgb(255 120 0 / 80%)" } },
         { "type": "icon", "icon": "mdi:lamp", "style": { "left": "75%", "top": "75%", "color": "hwb(120 10% 20%)" } }
+      ] } },
+    { "what": "#3994: picture-elements card title, image-rendering, and broadened font-family stay native", "route": "native",
+      "card": { "type": "picture-elements", "title": "Floorplan", "image": "/local/plan.png", "elements": [
+        { "type": "state-label", "entity": "sensor.t", "style": { "left": "25%", "top": "25%", "font-family": "segment7, sans-serif" } },
+        { "type": "state-badge", "entity": "sensor.t", "style": { "left": "50%", "top": "50%", "font-family": "'My Font', monospace" } },
+        { "type": "service-button", "title": "Go", "action": "light.toggle", "style": { "left": "75%", "top": "50%", "font-family": "inherit" } },
+        { "type": "image", "image": "/local/sprite.png", "style": { "left": "50%", "top": "80%", "image-rendering": "pixelated" } }
+      ] } },
+    { "what": "#3994: picture-elements unsupported image-rendering and var() font-family fall back", "route": "frontend",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "image", "image": "/local/sprite.png", "style": { "left": "50%", "top": "50%", "image-rendering": "bogus" } }
+      ] } },
+    { "what": "#3994: picture-elements var() font-family falls back", "route": "frontend",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "state-label", "entity": "sensor.t", "style": { "left": "50%", "top": "50%", "font-family": "var(--my-font)" } }
       ] } }
   ],
   "views": [

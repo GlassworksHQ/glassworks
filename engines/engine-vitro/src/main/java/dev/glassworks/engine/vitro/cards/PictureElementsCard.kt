@@ -4,20 +4,14 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.RectF
-import android.text.TextUtils
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
-import android.widget.TextView
+import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -26,13 +20,13 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -41,10 +35,8 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.holds
-import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
-import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -59,19 +51,42 @@ import dev.glassworks.engine.vitro.ui.displayLongerPx
  * `camera_image` entity's picture.
  */
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
-    private val floorplan = FloorplanLayout(ctx.context)
-    private val imageView: ImageView = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+    private val floorplan = FloorplanLayout(ctx.context) { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } }
+    private val headerView: View? = config.title?.takeIf { it.isNotEmpty() }?.let { haCardHeader(ctx, it) }
+    private val headerColumn: ExactStackColumn? = if (headerView != null) ExactStackColumn(ctx.context) else null
+    private val imageView: ImageView = PhotoView(ctx.context).apply {
+        scaleType = ImageView.ScaleType.CENTER_CROP
+        // FloorplanLayout and ExactStackColumn set clipChildren=false so elements can spill past their boxes;
+        // cropToPadding clips a CENTER_CROP floorplan image to its own bounds so it never paints over the card title.
+        cropToPadding = true
+    }
     private val sized = SizedPicture(ctx, imageView) {
         PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
     }
 
-    /** The picture's shape in the cell's exact width, not its whole one (#3469); NaN with no exact width. */
+    /** The picture's shape in the cell's exact width, plus ha-card's header exact height when `title` is set (#3469, #3994). */
     override val exactHeightPx: Float
-        get() = ExactOrigin.exactWidthOf(this)?.let { (it - paddingLeft - paddingRight) * floorplan.ratio + paddingTop + paddingBottom } ?: Float.NaN
+        get() {
+            val hdr = headerView
+            if (hdr != null) {
+                val hdrExact = ExactHeight.of(hdr, hdr.measuredHeight)
+                val flExact = ExactHeight.of(floorplan, floorplan.measuredHeight)
+                return if (hdrExact.isNaN() || flExact.isNaN()) Float.NaN else (hdrExact + flExact + paddingTop + paddingBottom).toFloat()
+            }
+            return ExactOrigin.exactWidthOf(this)?.let { (it - paddingLeft - paddingRight) * floorplan.ratio + paddingTop + paddingBottom } ?: Float.NaN
+        }
+
+    override val mainHeightPx: Int
+        get() {
+            val col = headerColumn ?: return -1
+            return ExactHeight.mainOf(col, col.measuredHeight).let { if (it == col.measuredHeight) -1 else it + measuredHeight - col.measuredHeight }
+        }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        floorplan.reachDown(bottom - top - measuredHeight)
+        val extra = bottom - top - measuredHeight
+        headerColumn?.reachDown(extra)
+        floorplan.reachDown(extra)
     }
 
     private val fixedRatio: Float? = parseAspectRatio(config.raw.opt("aspect_ratio") as? String)
@@ -128,7 +143,15 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     init {
         floorplan.ratio = fixedRatio ?: DEFAULT_RATIO
         floorplan.addView(imageView, FloorplanLayout.Params(fill = true))
-        addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val col = headerColumn
+        val hdr = headerView
+        if (col != null && hdr != null) {
+            col.addView(hdr, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            col.addView(floorplan, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        } else {
+            addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
 
         val image = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         val camera = config.raw.text("camera_image")
@@ -200,7 +223,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 // hui-conditional-element throws "Invalid configuration" -> createHuiElement returns hui-error-card,
                 // which createStyledHuiElement gives `.element` (position: absolute; translate(-50%, -50%)).
                 val errorView = HaErrorCardView(ctx, err)
-                floorplan.addView(errorView, FloorplanLayout.Params())
+                floorplan.addView(errorView, FloorplanLayout.Params(errorCard = true))
                 if (conditions.isNotEmpty()) showWhile(errorView, conditions)
                 return
             }
@@ -267,7 +290,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         elementAlpha(style)?.let { view.alpha = it }
         if (boxStyle?.needsSurface != true) {
-            style?.text("background-color")?.let { dev.glassworks.engine.vitro.theme.CssColors.parse(it) }?.let(view::setBackgroundColor)
+            ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.theme.primaryTextColor)?.let(view::setBackgroundColor)
         }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
@@ -375,8 +398,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
     }
 
-    private fun tintFor(s: EntityState?): Int = s?.lightTintColor() ?: iconColorFor(ctx, s)
-
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
         // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
@@ -400,7 +421,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
                 // badge was, with no action.
                 val missing = warnsMissing(eid, s)
-                val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { tintFor(s) }
+                val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { rowBadgeTint(ctx, s) }
                 icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
             }
         } else {
@@ -423,10 +444,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         return view
     }
 
+    private fun elementCtx(el: PictureElement): VitroCardContext =
+        ElementTextStyle.resolveFamily(styleOf(el)?.text("font-family"))?.let(ctx::withFontFamily) ?: ctx
+
     private fun stateBadge(el: PictureElement, bindOwnActions: Boolean = true): View {
         // HA's label badge with its name under it ([PictureStateBadge], #3331). A tap on the label hanging under a
         // badge without a name misses it, as in HA: the element's box (its host's rect) doesn't reach the overflow.
-        val badge = PictureStateBadge(ctx, el.raw)
+        val badge = PictureStateBadge(elementCtx(el), el.raw)
         if (bindOwnActions) bindActions(badge, el, "more-info")
         val eid = el.entity ?: return badge
         observe(eid) { s -> badge.bind(s, warnsMissing(eid, s)) }
@@ -435,16 +459,17 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun plainIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
-        // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335).
+        // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335), else the text's: hui-icon-element
+        // reads its `entity` only for actions, never for a color (#4515).
         val side = iconPx(el, 24f)
         val box = iconLine(icon, side)
         if (bindOwnActions) bindActions(box, el, "more-info")
-        val color = styleColor(el)
+        val color = styleColor(el) ?: ctx.theme.primaryTextColor
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color ?: tintFor(s)) }
+            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color) }
         } else {
-            icon.setIcon(el.icon ?: "mdi:home", color ?: ctx.theme.primaryTextColor)
+            icon.setIcon(el.icon ?: "mdi:home", color)
         }
         return box
     }
@@ -471,7 +496,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
     }
 
-    private fun serviceButton(el: PictureElement): View = PictureServiceButton(ctx, el.raw)
+    private fun serviceButton(el: PictureElement): View = PictureServiceButton(elementCtx(el), el.raw)
 
     companion object {
         /** HA's 16:9 until the image tells us its own shape. */
@@ -490,286 +515,3 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     }
 }
-
-/**
- * The floorplan box: as tall as [ratio] × its width, the image filling it, and every other child centered on its
- * fractional `(x, y)` point.
- */
-internal class FloorplanLayout(context: Context) : FrameLayout(context) {
-    var ratio: Float = 9f / 16f
-
-    init {
-        // HA's elements are `overflow: visible`: what an element draws past its own box (a state badge's label hanging
-        // under its badge, an oversized state icon, or a service button's wrapped lines past its 40 px pill) shows,
-        // and only the card's edge cuts it. Android clips each child to its own bounds when its parent clips children,
-        // so this box doesn't; the card around it clips at this box's edge, the card's.
-        clipChildren = false
-        clipToPadding = false
-    }
-
-    /**
-     * Placed by [offsets] (`left`/`right`/`top`/`bottom`, CSS `auto` when null -> static position), sized by optional
-     * [widthSize]/[heightSize] (or stretched between opposite edges), and transformed by [transform] (null = HA's
-     * default `translate(-50%, -50%)`).
-     */
-    class Params(
-        val offsets: ElementOffsets = ElementOffsets.NONE,
-        val fill: Boolean = false,
-        val widthSize: ElementSize? = null,
-        val heightSize: ElementSize? = null,
-        val transform: ElementTransform? = null,
-        /** Its `z-index`: over the elements of a lower one, and over the ones before it of the same. */
-        val layer: Int = 0,
-        /** False with `pointer-events: none`: a touch goes to what's under it, though a routed label still gets its share. */
-        val takesTouch: Boolean = true,
-    ) : FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT) {
-        constructor(xFrac: Float, yFrac: Float) : this(
-            offsets = ElementOffsets(left = ElementOffset.Percent(xFrac), top = ElementOffset.Percent(yFrac)),
-        )
-    }
-
-    override fun addView(child: View, params: android.view.ViewGroup.LayoutParams) {
-        // Keep an element's own size (set when it was built) and add its position.
-        val own = child.layoutParams
-        val p = params as? Params ?: Params()
-        if (own != null && !p.fill) {
-            p.width = own.width
-            p.height = own.height
-        }
-        // The picture is the first child, under them all.
-        var at = childCount
-        while (at > 1 && ((getChildAt(at - 1).layoutParams as? Params)?.layer ?: 0) > p.layer) at--
-        super.addView(child, at, p)
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val w = MeasureSpec.getSize(widthMeasureSpec)
-        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
-            MeasureSpec.getSize(heightMeasureSpec)
-        } else {
-            (w * ratio).roundToInt()
-        }
-        val dp = context.resources.displayMetrics.density
-        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            val p = c.layoutParams as? Params
-            if (p?.fill == true) {
-                c.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
-                continue
-            }
-            val off = p?.offsets ?: ElementOffsets.NONE
-            if (c is PictureImageElement) c.setContainingWidth(w)
-            val insetH = (c as? ContentBoxInsets)?.horizontalInsetPx(w, dp) ?: 0
-            val insetV = (c as? ContentBoxInsets)?.verticalInsetPx(w, dp) ?: 0
-            val ew = FloorplanGeom.exactWidth(w, dp, off.left, off.right, p?.widthSize, insetH)
-            val eh = FloorplanGeom.exactHeight(h, dp, off.top, off.bottom, p?.heightSize, insetV)
-            val hs = eh?.let { MeasureSpec.makeMeasureSpec(it, MeasureSpec.EXACTLY) } ?: free
-            when {
-                ew != null -> c.measure(MeasureSpec.makeMeasureSpec(ew, MeasureSpec.EXACTLY), hs)
-                c is HaErrorCardView -> {
-                    val room = FloorplanGeom.availRoom(w, dp, off.left, off.right)
-                    c.measure(MeasureSpec.makeMeasureSpec(FloorplanGeom.errorCardWidthPx(c, dp, room), MeasureSpec.EXACTLY), hs)
-                }
-                c is PictureImageElement -> {
-                    val avail = maxOf(0, FloorplanGeom.availRoom(w, dp, off.left, off.right).roundToInt())
-                    c.measure(MeasureSpec.makeMeasureSpec(avail, MeasureSpec.AT_MOST), hs)
-                }
-                c is dev.glassworks.engine.vitro.ui.FlexMinWidth -> {
-                    // An element is absolutely placed, so its used width is CSS's fit-content (CSS 2.1 §10.3.7): its
-                    // max-content, unless that's more than the room from its left/right edge (or full width at static
-                    // position), then that room, but never under its widest word. The room keeps its fraction, as CSS's
-                    // does (95 % of 150 px leaves 7.5). A service button's title wraps in it (#3404 device run, w150),
-                    // its pill that wide (`ha-button { width: 100% }`).
-                    c.measure(free, hs)
-                    val room = FloorplanGeom.availRoom(w, dp, off.left, off.right)
-                    if (c.measuredWidth > room) {
-                        val used = maxOf(room, c.minContentWidth().toFloat()).roundToInt()
-                        c.measure(MeasureSpec.makeMeasureSpec(used, MeasureSpec.EXACTLY), hs)
-                    }
-                }
-                eh != null -> c.measure(free, hs)
-                else -> {
-                    // An element is as big as its own content, past the card's edges if it must be: HA's are absolutely
-                    // placed, so a `white-space: nowrap` state label keeps its whole line and is centred on its position.
-                    measureChild(c, free, free)
-                }
-            }
-        }
-        setMeasuredDimension(w, h)
-    }
-
-    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val w = right - left
-        val h = bottom - top
-        val dp = context.resources.displayMetrics.density
-        val rtl = pageRtl(this)
-        for (i in 0 until childCount) {
-            val c = getChildAt(i)
-            val p = c.layoutParams as? Params ?: Params()
-            if (p.fill) {
-                c.layout(0, 0, w, h)
-                continue
-            }
-            val cx = FloorplanGeom.placeX(w, dp, c.measuredWidth, p.offsets.left, p.offsets.right, p.widthSize, rtl)
-            val cy = FloorplanGeom.placeY(h, dp, c.measuredHeight, p.offsets.top, p.offsets.bottom)
-            val tr = p.transform
-            if (tr == null) {
-                val l = (cx - c.measuredWidth / 2f).roundToInt()
-                val t = (cy - c.measuredHeight / 2f).roundToInt()
-                c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
-            } else {
-                val r = tr.resolve(c.measuredWidth, c.measuredHeight, dp)
-                val l = (cx + r.dx).roundToInt()
-                val t = (cy + r.dy).roundToInt()
-                c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
-                c.pivotX = c.measuredWidth / 2f
-                c.pivotY = c.measuredHeight / 2f
-                c.rotation = r.rotationDeg
-                c.scaleX = r.scaleX
-                c.scaleY = r.scaleY
-            }
-        }
-    }
-
-    /** Whose touch it is, for the elements HA routes ([PictureElementsTouch]). */
-    internal val touch = PictureElementsTouch(this, context.resources.displayMetrics.density)
-
-    private var spillBox: ElementBox? = null
-    private val touchInv = Matrix()
-    private val touchPt = FloatArray(2)
-    private val layerRect = RectF()
-
-    private fun takesTouches(v: View): Boolean =
-        v.isClickable || v.isLongClickable || (v is ViewGroup && (0 until v.childCount).any { takesTouches(v.getChildAt(it)) })
-
-    /** Whether [touchPt] ([toLocal]) is inside [c]'s box. */
-    private fun insideBox(c: View): Boolean = touchPt[0] >= 0f && touchPt[0] < c.width && touchPt[1] >= 0f && touchPt[1] < c.height
-
-    /** Whether [touchPt] is on what a sized label draws past its box, which a press hits as well. */
-    private fun insideContent(c: View): Boolean {
-        val inner = (c as? ElementBox)?.takeIf { it.spillTouch }?.content ?: return false
-        return touchPt[0] >= inner.left && touchPt[0] < inner.right && touchPt[1] >= inner.top && touchPt[1] < inner.bottom
-    }
-
-    private fun toLocal(child: View, x: Float, y: Float): Boolean {
-        touchPt[0] = x - child.left
-        touchPt[1] = y - child.top
-        if (!child.matrix.isIdentity) {
-            if (!child.matrix.invert(touchInv)) return false
-            touchInv.mapPoints(touchPt)
-        }
-        return true
-    }
-
-    private fun sendToSpill(box: ElementBox, ev: MotionEvent): Boolean = sendTo(box, ev, box.content)
-
-    /** [ev] for [inner], in the element [child] or that element itself, whatever lies over it. */
-    private fun sendTo(child: View, ev: MotionEvent, inner: View? = null): Boolean {
-        if (!toLocal(child, ev.x, ev.y)) return false
-        val copy = MotionEvent.obtain(ev)
-        copy.setLocation(touchPt[0] - (inner?.left ?: 0), touchPt[1] - (inner?.top ?: 0))
-        return try { (inner ?: child).dispatchTouchEvent(copy) } finally { copy.recycle() }
-    }
-
-    /** The element a press went to under one with `pointer-events: none`: Android would give it to the one on top. */
-    private var under: View? = null
-
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        val action = ev.actionMasked
-        if (action == MotionEvent.ACTION_DOWN) {
-            spillBox = null
-            under = null
-            var through = false
-            fun own(c: View) = if (through) sendTo(c, ev).also { if (it) under = c } else super.dispatchTouchEvent(ev)
-            for (i in childCount - 1 downTo 1) {
-                val c = getChildAt(i)
-                if ((c.layoutParams as? Params)?.takesTouch == false) {
-                    through = true
-                    continue
-                }
-                // A routed element's box doesn't take the press: the nearest one's does, once none on top of it has.
-                if (touch.isRouted(c)) {
-                    if (c.visibility == VISIBLE && toLocal(c, ev.x, ev.y) && (insideBox(c) || insideContent(c))) return touch.press(ev)
-                    continue
-                }
-                if (c.visibility != VISIBLE || !toLocal(c, ev.x, ev.y)) continue
-                val inBox = insideBox(c)
-                if (c is ElementBox && c.spillTouch) {
-                    val inner = c.content
-                    val inContent = touchPt[0] >= inner.left && touchPt[0] < inner.right &&
-                        touchPt[1] >= inner.top && touchPt[1] < inner.bottom
-                    if (!inBox && inContent) {
-                        if (sendToSpill(c, ev)) {
-                            spillBox = c
-                            return true
-                        }
-                    } else if (inBox) {
-                        // Beside its pill, a sized button's box holds the press and does nothing with it.
-                        return inContent && own(c)
-                    }
-                } else if (inBox) {
-                    // `_resolveGesture`: a press on an element that isn't routed is that element's, one with no action (an
-                    // overlay picture) included: never the icon's under it or beside it.
-                    return takesTouches(c) && own(c)
-                }
-            }
-            return touch.press(ev)
-        }
-        if (touch.follow(ev)) return true
-        under?.let { return sendTo(it, ev) }
-        val active = spillBox ?: return super.dispatchTouchEvent(ev)
-        val handled = sendToSpill(active, ev)
-        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) spillBox = null
-        return handled
-    }
-
-    private fun collectOverflow(v: View, ox: Float, oy: Float, out: RectF) {
-        out.union(ox, oy, ox + v.width, oy + v.height)
-        if (v is PictureStateBadge) out.union(ox, oy, ox + v.width, oy + v.visualBottomPx)
-        (v as? ElementBox)?.boxShadowReachPx?.takeIf { it > 0f }?.let { r -> out.union(ox - r, oy - r, ox + v.width + r, oy + v.height + r) }
-        (v as? ShadowedText)?.shadow?.let { s -> RectF(ox, oy, ox + v.width, oy + v.height).also { s.grow(it, resources.displayMetrics.density) }.let(out::union) }
-        if (v is ViewGroup && !v.clipChildren) {
-            for (i in 0 until v.childCount) {
-                val c = v.getChildAt(i)
-                if (c.visibility != GONE) collectOverflow(c, ox + c.left, oy + c.top, out)
-            }
-        }
-    }
-
-    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        // Android's View.draw(canvas, parent, t) creates a saveLayerAlpha clipped to child's own bounds when alpha < 1.
-        // Only when an unclipped element actually overflows (oversized state-icon, nameless state-badge pill, wrapped
-        // button, narrow label, non-clickable image) draw it in a tight layer covering the element plus its overflow.
-        val a = child.alpha
-        if (a >= 1f || (child is ViewGroup && child.clipChildren)) return super.drawChild(canvas, child, drawingTime)
-        if (a <= 0f || child.visibility != VISIBLE) return false
-        layerRect.set(0f, 0f, child.width.toFloat(), child.height.toFloat())
-        collectOverflow(child, 0f, 0f, layerRect)
-        val overflows = layerRect.left < 0f || layerRect.top < 0f || layerRect.right > child.width || layerRect.bottom > child.height
-        if (!overflows) return super.drawChild(canvas, child, drawingTime)
-        if (!child.matrix.isIdentity) child.matrix.mapRect(layerRect)
-        layerRect.offset(child.left.toFloat(), child.top.toFloat())
-        if (!layerRect.intersect(0f, 0f, width.toFloat(), height.toFloat())) return false
-        val layer = canvas.saveLayerAlpha(layerRect, (a * 255f).roundToInt().coerceIn(0, 255))
-        canvas.translate(child.left.toFloat(), child.top.toFloat())
-        if (!child.matrix.isIdentity) canvas.concat(child.matrix)
-        child.draw(canvas)
-        canvas.restoreToCount(layer)
-        return false
-    }
-}
-
-internal object PictureElementsCardSpec : CardSpec(
-    type = "picture-elements",
-    build = { PictureElementsCardView(ctx, card) },
-    masonry = MasonrySize.Static { 4 },
-    fullHeight = true,
-    configError = {
-        when {
-            !hasImage(raw, ::truthy) -> "Image required"
-            raw.opt("elements") !is JSONArray -> "Elements required"
-            else -> null
-        }
-    },
-)

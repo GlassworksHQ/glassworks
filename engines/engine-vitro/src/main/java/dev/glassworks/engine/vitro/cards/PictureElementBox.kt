@@ -223,7 +223,7 @@ internal class ElementBoxStyle(
             }
             val shadows = parseBoxShadow(style.text("box-shadow"), textColor)
             val shadowReach = shadows?.maxOfOrNull { l -> (l.spread + 1.5f * l.blur + maxOf(abs(l.dx), abs(l.dy))) * dp } ?: 0f
-            val bgColor = style.text("background-color")?.let(CssColors::parse)
+            val bgColor = resolveBackgroundColor(style, textColor)
             val textAlign = when (style.text("text-align")?.trim()?.lowercase(Locale.ROOT)) {
                 "left" -> ElementTextAlign.LEFT
                 "right" -> ElementTextAlign.RIGHT
@@ -333,6 +333,16 @@ internal class ElementBoxStyle(
         private fun parseStyleWord(raw: String?): String? = when (raw?.trim()?.lowercase(Locale.ROOT)) {
             "solid", "none", "hidden" -> raw.trim().lowercase(Locale.ROOT)
             else -> null
+        }
+
+        /** Resolves `background` (plain color) and `background-color` in CSS declaration order (#3994). */
+        fun resolveBackgroundColor(style: JSONObject?, textColor: Int): Int? {
+            if (style == null) return null
+            var bg: Int? = null
+            for (k in style.keys()) {
+                if (k == "background" || k == "background-color") parseColor(style.text(k), textColor)?.let { bg = it }
+            }
+            return bg
         }
 
         private fun parseColor(raw: String?, textColor: Int): Int? {
