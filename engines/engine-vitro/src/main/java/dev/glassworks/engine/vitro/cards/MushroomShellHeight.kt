@@ -10,7 +10,6 @@ import android.view.View.GONE
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactOrigin
-import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
 import kotlin.math.max
@@ -53,7 +52,8 @@ internal class MushroomShellColumn(context: Context) : CssColumn(context) {
 
 /**
  * Puts the letters of the card's two lines on their exact baselines, around the state item's [centre], as GeckoView does: cut to whole px
- * one by one, the lines' box and the letters in it stood up to 1 px too high.
+ * one by one, the lines' box and the letters in it stood up to 1 px too high. The baseline is the font's own whatever its letters (Hebrew
+ * ones come from another), and [baselineAt] knows where a line that is too tall for its box draws it.
  */
 internal fun alignMushroomLines(
     ctx: VitroCardContext, sizes: MushroomSizes, look: MushroomAppearance, card: View, centre: Float, primary: TextView, secondary: TextView,
@@ -65,8 +65,6 @@ internal fun alignMushroomLines(
     var top = centre - (icon + all) / 2 + icon
     for ((view, line) in lines) {
         val fm = view.paint.fontMetrics
-        // A line that centres a tall font in its box as it draws (Hebrew) keeps its place.
-        if ((view as? GeckoCutText)?.lineBoxShiftPx ?: 0 != 0) return
         val base = top + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
         view.baselineAt(ExactOrigin.roundHalfUp(base.toDouble()) - GeckoSnap.topIn(view.parent as View, card))
         top += line

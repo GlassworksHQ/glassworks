@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.MushroomSelectCardView
 import dev.glassworks.engine.vitro.cards.MushroomVacuumCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -36,6 +37,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -169,6 +171,24 @@ class MushroomShellHeightTest {
             val lines = texts(view).filter { it.text.isNotEmpty() }.take(2)
             assertEquals("Blind", lines[0].text.toString())
             assertEquals("$dpi dpi, $css high", want, lines.map { l -> generateSequence(l as View) { it.parent as View }.takeWhile { it !== view }.sumOf { it.top } + l.baseline })
+        }
+    }
+
+    /** Hebrew letters come from another, taller font. The lines stand where Latin ones do, both or one of the two, as far apart as ever. */
+    @Test fun hebrewLinesStandOnTheSameBaselines() {
+        fun texts(v: View): List<GeckoCutText> = if (v is GeckoCutText) listOf(v) else (v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { texts(g.getChildAt(it)) } }.orEmpty()
+        for (dpi in DENSITIES) {
+            fun drawn(name: String, state: String): List<Int> {
+                val ctx = at(dpi)
+                store.putLocal(EntityState("select.a", state, mapOf("options" to listOf(state, "Two"))))
+                val view = card(ctx, "select", """, "name": "$name"""")
+                activity.setContentView(view)
+                ShadowLooper.idleMainLooper()
+                view.lay((324 * ctx.dp).toInt())
+                return texts(view).filter { it.text.isNotEmpty() }.take(2).map { it.top + it.drawnBaseline }
+            }
+            val latin = drawn("Blind", "Open")
+            for ((name, state) in listOf("Blind" to "פתוח", "תריס" to "Open", "תריס" to "פתוח")) assertEquals("$dpi dpi: $name, $state", latin, drawn(name, state))
         }
     }
 
