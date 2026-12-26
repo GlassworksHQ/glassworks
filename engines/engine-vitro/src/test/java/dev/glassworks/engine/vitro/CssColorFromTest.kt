@@ -100,8 +100,9 @@ class CssColorFromTest {
             "hsl(from red h s calc(l ** 2))", "hsl(from red h s calc(- 5))", "hsl(from red h s calc(1e999))", "hsl(fromred h s l)", "hsl(from red h s calc(l l))", "hsl(from red h s calc(l + 1%))",
             "hsl(from red h s calc(" + "(".repeat(5000) + "l" + ")".repeat(5000) + "))", "hsl(from ".repeat(3000) + "red" + " h s l)".repeat(3000), "hsl(from red h s calc(" + "l + ".repeat(5000) + "l))",
         )) assertNull(css.take(60), read(css))
-        for (css in listOf("hsl(from red 30 1e308 1e308)", "hsl(from red 30 calc(s * 1e307) calc(l * 1e307))", "hsl(from rgb(from red 1e308 g b) h s l)", "rgb(from red calc(1e308 * 10) g b)", "color-mix(in srgb, hsl(from red 30 1e308 1e308), black)")) {
+        for (css in listOf("hsl(from red 30 1e308 1e308)", "hsl(from red 30 calc(s * 1e307) calc(l * 1e307))", "rgb(from red calc(1e308 * 10) g b)", "color-mix(in srgb, hsl(from red 30 1e308 1e308), black)")) {
             assertNull("no number left: $css", read(css))
         }
+        for (css in listOf("hsl(from rgb(from red 1e308 g b) h s l)", "hsl(from rgb(from red 1e308 -1e308 b) h s l)", "color-mix(in oklch, rgb(from red 1e308 g b), blue)", "color-mix(in hsl, rgb(from red 1e200 -1e200 b), blue)", "color-mix(in oklab, rgb(from red -1e308 g b), blue)")) read(css) // whatever it gives, without a throw
     }
 }

@@ -79,7 +79,7 @@ internal object CssColorMix {
     }
 
     /** A theme's color [s], trimmed and in lower case, on its way: not clipped yet. It can be, or have in it, one made from another ([CssColorFrom]). */
-    fun color(s: String): Mixed? = read(s, 0, made = true)
+    fun unclipped(s: String): Mixed? = read(s, 0, made = true)
 
     private fun read(s: String, depth: Int, made: Boolean): Mixed? {
         if (!s.startsWith(START)) return (if (made) CssColorFrom.unclipped(s) else null) ?: CssColors.parse(s)?.let(::of)
@@ -173,7 +173,8 @@ internal object CssColorMix {
         val m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
         val s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
         return doubleArrayOf(
-            0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            // No lighter than white, whatever a color made from another is.
+            (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s).coerceIn(0.0, 1.0),
             1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
             0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
         )

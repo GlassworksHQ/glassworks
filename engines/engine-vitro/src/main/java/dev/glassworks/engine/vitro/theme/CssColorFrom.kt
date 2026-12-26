@@ -37,7 +37,7 @@ internal object CssColorFrom {
             val end = closing(value, call.range.last)
             if (end < 0) break
             val css = value.substring(call.range.first, end + 1)
-            val argb = if (FROM.containsMatchIn(css)) CssColorMix.color(css.lowercase(Locale.ROOT))?.argb() else null
+            val argb = if (FROM.containsMatchIn(css)) CssColorMix.unclipped(css.lowercase(Locale.ROOT))?.argb() else null
             // An unread one is passed over whole: what it's made of is no color of its own.
             out.append(value, at, call.range.first)
             if (argb == null) out.append(css) else out.append("#%06x%02x".format(Locale.ROOT, argb and 0xFFFFFF, argb ushr 24))
@@ -78,7 +78,7 @@ internal object CssColorFrom {
         val words = words(inner.substring(START.length)) ?: return null
         // The color, three numbers, and maybe a slash and an opacity.
         if (words.size != 4 && (words.size != 6 || words[4] != "/")) return null
-        val from = CssColorMix.color(words[0]) ?: return null
+        val from = CssColorMix.unclipped(words[0]) ?: return null
         val hsl = fn.startsWith("hsl")
         val letters = HashMap<String, Double>(4)
         letters["alpha"] = from.a
