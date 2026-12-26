@@ -214,6 +214,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private var shown = 0
     private var natural: Pair<Int, Int>? = null
 
+    /** For an SVG, which can be drawn at any size: how many times as wide as high it is, the size of the one shown, and the last asked for. */
+    private var svg: Float? = null
+    private var size: Pair<Int, Int>? = null
+    private var tried: Pair<Int, Int>? = null
+
     /** How many bytes a pixel of it takes, by its kind. */
     private var config: Bitmap.Config? = null
 
@@ -234,6 +239,8 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         this.refused = refused
         shown = 0
         natural = null
+        svg = null
+        tried = null
         held = null
         shrinking = null
         pictures.drop(this)
@@ -276,21 +283,22 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         // Freed while it was on its way here, as the last card that had it let it go: read again.
         if (bitmap?.isRecycled == true) return begin(ask)
         if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
-        // An SVG has no sharper copy than this one, whatever size it says it has.
-        natural = VitroImageCache.naturalSize(bitmap)?.takeUnless { VitroImageCache.isDrawn(bitmap) } ?: (bitmap.width to bitmap.height)
+        svg = VitroImageCache.drawnRatio(bitmap)
+        natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val long = max(bitmap.width, bitmap.height)
         val big = long > VitroCardContext.MAX_IMAGE_DIM
         if (big && shown > 0 && pictures.tight) return pictures.await(this)
         if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)
         put(bitmap)
         held = bitmap.takeIf { big }
-        if (!big && wants()) whenDue()
+        if ((!big || svg != null) && wants()) whenDue()
     }
 
     private fun put(bitmap: Bitmap) {
         step++
         shrinking = null
         shown = max(bitmap.width, bitmap.height)
+        size = bitmap.width to bitmap.height
         config = bitmap.config
         show?.invoke(bitmap)
         SharpPictures.shows(this, bitmap.takeIf { shown > VitroCardContext.MAX_IMAGE_DIM })
@@ -303,6 +311,10 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     fun due(): Boolean {
         if (!near() || !wants()) return false
         shrinking?.let { return pictures.fits(this, it.allocationByteCount.toLong(), it) }
+        svg?.let { ratio ->
+            val (w, h) = box()?.drawn(ratio) ?: return false
+            return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, 4L * w * h)
+        }
         val (w, h) = natural ?: return false
         val long = (box() ?: return false).longSide(w, h).toLong()
         return pictures.fits(this, long * long * min(w, h) / max(w, h) * (if (config == Bitmap.Config.RGB_565) 2 else 4) * 101 / 100)
@@ -319,6 +331,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private fun small(bitmap: Bitmap) {
         shrinking = bitmap.takeIf { held === it }
         held = null
+        tried = null
         val key = smallKey()
         val generation = VitroImageCache.generation
         val trim = VitroImageCache.trimEpoch
@@ -331,7 +344,9 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             return
         }
         val own = natural?.let { (w, h) -> max(w, h) } ?: max(bitmap.width, bitmap.height)
-        val scale = own.toFloat() / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM) / max(bitmap.width, bitmap.height)
+        val ratio = svg
+        val usual = if (ratio != null) VitroCardContext.MAX_IMAGE_DIM else own / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM)
+        val scale = usual.toFloat() / max(bitmap.width, bitmap.height)
         if (shrinking == null) shown = (max(bitmap.width, bitmap.height) * scale).toInt()
         config = bitmap.config
         val ask = asked
@@ -344,6 +359,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             }.getOrNull()
             postCopy(bitmap) {
                 // Unless another picture, or this one sharp again, came first.
+                if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
                 if (copy != null && key != null) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
                     natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
@@ -381,6 +397,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private fun wants(): Boolean {
         val (w, h) = natural ?: return false
         if (shown == 0 || isCamera(url ?: return false)) return false
+        svg?.let { ratio ->
+            val target = box()?.drawn(ratio) ?: return false
+            // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
+            return if (shrinking != null) target == size else target != size && target != tried
+        }
         return (box() ?: return false).longSide(w, h) > if (shrinking != null) VitroCardContext.MAX_IMAGE_DIM else shown + 1
     }
 
@@ -398,7 +419,18 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             return
         }
         val ask = asked
-        ctx.loadImage(url, view, box = at) { sharper -> if (ask == asked && sharper != null && max(sharper.width, sharper.height) > shown) got(ask, sharper) }
+        val target = svg?.let(at::drawn)
+        tried = target
+        ctx.loadImage(url, view, box = at) { sharper ->
+            if (ask != asked) return@loadImage
+            if (sharper != null) {
+                if (target != null || max(sharper.width, sharper.height) > shown) got(ask, sharper)
+            } else if (target != null && tried === target) {
+                // Only this attempt failed. Wait for a scroll or layout, as for a small photo.
+                tried = null
+                if (view.isAttachedToWindow && wants()) pictures.await(this)
+            }
+        }
     }
 
     /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */

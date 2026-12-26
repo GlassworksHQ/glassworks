@@ -43,6 +43,7 @@ class SettingsLayoutMockups {
 
     @Before fun setUp() {
         Mockup.interFromSources()
+        dev.glassworks.ui.uplightInPlace()
         KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
     }
 
@@ -114,6 +115,49 @@ class SettingsLayoutMockups {
         o.previewSection("dashboard")
         o.previewEdit("Home Assistant")
         Mockup.assertFits("address-sheet", o)
+    }
+
+    /** Uplight (#4449): the first looks on each glass, all fine and with something to fix. Set -Ps1MockupDir to keep the pictures. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun uplightWide() = uplight("wide", 1440, 720)
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun uplightSquare() = uplight("square", 480, 480)
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun uplightUpright() = uplight("upright", 800, 1280)
+
+    private fun uplight(name: String, w: Int, h: Int) {
+        for (bad in listOf(false, true)) {
+            val o = menu(AqaraS1Plus(), "S1 Plus", panes.all(), setOf("diagnostics"), "1.1 of 2 GB")
+            if (bad) o.overview = o.overview!!.let { v ->
+                KioskSettingsOverlay.Overview({
+                    v.status().let { s -> s.copy(panes = s.panes.map { if (it.id == "radio") it.copy(state = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected")) else it }) }
+                }, v.actions)
+            }
+            o.refresh()
+            val shot = "uplight-$name" + if (bad) "-problem" else ""
+            Mockup.idle()
+            Mockup.layout(o, w, h)
+            if (Mockup.dir != null) Mockup.save(shot, o, w, h)
+            if (w > 600 && !bad && Mockup.dir != null) {
+                // Reached with a keyboard or a remote: the ring on the second card's switch.
+                fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) }.orEmpty())
+                val t = all(o).filterIsInstance<dev.glassworks.ui.Glass.Toggle>().filter { it.isShown }[1]
+                t.requestFocusFromTouch()
+                Mockup.save("$shot-focus", o, w, h)
+                t.clearFocus()
+            }
+            if (w < 600 && bad && Mockup.dir != null) {
+                // As long as the button's words get in German, not in the catalogs yet (#4470).
+                Mockup.label(o, "Open settings").text = "Einstellungen öffnen"
+                Mockup.layout(o, w, h)
+                Mockup.save("$shot-long", o, w, h)
+                Mockup.label(o, "Einstellungen öffnen").text = "Open settings"
+            }
+            if (w < 600) {
+                o.previewSection(dev.glassworks.manage.SettingsNav.OVERVIEW)
+                Mockup.idle()
+                Mockup.layout(o, w, h)
+                if (Mockup.dir != null) Mockup.save("$shot-page", o, w, h)
+            }
+            if (Mockup.dir != null) Mockup.save("$shot-tall", o, w, h * 2)
+        }
     }
 
     private var lastDevice: dev.glassworks.pane.SettingsSection? = null

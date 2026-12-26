@@ -552,8 +552,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.vsicRowCard.anyOf[1].keys.grid_options.keys.columns.why` | vertical-stack-in-card weighs a card's width by a number of columns |
 | `defs.vsicCardType.why` | vertical-stack-in-card builds and styles this card type in a way Vitro doesn't draw yet |
 | `defs.stackInCardKeep.why` | stack-in-card reads each flag of keep as true or false |
-| `defs.cssBox.why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
-| `defs.cssMarginBox.why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
+| `defs.cssBox.anyOf[0].why` | Vitro reads CSS padding shorthands in px, em, rem, % and 0 |
+| `defs.cssMarginBox.anyOf[0].why` | Vitro reads CSS margin shorthands in px, em, rem, % and 0 (including negative lengths) |
 | `defs.layoutCardShow.anyOf[1].keys.mediaquery.why` | a screen query of min-width and max-width in px |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[0].why` | a column's number |
 | `defs.layoutCardCells.list.keys.view_layout.keys.grid-column.anyOf[1].why` | a column, a span, or a column to another |
@@ -567,9 +567,10 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.layoutCardAreas.why` | quoted rows of area names and `.` cells, or `none` |
 | `defs.layoutCardRowTracks.why` | row tracks Vitro lays out as CSS grid does: auto, px, em, 0, 0fr, fit-content(100%) and repeat() |
 | `defs.layoutCardTracks.why` | tracks Vitro lays out as CSS grid does: fr, px, %, em, 0, auto, minmax() and repeat() |
-| `defs.layoutCardGap.why` | one px or em value, or two (the rows' gap, then the columns') |
+| `defs.layoutCardGap.anyOf[0].why` | one px or em value, or two (the rows' gap, then the columns') |
 | `defs.layoutCardQuery.why` | a width or a height in whole px and the orientation, written as the browser writes a media query |
 | `defs.layoutCardAutoCard.gap` | an `auto` column with a card whose width Vitro doesn't measure |
+| `defs.layoutCardGapValue.gap` | a variable whose value Vitro doesn't read as a length |
 | `defs.layoutCardUnknownAreaCard.gap` | an unknown `grid-area` with a card whose width Vitro doesn't measure |
 | `defs.columnCount.why` | the column count must be a positive whole number |
 | `defs.layoutCardColumns.keys.max_cols.why` | a whole number of columns (0 is layout-card's default: 4, or 3 with the sidebar open) |

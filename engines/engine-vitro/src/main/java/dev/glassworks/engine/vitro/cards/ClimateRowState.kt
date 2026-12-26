@@ -52,7 +52,7 @@ internal object ClimateRowState {
         }
         val target = line(ctx.theme.primaryTextColor)
         val current = line(ctx.theme.secondaryTextColor)
-        val bold = VitroFonts.typeface(ctx.context, BOLD, 14f)
+        val bold = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), 14f)
         // `.unit { direction: ltr }`.
         fun unit(text: String) = if (pageRtl(target)) "\u2066$text\u2069" else text
         return EntityRowControls.Control(EventEndBox(ctx, target, current, wraps = false), update = { s ->
@@ -84,7 +84,4 @@ internal object ClimateRowState {
             }
         })
     }
-
-    /** `--ha-font-weight-bold`. */
-    private const val BOLD = 700
 }

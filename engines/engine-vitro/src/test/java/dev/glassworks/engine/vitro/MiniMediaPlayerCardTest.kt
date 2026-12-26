@@ -977,7 +977,9 @@ class MiniMediaPlayerCardTest {
 
     @Test
     fun theUntintedBackgroundKeepsTheAlbumGradientAndThumbnailsStayCompact() {
-        val png = java.io.File("src/test/parity/fixtures/images/album.png").readBytes()
+        // Twice as large as the fixture: a cover that's small itself is in full color in both ([PictureColorsTest]).
+        val album = android.graphics.BitmapFactory.decodeFile("src/test/parity/fixtures/images/album.png")
+        val png = java.io.ByteArrayOutputStream().also { android.graphics.Bitmap.createScaledBitmap(album, 600, 600, true).compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         val uri = "data:image/png;base64," + android.util.Base64.encodeToString(png, android.util.Base64.NO_WRAP)
         fun decoded(extra: String): android.graphics.Bitmap {
             val v = card(store(entity("playing", *playing, "entity_picture" to uri)), extra)
@@ -993,8 +995,8 @@ class MiniMediaPlayerCardTest {
         val background = decoded(""", "artwork": null""")
         assertEquals(android.graphics.Bitmap.Config.RGB_565, thumb.config)
         assertEquals(android.graphics.Bitmap.Config.ARGB_8888, background.config)
-        assertEquals(300 * 300 * 2, thumb.byteCount)
-        assertEquals(300 * 300 * 4, background.byteCount)
+        assertEquals(600 * 600 * 2, thumb.byteCount)
+        assertEquals(600 * 600 * 4, background.byteCount)
     }
 
     @Test

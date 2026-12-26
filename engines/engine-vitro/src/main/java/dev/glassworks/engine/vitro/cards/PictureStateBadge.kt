@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.applyElegantRuns
@@ -74,6 +75,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
     private var upper = true
     private var pictureUrl: String? = null
     private var picture: Bitmap? = null
+    private val smallPicture = SmallPicture(ctx, this) { ctx.px(INNER).let { it to it } }
     private var titleLayout: StaticLayout? = null
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -81,10 +83,12 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         textAlign = Paint.Align.CENTER
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT, italic = italic)
     }
+    /** Asked once: the label picks its font each time it's drawn. */
+    private val labelWeight = ctx.pageWeight(PageWeight.MEDIUM)
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         color = Color.WHITE
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT, italic = italic)
+        cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TITLE_FONT * dp
@@ -166,7 +170,8 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         if (image != pictureUrl) {
             pictureUrl = image
             picture = null
-            if (image != null) ctx.loadImage(image, this) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
+            smallPicture.clear()
+            if (image != null) smallPicture.load(image) { bmp -> if (pictureUrl == image) { picture = bmp; invalidate() } }
         }
     }
 
@@ -342,13 +347,13 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val side = OUTER * (if (big) 0.12f else 0.16f)
         val bottom = OUTER * (if (big) 0.07f else 0.08f)
         labelPaint.textSize = LABEL_FONT * dp
-        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT, italic = italic)
+        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT, italic = italic)
         val strut = labelPaint.fontMetrics
         val line = LABEL_FONT * dp
         val bottomY = (RING + INNER) * dp + CssLineBoxSpan.geckoAbove(-strut.ascent, strut.descent, line, line, labelPaint.typeface)
         if (big) {
             labelPaint.textSize = size * dp
-            labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size, italic = italic)
+            labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, size, italic = italic)
         }
         val lm = if (big) labelPaint.fontMetrics else strut
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
