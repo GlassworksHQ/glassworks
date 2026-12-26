@@ -102,6 +102,8 @@ internal sealed class CssPaint {
             while (at < text.length && text[at] != ')' && text[at] != '(') at++
             if (!eat(')')) return null
             val whole = text.substring(from, at)
+            // One made from another color ([CssColorFrom]) is a theme's: the site and the audit script don't read it in a card.
+            if (whole.contains(CssColorFrom.START, ignoreCase = true)) return null
             return if (function(whole)) CssColors.parse(whole)?.let(::Literal) else null
         }
 

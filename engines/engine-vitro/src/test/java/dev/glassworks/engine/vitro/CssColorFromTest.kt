@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
@@ -58,6 +59,11 @@ class CssColorFromTest {
         assertEquals("ff3c2f5f", card("base" to "#6750a4", "ha-card-background" to "hsl(from var(--base) h s calc(l - 20))"))
         assertEquals("a step kept in a variable", "ff3c2f5f", card("base" to "#6750a4", "step" to "20", "ha-card-background" to "hsl(from var(--base) h s calc(l - var(--step)))"))
         assertEquals("over lines", "ff3c2f5f", card("base" to "#6750a4", "ha-card-background" to "hsl(\n  from var(--base)\n  h s\n  calc(l - 20)\n)"))
+    }
+
+    /** A card's own CSS is read by the site and the audit script as well, which don't know these. */
+    @Test fun aCardsOwnStaysUnread() {
+        for (css in listOf("hsl(from red h s l)", "RGB(FROM red r g b / 0.2)", "hsl(from red h s calc(l - 20))")) assertNull(css, CssPaint.parse(css))
     }
 
     /** Themes come from outside: nothing in one may throw, or go round for ever. */
