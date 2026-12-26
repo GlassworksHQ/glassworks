@@ -885,12 +885,17 @@ object HaAuth {
         if (prefs.homes?.get(home)?.let { HomeReach.looks(it, net) || HomeReach.sure(it, net) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
     }
 
-    /** The home [home]'s sign-in worked at [url] on [net]: at its address at home, that's a network of its own. */
+    /**
+     * The home [home]'s sign-in worked at [url] on [net]: at its address at home, that's a network of its own. If the phone
+     * went somewhere else meanwhile, nobody knows on which of the two. Then the home is only one that was signed in to, and
+     * the network the phone is on now isn't taken for its own ([HomeReach.known]).
+     */
     private fun learnt(home: String, url: String, net: HomeNetwork?) {
         val homes = prefs.homes ?: return
         val h = homes.get(home) ?: return
         if (net == null || h.vpnHome && net.vpn || !isInside(homes, h, url)) return
-        if (net == HomeNetwork.now(app ?: return)) homes.change(home) { HomeReach.learnt(it, net) }
+        val now = HomeNetwork.now(app ?: return)
+        if (net == now) homes.change(home) { HomeReach.learnt(it, net) } else if (net.which != now.which && h.networks.isEmpty()) homes.change(home, HomeReach::known)
     }
 
     /**

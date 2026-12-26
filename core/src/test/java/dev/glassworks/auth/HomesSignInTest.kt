@@ -859,6 +859,23 @@ class HomesSignInTest {
         assertNotEquals(9L, homes.get(a)!!.sure)
     }
 
+    /** Asked for at home, and the phone is in a café by the time it's there: whoever has that address here doesn't get it. */
+    @Test fun aTokenThatComesOnAnotherNetworkGoesNowhere() {
+        val (a, _) = two()
+        x.slow = "x-one"
+        val late = ask()
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        net = away
+        x.go.countDown()
+        assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), late.get())
+        assertFalse("nor is the café the home's now", HomeReach.looks(homes.get(a)!!, away))
+        x.asked.clear()
+        assertEquals("nor does the next one", HaAuth.Access.Failed("not_at_home", signedOut = false), ask(force = true).get())
+        assertEquals(emptyList<String>(), x.asked.toList())
+        assertFalse("nobody refused it", HaAuth.homeRefused)
+        assertEquals("still signed in", x.signIn("one"), homes.signIn(a))
+    }
+
     @Test fun onANetworkThatIsntTheHomesNoTokenGoesOutOverHttp() {
         val (a, _) = two()
         assertEquals("x for x-one", token())
