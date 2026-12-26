@@ -66,8 +66,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     private var normal = NormalLine.NONE
 
     /** Sets Gecko's `line-height: normal` box ([linePx] tall, baseline [abovePx] down) and fallback metrics for [Cut]. */
-    internal fun setNormalLineBox(linePx: Int, abovePx: Int, ascentPx: Int = abovePx, descentPx: Int = linePx - abovePx) {
-        val next = NormalLine(linePx, abovePx, ascentPx, descentPx)
+    internal fun setNormalLineBox(linePx: Int, abovePx: Int, ascentPx: Int = abovePx, descentPx: Int = linePx - abovePx) =
+        take(NormalLine(linePx, abovePx, ascentPx, descentPx))
+
+    /** Back to Android's own line, as before any [setNormalLineBox]. */
+    internal fun dropLineBox() = take(NormalLine.NONE)
+
+    private fun take(next: NormalLine) {
         if (next == normal) return
         normal = next
         shiftLayout = null
