@@ -123,6 +123,11 @@ class UplightMockups {
             last = brightness
             if (Mockup.dir != null) Mockup.save("settings-${(level * 100).toInt()}", view)
         }
+        // At full level the first 32 dp above the blue side should still be within a few steps of night.
+        val top = (y - wash.above).toInt()
+        for (row in top..top + (32 * dp).toInt()) {
+            assertEquals("blue at row $row", 15f, (b.getPixel(1300, row) and 255).toFloat(), 3f)
+        }
         view.level(.5f)
         view.draw(canvas)
         val half = b.getPixel(1215, 620)
