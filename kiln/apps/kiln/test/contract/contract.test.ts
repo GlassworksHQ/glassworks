@@ -151,7 +151,7 @@ describe('the marks', () => {
     expect(stray).toEqual([]);
   });
 
-  it('the S1, the reference, has none', () => {
+  it('the S1 has no expected failures', () => {
     expect(MARKS['aqara-s1-plus'] ?? {}).toEqual({});
   });
 });
