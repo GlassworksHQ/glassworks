@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -72,7 +71,7 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
                 setLineBox(title)
             })
         }
-        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
+        dateView = cssLineText(dateSize).smallStyle(ctx, dateSize, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
             // `max-width: 100%; text-align: center`, from the top of its box when the card squeezes it.
             gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
             // `white-space: pre-line`: a `separator-new-line` part starts a line, and a line breaks at a space only. A word

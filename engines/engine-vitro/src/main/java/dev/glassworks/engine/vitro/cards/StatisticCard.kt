@@ -27,7 +27,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.whileShown
-import dev.glassworks.ui.Inter
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -49,7 +48,7 @@ class StatisticCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val raw = config.raw
     private val statisticId = config.entity.orEmpty()
     private val external = ':' in statisticId
-    private val nameView = smallText(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM).apply { gravity = Gravity.CENTER_VERTICAL }
+    private val nameView = smallText(ctx, 16f, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { gravity = Gravity.CENTER_VERTICAL }
     private val iconView = MdiIconView(ctx.context)
     private val valueView = smallText(ctx, 28f, ctx.theme.primaryTextColor)
     private val unitView = smallText(ctx, 16f, ctx.theme.secondaryTextColor)

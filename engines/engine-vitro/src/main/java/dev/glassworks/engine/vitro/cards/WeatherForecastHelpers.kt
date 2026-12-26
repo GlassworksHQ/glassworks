@@ -426,7 +426,7 @@ internal object WeatherForecastHelpers {
         val todayKey = dayKey(ctx.now())
         val iconDp = if (tall) 40f else 32f
         val iconPad = if (tall) 6f else 4f
-        val boldWeight = ctx.theme.vars["ha-font-weight-bold"]?.trim()?.toIntOrNull() ?: 700
+        val boldWeight = ctx.pageWeight(PageWeight.BOLD)
 
         if (showDayHeader) {
             for (dayGroup in groupForecastByDay(items)) {

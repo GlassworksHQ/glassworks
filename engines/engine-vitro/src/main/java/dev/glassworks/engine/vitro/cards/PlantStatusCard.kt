@@ -160,7 +160,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         val headerSize = if (hasPicture) 16f else 24f
         // Its words stay whole: one wider than the card runs past it, as the card clips nothing (#4123).
         val header = cssBlockText(ctx, headerSize, if (hasPicture) Color.WHITE else ctx.theme.primaryTextColor,
-            if (hasPicture) Inter.MEDIUM else Inter.REGULAR).apply {
+            if (hasPicture) ctx.pageWeight(PageWeight.MEDIUM) else Inter.REGULAR).apply {
             text = name
             lineBox(ctx, this, headerSize, if (hasPicture) 1f else 1.6f, cumulative = true)
             gravity = Gravity.CENTER_VERTICAL
@@ -224,7 +224,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
             val problem = problems.contains(item)
             // `.attributes div { text-align: center }`: the value and the unit wrap where CSS breaks a line, each line
             // centered in the reading's column.
-            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.theme.primaryTextColor, if (problem) 700 else Inter.REGULAR).apply {
+            val value = smallText(ctx, 14f, if (problem) errorColor() else ctx.theme.primaryTextColor, if (problem) ctx.pageWeight(PageWeight.BOLD) else Inter.REGULAR).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
                 wraps()
             }

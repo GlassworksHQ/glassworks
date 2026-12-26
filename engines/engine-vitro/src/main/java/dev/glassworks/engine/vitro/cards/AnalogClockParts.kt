@@ -28,7 +28,6 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.ui.Inter
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -39,6 +38,8 @@ import kotlin.math.sin
 internal data class AnalogDialSpec(
     val dp: Float,
     val fontScale: Float,
+    /** `--ha-font-weight-medium`. */
+    val weight: Int,
     val clockSizePx: Float,
     val padPx: Float,
     val borderPx: Int,
@@ -59,6 +60,8 @@ internal data class AnalogDialSpec(
 internal data class AnalogDateSpec(
     val dp: Float,
     val fontScale: Float,
+    /** `--ha-font-weight-medium`. */
+    val weight: Int,
     val lineCount: Int,
     val fontSizeCss: Float,
     val lineHeightFactor: Float,
@@ -122,7 +125,7 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
                     setTextColor(spec.primaryTextColor)
                     alpha = 0.8f
                     setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, numFontCss * spec.fontScale * spec.dp)
-                    cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, numFontCss)
+                    cssTypeface = VitroFonts.typeface(context, spec.weight, numFontCss)
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     maxLines = 1
@@ -278,7 +281,7 @@ internal class AnalogDateBox(context: Context, private val spec: AnalogDateSpec)
             val tv = TextView(context).apply {
                 setTextColor(spec.textColor)
                 setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, spec.fontSizeCss * spec.fontScale * spec.dp)
-                cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, spec.fontSizeCss)
+                cssTypeface = VitroFonts.typeface(context, spec.weight, spec.fontSizeCss)
                 includeFontPadding = false
                 maxLines = 1
                 importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO

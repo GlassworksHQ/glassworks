@@ -229,6 +229,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
             AnalogDialSpec(
                 dp = dp,
                 fontScale = ctx.theme.fontScale,
+                weight = ctx.pageWeight(PageWeight.MEDIUM),
                 clockSizePx = clockSizePx,
                 padPx = padPx,
                 borderPx = borderPx,
@@ -257,6 +258,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
                 AnalogDateSpec(
                     dp = dp,
                     fontScale = ctx.theme.fontScale,
+                    weight = ctx.pageWeight(PageWeight.MEDIUM),
                     lineCount = df.lineCount,
                     fontSizeCss = dateFontCss,
                     lineHeightFactor = if (smallLong) 1f else 1.2f,

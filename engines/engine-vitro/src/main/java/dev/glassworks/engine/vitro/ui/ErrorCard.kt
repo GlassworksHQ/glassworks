@@ -12,6 +12,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.pageWeight
+import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.iconLinePx
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
@@ -50,9 +52,6 @@ open class ErrorCardView(ctx: VitroCardContext, val config: CardConfig?, val mes
         }
     }
 }
-
-/** HA's `--ha-font-weight-bold` (Vitro's HA tokens, MarkdownCss). */
-private const val BOLD = 700
 
 /**
  * hui-error-card's `severity`: `error` (a card HA can't make) or `warning` (hui-warning, a card whose entity is
@@ -171,7 +170,7 @@ internal fun errorCardContent(
             val size = ctx.scaledSp(14f)
             textSize = size
             setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, BOLD, size)
+            cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), size)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END

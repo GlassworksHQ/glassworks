@@ -1,0 +1,96 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntityCardView
+import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PlantStatusCardView
+import dev.glassworks.engine.vitro.cards.StatisticCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.pageWeight
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The text weights a theme sets for the whole page (`--ha-font-weight-medium` and `-bold`) reach the texts Home Assistant gives them to. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ThemePageTextTest {
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private val store = EntityStore().apply {
+        putLocal(EntityState("sensor.a", "21.5", mapOf("friendly_name" to "Attic", "unit_of_measurement" to "\u00b0C", "state_class" to "measurement")))
+        putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Attic")))
+        putLocal(EntityState("plant.a", "problem", mapOf("friendly_name" to "Fern", "problem" to "moisture low", "moisture" to 4, "unit_of_measurement_dict" to JSONObject("""{"moisture":"%"}"""))))
+    }
+
+    private fun ctx(vars: Map<String, String>, own: Map<String, String> = emptyMap()) = testContext(
+        activity, store = store, cardVars = own,
+        theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars + ("a" to "b")))).put("default_theme", "T")), true, "T"),
+    )
+
+    private fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
+
+    private class Place(val text: String, val weight: Int, val json: String, val make: (VitroCardContext, CardConfig) -> View)
+
+    private val places = listOf(
+        Place("Attic", 500, """{"type":"tile","entity":"light.a"}""") { c, config -> TileCardView(c, config) },
+        Place("Attic", 500, """{"type":"heading","heading":"Attic","heading_style":"subtitle"}""") { c, config -> HeadingCardView(c, config) },
+        Place("Go", 500, """{"type":"heading","heading":"Attic","badges":[{"type":"button","text":"Go"}]}""") { c, config -> HeadingCardView(c, config) },
+        Place("Attic", 400, """{"type":"heading","heading":"Attic"}""") { c, config -> HeadingCardView(c, config) },
+        Place("Attic", 500, """{"type":"entity","entity":"sensor.a"}""") { c, config -> EntityCardView(c, config) },
+        Place("Attic", 500, """{"type":"statistic","entity":"sensor.a","stat_type":"mean","period":{"calendar":{"period":"day"}}}""") { c, config -> StatisticCardView(c, config) },
+        Place("Attic", 500, """{"type":"picture-glance","title":"Attic","image":"/local/a.png","entities":[]}""") { c, config -> PictureCardView(c, config) },
+        Place("4 %", 700, """{"type":"plant-status","entity":"plant.a"}""") { c, config -> PlantStatusCardView(c, config) },
+    )
+
+    private fun check(vars: Map<String, String>, want: (Int) -> Int) {
+        for (p in places) {
+            val all = texts(p.make(ctx(vars), LovelaceParser.parseCard(JSONObject(p.json))))
+            val t = all.firstOrNull { it.text.toString().trim() == p.text } ?: throw AssertionError("${p.json}: ${all.map { it.text }}")
+            assertSame("${p.json} with $vars", VitroFonts.system(want(p.weight)), t.typeface)
+        }
+    }
+
+    @Test fun withoutOneTheyAreHomeAssistants() = check(emptyMap()) { it }
+
+    /** A page has no Roboto at 600: it's drawn in the bold one. */
+    @Test fun aThemesWeightsAreTaken() {
+        check(mapOf("ha-font-weight-medium" to "600", "ha-font-weight-bold" to "900")) { mapOf(500 to 700, 700 to 900)[it] ?: it }
+        check(mapOf("token" to "400", "ha-font-weight-medium" to "var(--token)", "ha-font-weight-bold" to "var(--none, 500)")) { mapOf(500 to 400, 700 to 500)[it] ?: it }
+    }
+
+    @Test fun theCardsOwnComesFirstAndNonsenseIsNone() {
+        val own = ctx(mapOf("ha-font-weight-medium" to "600"), mapOf("ha-font-weight-medium" to "300"))
+        assertEquals(300, own.pageWeight(PageWeight.MEDIUM))
+        for (bad in listOf("heavy", "", "inherit", "var(--none)", "12px")) assertEquals(bad, 500, ctx(mapOf("ha-font-weight-medium" to bad)).pageWeight(PageWeight.MEDIUM))
+        assertEquals(700, ctx(mapOf("ha-font-weight-bold" to "bold")).pageWeight(PageWeight.BOLD))
+    }
+
+    /** A line of the card's own keeps its say. */
+    @Test fun aTilesOwnVariableComesBeforeThePages() {
+        val tile = TileCardView(ctx(mapOf("ha-font-weight-medium" to "600", "ha-tile-info-primary-font-weight" to "400")), LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a"}""")))
+        assertSame(VitroFonts.system(400), texts(tile).first { it.text.toString() == "Attic" }.typeface)
+    }
+}

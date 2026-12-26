@@ -45,7 +45,7 @@ import dev.glassworks.engine.vitro.ui.bindHaActions
 class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutFromOriginY {
     // hui-entity-card's `.name` and `.info > *`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
     // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
-    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM, cut = true).apply {
+    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
