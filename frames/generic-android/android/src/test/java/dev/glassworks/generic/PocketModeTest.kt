@@ -1619,6 +1619,7 @@ class PocketModeTest {
         val a = atHome(sure = false, wait = 48) // it moves in by itself only for someone who just came
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
         drawn(mayMove = true)
+        awaitStill("sure") { KioskPrefs(app).homes!!.current!!.sure }
         await("moved in: ${loads()}") { idle(); true.takeIf { loads().last().startsWith("$local/") } }
         assertTrue("not before it was sure: ${ha.sent}", ha.sent.all { it.startsWith(remote) })
         assertFalse("nobody was asked", texts(a).any { it.startsWith("Are you at") })
@@ -2566,6 +2567,15 @@ class PocketModeTest {
         val end = System.nanoTime() + 10_000_000_000L
         var tries = 0
         while (true) { get()?.let { return it }; assertTrue(what, System.nanoTime() < end); Thread.sleep(if (++tries < 5) 10 else 200); idle() }
+    }
+
+    /**
+     * [await], with the test's clock standing still meanwhile. For what the app only does for someone who just came: that's five
+     * seconds of that clock, and they mustn't be over because a thread of the app's needs longer on a slow machine (#4486).
+     */
+    private fun <T> awaitStill(what: String, get: () -> T?): T {
+        val end = System.nanoTime() + 10_000_000_000L
+        while (true) { get()?.let { return it }; assertTrue(what, System.nanoTime() < end); Thread.sleep(10); shadowOf(Looper.getMainLooper()).idle() }
     }
 
     /** The finder, over a home that can't be reached: "Open another home". */
