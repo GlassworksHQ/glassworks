@@ -1,0 +1,169 @@
+{
+ "title": "A theme's own colors on the thermostat's ring, a humidifier's, a water heater's, and a dropdown's label (#4478)",
+ "frames": [],
+ "theme_vars": {
+  "state-climate-heat-color": "#c93400",
+  "state-climate-cool-color": "#0a84ff",
+  "state-humidifier-on-color": "#66d4cf",
+  "green-color": "#30d158",
+  "input-label-ink-color": "#f7d88b"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "thermostat",
+      "entity": "climate.climate_heat_cool"
+     },
+     {
+      "type": "thermostat",
+      "entity": "climate.study"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "thermostat",
+      "entity": "water_heater.boiler"
+     },
+     {
+      "type": "humidifier",
+      "entity": "humidifier.cellar"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "entities",
+      "entities": [
+       "input_select.mood"
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.climate_heat_cool": {
+    "state": "heat_cool",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat",
+      "cool",
+      "heat_cool"
+     ],
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 21.3,
+     "target_temp_low": 19,
+     "target_temp_high": 24,
+     "hvac_action": "idle",
+     "supported_features": 386,
+     "friendly_name": "Hallway Thermostat"
+    }
+   },
+   "water_heater.boiler": {
+    "state": "eco",
+    "last_changed": "-45m",
+    "attributes": {
+     "min_temp": 43.3,
+     "max_temp": 60,
+     "operation_list": [
+      "eco",
+      "electric",
+      "performance",
+      "off"
+     ],
+     "current_temperature": 48,
+     "temperature": 50,
+     "target_temp_high": null,
+     "target_temp_low": null,
+     "operation_mode": "eco",
+     "away_mode": "off",
+     "friendly_name": "Boiler",
+     "supported_features": 15
+    }
+   },
+   "climate.study": {
+    "state": "heat",
+    "last_changed": "-3h",
+    "attributes": {
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 35,
+     "target_temp_step": 0.5,
+     "current_temperature": 18.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "supported_features": 385,
+     "friendly_name": "Study"
+    }
+   },
+   "humidifier.cellar": {
+    "state": "on",
+    "last_changed": "-3h",
+    "attributes": {
+     "min_humidity": 30,
+     "max_humidity": 80,
+     "humidity": 50,
+     "current_humidity": 61,
+     "action": "drying",
+     "device_class": "dehumidifier",
+     "supported_features": 0,
+     "friendly_name": "Cellar"
+    }
+   },
+   "input_select.mood": {
+    "state": "Evening",
+    "last_changed": "-3h",
+    "attributes": {
+     "friendly_name": "Mood",
+     "options": [
+      "Evening",
+      "Morning"
+     ]
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.climate_heat_cool",
+    "pl": "demo",
+    "di": "dev-hallway",
+    "en": "Thermostat",
+    "np": "device"
+   },
+   {
+    "ei": "water_heater.boiler",
+    "pl": "demo",
+    "di": "dev-boiler",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-hallway",
+    "name": "Hallway"
+   },
+   {
+    "id": "dev-boiler",
+    "name": "Boiler"
+   }
+  ]
+ }
+}

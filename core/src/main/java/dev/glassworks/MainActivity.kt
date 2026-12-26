@@ -287,24 +287,35 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
-    /** The panel's own relays, on screen while Home Assistant is unreachable (#3524), but not while the panel is being set up. */
+    /** The panel's own relays, or without any the time, on screen while Home Assistant is unreachable (#3524), but not while the panel is being set up. */
     private val offlineRelays by lazy {
         dev.glassworks.relays.OfflineRelays(root, { glassworks.panes.runningRelayPanes(panes) },
             homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
-            status = ::offlineStatus, overSetup = { setupOverlay.isShowing })
+            status = ::offlineStatus, overSetup = { setupOverlay.isShowing }, clockMayShow = ::nothingToDoOffline,
+            trust = dev.glassworks.relays.ClockTrust({ prefs.clockSeenAt }, { prefs.clockSeenAt = it }),
+            lamps = { dev.glassworks.ui.LampLight.of(prefs.overlayPick.theme) }, openSettings = ::showSettings)
+    }
+
+    /** What the panel shows while Home Assistant is unreachable asks nothing of anyone: the time may cover it. */
+    private fun nothingToDoOffline(): Boolean {
+        if (setupOverlay.isShowing) return false
+        return when (val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }) {
+            is LoadingOverlay.State.Offline -> s.action == null
+            is LoadingOverlay.State.Unreachable -> !s.other
+            else -> true
+        }
     }
 
     /** What the relays' screen says for the one under it, and that one's way on: they cover its text and its button. */
     private fun offlineStatus(): OfflineStatus {
-        val unreachable = LoadingOverlay.UNREACHABLE
-        if (setupOverlay.isShowing) return OfflineStatus(unreachable, OfflineStatus.Action(OfflineText.SETUP_ACTION, aside = true))
+        if (setupOverlay.isShowing) return OfflineStatus(action = OfflineStatus.Action(OfflineText.SETUP_ACTION, aside = true))
         val s = loadingOverlay.state.takeIf { loadingOverlay.isShowing }
-            ?: return OfflineStatus(unreachable, OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
+            ?: return OfflineStatus(action = OfflineStatus.Action(T("panel.relays.dashboard"), aside = true))
         return when (s) {
-            is LoadingOverlay.State.Unreachable -> OfflineStatus(LoadingOverlay.lineOf(s.copy(host = "", other = false)),
-                OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
-            is LoadingOverlay.State.Offline -> OfflineStatus(LoadingOverlay.lineOf(s), s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
-            is LoadingOverlay.State.Connecting -> OfflineStatus(LoadingOverlay.lineOf(s))
+            is LoadingOverlay.State.Unreachable ->
+                OfflineStatus(action = OfflineStatus.Action(T("panel.relays.retry")) { handler.removeCallbacks(retryLoad); retryLoad.run() })
+            is LoadingOverlay.State.Offline -> OfflineStatus(s.title, s.action?.let { OfflineStatus.Action(it, run = ::openWifiSettings) })
+            is LoadingOverlay.State.Connecting -> OfflineStatus()
         }
     }
 
@@ -438,15 +449,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
             // Focus lost only because the display went dark isn't something in front ([PanelCover]).
-            fun covered(windowFocus: Boolean) = PanelCover.covered(
+            // The offline screen's time is in front as well, for a shard, but a screensaver may cover it and what it covers.
+            fun covered(windowFocus: Boolean, idle: Boolean = false) = PanelCover.covered(
                 screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
                 windowFocus = windowFocus,
                 panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
-                    threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.showing ||
+                    threadJoinOverlay.isShowing || !(idle && offlineRelays.clockShowing) && (loadingOverlay.isShowing || offlineRelays.showing) ||
                     overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
             )
             extensionLayer = runtime.extensions?.attach(this, covered = { covered(this@MainActivity.hasWindowFocus()) }, idleCovered = {
-                covered(PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving))
+                covered(PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving), idle = true)
             }, hideMenu = {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 if (settingsOverlay.isShowing) settingsOverlay.hide()

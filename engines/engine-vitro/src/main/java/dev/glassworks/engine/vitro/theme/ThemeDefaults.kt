@@ -67,6 +67,7 @@ internal object ThemeDefaults {
         "state-fan-active-color" to ("#00bcd4" to "#00bcd4"),
         "state-cover-active-color" to ("#2196f3" to "#2196f3"),
         "state-person-home-color" to ("#4caf50" to "#4caf50"),
+        "mdc-select-label-ink-color" to ("#00000099" to "#ffffff99"),
         "state-climate-heat-color" to ("#ff6f22" to "#ff6f22"),
         "state-climate-cool-color" to ("#2196f3" to "#2196f3"),
         "state-climate-dry-color" to ("#ff9800" to "#ff9800"),

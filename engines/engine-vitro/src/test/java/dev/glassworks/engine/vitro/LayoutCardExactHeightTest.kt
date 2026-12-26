@@ -781,8 +781,8 @@ class LayoutCardExactHeightTest {
     }
 
     @Test
-    fun fractionalGridCardMarginAndNestedVerticalLayoutMarginReportNaN() {
-        // L4: grid-layout with masonry-view-card-margin: 5px at 1.5x (7.5 px fractional top margin) -> NaN.
+    fun aGridCardsMarginKeepsItsFractionAndANestedVerticalLayoutMarginReportsNaN() {
+        // L4: grid-layout with masonry-view-card-margin: 5px at 1.5x: 7.5 px over and under each card, in 6 px of padding (#3493).
         val theme5 = ThemeResolver.resolve(
             ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))),
             dark = true,
@@ -794,7 +794,16 @@ class LayoutCardExactHeightTest {
         )
         val grid5 = LayoutCardView(ctx5, gridCfg, { StubExactCard(ctx5.context, 38, 38.4f) }, widthDp = 400)
         grid5.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        assertTrue("fractional grid card top margin must report NaN", grid5.exactHeightPx.isNaN())
+        assertEquals(6 + 7.5f + 38.4f + 7.5f + 6, grid5.exactHeightPx, 1e-3f)
+
+        // The same in a grid of named areas: the card from 7.5 to 45.9 px of it.
+        lateinit var card: View
+        val areas = LayoutCardView(ctx5, LovelaceParser.parseCard(JSONObject("""{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-areas":"\"a\""},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}}]}""")),
+            { StubExactCard(ctx5.context, 38, 38.4f).also { card = it } }, widthDp = 400)
+        areas.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        areas.layout(0, 0, 600, areas.measuredHeight)
+        assertEquals(6 + 7.5f + 38.4f + 7.5f + 6, areas.exactHeightPx, 1e-3f)
+        assertEquals(8 to 46, card.top to card.bottom)
 
         // L5: nested layout-card with vertical layout.margin inside a layout-card column -> NaN.
         val innerCfg = LovelaceParser.parseCard(
@@ -975,7 +984,7 @@ class LayoutCardExactHeightTest {
         colRoot.layout(0, 0, colRoot.measuredWidth, colRoot.measuredHeight)
         assertEquals("updated enclosing 0.2 fraction reaches column child", 0.2f, visibleColReader.lastFractionY, 1e-3f)
 
-        // Case B: fractional grid card top margin (5px at 1.5x = 7.5 px -> NaN) under a 100.4 px predecessor.
+        // Case B: a grid card with a margin of 7.5 px (5px at 1.5x) in 6 px of padding, under a 100.4 px predecessor: its top is at 113.9.
         val theme5 = ThemeResolver.resolve(
             ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))),
             dark = true,
@@ -1005,10 +1014,11 @@ class LayoutCardExactHeightTest {
         }
         gridRoot.measure(wSpec, uSpec)
         gridRoot.layout(0, 0, gridRoot.measuredWidth, gridRoot.measuredHeight)
-        assertTrue(gridLc.exactHeightPx.isNaN())
         assertEquals("enclosing cell gave grid layout-card 0.4", 0.4f, ExactOrigin.ofY(gridLc), 1e-3f)
-        assertEquals("fractional-margin grid layout keeps enclosing 0.4 fraction", 0.4f, ExactOrigin.ofY(gridReader), 1e-3f)
-        assertEquals("grid layout reader saw enclosing 0.4 fraction", 0.4f, gridReader.lastFractionY, 1e-3f)
+        assertEquals("its own margin's half px on top", -0.1f, ExactOrigin.ofY(gridReader), 1e-3f)
+        assertEquals("grid layout reader saw it", -0.1f, gridReader.lastFractionY, 1e-3f)
+        val at = generateSequence(gridReader as View) { it.parent as? View }.takeWhile { it !== gridRoot }.sumOf { it.top }
+        assertEquals("and is drawn there", 114, at)
     }
 
     @Test
