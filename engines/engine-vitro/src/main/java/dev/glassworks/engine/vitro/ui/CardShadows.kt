@@ -21,8 +21,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.SwipeCardView
-import kotlin.math.ceil
-import kotlin.math.floor
 
 /**
  * The shadows of a view's cards, drawn on what the cards stand on instead of by each card ([Ground]): the content that scrolls, or a
@@ -30,9 +28,9 @@ import kotlin.math.floor
  * again, with its layer ([cacheCardAsLayer]): with shadows of their own, a Shelly Wall Display XL drew every card anew in every frame
  * and skipped 30 % of them, against 6 % this way. A scroll draws none of them again, as they're in what scrolls.
  *
- * As in CSS, a card's shadow lies over the cards before it, content and all ([Ground.over]), and under those after it. The pieces of a
- * theme's glass ([CardGlass]) go over the shadows, whose part under a card would be blurred there: they hide it. Where the glass is
- * behind all that scrolls, so are the shadows ([Behind]).
+ * As in CSS, a card's shadow lies over the cards before it, content and all ([Ground.over]), and under those after it. A card with a
+ * theme's glass ([CardGlass]) shows the shadow of the one before it blurred: soft as it is already, it's drawn over the glass as it
+ * stands, as much paler as the glass has color.
  *
  * The shadow of a card that moves or fades is drawn apart until it's been still for [STILL_MS] ([Ground.moving]): a blinking button-card
  * would have the whole page's recorded again in every frame. A card keeps its own shadow where it's on another card, in something that
@@ -49,7 +47,6 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     private val views = HashMap<View, List<Ground>>()
     private var seen = -1
     private var laidOut = true
-    private var behind: Behind? = null
 
     fun attach() {
         host.viewTreeObserver.addOnPreDrawListener(this)
@@ -72,25 +69,14 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             seen = IslandSpill.epoch
             views.keys.retainAll { it.parent === content }
         }
-        var glazed: Ground? = null
         for (i in 0 until content.childCount) {
             val view = content.getChildAt(i)
             if (view.visibility != View.VISIBLE) continue
             if (again || view !in views) find(view)
             val grounds = views[view] ?: continue
             grounds.forEach { it.follow() }
-            if (glazed == null) glazed = grounds.firstOrNull { it.glazedBehind }
         }
-        // Also when no view shows: one that waits for its states hides them all.
-        behind(glazed)
         return true
-    }
-
-    /** The shadows of [ground]'s cards go behind the shell, where the glass that lies over them is; null: none do. */
-    private fun behind(ground: Ground?) {
-        val sheet = behind ?: if (ground == null) return else Behind(host).also { behind = it }
-        for (all in views.values) for (g in all) g.behind = if (g === ground) sheet else null
-        sheet.show(ground)
     }
 
     private fun find(view: View) {
@@ -131,7 +117,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         var matrix: Matrix? = null
         var alpha = 1f
         var shown = false
-        var glass = false
+
+        /** How much of what's under its glass the card's color hides, 0 to 1: 0 for one without glass, too. */
+        var tint = 0f
         private var shadows: BoxShadows? = null
 
         /** It overlaps a card before it: what of its shadow lies on that one isn't worked out, so it draws its own. */
@@ -153,7 +141,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val hadMatrix = matrix
             val hadAlpha = alpha
             val wasShown = shown
-            val wasGlass = glass
+            val hadTint = tint
             val s = card.background as? HaCardDrawable
             val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
             val moved = moves
@@ -161,8 +149,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             shadows = s?.boxShadows
             place(ground)
             if (s != null) alpha *= s.alpha / 255f
-            glass = s?.fillElsewhere == true
-            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || wasGlass != glass || before != box
+            tint = if (s?.fillElsewhere == true) Color.alpha(s.glassFill ?: 0) / 255f else 0f
+            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadTint != tint || before != box
             val now = SystemClock.uptimeMillis()
             val looks = hadMatrix != matrix || hadAlpha != alpha
             if (looks) movedAt = now
@@ -227,7 +215,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     /** What cards stand on: [view]'s background, then their shadows on it, then the cards, then what of a shadow lies on an earlier card. */
     internal class Ground(val view: View) {
         private var pieces: List<Piece> = emptyList()
-        private val under = Sheet { if (behind == null) drawUnder(it) }
+        private val under = Sheet(::drawUnder)
         private val over = Sheet(::drawOver)
 
         /** The shadows of the cards that move or fade, over all cards: recorded in every frame, and only these. */
@@ -236,16 +224,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** For each piece, those before it that its shadow reaches: their places in [pieces]. */
         private var earlier: Array<IntArray> = emptyArray()
 
-        /** Whether some card's glass is drawn behind this, not on it, and some card, that one or another, has a shadow. */
-        val glazedBehind: Boolean get() = under.inner !is Glazed && pieces.any { it.glass } && pieces.any { it.surface != null }
-
-        /** Draws the shadows under the cards in place of [under]. */
-        var behind: Behind? = null
-            set(value) {
-                if (field === value) return
-                field = value
-                draw()
-            }
+        /** Those after it with a color in their glass that it reaches. */
+        private var tinted: Array<IntArray> = emptyArray()
 
         fun hold(cards: List<CardSurface>) {
             if (cards.size == pieces.size && cards.indices.all { cards[it] === pieces[it].card }) return
@@ -267,12 +247,15 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         private fun order() {
             ordered++
             earlier = Array(pieces.size) { NONE }
+            tinted = Array(pieces.size) { NONE }
             for ((i, p) in pieces.withIndex()) {
                 p.overlaps = p.shown && (0 until i).any { pieces[it].let { o -> o.shown && RectF.intersects(p.box, o.box) } }
                 if (p.overlaps) p.giveBack()
                 val shadows = p.surface?.boxShadows ?: continue
                 if (!p.shown) continue
-                earlier[i] = (0 until i).filter { pieces[it].shown && shadows.strength(p.box, pieces[it].box) >= FAINTEST }.toIntArray()
+                fun reached(o: Piece) = o.shown && shadows.strength(p.box, o.box) >= FAINTEST
+                earlier[i] = (0 until i).filter { reached(pieces[it]) }.toIntArray()
+                tinted[i] = (i + 1 until pieces.size).filter { pieces[it].tint > 0f && reached(pieces[it]) }.toIntArray()
             }
             val any = pieces.any { it.surface != null }
             val now = view.background
@@ -292,7 +275,6 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             recorded++
             under.invalidateSelf()
             over.invalidateSelf()
-            behind?.again()
             view.overlay.remove(moving)
             if (pieces.any { it.moves }) { moving.setBounds(0, 0, view.width, view.height); view.overlay.add(moving) }
         }
@@ -305,7 +287,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** The cards [p]'s shadow lies on, by [reached]: not while one of the two is moved, nor where something else is the view's foreground. */
         private fun on(p: Piece, reached: IntArray): List<RectF> =
-            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }.filter { it.shown && it.matrix == null }.map { it.box }
+            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else standing(reached).map { it.box }
+
+        private fun standing(which: IntArray): List<Piece> = which.map { pieces[it] }.filter { it.shown && it.matrix == null }
 
         fun drawUnder(canvas: Canvas) {
             for ((i, p) in pieces.withIndex()) {
@@ -313,7 +297,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (!p.shown || p.moves) continue
                 val moved = p.matrix
                 if (moved == null) {
-                    s.castAt(canvas, p.box, except = on(p, earlier[i]), alpha = p.alpha, settle = ::later)
+                    val glass = standing(tinted[i])
+                    s.castAt(canvas, p.box, except = on(p, earlier[i]) + glass.map { it.box }, alpha = p.alpha, settle = ::later)
+                    for (o in glass) s.castAt(canvas, p.box, only = o.box, alpha = p.alpha * (1f - o.tint), settle = ::later)
                     continue
                 }
                 val saved = canvas.save()
@@ -352,66 +338,6 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         }
     }
 
-    /**
-     * The shadows under the cards of a [Ground] whose cards' glass is in the shell's background ([CardGlass]), behind that: between the
-     * page's background and the shell. A scroll only shifts them, while the glass, which slides over its picture, is drawn anew each time.
-     */
-    internal class Behind(private val host: VitroView) : ViewGroup(host.context) {
-        private var ground: Ground? = null
-        private val page = object : View(host.context) {
-            override fun onDraw(canvas: Canvas) { ground?.drawUnder(canvas) }
-        }
-        private val seen = Rect()
-
-        init {
-            clipChildren = false
-            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            addView(page)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
-
-        fun again() = page.invalidate()
-
-        fun show(to: Ground?) {
-            if (ground !== to) { ground = to; page.invalidate() }
-            val on = to != null && host.shell.isShown
-            if ((visibility == VISIBLE) != on) visibility = if (on) VISIBLE else GONE
-            if (to == null || !on) return
-            // Right on the page's background, so below any glass.
-            if (parent == null) host.addView(this, host.indexOfChild(host.backdrop) + 1, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            val v = to.view
-            if (page.width != v.width || page.height != v.height) page.layout(0, 0, v.width, v.height)
-            // What scrolls ends at its scroller's edges, and fades with whatever holds it.
-            val scroller = v.parent as? View ?: return
-            val inX = v.left + v.translationX - scroller.scrollX
-            val inY = v.top + v.translationY - scroller.scrollY
-            var x = 0f
-            var y = 0f
-            var faded = v.alpha
-            var p: View = scroller
-            while (p !== host) {
-                val up = p.parent as? View ?: return
-                x += p.left + p.translationX - up.scrollX
-                y += p.top + p.translationY - up.scrollY
-                faded *= p.alpha
-                p = up
-            }
-            // At rest nothing here changes, so nothing asks for another frame.
-            page.translationX = x + inX
-            page.translationY = y + inY
-            if (alpha != faded) alpha = faded
-            seen.set(floor(x).toInt(), floor(y).toInt(), ceil(x + scroller.width).toInt(), ceil(y + scroller.height).toInt())
-            if (clipBounds != seen) clipBounds = seen
-        }
-    }
-
-    /** A background made of the page's picture and, over it, pieces of glass: the cards' shadows go between the two. */
-    internal interface Glazed {
-        fun drawPicture(canvas: Canvas)
-        fun drawGlass(canvas: Canvas)
-    }
-
     /** What [shadows] draws, over [inner]: the view's own background, for the ones under its cards. */
     internal class Sheet(private val shadows: (Canvas) -> Unit) : Drawable(), Drawable.Callback {
         var inner: Drawable? = null
@@ -427,10 +353,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         override fun onBoundsChange(bounds: Rect) { inner?.bounds = bounds }
 
         override fun draw(canvas: Canvas) {
-            val own = inner
-            if (own is Glazed) own.drawPicture(canvas) else own?.draw(canvas)
+            inner?.draw(canvas)
             shadows(canvas)
-            (own as? Glazed)?.drawGlass(canvas)
         }
 
         /** The glass or the picture in here changed: the shadows between them are recorded again, too. */
