@@ -479,6 +479,16 @@ class ParityHarnessSelfTest {
         assertEquals(ParityRoute.NATIVE, route("/history?entity_id=light.desk", "historyPickedValue", JSONObject().put("area_id", "kitchen")))
     }
 
+    @Test
+    fun energyUsesItsGeneratorToDecideTheRoute() {
+        val root = ParityFiles.committed
+        val id = "energy-panel-grid-wide"
+        val case = ParityCase.parse(id, JSONObject(java.io.File(root, "corpus/$id.json").readText()))
+        assertEquals(ParityRoute.NATIVE, ParityRoute.of(case, root)?.first)
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(panel = "/energy"), root)?.first)
+        assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(frontendFixture = JSONObject()), root)?.first)
+    }
+
     /** A `panel` case (#1736): a page of HA's frontend by its URL, which Vitro hands to HA's frontend for now. */
     @Test
     fun aPanelCaseIsRoutedWhereVitroDrawsIt() {

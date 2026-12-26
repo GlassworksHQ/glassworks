@@ -4,7 +4,11 @@
 
 package dev.glassworks.engine.vitro.parity
 
+import dev.glassworks.engine.vitro.data.EnergyPanelRead
 import dev.glassworks.engine.vitro.data.GeneratedDashboards
+import dev.glassworks.engine.vitro.model.EnergyPanel
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.model.OriginalStatesStrategy
 import org.json.JSONArray
@@ -20,6 +24,18 @@ import java.util.Locale
  * them, without the titles): enough for which route the view takes and which templates it asks for, never drawn.
  */
 object ParityStrategy {
+    /** A generated panel uses the answers the fake serves. Recorder target rules don't apply here. */
+    fun energyRoute(case: ParityCase, root: File, url: String): Pair<String, String?>? {
+        if (LovelaceParser.parseRoute(url).first != EnergyPanel.PANEL) return null
+        val fixture = case.withFixture(root).frontendFixture ?: JSONObject()
+        fun result(value: JSONObject?) = JSONObject().put("success", true).put("result", value)
+        val prefs = result(fixture.optJSONObject("energy_prefs"))
+        val settings = result(JSONObject().put("value", fixture.optJSONObject("system_data")?.optJSONObject("energy")))
+        return if (!StrategyPanels.webOnly(url, fixture) && EnergyPanelRead.available(fixture) && EnergyPanelRead.generate(prefs, settings) != null) {
+            ParityRoute.NATIVE to null
+        } else ParityRoute.FRONTEND to "HA's Energy panel for this route or setup"
+    }
+
     fun expand(raw: JSONObject, case: ParityCase, root: File, ref: ParityReference?): JSONObject {
         if (!OriginalStatesStrategy.uses(raw)) return raw
         val si = ref?.json?.optJSONObject("strategy_inputs") ?: fromFixture(case, root) ?: return raw
