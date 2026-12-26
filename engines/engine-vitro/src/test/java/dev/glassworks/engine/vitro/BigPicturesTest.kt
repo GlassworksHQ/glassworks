@@ -208,31 +208,135 @@ class BigPicturesTest {
         assertTrue("not again and again: ${seen.size}", seen.size <= 2)
     }
 
-    /** The same plan twice: they do without their colors together, with one copy, and it counts once. */
-    @Test fun aPlanInTwoCardsHasOneCopy() {
-        val file = android.util.Base64.decode(planPng.substringAfter(','), android.util.Base64.DEFAULT)
+    /** Serves [file] now, and what it's set to later. */
+    private var file = ByteArray(0)
+    private fun served(limit: Long, check: (ScrollView, List<SizedPicture>) -> Unit) {
+        file = android.util.Base64.decode(planPng.substringAfter(','), android.util.Base64.DEFAULT)
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { ex -> ex.sendResponseHeaders(200, file.size.toLong()); ex.responseBody.use { it.write(file) } }
+            createContext("/") { ex -> val body = file; ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
             start()
         }
-        try { page(limit = 10 * mb, session = testSession(haBase = "http://127.0.0.1:${server.address.port}", accessToken = { "test-token" }), check = ::oneCopy) } finally { server.stop(0) }
+        try { page(limit, testSession(haBase = "http://127.0.0.1:${server.address.port}", accessToken = { "test-token" }), check) } finally { server.stop(0) }
     }
 
-    private fun oneCopy(scroll: ScrollView, rows: List<SizedPicture>) {
-        val seen = arrayOfNulls<Bitmap>(5)
-        for (i in listOf(0, 1)) rows[i].load("/plan.png") { seen[i] = it }
-        until { seen[0] != null && seen[1] != null }
-        assertTrue("one picture, in full color", seen[0] === seen[1])
-        assertEquals(Bitmap.Config.ARGB_8888, seen[0]!!.config)
-        rows[4].load(large) { seen[4] = it }
-        until { seen[4] != null }
+    /** What a picture of 1440 x 810 counts for, in 16 bits. */
+    private val pale = 2 * 2 * 1440L * 810
+
+    /** The same plan twice, with room for it in full color but not for a copy beside it: they do without their colors together, and have them back together. */
+    @Test fun aPlanInTwoCardsIsOnePicture() = served(10 * mb) { scroll, rows ->
+        val seen = List(5) { ArrayList<Bitmap>() }
+        for (i in listOf(0, 1)) rows[i].load("/plan.png") { seen[i] += it!! }
+        until { seen[0].isNotEmpty() && seen[1].isNotEmpty() }
+        assertTrue("one picture, in full color", seen[0].last() === seen[1].last())
+        assertEquals(Bitmap.Config.ARGB_8888, seen[0].last().config)
+        rows[4].load(large) { seen[4] += it!! }
+        until { seen[4].isNotEmpty() }
         scroll.goTo(2)
-        until { seen[4]!!.width == 1440 }
+        until { seen[4].last().width == 1440 }
         pass(500)
-        assertEquals(listOf(1440, 1440, 1440), listOf(0, 1, 4).map { seen[it]!!.width })
-        assertTrue("one copy for both", seen[0] === seen[1])
-        assertEquals(Bitmap.Config.RGB_565, seen[0]!!.config)
-        assertEquals(2 * 2 * 1440L * 810 * 2, rows[0].picturesForTests.used)
+        assertEquals(listOf(1440, 1440, 1440), listOf(0, 1, 4).map { seen[it].last().width })
+        assertTrue("one copy for both", seen[0].last() === seen[1].last())
+        assertEquals(Bitmap.Config.RGB_565, seen[0].last().config)
+        assertEquals(2 * pale, rows[0].picturesForTests.used)
+        scroll.goTo(0)
+        until { seen[0].last().config == Bitmap.Config.ARGB_8888 }
+        assertTrue("both at once", seen[0].last() === seen[1].last())
+        pass(5_000)
+        assertEquals("for good: ${seen.map { it.size }}", listOf(3, 3), seen.take(2).map { it.size })
+        assertTrue(seen[0].last() === seen[1].last())
+        assertEquals(2 * pale, rows[0].picturesForTests.used)
+    }
+
+    /** No memory for the copy: the plan stays in full color, counts for all of it, and isn't asked again at once. Later it is. */
+    @Test fun aPlanThatCantGiveUpItsColorsCountsInFull() {
+        val before = SizedPicture.dimmer
+        var asked = 0
+        SizedPicture.dimmer = { asked++; null }
+        try {
+            page(limit = 10 * mb) { scroll, rows ->
+                var plan: Bitmap? = null
+                var photo: Bitmap? = null
+                rows[0].load(planPng) { plan = it }
+                rows[4].load(large) { photo = it }
+                until { plan != null && photo != null }
+                scroll.goTo(2)
+                until { photo!!.width == 1440 && asked > 0 }
+                pass(5_000)
+                assertEquals(Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plan!!.at())
+                assertEquals("the plan's four bytes a pixel, and the photo's two", 3 * pale, rows[0].picturesForTests.used)
+                assertEquals("asked once", 1, asked)
+                SizedPicture.dimmer = before
+                scroll.goTo(0)
+                pass(BigPictures.TIGHT_MS + 1_000)
+                scroll.goTo(2)
+                until { plan!!.config == Bitmap.Config.RGB_565 }
+                assertEquals(1440 to Bitmap.Config.RGB_565, plan!!.run { width to config })
+            }
+        } finally {
+            SizedPicture.dimmer = before
+        }
+    }
+
+    /** The plan was replaced by a small one, or something else came in its place: the sharp one in 16 bits stays, and goes on counting. */
+    @Test fun aSmallerPictureDoesntReplaceASharpOne() = served(10 * mb) { scroll, rows ->
+        val plans = ArrayList<Bitmap>()
+        var photo: Bitmap? = null
+        rows[0].load("/plan.png") { plans += it!! }
+        rows[4].load(large) { photo = it }
+        until { plans.isNotEmpty() && photo != null }
+        scroll.goTo(2)
+        until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 }
+        file = java.io.ByteArrayOutputStream().also { Bitmap.createScaledBitmap(plans.first().let { if (it.isRecycled) plans.last() else it }, 480, 270, false).compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        scroll.goTo(0)
+        pass(5_000)
+        assertEquals(1440 to Bitmap.Config.RGB_565, plans.last().run { width to config })
+        assertEquals("nothing else was shown", 2, plans.size)
+        assertEquals(pale, rows[0].picturesForTests.used)
+    }
+
+    /** One plan in the page and one in a dialog over it, and one of them goes while somebody scrolls: the other doesn't get its colors in the middle of it. */
+    @Test fun thePageHasToRestThoughAPlanInADialogWentMeanwhile() { for (gone in 0..1) restsAfter(gone) }
+
+    private fun restsAfter(gone: Int) = page(limit = 10 * mb) { scroll, rows ->
+        // A window of its own has its own queue.
+        val view = View(scroll.context)
+        val dialog = android.app.Dialog(scroll.context, android.R.style.Theme_Black_NoTitleBar).apply { setContentView(view); show() }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(view.isAttachedToWindow)
+        view.rootView.run { measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY)); layout(0, 0, 1440, 720) }
+        val ctx = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(rows[0], "ctx")
+        val plans = listOf(rows[0], SizedPicture(ctx, view) { PictureBox(1440, 720, fills = true, most = 1440) })
+        val stays = 1 - gone
+        val seen = List(2) { ArrayList<Bitmap>() }
+        plans[0].load(planPng) { it?.let(seen[0]::add) }
+        plans[1].load(planSvg("<rect width=\"1920\" height=\"1080\" fill=\"#1e242c\"/>")) { it?.let(seen[1]::add) }
+        until { seen.all { it.lastOrNull()?.config == Bitmap.Config.RGB_565 } }
+        assertEquals("no room for the colors of either", 2 * pale, plans[0].picturesForTests.used)
+        val shown = seen[stays].size
+        pass(500)
+        plans[gone].clear()
+        // Each new layout of the page, or scroll, starts the wait anew.
+        repeat(8) {
+            for (v in listOf(scroll, view)) org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(v.viewTreeObserver, "dispatchOnScrollChanged")
+            pass(500)
+        }
+        assertEquals("$gone went: not while it moves", shown, seen[stays].size)
+        until { seen[stays].size > shown }
+        assertEquals("then it does", Bitmap.Config.ARGB_8888, seen[stays].last().config)
+        dialog.dismiss()
+    }
+
+    /** A plan of another shape than its picture leaves see-through edges, so it needs its four bytes: with 1 GB there's no room for that. */
+    @Test fun aPlanWithSeeThroughEdgesStaysSmallWithOneGb() = page(limit = 8 * mb) { _, rows ->
+        val seen = ArrayList<Bitmap>()
+        rows[0].load("data:image/svg+xml;base64," + android.util.Base64.encodeToString(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="#1e242c"/></svg>""".toByteArray(), android.util.Base64.NO_WRAP,
+        )) { seen += it!! }
+        until { seen.isNotEmpty() }
+        pass(3_000)
+        assertTrue("${seen.last().width}", seen.last().width <= 720)
+        assertTrue(seen.last().hasAlpha())
+        assertTrue("not again and again: ${seen.size}", seen.size <= 2)
     }
 
     /** An SVG with nothing behind its walls can't do without its full color: 16 bits have no see-through. */
