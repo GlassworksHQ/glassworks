@@ -265,7 +265,7 @@ public class PlaybackScheduler(
     private var active = false
     private var format: PcmFormat? = null
     private var reopen = false
-    // Frames already consumed from the head chunk but still at the front of buf if the output filled up.
+    // Unwritten audio or timed silence at the front of buf, tied to the chunk it was scheduled for.
     private var pendingFrames = 0
     private var pendingChunkUs = 0L
 
@@ -385,6 +385,7 @@ public class PlaybackScheduler(
             val next = jb.nextTsUs()
             stats.bufferedMs = next?.let { s -> jb.endTsUs()!!.minus(s) / 1000.0 } ?: 0.0
             if (!oc.valid || !snap.ready || next == null) {
+                // This silence has no deadline. Recheck the clocks and queue on the next step.
                 if (next == null && oc.valid) stats.underrunBlocks++
                 silence = block
                 return@synchronized
@@ -393,6 +394,7 @@ public class PlaybackScheduler(
             val playUs = snap.localUs(next) - outputDelayUs
             val err = playUs - outUs
             stats.lastErrUs = err
+            pendingChunkUs = jb.head()!!.streamUs
             when {
                 err >= block * framePeriodUs -> { silence = block; stats.silenceBlocks++ }
                 err > hardUs -> { silence = (err / framePeriodUs).roundToInt().coerceAtLeast(1); stats.snapsEarly++; smooth = 0.0 }
@@ -406,7 +408,6 @@ public class PlaybackScheduler(
                 }
                 else -> {
                     smooth += smoothAlpha * (err - smooth)
-                    pendingChunkUs = jb.head()!!.streamUs
                     n = jb.read(buf, 0, block)
                     if (smooth > deadUs && n > 0) {
                         // Early: repeat the last frame once (wait one frame).
@@ -420,9 +421,9 @@ public class PlaybackScheduler(
                         smooth += framePeriodUs
                         stats.dropped++
                     }
-                    pendingFrames = n
                 }
             }
+            if (n >= 0) pendingFrames = if (silence > 0) silence else n
             stats.smoothErrUs = smooth
         }
         if (n < 0) return true
