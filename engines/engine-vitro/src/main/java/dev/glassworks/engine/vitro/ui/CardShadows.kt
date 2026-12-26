@@ -114,11 +114,15 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** Drawn by the ground now, and where it would be without a [matrix]. */
         val straight: Boolean get() = surface != null && shown && matrix == null
 
-        /** Where the card is on [ground] and whether its shadow is drawn there. True when that changed. */
+        /** Where the card is on [ground] and whether its shadow is drawn there. True when that changed. Runs before every frame: it makes nothing. */
         fun follow(ground: View): Boolean {
             before.set(box)
-            val (hadSurface, hadShadows, hadMatrix) = Triple(surface, shadows, matrix)
-            val (hadAlpha, wasShown, wasGlass) = Triple(alpha, shown, glass)
+            val hadSurface = surface
+            val hadShadows = shadows
+            val hadMatrix = matrix
+            val hadAlpha = alpha
+            val wasShown = shown
+            val wasGlass = glass
             val s = card.background as? HaCardDrawable
             val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
             if (!casts || overlaps) giveBack() else if (surface !== s || !s!!.shadowElsewhere) take(s!!)
