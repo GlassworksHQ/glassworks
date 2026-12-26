@@ -156,11 +156,21 @@ class HaCardDrawable : GradientDrawable {
     internal var surfaceCorners: SurfaceCorners? = null
         set(value) {
             field = value
-            if (value != null && !bounds.isEmpty) setCornerRadii(value.radii(bounds))
+            if (value != null && !bounds.isEmpty) resolveCorners(value, bounds)
         }
+
+    private fun resolveCorners(corners: SurfaceCorners, box: Rect) {
+        val values = corners.radii(box)
+        val even = values.uniformRadius()
+        if (even != null) round(even) else setCornerRadii(values)
+    }
 
     override fun setCornerRadius(radius: Float) {
         surfaceCorners = null
+        round(radius)
+    }
+
+    private fun round(radius: Float) {
         this.radius = radius
         radii = null
         pathsDirty = true
@@ -203,7 +213,7 @@ class HaCardDrawable : GradientDrawable {
     override fun onBoundsChange(r: Rect) {
         pathsDirty = true
         super.onBoundsChange(r)
-        surfaceCorners?.let { setCornerRadii(it.radii(r)) }
+        surfaceCorners?.let { resolveCorners(it, r) }
     }
 
     /** The card's `box-shadow`, drawn here while nothing fills the card ([castShadow]). */

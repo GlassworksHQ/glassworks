@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
@@ -19,6 +20,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -27,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.OutlineClip
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -160,6 +163,64 @@ class BoxShadowsTest {
         assertEquals(listOf(Color.GREEN, 0, 0, Color.GREEN), corners())
         card.makeSeamless(keepBackground = true, keepRadius = false)
         assertEquals(List(4) { Color.GREEN }, corners())
+    }
+
+    /** The path clips paid for by one recording, including any the card applies to its children. */
+    private fun clips(card: CardSurface): Int {
+        val canvas = object : Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)) {
+            var paths = 0
+            override fun clipPath(path: Path): Boolean { paths++; return super.clipPath(path) }
+        }
+        card.draw(canvas)
+        return canvas.paths
+    }
+
+    @Test fun unevenCornersOnlyClipContentThatReachesTheirArcs() {
+        val card = CardSurface(ctx)
+        card.applyStyleCss("ha-card { border: none; border-radius: 20px 4px; box-shadow: none; }")
+        applyHaRipple(card, 12f, true)
+        val child = View(activity).apply { setBackgroundColor(Color.GREEN) }
+        val params = FrameLayout.LayoutParams(12, 12)
+        card.addView(child, params)
+        fun at(x: Int, y: Int): Int {
+            params.leftMargin = x
+            params.topMargin = y
+            child.layoutParams = params
+            lay(card, 200, 100)
+            return clips(card)
+        }
+        assertEquals("inset content and the card's own ripple", 0, at(16, 16))
+        assertEquals("clear of the small corner", 0, at(185, 3))
+        assertEquals("inside the large corner", 1, at(3, 3))
+        assertEquals("inset again", 0, at(16, 16))
+        card.applyStyleCss("ha-card { border: none; border-radius: 90% 0 / 80% 0; box-shadow: none; }")
+        assertEquals("an arc past the middle of the card", 1, at(55, 3))
+    }
+
+    @Test fun aPercentageThatMakesACircleUsesTheRoundOutlineUntilTheCardResizes() {
+        val card = CardSurface(ctx)
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        fun check(radius: String, width: Int, paths: Int, outline: Float) {
+            card.applyStyleCss("ha-card { border: none; border-radius: $radius; box-shadow: none; }")
+            lay(card, width, 100)
+            assertEquals("$radius at $width", paths, clips(card))
+            assertEquals("$radius at $width", paths == 0, card.clipToOutline)
+            if (paths == 0) assertEquals(outline, OutlineClip.clipRadius(card), 0f)
+        }
+        check("10px 10px / 10px", 200, 0, 10f)
+        check("50%", 100, 0, 50f)
+        check("50%", 200, 1, 0f)
+        check("50%", 100, 0, 50f)
+    }
+
+    @Test @Config(sdk = [27]) fun onAnOlderPanelAWideBlurOnUnevenCornersKeepsElevation() {
+        fun shadow(fill: String, radius: String) = tile("ha-card { background: $fill; border-radius: $radius; box-shadow: 0 0 60px #03a9f4; }")
+        val ordinary = shadow("#202020", "20px")
+        val uneven = shadow("#202020", "20px 4px")
+        assertTrue(ordinary.elevation > 0f)
+        assertTrue(!uneven.drawsShadow)
+        assertEquals(ordinary.elevation, uneven.elevation, 0f)
+        assertEquals(0f, shadow("transparent", "20px 4px").elevation, 0f)
     }
 
     @Test fun aShadowIsReadAsCssWritesIt() {

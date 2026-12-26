@@ -59,6 +59,9 @@ internal class HaRipple(
 
     private fun color(): Int = (pressColor?.invoke() ?: if (isDark) 0x22FFFFFF else 0x1A000000).also { lastColor = it }
 
+    /** A ripple already masked to the card's own shape needs no second clip. */
+    internal fun follows(css: CssCorners, scale: Float) = corners?.invoke() === css && dp == scale
+
     /** The radius it's masked to, 0 when its corners differ. */
     internal val cornerRadiusPx: Float get() = corners?.invoke().let { if (it == null) radiusPx else (it.even ?: 0f) * dp }
 

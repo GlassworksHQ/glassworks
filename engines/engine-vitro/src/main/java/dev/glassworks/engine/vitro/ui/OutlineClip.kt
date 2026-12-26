@@ -58,12 +58,19 @@ internal object OutlineClip {
 
     /**
      * Why [card] needs its outline clip (for tests and traces), or null when nothing it draws reaches beyond its rounded corners.
-     * Its outline must be its background's, a GradientDrawable whose outline is a rounded rect (its radius readable,
-     * Android 7 and later); anything else keeps the clip.
+     * For CSS corners the card knows the eight radii. Otherwise it needs a readable round background outline
+     * (Android 7 and later).
      */
     fun needsClip(card: CardSurface): String? {
         if (card.outlineProvider !== ViewOutlineProvider.BACKGROUND) return "outline provider"
         val bg = card.background ?: return "no background"
+        card.surfaceCorners?.let { corners ->
+            val w = card.width.toFloat()
+            val h = card.height.toFloat()
+            if (w <= 0f || h <= 0f) return "unlaid"
+            val radii = corners.css.radii(w, h, corners.dp)
+            return contentReachesCorners(card, Box(w, h, radii.max(), radii))
+        }
         val shape = roundShape(bg) ?: return "background " + bg.javaClass.simpleName
         val radius = outlineRadius(shape, card.width, card.height) ?: return "background shape"
         return contentReachesCorners(card, radius)
@@ -96,9 +103,15 @@ internal object OutlineClip {
         val h = card.height.toFloat()
         if (w <= 0f || h <= 0f) return "unlaid"
         // GradientDrawable rounds no more than half the shorter side, its outline too.
-        val box = Box(w, h, min(radius, min(w, h) / 2f))
+        return contentReachesCorners(card, Box(w, h, min(radius, min(w, h) / 2f)))
+    }
+
+    private fun contentReachesCorners(card: CardSurface, box: Box): String? {
         if (overridesDrawing(card.javaClass, CardSurface::class.java)) return "card draws"
-        card.foreground?.let { fg -> if (!drawableInside(fg, 0f, 0f, w, h, box)) return "card foreground" }
+        card.foreground?.let { fg ->
+            val masked = fg is HaRipple && card.surfaceCorners?.let { fg.follows(it.css, it.dp) } == true
+            if (!masked && !drawableInside(fg, 0f, 0f, box.w, box.h, box)) return "card foreground"
+        }
         for (i in 0 until card.childCount) {
             val reason = viewInside(card.getChildAt(i), 0f, 0f, box)
             if (reason != null) return reason
@@ -106,8 +119,8 @@ internal object OutlineClip {
         return null
     }
 
-    /** The card's rounded rect: [w] x [h] with corners of [r], less [MARGIN] on the arcs. */
-    private class Box(val w: Float, val h: Float, val r: Float) {
+    /** [r] bounds every arc. With [radii] each corner can be elliptical and reach past the middle. */
+    private class Box(val w: Float, val h: Float, val r: Float, val radii: FloatArray? = null) {
         /** A hard corner (a rect's) stays [MARGIN] inside the arc; a rounded edge, anti-aliased like the clip, may meet it. */
         private val hardArc = (r - MARGIN).coerceAtLeast(0f)
         private val softArc = r + EPS
@@ -116,6 +129,10 @@ internal object OutlineClip {
         fun contains(x: Float, y: Float, soft: Boolean = false): Boolean {
             if (x < -EPS || y < -EPS || x > w + EPS || y > h + EPS) return false
             if (r <= 0f) return true
+            if (radii != null) {
+                return insideArc(radii, 0, x, y, soft) && insideArc(radii, 2, w - x, y, soft) &&
+                    insideArc(radii, 4, w - x, h - y, soft) && insideArc(radii, 6, x, h - y, soft)
+            }
             val dx = when {
                 x < r -> r - x
                 x > w - r -> x - (w - r)
@@ -128,6 +145,17 @@ internal object OutlineClip {
             }
             val arc = if (soft) softArc else hardArc
             return dx * dx + dy * dy <= arc * arc
+        }
+
+        /** Test the ellipse in unit-circle coordinates. Allow for the clip edge along the shorter axis. */
+        private fun insideArc(a: FloatArray, i: Int, x: Float, y: Float, soft: Boolean): Boolean {
+            val rx = a[i]
+            val ry = a[i + 1]
+            if (rx == 0f || ry == 0f || x >= rx || y >= ry) return true
+            val dx = 1f - x / rx
+            val dy = 1f - y / ry
+            val limit = if (soft) 1f else (1f - MARGIN / min(rx, ry)).coerceAtLeast(0f)
+            return dx * dx + dy * dy <= limit * limit
         }
 
         /** A rect inside the bounds that doesn't reach into a corner's square: no arc to test. */

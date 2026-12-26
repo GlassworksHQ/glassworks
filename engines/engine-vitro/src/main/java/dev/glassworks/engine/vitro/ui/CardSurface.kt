@@ -135,7 +135,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * real change is passed on: setClipToOutline damages the parent every time.
      */
     internal fun applyOutlineClip() {
-        val clip = surfaceCorners == null && wantsClip() && !drawsShadow
+        val clip = !clipsWithPath && wantsClip()
         if (clipToOutline != clip) clipToOutline = clip
     }
 
@@ -516,7 +516,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         val saved = canvas.saveCount
         try {
-            if (outlineClip && ScrollPath.contentClip) updateOutlineClip()
+            if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) updateOutlineClip()
             surfaceCorners?.drawShadow(canvas, this)
             super.draw(canvas)
             // Recorded again (anything in the card changed): the islands this card spills onto draw it for their pages again.

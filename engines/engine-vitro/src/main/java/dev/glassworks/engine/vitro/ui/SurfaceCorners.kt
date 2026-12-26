@@ -26,20 +26,39 @@ internal fun CardModStyle.surfaceCorners(theme: ResolvedTheme, dp: Float): Surfa
 internal class SurfaceCorners(val css: CssCorners, val dp: Float) {
     private var clip: RoundClip? = null
     private val box = RectF()
+    private var last: FloatArray? = null
+    private var even: Float? = null
     var shadow: BoxShadows? = null
 
     fun radii(bounds: Rect) = css.radii(bounds.width().toFloat(), bounds.height().toFloat(), dp)
+
+    /** A percentage can make a circle on a square card and an ellipse at the next layout. */
+    fun evenAt(w: Int, h: Int): Float? {
+        if (w <= 0 || h <= 0) return null
+        val values = css.radii(w.toFloat(), h.toFloat(), dp)
+        if (values !== last) {
+            last = values
+            even = values.uniformRadius()
+        }
+        return even
+    }
 
     fun clip(canvas: Canvas, card: CardSurface) {
         (clip ?: RoundClip(card).also { clip = it }).clip(canvas, css, dp)
     }
 
     fun drawShadow(canvas: Canvas, card: CardSurface) {
-        val layers = shadow ?: return
+        val layers = shadow?.takeIf { it.shows } ?: return
         box.set(0f, 0f, card.width.toFloat(), (card.height - (card.borderSurface?.bottomInset ?: 0)).toFloat())
         layers.draw(canvas, box, css.radii(box.width(), box.height(), dp)) { card.postInvalidateDelayed(BoxShadows.SETTLED_MS) }
     }
 }
+
+internal fun FloatArray.uniformRadius(): Float? = first().takeIf { r -> all { it == r } }
+
+/** A shadow past the card or an outline Android cannot clip needs a path if content reaches a corner. */
+internal val CardSurface.clipsWithPath: Boolean
+    get() = drawsShadow || surfaceCorners?.let { it.evenAt(width, height) == null } == true
 
 internal fun CardSurface.setCorners(corners: SurfaceCorners?) {
     if (surfaceCorners == null && corners == null) return

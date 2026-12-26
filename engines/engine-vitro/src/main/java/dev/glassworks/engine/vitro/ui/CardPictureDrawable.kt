@@ -84,7 +84,7 @@ internal class CardPictureDrawable(
         invalidateSelf()
     }
 
-    override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, cornerRadiusPx)
+    override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, corners?.evenAt(bounds.width(), bounds.height()) ?: cornerRadiusPx)
 
     override fun setAlpha(alpha: Int) {
         picturePaint.alpha = alpha

@@ -379,7 +379,7 @@ internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: 
         surface.boxShadows = if (corners == null) layers?.let { BoxShadows(it, dp, radiusDp * dp) } else null
         if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
     }
-    elevation = if (drawsShadow || corners != null || layers != null && (background as? HaCardDrawable)?.seeThrough == true) 0f else elevationDp * dp
+    elevation = if (drawsShadow || layers != null && (background as? HaCardDrawable)?.seeThrough == true) 0f else elevationDp * dp
     val now = drawsShadow || elevation > 0f
     // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]): Android's own shadow too.
     if (layerType == View.LAYER_TYPE_HARDWARE && now) setLayerType(View.LAYER_TYPE_NONE, null)
@@ -413,12 +413,9 @@ internal val CardSurface.paintsPastEdges: Boolean get() = contentSpills || draws
  */
 internal inline fun CardSurface.insideShadow(canvas: Canvas, clips: () -> Boolean, draw: () -> Unit) {
     val corners = surfaceCorners
-    val surface = background as? HaCardDrawable
-    if (corners != null) {
-        if (contentSpills) return draw()
-    } else if (surface?.drawsShadow != true || !clips()) return draw()
+    if (!clipsWithPath || corners != null && contentSpills || !clips()) return draw()
     val saved = canvas.save()
-    if (corners != null) corners.clip(canvas, this) else surface?.clip(canvas)
+    if (corners != null) corners.clip(canvas, this) else (background as? HaCardDrawable)?.clip(canvas)
     draw()
     canvas.restoreToCount(saved)
 }
