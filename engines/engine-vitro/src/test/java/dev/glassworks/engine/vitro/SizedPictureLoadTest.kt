@@ -126,6 +126,52 @@ class SizedPictureLoadTest {
         shownNothing("media-source://media_source/local/gone.jpg", 3)
     }
 
+    /**
+     * Media whose address Home Assistant doesn't give: it says no, or the connection drops before it answers, or it never does. Each card
+     * that waits for the picture's size hears that nothing came, and the next try asks again.
+     */
+    @Test fun mediaWithoutAnAddressKeepsNoCardWaiting() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        files["/photo.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
+        var epoch = 1L
+        val questions = ArrayList<(Boolean, Any?, JSONObject?) -> Unit>()
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${server.address.port}", store = EntityStore(), accessToken = { "test-token" }, callService = { _, _, _, _ -> }, navigate = {},
+            openMoreInfo = {}, fetchHistory = { _, _, done -> done(emptyMap()) }, subscribeTemplate = { _, _ -> {} }, callWs = { _: JSONObject, done -> questions += done },
+            haConnectionEpoch = { epoch },
+        )
+        val ctx = testContext(a.get(), session.store, session = session)
+        fun ask(): MutableList<Bitmap?> = ArrayList<Bitmap?>().also { got ->
+            for (w in listOf(600, 620, 200)) ctx.loadImage("media-source://media_source/local/photo.jpg", box = PictureBox(w, 0, fills = true, most = 1440)) { got += it }
+            ShadowLooper.idleMainLooper()
+        }
+        fun await(what: String, got: List<Bitmap?>, wanted: List<Int?>) {
+            val end = System.currentTimeMillis() + 20_000
+            while (got.size < 3 && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(5) }
+            assertEquals(what, wanted, got.map { it?.width }.sortedByDescending { it ?: 0 })
+        }
+        val none = listOf<Int?>(null, null, null)
+        val refused = ask()
+        assertEquals("asked once for all three", 1, questions.size)
+        questions[0](false, null, null)
+        await("Home Assistant says no", refused, none)
+        val dropped = ask()
+        assertEquals("the next try asks again", 2, questions.size)
+        epoch++
+        questions[1](false, null, null)
+        await("the connection dropped", dropped, none)
+        val lost = ask()
+        assertEquals(3, questions.size)
+        epoch++
+        val last = ask()
+        assertEquals("a new connection, a new question", 4, questions.size)
+        await("the one that was never answered", lost, none)
+        questions[3](true, JSONObject().put("url", "/photo.jpg"), null)
+        await("and now it's there", last, listOf(640, 640, 480))
+        questions[2](true, JSONObject().put("url", "/photo.jpg"), null)
+        ShadowLooper.idleMainLooper()
+        assertEquals("an answer that comes too late changes nothing", listOf(3, 3), listOf(lost.size, last.size))
+    }
+
     /** The pictures of a `state_image` are as sharp as a card's own (#4500), each time its state comes back, and one that's broken leaves the last. */
     @Test fun aStatesPictureIsReadAtTheCardsSize() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         files["/open.jpg"] = image(1920, 1080, Bitmap.CompressFormat.JPEG)
