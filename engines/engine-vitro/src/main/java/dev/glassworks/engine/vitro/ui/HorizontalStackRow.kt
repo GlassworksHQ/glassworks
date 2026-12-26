@@ -31,12 +31,14 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
         for (i in 0 until childCount) dev.glassworks.engine.vitro.cards.CssMinContent.find(getChildAt(i))?.wantMinContent()
     }
 
-    override fun minContentWidthPx(): Int = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.widthPx(it) }
+    override fun minContentWidthPx(): Int = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.widthPx(it).toFloat() }.toInt()
 
-    override fun maxContentWidthPx(): Int = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.maxWidthPx(it) }
+    override fun minContentExactPx(): Float = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.exactWidthPx(it) }
 
-    private fun sumIntrinsic(widthOf: (View) -> Int): Int {
-        var total = 0
+    override fun maxContentWidthPx(): Int = sumIntrinsic { dev.glassworks.engine.vitro.cards.CssMinContent.maxWidthPx(it).toFloat() }.toInt()
+
+    private fun sumIntrinsic(widthOf: (View) -> Float): Float {
+        var total = 0f
         var shown = 0
         for (i in 0 until childCount) {
             val v = getChildAt(i)
@@ -44,7 +46,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
             total += widthOf(v)
             shown++
         }
-        return if (shown == 0) 0 else total + gap * (shown - 1) + paddingLeft + paddingRight
+        return if (shown == 0) 0f else total + gap * (shown - 1) + paddingLeft + paddingRight
     }
 
     /** Its tallest card's exact height (#3503), read before the row stretches its cards; NaN while one that reports none could be it. */
@@ -225,7 +227,7 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
 
     /**
      * The row's inner width in [UNIT]s: its section card's exact width ([HaGridLayout.LayoutParams.exactWidthCss]), or
-     * the share of the horizontal stack it's a card of ([CarrierParams.exactWidthPx]), less
+     * the share of the horizontal stack it's a card of ([ExactOrigin.WidthCarrier.exactWidthPx]), less
      * the whole-px paddings and margins between them, when the row spans that card whole (they add up to the card's
      * rounded width); else its own whole px.
      */
@@ -245,8 +247,8 @@ internal class HorizontalStackRow(context: android.content.Context, private val 
                 innerKnown = inner + insets == (px(o + exact, UNIT) - px(o, UNIT)).toLong()
                 return if (innerKnown) exact - insets * UNIT else whole
             }
-            // A horizontal stack's card (a stack nested in a stack's card, #2921 review): the outer stack's exact share.
-            if (lp is CarrierParams && !lp.exactWidthPx.isNaN()) {
+            // A horizontal stack's card (a stack nested in a stack's card, #2921 review) or a layout-card's: the outer row's exact share.
+            if (lp is ExactOrigin.WidthCarrier && !lp.exactWidthPx.isNaN()) {
                 val exact = Math.round(lp.exactWidthPx.toDouble() * UNIT)
                 // From both its edges where they fall on the page, as a section cell's above.
                 val o = Math.round(lp.originFraction.toDouble() * UNIT)

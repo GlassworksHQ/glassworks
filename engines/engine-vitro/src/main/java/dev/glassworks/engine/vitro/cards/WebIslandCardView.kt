@@ -339,6 +339,8 @@ class WebIslandCardView(
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
 
+    override fun minContentExactPx(): Float = if (minContentCss > 0f) minContentCss * ctx.dp + paddingLeft + paddingRight else 0f
+
     override fun wantMinContent() {
         if (minContentWanted) return
         minContentWanted = true

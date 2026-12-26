@@ -212,6 +212,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override val exactHeightPx: Float get() = tileExactHeightPx(ctx, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
 
     private var minContentPx = -1
+    private var minContentExact = Float.NaN
 
     /**
      * The tile's CSS min-content width, what a layout-card grid's `1fr` column never goes below ([CssMinContent]). The
@@ -229,16 +230,16 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             var w = measuredWidth
             val info = titleView.parent as? View
             if (info != null) {
-                val lines = listOf(titleView, stateView).filter { it.visibility != GONE }.maxOfOrNull {
-                    it.measure(unspecified, unspecified)
-                    it.measuredWidth
-                } ?: 0
-                w += (lines - info.measuredWidth).coerceAtLeast(0)
+                val lines = listOf(titleView, stateView).filter { it.visibility != GONE }.onEach { it.measure(unspecified, unspecified) }
+                w += ((lines.maxOfOrNull { it.measuredWidth } ?: 0) - info.measuredWidth).coerceAtLeast(0)
+                minContentExact = tileMinContentExactPx(w, lines)
             }
             minContentPx = w
         }
         return minContentPx
     }
+
+    override fun minContentExactPx(): Float = minContentWidthPx().let { if (it == 0 || minContentExact.isNaN()) it.toFloat() else minContentExact }
 
     override fun requestLayout() {
         minContentPx = -1
@@ -360,6 +361,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 if (!verticalInfo) {
                     val start = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
                     (titleView.parent as TileLabelColumn).startOffsetPx = start
+                    if (minContentPx > 0 && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) giveLinesExactRoom(MeasureSpec.getSize(widthMeasureSpec))
                 }
                 for (i in 1 until column.childCount) {
                     val slider = column.getChildAt(i) as? HaHorizontalSliderView ?: continue
