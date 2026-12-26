@@ -272,18 +272,18 @@ class CssColumnTest {
                 ShadowLooper.idleMainLooper()
                 menu.measure(MeasureSpec.makeMeasureSpec(ctx.px(160f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(48f), MeasureSpec.EXACTLY))
                 menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
-                return listOf(label.height, value.height)
+                return listOf(label.height, value.height, label.top + label.drawnBaseline, value.top + value.drawnBaseline)
             }
             val latin = bind("en", "Fan mode")
             val both = bind("he", hebrew)
             // HA's `<button>`: Noto Sans Hebrew's ascent and descent, each rounded out (30 and 26 px at 1.5x).
-            assertEquals("$dpi dpi", listOf(label, value).map { hebrewLine(hebrew, it.textSize)!!.sum() }, both)
+            assertEquals("$dpi dpi", listOf(label, value).map { hebrewLine(hebrew, it.textSize)!!.sum() }, both.take(2))
             for (tv in listOf(label, value)) {
                 val (above, below) = hebrewLine(hebrew, tv.textSize)!!
                 assertTrue("$dpi dpi: over the letters", tv.drawnBaseline >= above)
                 assertTrue("$dpi dpi: under them", tv.height - tv.drawnBaseline >= below)
             }
-            assertEquals("$dpi dpi: Latin again", latin, bind("en", "Fan mode"))
+            assertEquals("$dpi dpi: Latin again, on the baselines of a fresh menu", latin, bind("en", "Fan mode"))
         }
     }
 }
