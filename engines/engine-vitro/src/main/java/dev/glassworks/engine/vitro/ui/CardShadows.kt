@@ -36,7 +36,13 @@ import kotlin.math.floor
  *
  * The shadow of a card that moves or fades is drawn apart until it's been still for [STILL_MS] ([Ground.moving]): a blinking button-card
  * would have the whole page's recorded again in every frame. A card keeps its own shadow where it's on another card, in something that scrolls or swipes inside the view, or overlaps a card
- * before it, and where Android has no such shadow ([BoxShadows.shows]). Main thread.
+ * before it, and where Android has no such shadow ([BoxShadows.shows]).
+ *
+ * [CardGlass] keeps a list of cards of its own, on purpose. It holds others: also those in something that swipes or scrolls inside the
+ * view, past whose edge a shadow would show. It's made at other moments: as cards come and go, this one after each layout, too. And it
+ * reckons in the shell's px, where a scroll moves every card, this one in the page's, where it moves none.
+ *
+ * Main thread.
  */
 internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnGlobalLayoutListener {
     /** The grounds of each built view, a kept one's too: it's left as it is while another view shows. */
