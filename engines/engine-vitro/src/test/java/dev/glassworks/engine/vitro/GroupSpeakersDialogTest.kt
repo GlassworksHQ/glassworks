@@ -129,6 +129,14 @@ class GroupSpeakersDialogTest {
         assertEquals("the dashboard may not show them", setOf("kitchen", "bath", "den", "old", "gone").map { "media_player.$it" }.toSet(), followed.single())
     }
 
+    /** Device px at 1.5, as Home Assistant's dialog has them on an emulator: the "▸" comes from a font that reaches further. */
+    @Test fun aLineWithAnArrowIsAsTallAsHomeAssistants() {
+        val rows = open().rows
+        assertEquals(28, rows.getValue("media_player.kitchen").place.height)
+        assertEquals("Bathroom ▸ Move", rows.getValue("media_player.bath").place.text.toString())
+        assertEquals(30, rows.getValue("media_player.bath").place.height)
+    }
+
     @Test fun aSpeakerOutsideTheRegistryIsAlone() {
         speaker("media_player.new", "idle")
         assertEquals(setOf("media_player.new"), open("media_player.new").rows.keys)

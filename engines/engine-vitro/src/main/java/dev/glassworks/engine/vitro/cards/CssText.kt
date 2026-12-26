@@ -85,12 +85,14 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
 
 /**
  * [tv] takes the page's direction and sits on GeckoView’s normal line box, its baseline too (#4007): a taller one (#4103)
- * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]).
+ * with Hebrew or Thai in it, as `line-height: normal` counts every font it draws with ([hebrewLine]). [exact]: another font's
+ * ascent and descent are each rounded up to a px, as GeckoView's are, where Android rounds them: a "▸" at 21 px is 23 over the
+ * baseline and 7 under it, not 22 and 6.
  */
-internal fun normalLineBox(tv: TextView) {
+internal fun normalLineBox(tv: TextView, exact: Boolean = false) {
     val fm = tv.paint.fontMetrics
     val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
-    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text))
+    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text), if (exact) otherFontsLine(tv) else null)
     val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
     val line = (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt()
     if (tv.minHeight != line) tv.minHeight = line
@@ -99,6 +101,15 @@ internal fun normalLineBox(tv: TextView) {
     if (tv !is GeckoCutText) return
     tv.pageParagraph = true
     tv.setNormalLineBox(line, above.roundToInt())
+}
+
+/** How far the fonts of [tv]'s text reach over and under its baseline, px, when one of them isn't its own; else null. */
+private fun otherFontsLine(tv: TextView): IntArray? {
+    val em = 1_000f
+    val line = HaControlSelectMenu.fallbackLine(android.text.TextPaint(tv.paint).apply { textSize = em }, tv.text)
+    val own = android.text.TextPaint(tv.paint).apply { textSize = em }.fontMetrics
+    if (line[0] <= -own.ascent + 1 && line[1] <= own.descent + 1) return null
+    return IntArray(2) { kotlin.math.ceil(line[it] * tv.textSize / em - 1f / 64f).toInt() }
 }
 
 /** [lineBox] for a text on a tight line that no box clips: its letters show past the line, above and below ([INK_FREE]). */
