@@ -592,15 +592,15 @@ function validRetryAfter(v: string | null, now = Date.now()): string | undefined
   // before the round trip so Date.parse can't silently accept ISO dates or roll November 31 into December.
   const old = /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), (\d\d)-(\w{3})-(\d\d) (\d\d:\d\d:\d\d) GMT$/.exec(trimmed);
   let date = trimmed;
-  if (old) {
+  if (old?.[1]) {
     const limit = new Date(now);
     limit.setUTCFullYear(limit.getUTCFullYear() + 50);
     const year = Math.floor((limit.getUTCFullYear() - Number(old[4])) / 100) * 100 + Number(old[4]);
-    date = `${old[1]!.slice(0, 3)}, ${old[2]} ${old[3]} ${year} ${old[5]} GMT`;
+    date = `${old[1].slice(0, 3)}, ${old[2]} ${old[3]} ${year} ${old[5]} GMT`;
     if (Date.parse(date) > limit.getTime()) return undefined;
   } else {
     const asc = /^(\w{3}) (\w{3}) ( \d|\d\d) (\d\d:\d\d:\d\d) (\d{4})$/.exec(trimmed);
-    if (asc) date = `${asc[1]}, ${asc[3]!.replace(' ', '0')} ${asc[2]} ${asc[5]} ${asc[4]} GMT`;
+    if (asc?.[3]) date = `${asc[1]}, ${asc[3].replace(' ', '0')} ${asc[2]} ${asc[5]} ${asc[4]} GMT`;
   }
   const time = Date.parse(date);
   return time > now && new Date(time).toUTCString() === date ? date : undefined;
