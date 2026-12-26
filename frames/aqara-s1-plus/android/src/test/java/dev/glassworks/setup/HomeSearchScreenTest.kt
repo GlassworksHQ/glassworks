@@ -9,6 +9,7 @@ import dev.glassworks.setup.SetupEyes.can
 import dev.glassworks.setup.SetupEyes.sees
 import dev.glassworks.setup.SetupEyes.tap
 import dev.glassworks.setup.SetupEyes.texts
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -28,6 +30,8 @@ import org.robolectric.shadows.ShadowSystemClock
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeSearchScreenTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val house = Found("Harbour House", "http://192.0.2.10:8123")
     private val boat = Found("Boat House", "http://192.0.2.40:8123")
     private val looked = mutableListOf<Unit>()

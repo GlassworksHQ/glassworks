@@ -9,11 +9,13 @@ import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.setup.SetupEyes.sees
 import dev.glassworks.setup.SetupEyes.tap
 import dev.glassworks.setup.SetupEyes.texts
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,8 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SigninPhoneScreenTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private fun screen(input: Input = Input.TOUCH): SetupOverlay {
         val a = Mockup.activity()
         val s = SetupOverlay(a, if (input == Input.NONE) TestFrames.mirror(a) else TestFrames.s1())

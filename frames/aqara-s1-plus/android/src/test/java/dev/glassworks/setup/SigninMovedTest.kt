@@ -15,7 +15,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * Home Assistant moved to an address the panel can't confirm (#467): the Sign in step says why it asks again, with
@@ -26,6 +28,8 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SigninMovedTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val moved = "Home Assistant has a new address, so the panel needs you once more. Scan the code with your phone."
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
 

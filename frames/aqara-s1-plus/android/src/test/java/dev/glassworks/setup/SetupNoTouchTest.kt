@@ -9,8 +9,10 @@ import dev.glassworks.frame.Input
 import dev.glassworks.ui.Mockup
 import org.robolectric.RuntimeEnvironment
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +26,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupNoTouchTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val ip = "192.0.2.10"
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)

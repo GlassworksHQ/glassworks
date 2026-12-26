@@ -5,6 +5,7 @@ import android.app.Application
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -14,6 +15,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The setup screen on a screen that stands portrait and takes no tap: the lululemon Mirror's 1080×1920 (#412). The
@@ -23,6 +25,8 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w540dp-h960dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text measurement, so the title wraps as on a device
 class SetupPortraitTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val ip = "192.0.2.10"

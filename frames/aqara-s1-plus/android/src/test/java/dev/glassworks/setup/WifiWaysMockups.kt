@@ -14,7 +14,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The Wi-Fi step leading with one way (#468): Bluetooth setup, the setup hotspot, or typing it here, with the other ways
@@ -26,6 +28,8 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WifiWaysMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)

@@ -11,6 +11,7 @@ import dev.glassworks.platform.HotspotNetwork
 import dev.glassworks.setup.HotspotPermission
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.SetupHotspot
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The setup hotspot on the setup screen's Wi-Fi step (#197): while it is on, the card shows its join QR code and
@@ -26,6 +28,8 @@ import dev.glassworks.ui.Mockup
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupHotspotScreenTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)
     private val net = HotspotNetwork("Example-Setup", "abcdefghjkmn")
     private val on = HotspotStep.card(SetupHotspot.View.On(net, 14 * 60_000L, asked = true), HotspotPermission.Step.Ready, "http://192.0.2.1:8099/setup")

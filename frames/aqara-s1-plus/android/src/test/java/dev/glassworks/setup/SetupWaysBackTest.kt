@@ -13,6 +13,7 @@ import dev.glassworks.radio.radioDefinition
 import dev.glassworks.s1.PanePrefs
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.SilentUpdatesStep
@@ -20,6 +21,7 @@ import java.time.Duration
 import java.util.Collections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +35,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupWaysBackTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val applied: MutableList<String> = Collections.synchronizedList(ArrayList())
     private val on = mutableMapOf("Voice" to true, "Music" to false, "Bluetooth proxy" to true)
 

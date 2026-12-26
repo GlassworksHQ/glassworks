@@ -30,7 +30,9 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The tablet run on 28c157d: setup's Sign in step showed "Android allows the camera." The camera was
@@ -40,6 +42,8 @@ import dev.glassworks.ui.Mockup
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class CameraSetupLeakTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val app get() = RuntimeEnvironment.getApplication()
     private val file get() = PanePrefs(app).paneFile("camera")
 

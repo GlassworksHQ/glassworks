@@ -23,9 +23,11 @@ import dev.glassworks.radio.ThreadRouterState
 import dev.glassworks.radio.ZigbeeStack
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.radio.ui.RadioFollowUp
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.update.SilentUpdates
 import dev.glassworks.update.SilentUpdatesStep
+import org.junit.Rule
 
 /**
  * Mock-ups of every step of the setup screen and of the connecting screen (#63), rendered at the
@@ -36,6 +38,8 @@ import dev.glassworks.update.SilentUpdatesStep
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     @Before fun interFromSources() = Mockup.interFromSources()
 

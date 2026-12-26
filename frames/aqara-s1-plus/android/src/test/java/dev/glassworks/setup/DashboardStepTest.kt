@@ -8,6 +8,7 @@ import android.app.Application
 import android.view.View
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -15,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -71,6 +73,8 @@ internal class DashboardFixture {
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DashboardStepTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun prepare() = Mockup.interFromSources()
 
     @Test fun unsignedInStepStaysPendingUntilSettled() = with(DashboardFixture()) {

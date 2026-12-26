@@ -22,6 +22,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.provisioning.ImprovController
+import dev.glassworks.ui.Uplight
 import java.time.Duration
 
 /**
@@ -40,10 +41,10 @@ class GeckoPinHarness(
     private val main: Class<out MainActivity> get() = app.glassworks.components.mainActivity
     val controller: ActivityController<out MainActivity>
 
+    /** The light is baked in place: on a thread of its own it now and then ended the test run, in Robolectric's native code. */
+    private val bakeOn = Uplight.bakeOn.also { Uplight.bakeOn = { it.run() } }
+
     init {
-        // Robolectric's native code looks up Java's buffers once, for the first bitmap filled from one. When that is the light's
-        // own thread (Uplight), it now and then doesn't find them and ends the whole test run.
-        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).copyPixelsFromBuffer(java.nio.ByteBuffer.allocate(4))
         GeckoShadows.reset()
         shadows()
         Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)
@@ -183,6 +184,7 @@ class GeckoPinHarness(
     override fun close() {
         haAuthPrefs()?.auth = null
         controller.pause().stop().destroy()
+        Uplight.bakeOn = bakeOn
     }
 
     companion object {

@@ -22,10 +22,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import org.junit.Rule
 
 /**
  * Setup's Panes group (#63 round 2): the Panes step only chooses which panes are on, Continue applies
@@ -35,6 +37,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupPanesTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     private val applied = Collections.synchronizedList(ArrayList<String>())
     private var voice = true

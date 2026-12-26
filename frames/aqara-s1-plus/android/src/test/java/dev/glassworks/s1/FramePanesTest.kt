@@ -39,6 +39,8 @@ import dev.glassworks.setup.SetupOverlay
 import java.util.concurrent.ScheduledExecutorService
 import dev.glassworks.KioskPrefs
 import dev.glassworks.glassworks
+import dev.glassworks.ui.LightInPlace
+import org.junit.Rule
 
 /**
  * What a frame's panes add to setup and settings, through the same runtime as the S1's: the real
@@ -49,6 +51,8 @@ import dev.glassworks.glassworks
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class FramePanesTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     private val app get() = RuntimeEnvironment.getApplication()
     private val runtime = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))

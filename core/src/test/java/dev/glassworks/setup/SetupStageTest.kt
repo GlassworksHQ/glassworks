@@ -15,6 +15,7 @@ import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.ui.Uplight
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,6 +37,11 @@ import org.robolectric.shadows.ShadowChoreographer
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupStageTest {
+    private val bakeOn = Uplight.bakeOn
+    /** On its own thread the light now and then ended the test run, in Robolectric's native code. */
+    @Before fun lightInPlace() { Uplight.bakeOn = { it.run() } }
+    @After fun lightAsItWas() { Uplight.bakeOn = bakeOn }
+
     private val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val stage = SetupStage(a).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)); it.measure(exactly(960), exactly(480)); it.layout(0, 0, 960, 480) }
     private val code = SetupStage.Held.Code(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))

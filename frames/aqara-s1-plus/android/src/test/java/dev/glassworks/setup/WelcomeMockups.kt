@@ -5,11 +5,13 @@ import android.content.Context
 import android.view.ViewGroup
 import dev.glassworks.frame.Frame
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.welcome.WelcomeScene
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +27,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WelcomeMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun ready() { assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null); Mockup.interFromSources() }
     @After fun reset() = RuntimeEnvironment.setFontScale(1f)
 

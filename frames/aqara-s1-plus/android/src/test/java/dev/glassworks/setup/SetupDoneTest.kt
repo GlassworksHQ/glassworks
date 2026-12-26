@@ -4,6 +4,7 @@ import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
 import android.os.Looper
 import android.view.ViewGroup
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -15,11 +16,14 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
 import dev.glassworks.ui.Mockup
 import java.time.Duration
+import org.junit.Rule
 
 /** Done: the real end of setup fades out; a preview (`--es setup_step done`) holds it until it is closed. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupDoneTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     private fun overlay(preview: Boolean): SetupOverlay {
         val a = Mockup.activity()

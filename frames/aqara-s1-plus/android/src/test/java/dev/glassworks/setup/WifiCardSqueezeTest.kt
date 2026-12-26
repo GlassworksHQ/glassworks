@@ -14,7 +14,9 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The first Wi-Fi step on a small screen (#2130): when its words need more room than it has, it scrolls; nothing in it is
@@ -24,6 +26,8 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w480dp-h800dp-port-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text measurement
 class WifiCardSqueezeTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     @After fun reset() {

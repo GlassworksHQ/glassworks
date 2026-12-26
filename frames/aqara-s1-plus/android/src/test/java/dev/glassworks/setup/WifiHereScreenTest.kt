@@ -16,6 +16,7 @@ import dev.glassworks.setup.SetupEyes.can
 import dev.glassworks.setup.SetupEyes.sees
 import dev.glassworks.setup.SetupEyes.tap
 import dev.glassworks.setup.SetupEyes.texts
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 import org.junit.Assert.assertEquals
@@ -23,6 +24,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,6 +37,8 @@ import org.robolectric.shadows.ShadowSystemClock
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class WifiHereScreenTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val harbour = WifiNetwork("Harbour", -40, true, "WPA2")
