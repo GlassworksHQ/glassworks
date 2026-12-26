@@ -274,8 +274,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             val color = s?.glassFill
             val place = if (s == null || color == null) Place.ELSEWHERE else place(s, space)
             if (s == null || color == null || place == Place.ELSEWHERE) return off()
-            fill = color
+            fill = if (s.fillsItself) Color.TRANSPARENT else color
             if (surface !== s && place != Place.HIDDEN) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
+            if (surface === s) s.fillElsewhere = !s.fillsItself
             val was = on
             on = place == Place.SEEN
             return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha)

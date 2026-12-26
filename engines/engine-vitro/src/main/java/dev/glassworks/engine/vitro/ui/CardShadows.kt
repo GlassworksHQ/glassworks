@@ -30,7 +30,7 @@ import dev.glassworks.engine.vitro.cards.SwipeCardView
  *
  * As in CSS, a card's shadow lies over the cards before it, content and all ([Ground.over]), and under those after it. A card with a
  * theme's glass ([CardGlass]) shows the shadow of the one before it blurred: soft as it is already, it's drawn over the glass as it
- * stands, as much paler as the glass has color.
+ * stands, and the card's own color over that ([HaCardDrawable.fillsItself]).
  *
  * The shadow of a card that moves or fades is drawn apart until it's been still for [STILL_MS] ([Ground.moving]): a blinking button-card
  * would have the whole page's recorded again in every frame. A card keeps its own shadow where it's on another card, in something that
@@ -118,8 +118,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         var alpha = 1f
         var shown = false
 
-        /** How much of what's under its glass the card's color hides, 0 to 1: 0 for one without glass, too. */
-        var tint = 0f
+        /** What the card has for a surface, and whether that's one color that lets something through. */
+        var back: HaCardDrawable? = null
+        var tinted = false
         private var shadows: BoxShadows? = null
 
         /** It overlaps a card before it: what of its shadow lies on that one isn't worked out, so it draws its own. */
@@ -144,7 +145,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val hadMatrix = matrix
             val hadAlpha = alpha
             val wasShown = shown
-            val hadTint = tint
+            val hadBack = back
+            val wasTinted = tinted
             val s = card.background as? HaCardDrawable
             val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
             val moved = moves
@@ -152,8 +154,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             shadows = s?.boxShadows
             place(ground)
             if (s != null) alpha *= s.alpha / 255f
-            tint = if (s?.fillElsewhere == true) Color.alpha(s.glassFill ?: 0) / 255f else 0f
-            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadTint != tint || before != box
+            back = s
+            tinted = Color.alpha(s?.glassFill ?: 0) > 0
+            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadBack !== back || wasTinted != tinted || before != box
             val now = SystemClock.uptimeMillis()
             val looks = hadMatrix != matrix || hadAlpha != alpha
             if (looks) movedAt = now
@@ -228,9 +231,6 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** For each piece, those before it that its shadow reaches: their places in [pieces]. */
         private var earlier: Array<IntArray> = emptyArray()
 
-        /** Those after it with a color in their glass that it reaches. */
-        private var tinted: Array<IntArray> = emptyArray()
-
         fun hold(cards: List<CardSurface>) {
             if (cards.size == pieces.size && cards.indices.all { cards[it] === pieces[it].card }) return
             val had = pieces.associateBy { it.card }
@@ -251,7 +251,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         private fun order() {
             ordered++
             earlier = Array(pieces.size) { NONE }
-            tinted = Array(pieces.size) { NONE }
+            val colored = HashSet<Piece>()
             for ((i, p) in pieces.withIndex()) {
                 // One that's on its way isn't looked at till it stands.
                 if (!p.moves) p.overlaps = p.shown && p.seenAt.let { at -> (0 until i).any { k -> pieces[k].shown && RectF.intersects(at, pieces[k].seenAt) } }
@@ -260,8 +260,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (!p.shown) continue
                 fun reached(o: Piece) = o.shown && shadows.strength(p.box, o.box) >= FAINTEST
                 earlier[i] = (0 until i).filter { reached(pieces[it]) }.toIntArray()
-                tinted[i] = (i + 1 until pieces.size).filter { pieces[it].tint > 0f && reached(pieces[it]) }.toIntArray()
+                for (k in i + 1 until pieces.size) if (pieces[k].tinted && reached(pieces[k])) colored += pieces[k]
             }
+            for (p in pieces) p.back?.fillsItself = p in colored
             val any = pieces.any { it.surface != null }
             val now = view.background
             // In this order: a view takes the callback off the background it gives up, which is still to ask for its redraws.
@@ -292,9 +293,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** The cards [p]'s shadow lies on, by [reached]: not while one of the two is moved, nor where something else is the view's foreground. */
         private fun on(p: Piece, reached: IntArray): List<RectF> =
-            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else standing(reached).map { it.box }
-
-        private fun standing(which: IntArray): List<Piece> = which.map { pieces[it] }.filter { it.shown && it.matrix == null }
+            if (!p.straight || reached.isEmpty() || view.foreground !== over) emptyList() else reached.map { pieces[it] }.filter { it.shown && it.matrix == null }.map { it.box }
 
         fun drawUnder(canvas: Canvas) {
             for ((i, p) in pieces.withIndex()) {
@@ -302,9 +301,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (!p.shown || p.moves) continue
                 val moved = p.matrix
                 if (moved == null) {
-                    val glass = standing(tinted[i])
-                    s.castAt(canvas, p.box, except = on(p, earlier[i]) + glass.map { it.box }, alpha = p.alpha, settle = ::later)
-                    for (o in glass) s.castAt(canvas, p.box, only = o.box, alpha = p.alpha * (1f - o.tint), settle = ::later)
+                    s.castAt(canvas, p.box, except = on(p, earlier[i]), alpha = p.alpha, settle = ::later)
                     continue
                 }
                 val saved = canvas.save()

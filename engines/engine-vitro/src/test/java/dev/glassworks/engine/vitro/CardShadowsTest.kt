@@ -239,24 +239,40 @@ class CardShadowsTest {
             fill = "rgba(0, 0, 200, 0.4)", shadow = shadow, "ha-card-backdrop-filter" to "blur(12px)", "ha-card-border-radius" to "16px",
         )
         repeat(3) { frame() }
-        assertTrue("glass", cards.all { (it.background as HaCardDrawable).fillElsewhere })
+        assertTrue("glass", cards.all { it.background is HaCardDrawable } && view.backdropController.glass.shownPieces.size == cards.size)
     }
 
-    /** The shadow of the card before it shows on a card with glass, paler by the glass's own color, beside its round corners in full, with either kind of background. */
+    /** The shadow of the card before it shows on a card with glass, under the card's own color, with either kind of background. */
     @Test fun aShadowLiesOnTheGlassAfterIt() {
         for (scrolls in listOf(false, true)) {
             glass("none", scrolls)
             val without = picture()
+            assertTrue("the glass has the color", cards.all { (it.background as HaCardDrawable).fillElsewhere })
             glass("0 0 0 24px rgb(255,0,0)", scrolls)
             val bmp = picture()
+            assertEquals("a card draws its color itself where a shadow is under it", listOf(true, false), cards.map { (it.background as HaCardDrawable).fillElsewhere })
             val b = at(cards[1])
             assertEquals("in the gap", Color.RED, bmp.getPixel(b.centerX(), b.top - 3))
-            for (y in 1..12) {
-                val (bare, seen) = without.getPixel(b.centerX(), b.top + y) to bmp.getPixel(b.centerX(), b.top + y)
-                // The glass is blue by 0.4: 0.6 of the shadow is seen through it.
-                assertEquals("scrolls: $scrolls, $y px into the glass", Color.red(bare) + (255 - Color.red(bare)) * 0.6f, Color.red(seen).toFloat(), 3f)
+            // Blue by 0.4 over red, whatever is behind.
+            for (y in 1..12) bmp.getPixel(b.centerX(), b.top + y).let { p ->
+                assertEquals("scrolls: $scrolls, $y px into the glass", listOf(153f, 80f), listOf(Color.red(p).toFloat(), Color.blue(p).toFloat()).mapIndexed { n, c -> if (abs(c - listOf(153f, 80f)[n]) <= 2) listOf(153f, 80f)[n] else c })
             }
-            assertEquals("not further than it reaches", without.getPixel(b.centerX(), b.top + 20), bmp.getPixel(b.centerX(), b.top + 20))
+            for (y in 20..24) assertEquals("not further than it reaches", without.getPixel(b.centerX(), b.top + y), bmp.getPixel(b.centerX(), b.top + y))
+        }
+    }
+
+    /** Beside a glass card's round corners a neighbor's soft shadow goes on evenly: no edge where the card's box begins. */
+    @Test fun noBoxShowsBesideARoundCorner() {
+        for (scrolls in listOf(false, true)) {
+            glass("0 8px 32px rgba(0,0,0,0.4)", scrolls)
+            val bmp = picture()
+            val b = at(cards[1])
+            fun apart(p: Int, q: Int) = maxOf(abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+            for (d in 0..2) {
+                assertTrue("across the left edge, $d px down", apart(bmp.getPixel(b.left - 1, b.top + d), bmp.getPixel(b.left, b.top + d)) <= 2)
+                assertTrue("across the top edge, $d px in", apart(bmp.getPixel(b.left + d, b.top - 1), bmp.getPixel(b.left + d, b.top)) <= 2)
+                assertTrue("across the right edge, $d px down", apart(bmp.getPixel(b.right, b.top + d), bmp.getPixel(b.right - 1, b.top + d)) <= 2)
+            }
         }
     }
 

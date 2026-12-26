@@ -232,6 +232,9 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
+    /** The card draws its own color over its glass: a neighbor's shadow lies between the two ([CardShadows]). */
+    internal var fillsItself = false
+
     /** The see-through color a piece of glass takes over, or null for a surface that has none or isn't one color with even corners. */
     internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && radii == null && Color.alpha(it) < 255 }
     internal val glassRadius: Float get() = radius
