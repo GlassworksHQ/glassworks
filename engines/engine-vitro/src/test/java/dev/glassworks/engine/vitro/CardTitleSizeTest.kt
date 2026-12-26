@@ -165,8 +165,8 @@ class CardTitleSizeTest {
 
     /** The header is as tall as what's drawn in it: its icon, or the title at the dashboard's font scale. */
     @Test fun anEntitiesHeaderCountsItsIconAndTheFontScale() {
-        fun exact(size: Int, scale: Float, icon: Boolean): Float {
-            val ctx = context(mapOf("ha-card-header-font-size" to "${size}px"), scale)
+        fun exact(size: Int?, scale: Float, icon: Boolean): Float {
+            val ctx = context(if (size == null) emptyMap() else mapOf("ha-card-header-font-size" to "${size}px"), scale)
             val v = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "entities").put("title", "Living").put("entities", org.json.JSONArray(listOf("light.a"))).apply { if (icon) put("icon", "mdi:sofa") }))
             v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             v.layout(0, 0, v.measuredWidth, v.measuredHeight)
@@ -177,9 +177,10 @@ class CardTitleSizeTest {
         }
         assertEquals("the icon's 24 px", 60f, exact(16, 1f, true), 0f)
         assertEquals("the title's 19.2", 55f, exact(16, 1f, false), 0f)
-        assertEquals("28.8 at 1.5", 65f, exact(16, 1.5f, false), 0f)
-        assertEquals("43.2", 79f, exact(24, 1.5f, true), 0f)
-        assertEquals("as before", 65f, exact(24, 1f, true), 0f)
+        assertEquals("a theme's px don't grow with the scale", 55f, exact(16, 1.5f, false), 0f)
+        assertEquals("Home Assistant's 24 do: 43.2", 79f, exact(null, 1.5f, true), 0f)
+        assertEquals("43.2 without an icon", 79f, exact(null, 1.5f, false), 0f)
+        assertEquals("as before", 65f, exact(null, 1f, true), 0f)
     }
 
     @Test fun theSizeFollowsTheCardsVariables() {
