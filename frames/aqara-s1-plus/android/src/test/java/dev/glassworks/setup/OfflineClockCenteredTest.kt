@@ -15,13 +15,14 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.relays.OfflineClock
 import dev.glassworks.relays.OfflineRelayScreen
 import dev.glassworks.relays.OfflineStatus
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.Uplight
-import dev.glassworks.ui.uplightInPlace
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -35,12 +36,12 @@ import java.util.TimeZone
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineClockCenteredTest {
+    @get:Rule val lightInPlace = LightInPlace()
     private val zone = TimeZone.getDefault()
 
     @Before fun setUp() {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC")) // the same digits on every computer
         Mockup.interFromSources()
-        uplightInPlace()
     }
 
     @After fun tearDown() = TimeZone.setDefault(zone)

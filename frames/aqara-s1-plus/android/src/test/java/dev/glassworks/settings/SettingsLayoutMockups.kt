@@ -12,6 +12,7 @@ import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +26,7 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 
 /**
@@ -37,13 +39,13 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsLayoutMockups {
+    @get:Rule val lightInPlace = LightInPlace()
     private val S1DeviceApps = dev.glassworks.s1.frame.S1Device.AQARA_APPS.keys
     private val app = RuntimeEnvironment.getApplication()
     private val panes = PaneFixtures(app)
 
     @Before fun setUp() {
         Mockup.interFromSources()
-        dev.glassworks.ui.uplightInPlace()
         KioskPrefs(app).apply { urlSetting = "http://homeassistant.local:8123/lovelace/panel"; zoom = 1.25f; presenceRangeM = 1.8f }
     }
 
@@ -123,6 +125,7 @@ class SettingsLayoutMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun uplightWide() = uplight("wide", 1440, 720)
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun uplightSquare() = uplight("square", 480, 480)
     @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun uplightUpright() = uplight("upright", 800, 1280)
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun uplightDense() = uplight("dense", 480, 480)
 
     private fun uplight(name: String, w: Int, h: Int) {
         for (bad in listOf(false, true)) {
@@ -199,7 +202,49 @@ class SettingsLayoutMockups {
         Mockup.idle()
         Mockup.layout(o, w, h)
         if (Mockup.dir != null) Mockup.save("page-$name-offline", o, w, h)
+        if (Mockup.dir == null) return
+        // The sheets: options, a typed value and a question; then the PIN.
+        val words = dev.glassworks.i18n.Catalog("settings")
+        fun sheet(shot: String, id: String, open: () -> Unit) {
+            o.previewSection(id); open(); Mockup.idle(); Mockup.layout(o, w, h)
+            Mockup.save("sheet-$name-$shot", o, w, h)
+            o.back(); Mockup.idle()
+        }
+        fun title(id: String, of: (dev.glassworks.pane.SettingsItem) -> String?) = fine().sections.first { it.id == id }.items.firstNotNullOf(of)
+        sheet("options", "screen") { o.previewEdit(title("screen") { (it as? dev.glassworks.pane.SettingsItem.Duration)?.title }) }
+        sheet("field", "dashboard") { o.previewEdit(title("dashboard") { (it as? dev.glassworks.pane.SettingsItem.Text)?.title }) }
+        val lock = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE))
+        // The update channel asks before Beta: the question takes the list's place.
+        sheet("question", "device") {
+            o.previewEdit(dev.glassworks.update.UpdateChannelRow.TITLE)
+            all(o.previewSheet()!!).last { it.accessibilityClassName == android.widget.RadioButton::class.java.name }.performClick()
+            all(o.previewSheet()!!).first { (it as? android.widget.TextView)?.text?.toString() == words("settings.edit.save") }.performClick()
+        }
+        fun type(digits: String) { for (d in digits) all(o.previewPad()!!).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "$d" }.performClick() }
+        fun pin(shot: String) { Mockup.idle(); Mockup.layout(o, w, h); Mockup.save("pin-uplight-$name-$shot", o, w, h) }
+        lock.set("2580")
+        o.hide(); Mockup.idle()
+        o.lock = lock
+        o.reload = fine
+        o.show(fine())
+        pin("empty")
+        type("1234"); pin("four")
+        type("5678"); pin("eight")
+        fun enter() {
+            all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
+            val until = System.currentTimeMillis() + 10_000
+            // The panel's clock runs with it: a long wait here would be over before its picture.
+            do { org.robolectric.shadows.ShadowLooper.idleMainLooper(20, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
+        }
+        enter(); pin("wrong")
+        repeat(PinLock.FREE_TRIES - 1) { type("1111"); enter() }
+        pin("wait")
+        lock.clear()
+        o.hide(); Mockup.idle()
+        o.show(fine())
     }
+
+    private fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) }.orEmpty())
 
     /** [s] turned on: a pane that's off has no problem. */
     private fun on(s: dev.glassworks.pane.SettingsSection, status: () -> dev.glassworks.pane.PaneState? = s.status) = dev.glassworks.pane.SettingsSection(s.id, s.title, s.items, s.heading,

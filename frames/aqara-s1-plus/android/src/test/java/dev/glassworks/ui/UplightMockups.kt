@@ -25,23 +25,17 @@ import org.robolectric.shadows.ShadowChoreographer
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.time.Duration
+import org.junit.Rule
 
 /** The light alone, at the film's lamp positions. Set -Ps1MockupDir to keep the pictures. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UplightMockups {
-    private val bake = Uplight.bakeOn
-    private val picture = Uplight.picture
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val pale = LampLight(0xfff5e6c8.toInt(), 0xffc9dde8.toInt())
     private val middle = 0xffe8d5b5.toInt()
-
-    @Before fun start() = uplightInPlace()
-    @After fun stop() {
-        ShadowChoreographer.setPaused(false)
-        Uplight.bakeOn = bake
-        Uplight.picture = picture
-    }
 
     private fun light() = Uplight(Mockup.activity()).apply { setBackgroundColor(Themes.GLASSWORKS.dark.ground) }
 

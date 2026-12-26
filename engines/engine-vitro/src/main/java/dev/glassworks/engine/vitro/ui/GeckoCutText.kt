@@ -546,12 +546,13 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     override fun onDraw(canvas: Canvas) {
         syncCentreOrigin()
         if (clipAtExactBox || textOriginPx != 0f) {
-            // The line from its box's exact left, clipped at its exact edges (#2933): GeckoView's box, to a fraction of a px.
+            // Clip at the exact box (#2933). TextView's second clip would move the right edge left with a wider line.
             val save = canvas.save()
             canvas.clipRect(scrollX + drawClipLeftPx(), (scrollY - inkPast).toFloat(), scrollX + drawClipRightPx(), (scrollY + height + inkPast).toFloat())
             canvas.translate(textOriginPx, 0f)
             val shift = lineBoxShiftPx
-            if (shift != 0 || inkPast != 0) drawText(canvas, inkPast, shift) else super.onDraw(canvas)
+            val right = if (laidOutWider && centreExactly && textOriginPx < 0f) scrollX + drawClipRightPx() - textOriginPx else null
+            if (shift != 0 || inkPast != 0 || right != null) drawText(canvas, inkPast, shift, right) else super.onDraw(canvas)
             canvas.restoreToCount(save)
             return
         }
@@ -687,18 +688,22 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     /** Recomputes [textOriginPx] lazily for [centreExactly] (reusing [exactCentre]) without invalidating inside draw. */
     protected fun syncCentreOrigin() {
         if (!centreExactly || rtlEllipsis) return
-        originPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
-            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
-        } else 0f
+        originPx = centreOrigin()
     }
 
     /** A right-to-left menu's line drawn from where Gecko draws it ([rtlLeftOrigin], #2292). */
     private fun updateRtlLeftOrigin() {
         if (rtlEllipsis) { layout?.let { textOriginPx = rtlLeftOrigin(it, gravity, paint.letterSpacing * textSize) }; return }
-        if (!centreExactly) return
-        textOriginPx = if (GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) {
-            exactCentre.offset(layout, text, width - compoundPaddingLeft - compoundPaddingRight, paint, resources.displayMetrics.density)
-        } else 0f
+        if (centreExactly) textOriginPx = centreOrigin()
+    }
+
+    private fun centreOrigin(): Float {
+        if (!GeckoTextCentre.isHorizontallyCentred(gravity, layoutDirection)) return 0f
+        val box = width - compoundPaddingLeft - compoundPaddingRight
+        val line = layout ?: return 0f
+        if (laidOutWider && line.width == box + 1)
+            return exactCentre.ownBoxOffset(line, text, box, paint, resources.displayMetrics.density)
+        return exactCentre.offset(line, text, box, paint, resources.displayMetrics.density)
     }
 
     private fun oneLine() = maxLines == 1 && (ellipsize == TextUtils.TruncateAt.END || GeckoCutTransforms.isCut(transformationMethod))

@@ -79,10 +79,23 @@ interface Glassworks {
     fun panesStep(context: Context): PanesStep
 
     /**
-     * The device's own setup steps, after Panes, each a rail row of its own (#422's Silent updates). Made once. None by
-     * default.
+     * The device's own setup steps, after Panes (#422's Silent updates). Made once. None by default.
      */
     fun deviceSetupSteps(context: Context): List<SetupStep> = emptyList()
+
+    /**
+     * The official shards setup offers, and what came of the picked ones ([dev.glassworks.setup.ShardsStep]): one for the
+     * process. Null where the app has no shards (Google Play), or nobody could tap one.
+     */
+    fun setupShards(context: Context): dev.glassworks.setup.ShardsInSetup? = null
+
+    /**
+     * Setup changed something that only a start of the app applies (what draws the dashboard). The panel's setup screen
+     * restarts it once, at its very end. Any thread.
+     */
+    var restartAfterSetup: Boolean
+        get() = false
+        set(_) = Unit
 
     /**
      * Setup is over, on the panel or from a browser over the network: each of the device's own steps counts as

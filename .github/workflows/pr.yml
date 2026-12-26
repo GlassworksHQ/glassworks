@@ -95,6 +95,10 @@ permissions:
 # without a daemon.
 env:
   GRADLE_OPTS: -Dorg.gradle.internal.repository.max.tentatives=7 -Dorg.gradle.internal.repository.initial.backoff=2000
+  # Git gives up on a server that sends nothing for a minute, and actions/checkout then tries again, three times in all
+  # (docs/ci.md, Reruns). By itself it waits forever.
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
 
 # A new push to a PR cancels the PR's older run, and a new push to exp/vitro its older push run: only the newest commit's
 # results count, and the runners go to it. On main a run that has started finishes, and only the newest merge waits for it
@@ -1080,14 +1084,15 @@ jobs:
       # shard SDK, package format and dev.glassworks.shard plugin just published to mavenLocal. Signed with a key made
       # for this run, outside the repo and the Gradle caches. Its test opens the .gwp it made and checks it as a panel
       # will (HelloPackageTest). Every official shard runs checkShard too, as the marketplace does.
+      # These four separate builds share the runner, JDK and 2 GB JVM settings. Reuse their Gradle daemon.
       - name: The hello shard builds against them
-        run: ./gradlew -p shards/hello --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest checkShard
+        run: ./gradlew -p shards/hello -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/hello-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test the photo screensaver against the published SDK
-        run: ./gradlew -p shards/photos --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest checkShard
+        run: ./gradlew -p shards/photos -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/photos-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test the gestures shard against the published SDK
-        run: ./gradlew -p shards/gestures --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
+        run: ./gradlew -p shards/gestures -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/gestures-shard.key" assemble testDebugUnitTest checkShard
       - name: Build and test Now Playing against the published SDK
-        run: ./gradlew -p shards/nowplaying --no-daemon -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
+        run: ./gradlew -p shards/nowplaying -Pglassworks.mavenLocal "-Pglassworks.shard.key=$RUNNER_TEMP/nowplaying-shard.key" assemble testDebugUnitTest checkShard
 
       # The reference shards, and one shard from each of the CLI's templates (packages/shard-cli), each built, tested and
       # checked (checkShard) as its author would.
@@ -1307,7 +1312,8 @@ jobs:
       - name: The npm packages, as a consumer gets them (npm-release.yml's dry run)
         run: node tools/release/npm-consumer-check.mjs
       - name: The page s1.edm.sh serves builds
-        run: npm run build -w kiln
+        # The workspace typecheck above already ran tsc --noEmit for the legacy installer.
+        run: npm exec --offline -w kiln -- vite build
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: kiln-next-cache
         with:

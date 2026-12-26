@@ -65,9 +65,9 @@ export const kilnSim: UsbSim = {
   },
   /** The cards Glassworks' Panes step shows on a tablet (each pane's PaneChoice). */
   panes: [
-    { id: 'assist', title: 'Voice', detail: 'Assist and timers', on: true },
-    { id: 'sendspin', title: 'Music', detail: 'A Sendspin speaker', on: true },
-    { id: 'notifications', title: 'Notifications', detail: 'On-screen alerts', on: false },
-    { id: 'camera', title: 'Camera', detail: 'Presence, and snapshots', on: false },
+    { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
+    { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },
+    { id: 'notifications', title: 'Notifications', detail: 'Alerts from your home', on: false },
+    { id: 'camera', title: 'Camera', detail: 'Sees you walk up', on: false },
   ],
 };

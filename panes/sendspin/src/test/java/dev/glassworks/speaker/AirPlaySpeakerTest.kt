@@ -5,6 +5,7 @@
 package dev.glassworks.speaker
 
 import android.app.Application
+import dev.glassworks.audio.Loudness
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.pane.PaneContext
@@ -17,6 +18,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -46,6 +48,27 @@ class AirPlaySpeakerTest {
     @After fun stop() = speaker.stop()
 
     private fun lastGain() = synchronized(gains) { gains.last() }
+
+    @Test fun theMeterOnlyHearsFramesTheOutputAccepted() {
+        val loudness = Loudness()
+        val output = object : AudioSink by sink {
+            var result = 0
+            override fun write(buf: ShortArray, frames: Int) = result
+        }
+        val metered = MeteredSink(output, loudness)
+        metered.open(48_000, 2)
+        val samples = shortArrayOf(0, 0, 20_000, 20_000)
+        for (result in listOf(0, -6)) {
+            output.result = result
+            assertEquals(result, metered.write(samples, 2))
+            assertNull(loudness.take())
+        }
+        output.result = 1
+        assertEquals(1, metered.write(samples, 2))
+        assertEquals(0f, loudness.take())
+        assertEquals(1, metered.write(shortArrayOf(20_000, 20_000), 1))
+        assertEquals(1f, loudness.take())
+    }
 
     @Test fun theHardwareIdIsMadeUpNeverAMac() {
         repeat(50) { n ->

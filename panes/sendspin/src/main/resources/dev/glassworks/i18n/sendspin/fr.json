@@ -4,7 +4,7 @@
   "sendspin.codec": "{codec} · 48 kHz · stéréo",
   "sendspin.connected": "Connecté à {name}",
   "sendspin.connecting": "Connexion à Music Assistant",
-  "sendspin.detail": "Une enceinte Sendspin",
+  "sendspin.detail": "Joue de la musique ici",
   "sendspin.disconnected": "Non connecté à Music Assistant",
   "sendspin.held": "En attente de l’autorisation de {name}",
   "sendspin.noSources": "Aucune source active",

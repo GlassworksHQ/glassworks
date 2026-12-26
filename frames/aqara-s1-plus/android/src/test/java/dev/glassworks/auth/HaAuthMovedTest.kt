@@ -196,4 +196,21 @@ class HaAuthMovedTest {
             dev.glassworks.dashboard.Dashboards.clear()
         }
     }
+
+    /** Setup asks whether the home has a Thread network. Another sign-in may come in before the token does: that one's home is asked, with its own token. */
+    @Test fun aTokenIsShownOnlyToTheHomeItIsFrom() {
+        fun until(what: String, holds: () -> Boolean) { val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10); while (!holds()) { assertTrue("$what: ${requests.toList()}", System.nanoTime() < end); Thread.sleep(5) } }
+        prefs.setHaUrl(signedInHa.base(), HaDiscovery.SOURCE_MDNS)
+        signIn(signedInHa.base())
+        val go = CountDownLatch(1)
+        HaAuth.accessToken(true) { go.await(10, TimeUnit.SECONDS) } // the next one waits behind it
+        val answered = CountDownLatch(1)
+        HaAuth.askThreadNetwork { answered.countDown() }
+        prefs.setHaUrl(dashboardHa.base(), HaDiscovery.SOURCE_MDNS)
+        signIn(dashboardHa.base())
+        go.countDown()
+        until("the new one is asked") { requests.any { it.startsWith("dashboard") && it.endsWith("/api/websocket") } }
+        assertTrue(answered.await(10, TimeUnit.SECONDS))
+        assertFalse(requests.toString(), requests.any { it.startsWith("signed-in") && it.endsWith("/api/websocket") })
+    }
 }

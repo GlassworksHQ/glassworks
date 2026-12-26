@@ -102,8 +102,12 @@ class HotspotNearbyPermissionTest {
 
     private fun GeckoPinHarness.texts() = shown().map { it.text.toString() }
 
+    /** What a finger on [label] presses: it, or the row it's in. */
+    private fun GeckoPinHarness.taps(label: String): View? = shown().filter { it.text.toString() == label }
+        .firstNotNullOfOrNull { t -> generateSequence(t as View) { it.parent as? View }.takeWhile { it !is SetupOverlay }.firstOrNull { it.hasOnClickListeners() } }
+
     private fun GeckoPinHarness.tap(label: String) {
-        val b = shown().firstOrNull { it.text.toString() == label && it.hasOnClickListeners() }
+        val b = taps(label)
         assertTrue("a button '$label' in ${texts()}", b != null)
         b!!.performClick()
         advance(2_500)
@@ -120,7 +124,7 @@ class HotspotNearbyPermissionTest {
         advance(2_500)
     }
 
-    private fun GeckoPinHarness.reason() = texts().any { "“Nearby devices” permission" in it && "doesn't use it to find where you are" in it }
+    private fun GeckoPinHarness.reason() = texts().any { "Android asks about nearby devices" in it && "never uses this to find where you are" in it }
 
     @Test fun theReasonShowsFirstAndAllowAsksForNearbyDevicesAlone() = offline { h ->
         h.tap(HotspotStep.Action.OPEN.label)
@@ -146,8 +150,8 @@ class HotspotNearbyPermissionTest {
         h.activity.packageManager.let { shadowOf(it).setShouldShowRequestPermissionRationale(nearby, false) }
         h.answer(PackageManager.PERMISSION_DENIED)
         val texts = h.texts()
-        assertTrue(texts.toString(), texts.any { "Android won't ask again" in it && "“Nearby devices”" in it && "under Apps" in it })
-        assertNull("no Allow left: ${texts}", h.shown().firstOrNull { it.text.toString() == HotspotStep.Action.ALLOW.label && it.hasOnClickListeners() })
+        assertTrue(texts.toString(), texts.any { "Android has blocked this" in it && "“Nearby devices”" in it && "under Apps" in it })
+        assertNull("no Allow left: ${texts}", h.taps(HotspotStep.Action.ALLOW.label))
         assertEquals(0, starts)
     }
 }

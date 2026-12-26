@@ -3,10 +3,12 @@ package dev.glassworks.engine.gecko
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.view.MotionEvent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +30,10 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.glassworks
+import dev.glassworks.setup.SetupEyes
+import dev.glassworks.setup.SetupOverlay
 import java.io.File
+import java.time.Duration
 import dev.glassworks.s1.BuildConfig
 
 /**
@@ -491,6 +496,60 @@ class GeckoBehaviourPinTest {
         KioskPrefs(h.app).setHaUrl(base, "mdns")
         assertEquals(listOf("pref dom.securecontext.allowlist=192.0.2.10", "s1.load $base/"), h.eventsDuring { h.newIntent(Intent().putExtra("ha_discovered", base)) })
         assertFalse(h.logs("Glassworks").any { "restart deferred" in it })
+    }
+
+    @Test
+    fun `where Gecko won't take the new address, the restart waits until the welcome is over`() = harness(prefs = {}).use { h ->
+        val setup = h.rootChildren().filterIsInstance<dev.glassworks.setup.SetupOverlay>().single()
+        assertTrue("the welcome is up", setup.welcoming)
+        GeckoShadows.prefAnswer = "fail"
+        KioskPrefs(h.app).setHaUrl(base, "mdns")
+        h.newIntent(Intent().putExtra("ha_discovered", base))
+        fun restarts() = h.logs("Glassworks").any { "restart deferred" in it }
+        assertFalse("in the middle of the welcome", restarts())
+        assertTrue(setup.welcoming)
+        h.advance(60_000)
+        assertFalse(setup.welcoming)
+        assertTrue("once it's over", restarts())
+    }
+
+    @Test
+    fun `the welcome stands still while the panel's screen is off, and goes on with it`() = welcomeInTheDark(startOff = false)
+
+    @Test
+    fun `the welcome waits when the activity starts with the screen already off`() = welcomeInTheDark(startOff = true)
+
+    private fun welcomeInTheDark(startOff: Boolean) {
+        // Otherwise Robolectric can finish the whole animation as the activity starts.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val power = shadowOf(RuntimeEnvironment.getApplication().getSystemService(PowerManager::class.java))
+        try {
+            power.setIsInteractive(!startOff)
+            harness(prefs = {}).use { h ->
+                val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
+                // Advance one vsync at a time. Welcome caps how far it can move in a single frame.
+                repeat(18) { h.advance(16) }
+                assertTrue("the welcome is up", setup.welcoming)
+                assertFalse("before the button comes", SetupEyes.sees(setup, "Get started"))
+                if (!startOff) {
+                    power.setIsInteractive(false)
+                    h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+                }
+                repeat(250) { h.advance(16) }
+                assertFalse("screen off", h.app.glassworks.screen.screenOn)
+                assertFalse("in the dark", SetupEyes.sees(setup, "Get started"))
+                power.setIsInteractive(true)
+                h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+                repeat(250) { h.advance(16) }
+                assertTrue("screen on", h.app.glassworks.screen.screenOn)
+                assertTrue("after wake: ${SetupEyes.texts(setup)}, ${h.logs("Glassworks.Welcome")}", SetupEyes.sees(setup, "Get started"))
+            }
+        } finally {
+            power.setIsInteractive(true)
+            ShadowChoreographer.setPaused(false)
+            ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+        }
     }
 
     /** The restart this used to take held the Sign in step until the page said whether one is needed: it still does. */

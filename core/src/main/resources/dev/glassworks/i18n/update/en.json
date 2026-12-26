@@ -2,13 +2,13 @@
   "update.silent.step": "Silent updates",
   "update.silent.continue": "Continue",
   "update.silent.not_now": "Not now",
-  "update.silent.allow.title": "Allow automatic updates?",
-  "update.silent.allow.body": "Allow “Install unknown apps” for Glassworks so updates from Home Assistant install automatically. Glassworks only installs its own signed updates.",
-  "update.silent.off": "Currently off — each update will ask for confirmation on this screen.",
-  "update.silent.on": "Enabled — updates from Home Assistant will install automatically.",
-  "update.silent.no_settings": "Couldn't open that page automatically. Enable it in Android Settings → Apps → Glassworks → Install unknown apps.",
+  "update.silent.allow.title": "Stay up to date?",
+  "update.silent.allow.body": "Let the panel install new versions by itself. Android calls this “Install unknown apps”. Glassworks only installs its own signed updates.",
+  "update.silent.off": "Off now: each update asks you first.",
+  "update.silent.on": "On: new versions install by themselves.",
+  "update.silent.no_settings": "Android didn't open that page. It's in Android's settings, under Apps, Glassworks, “Install unknown apps”.",
   "update.silent.open_settings": "Open Android settings",
-  "update.silent.owner.title": "Updates need a tap",
+  "update.silent.owner.title": "Updates will ask you first",
   "update.silent.optional": "Optional",
   "update.silent.checking.title": "Checking updates",
   "update.silent.checking.body": "Checking if updates can install automatically on this device…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "The frame is up to date.",
   "update.frame.app_busy": "an app update is installing. Try again once it's done.",
   "update.frame.service_busy": "the panel's bundle service is busy. Try again in a minute.",
-  "update.frame.no_loader": "the panel's loader hasn't written its record. Try again after a restart."
+  "update.frame.no_loader": "the panel's loader hasn't written its record. Try again after a restart.",
+  "update.silent.owner.short": "When there's a new version, the panel tells you and you tap to install it. To make that automatic, connect it to a computer and open Kiln once.",
+  "update.silent.more": "Why it asks"
 }

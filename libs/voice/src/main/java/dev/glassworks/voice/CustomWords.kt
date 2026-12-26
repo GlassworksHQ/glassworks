@@ -617,9 +617,9 @@ private class NotAModelException(message: String, cause: Throwable) : Exception(
 internal fun ParsedManifest.Companion.of(manifest: URL, text: String): ParsedManifest {
     val o = try { JSONObject(text) } catch (e: JSONException) { throw ManifestException(ManifestProblem.NotJson, "the manifest isn't JSON") }
     if (o.has("type") && o.optString("type") != "micro") throw ManifestException(ManifestProblem.WrongType, "type is '${o.opt("type")}', not 'micro'")
-    if (o.optInt("version", -1) != 2) throw ManifestException(ManifestProblem.Unsupported, "version is ${o.opt("version")}; only microWakeWord v2 runs here")
+    if (o.optDouble("version", Double.NaN) != 2.0) throw ManifestException(ManifestProblem.Unsupported, "version is ${o.opt("version")}; only microWakeWord v2 runs here")
     val micro = o.optJSONObject("micro") ?: JSONObject()
-    if (micro.has("feature_step_size") && micro.optInt("feature_step_size", -1) != 10) {
+    if (micro.has("feature_step_size") && micro.optDouble("feature_step_size", Double.NaN) != 10.0) {
         throw ManifestException(ManifestProblem.Unsupported, "feature_step_size is ${micro.opt("feature_step_size")}; only 10 runs here")
     }
     val phrase = o.optString("wake_word").trim()
@@ -634,8 +634,11 @@ internal fun ParsedManifest.Companion.of(manifest: URL, text: String): ParsedMan
     if (!CustomWords.isWeb(modelUrl)) throw ManifestException(ManifestProblem.NoModel, "model isn't an http(s) address")
     val cutoff = micro.optDouble("probability_cutoff", Double.NaN)
     if (cutoff.isNaN() || cutoff <= 0.0 || cutoff > 1.0) throw ManifestException(ManifestProblem.Cutoff, "probability_cutoff is ${micro.opt("probability_cutoff")}")
-    val window = micro.optInt("sliding_window_size", -1)
-    if (window !in 1..CustomWords.MAX_WINDOW) throw ManifestException(ManifestProblem.Window, "sliding_window_size is ${micro.opt("sliding_window_size")}")
+    val size = micro.optDouble("sliding_window_size", Double.NaN)
+    val window = size.toInt()
+    if (size != window.toDouble() || window !in 1..CustomWords.MAX_WINDOW) {
+        throw ManifestException(ManifestProblem.Window, "sliding_window_size is ${micro.opt("sliding_window_size")}")
+    }
     val languages = o.optJSONArray("trained_languages")?.let { a -> (0 until a.length()).mapNotNull { a.optString(it).trim().ifEmpty { null } } }.orEmpty().ifEmpty { listOf("en") }
     return ParsedManifest(modelUrl, phrase, cutoff.toFloat(), window, languages)
 }

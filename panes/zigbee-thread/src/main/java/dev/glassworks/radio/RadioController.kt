@@ -714,6 +714,9 @@ class RadioController(
         done?.invoke(true)
     }
 
+    /** The root helper is there, and init says it isn't running. Reads a property: not on the main thread. */
+    internal fun helperStopped(): Boolean = radio.state() == "stopped"
+
     /** Recompute [statusText] soon (radio thread), e.g. while the setup screen waits for the helper. */
     fun refreshSoon() = post { refresh() }
 

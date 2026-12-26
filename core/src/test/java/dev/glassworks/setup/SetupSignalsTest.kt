@@ -1,0 +1,65 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.setup
+
+import android.app.Application
+import com.google.zxing.BarcodeFormat
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import dev.glassworks.auth.SignInServer.Phone
+import java.time.Duration
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
+
+/** What the sign-in code on the panel's screen has at its end, so that the screen follows the phone that scanned it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SetupSignalsTest {
+    @Before @After fun nobody() = SetupSignals.onPhone(null)
+
+    @Test fun aNewEndComesOnlyWithANewCode() {
+        val first = SetupSignals.code
+        assertTrue(first, first.matches(Regex("[a-z2-9]{6}")))
+        SetupSignals.changed()
+        SetupSignals.tick()
+        SetupSignals.onPhone(Phone.OPENED)
+        SetupSignals.onPhone(Phone.OPENED)
+        assertEquals("whoever is at it is followed to the end", first, SetupSignals.code)
+        val seen = mutableSetOf(first)
+        for (over in listOf(Phone.FAILED, Phone.RAN_OUT)) { SetupSignals.onPhone(over); assertTrue("$over", seen.add(SetupSignals.code)) }
+        SetupSignals.onPhone(Phone.OPENED)
+        SetupSignals.otherHome()
+        assertTrue("another home", seen.add(SetupSignals.code))
+        assertEquals("that phone was at the one before", null, SetupSignals.phone)
+    }
+
+    @Test fun aPhoneThatNeverComesBackRunsOut() {
+        SetupSignals.onPhone(Phone.OPENED)
+        val code = SetupSignals.code
+        ShadowSystemClock.advanceBy(Duration.ofMillis(SetupTimes.PHONE_MS - 1))
+        SetupSignals.tick()
+        assertEquals(code, SetupSignals.code)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        SetupSignals.tick()
+        assertEquals(Phone.RAN_OUT, SetupSignals.phone?.did)
+        assertNotEquals(code, SetupSignals.code)
+    }
+
+    /** Read from across the room: its end makes the code no finer. */
+    @Test fun theCodeKeepsItsSize() {
+        fun squares(text: String) = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0, mapOf(EncodeHintType.MARGIN to 0, EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.M)).width
+        for (ip in listOf("192.0.2.10", "198.51.100.23", "203.0.113.200", "255.255.255.255"))
+            assertEquals(ip, squares("http://$ip:8099/signin"), squares("http://$ip:8099/signin?${SetupSignals.code}"))
+    }
+}

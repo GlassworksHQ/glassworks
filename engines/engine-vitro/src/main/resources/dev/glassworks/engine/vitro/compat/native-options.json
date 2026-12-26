@@ -1351,7 +1351,7 @@
           "keys": {
             "type": "any",
             "entity": {"entity": ["*"]},
-            "icon": "any",
+            "icon": {"pattern": "[\\s\\S]", "why": "Home Assistant refuses an icon element without an icon"},
             "title": "text",
             "style": "@iconElementStyle",
             "tap_action": "@haAction",

@@ -136,7 +136,10 @@ class WarmDashboardCacheTest {
         assertTrue(files().isNotEmpty())
         val panels = app.getSharedPreferences(HaPageData.PANEL_PREFS, android.content.Context.MODE_PRIVATE)
         panels.edit().putString("legacy", "sensor.a").commit()
+        val cameras = HaPageData.prefs(app, HaPageData.CAMERA_PREFS)
+        assertTrue(cameras.edit().putFloat("https://homeassistant.local/camera.door", 16f / 9f).commit())
         assertTrue(HaPageData.forget(app))
+        assertTrue("the factory reset forgets camera aspect ratios", cameras.all.isEmpty())
         assertTrue("the factory reset forgets legacy History records", panels.all.isEmpty())
         assertFalse("the factory reset and sign-out remove the folder", dir.exists())
         // A cache that held them in memory reads nothing back either: the files were the truth.

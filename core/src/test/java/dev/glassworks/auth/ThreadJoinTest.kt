@@ -222,4 +222,12 @@ class ThreadJoinTest {
         assertTrue(ThreadJoin.describe(ThreadJoin.State.NeedsAdmin(2_000, "x"), now = 3_000).contains("expired"))
         assertTrue(ThreadJoin.describe(ThreadJoin.State.Joined("net")).contains("net"))
     }
+
+    /** Somebody picked something else for the radio while Home Assistant was asked: that's no failure. */
+    @Test
+    fun aJoinNobodyWantsAnyMoreEndsQuietly() {
+        val j = join({ FakeHa(token = "PANEL") }, panelToken = "PANEL", deliverError = ThreadJoin.NOT_WANTED)
+        j.start()
+        assertTrue(j.state.toString(), j.state is ThreadJoin.State.Idle)
+    }
 }
