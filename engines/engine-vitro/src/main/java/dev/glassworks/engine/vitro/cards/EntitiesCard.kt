@@ -382,8 +382,8 @@ class EntitiesCardView(
 
         val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
-            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: if (rowCfg.isSlider) RowStateColor.UNSET else cardStateColor) {
-                if (control != null && !mode.twoLines && !hasAttrAffix && !rowCfg.isSlider) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: if (rowCfg.isCustom) RowStateColor.UNSET else cardStateColor) {
+                if (control != null && !mode.twoLines && !hasAttrAffix && !rowCfg.isCustom) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
             }
         }
 
@@ -602,7 +602,7 @@ class EntitiesCardView(
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
                 valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
-                if (mode.twoLines || hasAttrAffix || rowCfg.isSlider) control?.update?.invoke(null)
+                if (mode.twoLines || hasAttrAffix || rowCfg.isCustom) control?.update?.invoke(null)
             }
 
             fun renderRow(s: EntityState?) {
@@ -619,7 +619,9 @@ class EntitiesCardView(
                 // A row that doesn't show its name still says it: it's a control of its own.
                 if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) && !control.alone }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
-                if (secondaryView != null && control?.secondary != null) secondaryView.text = control.secondary.invoke(s)
+                if (secondaryView != null && control?.secondary != null) {
+                    (control.view as? ReadsMore)?.let { more -> ctx.showRelativeOr(secondaryView, s, control.secondary.invoke(s), more.secondLineTicker) } ?: run { secondaryView.text = control.secondary.invoke(s) }
+                }
                 else if (secondaryView != null) {
                     val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
                     ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)
@@ -654,7 +656,7 @@ class EntitiesCardView(
                         syncNested?.invoke(null)
                     }
                 }
-                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity, rowCfg.isSlider)) {
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity, rowCfg.isCustom)) {
                     syncNested?.invoke(s)
                     row.updateContent { renderRow(s) }
                 } else if (rowFilter == null) {
@@ -663,6 +665,7 @@ class EntitiesCardView(
                 }
             }
             observe(rowCfg.entity, numbersWait, onEntity)
+            (control?.view as? ReadsMore)?.reads?.forEach { id -> observe(id, numbersWait) { ctx.store[rowCfg.entity].let { s -> if (s != null && (rowFilter == null || rowVisible[idx])) row.updateContent { renderRow(s) } } } }
             gapRows += shell
             return shell
         }

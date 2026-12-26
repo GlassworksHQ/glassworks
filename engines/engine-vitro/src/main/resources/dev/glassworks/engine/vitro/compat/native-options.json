@@ -358,7 +358,8 @@
         },
         "buttons": {"keys": {"type": "any", "entities": {"list": "@buttonsRowEntry"}}},
         "conditional": {"keys": {"type": "any", "conditions": {"list": "@condition"}, "row": "@rowConfig"}},
-        "custom:slider-entity-row": "@sliderRow"
+        "custom:slider-entity-row": "@sliderRow",
+        "custom:multiple-entity-row": "@multiRow"
       }
     },
     "sliderRow": {
@@ -372,6 +373,43 @@
         "attribute": {"values": ["brightness_pct", "brightness", "color_temp", "hue", "saturation", "red", "green", "blue", "effect", "white", "cold_white", "warm_white", "position", "tilt"], "why": "an attribute slider-entity-row doesn't slide"}
       }
     },
+    "multiText": {"pattern": "^(?![\\s\\S]*\\{[{%#])", "why": "a template"},
+    "multiFormat": {
+      "pattern": "^\\s*(relative|total|date|time|datetime|duration|duration-m|duration-h|upper|lower|capitalize|title|(precision[0-9]|((kilo|mega|milli)[0-9]?)|brightness|percent|invert|position|celsius_to_fahrenheit|fahrenheit_to_celsius)(\\s*,\\s*(precision[0-9]|((kilo|mega|milli)[0-9]?)|brightness|percent|invert|position|celsius_to_fahrenheit|fahrenheit_to_celsius))*)\\s*$",
+      "why": "a format multiple-entity-row doesn't have"
+    },
+    "multiStyles": {
+      "keys": {
+        "text-align": {"values": ["left", "right", "center", "start", "end"]}, "font-weight": {"values": ["normal", "bold", 400, 700, "400", "700"]},
+        "font-size": "@cssPx", "color": "@cssColorLiteral"
+      },
+      "why": "one of multiple-entity-row's `styles` Vitro doesn't draw"
+    },
+    "multiSwitchTap": {"keys": {"action": {"values": ["more-info", "toggle", "none"]}, "entity": {"entity": ["*"]}}, "required": ["action"], "why": "a switch that asks before it switches"},
+    "multiValue": {
+      "by": "toggle", "default": "false",
+      "cases": {
+        "false": {"keys": {"entity": {"entity": ["*"]}, "attribute": "@multiText", "name": {"anyOf": ["@multiText", {"values": [false]}], "why": "a name that is a template or picked from its parts"}, "unit": {"anyOf": ["@multiText", {"values": [false]}]}, "format": "@multiFormat", "hide_unavailable": "@bool", "toggle": "@bool", "icon": {"anyOf": ["@icon", {"values": [true, false]}]}, "state_color": {"values": [true, false], "why": "a map of colors"}, "styles": "@multiStyles", "hold_action": "@haAction", "double_tap_action": "@haAction", "tap_action": "@haAction"}},
+        "true": {"keys": {"entity": {"entity": ["*"]}, "attribute": "@multiText", "name": {"anyOf": ["@multiText", {"values": [false]}], "why": "a name that is a template or picked from its parts"}, "unit": {"anyOf": ["@multiText", {"values": [false]}]}, "format": "@multiFormat", "hide_unavailable": "@bool", "toggle": "@bool", "icon": {"anyOf": ["@icon", {"values": [true, false]}]}, "state_color": {"values": [true, false], "why": "a map of colors"}, "styles": "@multiStyles", "hold_action": "@haAction", "double_tap_action": "@multiSwitchTap", "tap_action": "@multiSwitchTap"}}
+      }
+    },
+    "multiRow": {
+      "note": "multiple-entity-row 4.13.1 (MultiEntityRow). `hide_if`, `default`, templates, maps of colors and icons, `column`, `wrap`, `align`, `icon_color`, `color`, `image`, `name_gap` and `reserve_header` go to HA's frontend. A switch with a confirmation does too: the card asks before it switches. A switch's tap and double tap are native for more-info, toggle and none.",
+      "by": "toggle", "default": "false",
+      "cases": {
+        "false": "@multiRowPlain",
+        "true": {"keys": {"type": "any", "entity": {"entity": ["*"]}, "name": {"anyOf": ["@multiText", {"values": [false]}]}, "icon": "@icon", "toggle": "@bool", "show_state": "@bool", "state_header": "@multiText", "state_color": {"values": [true, false], "why": "a map of colors"}, "hide_unavailable": "@bool", "secondary_info": "@multiInfo", "entities": {"list": {"anyOf": [{"entity": ["*"]}, "@multiValue"]}, "array": true, "why": "the card throws on entities that aren't a list"}, "tap_action": "@multiSwitchTap", "hold_action": "@haAction", "double_tap_action": "@multiSwitchTap"}}
+      }
+    },
+    "multiRowPlain": {
+      "keys": {
+        "type": "any", "entity": {"entity": ["*"]}, "attribute": "@multiText", "name": {"anyOf": ["@multiText", {"values": [false]}], "why": "a name that is a template or picked from its parts"}, "unit": {"anyOf": ["@multiText", {"values": [false]}]}, "format": "@multiFormat", "time_format": "@multiFormat", "hide_unavailable": "@bool",
+        "icon": "@icon", "toggle": "@bool", "show_state": "@bool", "state_header": "@multiText", "state_color": {"values": [true, false], "why": "a map of colors"}, "styles": "@multiStyles",
+        "secondary_info": "@multiInfo", "entities": {"list": {"anyOf": [{"entity": ["*"]}, "@multiValue"]}, "array": true, "why": "the card throws on entities that aren't a list"},
+        "tap_action": "@haAction", "hold_action": "@haAction", "double_tap_action": "@haAction"
+      }
+    },
+    "multiInfo": {"anyOf": ["@multiText", {"keys": {"entity": {"entity": ["*"]}, "attribute": "@multiText", "name": {"anyOf": ["@multiText", {"values": [false]}], "why": "a name that is a template or picked from its parts"}, "unit": {"anyOf": ["@multiText", {"values": [false]}]}, "format": "@multiFormat", "hide_unavailable": "@bool"}}], "why": "a second line that is a template"},
     "entityRow": {"anyOf": ["@rowEntity", "@rowConfig"]},
     "entitiesHeaderFooter": {
       "by": "type",
@@ -2253,7 +2291,7 @@
     "about": "The entities rows whose button asks for the row's own `confirmation` in HA (EntityRowControls.confirmed), and what the checkers say on any other row. `asksTypes` are the same rows by `type`. A custom row may ask on its own, so only those in `customThatDont` get the note.",
     "asks": ["button", "input_button", "lock", "scene", "script"],
     "asksTypes": ["button-entity", "input-button-entity", "lock-entity", "scene-entity", "script-entity"],
-    "customThatDont": ["custom:slider-entity-row"],
+    "customThatDont": ["custom:slider-entity-row", "custom:multiple-entity-row"],
     "note": "Home Assistant doesn't ask for a `confirmation` on this row, so Vitro doesn't either. To be asked, use a `type: button` row with the confirmation in its `tap_action`."
   },
   "ignored": {

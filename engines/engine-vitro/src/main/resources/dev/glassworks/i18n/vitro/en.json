@@ -1,6 +1,8 @@
 {
   "vitro.cast.requires_https": "Cast requires HTTPS",
   "vitro.cast.unavailable": "Cast API unavailable",
+  "vitro.error.main_entity": "Please define a main entity.",
+  "vitro.error.row_entity": "Entity config must be a valid entity ID string or entity object.",
   "vitro.error.unknown_rule": "Unknown rule \"{rule}\" in {list} filter {index}",
   "vitro.error.unknown_type": "Unknown type encountered: {type}",
   "vitro.fallback.analogFaceBackground": "a gradient or image on the analog clock face",

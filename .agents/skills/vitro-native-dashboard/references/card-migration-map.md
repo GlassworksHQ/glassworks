@@ -87,7 +87,7 @@ Two cases need extra care.
 
 **Plain row domains** — any domain
 
-**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
+**Explicit row types** — `attribute`, `button`, `buttons`, `call-service`, `cast`, `conditional`, `custom:multiple-entity-row`, `custom:mushroom-template-card`, `custom:slider-entity-row`, `divider`, `perform-action`, `section`, `simple-entity`, `text`, `toggle-entity`, `weblink`, and the type Home Assistant gives the entity's own domain (`climate-entity` on a climate)
 
 **Entities headers and footers** — `buttons`, `graph`, `picture`
 
@@ -393,6 +393,21 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.rowConfig.why` | a row type Vitro doesn't draw as HA does (another domain's *-entity type or another custom row) |
 | `defs.sliderRow.keys.entity.why` | slider-entity-row takes no other domain |
 | `defs.sliderRow.keys.attribute.why` | an attribute slider-entity-row doesn't slide |
+| `defs.multiText.why` | a template |
+| `defs.multiFormat.why` | a format multiple-entity-row doesn't have |
+| `defs.multiStyles.why` | one of multiple-entity-row's `styles` Vitro doesn't draw |
+| `defs.multiSwitchTap.why` | a switch that asks before it switches |
+| `defs.multiValue.cases.false.keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiValue.cases.false.keys.state_color.why` | a map of colors |
+| `defs.multiValue.cases.true.keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiValue.cases.true.keys.state_color.why` | a map of colors |
+| `defs.multiRow.cases.true.keys.state_color.why` | a map of colors |
+| `defs.multiRow.cases.true.keys.entities.why` | the card throws on entities that aren't a list |
+| `defs.multiRowPlain.keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiRowPlain.keys.state_color.why` | a map of colors |
+| `defs.multiRowPlain.keys.entities.why` | the card throws on entities that aren't a list |
+| `defs.multiInfo.anyOf[1].keys.name.why` | a name that is a template or picked from its parts |
+| `defs.multiInfo.why` | a second line that is a template |
 | `defs.entitiesHeaderFooter.why` | Vitro draws HA's buttons, graph and picture header and footer (#861), and no other type |
 | `defs.entitiesHeaderFooter.cases.buttons.keys.entities.why` | HA's processConfigEntities throws on entities that aren't a list |
 | `defs.buttonsHeaderEntry.anyOf[0].why` | HA's processConfigEntities throws on an invalid entity id |

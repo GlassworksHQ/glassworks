@@ -244,6 +244,7 @@ def bases():
         "row:conditional": ({"type": "conditional", "conditions": [{"entity": E(*SWITCH), "state": "on"}], "row": {"entity": E(*LIGHT)}}, [LIGHT, SWITCH]),
         "row:divider": ({"type": "divider"}, []),
         "row:custom:slider-entity-row": ({"type": "custom:slider-entity-row", "entity": E(*LIGHT)}, [LIGHT]),
+        "row:custom:multiple-entity-row": ({"type": "custom:multiple-entity-row", "entity": E(*LIGHT), "entities": [E(*SWITCH), {"entity": E(*SWITCH), "toggle": True}]}, [LIGHT, SWITCH]),
     }
     for target, (row, pairs) in rows.items():
         b[target] = mat({"type": "entities", "entities": [row]}, *pairs)
