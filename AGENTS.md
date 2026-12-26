@@ -14,12 +14,7 @@ HA is the brain, ESPHome is the wire, the dashboard is the UI, and nothing gets 
 4. **Boot patch, root helper, radio, or `frames/aqara-s1-plus/tools/root` changes require real-panel verification before merge.** Say so in the PR.
 5. **Shared dev panel etiquette:** check installed version and radio mode before modifying it, and restore it afterward.
 
-## Sharing build capacity
-
-- Start with the affected test class or workspace. For example, run `./gradlew :pane-timers:testDebugUnitTest --tests '*TimerBoardTest'` or `npm test -w site -- src/lib/docs/render.test.ts`. Broaden coverage before handoff. Give one agent the integration run and share its result across agents on the same revision.
-- On a shared host, check available memory on the host as well as inside WSL. If another build is using the available RAM, queue the next heavy command and use the wait for review. Keep other sessions' daemons and emulators running.
-- On METIS use Ubuntu-24.04 and the [device parity lock](tools/vitro-parity/README.md#device-parity-on-metis-before-you-push) for standalone heavy commands. For example, `flock /tmp/gw-heavy.lock ./gradlew --no-daemon --max-workers=2 :pane-timers:testDebugUnitTest`. For a large npm suite use `flock /tmp/gw-heavy.lock npm test -w site`. Hold the lock only for the command. Pass `GRADLE_LOCK=/tmp/gw-heavy.lock GRADLE_NO_DAEMON=1` to `device.sh` directly. An outer lock would deadlock its Gradle steps.
-- A reduced worker count changes test scheduling. Reproduce timing or memory failures with the CI job's settings on an idle runner before drawing conclusions.
+On METIS, use the [shared build queue](docs/ci.md#sharing-metis) for Gradle.
 
 ## Process & voice
 
