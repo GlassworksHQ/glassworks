@@ -894,10 +894,13 @@ class NativeCardsAndRowsTest {
     @Test fun sidebarWidthsAreCssFlexbox() {
         val dp = 1
         // Content wider than the room: the sidebar keeps 380, the main column takes the rest.
-        assertEquals(572 to 380, SidebarColumnsLayout.widths(952, 2000, 2000, 1620 * dp, 380 * dp))
+        assertEquals(572.0 to 380.0, SidebarColumnsLayout.widths(952.0, 2000.0, 2000.0, 1620.0 * dp, 380.0 * dp))
         // Room to spare: shared 2 : 1, the sidebar capped at 380 and the main column taking what's over.
-        assertEquals(572 to 380, SidebarColumnsLayout.widths(952, 300, 300, 1620, 380))
-        assertEquals(601 to 351, SidebarColumnsLayout.widths(952, 300, 200, 1620, 380))
+        assertEquals(572.0 to 380.0, SidebarColumnsLayout.widths(952.0, 300.0, 300.0, 1620.0, 380.0))
+        SidebarColumnsLayout.widths(952.0, 300.0, 200.0, 1620.0, 380.0).let { (main, side) ->
+            assertEquals(601.333, main, 0.001)
+            assertEquals(350.667, side, 0.001)
+        }
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp")
