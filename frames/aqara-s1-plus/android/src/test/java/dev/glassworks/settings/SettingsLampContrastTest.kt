@@ -20,10 +20,11 @@ import dev.glassworks.manage.paneRow
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
-import dev.glassworks.ui.uplightInPlace
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,7 +39,8 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SettingsLampContrastTest {
-    @Before fun setUp() { Mockup.interFromSources(); uplightInPlace() }
+    @get:Rule val lightInPlace = LightInPlace()
+    @Before fun setUp() { Mockup.interFromSources() }
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun wide() = check(1440, 720)
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun square() = check(480, 480)
