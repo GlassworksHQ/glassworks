@@ -9,6 +9,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
 import android.view.ViewGroup
+import android.widget.HorizontalScrollView
+import dev.glassworks.engine.vitro.ui.BadgePill
 
 /**
  * What of a view the clips up to its card cut away, in screen px: the visible rect [View.getGlobalVisibleRect] gives,
@@ -35,8 +37,13 @@ import android.view.ViewGroup
  * found the same case from the two sides; both clips count.
  */
 internal object SlotClip {
-    /** [view]'s visible rect in screen px, or null when a clip below [slot] hides it all. [slot] is an ancestor of [view]. */
-    fun visibleRect(view: View, slot: View): Rect? {
+    /**
+     * [view]'s visible rect in screen px, or null when a clip below [card] hides it all. [card] is an ancestor of [view]. A
+     * badge's row may scroll (`badges_wrap: scroll`): that is around the badge and cuts it, as in the web's and in ParityRender.
+     */
+    fun visibleRect(view: View, card: View): Rect? {
+        val scroller = if (card is BadgePill) generateSequence(card.parent) { it.parent }.firstOrNull { it is HorizontalScrollView } else null
+        val slot = scroller as? View ?: card
         val r = RectF(0f, 0f, view.width.toFloat(), view.height.toFloat())
         var child: View = view
         // The card itself: nothing of its own to clip it (a view's own bounds aren't a clip on its content).
