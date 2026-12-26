@@ -138,6 +138,11 @@ class OfflineRelays(
     /** Back was pressed: true while the relays cover the screen ([OfflineRelayScreen.back]). */
     fun back(): Boolean = added && screen.back()
 
+    /** Uncovers what is under the relays (Wi-Fi setup opened from Settings) while keeping the relays in reach. */
+    fun stepAside() {
+        if (added && screen.covers) screen.stepAside()
+    }
+
     fun destroy() {
         destroyed = true
         if (away) tell(told, false) // nothing watches from here on

@@ -125,6 +125,8 @@ class SetupOverlay(
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
         val signinChecking: Boolean = false,
+        /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
+        val closable: Boolean = false,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
@@ -134,6 +136,8 @@ class SetupOverlay(
     /** Manual URL submitted; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
+    var onClose: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
@@ -814,6 +818,14 @@ class SetupOverlay(
         animate().alpha(0f).setDuration(300).withEndAction { if (!isShowing) visibility = View.GONE }.start()
     }
 
+    /** Hides at once without a fade (screen off while Wi-Fi setup was unlocked behind the settings PIN). */
+    fun hideNow() {
+        hide()
+        animate().cancel()
+        alpha = 0f
+        visibility = View.GONE
+    }
+
     private fun cancelFinish() {
         finishing?.let { removeCallbacks(it) }
         finishing = null
@@ -861,7 +873,14 @@ class SetupOverlay(
         val current = flow.indexOf(m.step).coerceAtLeast(0)
         val set = if (flow.size < 2) 3 else 3 * current / (flow.size - 1)
         railStack.looks = List(3) { plate -> if (2 - plate < set) Look.OUTLINE else Look.GHOST }
-        previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
+        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
+        if (m.preview) {
+            previewChip.text = T("onboarding.preview.close")
+            previewChip.setOnClickListener { onClosePreview?.invoke() }
+        } else if (m.closable) {
+            previewChip.text = T("onboarding.wifi.close")
+            previewChip.setOnClickListener { onClose?.invoke() }
+        }
     }
 
     /** The step the card was last drawn for: another one clears what that step left (its status line). */
