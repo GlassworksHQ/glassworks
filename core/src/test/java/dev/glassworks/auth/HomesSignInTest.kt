@@ -962,6 +962,43 @@ class HomesSignInTest {
         x.go.countDown()
         assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), late.get())
         assertEquals(x.signIn("one"), homes.signIn(a))
+        assertFalse("nor is anyone asked about it", HaAuth.homeRefused)
+        net = home
+        look()
+        x.ended.clear()
+        assertEquals("and the next one goes out at once", "x for x-one", token())
+    }
+
+    /** Another Home Assistant says that it's at the home's address, and a token was on its way from there already. */
+    @Test fun aLateTokenDoesntUndoThatSomeoneElseIsThere() {
+        val (a, _) = two()
+        token()
+        x.slow = "x-one"
+        val late = ask(force = true)
+        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
+        HomeReach.anotherHere(homes.get(a)!!, net)
+        homes.change(a) { it.copy(sure = null) }
+        x.go.countDown()
+        assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), late.get())
+        assertNull(homes.get(a)!!.sure)
+    }
+
+    /** Nor does another home that opens in between. Another connection does, and someone's word. */
+    @Test fun aLookAtAnotherHomeDoesntUndoItEither() {
+        val (a, b) = two()
+        token()
+        HomeReach.anotherHere(homes.get(a)!!, net)
+        assertTrue(HaAuth.openHome(b))
+        assertTrue(HaAuth.openHome(a))
+        x.asked.clear()
+        assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), ask(force = true).get())
+        assertEquals(emptyList<String>(), x.asked.toList())
+        assertTrue(HaAuth.imHome(net))
+        assertEquals("x for x-one", token(force = true))
+        HomeReach.anotherHere(homes.get(a)!!, net)
+        net = home.copy(which = 9)
+        look()
+        assertEquals("the next time there", "x for x-one", token(force = true))
     }
 
     /** Home Assistant refuses the old sign-in at the second address, and by then someone has made a new one that it takes. */

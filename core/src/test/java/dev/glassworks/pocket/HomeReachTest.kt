@@ -154,6 +154,17 @@ class HomeReachTest {
         assertFalse(HomeReach.needsVpn(h, name))
     }
 
+    /** Another Home Assistant said there that it's the one at the home's address. */
+    @Test fun whereAStrangerHasTheHomesAddressOnlyHttpsGoesOut() {
+        val here = ours.copy(stranger = true)
+        for (h in listOf(sure, one, one.copy(networks = emptyList()), one.copy(sure = 2))) assertFalse("$h", HomeReach.mayCarry(h, local, here))
+        assertFalse("nor over a VPN that leads home", HomeReach.mayCarry(one.copy(vpnHome = true), local, here.vpn()))
+        assertEquals(outside, sure.on(here))
+        assertEquals("and nothing is learnt there", one, HomeReach.learnt(one, here))
+        val https = Home("e", addresses = listOf(HomeAddress(remote, "manual")), baseAt = Where.AT_HOME, used = true, networks = listOf("ours"))
+        assertTrue("it proves itself", HomeReach.mayCarry(https, remote, here))
+    }
+
     /** Every address that shows is used, or says when. */
     @Test fun anAddressThatIsNotUsedOutsideIsKnownToBe() {
         val plain = "http://home.example:8123"

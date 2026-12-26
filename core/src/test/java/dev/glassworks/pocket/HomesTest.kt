@@ -259,6 +259,21 @@ class HomesTest {
         assertNull(prefs().homes!!.picked)
     }
 
+    /** What someone chose was that home: once it's gone, it mustn't keep the one they're at from opening. */
+    @Test fun aChoiceGoesWithTheHomeItWasFor() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val homes = prefs().homes!!
+        val two = homes.add(local, "manual", signIn = signIn("two"))!!.id
+        val three = homes.add(local, "manual", signIn = signIn("three"))!!.id
+        homes.open(two)
+        homes.pick(Picked("look", 7, 42))
+        homes.remove(three)
+        assertEquals("another one's end changes nothing", Picked("look", 7, 42), prefs().homes!!.picked)
+        homes.remove(two)
+        assertNull(prefs().homes!!.picked)
+    }
+
     @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
         setUp()
         HomesMove.toPocket(prefs())

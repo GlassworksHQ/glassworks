@@ -90,7 +90,7 @@ class PocketModeTest {
         KioskPrefs(app).auth = null
         on("home")
         exit.set(null, { throw AssertionError("the app ended itself: that's for countingEnds") })
-        listen.set(null, { _: android.content.Context, heard: (HaService) -> Unit -> announced = heard; { announced = null } })
+        listen.set(null, { _: android.content.Context, heard: (HaService) -> Unit -> listens++; announced = heard; { announced = null } })
     }
 
     /** The app starts again in a new process. Here that would end the tests, and Gradle calls it a success. */
@@ -107,6 +107,7 @@ class PocketModeTest {
 
     /** Hears what's announced on the network, while the app listens. */
     private var announced: ((HaService) -> Unit)? = null
+    private var listens = 0
     private val listen = HomeNear::class.java.getDeclaredField("listen").apply { isAccessible = true }
     private val realListen = listen.get(null)
 
@@ -2073,16 +2074,254 @@ class PocketModeTest {
         val first = session
         val (house, cabin) = twoPlaces()
         announced!!(HaService("stranger", "Someone's", listOf("http://192.0.2.77:8123")))
-        idle()
+        pass(1_100)
         assertEquals(house, open)
-        announced!!(HaService("cabins", "Cabin", listOf("http://cabin.local:8123")))
-        idle()
+        cabinSays()
+        pass(1_100)
         assertEquals("nobody has got anywhere yet", cabin, open)
         assertTrue("the first one's page is closed: ${GeckoShadows.events}", GeckoShadows.events.any { it.endsWith("close") })
         first.progressDelegate!!.onPageStop(first, false)
         pass(4_000)
         assertFalse("and says nothing any more", texts(opened!!.get()).any { it.startsWith("Can't reach") || it.startsWith("Are you at") })
         assertTrue(loads().last(), loads().last().startsWith("https://cabin.example/"))
+    }
+
+    private fun cabinSays() = announced!!(HaService("cabins", "Cabin", listOf("http://cabin.local:8123")))
+
+    /** A home from before homes had networks takes the first one for its own. Anyone may announce its id: only a person opens it. */
+    @Test fun aHomeWithNoNetworkIsNotOpenedByItsId() = countingEnds {
+        on("new")
+        atHome()
+        val (house, cabin) = twoPlaces()
+        KioskPrefs(app).homes!!.change(cabin) { it.copy(networks = emptyList(), other = null) }
+        cabinSays()
+        pass(3_000)
+        assertEquals(house, open)
+        assertTrue(loads().toString(), loads().none { "cabin" in it })
+    }
+
+    /** What was heard on one network gets here once the phone is on another one, or from a listener that was sent away. */
+    @Test fun whatWasHeardSomewhereElseCountsForNothing() = countingEnds {
+        on("new")
+        atHome()
+        val (house) = twoPlaces()
+        val first = announced!!
+        on("elsewhere")
+        first(HaService("cabins", "Cabin", listOf("http://cabin.local:8123")))
+        pass(1_500)
+        assertEquals("on another Wi-Fi by now", house, open)
+        on("new")
+        leaveAndComeBack {}
+        first(HaService("cabins", "Cabin", listOf("http://cabin.local:8123")))
+        pass(1_500)
+        assertEquals("the one from before", house, open)
+        cabinSays()
+        on("elsewhere")
+        pass(1_500)
+        assertEquals("gone before it was weighed", house, open)
+    }
+
+    @Test fun leavingTheWifiEndsTheListening() {
+        on("new")
+        atHome()
+        assertNotNull(announced)
+        on(null)
+        networkSays()
+        pass(48)
+        assertNull(announced)
+    }
+
+    /** Two homes on one network that the app doesn't know: whichever is heard first, it's the one used last. */
+    @Test fun ofTwoHomesThatAreAnnouncedTheOneUsedLastStays() = countingEnds {
+        on("new")
+        atHome()
+        val (house, cabin) = twoPlaces()
+        KioskPrefs(app).homes!!.change(house) { it.copy(haId = "ours") }
+        cabinSays()
+        pass(300)
+        announced!!(HaService("ours", "Harbour House", listOf("http://192.0.2.10:8123")))
+        pass(3_000)
+        assertEquals(house, open)
+        leaveAndComeBack { on("newer") }
+        cabinSays()
+        pass(1_100)
+        assertEquals("the only one here", cabin, open)
+        announced!!(HaService("ours", "Harbour House", listOf("http://192.0.2.10:8123")))
+        pass(3_000)
+        assertEquals("no way back by itself", cabin, open)
+    }
+
+    @Test fun itMovesByItselfOnceAndAnOfferTakenIsAChoice() = countingEnds {
+        on("new")
+        val a = atHome()
+        val (_, cabin) = twoPlaces()
+        val homes = KioskPrefs(app).homes!!
+        val lake = homes.add("http://lake.local:8123", "manual", "Lake", signIn = StoredAuth("http://lake.local:8123", "http://lake.local:8123/glassworks/", "made-up-lake"))!!.id
+        homes.change(lake) { it.copy(vitro = false, networks = listOf("lake"), haId = "lakes", other = HomeAddress("https://lake.example", "manual", checked = true)) }
+        cabinSays()
+        pass(1_100)
+        assertEquals(cabin, open)
+        drawn()
+        // As if that one hadn't been heard: it would stay for that alone.
+        for (name in listOf("announced", "gathered")) PocketActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.set(a, 0L to emptySet<String>())
+        announced!!(HaService("lakes", "Lake", listOf("http://lake.local:8123")))
+        pass(1_600)
+        assertEquals("once for each time the phone comes there", cabin, open)
+        assertTrue(anywhere(a).toString(), "You're at Lake" in anywhere(a))
+        pass(1_100)
+        assertNull(homes.picked)
+        views(a.window.decorView).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == "Open" }.performClick()
+        idle()
+        assertEquals(lake, open)
+        assertNotNull("theirs from now on", homes.picked)
+    }
+
+    /** Someone copies the new address from another app and comes back. */
+    @Test fun nobodyLosesWhatTheyAreTypingToAnotherHome() = countingEnds {
+        val a = atHome()
+        drawn()
+        val (house) = twoPlaces()
+        settings("$local/lovelace/0")
+        tap(a, "Addresses")
+        tap(a, "Away from home")
+        field(a).setText("https://harbour.exa")
+        leaveAndComeBack { on("cabin") }
+        pass(3_000)
+        assertEquals(house, open)
+        assertEquals("https://harbour.exa", field(a).text.toString())
+    }
+
+    /** Someone is about to do something about it. */
+    @Test fun whoeverUsesTheLoadingScreenIsNotTakenAway() = countingEnds {
+        on(null)
+        val a = atHome()
+        val (house) = twoPlaces()
+        failsToLoad()
+        pass(1_000)
+        a.onUserInteraction()
+        on("cabin")
+        networkSays()
+        pass(1_300)
+        assertEquals(house, open)
+        assertTrue("it's offered over that screen", covered(a) && "You're at Cabin" in anywhere(a))
+        val word = views(a.window.decorView).single { it.javaClass.simpleName == "HomeWord" }.parent as android.view.ViewGroup
+        assertTrue(word.indexOfChild(views(a.window.decorView).single { it.javaClass.simpleName == "HomeWord" }) > word.indexOfChild(loading(a)))
+    }
+
+    /** At the house, using the page as the phone goes over to the cabin's Wi-Fi. The app closes that page, and nobody else did. */
+    private fun usingItAsTheWifiGoes(outside: String?): Pair<String, String> {
+        val a = atHome(outside = outside)
+        drawn()
+        val places = twoPlaces()
+        a.onUserInteraction()
+        pass(1_000)
+        val before = closes()
+        on("cabin")
+        networkSays()
+        pass(48)
+        assertEquals("that page can't stay", before + 1, closes())
+        pass(1_300)
+        return places
+    }
+
+    @Test fun aPageInUseGoesOnOutsideAndTheOtherHomeIsOffered() = countingEnds {
+        val (house) = usingItAsTheWifiGoes(outside = remote)
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+        assertTrue("You're at Cabin" in anywhere(opened!!.get()))
+        drawn()
+        networkSays()
+        pass(1_300)
+        assertEquals("nor once it's there again", house, open)
+    }
+
+    /** There's nothing left to interrupt. */
+    @Test fun aPageInUseThatCantGoOnGivesWayToTheOtherHome() = countingEnds {
+        val (_, cabin) = usingItAsTheWifiGoes(outside = null)
+        assertEquals(cabin, open)
+        drawn()
+        assertTrue("Cabin, you're on its Wi-Fi" in anywhere(opened!!.get()))
+    }
+
+    /** A café's router may look like the cabin's. The sign-in for the cabin would go out over http there: its own id has to say so first. */
+    @Test fun aHomeWithOnlyHttpWaitsToBeHeard() = countingEnds {
+        on(null)
+        atHome()
+        drawn()
+        val (house, cabin) = twoPlaces()
+        KioskPrefs(app).homes!!.change(cabin) { it.copy(other = null) }
+        leaveAndComeBack { on("cabin") }
+        assertEquals("by the look alone", house, open)
+        cabinSays()
+        pass(1_100)
+        assertEquals(cabin, open)
+        assertTrue(loads().last(), loads().last().startsWith("http://cabin.local:8123/"))
+    }
+
+    @Test fun andWhenNobodySaysItsNameItsOffered() = countingEnds {
+        on(null)
+        val a = atHome()
+        drawn()
+        val (house, cabin) = twoPlaces()
+        val homes = KioskPrefs(app).homes!!
+        homes.change(cabin) { it.copy(other = null) }
+        leaveAndComeBack { on("cabin") }
+        pass(9_000)
+        assertFalse("it may still be heard", "You're at Cabin" in anywhere(a))
+        pass(1_500)
+        assertEquals(house, open)
+        assertTrue(anywhere(a).toString(), "You're at Cabin" in anywhere(a))
+        assertTrue(loads().toString(), loads().none { "cabin" in it })
+        pass(1_100)
+        views(a.window.decorView).filterIsInstance<android.widget.TextView>().last { it.isShown && it.text.toString() == "Open" }.performClick()
+        idle()
+        assertEquals(cabin, open)
+        assertNotNull("theirs from now on", homes.picked)
+    }
+
+    /** Both houses have the router they came with. */
+    @Test fun ofTwoHomesThatLookTheSameItIsTheOneThatsAnnounced() = countingEnds {
+        on(null)
+        atHome(sure = false)
+        drawn()
+        val (house, cabin) = twoPlaces()
+        val homes = KioskPrefs(app).homes!!
+        for (id in listOf(house, cabin)) homes.change(id) { it.copy(networks = listOf("same")) }
+        leaveAndComeBack { on("same") }
+        assertEquals(house, open)
+        cabinSays()
+        pass(1_100)
+        assertEquals(cabin, open)
+    }
+
+    /** With TalkBack nothing touches the screen, and no key is pressed. */
+    @Test fun whoeverExploresWithTalkBackIsUsingIt() = usedWithTalkBack(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED)
+    @Test fun whoeverTapsWithTalkBackIsUsingIt() = usedWithTalkBack(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED)
+
+    private fun usedWithTalkBack(kind: Int) = countingEnds {
+        val talkBack = shadowOf(app.getSystemService(android.view.accessibility.AccessibilityManager::class.java))
+        on(null)
+        val a = atHome()
+        drawn()
+        val (house) = twoPlaces()
+        leaveAndComeBack {}
+        val view = page(a)
+        talkBack.setEnabled(true)
+        view.parent.requestSendAccessibilityEvent(view, android.view.accessibility.AccessibilityEvent.obtain(kind))
+        talkBack.setEnabled(false)
+        on("cabin")
+        networkSays()
+        pass(1_300)
+        assertEquals(house, open)
+        assertTrue(anywhere(a).toString(), "You're at Cabin" in anywhere(a))
+    }
+
+    /** With nobody answering, a new try comes every ten seconds. The radio needn't listen all that time. */
+    @Test fun anUnreachableHomeDoesntListenAllTheTime() = withBothAddresses {
+        atHome(sure = false)
+        val before = listens
+        repeat(11) { failsToLoad(); pass(10_500) }
+        assertTrue("${listens - before} times in two minutes", listens - before in 1..2)
     }
 
     /** Anyone may say the same id. So the home's own, at its own address, makes the app sure of nothing. */

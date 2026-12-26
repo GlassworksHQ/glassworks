@@ -20,6 +20,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.Toast
 import dev.glassworks.GlassworksRuntime
@@ -106,6 +107,7 @@ class PocketActivity : Activity() {
     private fun changeHome(change: () -> Unit) {
         addressing = null // whatever waited to open goes with the last home
         arrived = null
+        closedInUse = false
         swipe.stop()
         // Nothing the loading screen says of the last home is about the next one.
         failed = false
@@ -175,7 +177,7 @@ class PocketActivity : Activity() {
         if (prefs.takeVitroOffNotice()) Toast.makeText(this, CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
         // 8 bits per channel, as the panel's: gradients band on an RGB565 surface.
         window.setFormat(PixelFormat.RGBA_8888)
-        val there = if (savedInstanceState == null) near()?.also(::goTo) else null
+        val there = if (savedInstanceState == null) near()?.takeIf { it.open }?.home?.also(::goTo) else null
         loading = PocketLoading(this, page = { page?.view }, tryNow = ::tryNow, leave = ::leaveHome, atHome = { askedAbout?.let(::imHome) }, slow = ::showWayOut, over = { finderFrame })
         bar = LoadingBar(this)
         root = InsetFrame(this).apply { setBackgroundColor(BACKGROUND) }
@@ -187,6 +189,7 @@ class PocketActivity : Activity() {
         root.addView(bar, FrameLayout.LayoutParams(-1, barHeight, Gravity.TOP))
         setContentView(root)
         addContentView(loading, FrameLayout.LayoutParams(-1, -1)) // over the whole screen, Android's bars too
+        window.decorView.accessibilityDelegate = explored
         val picture = PocketSetupActivity.takeCurtain(this)
         loading.covered = picture != null
         loading.startFrom(this, splash = lastNonConfigurationInstance == null && picture == null)
@@ -364,6 +367,7 @@ class PocketActivity : Activity() {
     /** Whether this may be the home, on a Wi-Fi the app doesn't know: once for each, and small, for someone who has a page that works. */
     private fun mayBeHere(home: String, on: HomeNetwork): Boolean {
         if (home != prefs.homeId || !visible || !pageShown || loading.isShowing || finderFrame != null) return false
+        if (near() != null) return false // the phone is at another one, as far as that says
         say(T("pocket.reach.ask", "home" to prefs.homes?.get(home)?.title.orEmpty()), T("pocket.reach.yes") to { imHome(on) })
         askedAbout = on
         return true
@@ -374,11 +378,13 @@ class PocketActivity : Activity() {
     private var word: HomeWord? = null
 
     private fun say(words: String, act: Pair<String, () -> Unit>? = null) {
-        word?.let(root::removeView)
+        word?.let { (it.parent as? ViewGroup)?.removeView(it) }
         lateinit var view: HomeWord
-        view = HomeWord(this, words, act) { root.removeView(view); if (word === view) word = null }
+        view = HomeWord(this, words, act) { (view.parent as? ViewGroup)?.removeView(view); if (word === view) word = null }
         word = view
-        root.addView(view, root.indexOfChild(menu), FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (WORD_BOTTOM_DP * resources.displayMetrics.density).toInt() })
+        val at = FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = (WORD_BOTTOM_DP * resources.displayMetrics.density).toInt() }
+        // The loading screen is over all of the window, Android's bars too: it goes over that one, clear of those.
+        if (loading.isShowing) (loading.parent as ViewGroup).addView(view, at.apply { bottomMargin += root.paddingBottom }) else root.addView(view, root.indexOfChild(menu), at)
     }
 
     /** The home at the address it's reached at now: a page of its own, where the last one was. */
@@ -412,6 +418,7 @@ class PocketActivity : Activity() {
      */
     private fun leaveNetwork() {
         seen(leaving = false)
+        if (listening?.on.let { it != null && it != HomeNetwork.now(this).which }) stopListening()
         if (askedAbout?.let(HaAuth::stillOn) == false) { askedAbout = null; word?.goAway(); if (asksHere) { asksHere = false; if (failed) sayUnreachable(); showWayOut() } }
         if (page == null || !HomeNetwork.now(this).any) return
         if (if (signsInElsewhere) !auth.lostLogin else withHome { _, home -> HomeReach.noLonger(this, home) || !HaAuth.signedIn && home.networks.isEmpty() && auth.lostLogin } != true) return
@@ -433,8 +440,11 @@ class PocketActivity : Activity() {
         showConnecting(prefs.url)
         closePage()
         pageGone = true
-        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came.
+        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came. Not
+        // the way to another home ([mayMove]).
+        closedInUse = closedInUse || touched
         touched = false
+        usedAt = null
         frontSince = SystemClock.elapsedRealtime()
     }
 
@@ -445,6 +455,7 @@ class PocketActivity : Activity() {
     private fun networkChanged() {
         if (!visible) return
         addresses?.changed() // it asks about the Wi-Fi
+        if (HomeNetwork.now(this).which != listenedOn) listen()
         if (signsInElsewhere || offer()) return
         if (leftBehind || withHome { homes, home -> HomeReach.stale(this, homes, home) && (failed || loading.isShowing || untouched || !HomeReach.stillGood(this, homes, home)) } == true || pageGone) openThere()
         else if (loading.isStuck && HomeNetwork.now(this).any) open() // what it says and offers is about the network
@@ -455,6 +466,31 @@ class PocketActivity : Activity() {
     private val untouched get() = !touched && SystemClock.elapsedRealtime() - frontSince < UNTOUCHED_MS
     private var asksHere = false
     private var touched = false
+
+    /** When someone last did something here, also with a keyboard, a D-pad or TalkBack, in SystemClock.elapsedRealtime. */
+    private var usedAt: Long? = null
+    private val usingIt get() = usedAt?.let { SystemClock.elapsedRealtime() - it < USING_MS } == true
+
+    /** [closeForNow] took a page from someone who was using it, since they came to the app. */
+    private var closedInUse = false
+
+    private fun used() {
+        touched = true
+        usedAt = SystemClock.elapsedRealtime()
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        used()
+    }
+
+    /** TalkBack taps and moves on without a touch or a key: the window only hears of it by what its views say. */
+    private val explored = object : View.AccessibilityDelegate() {
+        override fun onRequestSendAccessibilityEvent(host: ViewGroup, child: View, event: AccessibilityEvent): Boolean {
+            if (event.eventType == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED || event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) used()
+            return super.onRequestSendAccessibilityEvent(host, child, event)
+        }
+    }
     private var frontSince = 0L
 
     /**
@@ -473,8 +509,8 @@ class PocketActivity : Activity() {
 
     // ---- the home the phone is at ([HomeNear])
 
-    /** Another home than the open one, if the phone is on its Wi-Fi and nobody chose the open one there. */
-    private fun near(heard: Home? = null): Home? {
+    /** Another home than the open one, if the phone is there ([HomeNear.here]) and nobody chose the open one there. */
+    private fun near(): HomeNear.Here? {
         val homes = prefs.homes?.takeIf { it.all.size > 1 } ?: return null
         val net = HomeNetwork.now(this)
         val now = System.currentTimeMillis()
@@ -482,7 +518,7 @@ class PocketActivity : Activity() {
             if (!HomeNear.holds(p, net, now)) homes.pick(null)
             else { if (net.local && net.look == p.look && net.which != p.which) homes.pick(p.copy(which = net.which, seen = now)); return null }
         }
-        return (HomeNear.at(homes.signedIn, net) ?: heard)?.takeIf { it.id != homes.current?.id }
+        return HomeNear.here(homes.signedIn, homes.current, net, announced.second.takeIf { announced.first == net.which }.orEmpty())
     }
 
     /** The network at the last look. */
@@ -498,6 +534,7 @@ class PocketActivity : Activity() {
     }
 
     private fun goTo(home: Home) {
+        movedOn = HomeNetwork.now(this).which
         if (HaAuth.openHome(home.id)) arrived = T("pocket.near.opened", "home" to home.title)
     }
 
@@ -508,58 +545,102 @@ class PocketActivity : Activity() {
     private fun chosen() { prefs.homes?.let { HomeNear.chosen(this, it) } }
 
     /**
-     * The phone is at another home, on whose network, or [heard] there. With a page in use, that's only offered, once for each
-     * time it comes there. True when that home opens now.
+     * Whether the app may go to another home by itself: once for each time the phone comes somewhere, and never away from
+     * someone. With a page there, only for someone who just came and hasn't done anything. Over the loading screen until
+     * someone uses that: they wait for this home, or are about to do something about it. A page that the app closed under
+     * someone goes on at the home's other address, if there's one to go on at: then they're still at it.
      */
-    private fun offer(heard: Home? = null): Boolean {
+    private fun mayMove(net: HomeNetwork): Boolean = when {
+        finderFrame != null || signsInElsewhere || menu.isOpen || movedOn == net.which -> false
+        closedInUse && !failed && withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true -> false
+        failed || loading.isShowing -> !usingIt
+        else -> untouched
+    }
+
+    /** The connection on which the app went to another home by itself last. */
+    private var movedOn: Long? = null
+
+    /**
+     * The phone is at another home. It opens if it may ([mayMove]). Else it's only offered, once for each time the phone comes
+     * there. One that's only known by a look has as long as the app listens to be heard ([HomeNear.Here.open]). True when that
+     * home opens now.
+     */
+    private fun offer(): Boolean {
         if (finderFrame != null || signsInElsewhere) return false // someone is at the homes already
-        val home = near(heard) ?: return false
-        if (failed || loading.isShowing || untouched && !menu.isOpen) {
+        val (home, opens) = near() ?: return false
+        val net = HomeNetwork.now(this)
+        if (opens && mayMove(net)) {
             changeHome { goTo(home) }
             return true
         }
-        val net = HomeNetwork.now(this)
+        if (!opens && listening != null) return false
         val here = home.id to net.which
         if (offered == here) return false
         offered = here
-        say(T("pocket.near.offer", "home" to home.title), T("pocket.near.open") to { changeHome { HaAuth.openHome(home.id) } })
+        say(T("pocket.near.offer", "home" to home.title), T("pocket.near.open") to { changeHome { HaAuth.openHome(home.id); chosen() } })
         askedAbout = net // it goes when the phone does
         return false
     }
 
     private var offered: Pair<String, Long>? = null
-    private var listening: (() -> Unit)? = null
-    private val stopListening = Runnable { stopListening() }
 
-    /** Listens for a while to which Home Assistants are announced here. */
-    private fun listen() {
+    /** One time of listening, [on] that connection. What an earlier one still has on its way counts for nothing, nor what was heard on another network. */
+    private class Listening(val on: Long) { var stop: () -> Unit = {} }
+    private var listening: Listening? = null
+    private val stopListening = Runnable { stopListening(); if (visible) offer() } // nothing more will be heard
+    private var listenedOn: Long? = null
+    private var listenedAt = 0L
+
+    /** Listens for a while to which Home Assistants are announced here: as someone comes to the app ([came]) or the phone to a network, and then once a minute at most. */
+    private fun listen(came: Boolean = false) {
+        val net = HomeNetwork.now(this)
+        val now = SystemClock.elapsedRealtime()
+        if (!came && net.which == listenedOn && now - listenedAt < HomeNear.AGAIN_LISTENS_MS) return
         stopListening()
-        if (prefs.homeId == null || !HomeNetwork.now(this).local) return
-        listening = HomeNear.listen(this) { if (listening != null) heard(it) }
+        if (prefs.homeId == null || !net.local) return
+        listenedOn = net.which
+        listenedAt = now
+        val turn = Listening(net.which).also { listening = it }
+        turn.stop = HomeNear.listen(this) { if (listening === turn && HomeNetwork.now(this).which == turn.on) heard(it, turn.on) }
         handler.postDelayed(stopListening, HomeNear.LISTENS_MS)
     }
 
     private fun stopListening() {
         handler.removeCallbacks(stopListening)
-        listening?.invoke()
+        listening?.stop?.invoke()
         listening = null
     }
 
-    private fun heard(service: HaService) {
+    /** The homes whose Home Assistants were announced on a connection, and [gathered] those with the ones that just came. */
+    private var announced: Pair<Long, Set<String>> = 0L to emptySet()
+    private var gathered = announced
+
+    /** A moment after the last new one: they count all at once, so that it doesn't matter which was first. */
+    private val weigh = Runnable {
+        announced = gathered
+        if (visible) offer()
+    }
+
+    private fun heard(service: HaService, on: Long) {
         withHome { homes, home ->
             val id = service.id ?: return@withHome
-            val net = HomeNetwork.now(this)
+            val net = HomeReach.seen(home, HomeNetwork.now(this))
             if (!service.isAt(HomeReach.inside(home) ?: return@withHome)) return@withHome
             when {
                 // The home's own, or someone who says the same: that opens no way for its sign-in ([HomeReach]).
-                id in home.ids -> Unit
+                id in home.ids || net.stranger -> Unit
                 // Another house's, with the same address.
-                home.ids.isNotEmpty() -> { HomeReach.anotherHere(this, home); homes.change(home.id) { it.copy(sure = null) }; leaveNetwork(); networkChanged() }
+                home.ids.isNotEmpty() -> { HomeReach.anotherHere(home, net); homes.change(home.id) { it.copy(sure = null) }; leaveNetwork(); networkChanged() }
                 pageShown && HomeReach.sure(home, net) -> homes.change(home.id) { it.copy(haId = id) }
                 else -> Unit
             }
         }
-        prefs.homes?.let { HomeNear.announced(it.signedIn, service) }?.let { offer(it) }
+        val home = prefs.homes?.let { HomeNear.announced(it.signedIn, service) } ?: return
+        if (gathered.first != on) gathered = on to emptySet()
+        if (home.id in gathered.second) return
+        gathered = on to gathered.second + home.id
+        handler.removeCallbacks(weigh)
+        handler.postDelayed(weigh, HomeNear.GATHERS_MS)
     }
 
     /** At once, on a page of its own: the old one's connection may be waiting up to 10 s before its next try. */
@@ -573,7 +654,9 @@ class PocketActivity : Activity() {
         visible = true
         frontSince = SystemClock.elapsedRealtime()
         touched = false
-        if (!handedOver) { listen(); lastOn = HomeNetwork.now(this) }
+        usedAt = null
+        closedInUse = false
+        if (!handedOver) { listen(came = true); lastOn = HomeNetwork.now(this) }
         if (!handedOver && homeAssistantApp != (HomeAssistantApp.installed(this) != null)) {
             homeAssistantApp = !homeAssistantApp
             page?.post(JSONObject().put("type", "config").put("config", around.config())) // a sidebar beside the page draws its rows again
@@ -587,7 +670,7 @@ class PocketActivity : Activity() {
             open()
             return
         }
-        if (!handedOver && !signsInElsewhere) near()?.let { return changeHome { goTo(it) } }
+        if (!handedOver && offer()) return
         if (!handedOver) leaveNetwork() // Android may not have said so in the background
         // No network to be seen, and the page may only be used on one: Android held the app back, or the phone is on none. Which
         // one comes says whether the page may go on, and not the other way round.
@@ -817,7 +900,7 @@ class PocketActivity : Activity() {
                 else changeHome { if (!HaAuth.moveHome(id, url, plain = plain)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
             }
             override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
-            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).takeIf { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, net) } == true }
+            override fun mayBeHere() = HomeNetwork.now(this@PocketActivity).takeIf { net -> net.local && prefs.homes?.get(id)?.let { it.atHome?.startsWith("http://") == true && !HomeReach.sure(it, HomeReach.seen(it, net)) } == true }
             override fun here(on: HomeNetwork): Boolean {
                 if (!HaAuth.stillOn(on)) return false
                 closeFinder()
@@ -934,7 +1017,7 @@ class PocketActivity : Activity() {
 
     /** The tip did its job once someone reaches for the header it points at, and must not lie over the menu that opens. */
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
-        touched = true
+        used()
         if (event.actionMasked == MotionEvent.ACTION_DOWN && event.y < root.paddingTop + HEADER_DP * resources.displayMetrics.density) tip?.goAway()
         val own = !handedOver && swipe.onTouch(event) {
             tip?.goAway()
@@ -1206,6 +1289,9 @@ class PocketActivity : Activity() {
         private const val CURTAIN_BAR_MS = 1_500L
         private const val SETTLE_MAX_MS = 1_000L
         private const val UNTOUCHED_MS = 5_000L
+
+        /** After this long without anything, nobody is at the loading screen. */
+        private const val USING_MS = 10_000L
 
         /** [say], over what Home Assistant has at the bottom. */
         private const val WORD_BOTTOM_DP = 28

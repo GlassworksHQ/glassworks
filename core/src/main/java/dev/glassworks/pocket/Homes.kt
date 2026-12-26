@@ -264,7 +264,9 @@ class Homes internal constructor(
         val kept = signIns() ?: return false
         val left = s.recent - id
         val recent = if (s.recent.firstOrNull() == id) signedInBeside(id)?.let { listOf(it.id) + (left - it.id) } ?: left else left
-        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }), if (id in kept) kept - id else null, gone = listOf(home.space))) return false
+        // What someone chose was the open one: with that gone it's nobody's choice any more.
+        val picked = s.picked.takeIf { s.recent.firstOrNull() != id }
+        if (!save(s.with(homes = s.homes - home, recent = recent, lent = s.lent.takeIf { it != id }, picked = picked), if (id in kept) kept - id else null, gone = listOf(home.space))) return false
         HaPageData.forgetSpace(app, home.space)
         true
     }

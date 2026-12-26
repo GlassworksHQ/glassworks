@@ -18,23 +18,57 @@ class HomeNearTest {
     private val mobile = HomeNetwork(any = true, which = 9)
     private val minute = 60_000L
 
+    private val away = HomeAddress("https://outside.example", "manual", checked = true)
+    private fun here(homes: List<Home>, net: HomeNetwork, current: String? = null, vararg heard: String) = HomeNear.here(homes, homes.firstOrNull { it.id == current }, net, heard.toSet())?.let { it.home.id to it.open }
+
     @Test fun theHomeWhoseNetworkThisIs() {
-        val homes = listOf(home("a", "one"), home("b", "two", "both"), home("c", "both"))
-        assertEquals("a", HomeNear.at(homes, wifi("one"))?.id)
-        assertEquals("two on one network: the one open last", "b", HomeNear.at(homes, wifi("both"))?.id)
-        assertNull(HomeNear.at(homes, wifi("cafe")))
-        assertNull(HomeNear.at(homes, wifi(null)))
-        assertNull(HomeNear.at(homes, mobile))
+        val homes = listOf(home("a", "one"), home("b", "two", "both"), home("c", "both")).map { it.copy(other = away) }
+        assertEquals("a" to true, here(homes, wifi("one")))
+        assertEquals("two on one network: the one open last", "b" to true, here(homes, wifi("both")))
+        assertNull("which stays", here(homes, wifi("both"), "b"))
+        assertNull(here(homes, wifi("cafe")))
+        assertNull(here(homes, wifi(null)))
+        assertNull(here(homes, mobile))
+    }
+
+    /** A router at 192.168.1.1 is in many houses and cafés: another home's sign-in doesn't go out over http for that alone. */
+    @Test fun aLookAloneOpensNoHomeOverPlainHttp() {
+        val plain = home("a", "one")
+        assertEquals("someone has to say so", "a" to false, here(listOf(plain), wifi("one")))
+        assertEquals("or its own id", "a" to true, here(listOf(plain), wifi("one"), null, "a"))
+        assertEquals("sure on this connection", "a" to true, here(listOf(plain.copy(sure = 1)), wifi("one")))
+        assertEquals("with an address for outside it starts there", "a" to true, here(listOf(plain.copy(other = away)), wifi("one")))
+        assertEquals("one that isn't checked yet is none", "a" to false, here(listOf(plain.copy(other = away.copy(checked = false))), wifi("one")))
+        val https = Home("a", addresses = listOf(HomeAddress("https://ha.example", "manual")), baseAt = Where.AT_HOME, networks = listOf("one"))
+        assertEquals("https proves itself", "a" to true, here(listOf(https), wifi("one")))
+    }
+
+    /** Two houses with the same router: what's announced there says which one it is. */
+    @Test fun whatIsAnnouncedCountsForMoreThanALook() {
+        val homes = listOf(home("house", "same"), home("cabin", "same"))
+        assertNull("the open one, for all that's known", here(homes, wifi("same"), "house"))
+        assertEquals("cabin" to true, here(homes, wifi("same"), "house", "cabin"))
+        assertNull("both are here", here(homes, wifi("same"), "house", "cabin", "house"))
+        assertNull("sure to be here", here(listOf(homes[0].copy(sure = 1), homes[1]), wifi("same"), "house", "cabin"))
     }
 
     @Test fun theHomeWhoseHomeAssistantIsAnnounced() {
-        val found = home("b").copy(addresses = listOf(HomeAddress("http://192.0.2.10:8123", "mdns", id = "panels")))
-        val homes = listOf(home("a", haId = "ours"), found)
+        val found = home("b", "two").copy(addresses = listOf(HomeAddress("http://192.0.2.10:8123", "mdns", id = "panels")))
+        val homes = listOf(home("a", "one", haId = "ours"), found)
         fun said(id: String?) = HomeNear.announced(homes, HaService(id, "Harbour House", listOf("http://192.0.2.66:8123")))?.id
         assertEquals("a", said("ours"))
         assertEquals("one a wall panel found", "b", said("panels"))
         assertNull(said("another"))
         assertNull(said(null))
+    }
+
+    /** It would take the next network for its own and send its sign-in out there: an id that anyone may announce mustn't open it. */
+    @Test fun aHomeWithNoNetworkYetIsNotOpenedByAnAnnouncement() {
+        fun said(h: Home) = HomeNear.announced(listOf(h), HaService("ours", "Harbour House", listOf("http://192.0.2.66:8123")))
+        val old = home("a", haId = "ours").copy(used = true)
+        assertNull(said(old))
+        assertEquals("a", said(old.copy(networks = listOf("one")))?.id)
+        assertEquals("nothing goes out over http from this one", "a", said(old.copy(addresses = listOf(HomeAddress("https://harbour.example", "manual"))))?.id)
     }
 
     @Test fun whatSomeoneChoseCountsUntilTheyreOnAnotherWifi() {

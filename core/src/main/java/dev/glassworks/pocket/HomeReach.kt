@@ -61,18 +61,21 @@ object HomeReach {
     }
 
     /** It's certain that [net] is the home's: made sure on this connection, or a VPN that someone said leads there. */
-    fun sure(home: Home, net: HomeNetwork) = net.any && home.sure != null && home.sure == net.which || home.vpnHome && net.vpn
+    fun sure(home: Home, net: HomeNetwork) = !net.stranger && (net.any && home.sure != null && home.sure == net.which || home.vpnHome && net.vpn)
 
     /** [net] looks like one the home was reached on before. */
-    fun looks(home: Home, net: HomeNetwork) = net.look != null && net.look in home.networks
+    fun looks(home: Home, net: HomeNetwork) = !net.stranger && net.look != null && net.look in home.networks
 
     /**
      * Nobody has seen this home on any network yet, and it was signed in to at home: the first Wi-Fi where that works is
      * its own ([learnt]). Before homes had networks, the sign-in went out on every one. Not with a VPN on, which may take
      * it somewhere else, unless nobody has signed in yet: whoever added the address just now knows where it leads.
      */
-    private fun first(home: Home, net: HomeNetwork) = home.networks.isEmpty() && !home.vpnHome && inside(home) == home.base &&
+    private fun first(home: Home, net: HomeNetwork) = !net.stranger && unseen(home) &&
         if (home.used) net.local && !net.vpn else net.local || net.vpn
+
+    /** [home] would take the next network for its own ([first]). So nothing but a person may open it: not an id that anyone may announce. */
+    internal fun unseen(home: Home) = home.networks.isEmpty() && !home.vpnHome && inside(home) == home.base
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to
@@ -80,7 +83,7 @@ object HomeReach {
      * data is nobody's home. But from then on the home is [known], and no Wi-Fi is taken for its own any more.
      */
     fun learnt(home: Home, net: HomeNetwork): Home = when {
-        !net.any -> home
+        !net.any || net.stranger -> home
         !net.local && !net.vpn -> known(home)
         !net.local || net.look == null || home.networks.firstOrNull() == net.look -> known(home).copy(sure = net.which)
         else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
@@ -129,19 +132,24 @@ object HomeReach {
 
     @Volatile private var silent: Silent? = null
 
-    /** The connection on which another Home Assistant said that it is the one at the home's address: another house, that only looks the same. */
-    @Volatile private var another: Pair<String, Long>? = null
+    /**
+     * Where another Home Assistant said that it is the one at a home's address: the home's id, and that connection. Another
+     * house, that only looks the same. It stands until someone says otherwise ([thisIsIt]) or the phone is on another
+     * connection: not another home that opens in between, nor an answer that was on its way.
+     */
+    @Volatile private var strangers: Map<String, Long> = emptyMap()
 
-    /** Another Home Assistant announces itself at [home]'s own address. */
-    internal fun anotherHere(context: Context, home: Home) { another = home.id to HomeNetwork.now(context).which }
+    /** Another Home Assistant announces itself at [home]'s own address, [on] this network. */
+    @Synchronized internal fun anotherHere(home: Home, on: HomeNetwork) { strangers = strangers + (home.id to on.which) }
 
-    /** Someone says that this is the home all the same: another one may be set up there. */
-    internal fun thisIsIt() { another = null }
+    /** Someone says that this is the home [home] all the same: another Home Assistant may be set up there. */
+    @Synchronized internal fun thisIsIt(home: String) { strangers = strangers - home }
+
+    /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
+    internal fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (strangers[home.id] == net.which) net.copy(stranger = true) else net
 
     /** [mayCarry] now, on the network the phone is on. */
-    internal fun allowed(context: Context, home: Home, url: String): Boolean = HomeNetwork.now(context).let { net -> mayCarry(home, url, net.seenBy(home)) }
-
-    private fun HomeNetwork.seenBy(home: Home) = if (another == home.id to which) copy(look = null, local = false, vpn = false) else this
+    internal fun allowed(context: Context, home: Home, url: String): Boolean = mayCarry(home, url, seen(home, HomeNetwork.now(context)))
 
     /** The way to [home] that's in use, or the one that's right now if none is yet. */
     internal fun inUse(context: Context, homes: Homes, home: Home): Way =
@@ -158,7 +166,7 @@ object HomeReach {
 
     internal fun look(context: Context, homes: Homes, home: Home): Way {
         val net = HomeNetwork.now(context)
-        return way(home, homes.reach(home), net.seenBy(home), silent?.takeIf { it.counts(home, net) }?.inside)
+        return way(home, homes.reach(home), seen(home, net), silent?.takeIf { it.counts(home, net) }?.inside)
     }
 
     /** The phone is on another network than when [settle] looked, and [home] is reached another way there. Never with none at all. */
@@ -197,12 +205,12 @@ object HomeReach {
      * so ([learnt]) for the address at home.
      */
     internal fun mayBeHome(context: Context, homes: Homes, home: Home): Boolean {
-        val net = HomeNetwork.now(context)
+        val net = seen(home, HomeNetwork.now(context))
         return net.local && !net.portal && !sure(home, net) && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
     }
 
     /** Forgets what's in use: another home opens. */
-    internal fun reset() { using = null; silent = null; another = null }
+    internal fun reset() { using = null; silent = null }
 
     /** In [Home.networks]: a network that hadn't said what it looks like. None that has looks like this. */
     private const val NO_LOOK = ""

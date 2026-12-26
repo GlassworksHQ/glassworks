@@ -19,11 +19,29 @@ data class Picked(val look: String?, val which: Long, val seen: Long)
  * announces there. Anyone may announce an id, so it only picks a home: where its sign-in may go is [HomeReach]'s, as ever.
  */
 object HomeNear {
-    /** The one of [homes] whose network this is: the first, so give them by when they were last open. */
-    fun at(homes: List<Home>, net: HomeNetwork): Home? = net.look?.takeIf { net.local }?.let { look -> homes.firstOrNull { look in it.networks } }
+    /** [home] is where the phone is. [open]: it may open by itself. Else someone has to say so. */
+    data class Here(val home: Home, val open: Boolean)
 
-    /** The one of [homes] whose Home Assistant is [service]. */
-    fun announced(homes: List<Home>, service: HaService): Home? = service.id?.let { id -> homes.firstOrNull { id in it.ids } }
+    /**
+     * Which other home than [current] the phone is at, by what's [heard] on [net] (the ids of homes) and by how [net] looks.
+     * Give [homes] by when they were last open.
+     *
+     * What's announced counts for more than a look: two houses may have the same router. The one that's open stays if it's
+     * among those, or if it's sure to be the one. Many networks look the same out of the box, so a look alone opens no home
+     * whose sign-in would go out over plain http on it: that one waits until its own id is heard, or someone taps.
+     */
+    fun here(homes: List<Home>, current: Home?, net: HomeNetwork, heard: Set<String>): Here? {
+        if (!net.local) return null
+        if (current != null && (current.id in heard || HomeReach.sure(current, HomeReach.seen(current, net)))) return null
+        homes.firstOrNull { it.id in heard && it.id != current?.id }?.let { return Here(it, open = true) }
+        val home = homes.firstOrNull { HomeReach.looks(it, HomeReach.seen(it, net)) }?.takeIf { it.id != current?.id } ?: return null
+        val seen = HomeReach.seen(home, net)
+        val way = HomeReach.way(home, home.base, seen) as? HomeReach.Way.At
+        return Here(home, open = !(way?.home == true && way.url.startsWith("http://") && !HomeReach.sure(home, seen)))
+    }
+
+    /** The one of [homes] whose Home Assistant is [service]. None that would send its sign-in out on the first network it sees ([HomeReach.unseen]). */
+    fun announced(homes: List<Home>, service: HaService): Home? = service.id?.let { id -> homes.firstOrNull { id in it.ids && !HomeReach.unseen(it) } }
 
     /**
      * Whether what someone [picked] still counts on [net]: until the phone is on another Wi-Fi. Back on the same one within
@@ -45,6 +63,10 @@ object HomeNear {
         d::stop
     }
 
-    /** How long after the app came to the front it looks for them. */
+    /** How long after the app came to the front it looks for them, and how long after that it may do so again. */
     const val LISTENS_MS = 10_000L
+    const val AGAIN_LISTENS_MS = 60_000L
+
+    /** After one that's heard, for others: two homes may be on one network, and the one used last counts. */
+    const val GATHERS_MS = 1_000L
 }
