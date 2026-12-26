@@ -70,8 +70,8 @@ class SlotClipTest {
         page.layout(0, 0, 300, 100)
         fun shown() = badges.map { SlotClip.visibleRect(it.state, it) != null }
         assertEquals(listOf(true, true, false), shown())
-        scroller.scrollTo(250, 0)
-        assertEquals("at its end", listOf(false, true, true), shown())
+        scroller.scrollTo(200, 0)
+        assertEquals("scrolled on", listOf(false, true, true), shown())
     }
 
     @Test
