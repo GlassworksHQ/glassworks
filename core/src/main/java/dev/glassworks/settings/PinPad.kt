@@ -267,7 +267,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     /** The lamp for what's typed: out with nothing. */
     private fun lamp() {
         if (!laid) return
-        if (typed.isNotEmpty()) light.level(level(typed.length), CLIMB_MS)
+        if (typed.isNotEmpty()) light.level(pinLevel(typed.length), CLIMB_MS)
         light.turn(0, typed.isNotEmpty())
     }
 
@@ -389,7 +389,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         light.lamp(LitPage.wash(size, colors, dp), w / 2f, h - FOOT_DP * dp, size.width * dp)
         if (laid) return
         laid = true
-        light.level(level(typed.length))
+        light.level(pinLevel(typed.length))
         light.turn(0, typed.isNotEmpty(), animate = false)
     }
 
@@ -472,31 +472,31 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         }
     }
 
-    internal companion object {
-        /** How high the lamp stands for [digits] of them: the same step for each, and never at the top. */
-        fun level(digits: Int) = 0.12f + digits * 0.065f
-
-        private const val KEY_DP = 76f
+    private companion object {
+        const val KEY_DP = 76f
         /** The words and the keys of a wide screen together, and the words alone. */
-        private const val SPAN_DP = 820f
-        private const val TEXT_DP = 370f
-        private const val BIG = 42f
-        private const val TARGET_DP = 64f
+        const val SPAN_DP = 820f
+        const val TEXT_DP = 370f
+        const val BIG = 42f
+        const val TARGET_DP = 64f
         /** The lamp above the foot of the glass. */
-        private const val FOOT_DP = 16f
-        private const val CLIMB_MS = 350L
-        private const val STEP = 24f
-        private const val SIZE = 12f
+        const val FOOT_DP = 16f
+        const val CLIMB_MS = 350L
+        const val STEP = 24f
+        const val SIZE = 12f
         /** Over the light: a key's own dark, its edge, and what a finger lights up. */
-        private val SHADE = Color.argb(128, 10, 11, 15)
-        private val EDGE = Color.argb(36, 255, 255, 255)
-        private val PRESSED = Color.argb(51, 255, 255, 255)
-        private val TRACK = Color.argb(43, 255, 255, 255)
+        val SHADE = Color.argb(128, 10, 11, 15)
+        val EDGE = Color.argb(36, 255, 255, 255)
+        val PRESSED = Color.argb(51, 255, 255, 255)
+        val TRACK = Color.argb(43, 255, 255, 255)
 
-        private val DELETE = Path().apply {
+        val DELETE = Path().apply {
             moveTo(9f, 5.5f); lineTo(20.5f, 5.5f); lineTo(20.5f, 18.5f); lineTo(9f, 18.5f); lineTo(3.5f, 12f); close()
             moveTo(12f, 9.5f); lineTo(17f, 14.5f); moveTo(17f, 9.5f); lineTo(12f, 14.5f)
         }
-        private val CHECK = Path().apply { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19.5f, 7f) }
+        val CHECK = Path().apply { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19.5f, 7f) }
     }
 }
+
+/** How high the PIN's lamp stands with [digits] typed: the same step for each, and never at the top. */
+internal fun pinLevel(digits: Int) = 0.12f + digits * 0.065f
