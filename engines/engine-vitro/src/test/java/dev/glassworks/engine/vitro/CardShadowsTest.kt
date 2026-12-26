@@ -213,7 +213,7 @@ class CardShadowsTest {
         assertRing(card, picture())
     }
 
-    /** The shadow of a card that moves or fades is drawn apart: the page's are worked out and recorded only as it starts and stops, and it keeps its layer. */
+    /** The shadow of a card that moves or fades is drawn apart: the page's are worked out and recorded only as it starts and stops. The stack it's in has no layer meanwhile, and gets it back. */
     @Test fun aMovingCardsShadowIsDrawnApart() {
         for (fill in listOf("transparent", "rgb(30, 44, 66)")) {
             show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]},$tile]}""", fill = fill)
@@ -229,7 +229,7 @@ class CardShadowsTest {
             }
             assertEquals("$fill: the pairs aren't worked out again", ordered, CardShadows.ordered)
             assertEquals("$fill: nor the page's shadows recorded", recorded, CardShadows.recorded)
-            assertEquals("$fill: each has its layer", listOf(1, 1, 1), cards.map(::layers))
+            assertEquals("$fill: but for the stack it moves in, each has its layer", listOf(0, 0, 1), cards.map(::layers))
             card.alpha = 1f
             view.viewTreeObserver.dispatchOnPreDraw()
             val b = at(card)
@@ -760,7 +760,7 @@ class CardShadowsTest {
     @Test fun whatHoldsABlinkingCardHasNoLayerMeanwhile() {
         for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) {
             CardShadows.told = { false }
-            show("""{"type":"masonry","cards":[{"type":"custom:button-card","entity":"light.a","name":"Hi"},$tile]}""", shadow = shadow)
+            show("""{"type":"masonry","cards":[{"type":"custom:button-card","entity":"light.a","name":"Hi"},$tile]}""", fill = "rgb(255,255,255)", shadow = shadow)
             CardShadows.told = told
             repeat(2) { next() }
             val surface = ParityViews.all(view).filterIsInstance<CardSurface>().first { it.cardType != "tile" }
