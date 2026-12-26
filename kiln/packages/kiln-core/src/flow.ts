@@ -299,13 +299,13 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
       }
       ph('verify', 0.98, 1, 'Restarting the panel', 'First start takes a minute or two');
       this.log('rebooting into Android');
-      await restartAfterVerification(fb.reboot(), (s) => this.log(s));
+      await restartAfterVerification(fb.reboot(), (s) => { this.log(s); });
       return { meta, files, bootSha256: patchedSha };
     } catch (err) {
       if (!wroteMain && this.recipe.restoreLoader) {
         this.log('install stopped before writing boot; restoring the original loader');
         try {
-          const log = (s: string) => this.log(s);
+          const log = (s: string) => { this.log(s); };
           await restartAfterVerification(this.recipe.restoreLoader(fb, log), log);
         } catch (restoreErr) {
           const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
