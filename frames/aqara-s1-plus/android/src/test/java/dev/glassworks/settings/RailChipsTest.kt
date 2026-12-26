@@ -104,7 +104,7 @@ class RailChipsTest {
         fun top(name: String) = android.graphics.Rect().also { r -> Mockup.label(o, name).let { it.getDrawingRect(r); (o as ViewGroup).offsetDescendantRectToMyCoords(it, r) } }.top
         assertEquals(top("Diagnostics"), top("Radio"))
         for (r in rows) {
-            val card = views(o).filterIsInstance<ViewGroup>().first { it.contentDescription == r.title && it.isClickable && views(it).any { v -> v is dev.glassworks.ui.PaneIcon.IconView } }
+            val card = views(o).filterIsInstance<ViewGroup>().first { it.contentDescription?.startsWith(r.title) == true && it.isClickable && views(it).any { v -> v is dev.glassworks.ui.PaneIcon.IconView } }
             for (t in views(card).filterIsInstance<android.widget.TextView>()) {
                 val at = android.graphics.Rect(0, 0, t.width, t.height).also { card.offsetDescendantRectToMyCoords(t, it) }
                 assertTrue("${t.text} at $at in ${card.width} by ${card.height}", at.left >= 0 && at.right <= card.width && at.bottom <= card.height)

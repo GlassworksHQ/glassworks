@@ -497,12 +497,16 @@ class SettingsOverlayTest {
     }
 
     /** The Overview with the pane [id] as [state], its switch asking first when [ask]. */
-    private fun overviewWith(id: String, state: dev.glassworks.pane.PaneState, refuse: String? = null, ask: Boolean = false, haDown: Boolean = false, choose: Boolean = false, unavailable: String? = null): Pair<KioskSettingsOverlay, MutableList<Boolean>> {
+    private fun overviewWith(id: String, state: dev.glassworks.pane.PaneState, refuse: String? = null, ask: Boolean = false, haDown: Boolean = false, choose: Boolean = false, unavailable: String? = null, hold: MutableList<() -> Unit>? = null): Pair<KioskSettingsOverlay, MutableList<Boolean>> {
         val f = dev.glassworks.manage.ManageFixture()
         val saved = mutableListOf<Boolean>()
         var on = state.kind != dev.glassworks.pane.PaneState.Kind.OFF
         val a = Mockup.activity()
-        fun master() = SettingsItem.Switch("Voice", "", { on }, see = if (choose && on) "Role" else null, confirm = { if (ask) SettingsItem.Confirm("Turn it off?", "It stops listening.", "Turn off") else null }) { v, d -> saved += v; if (refuse == null) on = v; d(refuse) }
+        fun master() = SettingsItem.Switch("Voice", "", { on }, see = if (choose && on) "Role" else null, confirm = { if (ask) SettingsItem.Confirm("Turn it off?", "It stops listening.", "Turn off") else null }) { v, d ->
+            saved += v
+            val answer = { if (refuse == null) on = v; d(refuse) }
+            hold?.add(answer) ?: answer()
+        }
         fun sec() = SettingsSection(id, "Voice", listOf(SettingsItem.Note { "voice's own page" }), master = master(), status = { state }, unavailable = { unavailable })
         fun m() = KioskSettingsOverlay.Model(listOf(sec()), "0.4.3", setOf(id))
         val o = KioskSettingsOverlay(a).apply {
@@ -522,7 +526,7 @@ class SettingsOverlayTest {
     @Test
     fun aPanesCardHasItsSwitch() {
         val (o, saved) = overviewWith("assist", runs)
-        assertEquals("Voice on", switch(o).contentDescription)
+        assertEquals("Voice", switch(o).contentDescription)
         switch(o).performClick()
         settle()
         assertEquals(listOf(false), saved)
@@ -549,6 +553,94 @@ class SettingsOverlayTest {
         Mockup.label(o, "Turn off").performClick()
         settle()
         assertEquals(listOf(false), saved)
+    }
+
+    @Test
+    fun cancelingTheQuestionLeavesTheSwitchAsItWas() {
+        val (o, saved) = overviewWith("assist", runs, ask = true)
+        switch(o).performClick()
+        Mockup.idle()
+        Mockup.label(o, "Cancel").performClick()
+        settle()
+        assertTrue("nothing saved", saved.isEmpty())
+        assertTrue("still on", switch(o).checked)
+        assertFalse("the question is gone", shown(o, "Turn it off?"))
+        assertTrue(shown(o, "Everything's working"))
+    }
+
+    /** The pane answers after the menu closed: opened again, it starts as ever, with the switch as the pane has it. */
+    @Test
+    fun anAnswerThatComesAfterTheMenuClosedChangesNothingOnScreen() {
+        val off = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.OFF, "Turned off")
+        for (refuse in listOf(null, "The microphone is busy.")) {
+            val answers = ArrayList<() -> Unit>()
+            val (o, saved) = overviewWith("assist", off, refuse = refuse, choose = true, hold = answers)
+            switch(o).performClick()
+            Mockup.idle()
+            assertEquals(listOf(true), saved)
+            o.hide()
+            Mockup.idle()
+            answers.single()()
+            settle()
+            assertFalse("it stays closed", o.isShowing)
+            o.show(o.reload!!())
+            Mockup.idle()
+            assertTrue("on the Overview, not the pane's page", shown(o, "Wi-Fi") && !shown(o, "voice's own page"))
+            assertFalse("no answer to a tap from before", shown(o, "The microphone is busy."))
+            assertEquals(refuse == null, switch(o).checked)
+            // And it isn't locked by the answer that came late.
+            switch(o).performClick()
+            assertEquals(2, saved.size)
+        }
+    }
+
+    /** What a screen reader hears of a card and its switch: the name, whether it's on, and the pane's line. */
+    @Test
+    fun aScreenReaderHearsTheNameAndTheState() {
+        val (o, _) = overviewWith("assist", runs)
+        fun said(v: View) = android.view.accessibility.AccessibilityNodeInfo.obtain().also { v.onInitializeAccessibilityNodeInfo(it) }
+        val before = said(switch(o))
+        assertEquals("Voice", before.contentDescription)
+        assertEquals("android.widget.Switch", before.className)
+        assertTrue(before.isCheckable && before.isChecked)
+        switch(o).performClick()
+        settle()
+        val after = said(switch(o))
+        assertEquals("the name stays", "Voice", after.contentDescription)
+        assertTrue(after.isCheckable && !after.isChecked)
+        val (stopped, _) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "No microphone"))
+        assertTrue("why, not only which", views(stopped).any { it.isClickable && it.contentDescription == "Voice, No microphone" })
+        // Its own page's switch has the name too.
+        o.previewSection("assist")
+        Mockup.idle()
+        assertEquals("Voice", said(switch(o)).contentDescription)
+    }
+
+    /** The switch is 30 dp high: a finger just beside it means the switch, one well away from it the card. */
+    @Test
+    fun aNearMissTurnsTheSwitchAndDoesNotOpenThePage() {
+        val dp = 1.5f
+        fun tap(o: View, x: Float, y: Float) {
+            val t = android.os.SystemClock.uptimeMillis()
+            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) android.view.MotionEvent.obtain(t, t, action, x, y, 0).let { o.dispatchTouchEvent(it); it.recycle() }
+            settle()
+        }
+        fun at(o: View, v: View) = android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) }
+        for (off in listOf(0f to -8f, 0f to 8f, -1f to 0f)) {
+            val (o, saved) = overviewWith("assist", runs)
+            Mockup.layout(o)
+            val r = at(o, switch(o))
+            val x = if (off.first == 0f) r.exactCenterX() else r.left + off.first * dp
+            val y = when { off.second < 0 -> r.top + off.second * dp; off.second > 0 -> r.bottom + off.second * dp; else -> r.exactCenterY() }
+            tap(o, x, y)
+            assertEquals("beside it by $off dp", listOf(false), saved)
+            assertTrue("still here", shown(o, "Wi-Fi"))
+        }
+        val (o, saved) = overviewWith("assist", runs)
+        Mockup.layout(o)
+        val name = at(o, views(o).filterIsInstance<android.widget.TextView>().first { it.isShown && it.text.toString() == "Voice" && it.textSize > 24f })
+        tap(o, name.exactCenterX(), name.exactCenterY())
+        assertTrue("the card opens its page", saved.isEmpty() && shown(o, "voice's own page"))
     }
 
     @Test
@@ -641,7 +733,8 @@ class SettingsOverlayTest {
         o.previewSection("b")
         Mockup.idle()
         assertTrue(shown(o, "b is on"))
-        o.findViewsWithText("B on").performFirstClick()
+        views(o).filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single { it.contentDescription == "B" }.performClick()
+        Mockup.idle()
         settle()
         assertTrue("the page was made again", shown(o, "b is off"))
         assertTrue(shown(o, "Off · 1"))

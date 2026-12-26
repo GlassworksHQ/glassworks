@@ -256,7 +256,7 @@ class OverviewPage(context: Context) : FrameLayout(context) {
             if (value.text != n.value) value.text = n.value
             if (detail.text != n.detail) detail.text = n.detail
             detail.visibility = if (n.detail.isEmpty()) View.GONE else View.VISIBLE
-            contentDescription = "${n.label}: ${n.value}"
+            contentDescription = listOf("${n.label}: ${n.value}", n.detail).filter { it.isNotEmpty() }.joinToString(", ")
         }
         bind(t)
         facts += bind
@@ -285,6 +285,7 @@ class OverviewPage(context: Context) : FrameLayout(context) {
 
     /** A pane: its icon and its switch, its name and what it's doing. The card opens its page. */
     private fun card(s: PanelStatus, p: PaneRow) = LinearLayout(context).apply {
+        val card = this
         val kind = p.state.kind
         val stopped = PanelHealth.stopped(s, p)
         val on = kind == PaneState.Kind.RUNNING || kind == PaneState.Kind.PROBLEM || stopped
@@ -300,8 +301,8 @@ class OverviewPage(context: Context) : FrameLayout(context) {
             addView(View(context), LinearLayout.LayoutParams(0, 0, 1f))
             if (master != null && id != null) {
                 lateinit var t: Glass.Toggle
-                t = g.toggle(master.value()) { v -> onSwitch?.invoke(id, v, t) }
-                t.contentDescription = settingsText("settings.menu.master", "title" to p.title)
+                t = g.toggle(master.value(), p.title) { v -> onSwitch?.invoke(id, v, t) }
+                t.reach(card)
                 addView(t)
             }
         }, LinearLayout.LayoutParams(-1, g.px(30f)))
@@ -313,7 +314,8 @@ class OverviewPage(context: Context) : FrameLayout(context) {
             if (kind == PaneState.Kind.PROBLEM || stopped) addView(g.dot(Glass.ROSE), LinearLayout.LayoutParams(g.px(7f), g.px(7f)).apply { marginEnd = g.px(8f); topMargin = g.px(5f) })
             addView(g.text(14f, Glass.MU).apply { text = line; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(0f, 1.1f) }, LinearLayout.LayoutParams(0, -2, 1f))
         }, gap(4f))
-        contentDescription = p.title
+        // Read as one, with what the pane is doing or why it can't.
+        contentDescription = listOf(p.title, line).filter { it.isNotEmpty() }.joinToString(", ")
         if (id != null) { isClickable = true; isFocusable = true; setOnClickListener { onPane?.invoke(id) } }
     }
 

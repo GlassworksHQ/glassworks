@@ -67,7 +67,16 @@ class SettingsLampContrastTest {
             for (page in if (w < 600) listOf(null, SettingsNav.OVERVIEW) else listOf(null)) {
                 if (page != null) o.previewSection(page) else if (w < 600 && o.pageShown) o.back()
                 o.refresh(); Mockup.idle(); Mockup.layout(o, w, h)
-                texts += measure(o, w, h, "${t.id}${if (wrong) ", a problem" else ""}${page?.let { ", $it" }.orEmpty()}", low)
+                val at = "${t.id}${if (wrong) ", a problem" else ""}${page?.let { ", $it" }.orEmpty()}"
+                // The whole page, a screenful at a time: the light reaches under its slit, which a square glass has near its foot.
+                val scroll = views(o).filterIsInstance<ScrollView>().filter { it.isShown }.maxBy { it.left + it.width }
+                var y = 0
+                do {
+                    scroll.scrollTo(0, y)
+                    texts += measure(o, w, h, "$at, $y px down", low)
+                    y += scroll.height - 2 * scroll.verticalFadingEdgeLength
+                } while (y < scroll.getChildAt(0).height - scroll.height + scroll.verticalFadingEdgeLength)
+                scroll.scrollTo(0, 0)
             }
         }
         assertTrue("$texts texts measured", texts > 100)
@@ -93,7 +102,7 @@ class SettingsLampContrastTest {
             val r = inMenu(t).let { v -> words.apply { offset(v.left + t.totalPaddingLeft, v.top + t.totalPaddingTop) } }
             // What a page fades at its edge is on its way out: a text counts where all of it is clear of that.
             val port = generateSequence(t.parent as? View) { it.parent as? View }.takeWhile { it !== o }.firstOrNull { it is ScrollView }
-                ?.let { s -> Rect(0, 0, s.width, s.height).also { b -> (o as ViewGroup).offsetDescendantRectToMyCoords(s, b); b.offset(s.scrollX, s.scrollY); b.bottom -= (s as ScrollView).verticalFadingEdgeLength } } ?: Rect(0, 0, w, h)
+                ?.let { s -> Rect(0, 0, s.width, s.height).also { b -> (o as ViewGroup).offsetDescendantRectToMyCoords(s, b); b.offset(s.scrollX, s.scrollY); b.bottom -= (s as ScrollView).verticalFadingEdgeLength; if (s.scrollY > 0) b.top += s.verticalFadingEdgeLength } } ?: Rect(0, 0, w, h)
             if (!port.contains(r)) continue
             n++
             var least = Double.MAX_VALUE

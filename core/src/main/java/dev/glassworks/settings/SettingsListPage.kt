@@ -139,7 +139,7 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
             addView(g.dot(SettingsSidebar.dotColor(i.state)).apply { contentDescription = settingsText("settings.nav.status", "word" to word) },
                 LayoutParams(g.px(8f), g.px(8f)).apply { marginStart = g.px(8f) })
         }
-        contentDescription = i.title
+        contentDescription = listOfNotNull(i.title, i.state?.statusWord).joinToString(", ")
         isClickable = true
         isFocusable = true
         setOnClickListener { onTap?.invoke(i.id) }

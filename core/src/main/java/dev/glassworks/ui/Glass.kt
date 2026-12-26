@@ -9,13 +9,18 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.TouchDelegate
 import android.text.TextUtils
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.brand.Tokens
@@ -91,8 +96,11 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
     /** A dot in a status colour. */
     fun dot(color: Int) = View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } }
 
-    /** A sky-to-violet pill switch. [onChange] runs when it is tapped. */
-    fun toggle(on: Boolean, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, colors, onChange)
+    /**
+     * A sky-to-violet pill switch. [name]: what it turns on, as a screen reader says it; on or off it says itself.
+     * [onChange] runs when it is tapped.
+     */
+    fun toggle(on: Boolean, name: CharSequence, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, colors, onChange).apply { contentDescription = name }
 
     /** One choice in a row of chips: lit (sky to violet) when it is the one chosen. */
     fun chip(label: String) = Chip(context, label)
@@ -102,12 +110,48 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = RectF()
         var checked = on
-            set(v) { if (field != v) { field = v; contentDescription = if (v) "on" else "off"; invalidate() } }
+            set(v) {
+                if (field == v) return
+                field = v
+                invalidate()
+                // A screen reader on it hears the new state, also when it was changed from elsewhere.
+                sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            }
 
         init {
-            contentDescription = if (on) "on" else "off"
             isClickable = true
+            isFocusable = true
             setOnClickListener { checked = !checked; onChange(checked) }
+        }
+
+        override fun getAccessibilityClassName(): CharSequence = android.widget.Switch::class.java.name
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.isCheckable = true
+            @Suppress("DEPRECATION") info.isChecked = checked
+        }
+
+        override fun onInitializeAccessibilityEvent(event: AccessibilityEvent) {
+            super.onInitializeAccessibilityEvent(event)
+            event.isChecked = checked
+        }
+
+        override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+            super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+            invalidate()
+        }
+
+        /**
+         * A finger near the switch means the switch: [host], which it is in, passes on the touches in the [TOUCH_DP] square around
+         * it (as far as [host] goes) that nothing in there takes. It looks as before.
+         */
+        fun reach(host: ViewGroup) = host.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val r = Rect(0, 0, width, height)
+            host.offsetDescendantRectToMyCoords(this, r)
+            val least = (TOUCH_DP * dp).toInt()
+            r.inset(-((least - r.width()).coerceAtLeast(0) / 2 + EXTRA_DP * dp).toInt(), -((least - r.height()).coerceAtLeast(0) / 2 + EXTRA_DP * dp).toInt())
+            host.touchDelegate = TouchDelegate(r, this)
         }
 
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((Tokens.Toggle.W * dp).toInt(), (Tokens.Toggle.H * dp).toInt())
@@ -131,6 +175,20 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
             paint.color = if (checked) colors.knob else colors.mu
             val knob = h / 2 - Tokens.Toggle.KNOB_INSET * dp
             c.drawCircle(if (checked) w - h / 2 else h / 2, h / 2, knob, paint)
+            // With a keyboard or a remote: a ring inside its edge, so it shows on a lit and on an unlit one.
+            if (isFocused) {
+                paint.style = Paint.Style.STROKE; paint.color = colors.tx; paint.strokeWidth = RING_DP * dp
+                r.set(0f, 0f, w, h)
+                r.inset(RING_DP * dp / 2, RING_DP * dp / 2)
+                c.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+            }
+        }
+
+        private companion object {
+            /** What a finger needs, and a little more, so just beside it still counts. */
+            const val TOUCH_DP = 48f
+            const val EXTRA_DP = 2f
+            const val RING_DP = 2f
         }
     }
 

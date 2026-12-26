@@ -166,6 +166,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private val head = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        // Room for a finger on the switch, above and below what shows of it.
+        minimumHeight = px(48f)
         addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         addView(masterSlot, LinearLayout.LayoutParams(-2, -2).apply { marginStart = px(16f) })
     }
@@ -663,10 +665,12 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 masterBusy = false
                 if (why != null) { t.checked = !on; overviewPage.say(why); return@save }
                 // Its page has the banner that offers the restart.
-                if (m.restartsApp) { restartPending = true; return@save select(id) }
+                if (m.restartsApp) restartPending = true
                 reload?.invoke()?.let { model = it }
                 // It leaves something to choose on its page (the radio's role): there, as on Manage.
-                if (model?.let { now -> section(now, id) }?.master?.see != null) return@save select(id)
+                val next = m.restartsApp || model?.let { now -> section(now, id) }?.master?.see != null
+                // Not once the person has closed the menu or gone to another page meanwhile.
+                if (next && isShowing && !locked && current == SettingsNav.OVERVIEW) return@save select(id)
                 bindOverview()
                 bindRail()
             }
@@ -685,13 +689,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val s = model?.let { section(it, current) }
         val m = s?.master
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
-        val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value()) { on -> masterChanged(m, on) }.also {
+        val t = masterToggle?.takeIf { it.tag === m } ?: g.toggle(m.value(), s.title) { on -> masterChanged(m, on) }.also {
             it.tag = m
+            it.reach(head)
             masterSlot.removeAllViews()
             masterSlot.addView(it)
             masterToggle = it
         }
-        t.contentDescription = settingsText("settings.menu.master", "title" to s.title)
         if (!masterBusy) t.checked = m.value()
     }
 
@@ -1160,7 +1164,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 }
             }
         }
-        t = g.toggle(i.value()) { on ->
+        t = g.toggle(i.value(), i.title) { on ->
             val ask = i.confirm(on)
             if (ask == null) apply(on)
             else { t.checked = !on; sheet.confirm(ask) { t.checked = on; apply(on) } }
@@ -1669,7 +1673,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
                     addView(g.text(16.5f, TX).apply { text = settingsText("settings.edit.on") }, LinearLayout.LayoutParams(0, -2, 1f))
-                    addView(g.toggle(on) { v -> on = v; bind() })
+                    addView(g.toggle(on, i.title) { v -> on = v; bind() })
                 }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(14f) })
                 addView(times, LinearLayout.LayoutParams(-1, -2))
             }
