@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -46,14 +47,25 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
     protected var lostBottomPx = 0f
     private var lostAroundPx = 0f
     private var shiftPx = 0f
-    private var stretched = false
+
+    /** Whether the card gives it a height, instead of its rows. */
+    protected var stretched = false
+        private set
 
     final override var exactHeightPx = Float.NaN
         private set
     final override var exactAtPx = -1
         private set
 
+    /** Whether its rows stand in the middle: Android 6 has no `getGravity`. */
+    private var centred = false
+
     init { orientation = VERTICAL }
+
+    override fun setGravity(gravity: Int) {
+        super.setGravity(gravity)
+        centred = gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL
+    }
 
     /** The paddings above and below in CSS px; the sides are whole, as everywhere. */
     fun cssPadding(ctx: VitroCardContext, left: Int, topCss: Float, right: Int, bottomCss: Float) {
@@ -116,6 +128,8 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
+        // Rows in the middle of a height that isn't theirs: what the sizes over and under them lost cancels out.
+        if (stretched && centred) return
         // From where the column really starts, when its margins in the card lost a part of a px ([around]).
         val from = if (lostAroundPx != 0f) shiftPx else 0f
         var lost = lostTopPx.toDouble()
