@@ -348,8 +348,10 @@ class WifiSetupLockTest {
 
     @Test fun aPinAloneKeepsWifiSetupLocked() {
         offline()
-        assertEquals(null, app.glassworks.pinLock(app).set("2580"))
-        GeckoPinHarness().use { h ->
+        // A panel needs a home to set its PIN. Forgetting the address later must not lift it.
+        panel(before = { it.urlSetting = KioskPrefs.AUTO; it.haSeen = false }) { h ->
+            assertEquals(null, KioskPrefs(app).haBase)
+            assertTrue(app.glassworks.pinLock(app).isSet)
             h.staysLocked()
             h.opensWithThePin()
             h.staysLocked()
