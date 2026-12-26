@@ -148,12 +148,16 @@ class EnergyChartsTest {
     @After
     fun home() {
         held.forEach { it.countDown() }
-        idle()
-        ChartTips.close()
-        EnergyTip.close()
-        HaLocale.set(FrontendLocale(), notify = false)
-        java.util.TimeZone.setDefault(zone)
-        HaLocale.deviceZoneChanged(null)
+        try {
+            idle()
+        } finally {
+            // Also when a graph never comes back: the zone and the language are the whole process's.
+            ChartTips.close()
+            EnergyTip.close()
+            HaLocale.set(FrontendLocale(), notify = false)
+            java.util.TimeZone.setDefault(zone)
+            HaLocale.deviceZoneChanged(null)
+        }
     }
 
     private fun put(id: String, name: String, state: String = "1", unit: String = "kWh") =

@@ -14,14 +14,18 @@ import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.ui.ImagePool
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.shadows.ShadowPausedLooper
+import org.robolectric.util.ReflectionHelpers
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -1005,20 +1009,34 @@ internal fun withGraphWork(test: () -> Unit) {
 /**
  * The graph jobs earlier tests left behind for good, for [awaitGraphWork]: taken as a test starts. [GraphWork.pending] is one
  * count for the whole test process, and Robolectric drops what a test left on its looper, a job's last step too: then the
- * count stays up for all the tests after it, and one that waits for 0 waits forever (#4577). A job still under way lands
- * here first, so its count-down can't stand in for one of the test's own.
+ * count stays up for all the tests after it, and one that waits for 0 waits forever (#4577).
+ *
+ * A slow job isn't a lost one, however long it takes: every thread that runs them is asked to get through what it has, and what
+ * they hand to the main looper lands, until nothing more comes. What's still counted then never will be counted down.
  */
 internal fun graphWorkLeft(): Int {
-    val until = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(500)
-    while (GraphWork.pending.get() > graphJobsLost && System.nanoTime() < until) {
-        ShadowLooper.idleMainLooper()
-        Thread.sleep(2)
+    val main = ShadowLooper.getShadowMainLooper()
+    val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
+    while (GraphWork.pending.get() > graphJobsLost) {
+        if (System.nanoTime() > until) fail("an earlier test's graph jobs have been starting new ones for 30 s")
+        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1)
+        getThrough(GraphWork.lines, 1)
+        getThrough(ImagePool.executor, ImagePool.THREADS)
+        if (main.isIdle) { graphJobsLost = GraphWork.pending.get(); break }
+        main.idle()
     }
-    return GraphWork.pending.get().also { graphJobsLost = it }
+    return GraphWork.pending.get()
 }
 
-/** Those known, so that only the first test after one waits for it. */
-@Volatile private var graphJobsLost = 0
+/** Waits until [on], [threads] threads that take their jobs in order, is done with all it had: each of them holds an empty job at once then. */
+private fun getThrough(on: Executor, threads: Int) {
+    val all = CountDownLatch(threads)
+    repeat(threads) { on.execute { all.countDown(); all.await(30, TimeUnit.SECONDS) } }
+    if (!all.await(30, TimeUnit.SECONDS)) fail("a graph or picture job of an earlier test has been running for 30 s")
+}
+
+/** Those known to be lost, so that only the first test after one asks the threads. */
+@Volatile internal var graphJobsLost = 0
 
 /** Runs the main looper until the graph jobs started since [before] ([graphWorkLeft]) are all back on it, and fails after 30 s. */
 internal fun awaitGraphWork(before: Int) {
