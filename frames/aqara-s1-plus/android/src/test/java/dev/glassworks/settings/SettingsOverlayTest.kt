@@ -219,6 +219,19 @@ class SettingsOverlayTest {
         assertEquals("" to "made-up-key-9", stored)
     }
 
+    /** As it opens, and as it opens again: closing it sets the password's type once more. */
+    @Test
+    fun aSignInsPasswordStandsAsDots() {
+        val o = one(listOf(SettingsItem.SignIn("Sign-in", { false }, { null }) { _, d -> d(null) }))
+        repeat(2) {
+            row(o, "Sign-in").performClick()
+            Mockup.idle()
+            dev.glassworks.testing.PasswordDots.check("time ${it + 1}", views(o).filterIsInstance<EditText>().filter { f -> f.isShown }.last())
+            Mockup.label(o, "Cancel").performClick()
+            Mockup.idle()
+        }
+    }
+
     /** A row whose value and hint are empty still follows: its value view is there, gone until it has words. */
     @Test
     fun anEmptyRowFollowsAValueSetElsewhere() {
