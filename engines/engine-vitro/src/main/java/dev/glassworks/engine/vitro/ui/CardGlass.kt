@@ -312,7 +312,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     }
 
     /** The cards' pieces, over [picture] where the page's background is drawn with them. */
-    private inner class Pane : Drawable() {
+    private inner class Pane : Drawable(), CardShadows.Glazed {
         var picture: Drawable? = null
             set(value) {
                 field = value
@@ -341,7 +341,13 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         override fun onBoundsChange(bounds: Rect) { picture?.bounds = bounds }
 
         override fun draw(canvas: Canvas) {
-            picture?.draw(canvas)
+            drawPicture(canvas)
+            drawGlass(canvas)
+        }
+
+        override fun drawPicture(canvas: Canvas) { picture?.draw(canvas) }
+
+        override fun drawGlass(canvas: Canvas) {
             val glass = glass ?: return
             for (p in pieces) {
                 if (!p.on) continue

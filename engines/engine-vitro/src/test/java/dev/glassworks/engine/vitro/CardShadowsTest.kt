@@ -17,6 +17,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardGlass
+import dev.glassworks.engine.vitro.ui.CardShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.LayerPool
@@ -26,6 +28,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -45,10 +48,17 @@ class CardShadowsTest {
     private val tile = """{"type":"tile","entity":"light.a"}"""
     private lateinit var view: VitroView
 
-    @After fun close() = controller.close()
+    private val worker = CardGlass.worker
 
-    private fun show(shown: String, fill: String = "transparent", shadow: String = "0 0 0 6px rgb(255,0,0)") {
-        val theme = ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(mapOf("ha-card-background" to fill, "ha-card-box-shadow" to shadow, "ha-card-border-width" to "0px"))))
+    @Before fun atOnce() { CardGlass.worker = java.util.concurrent.Executor { it.run() } }
+
+    @After fun close() {
+        CardGlass.worker = worker
+        controller.close()
+    }
+
+    private fun show(shown: String, fill: String = "transparent", shadow: String = "0 0 0 6px rgb(255,0,0)", vararg more: Pair<String, String>) {
+        val theme = ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(mapOf("ha-card-background" to fill, "ha-card-box-shadow" to shadow, "ha-card-border-width" to "0px") + more)))
         view = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
             holdFirstBuildForStatesMs = 0
             layerPool.cardLayers = LayerPool.CardLayers.ALL
@@ -183,27 +193,89 @@ class CardShadowsTest {
     @Test fun aMovingCardKeepsItsLayer() {
         show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""")
         val second = cards[1]
-        second.translationX = 7f
-        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        val ordered = CardShadows.ordered
+        for (x in 1..7) {
+            second.translationX = x.toFloat()
+            second.alpha = 1f - x / 20f
+            view.viewTreeObserver.dispatchOnPreDraw()
+        }
+        assertEquals("the pairs aren't worked out again", ordered, CardShadows.ordered)
         assertTrue("none draws its own", cards.none { it.drawsShadow })
         assertEquals(listOf(1, 1), cards.map(::layers))
         second.translationX = 0f
+        second.alpha = 1f
         repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
         assertOnGround(2)
     }
 
-    /** Under a card with glass there's nothing of the shadow of the one before it, but beside its round corners there is. */
+    /** A page half black, half white, whose cards are glass. */
+    private fun glass(shadow: String, scrolls: Boolean) {
+        val b = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { for (y in 0 until 40) for (x in 0 until 60) setPixel(x, y, if (x < 30) Color.BLACK else Color.WHITE) }
+        val png = android.util.Base64.encodeToString(java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), android.util.Base64.NO_WRAP)
+        show(
+            """{"type":"masonry","background":{"image":"data:image/png;base64,$png","size":"cover","attachment":"${if (scrolls) "scroll" else "fixed"}"},"cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""",
+            fill = "rgba(0, 0, 200, 0.4)", shadow = shadow, "ha-card-backdrop-filter" to "blur(12px)", "ha-card-border-radius" to "16px",
+        )
+        repeat(3) { frame() }
+        assertTrue("glass", cards.all { (it.background as HaCardDrawable).fillElsewhere })
+    }
+
+    /** Under a card with glass there's nothing of the shadow of the one before it, beside its round corners there is, with either kind of background. */
     @Test fun aShadowStopsAtTheGlassAfterIt() {
-        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", shadow = "0 0 0 24px rgb(255,0,0)")
-        val b = at(cards[1])
-        fun red(bmp: Bitmap, x: Int, y: Int) = bmp.getPixel(x, y) == Color.RED
-        picture().let { assertTrue("it shows through a card without glass", red(it, b.centerX(), b.top + 3)) }
-        (cards[1].background as HaCardDrawable).fillElsewhere = true // as CardGlass does
-        view.viewTreeObserver.dispatchOnPreDraw()
-        picture().let { bmp ->
-            for (y in 1..12) assertTrue("$y px into the glass", !red(bmp, b.centerX(), b.top + y))
-            assertTrue("beside its corners", red(bmp, b.left, b.top) && red(bmp, b.right - 1, b.top))
+        for (scrolls in listOf(false, true)) {
+            glass("none", scrolls)
+            val without = picture()
+            glass("0 0 0 24px rgb(255,0,0)", scrolls)
+            val bmp = picture()
+            val b = at(cards[1])
+            val r = 16
+            for (y in 0 until r) for (x in 0 until r) {
+                val far = kotlin.math.hypot(r - x - 0.5, r - y - 0.5)
+                val (px, seen) = bmp.getPixel(b.left + x, b.top + y) to "scrolls: $scrolls, at $x, $y of the corner"
+                if (far > r + 1) assertEquals(seen, Color.RED, px)
+                if (far < r - 1) assertEquals(seen, without.getPixel(b.left + x, b.top + y), px)
+            }
+            for (y in 1..12) assertEquals("$y px into the glass", without.getPixel(b.centerX(), b.top + y), bmp.getPixel(b.centerX(), b.top + y))
         }
+    }
+
+    /** The shadows behind the glass go with the scroll, and end where the page that scrolls does. */
+    @Test fun theShadowsBehindTheGlassScroll() {
+        glass("0 0 0 6px rgb(255,0,0)", scrolls = false)
+        val scroll = ParityViews.all(view).filterIsInstance<android.widget.ScrollView>().first { s -> generateSequence<View>(cards[0]) { it.parent as? View }.any { it === s } }
+        scroll.getChildAt(0).bottom += 400
+        scroll.scrollTo(0, 30)
+        assertEquals(30, scroll.scrollY)
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertRing(cards[1], picture())
+        val ordered = CardShadows.ordered
+        repeat(3) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertEquals("a scroll works nothing out again", ordered, CardShadows.ordered)
+    }
+
+    /** Two cards fade at once, each as far as it is, with no layer for either. */
+    @Test fun twoCardsFade() {
+        show("""{"type":"masonry","cards":[$tile,$tile]}""", shadow = "0 0 0 6px rgb(255,0,0), 0 0 0 5px rgb(255,0,0)")
+        val page = Color.green(picture().getPixel(940, 1100))
+        cards[0].alpha = 0.5f
+        cards[1].alpha = 0.25f
+        view.viewTreeObserver.dispatchOnPreDraw()
+        val bmp = picture()
+        for ((c, a) in cards.zip(listOf(0.5f, 0.25f))) at(c).let { assertEquals("at $a", page * (1 - a), Color.green(bmp.getPixel(it.centerX(), it.bottom + 5)).toFloat(), 2f) }
+    }
+
+    /** A soft one's copies are paler by themselves, and one that's painted takes a layer no larger than it is. */
+    @Test fun aPaleShadowTakesNoWholeLayer() {
+        val layers = ArrayList<android.graphics.RectF>()
+        val canvas = object : Canvas(Bitmap.createBitmap(800, 800, Bitmap.Config.ARGB_8888)) {
+            override fun saveLayerAlpha(l: Float, t: Float, r: Float, b: Float, alpha: Int): Int { layers += android.graphics.RectF(l, t, r, b); return super.saveLayerAlpha(l, t, r, b, alpha) }
+        }
+        val parsed = { css: String -> dev.glassworks.engine.vitro.ui.BoxShadows.parse(css, Color.BLACK)!! }
+        val box = android.graphics.RectF(200f, 200f, 500f, 300f)
+        dev.glassworks.engine.vitro.ui.BoxShadows(parsed("0 2px 8px black"), 1f, 12f).draw(canvas, box, FloatArray(8) { 12f }, alpha = 0.5f)
+        assertEquals("copied", 0, layers.size)
+        dev.glassworks.engine.vitro.ui.BoxShadows(parsed("0 0 0 6px black"), 1f, 12f).draw(canvas, box, FloatArray(8) { 12f }, alpha = 0.5f)
+        assertTrue("painted: $layers", layers.single().let { it.width() < 330 && it.height() < 130 })
     }
 
     /** Cards pulled over each other: the later one draws its own, over the one before it. */

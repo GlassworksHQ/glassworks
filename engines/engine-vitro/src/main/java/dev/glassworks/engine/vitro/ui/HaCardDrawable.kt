@@ -248,11 +248,11 @@ class HaCardDrawable : GradientDrawable {
     internal val canCast: Boolean get() = solidFill && rectangle && boxShadows?.shows == true
 
     /** Draws the shadow of the card at [box] ([BoxShadows.draw]). */
-    internal fun castAt(canvas: Canvas, box: RectF, only: RectF? = null, except: List<RectF> = emptyList(), settle: () -> Unit) {
+    internal fun castAt(canvas: Canvas, box: RectF, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, settle: () -> Unit) {
         val (w, h) = box.width().toInt() to box.height().toInt()
         if (bounds.width() != w || bounds.height() != h) setBounds(0, 0, w, h + bottomInset)
         if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, settle)
+        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, alpha, settle)
     }
 
     /** The radius of all four corners as drawn, px, or null when they differ. */

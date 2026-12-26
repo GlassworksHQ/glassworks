@@ -131,9 +131,10 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
      * Around [box], whose corners are [radii] (x and y of each, clockwise from the top left). A box that has another size
      * than the last time may be growing or shrinking, with a tile of its own for each size: with [settle], the shadow is then drawn
      * in place until the size has stayed for [SETTLED_MS], and [settle] is asked to have it drawn once more after that.
-     * [only] in there, when given, and nothing in [except].
+     * [only] in there, when given, and nothing in [except]. With an [alpha] the copies are paler; a layer is only for what's painted.
      */
-    fun draw(canvas: Canvas, box: RectF, radii: FloatArray, only: RectF? = null, except: List<RectF> = emptyList(), settle: (() -> Unit)? = null) {
+    fun draw(canvas: Canvas, box: RectF, radii: FloatArray, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, settle: (() -> Unit)? = null) {
+        fade = alpha
         if (only == null && except.isEmpty()) return drawIn(canvas, box, radii, settle, null)
         val all = RectF(box).apply { inset(-reach.toFloat(), -reach.toFloat()) }
         var parts = if (only == null) listOf(all) else if (all.intersect(only)) listOf(all) else return
@@ -141,14 +142,29 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
         drawIn(canvas, box, radii, settle, parts)
     }
 
+    /** How strong it's drawn now ([draw]). */
+    private var fade = 1f
+
     private fun drawIn(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?) {
         if (parts == null || copies(canvas, box, radii)) return copyOrPaint(canvas, box, radii, settle, parts)
         // Not a copy, whose pieces are cut to size: cut by the canvas.
-        cutTo(canvas, parts) { copyOrPaint(canvas, box, radii, settle, null) }
+        faded(canvas, box) { cutTo(canvas, parts) { copyOrPaint(canvas, box, radii, settle, null) } }
     }
 
-    private fun paintIn(canvas: Canvas, box: RectF, radii: FloatArray, parts: List<RectF>?) =
+    private fun paintIn(canvas: Canvas, box: RectF, radii: FloatArray, parts: List<RectF>?) = faded(canvas, box) {
         if (parts == null) paint(canvas, box, radii) else cutTo(canvas, parts) { paint(canvas, box, radii) }
+    }
+
+    /** What [draw] draws round [box], as pale as [fade] says, as one picture: on a layer no larger than the shadow. */
+    private inline fun faded(canvas: Canvas, box: RectF, draw: () -> Unit) {
+        val pale = fade
+        if (pale >= 1f) return draw()
+        fade = 1f
+        val saved = canvas.saveLayerAlpha(box.left - reach, box.top - reach, box.right + reach, box.bottom + reach, (pale * 255f + 0.5f).toInt())
+        draw()
+        canvas.restoreToCount(saved)
+        fade = pale
+    }
 
     private inline fun cutTo(canvas: Canvas, parts: List<RectF>, draw: () -> Unit) {
         for (p in parts) {
@@ -197,14 +213,15 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
             if (changed) settle()
             return paintIn(canvas, box, radii, parts)
         }
-        partsFor(radii.max())?.let { return drawParts(canvas, box, radii, it) }
+        partsFor(radii.max())?.let { return faded(canvas, box) { drawParts(canvas, box, radii, it) } }
         val t = tile?.takeIf { !it.dropped && it.key.width == w && it.key.height == h && it.key.radii == radii.asList() }
             ?: tile(TileKey(layers, dp, soft, small && !soft, w, h, radii.toList()), must = !live || small)?.also { tile = it }
             ?: return paintIn(canvas, box, radii, parts)
         t.lastDrawn = now
         val bitmap = t.bitmap ?: return
         copy.color = tint ?: OPAQUE
-        val with = if (tint == null && !soft) null else copy
+        if (fade < 1f) copy.alpha = (fade * 255f + 0.5f).toInt()
+        val with = if (tint == null && !soft && fade >= 1f) null else copy
         // The middle px of a side stands for all of it: what's past the corners is the same along it.
         val midX = reach + w / 2
         val midY = reach + h / 2
