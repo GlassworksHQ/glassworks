@@ -127,6 +127,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** The title's header row, when the card has a title. */
     private var titleRow: CardHeaderRow? = null
 
+    override val willBeExact: Boolean get() = !fixedHeight && !shown?.lines.isNullOrEmpty()
+
     /**
      * The card's exact height ([ExactHeight], #3007): each line chart's default height from the cell's exact width
      * ([ExactOrigin.exactWidthOf]), not its whole-px one, and the title's exact line ([CardHeaderRow.exactExtraPx]).

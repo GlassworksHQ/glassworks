@@ -17,6 +17,7 @@ import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
 import dev.glassworks.pocket.HomeAddress
+import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.Homes
@@ -58,7 +59,7 @@ internal class SetupHome(
          * be saved.
          */
         fun add(context: Context, home: SetupHome, space: String?): SetupHome? =
-            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true, plain = home.plain)?.let { HaAuth.signedInAt(it.id, home.url, home.on); home.with(id = it.id) }
+            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true, plain = home.plain, on = home.on)?.let { home.with(id = it.id) }
 
         /** Pocket: the home that was [add]ed and never opened, or null. Also null while the key store can't open its sign-in. */
         fun unfinished(context: Context): SetupHome? {
@@ -83,6 +84,7 @@ internal class SetupHome(
             HaAuth.init(context)
             val before = KioskPrefs(context).homes?.current
             if (!HaAuth.openHome(id)) return false
+            KioskPrefs(context).homes?.let { HomeNear.chosen(context, it) } // also on another home's Wi-Fi
             if (before != null && before.id != id && !before.used) HaAuth.removeHome(before.id)
             return true
         }

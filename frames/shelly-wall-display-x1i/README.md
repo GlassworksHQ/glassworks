@@ -75,7 +75,7 @@ What works today on real hardware (verified through stock Shelly `2.8.7`, with S
   [Try Vitro](../../docs/vitro.md)). Beta. New installs start with it because it needs much less memory than the browser
   on this 1 GB panel. You can switch to the browser at any time; keep dashboards light there.
 
-If Home Assistant stops answering, the relays fill the screen, one large card each: tap a card to switch it. Name
+If Home Assistant stops answering, the relays fill the screen, one lamp each: tap a lamp to switch it. Name
 them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
 The relays and the wired wall switch are verified on a powered wall base. The app always lists two relays, so with the

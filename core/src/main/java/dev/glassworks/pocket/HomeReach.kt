@@ -61,18 +61,21 @@ object HomeReach {
     }
 
     /** It's certain that [net] is the home's: made sure on this connection, or a VPN that someone said leads there. */
-    fun sure(home: Home, net: HomeNetwork) = net.any && home.sure != null && home.sure == net.which || home.vpnHome && net.vpn
+    fun sure(home: Home, net: HomeNetwork) = !net.stranger && (net.any && home.sure != null && home.sure == net.which || home.vpnHome && net.vpn)
 
     /** [net] looks like one the home was reached on before. */
-    fun looks(home: Home, net: HomeNetwork) = net.look != null && net.look in home.networks
+    fun looks(home: Home, net: HomeNetwork) = !net.stranger && net.look != null && net.look in home.networks
 
     /**
      * Nobody has seen this home on any network yet, and it was signed in to at home: the first Wi-Fi where that works is
      * its own ([learnt]). Before homes had networks, the sign-in went out on every one. Not with a VPN on, which may take
      * it somewhere else, unless nobody has signed in yet: whoever added the address just now knows where it leads.
      */
-    private fun first(home: Home, net: HomeNetwork) = home.networks.isEmpty() && !home.vpnHome && inside(home) == home.base &&
+    private fun first(home: Home, net: HomeNetwork) = !net.stranger && unseen(home) &&
         if (home.used) net.local && !net.vpn else net.local || net.vpn
+
+    /** [home] would take the next network for its own ([first]). So nothing but a person may open it: not an id that anyone may announce. */
+    internal fun unseen(home: Home) = home.networks.isEmpty() && !home.vpnHome && inside(home) == home.base
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to
@@ -80,11 +83,24 @@ object HomeReach {
      * data is nobody's home. But from then on the home is [known], and no Wi-Fi is taken for its own any more.
      */
     fun learnt(home: Home, net: HomeNetwork): Home = when {
-        !net.any -> home
+        !net.any || net.stranger -> home
         !net.local && !net.vpn -> known(home)
         !net.local || net.look == null || home.networks.firstOrNull() == net.look -> known(home).copy(sure = net.which)
         else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
     }
+
+    /**
+     * [home] with another Home Assistant that said, [on] this network, that it's the one at its address: another house, that
+     * only looks the same. It stands, also over a restart, until someone says otherwise (`HaAuth.imHome`) or the phone is on
+     * another connection: not another home that opens in between, nor an answer that was on its way.
+     */
+    fun anotherHere(home: Home, on: HomeNetwork): Home = home.copy(sure = null, stranger = on.which)
+
+    /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
+    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which) net.copy(stranger = true) else net
+
+    /** [learnt] for a new [home] that was signed in to [on] that network, if it goes by its address at home. */
+    fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && inside(home) == home.base) learnt(home, on) else home
 
     /** [home] as one that was signed in to somewhere. If nobody can say what that network looks like, that isn't a reason to take the next one for the home's ([first]). */
     fun known(home: Home): Home = if (home.networks.isEmpty()) home.copy(networks = listOf(NO_LOOK)) else home
@@ -126,6 +142,9 @@ object HomeReach {
 
     @Volatile private var silent: Silent? = null
 
+    /** [mayCarry] now, on the network the phone is on. */
+    internal fun allowed(context: Context, home: Home, url: String): Boolean = mayCarry(home, url, seen(home, HomeNetwork.now(context)))
+
     /** The way to [home] that's in use, or the one that's right now if none is yet. */
     internal fun inUse(context: Context, homes: Homes, home: Home): Way =
         using?.takeIf { it.home == home.id && it.fits(homes, home) }?.way ?: settle(context, homes, home)
@@ -141,7 +160,7 @@ object HomeReach {
 
     internal fun look(context: Context, homes: Homes, home: Home): Way {
         val net = HomeNetwork.now(context)
-        return way(home, homes.reach(home), net, silent?.takeIf { it.counts(home, net) }?.inside)
+        return way(home, homes.reach(home), seen(home, net), silent?.takeIf { it.counts(home, net) }?.inside)
     }
 
     /** The phone is on another network than when [settle] looked, and [home] is reached another way there. Never with none at all. */
@@ -152,13 +171,12 @@ object HomeReach {
 
     /** The app uses an address that its sign-in may not go to any more: whatever still talks to it has to stop. With no network at all nothing goes anywhere. */
     internal fun noLonger(context: Context, home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { at ->
-        val net = HomeNetwork.now(context)
-        net.any && !mayCarry(home, at.url, net)
+        HomeNetwork.now(context).any && !allowed(context, home, at.url)
     } == true
 
     /** Whether what's in use still may be: [mayCarry] now. */
     internal fun stillGood(context: Context, homes: Homes, home: Home): Boolean =
-        (inUse(context, homes, home) as? Way.At)?.let { mayCarry(home, it.url, HomeNetwork.now(context)) } == true
+        (inUse(context, homes, home) as? Way.At)?.let { allowed(context, home, it.url) } == true
 
     /**
      * Nobody answers at the address in use. True when the other one may be used here too: that's next, for a while. When
@@ -181,7 +199,7 @@ object HomeReach {
      * so ([learnt]) for the address at home.
      */
     internal fun mayBeHome(context: Context, homes: Homes, home: Home): Boolean {
-        val net = HomeNetwork.now(context)
+        val net = seen(home, HomeNetwork.now(context))
         return net.local && !net.portal && !sure(home, net) && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
     }
 

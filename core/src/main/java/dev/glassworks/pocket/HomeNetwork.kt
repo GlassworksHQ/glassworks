@@ -36,6 +36,8 @@ data class HomeNetwork(
     val which: Long = 0,
     /** Where a VPN takes what's sent over IPv4: many only carry some addresses, and leave the rest to the network under them. */
     val routes: List<Route> = emptyList(),
+    /** As one of the homes has it ([HomeReach.seen]): another Home Assistant said here that it's the one at that home's address. */
+    val stranger: Boolean = false,
 ) {
     /** To the first [bits] of [to], [through] the VPN or past it. */
     data class Route(val to: String, val bits: Int, val through: Boolean = true)

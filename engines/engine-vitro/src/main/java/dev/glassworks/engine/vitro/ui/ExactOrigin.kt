@@ -197,7 +197,9 @@ internal object ExactOrigin {
                 else -> null
             }
             if (exact != null) {
-                val adds = if (measuring < 0) view.width + insets == v.width else kotlin.math.abs(measuring + insets - exact) < 1f
+                // A height that's asked for after the view's measure, before it's laid out, is of the width it measured.
+                val adds = if (measuring < 0) view.width + insets == v.width || kotlin.math.abs(view.measuredWidth + insets - exact) < 1f
+                    else kotlin.math.abs(measuring + insets - exact) < 1f
                 return if (!exact.isNaN() && adds) exact - insets else null
             }
             if (lp is android.view.ViewGroup.MarginLayoutParams) insets += lp.leftMargin + lp.rightMargin
