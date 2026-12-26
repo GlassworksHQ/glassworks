@@ -297,6 +297,19 @@ class WhatTheWorkspacesRead(unittest.TestCase):
 
 
 class TheUnitTestsRepoInputs(unittest.TestCase):
+    def test_self_contained_panes_do_not_read_repo_files(self):
+        gradle = (ROOT / 'build-logic/src/main/kotlin/glassworks.android.gradle.kts').read_text()
+        block = re.search(r'val selfContainedPanes = setOf\((.*?)\)', gradle, re.S).group(1)
+        panes = re.findall(r'":pane-([^"]+)"', block)
+        self.assertTrue(panes)
+        for pane in panes:
+            tests = ROOT / 'panes' / pane / 'src/test'
+            self.assertTrue(tests.is_dir(), pane)
+            for source in tests.rglob('*'):
+                if source.suffix in ('.kt', '.java'):
+                    self.assertNotRegex(source.read_text(encoding='utf-8'), r'\b(RepoFiles|FrameAgentContract)\b',
+                                        f'{source} needs repo inputs. Remove :pane-{pane} from selfContainedPanes.')
+
     def test_each_file_tests_read_outside_the_modules_runs_app(self):
         gradle = (ROOT / 'build-logic/src/main/kotlin/glassworks.android.gradle.kts').read_text()
         files = re.search(r'val files = listOf\((.*?)\n    \)', gradle, re.S).group(1)
