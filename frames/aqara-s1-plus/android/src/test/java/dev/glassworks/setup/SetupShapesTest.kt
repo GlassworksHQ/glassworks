@@ -96,6 +96,29 @@ class SetupShapesTest {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theS1InGerman() = german { walk(1440, 720) { TestFrames.s1() } }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480InGerman() = german { walk(480, 480) }
 
+    /** While somebody types, the field, what's wrong with it and the button are all there over the keyboard, [keyboard] px high. */
+    private fun typing(w: Int, h: Int, keyboard: Int, frame: (Context) -> Frame = { TestFrames.tablet(it) }) {
+        val seen = ArrayList<String>()
+        SetupScenes(w, h, frame) { name, s ->
+            if (SetupEyes.views(s).none { it is EditText && it.isShown }) return@SetupScenes
+            seen += name.substringBefore('-')
+            (s as SetupOverlay).covered = keyboard
+            Mockup.layout(s, w, h); Mockup.idle(); Mockup.layout(s, w, h)
+            val scroll = SetupEyes.scroll(s)
+            assertTrue("$name: something is cut off", !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1))
+            val go = SetupEyes.go(s)!!
+            assertTrue("$name: '${go.text}' is whole", SetupEyes.whole(s, go))
+            assertTrue("$name: '${go.text}' (${SetupEyes.box(s, go)}) is over the keyboard", SetupEyes.box(s, go).bottom <= h - keyboard)
+            s.covered = 0
+            Mockup.layout(s, w, h); Mockup.idle()
+        }.all()
+        assertEquals(listOf("02h", "02j", "03d", "03e"), seen)
+    }
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theKeyboardOnTheS1() = typing(1440, 720, 379) { TestFrames.s1() }
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun theKeyboardOnTheS1InGerman() = german { typing(1440, 720, 379) { TestFrames.s1() } }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun theKeyboardOnASquare() = typing(480, 480, 240)
+
     /** A slow panel keeps no picture of the step that goes, and has the new light at once. What it holds up comes without its way there. */
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     fun aSlowPanelDrawsLess() {

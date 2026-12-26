@@ -59,6 +59,9 @@ class SetupStateTest {
         SetupState.decide(up.copy(onAuthPage = true)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertFalse(it.signinChecking) }
         // the dashboard with a session it has: no sign-in, and nothing else left
         SetupState.decide(up.copy(dashboardLoaded = true)).let { assertFalse(it.signinChecking); assertTrue(it.signinDone); assertEquals(SetupFlow.DONE, it.step) }
+        // on its way there it's at Home Assistant for a moment too: "Add it in Home Assistant" came up for a second (a film of #4484)
+        SetupState.decide(up.copy(dashboardLoaded = true, dashboardDrawn = false)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertTrue(it.signinChecking) }
+        SetupState.decide(up.copy(dashboardLoaded = true, dashboardDrawn = false, haSeen = false, apiKeySet = false)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertTrue(it.signinChecking) }
         // signed in already (a sign-in handed back): nothing to check
         assertFalse(SetupState.decide(up.copy(signedIn = true)).signinChecking)
         // the page never answered: after the check's time, the screen goes on as before the check

@@ -56,11 +56,11 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         spare?.layoutParams = p
     }
 
-    /** On a small screen the buttons come closer before anything scrolls; beside the stack the gap is always the same. */
-    private val least get() = if (fromTop || beside) TIGHT_GAP else FOOT_GAP
+    /** On a small screen the buttons come closer before anything scrolls; beside the stack on a large one the gap is always the same. */
+    private val least get() = if (fromTop || tight) TIGHT_GAP else FOOT_GAP
 
-    /** The words have the narrow place beside what's held up, on a small screen. */
-    var beside = false
+    /** The words have the narrow place beside what's held up on a small screen, or what the keyboard leaves. */
+    var tight = false
         set(v) { if (field != v) { field = v; requestLayout() } }
 
     /** What's between the words and the buttons. */

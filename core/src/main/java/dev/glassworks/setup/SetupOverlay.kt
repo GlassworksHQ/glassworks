@@ -409,7 +409,7 @@ class SetupOverlay(
     private val shapedFor = floatArrayOf(0f, 0f, 1f)
 
     /** So much of this view the keyboard covers, in pixels: Android makes no full-screen window smaller for it. */
-    private var covered = 0
+    var covered = 0
         set(v) { if (field != v) { field = v; requestLayout() } }
 
     /** The keyboard takes a good part of the screen: the words have the rest, and the stack is small or not there. */
@@ -436,7 +436,8 @@ class SetupOverlay(
         words.under = shape.over || ends
         column.fromTop = ends || (shape.over && (at == shape.words || letters >= StageShape.LARGE_LETTERS))
         column.centered = ends
-        column.beside = shape.over && !column.fromTop
+        column.tight = keyboard || (shape.over && !column.fromTop)
+        column.spare = spare ?: cardBody.takeIf { keyboard }
         write(ends, at.width / words.size, letters)
         val area = words.layoutParams as LayoutParams
         area.leftMargin = (at.x * dp).toInt()
@@ -1211,13 +1212,13 @@ class SetupOverlay(
         used.clear()
         used += cardBody
         val heldBefore = held
+        val spareBefore = spare
         held = null; seeks = false; trouble = false; low = false; spare = null
         val waited = primary.waits
         drawStep(m, entered = stepChanged || shown() != before)
-        column.spare = spare
         if (trouble != dotted(cardTitle)) cardTitle.text = cardTitle.text.toString().let { if (trouble) RoseDot.before(it, g.dp) else it }
         // The words' place depends on it.
-        if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass) words.requestLayout()
+        if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass || spare !== spareBefore) words.requestLayout()
         for (v in shared) {
             val on = v in used
             if (!on && v in buttons) v.setOnClickListener(null)

@@ -746,6 +746,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             ownSteps = deviceSteps.map { PaneStepFacts(it.id, it.done(), it.reason) },
             panesChosen = setupOverlay.panesChosen,
             dashboardLoaded = currentUrl.let { u -> u != null && FrontendUrls.sameOrigin(u, prefs.haBase) && !FrontendUrls.isAuthorizePage(u, prefs.haBase) },
+            dashboardDrawn = drawnSinceMoved,
             improv = ImprovController.setupFacts,
             installer = ImprovController.installerWifi,
             input = setupOverlay.input,
@@ -1126,7 +1127,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             else {
                 page?.post(JSONObject().put("type", "revealLaunch"))
                 // Home Assistant's sign-in page is no page to keep, as in onPageReady.
-                pageShown = !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase)
+                nowShown(!FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
                 hideConnecting(if (frontendLoading) "fallback 45 s, the frontend still loading" else "fallback 15 s, no word from the page")
             }
         }
@@ -1156,6 +1157,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * the content process goes: then there is nothing worth keeping on screen.
      */
     private var pageShown = false
+
+    /** The dashboard has been drawn at the address it has now: setup knows then that nobody has to sign in for it. */
+    private var drawnSinceMoved = false
+
+    /** The page on screen is one to keep, or (its sign-in page) isn't. */
+    private fun nowShown(keep: Boolean) {
+        pageShown = keep
+        if (keep && !drawnSinceMoved) { drawnSinceMoved = true; handler.post { refreshSetup() } }
+    }
 
     /** The full loading screen in [s], over everything the page shows: the next page change shows it too. */
     private fun showLoadingScreen(s: LoadingOverlay.State) {
@@ -1442,6 +1452,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      */
     private fun moved() {
         movedAt = SystemClock.elapsedRealtime()
+        drawnSinceMoved = false
         if (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview) movedInSetup = true
         usePanelLogin = false
         signedOutHere = false
@@ -2370,7 +2381,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             pageDrawn = null
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
-            pageShown = shown
+            nowShown(shown)
             hideConnecting("ready, ${why.ifEmpty { "page" }}")
             // Vitro's dashboard is drawn, or a page it handed to the web engine: this start got going.
             VitroSentinel.pageDrawn()
