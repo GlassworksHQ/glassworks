@@ -171,7 +171,6 @@ class PocketSetupActivity : Activity() {
         @Suppress("DEPRECATION") val screen = android.util.DisplayMetrics().also(windowManager.defaultDisplay::getRealMetrics)
         w.warm(screen.widthPixels, screen.heightPixels)
         stage.welcome(w)
-        w.show(button = true)
         WelcomeSeen.seen(this)
     }
 
@@ -371,8 +370,10 @@ class PocketSetupActivity : Activity() {
     private fun beWallPanel() {
         FirstRun.wallPanel(this)
         if (engineMade) return restart(MainActivity::class.java)
-        startActivity(Intent(this, MainActivity::class.java))
+        // In the panel's own task, which Android would slide in: its first picture is the same dark ground.
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     // ---- the home

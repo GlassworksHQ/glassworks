@@ -15,12 +15,16 @@ import android.view.WindowInsets
 import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.platform.Platform
+import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
+import dev.glassworks.ui.StackView
 import dev.glassworks.welcome.WelcomeMotion
 import dev.glassworks.welcome.WelcomeScene
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -81,11 +85,57 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     /** What TalkBack makes of the next scene once it's there: its title, as a pane's. */
     private var heard = IMPORTANT_FOR_ACCESSIBILITY_AUTO
 
-    /** [over] takes the whole window, before any scene: where it draws no background of its own, the sky is behind it. */
+    /** The mark of Android's launch picture, still there until the welcome has begun over it. */
+    private var launch: StackView? = null
+
+    /**
+     * The box of the launch picture's mark (values-v31/themes.xml), 200 dp wide. Its plates are lifted as the boot animation
+     * leaves them, and it's those that stand in the middle of the window (branding/boot/splash_mark.py): the box is lower.
+     */
+    private val launched: PlateStack.Place get() {
+        val unit = LAUNCH_DP * dp / 120
+        val lower = (LoadingOverlay.BOOT_LIFTS[0] + LoadingOverlay.BOOT_LIFTS[2]) / 2
+        return PlateStack.Place(width / 2f - 60 * unit, height / 2f + (lower - 60) * unit, unit)
+    }
+
+    /**
+     * [over] takes the whole window, before any scene, and goes on from Android's launch picture: the first picture here is the
+     * same one. The sky's lights come when the welcome brings its own, or as it begins without a background.
+     */
     fun welcome(over: WelcomeScene) {
         welcome = over
         plates.alpha = 0f
+        sky.lights = 0f
+        val still = !Motion.animatorsOn(context)
+        launch = StackView(context).apply {
+            viewBox = true
+            lifts = LoadingOverlay.BOOT_LIFTS
+            glow = LoadingOverlay.BOOT_GLOW
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            this@SetupStage.addView(this, underSheet, LayoutParams((LAUNCH_DP * dp).toInt(), (LAUNCH_DP * dp).toInt()))
+            // Before Android 12 the launch picture is only the night.
+            if (!still && !AppWindow.launchesWithIcon) { alpha = 0f; animate().alpha(1f).setDuration(200).start() }
+        }
         addView(over, underSheet, fill())
+        over.onReady = ::dropLaunch // it has long been covered
+        over.onPlain = { plain(false) }
+        over.show(button = true, boot = { WelcomeScene.Boot(launched) })
+        if (!over.drawsAll) plain(still)
+    }
+
+    /** The welcome has no glass, and so no background: the sky comes up as the launch picture's mark goes. */
+    private fun plain(still: Boolean) {
+        if (still) { sky.lights = 1f; return dropLaunch() }
+        val mark = launch ?: return
+        mark.animate().alpha(0f).setDuration(250).setUpdateListener { sky.lights = maxOf(sky.lights, it.animatedFraction) }
+            .withEndAction { sky.lights = 1f; dropLaunch() }.start()
+    }
+
+    private fun dropLaunch() {
+        val mark = launch ?: return
+        launch = null
+        mark.animate().setUpdateListener(null).cancel()
+        removeView(mark)
     }
 
     private val underSheet get() = sheet?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
@@ -99,6 +149,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         }
         over.gone()
         removeView(over)
+        dropLaunch()
+        sky.lights = 1f
         plates.alpha = 1f
     }
 
@@ -118,12 +170,22 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         next.onceLaidOut {
             if (welcome !== over || scene !== next) return@onceLaidOut
             stand(to)
-            over.leave(at.takeIf { it.unit >= LEAST * dp }, arriving = { plates.alpha = it }, next = {
+            var came = false
+            fun comes() {
+                if (came) return
+                came = true
                 rings.going = to == Pose.FIND
                 if (Motion.animatorsOn(context)) next.animate().alpha(1f).setDuration(500).start() else next.alpha = 1f
+            }
+            over.leave(at.takeIf { it.unit >= LEAST * dp }, arriving = {
+                plates.alpha = it
+                if (it > 0f) comes()
+            }, next = {
+                sky.lights = 1f // under the glass, which covers it yet
+                if (over.drawsAll) comes() // else the welcome's own words are still going
             }) {
                 dropWelcome()
-                next.alpha = 1f
+                comes()
                 follow(next)
                 if (pose == to) seek(to == Pose.FIND)
             }
@@ -335,6 +397,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                 is SetupScene -> { val x = if (beside) width - safe.right - w else safe.left + (areaW - w) / 2; child.layout(x, safe.top, x + w, safe.top + h) }
                 aside -> { val y = safe.top + (areaH - h) / 2; child.layout(safe.left, y, safe.left + w, y + h); child.clipBounds = Rect(0, -h, w, 2 * h) }
                 is DashboardLeaf -> child.layout(safe.left, safe.top, safe.left + w, safe.top + h)
+                launch -> { val x = launched.left.roundToInt(); val y = launched.top.roundToInt(); child.layout(x, y, x + w, y + h) }
                 else -> child.layout(0, 0, w, h)
             }
         }
@@ -358,6 +421,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     private companion object {
         /** The lowest point of the plates in their box of 120. */
         const val BOTTOM = 110f
+
+        const val LAUNCH_DP = 200f
 
         /** Smaller than this they say nothing, and leave. */
         const val LEAST = 0.5f

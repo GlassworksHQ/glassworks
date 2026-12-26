@@ -355,6 +355,57 @@ class SetupFlowTest {
         assertTrue("its plates are lit", plates.plates.all { it.look.empty > 0f || it.look.glass > 0f })
     }
 
+    /** The welcome's screen as it begins, before a frame has been drawn or a clock has moved. */
+    private fun first(): dev.glassworks.ui.StackView {
+        animated = true
+        unseen()
+        assertTrue(FirstRun.open(app))
+        controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
+        controller.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        controller.setup()
+        return views(activity.window.decorView).filterIsInstance<dev.glassworks.ui.StackView>().single()
+    }
+    private val lights get() = views(activity.window.decorView).filterIsInstance<SetupSky>().single().lights
+
+    /** Android's launch picture is the mark in the middle of the window, 200 dp for its box, on the plain night. */
+    @Test fun theFirstPictureIsTheLaunchPicture() {
+        val mark = first()
+        val decor = activity.window.decorView
+        val dp = app.resources.displayMetrics.density
+        assertEquals(1f, mark.alpha, 0f)
+        assertEquals("no light of the sky's yet", 0f, lights, 0f)
+        idle(0) // its first layout
+        assertEquals(listOf((200 * dp).toInt(), (200 * dp).toInt()), listOf(mark.width, mark.height))
+        // Its box is 9.2 dp under the middle, and its plates are lifted: the drawable of values-v31/themes.xml has both.
+        assertEquals(listOf(decor.width / 2, decor.height / 2 + (9.18f * dp).toInt()), listOf((mark.left + mark.right) / 2, (mark.top + mark.bottom) / 2))
+        assertTrue("as the launch picture draws it", mark.viewBox && mark.lifts.contentEquals(floatArrayOf(7.16f, 4.46f, 3.86f)) && mark.glow == 0.9f)
+        idle(600)
+        assertEquals("they come with the welcome's own first pictures", 1f, lights, 0f)
+        assertEquals(emptyList<View>(), views(decor).filterIsInstance<dev.glassworks.ui.StackView>())
+    }
+
+    /** Before Android 12 the launch picture is the night alone. */
+    @Config(sdk = [29])
+    @Test fun withoutAMarkInTheLaunchPictureItComesUp() {
+        assertEquals(0f, first().alpha, 0f)
+        idle(600)
+        assertEquals(1f, lights, 0f)
+    }
+
+    /** The plain welcome has no glass over the question: its words have gone before the question's come. */
+    @Test fun theQuestionsWordsWaitForTheWelcomes() {
+        leaving(null)
+        fun word(text: String) = views(activity.window.decorView).filterIsInstance<TextView>().filter { it.text.toString() == text }
+        var came = false
+        repeat(120) {
+            idle(0)
+            val gone = !welcomes() || (word("Welcome to\nGlassworks") + word("Get started")).all { it.alpha == 0f || it.visibility != View.VISIBLE }
+            if ((scenes.singleOrNull()?.alpha ?: 0f) > 0f) { came = true; assertTrue("both at once", gone) }
+        }
+        assertTrue(came)
+        onlyThe("How will you use Glassworks?")
+    }
+
     /** Its glass covers what's under it for half a second after the question's words begin to come. */
     @Test fun theQuestionComesInOverTheWelcome() {
         leaving()
@@ -363,6 +414,7 @@ class SetupFlowTest {
         assertEquals(listOf("PlateStack", "WelcomeScene", "SetupScene", "SignInSheet"), order.takeLast(4))
         assertEquals("TalkBack waits", View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, scenes.single().importantForAccessibility)
         until("the question", ms = 50) { !welcomes() }
+        idle(600)
         onlyThe("How will you use Glassworks?")
     }
 
@@ -374,6 +426,7 @@ class SetupFlowTest {
         assertTrue("${button.alpha}", button.alpha < 1f)
         tap("Get started")
         until("the question", ms = 50) { !welcomes() }
+        idle(600)
         onlyThe("How will you use Glassworks?")
     }
 
@@ -418,6 +471,7 @@ class SetupFlowTest {
         until("its words", ms = 100) { views(activity.window.decorView).filterIsInstance<TextView>().any { it.text.toString() == "Get started" && it.alpha == 1f } }
         tap("Get started")
         until("the question", ms = 50) { !welcomes() }
+        idle(600)
         val scenes = views(activity.window.decorView).filterIsInstance<SetupScene>()
         assertEquals("one scene, the question", listOf("How will you use Glassworks?"), scenes.map { it.title })
         assertEquals(1f, scenes.single().alpha, 0f)

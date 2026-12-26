@@ -102,7 +102,7 @@ class FirstRunTest {
         val c = Robolectric.buildActivity(MainActivity::class.java, intent).create()
         open += c
         val asked = PocketSetupActivity::class.java.name in started()
-        assertEquals("it hands over at once, or stays", asked, c.get().isFinishing)
+        if (!asked) assertFalse("it stays", c.get().isFinishing)
         val service = shadowOf(app).nextStartedService?.component?.className
         if (asked) {
             assertNull("no service", service)
@@ -112,6 +112,34 @@ class FirstRunTest {
             assertEquals("a panel's page", sessions + 1, GeckoShadows.sessions.size)
         }
         return asked
+    }
+
+    /**
+     * From the launch picture into the setup, in a task of its own: nothing slides, no other launch picture comes, and the
+     * first one stays until the setup covers it. It draws nothing itself, and nothing of a panel starts.
+     */
+    @Test fun theSetupTakesOverFromTheLaunchPicture() {
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        open += c
+        val setup = generateSequence { shadowOf(app).nextStartedActivity }.single { it.component?.className == PocketSetupActivity::class.java.name }
+        assertEquals(Intent.FLAG_ACTIVITY_NO_ANIMATION, setup.flags)
+        val info = app.packageManager.getActivityInfo(setup.component!!, 0)
+        val none = app.resources.newTheme().apply { applyStyle(info.themeResource, true) }.obtainStyledAttributes(intArrayOf(android.R.attr.windowDisablePreview))
+        assertTrue(none.getBoolean(0, false))
+        none.recycle()
+        c.start().resume()
+        assertTrue("it draws nothing over the launch picture", c.get().window.decorView.viewTreeObserver.dispatchOnPreDraw())
+        assertFalse("not before it's covered", c.get().isFinishing)
+        c.pause()
+        c.saveInstanceState(android.os.Bundle()).stop()
+        assertTrue(c.get().isFinishing)
+        assertNull("no service", shadowOf(app).nextStartedService)
+    }
+
+    @Test fun theWallPanelComesWithoutASlide() {
+        tap(setup(), "Wall panel")
+        val panel = generateSequence { shadowOf(app).nextStartedActivity }.single { it.component?.className == MainActivity::class.java.name }
+        assertEquals(Intent.FLAG_ACTIVITY_NO_ANIMATION, panel.flags)
     }
 
     private fun setup(): PocketSetupActivity {
