@@ -91,10 +91,11 @@ class PictureElementsLookTest {
             state("alarm_control_panel.a", "triggered") to "state-alarm_control_panel-triggered-color",
             state("lock.a", "unlocked") to "state-lock-unlocked-color",
             state("switch.a", "on") to "state-switch-active-color",
-            state("light.a", "unavailable") to "state-unavailable-color",
         )) assertEquals("$s", hex(HaStateColor.property(ctx, name)!!), hex(tint(s)))
         for (s in listOf(state("light.a", "off"), state("sensor.t", "21"), state("climate.a", "heat", "hvac_action" to "idle"), state("switch.a", "off")))
             assertEquals("$s", hex(plain), hex(tint(s)))
+        val gone = state("light.a", "unavailable")
+        for (e in listOf("", ", \"state_color\": false")) assertEquals("unavailable$e", hex(HaStateColor.of(ctx, gone)!!), hex(tint(gone, "\"type\": \"state-icon\"$e")))
         assertEquals("state_color: false", hex(plain), hex(tint(lamp, "\"type\": \"state-icon\", \"state_color\": false")))
         assertEquals("an icon has the text's color, whatever its entity's state", hex(ctx.theme.primaryTextColor), hex(tint(lamp, "\"type\": \"icon\", \"icon\": \"mdi:lamp\"")))
     }
