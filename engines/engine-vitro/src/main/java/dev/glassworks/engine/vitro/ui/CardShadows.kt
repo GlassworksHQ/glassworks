@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.ui
 
+import android.annotation.TargetApi
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -11,8 +12,10 @@ import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RenderNode
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +24,7 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.SwipeCardView
+import dev.glassworks.platform.Platform
 import java.util.WeakHashMap
 
 /**
@@ -173,6 +177,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         var back: HaCardDrawable? = null
         var tinted = false
         private var shadows: BoxShadows? = null
+        private var shaped = 0
 
         /** It overlaps a card before it: what of its shadow lies on that one isn't worked out, so it draws its own. */
         var overlaps = false
@@ -208,6 +213,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val wasShown = shown
             val hadBack = back
             val wasTinted = tinted
+            val wasShaped = shaped
             val s = card.background as? HaCardDrawable
             val casts = s != null && (s.shadowElsewhere || s.drawsShadow || card.elevation > 0f) && s.canCast
             val moved = moves
@@ -216,8 +222,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             place(ground, holders)
             if (s != null) alpha *= s.alpha / 255f
             back = s
+            shaped = s?.shaped ?: 0
             tinted = Color.alpha(s?.glassFill ?: 0) > 0
-            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadBack !== back || wasTinted != tinted || before != box
+            val placed = hadSurface !== surface || hadShadows !== shadows || wasShown != shown || hadBack !== back || wasTinted != tinted || wasShaped != shaped || before != box
             val now = SystemClock.uptimeMillis()
             val looks = hadMatrix != matrix || hadAlpha != alpha
             if (looks) movedAt = now
@@ -341,7 +348,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (p.onlyPlaced(moved)) { p.touched(came); p.waits = true } else now = true
             }
             if (placed) order()
-            if (now) draw() else if (placed || !waiting.isEmpty) defer() else if (most == Change.MOVE) moving.invalidateSelf()
+            if (now) draw() else if (placed || !waiting.isEmpty) defer() else if (most == Change.MOVE) moving.renew()
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (pieces.any { it.moves }) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
         }
@@ -394,10 +401,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             recorded++
             waiting.setEmpty()
             for (p in pieces) p.waits = false
-            under.invalidateSelf()
-            over.invalidateSelf()
+            under.renew()
+            over.renew()
             view.overlay.remove(moving)
-            if (pieces.any { it.moves }) { moving.setBounds(0, 0, view.width, view.height); view.overlay.add(moving) }
+            if (pieces.any { it.moves }) { moving.setBounds(0, 0, view.width, view.height); moving.renew(); view.overlay.add(moving) }
         }
 
         /** A card is growing: its shadow is drawn once more when that's over ([BoxShadows.draw]). */
@@ -466,7 +473,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         }
     }
 
-    /** What [shadows] draws, over [inner]: the view's own background, for the ones under its cards. */
+    /**
+     * What [shadows] draws, over [inner]: the view's own background, for the ones under its cards. A view that gets another card records
+     * all of its background again, and so does a piece of glass that changes. The shadows are in a recording of their own, so that's only
+     * put in place then ([Kept]): they're drawn again when they change ([renew]). Below Android 10 they're drawn each time.
+     */
     internal class Sheet(private val shadows: (Canvas) -> Unit) : Drawable(), Drawable.Callback {
         var inner: Drawable? = null
             set(value) {
@@ -478,14 +489,27 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 invalidateSelf()
             }
 
+        /** The shadows' recording, a [Kept], and whether it's out of date. */
+        private var kept: Any? = null
+        private var stale = true
+
+        /** The shadows changed. */
+        fun renew() {
+            stale = true
+            invalidateSelf()
+        }
+
         override fun onBoundsChange(bounds: Rect) { inner?.bounds = bounds }
 
         override fun draw(canvas: Canvas) {
             inner?.draw(canvas)
-            shadows(canvas)
+            if (!Platform.hasRenderNode || !canvas.isHardwareAccelerated || bounds.isEmpty) return shadows(canvas)
+            val kept = kept as Kept? ?: Kept().also { kept = it }
+            kept.draw(canvas, bounds, stale, shadows)
+            stale = false
         }
 
-        /** The glass or the picture in here changed: the shadows between them are recorded again, too. */
+        /** The glass or the picture in here changed. Below Android 10 the shadows are recorded again with it. */
         override fun invalidateDrawable(who: Drawable) {
             recorded++
             invalidateSelf()
@@ -498,6 +522,21 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    /** A recording of what's drawn, where [Platform.hasRenderNode]. */
+    @TargetApi(Build.VERSION_CODES.Q)
+    private class Kept {
+        private val node = RenderNode("card shadows").apply { clipToBounds = false }
+
+        fun draw(canvas: Canvas, bounds: Rect, stale: Boolean, shadows: (Canvas) -> Unit) {
+            node.setPosition(0, 0, bounds.right, bounds.bottom)
+            // Android can have thrown it away, short of memory.
+            if (stale || !node.hasDisplayList()) {
+                try { shadows(node.beginRecording()) } finally { node.endRecording() }
+            }
+            canvas.drawRenderNode(node)
+        }
     }
 
     internal companion object {

@@ -153,7 +153,12 @@ class HaCardDrawable : GradientDrawable {
         solidStroke = solid
     }
 
+    /** Counts the changes of the corners and the shape, which a shadow drawn elsewhere follows ([CardShadows]). */
+    internal var shaped = 0
+        private set
+
     override fun setCornerRadius(radius: Float) {
+        if (radius != this.radius || radii != null) shaped++
         this.radius = radius
         radii = null
         pathsDirty = true
@@ -161,6 +166,7 @@ class HaCardDrawable : GradientDrawable {
     }
 
     override fun setCornerRadii(radii: FloatArray?) {
+        if (!radii.contentEquals(this.radii)) shaped++
         this.radii = radii?.copyOf()
         if (radii == null) radius = 0f
         pathsDirty = true
@@ -168,6 +174,7 @@ class HaCardDrawable : GradientDrawable {
     }
 
     override fun setShape(shape: Int) {
+        if (rectangle != (shape == RECTANGLE)) shaped++
         rectangle = shape == RECTANGLE
         pathsDirty = true
         super.setShape(shape)

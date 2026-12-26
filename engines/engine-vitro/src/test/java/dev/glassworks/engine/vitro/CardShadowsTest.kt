@@ -477,6 +477,42 @@ class CardShadowsTest {
         }
     }
 
+    /** Cards whose shadow is drawn as the view records its background and its foreground again, as Android does whenever it gets a card or its glass changes. */
+    private fun castAgain(): Int {
+        val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
+        val before = CardShadows.cast
+        val node = android.graphics.RenderNode("test").apply { setPosition(0, 0, ground.width, ground.height) }
+        val canvas = node.beginRecording()
+        assertTrue(canvas.isHardwareAccelerated)
+        // As the view does before it draws them.
+        for (sheet in listOfNotNull(ground.background, ground.foreground)) { sheet.setBounds(0, 0, ground.width, ground.height); sheet.draw(canvas) }
+        node.endRecording()
+        return CardShadows.cast - before
+    }
+
+    /** From Android 10 on the shadows are kept: a batch out of sight draws none again, whatever the glass does, and a change draws them. */
+    @Test fun theShadowsAreKept() {
+        for (glassy in listOf(false, true)) {
+            if (glassy) glass("0 0 0 6px rgb(255,0,0)", scrolls = true, count = many) else show(long)
+            val batches = batches(30, 5)
+            assertTrue("glass $glassy: at first", castAgain() > 0)
+            assertEquals("glass $glassy: nothing changed", 0, castAgain())
+            assertEquals("glass $glassy: after each batch", List(batches.size) { 0 }, batches.map { it(); castAgain() })
+            ShadowLooper.idleMainLooper(CardShadows.WAIT_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertTrue("glass $glassy: all at the end", castAgain() >= many)
+            assertEquals("glass $glassy: once", 0, castAgain())
+            cards[0].offsetTopAndBottom(-1)
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("glass $glassy: one laid out elsewhere", castAgain() > 0)
+            (cards[0].background as HaCardDrawable).cornerRadius = 3f
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("glass $glassy: other corners", castAgain() > 0)
+        }
+    }
+
+    /** Below it they're drawn along, and none is missing. */
+    @Test @Config(sdk = [28]) fun belowAndroid10TheyAreDrawnAlong() = show("""{"type":"masonry","cards":[$stacked]}""").run { assertOnGround(5) }
+
     /** Who scrolls down before the page is complete finds the shadows there in the same frame. */
     @Test fun aScrollWhileThePageIsBuiltFindsThem() {
         show(long)
