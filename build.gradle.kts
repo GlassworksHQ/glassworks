@@ -51,6 +51,13 @@ allprojects {
         addTestListener(guard)
         doFirst { guard.reset() }
         doLast { logger.lifecycle("$path: ${guard.finish(path)}") }
+        // Only on CI: a debugger's breakpoint is silent too.
+        if (providers.environmentVariable("CI").isPresent) {
+            fun seconds(name: String, default: Long) = providers.gradleProperty(name).map(String::toLong).getOrElse(default)
+            val watch = TestHangWatch(path, logger, seconds("testSilenceSeconds", 300), seconds("testLimitSeconds", 1200))
+            addTestListener(watch)
+            doFirst { watch.start() }
+        }
     }
 }
 
@@ -324,6 +331,81 @@ class TestProcessGuard : TestListener {
     private fun isProcess(d: TestDescriptor) = d.isComposite && d.className == null && d.parent != null && d.parent?.parent == null && d.name.startsWith("Gradle Test Executor")
 
     private fun described(process: TestDescriptor) = process.name + (lastSkipped[process]?.let { ", during $it" } ?: ", between two tests")
+}
+
+/**
+ * Names each test class as it starts, and ends a test process that hangs (#4577, docs/ci.md, "A test process that hangs"):
+ * no test of it has started or ended for [silence] seconds, and it hardly computes, so its tests wait for something that
+ * won't come. One that computes may be a long test, so it gets until [limit]. The log then has the test that ran and all
+ * the process's threads, and the task fails.
+ */
+class TestHangWatch(private val task: String, private val logger: Logger, private val silence: Long, private val limit: Long) : TestListener {
+    /** What a test process last said it did, and when. [cpu], its processor time in ms, and [at] are from the last look at a silent one. */
+    private class Process(val since: Long, val doing: String, var cpu: Long = -1, var at: Long = 0)
+
+    private val running = HashMap<String, Process>()
+    private var timer: java.util.Timer? = null
+
+    @Synchronized
+    fun start() {
+        running.clear()
+        timer?.cancel()
+        // It wakes five times in [silence], and is a daemon thread, so it can't hold Gradle.
+        timer = java.util.Timer("test-hang-watch", true).also { t ->
+            t.schedule(object : java.util.TimerTask() {
+                override fun run() { runCatching { look() }.onFailure { logger.warn("$task: the hang watch failed: $it") } }
+            }, silence * 200, silence * 200)
+        }
+    }
+
+    override fun beforeSuite(suite: TestDescriptor) {
+        suite.className?.let { logger.lifecycle("$task: $it") }
+        event(suite, "at the start of ${suite.className ?: suite.name}")
+    }
+
+    override fun beforeTest(test: TestDescriptor) = event(test, "in ${test.className}.${test.name}")
+
+    override fun afterTest(test: TestDescriptor, result: TestResult) = event(test, "after ${test.className}.${test.name}")
+
+    override fun afterSuite(suite: TestDescriptor, result: TestResult) = event(suite, "after ${suite.className ?: suite.name}", ended = suite.className == null)
+
+    @Synchronized
+    private fun event(d: TestDescriptor, doing: String, ended: Boolean = false) {
+        if (d.parent == null) { if (ended) { timer?.cancel(); running.clear() }; return }
+        val name = generateSequence(d) { it.parent }.map { it.name }.firstOrNull { it.startsWith("Gradle Test Executor") } ?: return
+        if (ended) running.remove(name) else running[name] = Process(System.nanoTime(), doing)
+    }
+
+    @Synchronized
+    private fun look() {
+        for ((name, p) in running.toMap()) {
+            val now = System.nanoTime()
+            val quiet = (now - p.since) / 1_000_000_000
+            if (quiet < silence) continue
+            // Gradle gives the process its name as the last argument.
+            val process = ProcessHandle.current().descendants().filter { it.info().arguments().orElse(emptyArray()).lastOrNull()?.trim('\'') == name }.findFirst().orElse(null)
+                ?: throw GradleException("no process is $name, silent for $quiet s ${p.doing}")
+            val cpu = process.info().totalCpuDuration().map { it.toMillis() }.orElse(0)
+            // Less than a twentieth of one processor since the last look is waiting. The first look only takes the time.
+            val waits = p.cpu >= 0 && cpu - p.cpu < (now - p.at) / 1_000_000 / 20
+            p.cpu = cpu
+            p.at = now
+            if (!waits && quiet < limit) continue
+            logger.error("$task: $name, ${p.doing}, has been silent for $quiet s. " +
+                (if (waits) "It hardly computes, so it waits for something that won't come." else "It computes, but no test may take that long.") +
+                " It's ended here, with $cpu ms of processor time. Its threads:\n${threads(process.pid())}")
+            process.destroyForcibly()
+            running.remove(name)
+        }
+    }
+
+    private fun threads(pid: Long): String {
+        val out = File.createTempFile("threads", ".txt")
+        val jcmd = ProcessBuilder("${System.getProperty("java.home")}/bin/jcmd", "$pid", "Thread.print", "-l").redirectErrorStream(true).redirectOutput(out).start()
+        val answered = jcmd.waitFor(30, java.util.concurrent.TimeUnit.SECONDS)
+        if (!answered) jcmd.destroyForcibly()
+        return (out.readText() + if (answered) "" else "\njcmd got no answer in 30 s: the process can't stop its own threads.").also { out.delete() }
+    }
 }
 
 /** The licence URLs a library's POM may name in `extraLicenses`, by SPDX id. */
