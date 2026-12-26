@@ -93,5 +93,6 @@
   "camera.setup.use.presence": "Notar pessoas",
   "camera.setup.use.presenceDetail": "Liga a tela quando você chega. Nenhuma imagem sai do painel.",
   "camera.setup.use.camera": "Notar pessoas e tirar fotos",
-  "camera.setup.use.cameraDetail": "O Home Assistant também pode mostrar o que a câmera vê. O vídeo ao vivo fica desligado até você ligar."
+  "camera.setup.use.cameraDetail": "O Home Assistant também pode mostrar o que a câmera vê. O vídeo ao vivo fica desligado até você ligar.",
+  "camera.setup.recommended": "Recomendado"
 }

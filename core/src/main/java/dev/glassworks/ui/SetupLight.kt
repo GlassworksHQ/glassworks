@@ -27,8 +27,26 @@ data class SetupLight(val a: Int, val middle: Int, val b: Int) {
             val q = color(accent)?.takeIf(::glows)
             val a = p ?: q ?: return null
             val b = q ?: a
-            return SetupLight(a, mix(a, b, 0.5f), b)
+            return SetupLight(a, middle(a, b), b)
         }
+
+        /**
+         * The color between [a] and [b]: their mix where they're near each other. Two that are far apart would only make mud,
+         * and Home Assistant's own blue and orange are: there it's [a] once more, a little deeper. From 60 to 90 degrees of hue
+         * the one turns into the other. Everything that is lit in setup takes it from here.
+         */
+        fun middle(a: Int, b: Int): Int {
+            val x = FloatArray(3).also { Color.colorToHSV(a, it) }
+            val y = FloatArray(3).also { Color.colorToHSV(b, it) }
+            // A gray has no hue to be far from.
+            if (x[1] < GRAY || y[1] < GRAY) return mix(a, b, 0.5f)
+            val far = Math.abs(x[0] - y[0]).let { minOf(it, 360f - it) }
+            val k = ((far - 60f) / 30f).coerceIn(0f, 1f)
+            return mix(mix(a, b, 0.5f), UplightMath.deepened(a, DEEPER), k * k * (3 - 2 * k))
+        }
+
+        private const val GRAY = 0.12f
+        private const val DEEPER = 1.7
 
         /** `#rgb`, `#rrggbb` (with or without its alpha) and `rgb(r, g, b)`: what themes write. Anything else is null. */
         private fun color(css: String?): Int? {

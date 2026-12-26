@@ -93,5 +93,6 @@
   "camera.setup.use.presence": "Zauważać ludzi",
   "camera.setup.use.presenceDetail": "Włącza ekran, gdy podchodzisz. Żaden obraz nie opuszcza panelu.",
   "camera.setup.use.camera": "Zauważać ludzi i robić zdjęcia",
-  "camera.setup.use.cameraDetail": "Home Assistant może też pokazać, co widzi kamera. Wideo na żywo jest wyłączone, dopóki go nie włączysz."
+  "camera.setup.use.cameraDetail": "Home Assistant może też pokazać, co widzi kamera. Wideo na żywo jest wyłączone, dopóki go nie włączysz.",
+  "camera.setup.recommended": "Zalecane"
 }

@@ -29,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.SignInServer
+import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
@@ -1118,6 +1119,9 @@ class SetupOverlay(
 
     // ---- what the stack does at this step
 
+    /** The dashboard that was picked last, by its name. */
+    private var opens: String? = null
+
     /** What the last draw has the stack hold up, and how it's going: it looks for something ([seeks]), it went wrong ([trouble]), the light goes low ([low]). */
     private var held: SetupStage.Held? = null
     private var seeks = false
@@ -1250,7 +1254,7 @@ class SetupOverlay(
         if (shown == null) return
         if (shown == SetupFlow.DONE) {
             cardTitle.put(T("onboarding.done.title"))
-            cardBody.put(T("onboarding.done.opening"))
+            cardBody.put(opens?.let { T("onboarding.done.opening_name", "name" to it) } ?: T("onboarding.done.opening"))
             status.visibility = View.GONE
             setContent(null)
             // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
@@ -1772,7 +1776,7 @@ class SetupOverlay(
         override fun redraw() { model?.let { bind(it, stepChanged = false) } }
         override fun next() { if (model?.preview == true) advance() else { viewing = null; onStepDone?.invoke() } }
         override fun picked(on: Boolean) { if (picked.put(pane, on) != on) model?.let(::bindStage) }
-        override fun hold(picture: Bitmap, name: String) { held = SetupStage.Held.Dashboard(picture, name) }
+        override fun hold(picture: Bitmap, name: String) { held = SetupStage.Held.Dashboard(picture, name); opens = name.takeIf { it != DashboardOptions.DEFAULT && it != DashboardOptions.CUSTOM } }
         override fun sweep() = stage.sweep()
     }
 

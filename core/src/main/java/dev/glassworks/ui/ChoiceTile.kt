@@ -87,6 +87,14 @@ class ChoiceTile(context: Context, icon: LineIcon, private val wide: Boolean, pr
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    /** Whether its line would fit on one in a tile [width] pixels wide, with letters [sp] large. */
+    fun oneLine(width: Int, sp: Float): Boolean {
+        val p = android.text.TextPaint(line.paint).apply { textSize = sp * resources.displayMetrics.scaledDensity }
+        return p.measureText(line.text.toString()) <= width - paddingLeft - paddingRight - g.px(ICON + if (wide) 14f else 12f)
+    }
+
+    fun lineSize(sp: Float) { if (line.textSize != sp * resources.displayMetrics.scaledDensity) line.textSize = sp }
+
     private var quietBadge = false
     private var room = 0
 

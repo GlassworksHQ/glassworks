@@ -94,5 +94,6 @@
   "camera.setup.use.presence": "Notice people",
   "camera.setup.use.presenceDetail": "Turns the screen on when you walk up. No picture leaves the panel.",
   "camera.setup.use.camera": "Notice people and take pictures",
-  "camera.setup.use.cameraDetail": "Home Assistant can also show what the camera sees. Live video stays off until you turn it on."
+  "camera.setup.use.cameraDetail": "Home Assistant can also show what the camera sees. Live video stays off until you turn it on.",
+  "camera.setup.recommended": "Recommended"
 }

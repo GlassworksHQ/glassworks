@@ -527,8 +527,10 @@ class SetupStage(context: Context) : View(context) {
     private fun link(on: Boolean?) {
         if (on == null) { devices.forEach { clock.to(it.gone, 1f, 260f, LINEAR) }; if (clock.still) devices = emptyList(); return }
         if (devices.isEmpty() || devices.first().gone.goal > 0f) {
-            val k = (if (shape.over) .86f else 1f) * min(shape.rest.unit / 1.9f, 1.48f)
-            devices = DEVICES.map { (icon, wide, tall) -> (if (shape.over) tall else wide).let { (x, y) -> Device(icon, (shape.rest.x + x * k) * dp, (shape.rest.y + y * k) * dp) } }
+            // Around the stack: as far from it as the screen is wide, where they're over the words.
+            val k = if (max(shape.width, shape.height) > 1_000f) 1.48f else if (shape.over) .86f * min(1f, shape.width / 390f) else min(shape.rest.unit / 1.9f, 1.48f)
+            val least = (if (shape.scale > 1f) 29f else 21f) + 6f // never past the edge
+            devices = DEVICES.map { (icon, wide, tall) -> (if (shape.over) tall else wide).let { (x, y) -> Device(icon, (shape.rest.x + x * k) * dp, max(least, shape.rest.y + y * k) * dp) } }
             devices.forEachIndexed { j, d -> clock.to(d.t, 1f, 520f, LINEAR, 300f + 70f * j) }
         }
         devices.forEachIndexed { j, d ->

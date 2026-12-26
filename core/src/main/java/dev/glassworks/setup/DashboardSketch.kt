@@ -58,7 +58,8 @@ class DashboardSketch(context: Context) {
             fill.color = 0x33FFFFFF
             c.drawRoundRect(x + u, y, x + cw * 0.4f, y + 2.6f * u, 1.3f * u, 1.3f * u, fill)
             y += 6.5f * u
-            for (kind in rows[k]) {
+            // On a narrow screen the other columns come below, as in Home Assistant.
+            for (kind in rows.filterIndexed { i, _ -> i % columns == k }.joinToString("")) {
                 if (y > h) break
                 val tall = 14 * u * DashboardOutline.high(kind) + gap * (DashboardOutline.high(kind) - 1)
                 val hue = HUES[(k + y.toInt()) % HUES.size]

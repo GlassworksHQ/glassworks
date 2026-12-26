@@ -283,5 +283,6 @@
   "onboarding.phone.discovered": "Entdeckt",
   "onboarding.phone.add": "Hinzufügen",
   "onboarding.phone.integration": "ESPHome",
-  "onboarding.wifi.close": "Schließen"
+  "onboarding.wifi.close": "Schließen",
+  "onboarding.done.opening_name": "{name} öffnet sich."
 }

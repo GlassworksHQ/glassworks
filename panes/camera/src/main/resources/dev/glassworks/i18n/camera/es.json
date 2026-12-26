@@ -93,5 +93,6 @@
   "camera.setup.use.presence": "Notar a las personas",
   "camera.setup.use.presenceDetail": "Enciende la pantalla cuando te acercas. Ninguna imagen sale del panel.",
   "camera.setup.use.camera": "Notar a las personas y hacer fotos",
-  "camera.setup.use.cameraDetail": "Home Assistant también puede mostrar lo que ve la cámara. El vídeo en directo sigue apagado hasta que lo actives."
+  "camera.setup.use.cameraDetail": "Home Assistant también puede mostrar lo que ve la cámara. El vídeo en directo sigue apagado hasta que lo actives.",
+  "camera.setup.recommended": "Recomendado"
 }

@@ -389,7 +389,10 @@ internal class SetupGrid(context: Context) : ViewGroup(context) {
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         columns = if ((w - gap) / 2 >= (least * resources.configuration.fontScale.coerceAtLeast(1f)).toInt()) 2 else 1
         val own = (w - gap * (columns - 1)) / columns
-        for (i in 0 until childCount) (getChildAt(i) as? ChoiceTile)?.room(tight)
+        val tiles = (0 until childCount).mapNotNull { getChildAt(it) as? ChoiceTile }
+        tiles.forEach { it.room(tight) }
+        // A touch smaller, all of them, where that keeps every line in one.
+        SMALLER.firstOrNull { sp -> tiles.all { it.oneLine(own, sp) } }.let { sp -> tiles.forEach { it.lineSize(sp ?: SMALLER[0]) } }
         heights.clear()
         for (row in (0 until childCount).chunked(columns)) {
             val tall = row.maxOf { getChildAt(it).run { measure(exactly(own), free); measuredHeight } }
@@ -407,5 +410,8 @@ internal class SetupGrid(context: Context) : ViewGroup(context) {
         }
     }
 
-    private companion object { const val ROOMY = 8 }
+    private companion object {
+        const val ROOMY = 8
+        val SMALLER = floatArrayOf(13.5f, 13.25f, 13f, 12.75f, 12.5f)
+    }
 }

@@ -93,5 +93,6 @@
   "camera.setup.use.presence": "Notare le persone",
   "camera.setup.use.presenceDetail": "Accende lo schermo quando ti avvicini. Nessuna immagine lascia il pannello.",
   "camera.setup.use.camera": "Notare le persone e scattare foto",
-  "camera.setup.use.cameraDetail": "Home Assistant può anche mostrare cosa vede la telecamera. Il video dal vivo resta spento finché non lo accendi."
+  "camera.setup.use.cameraDetail": "Home Assistant può anche mostrare cosa vede la telecamera. Il video dal vivo resta spento finché non lo accendi.",
+  "camera.setup.recommended": "Consigliato"
 }

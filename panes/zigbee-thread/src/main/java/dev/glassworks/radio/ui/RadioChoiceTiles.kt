@@ -34,8 +34,9 @@ class RadioChoiceTiles(context: Context, private val onPick: (Answer) -> Unit) :
 
     private fun icon(a: Answer) = when (a) {
         Answer.JOIN, Answer.KEEP_BORDER_ROUTER -> LineIcon.THREAD
-        Answer.COORDINATE, Answer.KEEP_ZIGBEE_REPEATER -> LineIcon.ZIGBEE
-        Answer.OFF -> LineIcon.OFF
+        Answer.COORDINATE -> LineIcon.PLUS
+        Answer.KEEP_ZIGBEE_REPEATER -> LineIcon.ZIGBEE
+        Answer.OFF -> LineIcon.CLOCK
     }
 
     private fun words(a: Answer): Pair<String, String> = when (a) {

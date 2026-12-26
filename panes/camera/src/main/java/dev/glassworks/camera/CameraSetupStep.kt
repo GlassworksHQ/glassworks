@@ -70,7 +70,7 @@ class CameraSetupStep(
             for ((use, tile) in tiles) {
                 val presence = use == CameraUse.PRESENCE
                 // Setup's own words for them: Settings and Home Assistant keep the names they have.
-                if (presence) tile.say(cameraText("camera.setup.use.presence"), cameraText("camera.setup.use.presenceDetail"))
+                if (presence) tile.say(cameraText("camera.setup.use.presence"), cameraText("camera.setup.use.presenceDetail"), badge = cameraText("camera.setup.recommended"))
                 else tile.say(cameraText("camera.setup.use.camera"), cameraText("camera.setup.use.cameraDetail"))
                 tile.on = use == chosen
             }

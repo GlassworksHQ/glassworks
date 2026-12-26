@@ -26,12 +26,13 @@ enum class LineIcon(private val d: String) {
     HOME("M4 11l8-7 8 7M6 10v10h12V10"),
     MIC("M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1 -6 0z M5 11a7 7 0 0 0 14 0M12 18v3"),
     PLAY("M7 5l12 7-12 7z"),
+    MUSIC("M9 17.5V6l10-2v11.500M9 17.5a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 0 1 5 0z M19 15.5a2.5 2.5 0 1 1 -5 0a2.5 2.5 0 0 1 5 0z"),
+    PLUS("M12 5v14M5 12h14"),
     BLUETOOTH("M7 8l10 8-5 5V3l5 5-10 8"),
     CAMERA("M5.5 7h8a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1 -2.5 2.5h-8a2.5 2.5 0 0 1 -2.5 -2.5v-5a2.5 2.5 0 0 1 2.5 -2.5z M16 11l5-3v8l-5-3"),
     PERSON("M12 3.5a3.5 3.5 0 1 1 0 7a3.5 3.5 0 0 1 0 -7z M5 20a7 7 0 0 1 14 0"),
     ZIGBEE("M8 8h8L8 16h8 M12 3a9 9 0 1 1 0 18a9 9 0 0 1 0 -18z"),
     THREAD("M6 4.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5z M18 6.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5z M10 15.5a2.5 2.5 0 1 1 0 5a2.5 2.5 0 0 1 0 -5z M8.4 7.6l7.2 1M7 9.3l2.3 6.3M16.2 10.8L11.7 16"),
-    OFF("M12 4v8M7 7a7.5 7.5 0 1 0 10 0"),
     PHOTOS("M6.5 5h11a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-11a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5z M5 17l5-5 4 4 2-2 3 3M15 9h.1"),
     CALL("M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A15 15 0 0 1 4 5a1 1 0 0 1 1-1z"),
     MOON("M19 14.5A8 8 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"),
@@ -94,7 +95,7 @@ enum class LineIcon(private val d: String) {
         /** A pane's icon, from the one its Home Assistant switch has. */
         fun ofPane(mdi: String): LineIcon = when (mdi.removePrefix("mdi:")) {
             "microphone-message", "microphone" -> MIC
-            "music", "speaker" -> PLAY
+            "music", "speaker" -> MUSIC
             "bluetooth" -> BLUETOOTH
             "cctv", "camera" -> CAMERA
             "bell-outline" -> BELL

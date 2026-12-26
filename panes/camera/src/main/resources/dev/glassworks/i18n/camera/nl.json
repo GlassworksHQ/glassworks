@@ -93,5 +93,6 @@
   "camera.setup.use.presence": "Mensen opmerken",
   "camera.setup.use.presenceDetail": "Zet het scherm aan als je eraan komt. Er gaat geen beeld het paneel uit.",
   "camera.setup.use.camera": "Mensen opmerken en foto's maken",
-  "camera.setup.use.cameraDetail": "Home Assistant kan ook laten zien wat de camera ziet. Livebeeld blijft uit tot je het aanzet."
+  "camera.setup.use.cameraDetail": "Home Assistant kan ook laten zien wat de camera ziet. Livebeeld blijft uit tot je het aanzet.",
+  "camera.setup.recommended": "Aanbevolen"
 }
