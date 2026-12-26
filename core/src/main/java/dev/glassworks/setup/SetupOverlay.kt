@@ -994,11 +994,22 @@ class SetupOverlay(
         }
     }
 
-    /** The page just settled. A resumed plate has already stood for its whole hold before the restart. */
+    internal val waitingForLamp get() = screenOn && isShowing && lamp.preparing
+
+    /** The ready signal can come while Vitro's first cards still need layout. Take their picture
+     * after that frame, without waiting a whole polling interval. */
     internal fun dashboardReady() {
         if (!isShowing || model?.step != SetupFlow.DONE || unfolding || page() != PageState.READY) return
         removeCallbacks(opener)
-        unfold()
+        if (!moves()) return unfold()
+        viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                post(opener)
+                return true
+            }
+        })
+        invalidate()
     }
 
     private fun opening(m: Model, holdMs: Long) {

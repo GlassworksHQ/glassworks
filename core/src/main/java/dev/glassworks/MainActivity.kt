@@ -501,6 +501,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
         if (opening != null) {
+            // A scene transition keeps Android's starting window away. Its default enter fade
+            // would still hide the whole view hierarchy, including the page we are about to copy.
+            window.enterTransition = null
+            window.transitionBackgroundFadeDuration = 0
             Log.i(TAG, "Setup screen: opening the dashboard after the app's restart")
             openingAfterRestart = opening
             val model = setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false)
@@ -545,6 +549,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         runtime.panelScreen.hands = remoteHands
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
+                // Leave the handoff picture up while the lamp bakes. Never hold a ready page for it.
+                if (openingAfterRestart != null && !pageShown && setupOverlay.waitingForLamp) return false
                 root.viewTreeObserver.removeOnPreDrawListener(this)
                 OpeningTime.mark(if (openingAfterRestart != null) "plate" else "firstFrame")
                 return true

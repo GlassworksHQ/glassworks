@@ -499,6 +499,8 @@ class Uplight(context: Context) : View(context) {
     private var ready: Baked? = null
     private var prepareFailed = false
 
+    internal val preparing: Boolean get() = prepared != null && ready == null && !prepareFailed
+
     /** Keep one next picture off screen. If asked for while still baking, that same job finishes the change. */
     fun prepare(wash: UplightMath.Wash) {
         val key = key(wash) ?: return

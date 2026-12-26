@@ -58,6 +58,8 @@ class SetupLamp(context: Context) {
     /** New colors are about to spread over the glass (tests). */
     val spreads: Boolean get() = next != null
 
+    internal val preparing get() = light.preparing
+
     fun into(parent: ViewGroup) { parent.addView(night); parent.addView(light) }
 
     fun views(): List<View> = listOf(night, light)

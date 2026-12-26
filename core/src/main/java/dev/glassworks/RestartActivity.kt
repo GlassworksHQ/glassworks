@@ -158,16 +158,16 @@ class OpeningActivity : RestartActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (isFinishing) return
+        val plate = ImageView(this).apply {
+            importantForAccessibility = ImageView.IMPORTANT_FOR_ACCESSIBILITY_NO
+            scaleType = ImageView.ScaleType.FIT_XY
+        }
+        setContentView(plate)
         window.hideBars()
         if (!(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) return
         val bytes = intent.getByteArrayExtra(PLATE) ?: return
         intent.removeExtra(PLATE)
-        val picture = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
-        setContentView(ImageView(this).apply {
-            importantForAccessibility = ImageView.IMPORTANT_FOR_ACCESSIBILITY_NO
-            scaleType = ImageView.ScaleType.FIT_XY
-            setImageBitmap(picture)
-        })
+        plate.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
     }
 
     companion object {
