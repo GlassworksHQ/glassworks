@@ -6,9 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.FloorplanLayout
 import dev.glassworks.engine.vitro.cards.HaStateColor
@@ -19,6 +22,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -30,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /** HA's picture-elements overlays: a bare 40 px state-badge for `state-icon`, a padded 14 px `state-label`. */
 @RunWith(RobolectricTestRunner::class)
@@ -117,6 +122,27 @@ class PictureElementsLookTest {
                 assertEquals("title=$title, width=$exact", Math.round(inner / 2f), plan.measuredHeight)
             }
         }
+    }
+
+    @Test
+    fun anSvgFloorplanKeepsItsOwnRatioAndDrawsAtTheExactColumnsHeight() {
+        val before = VitroCardContext.pendingImageLoads.get()
+        val image = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 100'><rect width='200' height='100'/></svg>"
+        val config = JSONObject("""{"type":"picture-elements","image":"$image","elements":[]}""")
+        val card = PictureElementsCardView(testContext(activity), LovelaceParser.parseCard(config))
+        val slot = object : FrameLayout.LayoutParams(247, ViewGroup.LayoutParams.WRAP_CONTENT), ExactOrigin.WidthCarrier {
+            override var exactWidthPx = 246.7f
+            override var widthKnown = true
+            override var originFraction = 0f
+        }
+        activity.setContentView(FrameLayout(activity).apply { addView(card, slot) })
+        ShadowLooper.idleMainLooper()
+        awaitImageLoads(before)
+        val plan = ParityViews.all(card).filterIsInstance<FloorplanLayout>().single()
+        val bitmap = ((plan.getChildAt(0) as ImageView).drawable as BitmapDrawable).bitmap
+        val height = (slot.exactWidthPx - card.paddingLeft - card.paddingRight) / 2f
+        assertEquals("the SVG sets the shape even after rounding to whole pixels", height, plan.exactHeightPx, 0.001f)
+        assertEquals("draw at the height the plan needs", Math.round(height), bitmap.height)
     }
 
     @Test
