@@ -39,7 +39,6 @@ import colorsys
 import copy
 import datetime
 import functools
-import hashlib
 import json
 import math
 import mimetypes
