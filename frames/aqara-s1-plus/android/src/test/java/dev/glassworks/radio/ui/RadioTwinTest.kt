@@ -273,4 +273,18 @@ class RadioTwinTest {
         assertEquals(RadioTwin.PICK, SettingsChange.shown(twin.filterIsInstance<SettingsItem.Choice>().single()))
         assertTrue("no 'radio is off' while choosing", twin.none { it is SettingsItem.Info })
     }
+
+    /** With the radio Off, its switch leaves the role to pick, and says where: Manage's Overview goes there (#4533). */
+    @Test fun turnedOnWithNoRoleItsSwitchPointsAtThePicker() {
+        val d = def(facts(RadioMode.OFF, status = "ok Off: idle"))
+        fun section() = d.settings().single()
+        assertNull("off: nothing to choose", section().master!!.see)
+        section().master!!.save(true) {}
+        val see = section().master!!.see
+        assertEquals(RadioTwin.ROLE, SettingsChange.titleOf(SettingsChange.find(section(), requireNotNull(see))!!))
+        section().master!!.save(false) {}
+        assertNull("off again", section().master!!.see)
+        val runs = def(facts(RadioMode.ZIGBEE_TCP))
+        assertNull("it has its role", runs.settings().single().master!!.see)
+    }
 }

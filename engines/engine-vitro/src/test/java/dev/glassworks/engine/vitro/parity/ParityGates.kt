@@ -793,6 +793,32 @@ object ParityGates {
     }
 
     /**
+     * One line cut bare at its end, the same but for a character whose middle is on the edge on one side, where the other is
+     * sure of all it shows ([sameButEdge] wants the edge on both): a card's columns end on whole px in Vitro and between them
+     * on the page, so the whole line may lie up to [MAX_TEXT_SIDEWAYS_PX] apart, as every text may, and the edge falls to the
+     * other side of a letter's middle (the "פ" of a Hebrew "מופעל" in five narrow columns, 1.2 px apart and the same to look
+     * at). The end where the text starts, which nothing cuts, is the one that has to stand in the same place: its left, or
+     * the right of a right-to-left text. With the edge at a letter of its own on each side the cuts are a letter apart.
+     */
+    private fun cutAPxApart(web: Run, vitro: Run, webAt: IntArray?, vitroAt: IntArray?): Boolean {
+        val a = web.box ?: return false
+        val b = vitro.box ?: return false
+        if (webAt == null || vitroAt == null || web.lines != 1 || vitro.lines != 1) return false
+        val (sure, edge) = when {
+            web.inner == null && web.outer == null && vitro.inner != null && vitro.outer != null -> web to vitro
+            vitro.inner == null && vitro.outer == null && web.inner != null && web.outer != null -> vitro to web
+            else -> return false
+        }
+        val text = norm(web.text)
+        if (norm(vitro.text) != text || !text.startsWith(norm(web.visible)) || !text.startsWith(norm(vitro.visible))) return false
+        val fromLeft = (b[0] - vitroAt[0]) - (a[0] - webAt[0])
+        // By its first letter, as `dir="auto"` has it.
+        val rtl = text.firstOrNull { it.isLetter() }?.directionality.let { it == CharDirectionality.RIGHT_TO_LEFT || it == CharDirectionality.RIGHT_TO_LEFT_ARABIC }
+        if (abs(if (rtl) fromLeft + b[2] - a[2] else fromLeft) > MAX_TEXT_SIDEWAYS_PX) return false
+        return norm(sure.visible) == norm(requireNotNull(edge.inner)) || norm(sure.visible) == norm(requireNotNull(edge.outer))
+    }
+
+    /**
      * Whether all [run] shows past what the other side has ([matched]) is on the clip's edge, none of it for sure: a line
      * the clip's bottom cuts through the middle ("Novem" at a calendar list's end, #3495). The other side may leave it
      * out, as it may a single character there ([sameButEdge]). What shows for sure on one side only still fails.
@@ -883,7 +909,7 @@ object ParityGates {
             val wv = norm(wr.visible)
             // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
             val symbol = wv.none { it.isLetterOrDigit() }
-            val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex("(?<=^|\\W)" + Regex.escape(wv) + "(?=\\W|$)")
+            val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex(WORD_START + Regex.escape(wv) + WORD_END)
             val inside = if (wv.contains('…')) null else vitro.indices.firstOrNull { k -> !vitro[k].visible.contains('…') && pattern.containsMatchIn(left[k]) }
             if (inside != null) {
                 val range = pattern.find(left[inside])!!.range
@@ -935,7 +961,7 @@ object ParityGates {
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') ->
                         if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
-                    !whole || !sameButEdge(wr, v) || !rehome(sameText) -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    !whole || !(sameButEdge(wr, v) || cutAPxApart(wr, v, webAt, vitroAt)) || !rehome(sameText) -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                     !sameLinesButEdge(wr, v) -> "“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro"
                     else -> null
                 }
@@ -1003,6 +1029,13 @@ object ParityGates {
         }
         return pairs
     }
+
+    /**
+     * Where a word of a longer text starts and ends ([matchTexts]): letters and digits of any script are words, and a number
+     * goes on past its separator. So "21" isn't in "21.5 °C" and "灯" isn't in "客厅灯" (#4409).
+     */
+    private const val WORD_START = """(?<![\p{L}\p{M}\p{N}_])(?<!\p{N}[.,])"""
+    private const val WORD_END = """(?![\p{L}\p{M}\p{N}_])(?![.,]\p{N})"""
 
     /**
      * How many characters two cuts of one text may keep apart and still pass ([cutWithinSlack]). Vitro cuts a one-line

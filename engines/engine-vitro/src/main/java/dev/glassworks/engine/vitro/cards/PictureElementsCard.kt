@@ -375,8 +375,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         view.bindDoubleTapAction(ctx, dbl, entityFor(dbl)) { !missing() }
     }
 
-    private fun tintFor(s: EntityState?): Int = s?.lightTintColor() ?: iconColorFor(ctx, s)
-
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
         // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
@@ -400,7 +398,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
                 // badge was, with no action.
                 val missing = warnsMissing(eid, s)
-                val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { tintFor(s) }
+                val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { rowBadgeTint(ctx, s) }
                 icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
             }
         } else {
@@ -435,16 +433,17 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
 
     private fun plainIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
-        // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335).
+        // `ha-icon`: `--mdc-icon-size` (24 px), in the element's `color` when it has one (#3335), else the text's: hui-icon-element
+        // reads its `entity` only for actions, never for a color (#4515).
         val side = iconPx(el, 24f)
         val box = iconLine(icon, side)
         if (bindOwnActions) bindActions(box, el, "more-info")
-        val color = styleColor(el)
+        val color = styleColor(el) ?: ctx.theme.primaryTextColor
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color ?: tintFor(s)) }
+            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color) }
         } else {
-            icon.setIcon(el.icon ?: "mdi:home", color ?: ctx.theme.primaryTextColor)
+            icon.setIcon(el.icon ?: "mdi:home", color)
         }
         return box
     }
