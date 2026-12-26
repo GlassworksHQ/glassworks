@@ -371,7 +371,7 @@ class WebIslandCardView(
     @Volatile private var backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList())
 
     /** Where the island sat on the view's background when the page was last told ([sendPlace]). Main thread. */
-    private var placeSent: String? = null
+    private var placeSent: IslandGeometry.Place? = null
 
     /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
     private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); spill.check(); true }
@@ -983,9 +983,9 @@ class WebIslandCardView(
 
     /**
      * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
-     * page is connected. A view-sized island is the view, and nothing lies under it. Main thread.
+     * page is active and connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
-    internal fun spillWanted(): Boolean = !fillViewport && islandPage != null && senders.isNotEmpty()
+    internal fun spillWanted(): Boolean = pageActive && !fillViewport && islandPage != null && senders.isNotEmpty()
 
     /**
      * Gives the page what earlier cards spill onto the island, [line] as [spillLine] made it (null: none), to paint under
@@ -1077,11 +1077,10 @@ class WebIslandCardView(
      * unless [force]. Main thread.
      */
     private fun sendPlace(force: Boolean = false) {
-        if (fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
-        val msg = IslandGeometry.placeMessageFor(this, ctx.dp) ?: return
-        val key = msg.toString()
-        if (!force && key == placeSent) return
-        placeSent = key
+        if (force) placeSent = null // A new socket needs a place even if it connects while paused.
+        if (!pageActive || fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
+        val place = placeSent ?: IslandGeometry.Place().also { placeSent = it }
+        val msg = place.changed(this, ctx.dp) ?: return
         senders.forEach { it(msg) }
     }
 

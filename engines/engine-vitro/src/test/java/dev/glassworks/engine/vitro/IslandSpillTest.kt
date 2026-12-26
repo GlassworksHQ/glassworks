@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -311,6 +312,39 @@ class IslandSpillTest {
         val sent = connect(island)
         settle(outer, 200, 100)
         assertEquals(RED, spillOf(sent)!!.getPixel(50, 50))
+    }
+
+    @Test
+    fun theLastSpillClearsAndANewOneAppearsAfterEmptyFrames() {
+        val s = scene(context())
+        val sent = connect(s.island)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+        s.spiller.removeView(s.tile)
+        settle(s.root)
+        assertNull(spillOf(sent))
+        settle(s.root)
+        s.spiller.addView(s.tile)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+    }
+
+    @Test
+    fun aWaitingOrPausedIslandNeedsNoSpillUntilItPaintsAgain() {
+        val s = scene(context())
+        val sent = connect(s.island)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+        s.island.showWaitingError("late")
+        settle(s.root)
+        assertNull(spillOf(sent))
+        s.island.setShown(false)
+        s.island.scriptArrived()
+        settle(s.root)
+        assertNull(spillOf(sent))
+        s.island.setShown(true)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
     }
 
     @Test

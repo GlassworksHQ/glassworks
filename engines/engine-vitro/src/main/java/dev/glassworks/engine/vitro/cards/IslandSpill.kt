@@ -263,11 +263,14 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         if (off) return
         try {
             var h = 0
-            if (!island.isShown || !island.spillWanted()) {
+            if (!island.spillWanted() || !island.isShown) {
                 // Nothing to give a page: no cards held, none watched.
                 if (count != 0 || cards.isNotEmpty()) drop()
             } else {
                 refresh()
+            }
+            // Refresh even an empty list: a newly attached card can spill. Zero clears the last spill once.
+            if (count != 0) {
                 h = 17 + island.width * 3 + island.height * 5 + (cover?.contentHashCode() ?: 0) * 19
                 island.getLocationInWindow(here)
                 for (i in 0 until count) {
@@ -599,6 +602,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
     /** Each card's extent: its box and every view's under it, as each one's own transform draws it. */
     private fun measure() {
         extentsStale = false
+        if (count == 0) return
         val box = RectF()
         val m = Matrix()
         for (i in 0 until count) {
