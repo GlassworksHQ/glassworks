@@ -41,11 +41,11 @@ class BigPicturesTest {
     }
 
     /** Six photos under each other, each a screen high; [scroll] px down. */
-    private fun page(limit: Long? = null, check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
+    private fun page(limit: Long? = null, session: dev.glassworks.engine.vitro.ui.VitroSession = testSession(), check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
         // A tablet's memory: room for all of them.
         val memory = android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_800 * mb }
         org.robolectric.Shadows.shadowOf(a.get().getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).setMemoryInfo(memory)
-        val ctx = testContext(a.get(), EntityStore())
+        val ctx = testContext(a.get(), EntityStore(), session = session)
         limit?.let { ctx.session.big = BigPictures(it) }
         val column = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
         val views = List(6) { View(a.get()).also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, 720)) } }
@@ -209,10 +209,21 @@ class BigPicturesTest {
     }
 
     /** The same plan twice: they do without their colors together, with one copy, and it counts once. */
-    @Test fun aPlanInTwoCardsHasOneCopy() = page(limit = 10 * mb) { scroll, rows ->
+    @Test fun aPlanInTwoCardsHasOneCopy() {
+        val file = android.util.Base64.decode(planPng.substringAfter(','), android.util.Base64.DEFAULT)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex -> ex.sendResponseHeaders(200, file.size.toLong()); ex.responseBody.use { it.write(file) } }
+            start()
+        }
+        try { page(limit = 10 * mb, session = testSession(haBase = "http://127.0.0.1:${server.address.port}", accessToken = { "test-token" }), check = ::oneCopy) } finally { server.stop(0) }
+    }
+
+    private fun oneCopy(scroll: ScrollView, rows: List<SizedPicture>) {
         val seen = arrayOfNulls<Bitmap>(5)
-        for (i in listOf(0, 1)) rows[i].load(planPng) { seen[i] = it }
-        until { seen[0]?.config == Bitmap.Config.RGB_565 && seen[1]?.config == Bitmap.Config.RGB_565 || seen[0] != null && seen[0] === seen[1] }
+        for (i in listOf(0, 1)) rows[i].load("/plan.png") { seen[i] = it }
+        until { seen[0] != null && seen[1] != null }
+        assertTrue("one picture, in full color", seen[0] === seen[1])
+        assertEquals(Bitmap.Config.ARGB_8888, seen[0]!!.config)
         rows[4].load(large) { seen[4] = it }
         until { seen[4] != null }
         scroll.goTo(2)
