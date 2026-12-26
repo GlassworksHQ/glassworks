@@ -534,9 +534,13 @@ internal class EntityRowView(
         }
     }
 
+    /** An entity's picture fills the 40 px badge, which starts 8 px before the icon: its size and its left edge, px. */
+    internal val pictureSize = ctx.span(16f, 56f)
+    internal val pictureLeft: Int get() = if (rtl) iconLeft + iconSize + iconMarginStart - pictureSize else iconLeft - iconMarginStart
+
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
     private fun drawIcon(canvas: Canvas) {
-        if (badgePicture?.draw(canvas, iconLeft - iconMarginStart, pictureTop, minRowHeight) == true) return
+        if (badgePicture?.draw(canvas, pictureLeft, pictureTop, pictureSize) == true) return
         val src = iconPath ?: MdiIcons.pathFor(iconName).also { iconPath = it }
         val side = iconSize.coerceAtLeast(1).toFloat()
         iconPaint.color = iconTint

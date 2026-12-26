@@ -10,7 +10,9 @@ import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.DateTimeFields
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
+import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoListCardView
@@ -95,6 +97,51 @@ class RowEdgesTest {
         near("a state ends 16 px from the end", 16.0, inside - edges(card, "49 W").second)
     }
 
+    /** Without an icon only its 8 px on both sides are left: the name starts at 48. */
+    private fun rowsWithoutAnIcon() {
+        put("light.accent", "off", mapOf("friendly_name" to "Accent"))
+        val card = lay(EntitiesCardView(context, LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": [
+            {"type": "text", "name": "No icon", "text": "Garden"}, {"type": "text", "name": "An icon", "text": "Garden", "icon": "mdi:wifi"},
+            {"type": "call-service", "name": "Neither", "action": "script.go"}]}"""))))
+        near("a text row's name without an icon", 48.0, edges(card, "No icon").first)
+        near("with one", 72.0, edges(card, "An icon").first)
+        near("a button row's name without an icon", 48.0, edges(card, "Neither").first)
+    }
+
+    /** In a card with room for both fields: an `input_datetime` that gets a date as well hides its name: the fields start after the badge and 8 px. Later the name comes back. */
+    private fun aNameThatGoesAndComesBack() {
+        fun set(date: Boolean, time: Boolean) = put("input_datetime.trip", listOfNotNull("2026-12-24".takeIf { date }, "08:30:00".takeIf { time }).joinToString(" "),
+            mapOf("friendly_name" to "Trip", "has_date" to date, "has_time" to time, "year" to 2026, "month" to 12, "day" to 24, "hour" to 8, "minute" to 30, "second" to 0))
+        set(date = false, time = true)
+        val card = lay(EntitiesCardView(context, LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["input_datetime.trip"]}"""))), 600)
+        fun fields() = all(card).filterIsInstance<DateTimeFields>().single()
+        near("the name at first", 72.0, edges(card, "Trip").first)
+        set(date = true, time = true)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay(card, 600)
+        near("both fields' left", 56.0, fields().leftIn(card))
+        near("both fields' right", 16.0, card.width - card.paddingLeft - card.paddingRight - fields().leftIn(card) - fields().width)
+        set(date = false, time = true)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        lay(card, 600)
+        near("the name when it's back", 72.0, edges(card, "Trip").first)
+    }
+
+    /** An entity's picture fills its 40 px badge, in a row drawn as one view and in one of several. */
+    private fun pictures() {
+        put("person.eve", "home", mapOf("friendly_name" to "Eve", "entity_picture" to "/local/eve.png"))
+        val card = lay(EntitiesCardView(context, LovelaceParser.parseCard(JSONObject("""{"type": "entities", "entities": ["person.eve", {"entity": "person.eve", "name": "Two", "secondary_info": "entity-id"}]}"""))))
+        val flat = all(card).filterIsInstance<EntityRowView>().single()
+        val row = all(card).filterIsInstance<EntityRowLayout>().single()
+        for ((what, left, size) in listOf(
+            Triple("in one view", flat.leftIn(card) + flat.pictureLeft, flat.pictureSize),
+            Triple("in several", row.leftIn(card) + row.pictureLeft(row.getChildAt(0)), row.pictureSize),
+        )) {
+            near("a picture's left $what", 16.0, left)
+            near("a picture's right $what", 56.0, left + size)
+        }
+    }
+
     private fun todo(version: String): TodoListCardView {
         store.putLocal(EntityState("todo.chores", "2", mapOf("supported_features" to 4)))
         val ctx = testContext(activity, theme = testTheme(true), session = testSession(store = store, haConfig = { JSONObject().put("version", version) }))
@@ -117,10 +164,15 @@ class RowEdgesTest {
 
     private fun everything() {
         entitiesRows()
+        rowsWithoutAnIcon()
+        aNameThatGoesAndComesBack()
+        pictures()
         todoRows()
     }
 
     @Test @Config(qualifiers = "w1080dp-h1080dp-mdpi") fun at1() = everything()
+
+    @Test @Config(qualifiers = "w1080dp-h1080dp-192dpi") fun at12() = everything()
 
     @Test @Config(qualifiers = "w1080dp-h1080dp-tvdpi") fun at133() = everything()
 

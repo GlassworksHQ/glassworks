@@ -342,6 +342,8 @@ internal object SpecialRows {
         if (lp.width != side || lp.height != side) {
             lp.width = side
             lp.height = side
+            // The gap starts where the icon ends: at 48 px, or at 24 without one.
+            lp.marginEnd = if (shown) ctx.span(48f, 72f) else ctx.span(24f, 48f)
             icon.layoutParams = lp
         }
         icon.visibility = if (shown) View.VISIBLE else View.INVISIBLE
