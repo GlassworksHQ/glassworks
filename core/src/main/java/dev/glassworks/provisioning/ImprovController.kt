@@ -232,6 +232,26 @@ object ImprovController {
 
     fun startOnDemand(why: String) = start(why, isAuto = false)
 
+    private val listening = ImprovListening()
+
+    /** It listens without anybody having asked for it ([listen]): the screen neither wakes nor stays on until a phone comes. */
+    private var quiet = false
+
+    /** It only listens, and nobody has allowed anything here: that keeps no Wi-Fi setup open, a phone that just connects included. */
+    val onlyListens: Boolean get() = quiet && session?.state == ImprovState.AUTHORIZATION_REQUIRED
+
+    /** Setup asks for Wi-Fi: a phone nearby may send it from now on. Called at every refresh of the setup screen. */
+    fun listen() {
+        if (!initialized || !listening.due(input, prefs.improvAuto, hasNetwork(), active, SystemClock.elapsedRealtime())) return
+        start("setup", isAuto = true, quietly = true)
+    }
+
+    /** "Not now" or "Stop" on the setup screen. */
+    fun refuse(why: String) {
+        listening.refused(SystemClock.elapsedRealtime())
+        stop(why)
+    }
+
     /** Started by a tap on the setup screen. */
     fun startFromSetup() = startOnDemand(SETUP_SCREEN)
 
@@ -246,11 +266,12 @@ object ImprovController {
         if (state == ImprovState.AUTHORIZATION_REQUIRED || state == ImprovState.AUTHORIZED) stop("setup-closed")
     }
 
-    fun start(why: String, isAuto: Boolean) {
+    fun start(why: String, isAuto: Boolean, quietly: Boolean = false) {
         if (!initialized) return
         val now = SystemClock.elapsedRealtime()
         val selfAuth = ImprovSelfAuth.atStart(input, hasNetwork())
         if (active) {
+            quiet = quiet && quietly
             windowEndsAt = now + WINDOW_MS
             Log.i(TAG, "already running; window extended ($why)")
             if (selfAuth && session?.state == ImprovState.AUTHORIZATION_REQUIRED) authorize(NO_TOUCH_WINDOW)
@@ -260,6 +281,7 @@ object ImprovController {
         val server = ble ?: ImprovBleServer(app, main, bleListener).also { ble = it }
         val s = ImprovSelfAuth.session(effects, input)
         session = s
+        quiet = quietly
         reason = why; auto = isAuto; failure = null; failureRestored = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
         startError = null; didntStart = false; expired = false; advertising = false; clients.clear()
         windowEndsAt = now + WINDOW_MS
@@ -270,6 +292,7 @@ object ImprovController {
             status = "failed to start"
             // The setup screen says it in the panel's words ([setupFacts]); the log stays English.
             if (startError == null) didntStart = true
+            listening.failed(now)
             Log.w(TAG, "Improv didn't start: ${startError ?: "Bluetooth didn't start"} ($why)")
             notifyHost()
             return
@@ -279,7 +302,7 @@ object ImprovController {
         status = "starting ($why)"
         Log.i(TAG, "Improv started: $why; window ${WINDOW_MS / 60000} min; ${wifi.status()}")
         if (selfAuth) Log.i(TAG, "authorized by $NO_TOUCH_WINDOW")
-        app.glassworks.screen.wake("improv")
+        if (!quiet) app.glassworks.screen.wake("improv")
         refreshOverlay()
         main.removeCallbacks(tick)
         main.post(tick)
@@ -322,7 +345,7 @@ object ImprovController {
     fun connectFromInstaller(
         ssid: String,
         psk: String,
-        /** Where it came from: Kiln over USB, or the panel's setup page. The done card says so. */
+        /** Where it came from: Kiln over USB, the panel's setup page, or its own screen. The done card says so. */
         via: ImprovDone.Via,
         hidden: Boolean? = null,
         done: ((WifiProvisioner.Outcome) -> Unit)? = null,
@@ -334,7 +357,7 @@ object ImprovController {
         }
         val seq = ++installerSeq
         Log.i(TAG, "installer Wi-Fi: joining the chosen network")
-        installerWifi = InstallerWifi(ssid, InstallerWifi.Phase.CONNECTING)
+        installerWifi = InstallerWifi(ssid, InstallerWifi.Phase.CONNECTING, via = via)
         installerJoining = true
         joinPath.sent(via, ssid)
         app.glassworks.screen.wake("installer wifi")
@@ -417,16 +440,30 @@ object ImprovController {
         return true
     }
 
+    /** Whether [joinsHere] has asked for the scan once: a device owner gets the permission for it that way. */
+    private var askedToScan = false
+
+    /**
+     * Somebody can pick a network on the panel's own screen and type its password: the app may join it without Android
+     * asking anybody, and may read what a scan finds. Elsewhere Android's own Wi-Fi page does it.
+     */
+    val joinsHere: Boolean
+        get() {
+            if (!initialized || !wifi.legacyApiAllowed) return false
+            if (!wifi.hasLocationAccess && !askedToScan) { askedToScan = true; wifi.scan() }
+            return wifi.hasLocationAccess
+        }
+
     private fun onInstallerOutcome(seq: Int, ssid: String, via: ImprovDone.Via, o: WifiProvisioner.Outcome) {
         settleUntil = SystemClock.elapsedRealtime() + SETTLE_MS
         val result = when (o) {
             is WifiProvisioner.Outcome.Connected -> {
                 Log.i(TAG, "installer Wi-Fi: connected to the chosen network")
-                InstallerWifi(ssid, InstallerWifi.Phase.CONNECTED, o.ip)
+                InstallerWifi(ssid, InstallerWifi.Phase.CONNECTED, o.ip, via = via)
             }
             is WifiProvisioner.Outcome.Failed -> {
                 Log.i(TAG, "installer Wi-Fi: joining the chosen network failed: $o")
-                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, o.reason, o.restored)
+                InstallerWifi(ssid, InstallerWifi.Phase.FAILED, o.reason, o.restored, via)
             }
         }
         if (seq != installerSeq) return // superseded by a newer request: that one is on screen
@@ -554,6 +591,7 @@ object ImprovController {
         override fun onClientConnected(address: String) {
             Log.i(TAG, "client connected: $address")
             if (session != null) clients += address
+            if (session != null && quiet) app.glassworks.screen.wake("improv") // now it has something to ask
             refreshOverlay()
         }
 
@@ -574,6 +612,7 @@ object ImprovController {
                 Log.e(TAG, "advertising failed: $detail")
                 status = "advertising failed: $detail"
                 startError = detail
+                listening.failed(SystemClock.elapsedRealtime())
                 if (session != null) stop("advertising failed") else notifyHost()
             }
         }
@@ -590,7 +629,8 @@ object ImprovController {
                 stop(WINDOW_EXPIRED)
                 return
             }
-            if ((overlay.isShown || inline()) && s.state != ImprovState.PROVISIONED) app.glassworks.screen.userActivity()
+            val idle = quiet && clients.isEmpty() && s.state == ImprovState.AUTHORIZATION_REQUIRED
+            if ((overlay.isShown || inline()) && s.state != ImprovState.PROVISIONED && !idle) app.glassworks.screen.userActivity()
             if (s.state == ImprovState.AUTHORIZED) refreshOverlay() // countdown
             main.postDelayed(this, 1000)
         }
@@ -605,7 +645,7 @@ object ImprovController {
                 return@Runnable
             }
             Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start: starting Improv")
-            start("no network after boot", isAuto = true)
+            start("no network after boot", isAuto = true, quietly = active && quiet) // one that only listens goes on doing that
         } else {
             Log.i(TAG, "network present after boot; Improv not needed")
         }

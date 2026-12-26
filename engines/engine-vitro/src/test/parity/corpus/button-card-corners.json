@@ -1,0 +1,70 @@
+{
+ "title": "Different corners on button-card and ha-card, including a picture and elliptical corners (#4569)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:button-card",
+    "name": "Reading",
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "112px"
+      },
+      {
+       "border-radius": "60px 60px 20px 20px"
+      },
+      {
+       "background-color": "#244669"
+      },
+      {
+       "border": "1px solid grey"
+      },
+      {
+       "box-shadow": "0 0 3px 1px #58c0de"
+      }
+     ]
+    }
+   },
+   {
+    "type": "custom:button-card",
+    "name": "",
+    "show_icon": false,
+    "styles": {
+     "card": [
+      {
+       "height": "112px"
+      },
+      {
+       "border-radius": "20% 4px / 42% 4px"
+      },
+      {
+       "background-image": "url(\"/local/vitro-harness-fixtures/images/album.png\")"
+      },
+      {
+       "background-size": "cover"
+      },
+      {
+       "border": "4px solid #d4ad78"
+      }
+     ]
+    }
+   },
+   {
+    "type": "button",
+    "name": "Garden",
+    "show_icon": false,
+    "card_mod": {
+     "style": "ha-card { border-radius: 20px 4px 20px 4px; background: #426842; border: 3px solid #9adb9a; }"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {}
+ }
+}

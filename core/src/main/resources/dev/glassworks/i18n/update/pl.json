@@ -2,13 +2,13 @@
   "update.silent.step": "Ciche aktualizacje",
   "update.silent.continue": "Dalej",
   "update.silent.not_now": "Nie teraz",
-  "update.silent.allow.title": "Zezwolić na automatyczne aktualizacje?",
-  "update.silent.allow.body": "Zezwól Glassworks na „Instaluj nieznane aplikacje”, aby aktualizacje z Home Assistant instalowały się automatycznie. Glassworks instaluje tylko własne podpisane aktualizacje.",
-  "update.silent.off": "Obecnie wyłączone — każda aktualizacja poprosi o potwierdzenie na tym ekranie.",
-  "update.silent.on": "Włączone — aktualizacje z Home Assistant będą instalować się automatycznie.",
-  "update.silent.no_settings": "Nie udało się automatycznie otworzyć tej strony. Włącz to w: Ustawienia Androida → Aplikacje → Glassworks → Instaluj nieznane aplikacje.",
+  "update.silent.allow.title": "Zawsze aktualny?",
+  "update.silent.allow.body": "Pozwól panelowi samemu instalować nowe wersje. Android nazywa to „Instalowaniem nieznanych aplikacji”. Glassworks instaluje tylko własne, podpisane aktualizacje.",
+  "update.silent.off": "Teraz wyłączone: każda aktualizacja najpierw pyta.",
+  "update.silent.on": "Włączone: nowe wersje instalują się same.",
+  "update.silent.no_settings": "Android nie otworzył tej strony. Jest w ustawieniach Androida, w sekcji Aplikacje, Glassworks, „Instalowanie nieznanych aplikacji”.",
   "update.silent.open_settings": "Otwórz ustawienia Androida",
-  "update.silent.owner.title": "Aktualizacje wymagają dotknięcia",
+  "update.silent.owner.title": "Aktualizacje najpierw zapytają",
   "update.silent.optional": "Opcjonalne",
   "update.silent.checking.title": "Sprawdzanie aktualizacji",
   "update.silent.checking.body": "Sprawdzanie, czy aktualizacje mogą się instalować automatycznie na tym urządzeniu…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "Frame jest aktualny.",
   "update.frame.app_busy": "instaluje się aktualizacja aplikacji. Spróbuj ponownie, gdy się zakończy.",
   "update.frame.service_busy": "usługa pakietów panelu jest zajęta. Spróbuj ponownie za minutę.",
-  "update.frame.no_loader": "loader panelu nie zapisał swojego wpisu. Spróbuj ponownie po ponownym uruchomieniu."
+  "update.frame.no_loader": "loader panelu nie zapisał swojego wpisu. Spróbuj ponownie po ponownym uruchomieniu.",
+  "update.silent.owner.short": "Gdy pojawi się nowa wersja, panel da ci znać, a ty stukniesz, żeby ją zainstalować. Żeby działo się to samo, podłącz go raz do komputera i otwórz Kiln.",
+  "update.silent.more": "Dlaczego pyta"
 }

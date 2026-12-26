@@ -216,6 +216,9 @@ internal object MediaSourceResolver {
         val deliver: (LoadedPicture?) -> Unit = { got ->
             ctx.main.post {
                 try {
+                    // Keep sizes sharing the first answer until delivery. A fast 404 leaves no cached
+                    // bitmap for another card laid out in the same frame.
+                    shape?.over(got ?: LoadedPicture(null))
                     if (got != null && generation == VitroImageCache.generation) done(got) else {
                         if (snapshot != null) got?.bitmap?.recycle()
                         done(LoadedPicture(null))
@@ -230,12 +233,11 @@ internal object MediaSourceResolver {
         if (cacheable) {
             val hit = synchronized(VitroCardContext.IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(lookup) ?: run {
-                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
+                    if (!VitroCardContext.IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
             }
             if (hit != null) {
-                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }
@@ -334,20 +336,16 @@ internal object MediaSourceResolver {
     ) {
         val trimmed = rawUrl.trim { it <= ' ' }
         if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) {
-            val load = ImageLoads.start(kind, diagnosticLabel)
-            val generation = VitroImageCache.generation
             val natural = IntArray(2)
-            DataImageLoader.load(trimmed, fullColor, ImagePool.forBox(box), ctx.main, ctx.context, maxDim = maxDim, naturalSizeOut = natural, box = box) { bmp ->
-                try {
-                    if (bmp == null || generation != VitroImageCache.generation) {
-                        done(null)
-                    } else {
-                        val natW = if (natural[0] > 0) natural[0] else bmp.width
-                        val natH = if (natural[1] > 0) natural[1] else bmp.height
-                        done(DecodedBitmap(bmp, natW, natH))
-                    }
-                } finally {
-                    ImageLoads.end(load)
+            ctx.fetchDataImage(trimmed, fullColor, maxDim, box, natural, kind, diagnosticLabel) { picture ->
+                if (picture.refused) refused()
+                val bmp = picture.bitmap
+                if (bmp == null) {
+                    done(null)
+                } else {
+                    val natW = if (natural[0] > 0) natural[0] else bmp.width
+                    val natH = if (natural[1] > 0) natural[1] else bmp.height
+                    done(DecodedBitmap(bmp, natW, natH))
                 }
             }
             return

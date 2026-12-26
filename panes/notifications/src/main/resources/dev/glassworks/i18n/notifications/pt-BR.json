@@ -11,7 +11,7 @@
   "notifications.critical": "Crítica",
   "notifications.criticalSound": "Ativado · notificações críticas ainda emitem som",
   "notifications.criticalTag": "Crítica · {tag}",
-  "notifications.detail": "Alertas na tela",
+  "notifications.detail": "Alertas da sua casa",
   "notifications.dismiss": "Ignorar",
   "notifications.dnd": "Não perturbe",
   "notifications.empty": "Pronto · nada no painel",

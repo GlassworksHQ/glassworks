@@ -8,11 +8,15 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdImageSpan
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -20,8 +24,10 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.ImageLoads
+import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroSession
 import org.json.JSONObject
@@ -38,8 +44,10 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.zip.CRC32
 
 /** One picture in cards of several sizes, asked for at once (#4153): how often it's fetched, and that every card gets it. */
@@ -99,6 +107,31 @@ class SizedPictureLoadTest {
         val end = System.currentTimeMillis() + 20_000
         while (seen.any { it == 0 } && System.currentTimeMillis() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         seen.toList()
+    }
+
+    @Test fun markdownPicturesLoadAndTakeTapsWithSpacesAndUmlauts() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val path = "/local/Küche plan.png"
+        files[path] = image(32, 24, Bitmap.CompressFormat.PNG)
+        val svg = "data:image/svg+xml,%3Csvg width='32' height='24'%3E%3Ctitle%3EKüche plan%3C/title%3E%3Crect width='32' height='24'/%3E%3C/svg%3E"
+        val taps = mutableListOf<String>()
+        val store = EntityStore()
+        val session = testSession(store, haBase = "http://127.0.0.1:${server.address.port}", navigate = { taps += it })
+        val ctx = testContext(a.get(), store, session = session)
+        val raw = JSONObject().put("type", "markdown").put("content", "Plan [![](<$path>)](/png) and [![](<$svg>)](/svg)")
+        val card = MarkdownCardView(ctx, LovelaceParser.parseCard(raw))
+        a.get().setContentView(card)
+        ShadowLooper.idleMainLooper()
+        val v = ParityViews.all(card).filterIsInstance<TextView>().single { it.text.startsWith("Plan") }
+        val text = v.text as Spanned
+        val images = text.getSpans(0, text.length, MdImageSpan::class.java)
+        assertEquals(2, images.size)
+        assertEquals("/local/K%C3%BCche%20plan.png", images.first().src)
+        assertTrue(images.last().src.contains("K%C3%BCche%20plan"))
+        assertEquals(32f, images.last().picture.svg?.intrinsicWidth)
+        awaitCondition("PNG loaded", tick = { ShadowLooper.idleMainLooper() }) { images.first().picture.bitmap != null }
+        assertEquals(listOf(path), asked)
+        for (image in images) v.tapMarkdownAt(text.getSpanStart(image))
+        assertEquals(listOf("/png", "/svg"), taps)
     }
 
     @Test fun aPictureTooLargeForMemoryReachesEveryCard() {
@@ -336,6 +369,44 @@ class SizedPictureLoadTest {
     @Test fun aMissingPictureIsAskedForOnce() {
         shownNothing("/none.jpg", 3)
         assertEquals(1, asked.size)
+    }
+
+    @Test fun anotherSizeSharesA404UntilItIsDelivered() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val session = testSession(haBase = "http://localhost:${server.address.port}")
+        val ctx = testContext(a.get(), session.store, session = session)
+        val path = "/later.jpg"
+        val before = VitroCardContext.pendingImageLoads.get()
+        val results = ArrayList<Bitmap?>()
+        val refused = ArrayList<Int>()
+        fun ask(width: Int) {
+            ctx.loadImage(path, box = PictureBox(width, 0, fills = true, most = 1440), refused = { refused += width }) { results += it }
+        }
+
+        ask(200)
+        // Hold all workers after the first GET, without letting the main looper deliver the 404 yet.
+        val idle = CountDownLatch(ImagePool.THREADS)
+        val release = CountDownLatch(1)
+        try {
+            repeat(ImagePool.THREADS) { ImagePool.executor.execute { idle.countDown(); release.await() } }
+            assertTrue(idle.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf(path), asked.toList())
+            assertTrue(results.isEmpty())
+            ask(300)
+            ask(400)
+        } finally {
+            release.countDown()
+        }
+        awaitImageLoads(before)
+        assertEquals(listOf<Bitmap?>(null, null, null), results)
+        assertEquals(listOf(200, 300, 400), refused.sorted())
+        assertEquals("one request for all three sizes", listOf(path), asked.toList())
+
+        // The missing picture can appear later. A fresh request after delivery must reach the server.
+        files[path] = image(80, 60, Bitmap.CompressFormat.JPEG)
+        ask(300)
+        awaitImageLoads(before)
+        assertEquals(80, results.last()?.width)
+        assertEquals(2, asked.size)
     }
 
     private fun shownNothing(path: String, cards: Int) = Robolectric.buildActivity(Activity::class.java).setup().use { a ->

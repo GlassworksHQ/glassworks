@@ -600,14 +600,13 @@ class CoreSettings(
     ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
-     * The theme picker (#691): on the panel a lamp per theme ([LampThemes]), on the Manage page a card with its light and its
-     * dark orb. Glassworks, dark is the default.
+     * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Glassworks, dark is the default.
      */
     private fun theme() = SettingsItem.Choice(
         THEME_TITLE,
-        // A saved custom theme (#691's Custom themes) is one more card, and shows as picked when it is.
+        // A saved custom theme (#691's Custom themes) is one more lamp, and shows as picked when it is.
         value = { prefs.overlayPick.id },
-        // Custom is always a card: Glassworks' colors until some are picked below. Home Assistant's is one once the
+        // Custom is always a lamp: Glassworks' colors until some are picked below. Home Assistant's is one once the
         // dashboard has shown its colors: one orb, light or dark as HA is.
         options = {
             val custom = custom()
@@ -636,7 +635,7 @@ class CoreSettings(
         done(null)
     }
 
-    /** How a voice run shows (#691): the orb, or Spark's edge glow. Two cards on the Manage page, a choice on the panel. */
+    /** How a voice run shows (#691): the orb, or Spark's edge glow. Both on its row, on the panel and on the Manage page. */
     private fun assistLook() = SettingsItem.Choice(
         ASSIST_TITLE,
         value = { prefs.assistLook },

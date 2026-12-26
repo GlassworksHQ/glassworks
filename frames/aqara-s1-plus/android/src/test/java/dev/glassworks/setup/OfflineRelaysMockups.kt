@@ -13,10 +13,11 @@ import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LampLight
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
-import dev.glassworks.ui.uplightInPlace
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,10 +33,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineRelaysMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         Mockup.interFromSources()
-        uplightInPlace()
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
     }
 

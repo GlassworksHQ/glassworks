@@ -2,13 +2,13 @@
   "update.silent.step": "Stille updates",
   "update.silent.continue": "Doorgaan",
   "update.silent.not_now": "Niet nu",
-  "update.silent.allow.title": "Automatische updates toestaan?",
-  "update.silent.allow.body": "Sta “Onbekende apps installeren” toe voor Glassworks, zodat updates uit Home Assistant automatisch worden geïnstalleerd. Glassworks installeert alleen zijn eigen ondertekende updates.",
-  "update.silent.off": "Nu uit — bij elke update wordt op dit scherm om bevestiging gevraagd.",
-  "update.silent.on": "Aan — updates uit Home Assistant worden automatisch geïnstalleerd.",
-  "update.silent.no_settings": "Die pagina kon niet automatisch worden geopend. Zet het aan in Android-instellingen → Apps → Glassworks → Onbekende apps installeren.",
+  "update.silent.allow.title": "Bij de tijd blijven?",
+  "update.silent.allow.body": "Laat het paneel nieuwe versies zelf installeren. Android noemt dit “Onbekende apps installeren”. Glassworks installeert alleen zijn eigen ondertekende updates.",
+  "update.silent.off": "Nu uit: elke update vraagt het je eerst.",
+  "update.silent.on": "Aan: nieuwe versies installeren vanzelf.",
+  "update.silent.no_settings": "Android opende die pagina niet. Je vindt hem in de Android-instellingen, onder Apps, Glassworks, “Onbekende apps installeren”.",
   "update.silent.open_settings": "Android-instellingen openen",
-  "update.silent.owner.title": "Updates vragen een tik",
+  "update.silent.owner.title": "Updates vragen het je eerst",
   "update.silent.optional": "Optioneel",
   "update.silent.checking.title": "Updates controleren",
   "update.silent.checking.body": "Controleren of updates automatisch kunnen worden geïnstalleerd op dit apparaat…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "Het frame is up-to-date.",
   "update.frame.app_busy": "er wordt een app-update geïnstalleerd. Probeer het opnieuw als die klaar is.",
   "update.frame.service_busy": "de bundelservice van het paneel is bezig. Probeer het over een minuut opnieuw.",
-  "update.frame.no_loader": "de loader van het paneel heeft zijn record nog niet geschreven. Probeer het opnieuw na een herstart."
+  "update.frame.no_loader": "de loader van het paneel heeft zijn record nog niet geschreven. Probeer het opnieuw na een herstart.",
+  "update.silent.owner.short": "Als er een nieuwe versie is, zegt het paneel dat en tik je om te installeren. Wil je dat het vanzelf gaat, sluit het dan één keer aan op een computer en open Kiln.",
+  "update.silent.more": "Waarom het vraagt"
 }

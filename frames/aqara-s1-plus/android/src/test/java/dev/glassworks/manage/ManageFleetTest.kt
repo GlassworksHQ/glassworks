@@ -58,12 +58,35 @@ class ManageFleetTest {
         nothingHappened()
     }
 
+    /** A connection that was there and is lost is a problem with or without the dashboard's sign-in; one that never was isn't. */
+    @Test fun aLostHomeAssistantIsAProblemAlsoWithoutTheDashboardsSignIn() {
+        fun tile(connected: Boolean, seen: Boolean, missing: Boolean) = AppManage.haTile("homeassistant.local", connected, seen, missing)
+        for (missing in listOf(false, true)) {
+            val lost = tile(connected = false, seen = true, missing = missing)
+            assertEquals("Not connected", lost.value)
+            assertEquals(Tile.Tone.PROBLEM, lost.tone)
+            assertEquals("the way to the sign-in", if (missing) "/signin" else null, lost.href)
+            f.status = f.status.copy(tiles = listOf(lost))
+            assertEquals("the panel's own headline", dev.glassworks.i18n.Catalog("manage")("manage.overview.reconnecting"), PanelHealth(f.status).headline)
+            val sent = get(ManageFleet.HEALTH).json().getJSONArray("tiles").getJSONObject(0)
+            assertEquals("bad", sent.getString("tone"))
+            assertEquals(if (missing) "Dashboard not signed in" else "homeassistant.local", sent.getString("detail"))
+            assertEquals("never seen: not added yet", Tile.Tone.OFF, tile(connected = false, seen = false, missing = missing).tone)
+        }
+        assertEquals(Tile.Tone.OK, tile(connected = true, seen = true, missing = false).tone)
+        val out = tile(connected = true, seen = true, missing = true)
+        assertEquals(Tile.Tone.WORKING, out.tone)
+        assertEquals("Dashboard not signed in · Sign in", out.detail)
+        assertTrue("nothing to fix", PanelHealth(f.status.copy(tiles = listOf(out))).fine)
+    }
+
     @Test fun healthSaysHowThePanelIsAndWhatItCanDo() {
         f.update = PanelUpdate("1.3.0", installing = false, tap = true)
         f.status = f.status.copy(panes = f.status.panes + PaneRow("camera", "Camera", PaneState(PaneState.Kind.PROBLEM, "Android refused the camera"), null))
         val h = get(ManageFleet.HEALTH).json()
         assertEquals("S1 Plus", h.getString("frame"))
         assertEquals("3 days, 4 h", h.getString("up").removePrefix("up "))
+        assertEquals("its shape, for its drawing", 2.0, h.getDouble("aspect"), 0.001)
         assertEquals(listOf("ok", "ok", "ok", "off"), (0 until 4).map { h.getJSONArray("tiles").getJSONObject(it).getString("tone") })
         // Only what's wrong: a pane that's off, or whose hardware isn't there, is as it should be.
         assertEquals(1, h.getJSONArray("panes").length())

@@ -307,10 +307,6 @@ internal class MoreInfoLogbookView(
             LayoutParams(px(28f), ViewGroup.LayoutParams.MATCH_PARENT).apply { marginEnd = px(8f) })
 
         val body = FrameLayout(ctx.context)
-        val line = MirrorLinearLayout(ctx.context).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
         val value = valueText(e)
         val primary = cssText(ctx, 14f, theme.primaryTextColor).apply {
             // overflow-wrap: anywhere; a long value wraps (the row grows past its 40 px).
@@ -318,6 +314,17 @@ internal class MoreInfoLogbookView(
             (this as? GeckoCutText)?.pageParagraph = true
         }
         lineBox(ctx, primary, 14f, 1.6f)
+        val line = object : MirrorLinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                // Center the value's line box above the divider. At 1.5x its 33.6 px line starts
+                // 12.7 px into 59 px. LinearLayout floors that to 12, exposing the next row early.
+                primary.offsetTopAndBottom((height - primary.height + 1) / 2 - primary.top)
+            }
+        }.apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
         line.addView(primary, LayoutParams(0, WRAP_CONTENT, 1f))
         // .trailing: the cause badge and the time chip, 8 px apart, 8 px after the value.
         cause?.let { c ->

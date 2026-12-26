@@ -6,6 +6,8 @@ package dev.glassworks.setup
 
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import dev.glassworks.auth.SignInServer
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -20,6 +22,39 @@ object SetupSignals {
     /** Home Assistant subscribed to the panel's states in this process: it has added the panel. */
     @Volatile var haSubscribed = false
         private set
+
+    /** What the phone that scanned the panel's sign-in code did last, [at] a moment since boot. One per event: the same again is new. */
+    class PhoneSignIn(val did: SignInServer.Phone, val at: Long)
+
+    /**
+     * Goes with the sign-in code on the panel's screen (`/signin?<this>`), so the screen follows the phone that scanned this
+     * very code and nobody else's visit to the page. **It decides only what the screen says, never who may sign in:** anybody
+     * on the network can sign in without it, and it's no secret. Six letters, so that the code keeps its size.
+     */
+    @Volatile var code: String = newCode()
+        private set
+
+    private fun newCode(): String = java.security.SecureRandom().let { r -> String(CharArray(6) { LETTERS[r.nextInt(LETTERS.length)] }) }
+    private const val LETTERS = "abcdefghijkmnpqrstuvwxyz23456789"
+
+    /** The code leads to another home now. */
+    fun otherHome() { phone = null; code = newCode() }
+
+    /** Called every so often: a phone that opened the page and never came back has run out by itself. */
+    fun tick() { phone?.let { if (it.did == SignInServer.Phone.OPENED && SystemClock.elapsedRealtime() - it.at >= SetupTimes.PHONE_MS) onPhone(SignInServer.Phone.RAN_OUT) } }
+
+    /** Null while no phone has opened the code, and once the panel is signed in. */
+    @Volatile var phone: PhoneSignIn? = null
+        private set
+
+    /** [did] null: the panel is signed in, however that came. Any thread. */
+    fun onPhone(did: SignInServer.Phone?) {
+        if (did == null && phone == null) return
+        // A new one only when a new code comes: whoever is still at it with the one on the screen is followed to the end.
+        if (did != SignInServer.Phone.OPENED) code = newCode()
+        phone = did?.let { PhoneSignIn(it, SystemClock.elapsedRealtime()) }
+        notifyChanged()
+    }
 
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
     private val main by lazy { Handler(Looper.getMainLooper()) }

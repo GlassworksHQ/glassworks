@@ -14,6 +14,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -253,6 +254,63 @@ class MarkdownActionsTest {
         assertEquals(listOf("/banner"), navigated)
     }
 
+    private fun alertCard(content: String): MarkdownCardView {
+        val raw = JSONObject().put("type", "markdown").put("content", content)
+            .put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", "/card"))
+        return MarkdownCardView(makeCtx(), CardConfig("markdown", raw = raw)).also { layout(it, h = 2000) }
+    }
+
+    @Test
+    fun alertLinksWinOverTheCardAndStrippedAttributesCannotCreateActions() {
+        val card = alertCard(
+            """<ha-alert title="A &amp; B" dismissable narrow style="display:none" onclick="bad()"><a slot="action" href="/door">Door</a> <a href="java&#115;cript:bad()">Bad</a><img src="javascript:bad()" onerror="bad()"></ha-alert>""",
+        )
+        val alert = allViews(card).filterIsInstance<HaAlert>().single()
+        val texts = allViews(alert).filterIsInstance<TextView>()
+        assertEquals(listOf("A & B", "Door Bad"), texts.map { it.text.toString() })
+        val body = texts.last()
+        val text = body.text as Spanned
+        assertEquals("/door", text.getSpans(0, text.length, MdLinkSpan::class.java).single().href)
+        val (x, y) = cardCoordsOf(card, body, 5f, 8f)
+        tapAt(card, x, y)
+        assertEquals(listOf("/door"), navigated)
+    }
+
+    @Test
+    fun onlyLinesWithHebrewUseTheTallerFallbackFont() {
+        val card = alertCard("""<ha-alert title="דלת">Hall<br>פתוח<br>Door</ha-alert>""")
+        val (title, body) = allViews(card).filterIsInstance<TextView>()
+        val hebrew = dev.glassworks.engine.vitro.ui.hebrewLine(title.text, title.textSize)!!.sum()
+        val layout = body.layout
+        fun height(i: Int) = layout.getLineBottom(i) - layout.getLineTop(i)
+        assertEquals(hebrew, title.height)
+        assertEquals(hebrew, height(1))
+        assertEquals(height(0), height(2))
+        assertTrue(height(0) < hebrew)
+    }
+
+    @Test
+    fun anUnknownTypeKeepsTheIconSpaceWithoutTheIconOrTint() {
+        val card = alertCard("<ha-alert>Default</ha-alert>\n\n<ha-alert alert-type=\"WARNING\">Unknown</ha-alert>")
+        val (normal, unknown) = allViews(card).filterIsInstance<HaAlert>()
+        assertNotNull(normal.foreground)
+        assertNull(unknown.foreground)
+        assertEquals(View.INVISIBLE, unknown.getChildAt(0).visibility)
+        assertEquals(normal.getChildAt(1).left, unknown.getChildAt(1).left)
+        assertEquals(normal.getChildAt(1).width, unknown.getChildAt(1).width)
+    }
+
+    @Test
+    fun githubAlertsKeepWrittenWordsAndIgnoreExamplesInCode() {
+        val card = alertCard(
+            "> [!nOte] The door is open\n\n> [!TIP] **Lock**\n> it\n\n> Before [!CAUTION] after\n\n" +
+                "> [!warning]\n> **[!warning]**\n\n`> [!TIP]`\n\n> [!other] text",
+        )
+        val alerts = allViews(card).filterIsInstance<HaAlert>()
+        assertEquals(listOf("The door is open", "Lockit", "Before after", "[!warning]"),
+            alerts.map { alert -> allViews(alert).filterIsInstance<TextView>().joinToString("") { it.text.toString() } })
+    }
+
     @Test
     fun referenceLinksNavigateAndBlockedSchemesMatchInlineLinks() {
         val card = MarkdownCardView(
@@ -278,6 +336,14 @@ class MarkdownActionsTest {
         val (lx, ly) = cardCoordsOf(card, tv, tv.totalPaddingLeft + tv.layout.getPrimaryHorizontal(spanStart) + 6f, tv.totalPaddingTop + 8f)
         tapAt(card, lx, ly)
         assertEquals(listOf("/lovelace/manual"), navigated)
+    }
+
+    @Test
+    fun outsideLinksStayOnTheDashboardAndLeaveTapsToTheCard() {
+        val card = alertCard("[Space](https://example.com/Upper%20floor) [Query](https://example.com/?a=1&b=2) [Anchor](#other)")
+        val text = allViews(card).filterIsInstance<TextView>().single { it.text.startsWith("Space") }
+        for (word in listOf("Space", "Query", "Anchor")) text.tapMarkdownAt(text.text.toString().indexOf(word))
+        assertEquals(listOf("/card", "/card", "/card"), navigated)
     }
 
     @Test
@@ -330,4 +396,19 @@ class MarkdownActionsTest {
             open.contentDescription.toString().replace("Filters", "") != done.contentDescription.toString().replace("Bulbs", ""),
         )
     }
+}
+
+/** Tap the glyph or inline picture at [offset] through the whole window. */
+internal fun TextView.tapMarkdownAt(offset: Int) {
+    val at = IntArray(2).also { getLocationInWindow(it) }
+    val x = at[0] + totalPaddingLeft + (layout.getPrimaryHorizontal(offset) + layout.getPrimaryHorizontal(offset + 1)) / 2f
+    val line = layout.getLineForOffset(offset)
+    val y = at[1] + totalPaddingTop + (layout.getLineTop(line) + layout.getLineBottom(line)) / 2f
+    val t = SystemClock.uptimeMillis()
+    for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+        val event = MotionEvent.obtain(t, t + 40, action, x, y, 0)
+        rootView.dispatchTouchEvent(event)
+        event.recycle()
+    }
+    shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
 }

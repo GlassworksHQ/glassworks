@@ -74,7 +74,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                VoiceLog.w("Playback failed (${error.errorCodeName}): ${player.currentMediaItem?.localConfiguration?.uri}", error)
+                // The URI and exception chain can both contain a signed media address.
+                VoiceLog.w("Playback failed (${error.errorCodeName})")
                 finish(false)
             }
         })
@@ -92,7 +93,6 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
             finish(false)
             if (urls.isEmpty()) { onDone(true); return@post }
             this.onDone = onDone
-            urls.forEach { VoiceLog.i("Playing $it") }
             player.setMediaItems(urls.map { MediaItem.fromUri(it) })
             player.prepare()
             player.playWhenReady = true
@@ -153,6 +153,8 @@ class ExoAudioPlayer(context: Context, name: String, private val usage: Int) : U
         setState(playing = false, paused = false)
         val cb = onDone
         onDone = null
-        try { cb?.invoke(ok) } catch (e: Exception) { VoiceLog.w("onDone failed", e) }
+        try { cb?.invoke(ok) } catch (e: Exception) {
+            VoiceLog.w("onDone failed (${e.javaClass.simpleName}) ${e.stackTrace.take(3).joinToString()}")
+        }
     }
 }
