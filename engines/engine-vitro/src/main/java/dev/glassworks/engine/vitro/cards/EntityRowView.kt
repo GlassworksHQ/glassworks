@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.ui.IconHost
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
@@ -75,13 +76,14 @@ internal class EntityRowView(
         }
     private val showingSwitch: Boolean get() = toggle != null
 
-    private val padStart = ctx.px(16f)
-    private val padEnd = ctx.px(16f)
+    // Each from the row's start edge: the padding, the icon's 8 px inset in its badge, the icon, and the 24 px to the name.
+    private val padStart = ctx.span(0f, 16f)
+    private val padEnd = ctx.span(0f, 16f)
     private val minRowHeight = ctx.px(40f)
-    private val iconSize = ctx.px(24f)
-    private val iconMarginStart = ctx.px(8f)
-    private val iconMarginEnd = ctx.px(24f)
-    private val nameMarginEnd = ctx.px(8f)
+    private val iconSize = ctx.span(24f, 48f)
+    private val iconMarginStart = ctx.span(16f, 24f)
+    private val iconMarginEnd = ctx.span(48f, 72f)
+    private val nameMarginEnd = ctx.span(0f, 8f)
 
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private var iconName = "home"
