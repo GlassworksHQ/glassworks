@@ -1,4 +1,6 @@
 {
+  "onboarding.welcome.title": "Välkommen till Glassworks",
+  "onboarding.welcome.go": "Kom igång",
   "onboarding.preview.close": "Förhandsvisning · Stäng",
   "onboarding.continue": "Fortsätt",
   "onboarding.skip": "Hoppa över",
@@ -195,5 +197,20 @@
   "onboarding.device.updates": "Tysta uppdateringar",
   "onboarding.device.updates.line": "Nya versioner installeras av sig själva.",
   "onboarding.dashboard.open": "Öppna {name}",
-  "onboarding.dashboard.open_default": "Öppna"
+  "onboarding.dashboard.open_default": "Öppna",
+  "onboarding.extras.title": "Något lite extra?",
+  "onboarding.extras.body": "Shards är tillägg till din panel.",
+  "onboarding.extras.add": "Lägg till",
+  "onboarding.extras.picked": "Vald",
+  "onboarding.extras.uses": "Använder: {what}",
+  "onboarding.extras.note.failed": "Det gick inte att lägga till {names}",
+  "onboarding.extras.note.settings": "Du kan lägga till det i Inställningar.",
+  "onboarding.extras.note.ready": "{names}: klar",
+  "onboarding.extras.note.starts": "Startar när appen startar om.",
+  "onboarding.extras.note.restart": "Starta om nu",
+  "onboarding.extras.cut_off": "Appen startade om innan nedladdningen var klar.",
+  "onboarding.extras.adding": "Lägger till…",
+  "onboarding.extras.failed": "{names}: {why}",
+  "onboarding.extras.photos": "Dina bilder och en klocka när ingen använder den.",
+  "onboarding.extras.intercom": "Ring en annan panel, eller svara i dörren."
 }

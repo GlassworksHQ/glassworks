@@ -4,8 +4,10 @@
 
 package dev.glassworks.ui
 
+import android.app.ActivityManager
 import android.content.Context
 import android.provider.Settings
+import dev.glassworks.platform.Platform
 
 /** Whether the screens animate: one answer for every view that loops. */
 object Motion {
@@ -23,4 +25,11 @@ object Motion {
     fun animatorsOn(context: Context): Boolean = runCatching {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
     }.getOrDefault(true)
+
+    /**
+     * A slow panel: Android calls it a low-memory device, or the app runs as a 32-bit process (the Aqara S1 Plus). It
+     * keeps the moves that say something, and leaves out those that draw the whole screen again or never end.
+     */
+    fun slow(context: Context): Boolean = "64" !in Platform.processAbi ||
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
 }

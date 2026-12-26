@@ -1,4 +1,6 @@
 {
+  "onboarding.welcome.title": "Witamy w Glassworks",
+  "onboarding.welcome.go": "Zaczynamy",
   "onboarding.preview.close": "Podgląd · Zamknij",
   "onboarding.continue": "Dalej",
   "onboarding.skip": "Pomiń",
@@ -195,5 +197,20 @@
   "onboarding.device.updates": "Ciche aktualizacje",
   "onboarding.device.updates.line": "Nowe wersje instalują się same.",
   "onboarding.dashboard.open": "Otwórz: {name}",
-  "onboarding.dashboard.open_default": "Otwórz"
+  "onboarding.dashboard.open_default": "Otwórz",
+  "onboarding.extras.title": "Coś jeszcze?",
+  "onboarding.extras.body": "Shardy to dodatki do twojego panelu.",
+  "onboarding.extras.add": "Dodaj",
+  "onboarding.extras.picked": "Wybrano",
+  "onboarding.extras.uses": "Używa: {what}",
+  "onboarding.extras.note.failed": "Nie udało się dodać: {names}",
+  "onboarding.extras.note.settings": "Możesz to dodać w Ustawieniach.",
+  "onboarding.extras.note.ready": "{names}: gotowe",
+  "onboarding.extras.note.starts": "Uruchomi się po ponownym uruchomieniu aplikacji.",
+  "onboarding.extras.note.restart": "Uruchom ponownie teraz",
+  "onboarding.extras.cut_off": "Aplikacja uruchomiła się ponownie przed końcem pobierania.",
+  "onboarding.extras.adding": "Dodawanie…",
+  "onboarding.extras.failed": "{names}: {why}",
+  "onboarding.extras.photos": "Twoje zdjęcia i zegar, gdy nikt go nie używa.",
+  "onboarding.extras.intercom": "Zadzwoń do innego panelu albo odbierz domofon."
 }

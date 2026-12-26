@@ -53,6 +53,8 @@ import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.welcome.WelcomeLevel
+import dev.glassworks.welcome.WelcomeScene
 
 private val T = Catalog("onboarding")
 
@@ -87,6 +89,8 @@ class SetupOverlay(
      * screen's too. Over [setupPanes].
      */
     private val panesStep: PanesStep = PanesStep(setupPanes),
+    /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
+    private val shards: ShardsInSetup? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -120,6 +124,8 @@ class SetupOverlay(
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
         val signinChecking: Boolean = false,
+        /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
+        val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
         val closable: Boolean = false,
     )
@@ -209,7 +215,8 @@ class SetupOverlay(
     private fun flow(): List<String> = SetupFlow.ids(
         choices.isNotEmpty(),
         stepsById.filter { (_, v) -> v.first != OWN && (model?.preview == true || wanted(v.first)) }.keys.toList(),
-        ownIds,
+        // Nothing to add (they need Android 8, and one that is there already isn't offered): no such step.
+        ownIds.filter { it != ShardsStep.ID || shards == null || shards.offers.isNotEmpty() },
     )
 
     // ---- the pieces
@@ -258,6 +265,17 @@ class SetupOverlay(
         setOnClickListener { goBack() }
         visibility = View.GONE
     }
+    /** Made when it's first needed: most panels never show it. */
+    private val welcomeScene = lazy { WelcomeScene(context).apply {
+        onStart = { endWelcome() }
+        onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
+        onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
+        onPlain = { see(0f); fade(1f, 250) }
+        // Under the rest: its mark flies to where the stack will be, and the words come in over it.
+        this@SetupOverlay.addView(this, 0)
+    } }
+    private val welcome by welcomeScene
+    private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
     private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
@@ -300,7 +318,6 @@ class SetupOverlay(
         addView(leaving)
         addView(back)
         addView(previewChip)
-        stage.tiles(choices.size)
         // The app may make this screen again halfway: Android does when Glassworks becomes the home screen. It goes on in the
         // light it had.
         if (SetupLight.now != SetupLight.BRAND) { sky.turnTo(SetupLight.now); sky.mix = 1f; stage.turnTo(SetupLight.now) }
@@ -327,8 +344,10 @@ class SetupOverlay(
         size(cardBody, if (!over && h / dp >= 700f) 18f else 16f)
         val area = words.layoutParams as LayoutParams
         if (over) {
-            // With a keyboard up there's only room for the words.
-            val top = if (h / dp < 330f) 0f else (h * 0.27f).coerceIn(92f * dp, 380f * dp)
+            // With a keyboard up there's only room for the words, and so there is with letters twice their size on a small
+            // screen: what a step has to say comes before the stack. Its last plate still becomes the dashboard at the end.
+            val letters = if (model?.step == SetupFlow.DONE) 1f else resources.configuration.fontScale.coerceAtLeast(1f)
+            val top = if (h / dp < 330f * letters) 0f else (h * 0.27f).coerceIn(92f * dp, 380f * dp)
             val unit = minOf(top / 104f, w * 0.6f / SetupStage.BOX)
             stage.visibility = if (top > 0f) View.VISIBLE else View.GONE
             stage.place(w / 2f - 60f * unit, 14f * dp + (top - 98f * unit) / 2f - 11f * unit, unit.coerceAtLeast(0.1f))
@@ -352,6 +371,7 @@ class SetupOverlay(
         stage.measure(exact(w), exact(h))
         words.measure(exact(area.width), exact(area.height))
         leaving.measure(exact(area.width), exact(area.height))
+        if (welcomeUp) welcome.measure(exact(w), exact(h))
         back.measure(exact(px(52f)), exact(px(52f)))
         previewChip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
         setMeasuredDimension(w, h)
@@ -361,6 +381,7 @@ class SetupOverlay(
         val area = words.layoutParams as LayoutParams
         stage.layout(0, 0, stage.measuredWidth, stage.measuredHeight)
         for (v in arrayOf<View>(words, leaving)) v.layout(area.leftMargin, area.topMargin, area.leftMargin + v.measuredWidth, area.topMargin + v.measuredHeight)
+        if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
         val edge = px(8f)
         back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
         val w = right - left
@@ -425,9 +446,129 @@ class SetupOverlay(
         open(next)
     }
 
-    // ---- the two moments of its own
+    // ---- the moments of its own
 
-    private enum class Moment { FOUND, HELLO }
+    private enum class Moment { WELCOME, FOUND, HELLO }
+
+    /** "Welcome to Glassworks" is up, over whatever step setup is at ([welcome]). */
+    var welcoming = false
+        private set
+
+    /** When its words were there; before that, when it was asked for. */
+    private var welcomeSince = 0L
+    private var welcomeReady = false
+
+    /** What waits for it to end: the restart Home Assistant's address needs, or the end of setup. */
+    private var afterWelcome: (() -> Unit)? = null
+    private val welcomeEnds = Runnable { endWelcome() }
+
+    /** The boot screen under this one, which the welcome goes on from ([WelcomeScene.show]). The activity's. */
+    var boot: (() -> WelcomeScene.Boot?)? = null
+
+    /**
+     * The next draw is "Welcome to Glassworks": the first scene of a setup, before any step. Everything goes on under it,
+     * the steps too. It goes on to them with its button, or by itself: where nobody can tap or somebody sets the panel up
+     * from elsewhere [WELCOME_MS] after its words are there, and where nobody taps after a while. [still]: it was there
+     * already, before Android made the screen again. [only]: how much of it to draw, and [until] and
+     * [untilGone]: where it stops, on its way in and out, for a preview.
+     */
+    fun welcome(still: Boolean = false, only: WelcomeLevel? = null, until: Float = Float.MAX_VALUE, untilGone: Float = Float.MAX_VALUE) {
+        welcome.until = until
+        welcome.untilGone = untilGone
+        welcoming = true
+        welcomeReady = false
+        welcomeSince = SystemClock.uptimeMillis()
+        stage.alpha = 0f
+        welcome.screen(screenOn)
+        welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
+    }
+
+    private var screenOn = true
+
+    /** The panel's screen went off or on: the welcome draws nothing in the dark, and its time to go on runs all the same. */
+    fun screenChanged(on: Boolean) {
+        screenOn = on
+        if (welcomeScene.isInitialized()) welcome.screen(on)
+    }
+
+    /** The welcome comes with this start, on a screen of [width] by [height] pixels: it gets ready beside everything else. */
+    fun warmWelcome(width: Int, height: Int) = welcome.warm(width, height)
+
+    /** It won't come after all. */
+    fun noWelcome() { if (!welcoming && !leavingWelcome && welcomeScene.isInitialized()) welcome.gone() }
+
+    /** Runs [then] once the welcome has gone, in the next scene's place. False when it isn't up. */
+    fun afterWelcome(then: () -> Unit): Boolean {
+        val up = welcoming || leavingWelcome
+        if (up) afterWelcome = then
+        return up
+    }
+
+    private fun timeWelcome(m: Model) {
+        if (!welcoming) return // on its way out
+        val alone = input == Input.NONE || (!m.preview && (m.helped || m.step == SetupFlow.DONE || m.installer != null || m.improv.phase in SENT_WIFI))
+        // Not there yet: it takes its own time, and never more than a while.
+        val stays = if (!welcomeReady) WELCOME_WAITS_MS else when { alone -> WELCOME_MS; m.preview -> { removeCallbacks(welcomeEnds); return }; reads() -> 3 * WELCOME_WAITS_MS; else -> WELCOME_WAITS_MS }
+        removeCallbacks(welcomeEnds)
+        postDelayed(welcomeEnds, (welcomeSince + stays - SystemClock.uptimeMillis()).coerceAtLeast(0))
+    }
+
+    /** TalkBack is on: hearing the screen and finding the button takes longer. */
+    private fun reads() = (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
+
+    /** On to the step setup is at by now, or to what waited: the mark goes along, to where the stack stands. */
+    private fun endWelcome() {
+        if (!welcoming) return
+        welcoming = false
+        leavingWelcome = true
+        removeCallbacks(welcomeEnds)
+        arriving = true
+        sky.shown = seen // under the glass, which covers it until it's gone
+        // The step's words come while the mark is on its way; none do where something else waits for its end.
+        fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
+        welcome.leave(stage.box.takeIf { stage.visibility == View.VISIBLE }, arriving = { stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
+            val then = afterWelcome
+            afterWelcome = null
+            arriving = false
+            leavingWelcome = false
+            stage.alpha = seen
+            onWelcomed?.invoke()
+            if (then != null) then() else model?.let(::bindStage)
+        }
+    }
+
+    /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
+    override fun onDetachedFromWindow() {
+        removeCallbacks(welcomeEnds)
+        afterWelcome = null
+        // Nor is it anywhere in the welcome if it's ever put on a window again.
+        welcoming = false
+        leavingWelcome = false
+        arriving = false
+        if (welcomeUp) welcome.gone()
+        stage.alpha = seen
+        super.onDetachedFromWindow()
+    }
+
+    /** The welcome is over. */
+    var onWelcomed: (() -> Unit)? = null
+
+    /** "Get started" was tapped, and nothing of what comes next is there yet: the steps still go on underneath. */
+    private var leavingWelcome = false
+
+    /** The mark is on its way to the stack's place: no plate lands before it. */
+    private var arriving = false
+
+    private fun dropWelcome() {
+        val was = welcoming || arriving
+        welcoming = false
+        leavingWelcome = false
+        arriving = false
+        afterWelcome = null
+        removeCallbacks(welcomeEnds)
+        if (welcomeScene.isInitialized()) welcome.gone()
+        if (was) onWelcomed?.invoke()
+    }
 
     /** "That's my home" was tapped, or needn't be. */
     private var homeSeen = false
@@ -446,6 +587,7 @@ class SetupOverlay(
     private val helloEnds = Runnable { endHello() }
 
     private fun moment(m: Model): Moment? = when {
+        welcoming || leavingWelcome -> Moment.WELCOME
         helloing -> Moment.HELLO
         // Only while the panel is being set up, also again after a reset, when Home Assistant still has it: one that only
         // has to sign in again has every other step done, and knows its home.
@@ -506,7 +648,8 @@ class SetupOverlay(
         turning?.cancel()
         sky.turnTo(light)
         relight(this)
-        if (!moves()) { stage.turnTo(light); sky.mix = 1f; return }
+        // The sky is the whole screen, 1.6 s long: a slow panel turns its light while the plate's landing has the eye.
+        if (slow || !moves()) { stage.turnTo(light); sky.mix = 1f; return }
         // The plates' light is made anew a few times on the way, not for every frame.
         var step = -1
         turning = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -532,6 +675,9 @@ class SetupOverlay(
         if (v is ViewGroup) for (i in 0 until v.childCount) relight(v.getChildAt(i))
     }
 
+    /** A slow panel ([Motion.slow]). Tests set it. */
+    var slow = Motion.slow(context)
+
     /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
     private fun moves() = isShown && isAttachedToWindow && width > 0 && Motion.animatorsOn(context)
 
@@ -553,14 +699,19 @@ class SetupOverlay(
         viewing = null
         model = m
         loaded()
+        if ((welcoming || leavingWelcome) && !m.preview) { if (afterWelcome == null) afterWelcome = { opening(m, holdMs) }; timeWelcome(m); return }
         if (helloing && !m.preview) { afterHello = { opening(m, holdMs) }; return }
         opening(m, holdMs)
     }
 
     private var restarts: (() -> Unit)? = null
 
+    /** The shards that were added before the app started again: they're no longer on offer, and have their tiles. */
+    private var shardTiles = 0
+
     /** The app started again for setup's end: the stack is there with all it has, in the [light] it had, and then opens. */
-    fun resume(m: Model, light: SetupLight) {
+    fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
+        shardTiles = addedShards
         SetupLight.now = light
         sky.turnTo(light)
         sky.mix = 1f
@@ -654,9 +805,11 @@ class SetupOverlay(
     fun hide() {
         cancelFinish()
         panes.forgetPreview()
+        shards?.forgetPreview()
         viewing = null // opened again, it starts on its own step, not the one last looked at
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         manualShown = false
+        dropWelcome()
         helloing = false
         afterHello = null
         removeCallbacks(helloEnds)
@@ -675,8 +828,7 @@ class SetupOverlay(
         visibility = View.GONE
         stage.fold()
         SetupLight.now = SetupLight.BRAND
-        sky.turnTo(SetupLight.BRAND)
-        sky.mix = 1f
+        sky.rest()
         stage.turnTo(SetupLight.BRAND)
         relight(this)
     }
@@ -691,6 +843,7 @@ class SetupOverlay(
 
     private fun cancelFinish() {
         removeCallbacks(opener)
+        if (model?.step == SetupFlow.DONE) afterWelcome = null // the end that waited for it is called off
         if (!unfolding) return
         // Something brought setup back while its last plate became the dashboard: all of the screen comes back.
         unfolding = false
@@ -707,8 +860,9 @@ class SetupOverlay(
     /** How much of the screen there is. Each part fades on its own: never the whole screen as one layer. */
     private fun see(v: Float) {
         seen = v
-        sky.shown = v
-        stage.alpha = v
+        sky.shown = if (welcoming && welcome.drawsAll) 0f else v // the boot screen is still there, until the glass is
+        stage.alpha = if (welcoming || arriving) 0f else v
+        if (welcomeUp && !welcome.drawsAll) welcome.alpha = v
         words.alpha = v
         back.alpha = v
         previewChip.alpha = v
@@ -741,7 +895,7 @@ class SetupOverlay(
         if (fresh) see(0f)
         visibility = View.VISIBLE
         bringToFront()
-        fade(1f, 250)
+        fade(1f, if (welcoming && welcome.drawsAll) 0 else 250)
     }
 
     // ------------------------------------------------------------------ binding
@@ -756,10 +910,13 @@ class SetupOverlay(
     private fun bind(m: Model, stepChanged: Boolean) {
         if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
         moment = moment(m)
+        val covered = moment == Moment.WELCOME
+        if ((words.visibility == View.INVISIBLE) != covered) words.visibility = if (covered) View.INVISIBLE else View.VISIBLE
+        if (covered) timeWelcome(m)
         // A moment is a scene of its own: the step under it may change while it's up.
         val now = moment?.name ?: shown()
         val changed = now != scene
-        if (changed && scene != null) letGo()
+        if (changed && scene != null && scene != Moment.WELCOME.name) letGo()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         val focused = findFocus()
         draw(m, stepChanged)
@@ -773,13 +930,13 @@ class SetupOverlay(
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
-        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && m.step != SetupFlow.DONE && !works && previous() != null) View.VISIBLE else View.GONE
+        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && !covered && m.step != SetupFlow.DONE && !works && previous() != null) View.VISIBLE else View.GONE
         bindStage(m)
     }
 
     /** The step on screen stays behind as a picture and fades. */
     private fun letGo() {
-        if (!moves() || column.width <= 0) return
+        if (slow || !moves() || column.width <= 0) return
         val b = runCatching { Bitmap.createBitmap(column.width, column.height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
         column.draw(Canvas(b))
         leaving.setImageBitmap(b)
@@ -799,9 +956,15 @@ class SetupOverlay(
 
     /** The plates and tiles there are by now. */
     private fun bindStage(m: Model) {
+        if (welcoming || arriving) return // the mark is still on its way here
         val flow = flow()
         val current = flow.indexOf(m.step)
-        val on = BooleanArray(choices.size) { i ->
+        // Read only once setup is at the panes: a panel that is set up never opens the catalog.
+        val extras = if (shardTiles > 0) shardTiles else if (ShardsStep.ID in flow && current >= flow.indexOf(SetupFlow.HA)) shards?.offers?.size ?: 0 else 0
+        stage.tiles(choices.size + extras)
+        val on = BooleanArray(choices.size + extras) { i ->
+            if (i >= choices.size) return@BooleanArray shardTiles > 0 ||
+                current >= flow.indexOf(ShardsStep.ID) && shards?.let { it.picked(it.offers[i - choices.size].id, m.preview) } == true
             val c = choices[i]
             val asks = stepsById.entries.firstOrNull { it.value.first == i }?.key
             when {
@@ -823,7 +986,7 @@ class SetupOverlay(
             else -> 2
         }
         stage.show(plates, land = true)
-        stage.rings = isShowing && shown() == SetupFlow.WIFI && !m.wifi.online
+        stage.rings = !slow && isShowing && shown() == SetupFlow.WIFI && !m.wifi.online
     }
 
     /** What the panes that ask for themselves are on their step now, before it's applied ([SetupHost.picked]). */
@@ -876,6 +1039,7 @@ class SetupOverlay(
             return
         }
         when (moment) {
+            Moment.WELCOME -> { hideKeyboard(); return } // its own view has its words
             Moment.HELLO -> { bindHello(); hideKeyboard(); return }
             Moment.FOUND -> { bindFound(m); hideKeyboard(); return }
             null -> {}
@@ -1394,6 +1558,13 @@ class SetupOverlay(
 
         /** Continue on Panes waits this long for every card in all (the radio's Off waits for its helper). */
         const val BUDGET_MS = PanesStep.BUDGET_MS
+
+        /** "Welcome to Glassworks" stays this long where it goes on by itself, and this long for somebody to tap. */
+        const val WELCOME_MS = 3_000L
+        const val WELCOME_WAITS_MS = 20_000L
+
+        /** Bluetooth brings the panel its Wi-Fi, or asks here whether it may. */
+        private val SENT_WIFI = setOf(WifiStep.Phase.ASKING, WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
 
         /** "Hi, …" stays this long. */
         const val HELLO_MS = 2_300L

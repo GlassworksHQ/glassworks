@@ -1,4 +1,6 @@
 {
+  "onboarding.welcome.title": "Boas-vindas ao Glassworks",
+  "onboarding.welcome.go": "Começar",
   "onboarding.preview.close": "Pré-visualização · Fechar",
   "onboarding.continue": "Continuar",
   "onboarding.skip": "Pular",
@@ -195,5 +197,20 @@
   "onboarding.device.updates": "Atualizações silenciosas",
   "onboarding.device.updates.line": "As novas versões se instalam sozinhas.",
   "onboarding.dashboard.open": "Abrir {name}",
-  "onboarding.dashboard.open_default": "Abrir"
+  "onboarding.dashboard.open_default": "Abrir",
+  "onboarding.extras.title": "Quer um extra?",
+  "onboarding.extras.body": "Shards são complementos para o seu painel.",
+  "onboarding.extras.add": "Adicionar",
+  "onboarding.extras.picked": "Escolhido",
+  "onboarding.extras.uses": "Usa: {what}",
+  "onboarding.extras.note.failed": "Não foi possível adicionar {names}",
+  "onboarding.extras.note.settings": "Você pode adicionar nas Configurações.",
+  "onboarding.extras.note.ready": "{names}: pronto",
+  "onboarding.extras.note.starts": "Começa quando o app reiniciar.",
+  "onboarding.extras.note.restart": "Reiniciar agora",
+  "onboarding.extras.cut_off": "O app reiniciou antes de o download terminar.",
+  "onboarding.extras.adding": "Adicionando…",
+  "onboarding.extras.failed": "{names}: {why}",
+  "onboarding.extras.photos": "Suas fotos e um relógio quando ninguém está usando.",
+  "onboarding.extras.intercom": "Ligue para outro painel ou atenda a porta."
 }

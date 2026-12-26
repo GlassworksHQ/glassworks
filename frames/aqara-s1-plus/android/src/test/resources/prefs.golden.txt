@@ -140,8 +140,12 @@ sendspin|pairing_psk|String|null
 sendspin|records|String|null
 sendspin|volume|Int|60
 setup|dashboard_answered|Boolean|false
+setup|extras_answered|Boolean|false
+setup|extras_outcome|String|null
 setup|first_run|String|null
 setup|opening|String|null
 setup|this_device_answered|Boolean|false
 setup|this_device_migrated|Boolean|false
+setup|welcome_glass_try|Boolean|false
+setup|welcomed|Boolean|false
 timers|anchor|String|null

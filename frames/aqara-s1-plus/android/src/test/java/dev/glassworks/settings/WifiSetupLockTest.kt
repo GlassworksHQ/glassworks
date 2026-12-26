@@ -24,10 +24,12 @@ import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.InstallerWifi
+import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.SetupEyes
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupHotspot
 import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.WifiStep
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -312,13 +314,14 @@ class WifiSetupLockTest {
         }
     }
 
-    // ---- the panel's own setup (#1878)
+    // ---- the panel's own setup and its welcome (#1878)
 
     /** Everything the setup screen could start or show without the PIN, a minute and more after it was locked. */
     private fun GeckoPinHarness.staysLocked() {
         for (ms in listOf(3_000L, 60_000L, 5 * 60_000L)) {
             advance(ms)
             assertFalse("no setup screen", setup.isShowing)
+            assertFalse("no welcome", setup.welcoming)
         }
         setup.onHotspotAction!!(HotspotStep.Action.OPEN)
         setup.onImprovAction!!(WifiStep.Action.START)
@@ -378,6 +381,71 @@ class WifiSetupLockTest {
             assertTrue("it asks for the PIN", h.menu.isShowing)
             h.menu.hide()
             offline()
+            h.staysLocked()
+        }
+    }
+
+    /** Not for a moment either, before the lock's next look puts it away. */
+    private fun GeckoPinHarness.neverWelcomed() = assertFalse("a welcome came up", logs("Glassworks").any { "Welcome to Glassworks" in it })
+
+    /** Setup's first scene is due (its answers were forgotten), on a panel that was set up and has a PIN. */
+    @Test fun theWelcomeIsNoWayAroundThePin() {
+        offline()
+        panel(before = { SetupPrefs(app).reset() }) { h ->
+            h.neverWelcomed()
+            h.staysLocked()
+            h.neverWelcomed()
+            val texts = h.loadingTexts()
+            assertTrue("the connecting screen isn't held for it: $texts", texts.any { it.startsWith(OfflineText.CONNECTING_TITLE) })
+            h.opensWithThePin()
+            assertFalse(h.setup.welcoming)
+            h.staysLocked()
+        }
+    }
+
+    @Test fun onlineAWelcomeThatIsDueStaysAwayBehindThePinToo() {
+        online()
+        panel(before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            h.neverWelcomed()
+            offline()
+            h.staysLocked()
+        }
+    }
+
+    /** A PIN set from the Manage page in the middle of it: the welcome goes, and leads to no Wi-Fi page. */
+    @Test fun aWelcomeThatIsUpGoesOnceThereIsAPin() {
+        offline()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            assertTrue("it is up", h.setup.isShowing && h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.staysLocked()
+        }
+    }
+
+    @Test fun aPinSetDuringTheWelcomeOnlineLeavesTheNextStepInPlace() {
+        online()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            assertTrue(h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.advance(3_000)
+            assertFalse(h.setup.welcoming)
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.SIGNIN, h.setup.model?.step)
+            offline()
+            h.staysLocked()
+        }
+    }
+
+    @Test fun norDoesItComeBackInTheNextActivity() {
+        offline()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            assertTrue("it is up", h.setup.isShowing && h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.controller.recreate()
             h.staysLocked()
         }
     }

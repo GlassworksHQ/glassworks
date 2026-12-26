@@ -37,7 +37,7 @@ class SetupWaysBackTest {
     private val on = mutableMapOf("Voice" to true, "Music" to false, "Bluetooth proxy" to true)
 
     /** Every step setup can have, over a screen that draws them as the app does. */
-    private inner class Setup {
+    private inner class Setup(offers: List<dev.glassworks.PanelExtensions.Offer> = TestShards.BOTH) {
         private val a = Mockup.activity()
         private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { true }).apply { switch.on = true }
         val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.ZIGBEE_TCP, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"))
@@ -45,12 +45,14 @@ class SetupWaysBackTest {
             SetupPane(PaneChoice(name, "", on = { on.getValue(name) }, apply = { v -> applied += "$name $v"; on[name] = v; null }), emptyList())
         } + SetupPane(camera.setupChoice!!, camera.setupSteps, "camera") +
             SetupPane(PaneChoice("Radio", "", on = { true }, apply = { v -> applied += "Radio $v"; null }, asksItself = true), radio.setupSteps, "radio")
+        val shards = ShardsInSetup({ offers }, { _, done -> done(null) })
         private val own = listOf(
+            ShardsStep(shards, { false }, {}),
             ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }),
             SilentUpdatesStep({ SilentUpdates.OldAndroid("10") }, { false }, {}),
             DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null },
         )
-        val s = SetupOverlay(a, TestFrames.s1(), panes, own).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
+        val s = SetupOverlay(a, TestFrames.s1(), panes, own, shards = shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
         val flow = SetupFlow.ids(true, listOf("camera", "radio"), own.map { it.id }).filter { it != SetupFlow.DONE }
 
         /** The step the rules are at. Every answer draws it again, as MainActivity.refreshSetup does. */
@@ -178,5 +180,18 @@ class SetupWaysBackTest {
         Mockup.idle()
         assertTrue("it applies", s.holdsPanes && !back())
         release.countDown()
+    }
+
+    /** Nothing to add: the arrow after it leads past it, not to an empty scene. */
+    @Test
+    fun withoutOffersThereIsNoShardsStep() {
+        val x = Setup(offers = emptyList())
+        x.go(x.at(ThisDeviceStep.ID))
+        x.back()
+        assertTrue(x.title(), x.title() != "Add a little extra?")
+        val y = Setup()
+        y.go(y.at(ThisDeviceStep.ID))
+        y.back()
+        assertEquals("Add a little extra?", y.title())
     }
 }

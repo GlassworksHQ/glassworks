@@ -578,11 +578,38 @@ The glow behind (`setup/SetupSky.kt`) is the brand's sky and violet until the pa
 of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
 `HaGatewayClient.greeting`).
 
+It is baked once for a size and a light, with the backdrop's dither, so it has no rings. A slow panel (`Motion.slow`: a
+32-bit app process, as on the S1, or a device Android calls low on memory) takes a new light at once, keeps no fading
+picture of the step that goes, and has no rings around the stack while it looks for a network.
+
 Shapes: the stack is beside the words on a screen wider than 1.2 times its height, and over them on a square one or one
 that stands upright. What doesn't fit over the buttons scrolls, and the buttons stay; with letters so large that the
 buttons would leave no room, they scroll too. Nothing draws the whole screen as one layer, nothing blurs, and the two
 things that loop (the rings on the Wi-Fi step, the ring that waits) hold still with animations off and while the dashboard
 loads behind.
+
+Before the first step, once, a new panel says **Welcome to Glassworks** (`welcome/`). It goes on from the boot screen's
+last picture: `LoadingOverlay.hold` keeps that one, and `WelcomeScene` takes its stack, wordmark and line from where they
+are. The stack bursts, its pieces come back as the mark, and only then the words come. A finger drawn over it leans the plates. Everything goes on under it: Wi-Fi, discovery and Improv wait for nothing, and a restart that Home Assistant's
+address needs waits until it's over. It leaves with **Get started**. By itself it leaves 3 seconds after its words are there where
+nobody can tap, or where Kiln or a phone is setting the panel up already; and after 20 seconds without a touch (a
+minute with TalkBack). `WelcomeSeen` remembers it for the whole install: on the generic app it
+comes before the question whether this is a panel or a phone, and whichever is picked doesn't show it again. A panel
+that was set up before the app had it never sees it, and one that was reset does. While the panel's screen is off it draws
+nothing and goes on from there afterwards; its time to leave runs on in the dark.
+
+With a settings PIN on a panel that was set up before, there is no welcome: Wi-Fi setup stays behind the PIN (#4426), and
+the welcome is no way around it.
+
+It is drawn with OpenGL ES 3 on a thread of its own (`WelcomeGlass`), from numbers that depend on nothing but the time
+(`WelcomeShow`). Before its first picture it draws its most expensive moment out of sight and takes the most a frame has
+time for (`WelcomeLevel`); it goes down a level if the panel turns out slower. While the app still starts it already makes
+its context and programs (`warmWelcome`). Without OpenGL ES 3, or below 30 frames a second at the lowest level, three
+plain screens fold into the mark instead; with animations off it's a still picture. A graphics driver that takes the app
+down can't keep a new panel from its setup: the first picture is a try (`GlassTry`), and after one that never ended the
+next start shows the plain one. `WelcomeFramesTest` draws its moments on the emulators CI has for main. The log says which one ran and why
+(`Glassworks.Welcome`, "ran as"). What it costs on a panel: `tools/perf/welcome.py <serial>`, and how long a boot takes to
+the button: `--boot`.
 
 The order is Wi-Fi → Home Assistant (sign in, add it) → Panes (choose, then each pane's own steps while that pane is
 on) → the device's own steps → Done (`SetupFlow.ids`): nothing a pane asks needs to come before signing in, and the
@@ -652,21 +679,30 @@ first sign-in, and **Hi, <first name>** for two seconds right after it.
    web installer over the setup channel). A panel set up before the radio step existed has it marked
    done once at the first start of the new build (`RadioDefinition`'s one-time check: a known HA,
    `ha_seen`, an API key, a skipped HA step or a stored radio mode), so it never sees it.
-5. **This device** (`ThisDeviceStep`, #403), "Make it feel built in", only on a touch screen with no frame of its own that
+5. **Shards** (`ShardsStep`, #1878), "Add a little extra?", only on a touch screen, in an app that has shards, while the
+   panel can run an official one it doesn't have (`PanelExtensions.offers`). All off to start with. Continue downloads the
+   picked ones one after the other and goes on when they're in, or after 12 seconds while they still come. Each
+   tile says what its shard uses. One that fails is said in one line and can be picked again; the next Continue goes on.
+   What became of each is kept on disk (`extras_outcome`) until it was told: once setup has moved on, on the dashboard
+   (`setup/ShardsNote.kt`). A download that the app's restart cuts off starts again once. A new shard starts with the app,
+   so setup restarts it once at its very end, as for Vitro below, unless another one still comes: then the note on the
+   dashboard has the restart. With none to offer (they need Android 8) there's no such step. Kiln's own shards screen answers this one (`shards.install`, or `panes.set`,
+   which comes after it).
+6. **This device** (`ThisDeviceStep`, #403), "Make it feel built in", only on a touch screen with no frame of its own that
    lacks the home screen or the device admin Kiln grants: a row each, and one for silent updates where "Install unknown
    apps" is all they need (Android 12+). A tap on a row asks Android for it. Continue answers the step whatever is allowed.
-6. **Silent updates** (`SilentUpdatesStep`, #422), only when updates ask for a tap, there's a way to change
+7. **Silent updates** (`SilentUpdatesStep`, #422), only when updates ask for a tap, there's a way to change
    that, This device didn't have the row, and only on a screen that takes a tap: Android 12+ with "Install unknown apps"
    off opens Android's page for it; Android 6 to 11, or a release that targets too low an API, says a device owner skips
    the tap (QR code to Kiln); an S1 whose boot image has no update service says Kiln adds one. Continue or Not now answers
    it (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
-7. **Dashboard** (`DashboardStep`): Browser or Vitro, then "Which one opens first?", the home's dashboards as small
+8. **Dashboard** (`DashboardStep`): Browser or Vitro, then "Which one opens first?", the home's dashboards as small
    screens in the panel's own shape (`setup/DashboardCarousel.kt`; a sketch, only the names are real). What draws the
    dashboard is the process's from its start, so a change restarts the app once, at setup's very end
    (`Glassworks.restartAfterSetup`): the last plate has landed by then, and the new process goes on from that same picture
    (`SetupPrefs.markOpening`), never with a step.
-8. **Done**: "You're all set", and the last plate lands. Once the dashboard behind is drawn, the plate unfolds into a
+9. **Done**: "You're all set", and the last plate lands. Once the dashboard behind is drawn, the plate unfolds into a
    picture of it. After 30 s, or when there is no network or no Home Assistant, the screen just fades to what's behind,
    which says how that goes. On a touchscreen, the dashboard then shows a
    one-time hint beside the top-left corner (`settings/CornerHint`): a ring over the corner and "Settings are in
@@ -703,7 +739,7 @@ sign-in, HA connection and page changes, and every 2 s. The trigger is logged (`
 "Setup screen: <reasons> (step …)").
 
 Preview without changing state: `--ez show_setup true` (live step), `--es setup_step
-wifi|ha|signin|panes|radio|silent_updates|done` (a given step; a pane's or the device's step id opens that step), `--ez show_setup false` to close.
+welcome|wifi|ha|signin|panes|radio|silent_updates|done` (a given step; a pane's or the device's step id opens that step), `--ez show_setup false` to close.
 In preview, Skip, the manual URL and Continue save nothing, and "Preview · Close" is shown. `--ez show_signin true` = the Sign-in step.
 
 ## Build order

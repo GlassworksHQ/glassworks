@@ -1,4 +1,6 @@
 {
+  "onboarding.welcome.title": "Welcome to Glassworks",
+  "onboarding.welcome.go": "Get started",
   "onboarding.pin": "This panel has a settings PIN, so this can't be changed here. Open the panel's settings to change it, or choose Allow setup over the network there, under Security.",
   "onboarding.preview.close": "Preview · Close",
   "onboarding.continue": "Continue",
@@ -200,5 +202,20 @@
   "onboarding.device.updates": "Silent updates",
   "onboarding.device.updates.line": "New versions install by themselves.",
   "onboarding.dashboard.open": "Open {name}",
-  "onboarding.dashboard.open_default": "Open"
+  "onboarding.dashboard.open_default": "Open",
+  "onboarding.extras.title": "Add a little extra?",
+  "onboarding.extras.body": "Shards are add-ons for your panel.",
+  "onboarding.extras.add": "Add",
+  "onboarding.extras.picked": "Picked",
+  "onboarding.extras.uses": "Uses: {what}",
+  "onboarding.extras.note.failed": "Couldn't add {names}",
+  "onboarding.extras.note.settings": "You can add it in Settings.",
+  "onboarding.extras.note.ready": "{names}: ready",
+  "onboarding.extras.note.starts": "Starts when the app restarts.",
+  "onboarding.extras.note.restart": "Restart now",
+  "onboarding.extras.cut_off": "The app restarted before the download was done.",
+  "onboarding.extras.adding": "Adding…",
+  "onboarding.extras.failed": "{names}: {why}",
+  "onboarding.extras.photos": "Your photos and a clock when nobody's using it.",
+  "onboarding.extras.intercom": "Call another panel, or answer the door."
 }

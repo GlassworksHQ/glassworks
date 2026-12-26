@@ -15,6 +15,7 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.VoiceMicrophone
+import dev.glassworks.settings.settingsText
 import dev.glassworks.update.GithubRelease
 
 /** The boundary between the panel and optional installed code. Play has no implementation. */
@@ -31,12 +32,27 @@ interface PanelExtensions {
 
     data class Offer(val id: String, val name: String, val description: String, val uses: List<String>)
 
+    companion object {
+        /** What a shard says it uses, in words: the Shards page, its card in the catalog, and setup. */
+        fun usesInWords(list: List<String>): String =
+            if (list.isEmpty()) settingsText("settings.shards.usesNothing")
+            else list.joinToString(", ") { u ->
+                when (u) {
+                    "network" -> settingsText("settings.shards.usesNetwork")
+                    "microphone" -> settingsText("settings.shards.usesMicrophone")
+                    "speaker" -> settingsText("settings.shards.usesSpeaker")
+                    "camera" -> settingsText("settings.shards.usesCamera")
+                    else -> u
+                }
+            }
+    }
+
     /** Released official shards this panel can add during setup. */
     fun offers(context: Context): List<Offer> = emptyList()
 
     /** Setup owns the restart, after its channel closes. */
     fun installAndEnable(context: Context, ids: List<String>, done: (String?) -> Unit) {
-        done(if (ids.isEmpty()) null else dev.glassworks.settings.settingsText("settings.shards.github"))
+        done(if (ids.isEmpty()) null else settingsText("settings.shards.github"))
     }
 
     fun clear(context: Context): Boolean

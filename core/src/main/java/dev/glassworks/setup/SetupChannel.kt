@@ -163,6 +163,9 @@ class SetupChannel(
 
         fun installShards(ids: List<String>): String? = T("onboarding.shards.unavailable")
 
+        /** `panes.set` went through: whoever set it had the shards before it on their screen, where the panel offers any. */
+        fun panesAnswered() {}
+
         /** A display mode change and new shards need one restart, after Kiln's last request. */
         fun disconnected() {}
 
@@ -236,7 +239,7 @@ class SetupChannel(
             PANES_SET -> if (panes == null) reply(id, error = "Unknown request '$asked'.") to null else {
                 val on = req.optString("on", "").split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
                 when (val err = panes.set(on)) {
-                    null -> reply(id, state = state())
+                    null -> { backend.panesAnswered(); reply(id, state = state()) }
                     else -> reply(id, error = err)
                 } to null
             }

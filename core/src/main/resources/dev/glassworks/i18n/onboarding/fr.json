@@ -1,4 +1,6 @@
 {
+  "onboarding.welcome.title": "Bienvenue dans Glassworks",
+  "onboarding.welcome.go": "Commencer",
   "onboarding.preview.close": "Aperçu · Fermer",
   "onboarding.continue": "Continuer",
   "onboarding.skip": "Passer",
@@ -195,5 +197,20 @@
   "onboarding.device.updates": "Mises à jour silencieuses",
   "onboarding.device.updates.line": "Les nouvelles versions s'installent toutes seules.",
   "onboarding.dashboard.open": "Ouvrir {name}",
-  "onboarding.dashboard.open_default": "Ouvrir"
+  "onboarding.dashboard.open_default": "Ouvrir",
+  "onboarding.extras.title": "Un petit plus ?",
+  "onboarding.extras.body": "Les shards sont des extensions pour ton panneau.",
+  "onboarding.extras.add": "Ajouter",
+  "onboarding.extras.picked": "Choisi",
+  "onboarding.extras.uses": "Utilise : {what}",
+  "onboarding.extras.note.failed": "Impossible d'ajouter {names}",
+  "onboarding.extras.note.settings": "Tu peux l'ajouter dans les paramètres.",
+  "onboarding.extras.note.ready": "{names} : prêt",
+  "onboarding.extras.note.starts": "Démarre au prochain redémarrage de l'app.",
+  "onboarding.extras.note.restart": "Redémarrer maintenant",
+  "onboarding.extras.cut_off": "L'app a redémarré avant la fin du téléchargement.",
+  "onboarding.extras.adding": "Ajout…",
+  "onboarding.extras.failed": "{names} : {why}",
+  "onboarding.extras.photos": "Tes photos et une horloge quand personne ne s'en sert.",
+  "onboarding.extras.intercom": "Appelle un autre panneau, ou réponds à la porte."
 }

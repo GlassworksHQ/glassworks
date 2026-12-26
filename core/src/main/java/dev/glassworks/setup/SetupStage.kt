@@ -12,7 +12,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.DashPathEffect
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -25,6 +24,7 @@ import android.view.animation.LinearInterpolator
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
+import dev.glassworks.welcome.WelcomeMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.max
@@ -76,6 +76,9 @@ class SetupStage(context: Context) : ViewGroup(context) {
         boxLeft = left; boxTop = top; this.unit = unit
         requestLayout()
     }
+
+    /** Where the mark's box is, for what flies here ([WelcomeScene.leave]). */
+    val box: PlateStack.Place get() = PlateStack.Place(boxLeft, boxTop, unit)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -353,8 +356,8 @@ class SetupStage(context: Context) : ViewGroup(context) {
             this.at = at
             val pose = PlateStack.Pose()
             for (i in 0..2) { outlines[i].rewind(); lower.stacked(2 - i, at, pose).addTo(outlines[i]) }
-            ink.strokeWidth = 2.6f * at.unit * 0.55f
-            ink.pathEffect = DashPathEffect(floatArrayOf(6f * at.unit, 6f * at.unit), 0f)
+            // As the welcome leaves them, which they take over from: thin, and solid.
+            ink.strokeWidth = 2f * WelcomeMotion.EMPTY_WIDTH * SIDE / 2f * at.unit
             lay()
             shade()
         }
@@ -409,7 +412,7 @@ class SetupStage(context: Context) : ViewGroup(context) {
             for (i in 0..2) {
                 if (i == 2) tiles(canvas, here)
                 if (ghosts[i] <= 0f) continue
-                ink.alpha = (ghosts[i] * GHOST * here * 255f).toInt()
+                ink.alpha = (ghosts[i] * WelcomeMotion.EMPTY * here * 255f).toInt()
                 canvas.drawPath(outlines[i], ink)
             }
             canvas.restore()
@@ -525,7 +528,6 @@ class SetupStage(context: Context) : ViewGroup(context) {
 
         /** How brightly each plate is lit, from the bottom up, against the mark's top one. */
         private val LIT = floatArrayOf(0.44f, 0.65f, 1f)
-        private const val GHOST = 0.26f
         private val NOTHING = PlateStack.Look()
 
         private const val DROP = 24f

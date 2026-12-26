@@ -5,6 +5,8 @@
 package dev.glassworks.radio.ui
 
 import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,6 +28,22 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
     var chosen: RadioMode = RadioMode.ZIGBEE_TCP
         set(v) { field = v; rebind() }
 
+    /** The roles side by side, or one under the other where they don't fit: a phone with large letters. */
+    private class Roles(context: Context, private val gap: Int) : LinearLayout(context) {
+        init {
+            showDividers = SHOW_DIVIDER_MIDDLE
+            dividerDrawable = GradientDrawable().apply { setSize(gap, 0) } // only side by side: above each other they're apart as it is
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+            var need = 0
+            for (i in 0 until childCount) getChildAt(i).let { it.measure(any, any); need += it.measuredWidth }
+            orientation = if (need + gap * (childCount - 1) <= MeasureSpec.getSize(widthMeasureSpec)) HORIZONTAL else VERTICAL
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     private inner class Tech(icon: LineIcon, val name: String, val line: () -> String, val roles: List<Pair<RadioMode, () -> String>>) {
         val chips = roles.takeIf { it.size > 1 }.orEmpty().map { (mode, words) ->
             mode to TextView(context).apply {
@@ -33,14 +51,13 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
                 textSize = 13.5f
                 typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f)
                 gravity = Gravity.CENTER
-                setPadding(g.px(14f), g.px(8f), g.px(14f), g.px(8f))
-                minHeight = g.px(36f)
+                minHeight = g.px(48f)
                 isFocusable = true
                 setOnClickListener { pick(mode) }
             }
         }
         private val row = chips.takeIf { it.isNotEmpty() }?.let { cs ->
-            LinearLayout(context).apply { cs.forEachIndexed { i, (_, v) -> addView(v, LayoutParams(-2, -2).apply { if (i > 0) marginStart = g.px(8f) }) } }
+            Roles(context, g.px(8f)).apply { cs.forEach { (_, v) -> addView(v, LayoutParams(-2, -2)) } }
         }
         val tile = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
             onTap = { if (roles.none { it.first == chosen }) pick(roles.first().first) }
@@ -50,7 +67,7 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
             val lit = roles.any { it.first == chosen }
             tile.say(name, line())
             tile.on = lit
-            tile.under(row.takeIf { lit })
+            tile.under(row.takeIf { lit }, gap = 4f)
             chips.forEachIndexed { i, (mode, v) ->
                 val words = roles[i].second()
                 if (v.text.toString() != words) v.text = words
@@ -58,7 +75,9 @@ class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPi
                 v.isSelected = on
                 v.contentDescription = "$name, $words"
                 v.setTextColor(if (on) Glass.BG else Glass.TX)
-                v.background = g.surface(999f, if (on) SetupLight.now.a else Glass.S1, if (on) 0 else Glass.BD)
+                // 36 high to look at, 48 to a finger.
+                v.background = InsetDrawable(g.surface(999f, if (on) SetupLight.now.a else Glass.S1, if (on) 0 else Glass.BD), 0, g.px(6f), 0, g.px(6f))
+                v.setPadding(g.px(14f), g.px(14f), g.px(14f), g.px(14f)) // a background brings its own
             }
         }
     }
