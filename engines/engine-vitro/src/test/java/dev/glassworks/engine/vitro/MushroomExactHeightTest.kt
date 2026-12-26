@@ -1,0 +1,231 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.view.View
+import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
+import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.GapCardView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLooper
+import kotlin.math.floor
+
+/**
+ * The exact heights of Mushroom's template, entity and title cards (#3493), against the CSS sizes of Mushroom 5.5.1's `template-card.ts`,
+ * `state-item.ts`, `state-info.ts`, `title-card.ts` and `theme.ts`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class MushroomExactHeightTest {
+    private lateinit var activity: Activity
+    private val store = EntityStore()
+    private var answer: ((String) -> Unit)? = null
+
+    private fun at(dpi: Int, vars: Map<String, String> = emptyMap(), layout: String? = null): VitroCardContext {
+        RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+        activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk", "brightness" to 128, "supported_color_modes" to listOf("brightness"))))
+        val theme = if (vars.isEmpty()) ThemeResolver.resolve(ThemeCatalog(), true)
+            else ThemeResolver.resolve(ThemeCatalog(themes = mapOf("t" to ThemeCatalog.ThemeDefinition(base = vars))), dark = true, overrideTheme = "t")
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store, theme = theme, resources = emptyList(),
+            accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, onText -> answer = onText; {} },
+        )
+        return if (layout == null) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(emptyMap(), layout))
+    }
+
+    private fun build(ctx: VitroCardContext, json: String): View {
+        val config = LovelaceParser.parseCard(JSONObject(json))
+        return when (config.type) {
+            "custom:mushroom-title-card" -> MushroomTitleCardView(ctx, config)
+            "custom:gap-card" -> GapCardView(ctx.context, config.raw.getInt("height") * ctx.dp)
+            else -> TileCardView(ctx, config).also { it.applyCardMod(config) }
+        }
+    }
+
+    private fun View.lay(width: Int) {
+        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        layout(0, 0, width, measuredHeight)
+    }
+
+    /** Each border as GeckoView draws it, a whole px, less the 1 px the content runs past the card by. */
+    private fun border(dp: Float) = 2 * (floor(dp) - dp)
+
+    /** [json]'s card is [css] CSS px of content high at every density, and drawn as that rounds. */
+    private fun highAs(css: Float, json: String, vars: Map<String, String> = emptyMap(), bordered: Boolean = true, width: Int = 324) {
+        for (dpi in DENSITIES) {
+            val ctx = at(dpi, vars)
+            val card = build(ctx, json)
+            activity.setContentView(card)
+            ShadowLooper.idleMainLooper()
+            card.lay((width * ctx.dp).toInt())
+            val want = css * ctx.dp + if (bordered) border(ctx.dp) else 0f
+            assertEquals("$dpi dpi: $json", want, (card as ExactHeight).exactHeightPx, 0.02f)
+            assertEquals("$dpi dpi, drawn: $json", ExactOrigin.roundHalfUp(want.toDouble()), card.measuredHeight)
+        }
+    }
+
+    private fun template(rest: String) = """{"type": "custom:mushroom-template-card", $rest}"""
+
+    @Test fun aTemplateCardInEachOfItsLayouts() {
+        highAs(56f, template(""""primary": "One", "secondary": "Two", "icon": "mdi:sofa""""))
+        highAs(56f, template(""""primary": "One""""))
+        highAs(56f, template(""""icon": "mdi:sofa""""))
+        // `.vertical`: 10 px over and under, 10 between the icon and the lines of 22.4 and 14.4 px.
+        highAs(102.8f, template(""""vertical": true, "primary": "One", "secondary": "Two", "icon": "mdi:sofa""""))
+        highAs(88.4f, template(""""layout": "vertical", "primary": "One", "icon": "mdi:sofa""""))
+        highAs(80.4f, template(""""vertical": true, "secondary": "Two", "icon": "mdi:sofa""""))
+        highAs(56f, template(""""vertical": true, "icon": "mdi:sofa""""))
+        highAs(56.8f, template(""""vertical": true, "primary": "One", "secondary": "Two""""))
+        highAs(56f, template(""""vertical": true, "primary": "One""""))
+        // `fill_container` is no option of it, and changes nothing.
+        highAs(56f, template(""""primary": "One", "fill_container": true"""))
+    }
+
+    @Test fun aTemplateCardsLinesOfText() {
+        // `.content:has(.multiline)`: 10 px over and under the lines, never less than the 56.
+        highAs(56.8f, template(""""primary": "One", "secondary": "Two", "multiline_secondary": true"""))
+        highAs(71.2f, template(""""primary": "One", "secondary": "Two\nThree", "multiline_secondary": true, "icon": "mdi:sofa""""))
+        highAs(100f, template(""""primary": "One", "secondary": "1\n2\n3\n4", "multiline_secondary": true"""))
+        highAs(117.2f, template(""""vertical": true, "primary": "One", "secondary": "Two\nThree", "multiline_secondary": true, "icon": "mdi:sofa""""))
+    }
+
+    @Test fun aTemplateCardsFeatures() {
+        val slider = """{"type": "light-brightness"}"""
+        highAs(56f + 54, template(""""entity": "light.desk", "primary": "One", "features": [$slider]"""))
+        highAs(56f + 108, template(""""entity": "light.desk", "primary": "One", "features": [$slider, $slider]"""))
+        // `.feature-only`: 12 px all round.
+        highAs(12f + 54, template(""""entity": "light.desk", "features": [$slider]"""))
+        highAs(56f, template(""""entity": "light.desk", "primary": "One", "features_position": "inline", "features": [$slider]"""))
+    }
+
+    @Test fun anEntityCardInEachOfItsLayouts() {
+        fun entity(rest: String) = """{"type": "custom:mushroom-entity-card", "entity": "light.desk"$rest}"""
+        highAs(56f, entity(""))
+        highAs(56f, entity(""", "fill_container": true"""))
+        highAs(56f, entity(""", "icon_type": "entity-picture""""))
+        highAs(102f, entity(""", "layout": "vertical""""))
+        val sizes = mapOf("mush-spacing" to "7px", "mush-icon-size" to "27px", "mush-card-primary-line-height" to "19px", "mush-card-secondary-line-height" to "13px")
+        // The lines' 32 px are more than the icon's 27.
+        highAs(46f, entity(""), sizes)
+        highAs(80f, entity(""", "layout": "vertical""""), sizes)
+    }
+
+    @Test fun aTitleCardsLines() {
+        fun title(rest: String) = """{"type": "custom:mushroom-title-card", $rest}"""
+        // `--title-padding: 24px 12px 8px`, lines of 32 and 24 px, `--title-spacing: 8px` between them alone.
+        highAs(96f, title(""""title": "Hall", "subtitle": "Upstairs""""), bordered = false)
+        highAs(64f, title(""""title": "Hall""""), bordered = false)
+        highAs(56f, title(""""subtitle": "Upstairs""""), bordered = false)
+        highAs(120f, title(""""title": "Hall", "subtitle": "Up\nstairs""""), bordered = false)
+        highAs(79f, title(""""title": "Hall", "subtitle": "Upstairs""""),
+            mapOf("mush-title-padding" to "13px 5px 7px", "mush-title-spacing" to "3px"), bordered = false)
+    }
+
+    /** The second line of a title starts where it does in CSS, rounded once. */
+    @Test fun aSubtitleStandsUnderItsTitle() {
+        for (dpi in DENSITIES) {
+            val ctx = at(dpi)
+            val card = build(ctx, """{"type": "custom:mushroom-title-card", "title": "Hall", "subtitle": "Upstairs"}""") as ViewGroup
+            card.lay((324 * ctx.dp).toInt())
+            assertEquals("$dpi dpi", ExactOrigin.roundHalfUp(24.0 * ctx.dp), card.getChildAt(0).top)
+            assertEquals("$dpi dpi", ExactOrigin.roundHalfUp((24 + 32 + 8.0) * ctx.dp), card.getChildAt(1).top)
+        }
+    }
+
+    /** Nothing is kept: another width wraps the text again, and a template's new text or none counts at the next measure. */
+    @Test fun theHeightFollowsTheWidthAndTheTemplate() {
+        val ctx = at(420)
+        fun css(card: View) = ((card as ExactHeight).exactHeightPx - border(ctx.dp)) / ctx.dp
+        val card = build(ctx, template(""""primary": "One", "secondary": "{{ text }}", "multiline_secondary": true""")) as TileCardView
+        activity.setContentView(card)
+        fun say(text: String) { answer!!(text); ShadowLooper.idleMainLooper() }
+        say("a few words that need more than a single line in a narrow card")
+        card.lay((324 * ctx.dp).toInt())
+        val wide = card.mushroom!!.secondary.lineCount
+        assertEquals(42.4f + 14.4f * wide, css(card), 0.02f)
+        card.lay((150 * ctx.dp).toInt())
+        val narrow = card.mushroom!!.secondary.lineCount
+        assertTrue("$wide lines, then $narrow", narrow > wide)
+        assertEquals(42.4f + 14.4f * narrow, css(card), 0.02f)
+        say("short")
+        card.lay((150 * ctx.dp).toInt())
+        assertEquals(56.8f, css(card), 0.02f)
+        say("")
+        card.lay((150 * ctx.dp).toInt())
+        assertEquals(56f, css(card), 0.02f)
+    }
+
+    /** A card_mod height decides instead, as do a sections grid's fixed rows for a vertical card. A missing entity's card is an ordinary one. */
+    @Test fun whereTheHeightIsntItsContents() {
+        fun exact(ctx: VitroCardContext, json: String) = build(ctx, json).let { it.lay((324 * ctx.dp).toInt()); (it as ExactHeight).exactHeightPx }
+        fun mod(css: String) = template(""""primary": "One", "card_mod": {"style": "ha-card { $css }"}""")
+        assertTrue(exact(at(420), mod("height: 90px")).isNaN())
+        assertTrue(exact(at(420), mod("min-height: 90px")).isNaN())
+        assertTrue(exact(at(420), mod("max-height: 40px")).isNaN())
+        assertEquals(56 * 2.625f + border(2.625f), exact(at(420), mod("height: 100%")), 0.02f)
+        assertEquals((56 + 9) * 2.625f + border(2.625f), exact(at(420), mod("padding: 5px 0 4px")), 0.02f)
+        assertTrue(exact(at(420, layout = "grid"), template(""""vertical": true, "primary": "One", "icon": "mdi:sofa"""")).isNaN())
+        assertEquals(56 * 2.625f + border(2.625f), exact(at(420), """{"type": "custom:mushroom-entity-card", "entity": "light.gone"}"""), 0.02f)
+    }
+
+    /** A stack of them adds up, a card of another kind in it too, and each card is measured as often as before: once a pass. */
+    @Test fun aStackAddsUpAndMeasuresEachCardOnce() {
+        val kinds = listOf(
+            template(""""primary": "One", "secondary": "Two", "icon": "mdi:sofa""""),
+            template(""""vertical": true, "primary": "One", "secondary": "Two", "icon": "mdi:sofa""""),
+            """{"type": "custom:mushroom-entity-card", "entity": "light.desk", "layout": "vertical"}""",
+            """{"type": "custom:mushroom-title-card", "title": "Hall", "subtitle": "Upstairs"}""",
+            """{"type": "tile", "entity": "light.desk"}""",
+            """{"type": "custom:gap-card", "height": 25}""",
+        )
+        for (dpi in DENSITIES) {
+            val ctx = at(dpi)
+            val stack = ExactStackColumn(activity)
+            val cards = List(40) { build(ctx, kinds[it % kinds.size]) }
+            cards.forEach { stack.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+            stack.lay((324 * ctx.dp).toInt())
+            var top = 0.0
+            for ((i, c) in cards.withIndex()) {
+                assertEquals("$dpi dpi: card $i", ExactOrigin.roundHalfUp(top), c.top)
+                top += (c as ExactHeight).exactHeightPx
+                if (c is CardSurface) assertEquals("$dpi dpi: measures of card $i", 1, c.measures)
+            }
+            assertEquals("$dpi dpi", top.toFloat(), stack.exactHeightPx, 0.1f)
+        }
+    }
+
+    private companion object {
+        val DENSITIES = listOf(160, 213, 240, 320, 420, 480)
+    }
+}
