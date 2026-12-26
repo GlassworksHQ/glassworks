@@ -209,7 +209,7 @@ class PinPadTest {
 
     // ------------------------------------------------------------------ every screen
 
-    /** Everything on the keypad is on the screen, whole, and no key is under 40 dp. */
+    /** Everything on the keypad is on the screen, whole, and no key is under 48 dp. */
     private fun fits(name: String, w: Int, h: Int) {
         lock.set("2580")
         val dp = app.resources.displayMetrics.density
@@ -224,7 +224,7 @@ class PinPadTest {
             }
             val keys = views(pad).filterIsInstance<TextView>().filter { it.isShown && it.text.length == 1 }.toList()
             assertEquals(10, keys.size)
-            assertTrue("$name: a key is ${keys[0].width / dp} dp", keys.all { it.width >= 40 * dp })
+            assertTrue("$name: a key is ${keys[0].width / dp} dp", keys.all { minOf(it.width, it.height) >= 48 * dp })
         }
         val o = menu()
         shot("enter", o)

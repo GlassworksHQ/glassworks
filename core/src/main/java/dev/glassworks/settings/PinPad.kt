@@ -39,7 +39,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private fun px(v: Float) = g.px(v)
     private val dp = resources.displayMetrics.density
 
-    private val light = Uplight(context)
+    internal val light = Uplight(context)
     /** The lamp's two colors: the picked theme's. */
     var colors = LampLight.GLASSWORKS
         set(v) { if (field != v) { field = v; requestLayout() } }
@@ -310,7 +310,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         val foot = px(FOOT_DP + 14f)
         val textWidth: Int
         if (wide) {
-            keySize = minOf(px(KEY_DP), (h - px(if (small) 14f else 20f) - foot - 3 * gapY) / 4, (((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3)
+            keySize = minOf(px(KEY_DP), (h - px(if (small) 14f else 20f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
             textWidth = minOf(px(TEXT_DP), w - 3 * margin - grid())
         } else textWidth = minOf(px(420f), w - 2 * margin)
         val width = MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY)
@@ -488,6 +488,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
     private companion object {
         const val KEY_DP = 76f
+        /** A finger needs this much, also on the smallest square. */
+        const val LEAST_KEY_DP = 48f
         /** The words and the keys of a wide screen together, and the words alone. */
         const val SPAN_DP = 820f
         const val TEXT_DP = 370f
