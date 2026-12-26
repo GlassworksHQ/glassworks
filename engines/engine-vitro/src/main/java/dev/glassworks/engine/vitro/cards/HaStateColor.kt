@@ -102,6 +102,7 @@ internal object HaStateColor {
 
     /** A `--<name>` custom property's color: the theme's, else HA's default. */
     fun property(ctx: VitroCardContext, name: String): Int? {
+        ctx.colorOverride(name)?.let { return it }
         ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })?.let { return it }
         DEFAULTS[name]?.let { return named(ctx.theme, it) }
         if (name.endsWith("-color")) haNamed(ctx.theme, name.removeSuffix("-color"))?.let { return it }
@@ -292,7 +293,7 @@ internal object HaStateColor {
 
     /** state-badge.ts:96–106,216–218. Only state colors use the caller's brightness and domain rules. */
     inline fun badge(ctx: VitroCardContext, s: EntityState?, color: RowStateColor, stateTint: () -> Int): Int {
-        val normal = ctx.theme.stateIconColor
+        val normal = ctx.iconInk
         if (s?.state == "unavailable") return of(ctx, s) ?: normal
         return when (color) {
             RowStateColor.STATE -> stateTint()
@@ -318,7 +319,7 @@ internal object HaStateColor {
      * brightness filter ([stateColorBrightness]) comes on top. [iconColor] is the color the badge inherits where the
      * state gives none: `--state-icon-color`, or what its parent sets (a buttons row's chip: `--secondary-text-color`).
      */
-    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean, iconColor: Int = ctx.theme.stateIconColor): Int {
+    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean, iconColor: Int = ctx.iconInk): Int {
         if (s == null) return iconColor
         if (s.state == "unavailable") return of(ctx, s) ?: iconColor
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.takeIf { it.size >= 3 }?.map { (it as? Number)?.toInt() }

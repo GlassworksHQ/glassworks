@@ -489,6 +489,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     init {
         if (config.type == MUSHROOM_TEMPLATE) buildMushroomTemplate() else buildTile()
+        if (isTile) {
+            infoStyle.follow(titleView, stateView)
+            ctx.onColors(iconBadge) {
+                val s = config.entity?.let { ctx.store[it] }
+                updateBadge(s, s?.isActive == true)
+                renderTileBadge(s)
+            }
+        }
     }
 
     // Mushroom 5 lays its own padding inside the card: card-mod padding on ha-card adds to it.
@@ -956,7 +964,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     internal fun tileColor(s: EntityState?): Int {
         if (s == null) return ctx.theme.stateInactiveColor
         val active = HaStateActive.of(s)
-        val fallback = if (active) ctx.theme.stateIconColor else ctx.theme.stateInactiveColor
+        val fallback = if (active) ctx.iconInk else ctx.colorOverride("state-inactive-color") ?: ctx.theme.stateInactiveColor
         config.raw.text("color")?.let { c ->
             return if (active) HaStateColor.cssColor(ctx, c) ?: fallback else fallback
         }

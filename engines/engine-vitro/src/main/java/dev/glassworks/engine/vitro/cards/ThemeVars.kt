@@ -73,6 +73,14 @@ internal class TileInfoStyle(
     val primary = mushroom?.primary ?: line("ha-tile-info-primary", 14f, if (own) ctx.pageWeight(PageWeight.MEDIUM) else Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
     val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", 12f, Inter.REGULAR, if (own) 14.4f else 16f, 0.4f)
 
+    fun follow(first: TextView, second: TextView) {
+        if (!own) return
+        ctx.onColors(first) { first.setTextColor(color("ha-tile-info-primary-color")) }
+        ctx.onColors(second) { second.setTextColor(color("ha-tile-info-secondary-color")) }
+    }
+
+    private fun color(name: String) = ctx.colorOverride(name) ?: ctx.theme.vars[name]?.let { ctx.cssVarColor(name, it) } ?: ctx.primaryInk
+
     private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
         val color = ctx.theme.primaryTextColor
         if (!own) return Line(size, weight, height, spacing / size, color)
@@ -83,7 +91,7 @@ internal class TileInfoStyle(
             ctx.cssVar("$name-font-weight")?.let(ThemeResolver::parseFontWeight) ?: weight,
             own ?: if (px == size) height else px * (height / size),
             ctx.spacingEm(ctx.cssVarLength("$name-letter-spacing", px) ?: spacing, px),
-            ctx.cssVarColor("$name-color") ?: color,
+            color("$name-color"),
             ha = own == null,
         )
     }
@@ -164,7 +172,9 @@ internal fun VitroCardContext.titleSize(): Float {
 }
 
 /** A card's title's color, `--ha-card-header-color`, or [own]. */
-internal fun VitroCardContext.titleColor(own: Int = theme.primaryTextColor): Int = cssVarColor(HEADER_COLOR, scope.title.vars[HEADER_COLOR]) ?: own
+internal fun VitroCardContext.titleColor(own: Int = primaryInk): Int =
+    scope.title.vars[HEADER_COLOR]?.let { cssVarColor(HEADER_COLOR, it) } ?: colorOverride(HEADER_COLOR)
+        ?: theme.vars[HEADER_COLOR]?.let { cssVarColor(HEADER_COLOR, it) } ?: own
 
 private const val TITLE_SIZE = 24f
 private const val HEADER_FONT = "ha-card-header-font-family"

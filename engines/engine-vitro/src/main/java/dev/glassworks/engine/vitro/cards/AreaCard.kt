@@ -75,7 +75,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
     private val tileColor: Int = raw.truthyText("color")?.let { c ->
         HaStateColor.cssColor(ctx, c)
-    } ?: ctx.theme.stateIconColor
+    } ?: ctx.iconInk
     private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
@@ -115,6 +115,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val controls: AreaControls
 
     init {
+        style.follow(nameView, secondaryView)
         if (displayType != "compact") {
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             header.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

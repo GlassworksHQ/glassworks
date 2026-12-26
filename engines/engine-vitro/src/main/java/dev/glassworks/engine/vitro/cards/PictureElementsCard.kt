@@ -309,7 +309,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val stretched = (el.offsets.left != null && el.offsets.right != null && widthSize == null) ||
             (el.offsets.top != null && el.offsets.bottom != null && heightSize == null)
         val explicitSize = widthSize != null || heightSize != null || stretched
-        val labelText = if (el.type == "state-label") ElementTextStyle(ctx, style) else null
+        val labelText = if (el.type == "state-label") ElementTextStyle(elementCtx(el), style) else null
         val boxStyle = labelText?.let { ElementBoxStyle.parse(style, it.color, it.size, ctx.dp) }
         val built: View = when (el.type) {
             "state-icon" -> stateIcon(el, bindOwnActions = !explicitSize)
@@ -358,7 +358,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         elementAlpha(style)?.let { view.alpha = it }
         if (boxStyle?.needsSurface != true) {
-            ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.theme.primaryTextColor)?.let(view::setBackgroundColor)
+            ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.primaryInk)?.let(view::setBackgroundColor)
         }
         // No title and no entity (an `icon` or static `image` element): HA's computeTooltip from its tap and hold actions.
         if (el.title == null && eid == null && el.type != "state-label") setDescription(PictureTooltip.of(el.raw))
@@ -467,6 +467,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     }
 
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
+        val ink = elementCtx(el)
         val icon = MdiIconView(ctx.context)
         // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
         // behind it — or the entity's picture covering the 40 px box when no `icon` override is set (state-badge.ts, #4517).
@@ -491,6 +492,9 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (bindOwnActions) bindActions(halo, el, "more-info")
         val eid = el.entity
         if (eid != null) {
+            fun tint(s: EntityState?) = if (warnsMissing(eid, s)) haWarningColor(ctx)
+                else HaStateColor.badge(ink, s, stateColor) { rowBadgeTint(ink, s) }
+            ink.onColors(icon) { icon.tintColor = tint(ctx.store[eid]) }
             val picCfg = EntityRowConfig(entity = eid, icon = el.icon)
             val corners = EntityRowSupport.badgeCorners(ctx, eid)
             observe(eid) { s ->
@@ -498,7 +502,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
                 // badge was, with no action.
                 val missing = warnsMissing(eid, s)
-                val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { rowBadgeTint(ctx, s) }
+                val color = tint(s)
                 icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
                 val picUrl = if (missing) null else EntityRowSupport.rowPictureUrl(picCfg, s)
                 if (picUrl != null || picture != null) {
@@ -519,7 +523,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 }
             }
         } else {
-            icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
+            icon.setIcon(el.icon ?: "mdi:home", ink.iconInk)
+            ink.onColors(icon) { icon.tintColor = ink.iconInk }
         }
         return halo
     }
@@ -528,6 +533,10 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // hui-state-label-element, nothing behind its text but the element's own background. Its `style`'s text CSS is
         // the text's, as its div inherits it (#3335, #3993).
         val view = StateLabelView(ctx, textStyle, iconPx(el, 24f))
+        if (ctx.scope.colors != null) {
+            val ink = elementCtx(el)
+            ink.onColors(view) { view.label.setTextColor(HaStateColor.rawCssColor(ink, styleOf(el)?.text("color")) ?: ink.primaryInk) }
+        }
         if (bindOwnActions) bindActions(view, el, "more-info")
         val eid = el.entity
         if (eid != null) {
@@ -538,8 +547,21 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         return view
     }
 
-    private fun elementCtx(el: PictureElement): VitroCardContext =
-        ElementTextStyle.resolveFamily(styleOf(el)?.text("font-family"))?.let(ctx::withFontFamily) ?: ctx
+    private fun elementCtx(el: PictureElement): VitroCardContext {
+        val style = styleOf(el) ?: return ctx
+        val font = ElementTextStyle.resolveFamily(style.text("font-family"))?.let(ctx::withFontFamily) ?: ctx
+        val names = style.keys()
+        var vars: MutableMap<String, String>? = null
+        for (key in names) if (key.startsWith("--")) {
+            val value = style.text(key) ?: continue
+            if (vars == null) vars = mutableMapOf()
+            vars[key.drop(2)] = value
+        }
+        val local = vars ?: return font
+        val scope = font.scope.forChild(font.cardVars + local, font.cardLayout)
+        font.scope.colors?.let { scope.colors = LiveColors(it, local) }
+        return VitroCardContext(font.session, scope)
+    }
 
     private fun stateBadge(el: PictureElement, bindOwnActions: Boolean = true): View {
         // HA's label badge with its name under it ([PictureStateBadge], #3331). A tap on the label hanging under a
@@ -558,12 +580,14 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         val side = iconPx(el, 24f)
         val box = iconLine(icon, side)
         if (bindOwnActions) bindActions(box, el, "more-info")
-        val color = styleColor(el) ?: ctx.theme.primaryTextColor
+        val ink = elementCtx(el)
+        fun color() = HaStateColor.rawCssColor(ink, styleOf(el)?.text("color")) ?: ink.primaryInk
+        ink.onColors(icon) { icon.tintColor = color() }
         val eid = el.entity
         if (eid != null) {
-            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color) }
+            observe(eid) { s -> icon.setIcon(MdiIcons.resolveIconName(el.icon, s), color()) }
         } else {
-            icon.setIcon(el.icon ?: "mdi:home", color)
+            icon.setIcon(el.icon ?: "mdi:home", color())
         }
         return box
     }

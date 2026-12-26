@@ -210,6 +210,13 @@ internal class EntityRowView(
         invalidate()
     }
 
+    fun recolor(text: Int, icon: Int) {
+        name.paint.color = text
+        state?.paint?.color = text
+        iconTint = icon
+        invalidate()
+    }
+
     fun setPicture(url: String?, corners: Float) {
         if (url == null && badgePicture == null) return
         (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, corners)
@@ -876,7 +883,7 @@ internal class EntityRowView(
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             isElegantTextHeight = false
-            color = ctx.theme.primaryTextColor
+            color = ctx.primaryInk
         }
     }
 }

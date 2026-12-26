@@ -15,9 +15,9 @@ import java.util.Locale
  * keeps `--state-icon-color`.
  */
 internal fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
-    if (s == null) return ctx.theme.stateIconColor
-    if (s.state == "unavailable") return HaStateColor.of(ctx, s) ?: ctx.theme.stateIconColor
-    if (s.domain != "lock" && s.domain != "script" && s.domain != "media_player") return ctx.theme.stateIconColor
+    if (s == null) return ctx.iconInk
+    if (s.state == "unavailable") return HaStateColor.of(ctx, s) ?: ctx.iconInk
+    if (s.domain != "lock" && s.domain != "script" && s.domain != "media_player") return ctx.iconInk
     val key = s.state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
     val activeKey = if (s.isActive) "active" else "inactive"
     val props = buildList {
@@ -27,7 +27,7 @@ internal fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
         if (s.isActive) add("state-active-color")
     }
     for (p in props) HaStateColor.property(ctx, p)?.let { return it }
-    return ctx.theme.stateIconColor
+    return ctx.iconInk
 }
 
 /**
