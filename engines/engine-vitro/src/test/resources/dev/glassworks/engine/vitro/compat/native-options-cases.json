@@ -531,11 +531,7 @@
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [{ "type": "conditional", "conditions": [{ "entity": "binary_sensor.door", "state": "on" }], "elements": [{ "type": "state-icon", "entity": "binary_sensor.door", "style": { "left": "10%", "top": "10%" } }] }] } },
     { "what": "picture-elements state badges, with a name, a null name and actions", "route": "native",
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [{ "type": "state-badge", "entity": "sensor.t", "style": { "left": "30%", "top": "40%" } }, { "type": "state-badge", "entity": "binary_sensor.door", "name": null, "tap_action": { "action": "more-info" }, "style": { "left": "70%", "top": "40%" } }] } },
-    { "what": "a picture-elements icon with an entity, for its actions", "route": "native",
-      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [{ "type": "icon", "icon": "mdi:lamp", "entity": "light.a", "tap_action": { "action": "toggle" }, "style": { "left": "30%", "top": "40%" } }] } },
-    { "what": "a picture-elements icon without an icon, which Home Assistant refuses", "route": "frontend",
-      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [{ "type": "icon", "entity": "light.a", "style": { "left": "30%", "top": "40%" } }] } },
-    { "what": "a picture-elements icon with an empty icon, which Home Assistant refuses too", "route": "frontend",
+    { "what": "a picture-elements icon with an empty icon, which Home Assistant refuses as it does a missing one", "route": "frontend",
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [{ "type": "icon", "icon": "", "style": { "left": "30%", "top": "40%" } }] } },
     { "what": "a picture-elements state badge without an entity", "route": "frontend",
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [{ "type": "state-badge", "style": { "left": "30%", "top": "40%" } }] } },
@@ -2290,6 +2286,14 @@
     { "what": "#3994: picture-elements var() font-family falls back", "route": "frontend",
       "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
         { "type": "state-label", "entity": "sensor.t", "style": { "left": "50%", "top": "50%", "font-family": "var(--my-font)" } }
+      ] } },
+    { "what": "picture-elements icon element with entity stays native", "route": "native",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "icon", "icon": "mdi:fan", "entity": "switch.fan", "style": { "left": "50%", "top": "50%" } }
+      ] } },
+    { "what": "picture-elements icon element without icon falls back (HA throws Icon required)", "route": "frontend",
+      "card": { "type": "picture-elements", "image": "/local/plan.png", "elements": [
+        { "type": "icon", "entity": "switch.fan", "style": { "left": "50%", "top": "50%" } }
       ] } }
   ],
   "views": [

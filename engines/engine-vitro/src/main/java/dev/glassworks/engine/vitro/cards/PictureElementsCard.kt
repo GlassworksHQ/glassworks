@@ -4,7 +4,9 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
@@ -16,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ConditionsError
+import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.actionOf
@@ -27,11 +30,13 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.holds
@@ -53,7 +58,66 @@ import dev.glassworks.engine.vitro.ui.displayLongerPx
 class PictureElementsCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, FollowsViewport {
     private val floorplan = FloorplanLayout(ctx.context) { ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight } }
     private val headerView: View? = config.title?.takeIf { it.isNotEmpty() }?.let { haCardHeader(ctx, it) }
-    private val headerColumn: ExactStackColumn? = if (headerView != null) ExactStackColumn(ctx.context) else null
+    private val headerColumn: ExactStackColumn? = if (headerView != null) object : ExactStackColumn(ctx.context) {
+        private var toFloorplan = false
+
+        private fun forwardToFloorplan(ev: MotionEvent): Boolean {
+            val copy = MotionEvent.obtain(ev)
+            copy.offsetLocation(-floorplan.left.toFloat(), -floorplan.top.toFloat())
+            return try { floorplan.dispatchTouchEvent(copy) } finally { copy.recycle() }
+        }
+
+        // An element at `top: 0%` (shifted up by `translate(-50%, -50%)`) hangs over the card's title. In HA it paints
+        // above `h1.card-header` and receives clicks there; forward presses over the header to [floorplan], which only
+        // accepts them when they land directly on a hanging element (leaving the rest of the header untouched).
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            val action = ev.actionMasked
+            if (action == MotionEvent.ACTION_DOWN) {
+                toFloorplan = false
+                if (ev.y < floorplan.top && forwardToFloorplan(ev)) {
+                    toFloorplan = true
+                    return true
+                }
+                return super.dispatchTouchEvent(ev)
+            }
+            if (toFloorplan) {
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) toFloorplan = false
+                return forwardToFloorplan(ev)
+            }
+            return super.dispatchTouchEvent(ev)
+        }
+    } else null
+
+    /**
+     * Clips the card's content to the *inner* edge of `ha-card`'s border (`R - border`, corners included, #4570).
+     * Sized to the card's own padding box (`MATCH_PARENT` × `MATCH_PARENT`), so both short fixed-row cards (where
+     * [floorplan] overflows vertically) and tall cards (where [floorplan] ends above the bottom edge) clip at the
+     * card's real inner corners.
+     */
+    private val innerClipFrame: FrameLayout = object : FrameLayout(ctx.context) {
+        private val roundClip = RoundClip(this)
+
+        override fun dispatchDraw(canvas: Canvas) {
+            val card = this@PictureElementsCardView
+            val surface = card.background as? HaCardDrawable
+            val sides = drawnBorderSides
+            val radius = surface?.evenRadius
+            if (surface == null || sides.none { it > 0 } || radius == 0f) {
+                roundClip.off()
+                return super.dispatchDraw(canvas)
+            }
+            val b = drawnBorderPx
+            val saved = canvas.save()
+            val flush = left == b && top == b && card.width - right == b && card.height - bottom == b
+            if (radius != null && flush && sides.all { it == b }) {
+                roundClip.clip(canvas, (radius - b).coerceAtLeast(0f))
+            } else {
+                roundClip.clipInside(canvas, surface)
+            }
+            try { super.dispatchDraw(canvas) } finally { canvas.restoreToCount(saved) }
+        }
+    }
+
     private val imageView: ImageView = PhotoView(ctx.context).apply {
         scaleType = ImageView.ScaleType.CENTER_CROP
         // FloorplanLayout and ExactStackColumn set clipChildren=false so elements can spill past their boxes;
@@ -61,7 +125,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         cropToPadding = true
     }
     private val sized = SizedPicture(ctx, imageView) {
-        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx)
+        val across = ExactOrigin.exactWidthOf(imageView, imageView.width) ?: imageView.width.toFloat()
+        PictureBox(imageView.width, if (fixedRatio == null) 0 else imageView.height, fills = true, most = resources.displayLongerPx, across = across)
     }
 
     /** The picture's shape in the cell's exact width, plus ha-card's header exact height when `title` is set (#3469, #3994). */
@@ -85,6 +150,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         val extra = bottom - top - measuredHeight
+        innerClipFrame.reachDown(extra)
         headerColumn?.reachDown(extra)
         floorplan.reachDown(extra)
     }
@@ -148,10 +214,11 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         if (col != null && hdr != null) {
             col.addView(hdr, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             col.addView(floorplan, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            innerClipFrame.addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         } else {
-            addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            innerClipFrame.addView(floorplan, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
+        addView(innerClipFrame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
         val image = MediaSourceResolver.extractImageUrl(config.raw.opt("image"))
         val camera = config.raw.text("camera_image")
@@ -209,7 +276,8 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
             if (fixedRatio == null && bmp.width > 0) {
                 // No aspect_ratio: follow the picture's own shape, so FIT_XY is exact and nothing is cropped.
                 imageView.scaleType = ImageView.ScaleType.FIT_XY
-                floorplan.ratio = bmp.height.toFloat() / bmp.width
+                // The SVG was drawn at whole pixels. Its own shape still sets the height at a fractional column width.
+                floorplan.ratio = 1f / VitroImageCache.ratioOf(bmp)
                 floorplan.requestLayout()
             }
         }
@@ -405,9 +473,16 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
     private fun stateIcon(el: PictureElement, bindOwnActions: Boolean = true): View {
         val icon = MdiIconView(ctx.context)
         // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
-        // behind it. A bigger icon reaches past the badge, centred on it.
+        // behind it — or the entity's picture covering the 40 px box when no `icon` override is set (state-badge.ts, #4517).
         val side = iconPx(el, 24f)
-        val halo = FrameLayout(ctx.context).apply {
+        var picture: EntityRowSupport.RowBadgePicture? = null
+        val badgePx = ctx.px(40f)
+        val halo = object : FrameLayout(ctx.context) {
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                picture?.draw(canvas, 0, 0, badgePx)
+            }
+        }.apply {
             clipChildren = false
             addView(icon, LayoutParams(side, side, Gravity.CENTER))
         }
@@ -415,11 +490,13 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // way an unavailable one is `--state-unavailable-color`: state-badge stamps `data-state` on its icon, which
         // iconColorCSS colors whatever `state_color` says (state-badge.ts:96-106, 216-218).
         val stateColor = if (el.raw.opt("state_color") != false) RowStateColor.STATE else RowStateColor.NONE
-        halo.layoutParams = LayoutParams(ctx.px(40f), ctx.px(40f))
+        halo.layoutParams = LayoutParams(badgePx, badgePx)
         // hui-state-icon-element: more-info on a tap, whatever the domain (it never toggles by default).
         if (bindOwnActions) bindActions(halo, el, "more-info")
         val eid = el.entity
         if (eid != null) {
+            val picCfg = EntityRowConfig(entity = eid, icon = el.icon)
+            val corners = EntityRowSupport.badgeCorners(ctx, eid)
             observe(eid) { s ->
                 // hui-state-icon-element renders hui-warning-element while the entity doesn't exist: an
                 // `mdi:alert-outline` (24 px, or the element's `--mdc-icon-size`) in `--warning-color`, where the state
@@ -427,6 +504,23 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 val missing = warnsMissing(eid, s)
                 val color = if (missing) haWarningColor(ctx) else HaStateColor.badge(ctx, s, stateColor) { rowBadgeTint(ctx, s) }
                 icon.setIcon(if (missing) "mdi:alert-outline" else MdiIcons.resolveIconName(el.icon, s), color)
+                val picUrl = if (missing) null else EntityRowSupport.rowPictureUrl(picCfg, s)
+                if (picUrl != null || picture != null) {
+                    halo.setWillNotDraw(false)
+                    (picture ?: EntityRowSupport.RowBadgePicture(halo) {
+                        val hides = picture?.hidesIcon == true
+                        icon.visibility = if (hides) INVISIBLE else VISIBLE
+                        // When state-badge hides its icon (`icon = false`), it is an empty `inline-flex` box whose
+                        // baseline is its bottom edge, so hui-state-icon-element's 14 px / 1.6 strut adds ~6.7 CSS px
+                        // under the 40 px picture and `translate(-50%, -50%)` shifts the picture up by ~3.3 CSS px.
+                        val targetH = if (hides) iconLineHeightPx(badgePx) else badgePx
+                        val lp = halo.layoutParams
+                        if (lp != null && lp.height != targetH) {
+                            lp.height = targetH
+                            halo.requestLayout()
+                        }
+                    }.also { picture = it }).bind(ctx, picUrl, corners)
+                }
             }
         } else {
             icon.setIcon(el.icon ?: "mdi:home", ctx.theme.stateIconColor)
@@ -480,17 +574,24 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
      * -50%) centres that box, not the icon: a 40 px icon sits about 3.3 CSS px above its `top`. The box is also what a
      * tap hits, as HA's hit test takes the host's rect.
      */
-    private fun iconLine(icon: View, side: Int): View {
+    private fun iconLineMetrics(side: Int): Pair<Float, Int> {
         val probe = extLabel(ctx, 14f, 0)
         val fm = probe.paint.fontMetrics
         val size = probe.textSize
         val line = size * 1.6f
         val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, size, line, probe.typeface)
         val top = maxOf(side.toFloat(), above)
+        return top to (top + line - above).roundToInt()
+    }
+
+    private fun iconLineHeightPx(side: Int): Int = iconLineMetrics(side).second
+
+    private fun iconLine(icon: View, side: Int): View {
+        val (top, totalH) = iconLineMetrics(side)
         return FrameLayout(ctx.context).apply {
             clipChildren = false
             addView(icon, LayoutParams(side, side).apply { topMargin = (top - side).roundToInt() })
-            layoutParams = LayoutParams(side, (top + line - above).roundToInt())
+            layoutParams = LayoutParams(side, totalH)
         }
     }
 
