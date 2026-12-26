@@ -71,9 +71,18 @@ class ChartScene {
     /** Over another scene ([ChartView.over]): the lines of these colors are drawn brighter there, as ECharts' touched ones are. */
     var lit: Set<Int> = emptySet()
 
-    /** [color] as a line of it is drawn under this ([lit]), whatever it's faded to: `liftColor`, a tenth more of each part. */
-    fun lift(color: Int): Int {
-        if (lit.none { it and 0xFFFFFF == color and 0xFFFFFF }) return color
+    /** The one bar of that scene that's touched: brighter, too. */
+    var litBar: Rect? = null
+
+    /** [color] as a line of it is drawn under this ([lit]), whatever it's faded to. */
+    fun lift(color: Int): Int = if (lit.none { it and 0xFFFFFF == color and 0xFFFFFF }) color else lifted(color)
+
+    /** What [scene] draws, with this over it: the lines that are touched above its others, as ECharts has them (`Z2_EMPHASIS_LIFT`). */
+    fun over(scene: ChartScene): List<Any> =
+        (if (lit.isEmpty()) scene.order else scene.order.sortedBy { it is Stroke && it.dash == null && lift(it.color) != it.color }) + order
+
+    /** `liftColor`: a tenth more of each part. */
+    private fun lifted(color: Int): Int {
         fun more(shift: Int) = minOf(255, ((color shr shift and 0xFF) * 1.1).toInt()) shl shift
         return color and (0xFF shl 24) or more(16) or more(8) or more(0)
     }
@@ -97,7 +106,7 @@ class ChartScene {
     fun halo(t: Text) { order += t }
 
     internal companion object {
-        /** Draws an [item] of a scene that isn't a text; a line's color under [over] is [lift]ed. */
+        /** Draws an [item] of a scene that isn't a text; a touched line's or bar's color under [over] is brighter. */
         fun paint(canvas: Canvas, item: Any, paint: Paint, over: ChartScene? = null) {
             when (item) {
                 is Fill -> {
@@ -109,7 +118,7 @@ class ChartScene {
                 }
                 is Rect -> {
                     paint.style = Paint.Style.FILL
-                    paint.color = item.color
+                    paint.color = if (over != null && over.litBar === item) over.lifted(item.color) else item.color
                     canvas.drawRect(item.rect, paint)
                 }
                 is Stroke -> {

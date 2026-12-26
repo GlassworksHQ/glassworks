@@ -141,6 +141,7 @@ internal class TimelineWords(
             plain("${HaText.ui("ui.components.history_charts.duration")}: ${ButtonCardText.duration(bar.end - bar.start)}"),
         )
         val marks = if (HaRelease.has(HaChange.TIMELINE_TAP_LINE, ctx.haConfig())) line(scene, time, x, ctx.theme) else ChartScene()
+        marks.litBar = scene.rects.lastOrNull { x >= it.rect.left && x <= it.rect.right && y >= it.rect.top && y <= it.rect.bottom }
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(name(rows[i]).ifEmpty { null }, said))), marks, level = true)
     }
 

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.annotation.SuppressLint
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.text.Layout
@@ -417,6 +418,22 @@ internal object SpecialRows {
         return layout
     }
 
+    /** `text-align: end` on one line: only for a text that fits. One that's cut begins where its box does (#4482). */
+    @SuppressLint("ViewConstructor")
+    private class EndText(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
+        private var cut = false
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val now = MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED &&
+                android.text.Layout.getDesiredWidth(text, paint) > MeasureSpec.getSize(widthMeasureSpec) - compoundPaddingLeft - compoundPaddingRight
+            if (now != cut) {
+                cut = now
+                gravity = if (now) Gravity.START else Gravity.END
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     /** `hui-text-row`: the icon, then the name and the text sharing the rest equally, the text at the end. */
     private fun textRow(ctx: VitroCardContext, row: EntityRowConfig): View {
         val layout = rowLayout(ctx)
@@ -432,7 +449,7 @@ internal object SpecialRows {
         text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
-        val value = GeckoCutText(ctx.context)
+        val value = EndText(ctx)
         text(ctx, 14f, ctx.theme.primaryTextColor, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END

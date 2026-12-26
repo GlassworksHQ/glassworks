@@ -589,7 +589,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             return
         }
         // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
-        val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+        // A column's exact width, where it's known: 746.7 px and not the 747 it's laid out at, which made it a px too tall (#4482).
+        val inner = ((ExactOrigin.exactWidthOf(this, width) ?: width.toFloat()) - paddingLeft - paddingRight).coerceAtLeast(1f)
         val content = Math.round(inner / (imageAspect ?: aspect)).coerceAtLeast(1)
         val naturalHeight = content + paddingTop + paddingBottom
         // `ha-card { height: 100% }`: a card its container stretches (a grid's row, a horizontal stack, a section's slot)

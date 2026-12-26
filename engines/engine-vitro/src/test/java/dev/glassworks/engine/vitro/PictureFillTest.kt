@@ -155,6 +155,17 @@ class PictureFillTest {
         }
     }
 
+    /** The device run's `picture-svg-floorplan-large` at 498 CSS px (#4482): a column of 746.7 px, laid out at 747. */
+    @Test
+    fun aPictureIsAsTallAsItsExactWidthMakesIt() {
+        val card = laidOut("picture", png(320, 200))
+        card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 746.7f / activity.resources.displayMetrics.density }
+        card.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val pad = card.paddingTop + card.paddingBottom
+        assertEquals(Math.round((746.7f - card.paddingLeft - card.paddingRight) / 1.6f) + pad, card.measuredHeight)
+        assertEquals("a px less than at its whole width", Math.round((747f - card.paddingLeft - card.paddingRight) / 1.6f) + pad - 1, card.measuredHeight)
+    }
+
     /** The device run's `picture-grid-row-shapes` at 498 CSS px: a 4:1 picture above its card's bottom ends where its exact place rounds to. */
     @Test
     fun aPictureThatDoesntFillItsCardEndsAtItsExactPlace() {

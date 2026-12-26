@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Color
 import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
@@ -182,6 +183,35 @@ class ChartTapsTest {
         val other = t.tip.parts[0].rows[2].color!!
         assertEquals(other, t.marks.lift(other))
         assertEquals("0x4269d0 as ECharts lifts it", 0x7F4873E4, ChartScene().apply { lit = setOf(0xFF4269D0.toInt()) }.lift(0x7F4269D0))
+    }
+
+    /** `Z2_EMPHASIS_LIFT`: the touched line comes over the others, the pointer over all of them. */
+    @Test fun aTouchedLineIsOnTop() {
+        fun line(color: Long) = ChartScene.Stroke(android.graphics.Path(), color.toInt(), 1.5f, null)
+        val (blue, yellow, grid) = listOf(line(0xFF4269D0), line(0xFFF4BD4A), line(0xFF333333))
+        val scene = ChartScene().apply { stroke(grid); stroke(blue); stroke(yellow) }
+        val pointer = ChartScene.Stroke(android.graphics.Path(), 0xFF039BE5.toInt(), 1f, null, floatArrayOf(4f, 2f))
+        assertEquals(listOf(grid, yellow, blue, pointer), ChartScene().apply { lit = setOf(blue.color); stroke(pointer) }.over(scene))
+        assertEquals("both: as they were", listOf(grid, blue, yellow), ChartScene().apply { lit = setOf(blue.color, yellow.color) }.over(scene))
+        assertEquals("none", scene.order, ChartScene().over(scene))
+    }
+
+    /** Only the bar that's touched is brighter, by the tenth ECharts lifts it. */
+    @Test fun aTouchedBarIsBrighter() {
+        val t = timeline()
+        val plot = t.scene.plot!!
+        val x = plot.left + plot.width() * 0.25f
+        val y = t.scene.rects.first().rect.centerY()
+        val bar = t.words.at(t.scene, x, y)!!.marks.litBar!!
+        assertTrue(bar.rect.contains(x, y))
+        fun drawn(item: ChartScene.Rect, over: ChartScene?): Int = android.graphics.Bitmap.createBitmap(1000, 200, android.graphics.Bitmap.Config.ARGB_8888).also {
+            ChartScene.paint(android.graphics.Canvas(it), item, android.graphics.Paint(), over)
+        }.getPixel(item.rect.centerX().toInt(), item.rect.centerY().toInt())
+        val over = ChartScene().apply { litBar = bar }
+        val plain = drawn(bar, null)
+        for (part in listOf<(Int) -> Int>(Color::red, Color::green, Color::blue)) assertEquals(minOf(255, (part(plain) * 1.1).toInt()), part(drawn(bar, over)))
+        val other = t.scene.rects.first { it !== bar }
+        assertEquals("the others stay", drawn(other, null), drawn(other, over))
     }
 
     /** A week with a value a minute: ECharts has only the points the chart has room for (`downSampleLineData`). */
