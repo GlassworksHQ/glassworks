@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Which corpus cases a pull request can change on the device parity run.
 
-What it touches: reads the repo, runs `git diff` and `git show` between two commits. It writes nothing but its
+What it touches: reads the repo, reads two commits with Git. It writes nothing but its
 outputs (--github-output, --summary, --cases-file). No device, no network.
 
     python3 tools/vitro-parity/affected.py (--base HEAD^1 | --full REASON) [--head HEAD] [--full-label]
@@ -869,12 +869,45 @@ def hunks(base, head, path):
     return old, new
 
 
-def module_at(rev):
+def read_blobs(specs, root):
+    """Read Git objects in request order. Sizes count bytes, including any embedded newlines."""
+    if not specs:
+        return []
+    proc = subprocess.run(
+        ["git", "-C", root, "cat-file", "--batch"],
+        input=("\n".join(specs) + "\n").encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    out = proc.stdout
+    pos = 0
+    blobs = []
+    for _ in specs:
+        nl = out.index(b"\n", pos)
+        header = out[pos:nl].decode("utf-8", errors="replace")
+        pos = nl + 1
+        if header.endswith(" missing"):
+            blobs.append(None)
+        else:
+            size = int(header.rsplit(" ", 1)[1])
+            blobs.append(out[pos:pos + size])
+            pos += size + 1
+    return blobs
+
+
+def module_at(rev, root=ROOT):
+    # Use object IDs so even unusual filenames stay out of the line-based batch protocol.
+    listing = subprocess.check_output(["git", "-C", root, "ls-tree", "-rz", rev, "--", VITRO_SRC])
+    sources = {}
+    for entry in listing.split(b"\0"):
+        if entry.endswith(b".kt"):
+            meta, path = entry.split(b"\t", 1)
+            sources[path.decode("utf-8")] = meta.split()[2].decode("ascii")
     files = {}
-    listing = git("ls-tree", "-r", "--name-only", rev, "--", VITRO_SRC)
-    for p in listing.splitlines():
-        if p.endswith(".kt"):
-            files[p] = git("show", f"{rev}:{p}")
+    for path, blob in zip(sources, read_blobs(sources.values(), root)):
+        if blob is None:
+            raise ValueError(f"Missing Kotlin source at {rev}:{path}")
+        files[path] = blob.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     return Module(files)
 
 
@@ -1175,25 +1208,7 @@ def ref_provenance_only_paths(base, head, changes, root=ROOT):
     if not candidates:
         return set()
     specs = [f"{rev}:{p}" for p in candidates for rev in (base, head)]
-    proc = subprocess.run(
-        ["git", "-C", root, "cat-file", "--batch"],
-        input=("\n".join(specs) + "\n").encode("utf-8"),
-        capture_output=True,
-        check=True,
-    )
-    out = proc.stdout
-    pos = 0
-    blobs = []
-    for _ in specs:
-        nl = out.index(b"\n", pos)
-        header = out[pos:nl].decode("utf-8", errors="replace")
-        pos = nl + 1
-        if header.endswith(" missing"):
-            blobs.append(None)
-        else:
-            size = int(header.rsplit(" ", 1)[1])
-            blobs.append(out[pos:pos + size])
-            pos += size + 1
+    blobs = read_blobs(specs, root)
     provenance_only = set()
     for i, p in enumerate(candidates):
         a_raw, b_raw = blobs[2 * i], blobs[2 * i + 1]

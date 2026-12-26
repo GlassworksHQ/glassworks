@@ -165,6 +165,30 @@ def real_module():
 
 
 class KotlinTest(unittest.TestCase):
+    def test_module_reads_committed_kotlin_in_one_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                subprocess.run(["git", "-C", tmp, *args], check=True, capture_output=True)
+
+            git("init", "-q")
+            os.makedirs(os.path.join(tmp, A.VITRO_SRC))
+            files = {"A B.kt": "// café\r\nclass One", "Other.kt": "class Two\n", "ignore.txt": "skip"}
+            for name, text in files.items():
+                with open(os.path.join(tmp, A.VITRO_SRC, name), "wb") as f:
+                    f.write(text.encode())
+            git("add", ".")
+            git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "base")
+            os.remove(os.path.join(tmp, A.VITRO_SRC, "Other.kt"))
+            with patch.object(A, "Module", side_effect=dict), patch.object(A, "read_blobs", wraps=A.read_blobs) as read:
+                self.assertEqual(A.module_at("HEAD", tmp), {
+                    A.VITRO_SRC + "A B.kt": "// café\nclass One",
+                    A.VITRO_SRC + "Other.kt": "class Two\n",
+                })
+                read.assert_called_once()
+            with patch.object(A, "read_blobs", return_value=[None, None]):
+                with self.assertRaisesRegex(ValueError, "Missing Kotlin source"):
+                    A.module_at("HEAD", tmp)
+
     def test_top_level_declarations_own_their_comments_and_know_private(self):
         ds = A.decls(TILE)
         self.assertEqual([(n, p) for n, _, _, p in ds], [("UNUSED", True), ("tilePadding", True), ("TileCardView", False)])
