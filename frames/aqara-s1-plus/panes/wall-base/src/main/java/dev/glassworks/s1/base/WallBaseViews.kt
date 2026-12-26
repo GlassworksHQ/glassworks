@@ -39,7 +39,7 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         orientation = LinearLayout.VERTICAL
         background = g.surface(20f)
         setPadding(g.px(16f), g.px(12f), g.px(14f), g.px(12f))
-        val toggle = g.toggle(pane.tracker.relay(ch) == true) { on -> pane.setRelay(ch, on) }.apply { contentDescription = T("wallbase.relay.on", "ch" to ch.toString()) }
+        val toggle = g.toggle(pane.tracker.relay(ch) == true, title(ch)) { on -> pane.setRelay(ch, on) }
         toggles[ch] = toggle
         addView(LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -58,7 +58,7 @@ internal class RelaysView(context: Context, private val pane: WallBasePane, priv
         val now = System.currentTimeMillis()
         for (ch in channels) {
             pane.tracker.relay(ch)?.let { on -> toggles[ch]?.let { if (it.checked != on) it.checked = on } }
-            titles[ch]?.let { if (it.text.toString() != title(ch)) it.text = title(ch) }
+            titles[ch]?.let { if (it.text.toString() != title(ch)) { it.text = title(ch); toggles[ch]?.contentDescription = title(ch) } }
             presses[ch]?.text = WallBasePage.press(pane.lastPress(ch), now)
         }
     }

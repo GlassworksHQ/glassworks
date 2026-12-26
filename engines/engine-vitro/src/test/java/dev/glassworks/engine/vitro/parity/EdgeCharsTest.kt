@@ -99,6 +99,37 @@ class EdgeCharsTest {
         assertEquals(listOf("not in Vitro: “t”"), problems(null))
     }
 
+    /** `w324/rtl-he-glance-narrow-columns` (#4409): the edge is at the "פ"'s middle in Vitro only, the line 1.2 px apart. */
+    @Test
+    fun aLineAPxApartMayShowTheCharOnItsEdge() {
+        fun run(visible: String, x: Int, w: Int, inner: String? = null, outer: String? = null) =
+            ParityGates.Run(visible, "מופעל", 1, intArrayOf(x, 149, w, 26), 14.0, 400, inner = inner, outer = outer)
+        val at = intArrayOf(0, 0)
+        fun problems(web: ParityGates.Run, vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(web), listOf(vitro), webAt = at, vitroAt = at).flatMap { it.problems }
+        val web = run("מו", 119, 20)
+        assertEquals(emptyList<String>(), problems(web, run("מופ", 107, 33, "מו", "מופ")))
+        assertEquals(emptyList<String>(), problems(run("מופ", 107, 33, "מו", "מופ"), web))
+        // Shown for sure, or another character missing, or the line in another place: told as before.
+        assertEquals(1, problems(web, run("מופ", 107, 33)).size)
+        assertEquals(1, problems(web, run("מופע", 95, 45, "מופ", "מופע")).size)
+        assertEquals(1, problems(web, run("מופ", 112, 33, "מו", "מופ")).size)
+        // The cut end in the same place doesn't count: this line starts 5 px further left.
+        assertEquals(1, problems(run("מו", 107, 28), run("מופ", 107, 33, "מו", "מופ")).size)
+        // The edge at a letter of its own on each side: a whole letter more, not a px.
+        assertEquals(1, problems(run("מופ", 107, 33, "מו", "מופ"), run("מופע", 105, 35, "מופ", "מופע")).size)
+    }
+
+    /** The same from the left: "Kitchen Pen" and "Kitchen Pend", its start 1 px apart, and 3. */
+    @Test
+    fun aLeftToRightLineIsHeldAtItsLeft() {
+        fun run(visible: String, x: Int, w: Int, inner: String? = null, outer: String? = null) =
+            ParityGates.Run(visible, name, 1, intArrayOf(x, 0, w, 20), 13.0, 600, inner = inner, outer = outer)
+        val at = intArrayOf(0, 0)
+        fun problems(vitro: ParityGates.Run) = ParityGates.matchTexts(listOf(run("Kitchen Pen", 10, 90)), listOf(vitro), webAt = at, vitroAt = at).flatMap { it.problems }
+        assertEquals(emptyList<String>(), problems(run("Kitchen Pend", 11, 99, "Kitchen Pen", "Kitchen Pend")))
+        assertEquals(1, problems(run("Kitchen Pend", 13, 87, "Kitchen Pen", "Kitchen Pend")).size)
+    }
+
     @Test
     fun aCharOnePxInsideStillFails() {
         val web = read(middles(111.024f))

@@ -87,11 +87,32 @@ class PocketModeTest {
         HaAuth.init(app)
         // HaAuth keeps the first test's prefs for the process.
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app))
+        nobodyAnswers()
         KioskPrefs(app).auth = null
         on("home")
         exit.set(null, { throw AssertionError("the app ended itself: that's for countingEnds") })
         listen.set(null, { _: android.content.Context, heard: (HaService) -> Unit -> listens++; announced = heard; { announced = null } })
     }
+
+    /**
+     * No test here asks a real address. Tokens come one after the other, each try may wait ten seconds for an answer, and so
+     * does a test: on a network where these addresses say nothing, not even no, the next token came too late. So whoever is
+     * asked anywhere else than on this machine isn't there, at once. A test that needs a Home Assistant brings its own.
+     */
+    private fun nobodyAnswers() {
+        val real = dev.glassworks.auth.UrlConnectionPoster()
+        fun here(url: String) = java.net.URI(url).host.let { it == "127.0.0.1" || it == "localhost" }
+        haAuth("http").set(null, object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = if (here(url)) real.postForm(url, body) else -1 to ""
+            override fun get(url: String, maxBytes: Int) = if (here(url)) real.get(url, maxBytes) else -1 to ""
+        })
+        for (ask in asks) haAuth(ask).set(null, { _: String, _: String -> null })
+        // Another class's request may still be waiting on the thread that tokens come from.
+        haAuth("exec").set(HaAuth, HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }.invoke(HaAuth))
+    }
+    private fun haAuth(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
+    private val asks = listOf("dashboardClient", "homeFactsClient", "homeProofClient")
+    private val realHaAuth = (asks + "http").associateWith { haAuth(it).get(null) }
 
     /** The app starts again in a new process. Here that would end the tests, and Gradle calls it a success. */
     private val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
@@ -123,6 +144,7 @@ class PocketModeTest {
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
         dev.glassworks.testing.FakeAndroidKeyStore.uninstall() // only one test has it, and signs in with it
+        for ((name, real) in realHaAuth) haAuth(name).set(null, real)
     }
 
     /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */
@@ -749,7 +771,7 @@ class PocketModeTest {
             http.set(null, real)
         }
         awaitLoginPage()
-        assertTrue(loads().last().startsWith("https://ha.example/"))
+        assertTrue(loads().toString(), loads().last().startsWith("https://ha.example/"))
         assertNull(KioskPrefs(app).homes!!.signIn(home))
         assertEquals("its own, not the other home", home, KioskPrefs(app).homeId)
         assertFalse(texts(a).toString(), "Which home are you in?" in texts(a))
@@ -973,11 +995,10 @@ class PocketModeTest {
         val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         /** Where a sign-in went. */
         val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
-        private fun field(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
-        private val before = listOf("http", "homeProofClient", "homeFactsClient").associateWith { field(it).get(null) }
+        private val before = listOf("http", "homeProofClient", "homeFactsClient").associateWith { haAuth(it).get(null) }
 
         init {
-            field("http").set(null, object : dev.glassworks.auth.HttpPoster {
+            haAuth("http").set(null, object : dev.glassworks.auth.HttpPoster {
                 override fun postForm(url: String, body: String): Pair<Int, String> {
                     sent += url
                     return (if (up) 200 else -1) to """{"access_token":"made-up","refresh_token":"made-up-there","expires_in":1800,"token_type":"Bearer"}"""
@@ -988,11 +1009,11 @@ class PocketModeTest {
                     return 200 to if (url.endsWith("/manifest.json")) """{"name":"Home Assistant"}""" else words
                 }
             })
-            field("homeProofClient").set(null, { _: String, _: String -> if (up) HomeProof(HomeProof.mark(words)!!, "/api/config?authSig=made-up", localOnly = false) else null })
-            field("homeFactsClient").set(null, { _: String, _: String -> facts })
+            haAuth("homeProofClient").set(null, { _: String, _: String -> if (up) HomeProof(HomeProof.mark(words)!!, "/api/config?authSig=made-up", localOnly = false) else null })
+            haAuth("homeFactsClient").set(null, { _: String, _: String -> facts })
         }
 
-        fun end() = before.forEach { (name, was) -> field(name).set(null, was) }
+        fun end() = before.forEach { (name, was) -> haAuth(name).set(null, was) }
     }
     /** One that says itself what [atHome]'s address for outside is. Else it's dropped, as one it no longer has. */
     private fun withBothAddresses(test: (HomeAssistant) -> Unit) = withHomeAssistant { ha -> ha.facts = HomeFacts(null, remote, null, null); test(ha) }
@@ -1661,7 +1682,7 @@ class PocketModeTest {
         leaveAndComeBack {}
         assertFalse("asked once on this Wi-Fi", covered(a))
         leaveAndComeBack { on("home", which = 77) }
-        assertTrue("and again only where it's needed", loads().last().startsWith("$remote/"))
+        assertTrue("and again only where it's needed: ${loads()}, sure of ${KioskPrefs(app).homes!!.current!!.sure}", loads().last().startsWith("$remote/"))
     }
 
     @Test fun theQuestionGoesOnceTheOutsideAnswersAgain() = withBothAddresses {
@@ -1739,7 +1760,7 @@ class PocketModeTest {
         pass(3_000)
         assertTrue("there neither", "Try now" in texts(a))
         tap(a, "Try now")
-        assertTrue("then at home again", loads().last().startsWith("$local/"))
+        assertTrue("then at home again: ${loads()}", loads().last().startsWith("$local/"))
     }
 
     /** Android says it while the app is in front; [HomeNetwork.Watch] waits a moment for the new network to settle. */
@@ -1751,16 +1772,16 @@ class PocketModeTest {
         drawn()
         pass(5_000) // someone who only just came would be moved in
         val there = loads().size
-        assertTrue(loads().last().startsWith("$remote/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
         on("home")
         changed()
         assertEquals("someone is using it, and it works", there, loads().size)
         leaveAndComeBack {}
-        assertTrue("the next time at home", loads().last().startsWith("$local/"))
+        assertTrue("the next time at home: ${loads()}", loads().last().startsWith("$local/"))
         drawn()
         on("cafe")
         changed()
-        assertTrue("that one can't stay", loads().last().startsWith("$remote/"))
+        assertTrue("that one can't stay: ${loads()}", loads().last().startsWith("$remote/"))
         opened!!.pause().stop()
         assertEquals("it listens as long as there's a page", 1, shadowOf(cm).networkCallbacks.size)
         opened!!.destroy()
@@ -1772,6 +1793,20 @@ class PocketModeTest {
     private fun closes() = GeckoShadows.events.count { it.endsWith(".close") }
 
     /** The page has a token of its own, and would go on sending it to the address at home, wherever the phone is by then. */
+    @Test fun aPageAtHomeClosesAlsoWhenSomethingAskedAboutAnotherHome() {
+        atHome()
+        drawn()
+        val (_, cabin) = twoPlaces()
+        KioskPrefs(app).homes!!.run { signInNow(get(cabin)!!) } // a check of the home that was open before, say
+        val before = closes()
+        on("cafe")
+        networkSays()
+        pass(48)
+        assertEquals("${loads()}", before + 1, closes())
+        pass(1_500)
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
+    }
+
     @Test fun aPageAtHomeClosesAsSoonAsThePhoneLeavesAlsoInTheBackground() {
         val a = atHome()
         drawn()
@@ -1807,7 +1842,7 @@ class PocketModeTest {
         drawn()
         session.navigationDelegate!!.onLocationChange(session, "$remote/lovelace/garden?external_auth=1", emptyList(), false)
         pass(6_000) // not only for someone who just came
-        assertTrue(loads().last().startsWith("$remote/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
         KioskPrefs(app).homes!!.change(KioskPrefs(app).homeId!!) { it.copy(other = null) }
         assertEquals("whoever asks first", local, KioskPrefs(app).haBase)
         pass(48)
@@ -2256,15 +2291,16 @@ class PocketModeTest {
         assertTrue(word.indexOfChild(views(a.window.decorView).single { it.javaClass.simpleName == "HomeWord" }) > word.indexOfChild(loading(a)))
     }
 
-    /** At the house, using the page as the phone goes over to the cabin's Wi-Fi. The app closes that page, and nobody else did. */
-    private fun usingItAsTheWifiGoes(outside: String?): Pair<String, String> {
+    /** At the house, using the page as the phone goes over to the cabin's Wi-Fi. The app closes that page, and nobody else did. [first]: what the app hears before Android says anything of the network. */
+    private fun usingItAsTheWifiGoes(outside: String?, touches: Boolean = true, first: (house: String) -> Unit = {}): Pair<String, String> {
         val a = atHome(outside = outside)
         drawn()
         val places = twoPlaces()
-        a.onUserInteraction()
-        pass(1_000)
+        if (touches) a.onUserInteraction()
+        pass(if (touches) 1_000 else 5_000)
         val before = closes()
         on("cabin")
+        first(places.first)
         networkSays()
         pass(48)
         assertEquals("that page can't stay", before + 1, closes())
@@ -2281,6 +2317,77 @@ class PocketModeTest {
         networkSays()
         pass(1_300)
         assertEquals("nor once it's there again", house, open)
+    }
+
+    /** Nobody touches a page to read it. */
+    @Test fun aPageSomeoneReadsGoesOnOutsideToo() = countingEnds {
+        val (house) = usingItAsTheWifiGoes(outside = remote, touches = false)
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+        assertTrue("You're at Cabin" in anywhere(opened!!.get()))
+    }
+
+    /** The house has just said its name, or its colors changed: the app looks at the homes again, and is the first to see the other Wi-Fi. */
+    @Test fun aPageSomeoneReadsGoesOnOutsideAlsoWhenAHomeIsSavedRightThen() = countingEnds {
+        val (house) = usingItAsTheWifiGoes(outside = remote, touches = false) { id -> assertTrue(KioskPrefs(app).homes!!.change(id) { it.copy(dark = it.dark != true) }) }
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
+        assertTrue("You're at Cabin" in anywhere(opened!!.get()))
+    }
+
+    /** On the cabin's Wi-Fi with the house's page from outside, which stays: the cabin is only offered. Then [goes] takes that page, and the homes are looked at again. */
+    private fun readingAsThePageGoes(goes: (house: String) -> Unit): String {
+        on(null)
+        atHome()
+        drawn()
+        val (house) = twoPlaces()
+        pass(5_000)
+        on("cabin")
+        networkSays()
+        pass(1_300)
+        assertEquals(house, open)
+        assertFalse("the page stays", covered(opened!!.get()))
+        goes(house)
+        pass(48)
+        assertTrue("that page went", covered(opened!!.get()))
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
+        pass(1_300)
+        assertEquals(house, open)
+        return house
+    }
+
+    /** Home Assistant names another address, and nobody has shown yet that it's the same one there. That may take a while, or fail. */
+    @Test fun aPageSomeoneReadsWaitsForItsHomesNewAddress() = countingEnds {
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        pass(20_000)
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(dark = it.dark != true) })
+        pass(1_300)
+        assertEquals("also once nothing more is heard", house, open)
+        assertFalse(loads().toString(), loads().any { it.startsWith("https://pier.example/") })
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = it.other!!.copy(checked = true)) })
+        pass(1_300)
+        assertEquals(house, open)
+        assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
+    }
+
+    /** Another Home Assistant answers there, so that address is dropped, or someone takes it away: nothing is left to wait for. */
+    @Test fun withNoAddressToWaitForThePageGivesWayToTheOtherHome() = countingEnds {
+        val house = readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant")) }) }
+        assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = null) })
+        pass(1_300)
+        assertEquals("Cabin", KioskPrefs(app).homes!!.current!!.title)
+    }
+
+    @Test fun aPageSomeoneReadsGoesOnWhereItsHomeMovedTo() = countingEnds {
+        readingAsThePageGoes { house -> assertTrue(KioskPrefs(app).homes!!.change(house) { it.copy(other = HomeAddress("https://pier.example", "home_assistant", checked = true)) }) }
+        assertTrue(loads().last(), loads().last().startsWith("https://pier.example/"))
+    }
+
+    @Test fun aPageThatCrashedUnderSomeoneOpensAgain() = countingEnds {
+        val before = loads().size
+        readingAsThePageGoes { session.contentDelegate!!.onCrash(session) }
+        assertTrue(loads().toString(), loads().size > before + 1)
+        assertTrue(loads().last(), loads().last().startsWith("$remote/"))
     }
 
     /** There's nothing left to interrupt. */
@@ -2376,7 +2483,7 @@ class PocketModeTest {
     @Test fun whoeverAnnouncesTheHomesIdGetsNoSignIn() {
         atHome(sure = false)
         KioskPrefs(app).homes!!.change(open!!) { it.copy(haId = "ours") }
-        assertTrue(loads().last().startsWith("$remote/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
         for (look in listOf("home", "elsewhere")) {
             on(look)
             leaveAndComeBack {}
@@ -2405,7 +2512,35 @@ class PocketModeTest {
         pass(1_100) // the button takes no tap that was on its way as it came up
         tap(a, "I'm home here")
         assertNull("the one there now", KioskPrefs(app).homes!!.current!!.haId)
-        assertTrue(loads().last().startsWith("$local/"))
+        assertTrue(loads().toString(), loads().last().startsWith("$local/"))
+    }
+
+    /** While [block] runs, nothing that the app saves reaches the disk, and Android says so. */
+    private fun withAFullDisk(block: () -> Unit) {
+        val (prefs, kept) = listOf("shared_prefs", "kept_prefs").map { java.io.File(app.dataDir, it) }
+        assertTrue(prefs.renameTo(kept) && prefs.createNewFile())
+        try { block() } finally { assertTrue(prefs.delete() && kept.renameTo(prefs)) }
+    }
+
+    @Test fun norWhenThatCantBeWrittenDown() {
+        val a = atHome()
+        drawn()
+        val homes = KioskPrefs(app).homes!!
+        homes.change(open!!) { it.copy(haId = "ours") }
+        withAFullDisk {
+            assertFalse("the disk is full", homes.change(open!!) { it.copy(name = "Lake") })
+            announced!!(HaService("another", "Someone's", listOf(local)))
+            pass(1_500)
+        }
+        assertNull("it isn't written", homes.current!!.stranger)
+        assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
+        leaveAndComeBack {}
+        assertTrue("also later on this connection: ${loads()}", loads().last().startsWith("$remote/"))
+        leaveAndComeBack { on("home", which = 77) }
+        homes.change(open!!) { it.copy(sure = 77) }
+        leaveAndComeBack {}
+        assertTrue("another connection is another matter: ${loads()}", loads().last().startsWith("$local/"))
+        assertFalse(a.isFinishing)
     }
 
     // ---- a way out of every screen

@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.mirrorChildren
@@ -195,6 +196,10 @@ internal object InputRows {
 @SuppressLint("ViewConstructor")
 internal class DateTimeFields(private val ctx: VitroCardContext, private val domain: String, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
     private var dateWidth = 0
+
+    /** The 40 px badge before the fields, as the row lays it out. */
+    private val badgePx = ctx.span(16f, 56f)
+
     // Its box is never narrower than its sides, 32 px: in a very narrow row they run on under the time.
     val date = HaInputField(ctx, icon = "mdi:calendar", labelOnTop = true) { max(dateWidth, ctx.px(32f)) }
     val time = HaTimeField(ctx)
@@ -245,14 +250,14 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val row = rowContentWidth()
-        val badge = ctx.px(40f)
+        val badge = badgePx
         val hasDate = date.visibility != GONE
         val own = if (hasDate) date.naturalWidth else 0
         val timeWidth = if (time.visibility != GONE) time.naturalWidth else 0
         val s = when {
             both -> InputRows.bothSlots(row, badge, own, timeWidth, ctx.px(4f))
             // An input_datetime's sits in a plain `div`, which keeps it at its own width.
-            hasDate -> (if (domain == "date") InputRows.dateWidth(row, badge, own, ctx.px(24f)) else own).let { InputRows.Slots(it, 0, it, 0) }
+            hasDate -> (if (domain == "date") InputRows.dateWidth(row, badge, own, ctx.span(56f, 72f) + ctx.span(0f, 8f)) else own).let { InputRows.Slots(it, 0, it, 0) }
             else -> InputRows.Slots(timeWidth, 0, 0, 0)
         }
         slots = s
@@ -272,7 +277,7 @@ internal class DateTimeFields(private val ctx: VitroCardContext, private val dom
         val card = generateSequence(parent) { it.parent }.filterIsInstance<CardSurface>().firstOrNull()
         val spare = card?.let { c -> ExactOrigin.exactWidthOf(c)?.let { it - c.width } } ?: 0f
         InputRows.shifts(
-            both && hasDate, pageRtl(this), rowContentWidth(), spare, ctx.px(40f),
+            both && hasDate, pageRtl(this), rowContentWidth(), spare, badgePx,
             if (both) date.naturalWidth else s.dateWidth, time.naturalWidth, time.exactWidth, ctx.px(4f),
         ).let { date.textShift = it.date; time.textShift = it.time }
         if (date.visibility != GONE) date.layout(s.dateLeft, 0, s.dateLeft + date.measuredWidth, date.measuredHeight)

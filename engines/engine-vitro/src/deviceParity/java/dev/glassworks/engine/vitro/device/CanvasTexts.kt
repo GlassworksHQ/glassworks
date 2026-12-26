@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.text.TextDirectionHeuristics
 import android.text.TextPaint
@@ -19,19 +20,22 @@ import android.view.View
  * draw once more on a canvas that writes them down: each with its place, size and paint, as drawn (#4409). No view
  * has to report anything, so what's read can't differ from what's drawn.
  *
- * A text drawn under a rotation or outside the clip isn't read. A layer's own opacity isn't in the paint's color.
+ * A text drawn under a rotation isn't read, but told ([Reading.draws]). A layer's own opacity isn't in the paint's color.
  */
 internal object CanvasTexts {
-    /** One drawn text, in the view's px: [paint] at the size it's drawn, [left] to [right] around its characters. */
-    class Drawn(val text: String, val left: Float, val right: Float, val baseline: Float, val paint: TextPaint)
+    /** One drawn text, in the view's px: [paint] at the size it's drawn, [left] to [right] around its characters, cut to [clip]. */
+    class Drawn(val text: String, val left: Float, val right: Float, val baseline: Float, val paint: TextPaint, val clip: Rect)
+
+    /** The texts read, and whether the view [draws] any at all, one that couldn't be read or that a clip hides among them. */
+    class Reading(val texts: List<Drawn>, val draws: Boolean)
 
     /** What [view] draws, in the order it draws it. */
-    fun read(view: View): List<Drawn> {
-        if (view.width <= 0 || view.height <= 0) return emptyList()
+    fun read(view: View): Reading {
+        if (view.width <= 0 || view.height <= 0) return Reading(emptyList(), false)
         // Only the bounds and the clip are read, so a byte a pixel does.
         val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ALPHA_8)
         return try {
-            Recorder(bitmap).also(view::draw).texts
+            Recorder(bitmap).also(view::draw).let { Reading(it.texts, it.draws) }
         } finally {
             bitmap.recycle()
         }
@@ -39,6 +43,8 @@ internal object CanvasTexts {
 
     private class Recorder(bitmap: Bitmap) : Canvas(bitmap) {
         val texts = ArrayList<Drawn>()
+        var draws = false
+            private set
         private val at = Matrix()
         private val values = FloatArray(9)
 
@@ -46,6 +52,7 @@ internal object CanvasTexts {
             // White space at either end isn't part of what the web probe reads, and moves the start.
             val start = whole.indexOfFirst { !blank(it) }
             if (start < 0 || Color.alpha(paint.color) == 0) return
+            draws = true
             val end = whole.indexOfLast { !blank(it) } + 1
             @Suppress("DEPRECATION")
             getMatrix(at)
@@ -64,9 +71,15 @@ internal object CanvasTexts {
             val box = RectF(from + before, y + fm.ascent, 0f, y + fm.descent)
             box.right = box.left + paint.measureText(whole, start, end)
             if (box.width() <= 0f || quickReject(box, EdgeType.AA)) return
+            // Skia gives a clip one device px larger on each side than it is, for what's antialiased there.
+            save()
+            setMatrix(null)
+            val clip = Rect(clipBounds).apply { inset(1, 1) }
+            restore()
+            if (clip.isEmpty) return
             at.mapRect(box)
             val scaled = TextPaint().apply { set(paint); textAlign = Paint.Align.LEFT; textSize = paint.textSize * values[Matrix.MSCALE_Y] }
-            texts += Drawn(whole.substring(start, end), box.left, box.right, y * values[Matrix.MSCALE_Y] + values[Matrix.MTRANS_Y], scaled)
+            texts += Drawn(whole.substring(start, end), box.left, box.right, y * values[Matrix.MSCALE_Y] + values[Matrix.MTRANS_Y], scaled, clip)
         }
 
         private fun blank(c: Char) = c.isWhitespace() || c == '\u00A0' || c == '\u200E' || c == '\u200F'
