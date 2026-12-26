@@ -331,7 +331,7 @@ class CardShadowsTest {
         }
         assertTrue("a frame looks at something: $counts", counts[0].first > 0)
         assertEquals("views looked at for 10 cards and for 40", counts[0].first, counts[1].first)
-        assertTrue("each asks only its neighbors: $counts", counts[1].second <= 40 * 2 && counts[1].second > 40)
+        assertEquals("each asks only the one before it", listOf(9, 39), counts.map { it.second })
     }
 
     /** A page at rest asks for nothing. */
