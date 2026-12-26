@@ -59,11 +59,10 @@ class ZoomedChartTest {
     @Test fun aLineKeepsOnePointOutsideEachEnd() {
         val l = line(0 to 1.0, 2 to 2.0, 5 to 3.0, 8 to 4.0, 11 to 5.0, 20 to 6.0)
         val (lo, hi) = start + 6.0 * hour to start + 10.0 * hour
-        assertEquals(listOf(8), l.inWindow(lo, hi).hours())
-        assertEquals(listOf(5, 8, 11), l.inWindow(lo, hi, edges = true).hours())
+        assertEquals(listOf(5, 8, 11), l.inWindow(lo, hi).hours())
         // None out there, and a window between two points.
-        assertEquals(listOf(0, 2, 5, 8, 11, 20), l.inWindow(start.toDouble(), start + 24.0 * hour, edges = true).hours())
-        assertEquals(listOf(11, 20), l.inWindow(start + 13.0 * hour, start + 15.0 * hour, edges = true).hours())
+        assertEquals(listOf(0, 2, 5, 8, 11, 20), l.inWindow(start.toDouble(), start + 24.0 * hour).hours())
+        assertEquals(listOf(11, 20), l.inWindow(start + 13.0 * hour, start + 15.0 * hour).hours())
     }
 
     @Test fun theValueAxisFitsWhatShowsThePointsOutsideIncluded() {

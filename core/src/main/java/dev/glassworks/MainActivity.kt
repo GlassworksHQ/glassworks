@@ -166,8 +166,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * until this activity shows it (#621's Mirror run).
      */
     private var setupCarried = false
-    /** This process is the app's own restart with the setup screen up: Sign in holds until the page answers (SetupState). */
-    private var restartedInSetup = false
+    /**
+     * The dashboard's address is new with the setup screen up, in this process or after the app's own restart for it: Sign
+     * in holds until the page answers (SetupState).
+     */
+    private var movedInSetup = false
+
+    /** When the dashboard moved in this process (elapsedRealtime): setup counts from here as from the app's start. */
+    private var movedAt = 0L
 
     private var lastImprovInline = false
 
@@ -337,7 +343,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Only in the same process: one Android killed and restored later isn't the app's own restart.
         val recreated = savedInstanceState?.takeIf { it.getInt(STATE_PID) == android.os.Process.myPid() }
         setupCarried = restarted || recreated?.getBoolean(STATE_SETUP_UP) == true
-        restartedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
+        movedInSetup = restarted || recreated?.getBoolean(STATE_RESTARTED_IN_SETUP) == true
+        movedAt = recreated?.getLong(STATE_MOVED_AT) ?: 0L
         glassworks.paneDefinitions(this) // first: a step's one-time check runs before discovery can save an HA URL
         HaAuth.init(this)
         welcomeDue = WelcomeSeen.due(this) { HaAuth.signedIn || setUpBefore() }
@@ -499,6 +506,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private fun startSession() {
+        val runs = glassworks.engine.started != null // another activity's, before this one: the address may have changed since
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
@@ -507,7 +515,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (behind.dark) p.setDark(true)
         if (cover.covered) p.setCovered(true)
         behind.hide()
-        loadDashboard()
+        if (runs) loadAtItsAddress() else loadDashboard()
     }
 
     // ---- dashboard, discovery, sign-in screen (docs/onboarding.md)
@@ -519,6 +527,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * ([dev.glassworks.engine.Page.loadHome]).
      */
     private fun loadDashboard(home: Boolean = false) {
+        if (addressing) return
         if (!home) firstDashboardView = null
         awaitingDashboardView = false
         fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
@@ -547,16 +556,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         dashboardLoadAt = SystemClock.elapsedRealtime()
         pageAuth.redirectGuard.onDashboardLoad()
         awaitingDashboardView = true
+        loadedFrom = url
         go(pageAuth.externalize(url))
     }
+
+    /** The dashboard this page's session last loaded: Back may lead to it, whatever is on screen by now. */
+    private var loadedFrom: String? = null
 
     private var dashboardLoadAt = 0L
     private var awaitingDashboardView = false
     private var firstDashboardView: String? = null
 
-    /** What the web engine should start with now: the test's dashboard while it has one (KioskPrefs.engineStart). */
+    /** What the web engine should have now (KioskPrefs.engineStart): the legacy one a test's dashboard, while there is one. */
     private fun engineStartWanted(): List<String> =
-        KioskPrefs.engineStart(prefs.secureHosts(), glassworks.screen.testDashboard ?: prefs.url)
+        KioskPrefs.engineStart(prefs.secureHosts(), glassworks.screen.testDashboard.takeIf { runtime.engine.lockedDown } ?: prefs.url.ifEmpty { null })
 
     /**
      * A test's dashboard began or ended (ScreenPolicy.testDashboard). The legacy engine holds pages to the origin it
@@ -564,8 +577,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      */
     private fun onTestDashboard() {
         if (page == null || isFinishing || isDestroyed) return
-        val started = glassworks.engine.started
-        if (runtime.engine.lockedDown && engineStartWanted() != KioskPrefs.engineStart(started?.secureHosts.orEmpty(), started?.dashboard)) {
+        if (runtime.engine.lockedDown && !engineHasAddress) {
             restartProcess()
             return
         }
@@ -687,14 +699,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             apiKeySet = prefs.apiEncryption,
             haSkipped = prefs.haSetupSkipped,
             haHelloThisProcess = SetupSignals.haHello,
-            uptimeMs = now - (Platform.processStartElapsedMs() ?: createdAt),
+            uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
             signedIn = HaAuth.signedIn,
             signinMoved = moved,
             onAuthPage = FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase),
             signedOut = signedOutHere,
             usePanelLogin = usePanelLogin,
             showing = (setupOverlay.isShowing && !setupPreview) || setupCarried,
-            afterOwnRestart = restartedInSetup,
+            addressIsNew = movedInSetup,
             hidForPanelLogin = setupHidForLogin && !setupPreview,
             paneSteps = steps,
             ownSteps = deviceSteps.map { PaneStepFacts(it.id, it.done(), it.reason) },
@@ -1262,17 +1274,70 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun onHaFound(url: String) {
         val setting = if (prefs.isAutoUrl) KioskPrefs.AUTO else LocalName.forLog(prefs.urlSetting)
         Log.i(TAG, "Home Assistant at ${LocalName.forLog(url)} (dashboard setting: $setting)")
+        val loads = prefs.loadsFoundAddress && glassworks.screen.testDashboard == null
+        if (loads && !engineHasAddress) moved()
         refreshSetup()
-        if (!prefs.loadsFoundAddress || glassworks.screen.testDashboard != null) return
-        val started = glassworks.engine.started
-        if (engineStartWanted() != KioskPrefs.engineStart(started?.secureHosts.orEmpty(), started?.dashboard)) {
-            // The HA host must be in dom.securecontext.allowlist (mic), which Gecko reads at startup, and the legacy
-            // engine holds every page to the dashboard's origin, which it takes once (#198).
-            // Not in the middle of the welcome, which is over in moments: then in the next scene's place.
-            if (!setupOverlay.afterWelcome(::restartProcess)) restartProcess()
-            return
+        if (loads) loadAtItsAddress()
+    }
+
+    /**
+     * The dashboard has another address than the engine: as after the restart this used to take, setup's next look goes by a
+     * page that hasn't loaded yet, and nothing of the last Home Assistant's sign-in counts.
+     */
+    private fun moved() {
+        movedAt = SystemClock.elapsedRealtime()
+        if (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview) movedInSetup = true
+        usePanelLogin = false
+        signedOutHere = false
+        setupHidForLogin = false
+    }
+
+    /** The engine has the dashboard's address: its host among the secure contexts, and its origin (#198). */
+    private val engineHasAddress: Boolean
+        get() = glassworks.engine.started.let { engineStartWanted() == KioskPrefs.engineStart(it?.secureHosts.orEmpty(), it?.dashboard) }
+
+    /** The engine is taking on a new address: the dashboard loads once it has ([loadAtItsAddress]), and not before. */
+    private var addressing = false
+
+    /**
+     * Loads the dashboard, where its address may be a new one. Its host must be a secure context (the microphone), which
+     * the browser can learn while it runs; the page waits for that. The legacy engine holds every page to the origin it
+     * started with (#198), so the app restarts, and on a panel with Vitro it still does.
+     */
+    private fun loadAtItsAddress() {
+        val engine = runtime.engine
+        if (engineHasAddress && !engine.addressOpen) return loadDashboard()
+        if (engine.lockedDown || engine.drawing() != null) return restartAfterWelcome()
+        if (!engineHasAddress) moved()
+        addressing = true
+        engine.readdress(this) { taken ->
+            addressing = false
+            when {
+                isFinishing || isDestroyed -> if (!taken) glassworks.commandSink?.invoke(Intent().putExtra("restart", true)) // the one that took this one's place
+                taken -> { leaveOldAddress(); loadDashboard() }
+                else -> restartAfterWelcome()
+            }
         }
-        loadDashboard()
+    }
+
+    /** Not in the middle of the welcome, which is over in moments: then in the next scene's place. */
+    private fun restartAfterWelcome() {
+        if (!::setupOverlay.isInitialized || !setupOverlay.afterWelcome(::restartProcess)) restartProcess()
+    }
+
+    /**
+     * This session showed another address, on screen now or as its dashboard before that: a new session for the new one, so
+     * Back doesn't lead to it. It's empty until the page comes, which may never answer: the connecting screen covers it, as
+     * after a crash.
+     */
+    private fun leaveOldAddress() {
+        val seen = listOfNotNull(loadedFrom, currentUrl?.takeIf { it.startsWith("http") })
+        if (seen.all { FrontendUrls.sameOrigin(it, prefs.url) }) return
+        loadedFrom = null
+        notDrawnAfterAll()
+        pageShown = false
+        dropHold(fade = false)
+        page?.restart()
     }
 
     // ---- intents (see app/README.md):
@@ -1322,11 +1387,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun applyIntent(intent: Intent?, fromNewIntent: Boolean) {
         intent ?: return
         var needsRestart = false
+        var newUrl = false
         intent.getStringExtra("url")?.takeIf { it.isNotBlank() }?.let {
-            val oldStart = prefs.engineStart()
             prefs.urlSetting = it // a URL, or "auto"
-            needsRestart = needsRestart || prefs.engineStart() != oldStart // hosts, or the dashboard's origin (#198)
-            if (fromNewIntent) loadDashboard()
+            newUrl = fromNewIntent
         }
         intent.getStringExtra("mode")?.let { mode ->
             intent.removeExtra("mode")
@@ -1420,6 +1484,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             restartProcess()
             return
         }
+        if (newUrl) {
+            loadAtItsAddress()
+            if (prefs.url.isEmpty()) glassworks.discovery?.findAgain() // "auto", long after the start's own look
+        }
         if (fromNewIntent && intent.getBooleanExtra("reload", false)) {
             pageAuth.redirectGuard.onDashboardLoad()
             page?.reload()
@@ -1456,8 +1524,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_PID, android.os.Process.myPid())
         outState.putBoolean(STATE_SETUP_UP, setupCarried || (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview))
-        outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
+        outState.putBoolean(STATE_RESTARTED_IN_SETUP, movedInSetup)
         outState.putBoolean(STATE_WELCOMING, ::setupOverlay.isInitialized && setupOverlay.welcoming && !setupPreview)
+        outState.putLong(STATE_MOVED_AT, movedAt)
     }
 
     private val idlePrefs = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -2242,6 +2311,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         private const val STATE_SETUP_UP = "dev.glassworks.setup_up"
         private const val STATE_RESTARTED_IN_SETUP = "dev.glassworks.restarted_in_setup"
         private const val STATE_WELCOMING = "dev.glassworks.welcoming"
+        private const val STATE_MOVED_AT = "dev.glassworks.moved_at"
         private const val STATE_PID = "dev.glassworks.pid"
     }
 }
