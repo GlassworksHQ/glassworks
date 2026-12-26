@@ -2140,8 +2140,6 @@ class Build(unittest.TestCase):
         self.assertEqual(r["per_run"][-1]["ttid_ms"], 900)   # kept for diagnosis
 
     def test_apk_sizes_are_kept_only_when_asked(self):
-        with open(os.path.join(self.dir, "report.json"), "w") as f:
-            json.dump({"apk": [{"file": "old.apk"}]}, f)
         for keep, want in ((False, []), (True, [{"file": "old.apk"}])):
             with open(os.path.join(self.dir, "report.json"), "w") as f:
                 json.dump({"apk": [{"file": "old.apk"}]}, f)

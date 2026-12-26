@@ -64,6 +64,22 @@ class SilentUpdatesStep(
 
     override fun screen(context: Context, host: SetupHost): SetupScreen = Screen(context, host)
 
+    /**
+     * Whether updates install by themselves, where that's this device's to allow with one switch ("Install unknown
+     * apps") and wasn't answered: the row This device shows for it ([dev.glassworks.setup.ThisDeviceStep]), so it needs
+     * no step of its own then. Null: nothing to ask there.
+     */
+    fun row(): Boolean? = answer()?.takeIf { !answered() && (it.silent || offer(it) == Offer.ALLOW_UNKNOWN_APPS) }?.silent
+
+    /** Answers the step, as "Not now" does. */
+    fun settle() = markAnswered()
+
+    /** The app's own "Install unknown apps" page. False when Android has none to open. */
+    fun openSettings(context: Context): Boolean = runCatching {
+        val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
+        context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }.isSuccess
+
     private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
         private var lastSilent = answer()?.silent
         /** Android's settings page couldn't be opened. */
@@ -101,7 +117,7 @@ class SilentUpdatesStep(
                     card.body(ALLOW_BODY)
                     if (noSettings) card.status(NO_SETTINGS, SetupCard.Tone.ROSE) else card.status(OFF)
                     card.primary(OPEN_SETTINGS) {
-                        if (!host.preview) noSettings = !openSettings()
+                        if (!host.preview) noSettings = !openSettings(context)
                         host.redraw()
                     }
                     card.secondary(T("update.silent.not_now")) { done() }
@@ -118,12 +134,6 @@ class SilentUpdatesStep(
             if (!host.preview) markAnswered()
             host.next()
         }
-
-        /** The app's own "Install unknown apps" page. False when Android has none to open. */
-        private fun openSettings(): Boolean = runCatching {
-            val i = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
-            context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
     }
 
     companion object {

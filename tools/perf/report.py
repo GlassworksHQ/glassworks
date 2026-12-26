@@ -1548,8 +1548,6 @@ def apk_sizes(paths):
 
 # ---- assemble
 
-# ---- assemble
-
 # The page's clock is tied to the fake's by the shortest of 12 round trips; one longer than this
 # leaves the send times uncertain by more than half of it (20 ms: a fifth of the 100 ms bar).
 CLOCK_RTT_MS = 40
@@ -1963,7 +1961,6 @@ def regrade_report(rep):
             f"{band} stored run(s) with a live-update p95 of exactly {NO_FRAME_MS:.1f} ms, measured before unshown "
             "changes counted past it, may be a change no frame showed: grade it again from the raw files")
         grade["headline"] = headline(device.get("frame_name") or device["frame"], grade, ref)
-    ref = graded["reference"]
     out.update(graded=graded, grade=grade,
                protocol_version=(ref["protocols"][0] if ref and len(ref["protocols"]) == 1 else None),
                clarity=recorded_clarity(ref))

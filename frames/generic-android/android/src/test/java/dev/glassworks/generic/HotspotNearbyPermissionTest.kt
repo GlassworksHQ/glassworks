@@ -102,8 +102,12 @@ class HotspotNearbyPermissionTest {
 
     private fun GeckoPinHarness.texts() = shown().map { it.text.toString() }
 
+    /** What a finger on [label] presses: it, or the row it's in. */
+    private fun GeckoPinHarness.taps(label: String): View? = shown().filter { it.text.toString() == label }
+        .firstNotNullOfOrNull { t -> generateSequence(t as View) { it.parent as? View }.takeWhile { it !is SetupOverlay }.firstOrNull { it.hasOnClickListeners() } }
+
     private fun GeckoPinHarness.tap(label: String) {
-        val b = shown().firstOrNull { it.text.toString() == label && it.hasOnClickListeners() }
+        val b = taps(label)
         assertTrue("a button '$label' in ${texts()}", b != null)
         b!!.performClick()
         advance(2_500)
@@ -147,7 +151,7 @@ class HotspotNearbyPermissionTest {
         h.answer(PackageManager.PERMISSION_DENIED)
         val texts = h.texts()
         assertTrue(texts.toString(), texts.any { "Android won't ask again" in it && "“Nearby devices”" in it && "under Apps" in it })
-        assertNull("no Allow left: ${texts}", h.shown().firstOrNull { it.text.toString() == HotspotStep.Action.ALLOW.label && it.hasOnClickListeners() })
+        assertNull("no Allow left: ${texts}", h.taps(HotspotStep.Action.ALLOW.label))
         assertEquals(0, starts)
     }
 }

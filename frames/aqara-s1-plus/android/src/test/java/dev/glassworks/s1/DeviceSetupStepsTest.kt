@@ -30,8 +30,8 @@ class DeviceSetupStepsTest {
 
     @Test fun silentUpdatesFollowsThePanesStepsAlsoOnTheSetupChannel() {
         val r = runtime()
-        assertEquals(listOf("dashboard", SilentUpdatesStep.ID), r.deviceSetupSteps(app).map { it.id })
-        assertEquals(SilentUpdatesStep.ID, r.setupSteps(app).last().id)
+        assertEquals("the dashboard is the last thing asked", listOf(SilentUpdatesStep.ID, "dashboard"), r.deviceSetupSteps(app).map { it.id })
+        assertEquals("dashboard", r.setupSteps(app).last().id)
         assertTrue("made once", r.deviceSetupSteps(app).last() === r.deviceSetupSteps(app).last())
     }
 
@@ -63,7 +63,7 @@ class DeviceSetupStepsTest {
         assertTrue("no touch: nobody could tap its buttons", mirror.deviceSetupSteps(app).none { it.id == ThisDeviceStep.ID })
         assertTrue(mirror.deviceSetupSteps(app).none { it.id == "dashboard" })
         val tablet = KioskApp.runtime(TestFrames.tablet(app), build = AppBuild("1.0.0", 10000, debug = false))
-        assertEquals(listOf("dashboard", ThisDeviceStep.ID, SilentUpdatesStep.ID), tablet.deviceSetupSteps(app).map { it.id })
+        assertEquals(listOf(ThisDeviceStep.ID, SilentUpdatesStep.ID, "dashboard"), tablet.deviceSetupSteps(app).map { it.id })
     }
 
     @Test fun aRecognisedMirrorThatReportsTouchStillNeverGetsThisDevice() {
@@ -94,7 +94,7 @@ class DeviceSetupStepsTest {
         r.paneDefinitions(app)
         r.settleDeviceSteps(app)
         assertFalse(KioskPrefs(app).silentUpdatesAnswered)
-        assertFalse("it still asks once it's read", r.deviceSetupSteps(app).last().done())
+        assertFalse("it still asks once it's read", r.deviceSetupSteps(app).single { it.id == SilentUpdatesStep.ID }.done())
     }
 
     @Test fun theEndOfSetupAnswersThisDeviceToo() {
