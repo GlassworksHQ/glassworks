@@ -74,16 +74,15 @@ private fun TileCardView.templateContentPx(m: MushroomTemplateViews): Float {
 
 /**
  * `mushroom-state-item`'s `.container`: `--spacing` around the icon and the lines, and between them where one is under the
- * other. A line that says nothing takes no height, but keeps the gap to the icon (`.info` is there unless both are `none`).
+ * other. The icon and the name are always there: a card that hides either is [MushroomLightCardView]'s or HA's own.
  */
 private fun TileCardView.stateItemPx(): Float {
     val sizes = mushroomSizes ?: return Float.NaN
     if (((mushroomColumn as? ViewGroup) ?: return Float.NaN).childCount != 1) return Float.NaN
     val ctx = cardContext
-    val app = MushroomAppearance.of(config.raw)
     val spacing = sizes.spacingDp * ctx.dp
-    val icon = if (app.iconType == "none") 0f else sizes.iconSizeDp * ctx.dp
+    val icon = sizes.iconSizeDp * ctx.dp
     val (primary, secondary) = tileLinePx(ctx, infoStyle)
     val lines = (if (titleView.visibility == GONE) 0f else primary) + (if (stateView.visibility == GONE) 0f else secondary)
-    return 2 * spacing + if (!verticalInfo) max(icon, lines) else icon + (if (icon > 0f && !app.noInfo) spacing else 0f) + lines
+    return 2 * spacing + if (!verticalInfo) max(icon, lines) else icon + spacing + lines
 }

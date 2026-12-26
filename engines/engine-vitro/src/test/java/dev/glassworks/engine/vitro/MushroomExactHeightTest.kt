@@ -133,8 +133,9 @@ class MushroomExactHeightTest {
         fun entity(rest: String) = """{"type": "custom:mushroom-entity-card", "entity": "light.desk"$rest}"""
         highAs(56f, entity(""))
         highAs(56f, entity(""", "fill_container": true"""))
-        highAs(56f, entity(""", "icon_type": "entity-picture""""))
         highAs(102f, entity(""", "layout": "vertical""""))
+        highAs(56f, entity(""", "hide_state": true"""))
+        highAs(86f, entity(""", "hide_state": true, "layout": "vertical""""))
         val sizes = mapOf("mush-spacing" to "7px", "mush-icon-size" to "27px", "mush-card-primary-line-height" to "19px", "mush-card-secondary-line-height" to "13px")
         // The lines' 32 px are more than the icon's 27.
         highAs(46f, entity(""), sizes)
