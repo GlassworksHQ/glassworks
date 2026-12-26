@@ -95,7 +95,7 @@ class PanePageLayoutTest {
         assertTrue(at(Mockup.label(o, "In Home Assistant")).top > at(Mockup.label(o, "Sound when listening")).bottom)
     }
 
-    /** Rows with no group go two by two, as high as each other; one alone, and a line of text, have the whole width. */
+    /** Rows with no group go two by two, as high as each other; one alone, a line of text and an address have the whole width. */
     @Test
     fun rowsGoTwoByTwo() {
         fun link(n: String, line: String = "") = SettingsItem.Link(n, line) {}
@@ -103,6 +103,7 @@ class PanePageLayoutTest {
         o.show(KioskSettingsOverlay.Model(listOf(
             SettingsSection("four", "Four", listOf(link("A", "a line that needs more than one line in half of a page, so its row is higher than the other"), link("B"), SettingsItem.Note { "a note" }, link("C"))),
             SettingsSection("one", "One", listOf(link("Alone"))),
+            SettingsSection("address", "Address", listOf(SettingsItem.Text("Where", "", SettingsItem.TextKind.ADDRESS, { "http://homeassistant.local:8123" }) { _, d -> d(null) }, link("D"), link("E"))),
         ), "0.4.3"))
         Mockup.idle(); Mockup.layout(o)
         fun row(n: String) = at(rowOf(Mockup.label(o, n)))
@@ -113,6 +114,10 @@ class PanePageLayoutTest {
         o.previewSection("one")
         Mockup.idle(); Mockup.layout(o)
         assertEquals(whole, row("Alone").width())
+        o.previewSection("address")
+        Mockup.idle(); Mockup.layout(o)
+        assertEquals(whole, row("Where").width())
+        assertTrue(row("D").top >= row("Where").bottom && row("E").top == row("D").top)
     }
 
     @Test

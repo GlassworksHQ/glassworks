@@ -888,12 +888,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             i.items.forEach { addRow(c, it, prefix + i.title + "/") }
             return
         }
+        // An address has no spaces to break at.
+        val address = i is SettingsItem.Text && i.kind == SettingsItem.TextKind.ADDRESS
         c.add(when (i) {
             // In a group as at the top: each to its own builder.
             is SettingsItem.States, is SettingsItem.Blueprints -> group(i)
             is SettingsItem.Status, is SettingsItem.Tiles -> between(i)
             else -> item(i, prefix)
-        }, wide = i is SettingsItem.Note || i is SettingsItem.States || wide(i), plain = i is SettingsItem.Note || i is SettingsItem.States || i is SettingsItem.Blueprints)
+        }, wide = address || i is SettingsItem.Note || i is SettingsItem.States || wide(i), plain = i is SettingsItem.Note || i is SettingsItem.States || i is SettingsItem.Blueprints)
     }
 
     private fun item(i: SettingsItem, prefix: String = ""): View = when (i) {
