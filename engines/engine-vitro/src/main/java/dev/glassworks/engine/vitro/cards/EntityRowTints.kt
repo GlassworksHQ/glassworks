@@ -4,7 +4,11 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.text.TextPaint
+import android.view.View
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
 
@@ -38,3 +42,22 @@ internal fun controlRowTint(ctx: VitroCardContext, s: EntityState?): Int {
  */
 internal fun rowBadgeTint(ctx: VitroCardContext, s: EntityState?): Int =
     stateColorBrightness(s, HaStateColor.icon(ctx, s, hvacOverRgb = true))
+
+internal fun VitroCardContext.followRowField(value: TextView, arrow: MdiIconView) = onColors(value) {
+    value.setTextColor(primaryInk)
+    arrow.tintColor = secondaryInk
+}
+
+internal inline fun VitroCardContext.followRow(row: EntityRowView, paint: TextPaint, crossinline tint: () -> Int) = onColors(row) {
+    paint.color = primaryInk
+    row.recolor(paint.color, tint())
+}
+
+internal inline fun VitroCardContext.followRow(
+    row: View, name: TextView, value: TextView?, secondary: TextView?, icon: MdiIconView, crossinline tint: () -> Int,
+) = onColors(row) {
+    name.setTextColor(primaryInk)
+    value?.setTextColor(primaryInk)
+    secondary?.setTextColor(secondaryInk)
+    icon.tintColor = tint()
+}

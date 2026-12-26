@@ -450,10 +450,7 @@ class EntitiesCardView(
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
-            ctx.onColors(row) {
-                rowPaint.color = ctx.primaryInk
-                row.recolor(rowPaint.color, resolveRowTint(rowCfg, ctx.store[rowCfg.entity], null, mode, false))
-            }
+            ctx.followRow(row, rowPaint) { resolveRowTint(rowCfg, ctx.store[rowCfg.entity], null, mode, false) }
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
@@ -623,11 +620,8 @@ class EntitiesCardView(
                 if (mode.twoLines || hasAttrAffix || rowCfg.isCustom) control?.update?.invoke(null)
             }
 
-            ctx.onColors(row) {
-                nameView.setTextColor(ctx.primaryInk)
-                valueView?.setTextColor(ctx.primaryInk)
-                secondaryView?.setTextColor(ctx.secondaryInk)
-                iconView.tintColor = resolveRowTint(rowCfg, ctx.store[rowCfg.entity], control, mode, hasAttrAffix)
+            ctx.followRow(row, nameView, valueView, secondaryView, iconView) {
+                resolveRowTint(rowCfg, ctx.store[rowCfg.entity], control, mode, hasAttrAffix)
             }
             fun renderRow(s: EntityState?) {
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)

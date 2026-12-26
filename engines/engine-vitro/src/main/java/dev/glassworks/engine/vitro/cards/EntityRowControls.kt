@@ -531,10 +531,7 @@ internal object EntityRowControls {
             addView(label)
             addView(value)
             addView(arrow)
-            ctx.onColors(value) {
-                value.setTextColor(ctx.primaryInk)
-                arrow.tintColor = ctx.secondaryInk
-            }
+            ctx.followRowField(value, arrow)
             val r = 4f * ctx.dp
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             background = fill
