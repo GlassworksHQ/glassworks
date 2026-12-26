@@ -532,8 +532,9 @@ internal class MoreInfoWeatherView(private val ctx: VitroCardContext, private va
                 picture?.setCondition(day.condition.orEmpty(), !(day.isDaytime ?: true))
                 temp.text = day.temperature?.let { "${HaFormat.formatNumber(it, HaLocale.current)}°" } ?: "—"
                 low?.text = "${HaFormat.formatNumber(day.templow!!, HaLocale.current)}°"
-                normalLineBox(label)
-                listOfNotNull(temp, low).forEach(::normalLine)
+                // [normalLine] would leave the temperatures at their line's top: centered across, they already have a vertical
+                // gravity, and TOP with CENTER_VERTICAL is TOP (#4455).
+                listOfNotNull(label, temp, low).forEach(::normalLineBox)
                 listOfNotNull(label, picture, temp, low).forEach { addView(it) }
             }
 

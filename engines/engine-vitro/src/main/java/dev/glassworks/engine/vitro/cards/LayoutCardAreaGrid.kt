@@ -48,8 +48,8 @@ internal class LayoutCardAreaGrid(
     private var lastVisible = ArrayList<Entry>()
     private var colLeftPx = IntArray(0)
     private var colRightPx = IntArray(0)
-    private var rowTopPx = IntArray(0)
-    private var rowBotPx = IntArray(0)
+    /** Each card's top: its first row's exact top and its own margin, rounded together. */
+    private var cellTopPx = IntArray(0)
 
     override var exactHeightPx: Float = Float.NaN
         private set
@@ -181,17 +181,18 @@ internal class LayoutCardAreaGrid(
 
         val rowGapPx = rowGapDp * ctx.dp.toDouble()
         val rowHeightsExact = sizeRows(placement.totalRows, rowSpecs, rowItems, rowGapPx, ctx.dp)
-        val rTop = IntArray(placement.totalRows)
-        val rBot = IntArray(placement.totalRows)
+        val rTop = DoubleArray(placement.totalRows)
+        val rBot = DoubleArray(placement.totalRows)
         var yExact = 0.0
         for (r in 0 until placement.totalRows) {
-            rTop[r] = yExact.roundToInt()
+            rTop[r] = yExact
             yExact += rowHeightsExact[r]
-            rBot[r] = yExact.roundToInt()
+            rBot[r] = yExact
             if (r + 1 < placement.totalRows) yExact += rowGapPx
         }
-        rowTopPx = rTop
-        rowBotPx = rBot
+        // The margin goes on uncut, before the edge is rounded: 4 CSS px are 10.5 at 2.625x.
+        fun edge(row: Double, marginDp: Float): Int = (row + marginDp * ctx.dp.toDouble()).roundToInt()
+        cellTopPx = IntArray(visible.size) { edge(rTop[placement.rects[it].r0], cardMargin[0]) }
 
         // CSS Grid `align-self: stretch`: stretch cards to their cell height in both directions (taller or shorter rows).
         for (idx in visible.indices) {
@@ -199,7 +200,7 @@ internal class LayoutCardAreaGrid(
             if (v is LayoutCardView.PinnedSlot) continue
             val rect = placement.rects[idx]
             val cellW = (cRight[rect.c1 - 1] - cLeft[rect.c0] - marginLeftPx - marginRightPx).coerceAtLeast(0)
-            val cellH = (rBot[rect.r1 - 1] - rTop[rect.r0] - marginTopPx - marginBotPx).coerceAtLeast(0)
+            val cellH = (edge(rBot[rect.r1 - 1], -cardMargin[2]) - cellTopPx[idx]).coerceAtLeast(0)
             if (cellH != v.measuredHeight) {
                 v.measure(
                     MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY),
@@ -216,7 +217,6 @@ internal class LayoutCardAreaGrid(
         val placement = lastPlacement ?: return
         val rtl = pageRtl(this)
         val marginLeftPx = ctx.px(cardMargin[3])
-        val marginTopPx = ctx.px(cardMargin[0])
         val totalW = r - l
         for (idx in lastVisible.indices) {
             val v = lastVisible[idx].view
@@ -226,7 +226,7 @@ internal class LayoutCardAreaGrid(
             } else {
                 colLeftPx[rect.c0] + marginLeftPx
             }
-            val top = rowTopPx[rect.r0] + marginTopPx
+            val top = cellTopPx[idx]
             v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
         }
     }

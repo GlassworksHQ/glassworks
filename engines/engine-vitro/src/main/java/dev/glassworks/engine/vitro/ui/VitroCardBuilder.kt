@@ -216,7 +216,7 @@ internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) 
     if (cardVars.isEmpty()) vars else vars + cardVars
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
-    if (cardModStyles(card)) effectiveTheme(card, ctx).let { ThemeResolver.cardStyleForLayout(card.raw, ctx.styleVars(it.vars), it) } else CardModStyle()
+    if (cardModStyles(card)) effectiveTheme(card, ctx).let { ThemeResolver.cardStyleForLayout((card.asRefused() ?: card).raw, ctx.styleVars(it.vars), it) } else CardModStyle()
 
 @Suppress("TooGenericExceptionCaught") // contains StackOverflowError only: VitroFailures.containOrThrow rethrows any other Error
 internal fun VitroView.makeCard(
@@ -227,6 +227,7 @@ internal fun VitroView.makeCard(
     islandGrid: dev.glassworks.engine.vitro.cards.IslandGrid?,
     ignoreStackCardMod: Boolean = false,
 ): View {
+    card.asRefused()?.let { return makeCard(it, parentCtx, fillViewport, layout, islandGrid, ignoreStackCardMod) }
     // A card with its own `theme:` is built in its parent's scope under that theme: the same session and view build,
     // whatever view is on screen when it's built (a child an auto-entities refresh builds while another view shows).
     val overrideTheme = effectiveTheme(card, parentCtx)
@@ -371,12 +372,15 @@ internal fun VitroView.errorCard(card: CardConfig, ctx: VitroCardContext): View 
     }
 
 /** A gap from HA's stack and grid variables (`--grid-card-gap`, `--vertical-stack-card-gap`, ...), 8 px by default. */
-internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int {
+internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int = px(cardGapCss(ctx, names.asList()))
+
+/** [cardGap] in CSS px. */
+private fun cardGapCss(ctx: VitroCardContext, names: List<String>): Float {
     for (n in names) {
         val v = ctx.cardVars[n] ?: ctx.theme.vars[n] ?: continue
-        return px(ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f))
+        return ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f)
     }
-    return px(8f)
+    return 8f
 }
 
 internal fun VitroView.buildCardWithVars(
@@ -414,6 +418,7 @@ internal fun VitroView.buildCardWithVars(
             override fun verticalStack(b: CardBuild): View = stackHost(card, ctx, ::applyStackPadding, ExactStackColumn(context).apply {
                 heightIsDefinite = ctx.viewType in DEFINITE_STACKS
                 gapBetweenShown(verticalGap, vertical = true)
+                gapLostPx = cardGapCss(ctx, listOf("vertical-stack-card-gap", "stack-card-gap")) * ctx.dp - verticalGap
                 card.childCards.forEach { child ->
                     addView(wrapVisibility(child, buildCard(child, ctx, false), ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
