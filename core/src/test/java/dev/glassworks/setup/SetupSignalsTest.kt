@@ -26,6 +26,26 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SetupSignalsTest {
+    @Test fun onlyTheScreenThatShowedTheCodeCanReachTheInvitation() {
+        val first = Any()
+        val next = Any()
+        try {
+            SetupSignals.screen(first, SetupFlow.SIGNIN)
+            val qr = requireNotNull(SetupSignals.invitation)
+            SetupSignals.screen(first, SetupFlow.HA)
+            assertTrue(qr.atSteps && SetupSignals.invitation === qr)
+            SetupSignals.screen(first, null)
+            SetupSignals.screen(next, SetupFlow.HA)
+            assertEquals(null, SetupSignals.invitation)
+            SetupSignals.screen(next, SetupFlow.SIGNIN)
+            SetupSignals.screen(first, null)
+            assertTrue(requireNotNull(SetupSignals.invitation) !== qr)
+        } finally {
+            SetupSignals.screen(first, null)
+            SetupSignals.screen(next, null)
+        }
+    }
+
     @Before @After fun nobody() = SetupSignals.onPhone(null)
 
     @Test fun aNewEndComesOnlyWithANewCode() {
