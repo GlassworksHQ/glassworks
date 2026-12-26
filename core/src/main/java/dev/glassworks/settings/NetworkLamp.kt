@@ -14,8 +14,20 @@ internal object NetworkLamp {
     /** The panel's traffic goes over a cable. */
     fun wired(context: Context): Boolean = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+        fun link(c: NetworkCapabilities) = Link(
+            cable = c.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET), wifi = c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI), vpn = c.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
+        )
+        val active = cm.activeNetwork?.let(cm::getNetworkCapabilities)?.let(::link) ?: return false
+        @Suppress("DEPRECATION") // allNetworks: a VPN doesn't say which networks are under it
+        wired(active) { cm.allNetworks.mapNotNull(cm::getNetworkCapabilities).filter { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) }.map(::link) }
     }.getOrDefault(false)
+
+    /** What a network goes over, as Android tells it. */
+    data class Link(val cable: Boolean = false, val wifi: Boolean = false, val vpn: Boolean = false)
+
+    /** Whether [active] goes over a cable. A VPN that says nothing about it goes over one of [all], and Android takes the cable first. */
+    fun wired(active: Link, all: () -> List<Link>): Boolean =
+        active.cable || active.vpn && !active.wifi && all().any { it.cable && !it.vpn }
 
     /** [up]: on a network at all, also when Android tells nothing more about it. */
     fun say(wired: Boolean, link: WifiLink?, up: Boolean): LampSays.Said {

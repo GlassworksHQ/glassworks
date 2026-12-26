@@ -27,6 +27,18 @@ class NetworkLampTest {
         assertEquals("on a network that says nothing about itself", LampSays.Said("", "Connected"), NetworkLamp.say(wired = false, link = null, up = true))
     }
 
+    @Test fun underAVpnTheCableCounts() {
+        val cable = NetworkLamp.Link(cable = true)
+        val wifi = NetworkLamp.Link(wifi = true)
+        val vpn = NetworkLamp.Link(vpn = true)
+        fun wired(active: NetworkLamp.Link, vararg all: NetworkLamp.Link) = NetworkLamp.wired(active) { all.toList() }
+        assertTrue(wired(cable, cable, wifi))
+        assertFalse("both up, the traffic over Wi-Fi", wired(wifi, cable, wifi))
+        assertTrue("a VPN that says nothing", wired(vpn, vpn, cable))
+        assertTrue("a VPN that says so", wired(vpn.copy(cable = true)))
+        assertFalse("a VPN over Wi-Fi", wired(vpn, vpn, wifi) || wired(vpn.copy(wifi = true), vpn, wifi, cable))
+    }
+
     @Test fun aCableIsFullAndNoNetworkIsOut() {
         assertEquals("also with Wi-Fi beside it", LampSays.Said("Wired", "Connected"), NetworkLamp.say(wired = true, link = WifiLink("Example Wi-Fi", -80, null, null), up = true))
         val none = NetworkLamp.say(wired = false, link = null, up = false)

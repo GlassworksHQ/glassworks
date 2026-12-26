@@ -26,16 +26,24 @@ internal class LampSays(val now: () -> Said) : OverLamp {
  * The themes, a lamp each: [choice] is the picker's, whose options a group's light and dark variant are. While something else
  * decides between light and dark ([decided]), only the theme is there to pick.
  */
-internal class LampThemes(val choice: SettingsItem.Choice, private val decided: () -> Boolean = { false }) : OverLamp {
+internal class LampThemes(
+    val choice: SettingsItem.Choice,
+    /** The variant that was chosen, dark or light. */
+    private val chosen: () -> Boolean,
+    private val decided: () -> Boolean = { false },
+) : OverLamp {
     /** One theme: its [name], what a screen reader says for it ([said]), its lights as they glow at night, and its options' ids. Home Assistant's has one for both. */
     data class Theme(val name: String, val said: String, val light: LampLight, val darkId: String, val lightId: String)
 
-    /** Every theme, and the picked one's place among them ([at], or -1), in its [dark] variant or its light one. */
-    data class Shown(val themes: List<Theme>, val at: Int, val dark: Boolean, val fixed: Boolean) {
+    /**
+     * Every theme, and the picked one's place among them ([at], or -1), in its [dark] variant or its light one. [chosen] is
+     * the variant that was picked here, which Home Assistant's answer covers while it decides ([fixed]).
+     */
+    data class Shown(val themes: List<Theme>, val at: Int, val dark: Boolean, val fixed: Boolean, val chosen: Boolean = dark) {
         val picked: Theme? get() = themes.getOrNull(at)
 
-        /** What picking [t] saves: the variant stays. */
-        fun id(t: Theme) = if (dark) t.darkId else t.lightId
+        /** What picking [t] saves: the chosen variant stays, also while another one shows. */
+        fun id(t: Theme) = if (chosen) t.darkId else t.lightId
     }
 
     private fun said(s: SettingsItem.Swatch) =
@@ -52,7 +60,7 @@ internal class LampThemes(val choice: SettingsItem.Choice, private val decided: 
             Theme(name, said(dark.second), LampLight.of(dark.second.a, dark.second.b), dark.first, pale.first)
         }
         val picked = all.firstOrNull { it.first == value }?.second
-        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, picked?.auto == true || decided())
+        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, picked?.auto == true || decided(), chosen())
     }
 }
 
