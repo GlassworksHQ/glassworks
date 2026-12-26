@@ -229,6 +229,9 @@ class Uplight(context: Context) : View(context) {
         invalidate()
     }
 
+    /** Each lamp's state, for the tests. */
+    internal val on: List<Boolean> get() = lamps.map { it.on }
+
     fun turn(index: Int, on: Boolean, animate: Boolean = true) { lamps.getOrNull(index)?.turn(on, animate) }
 
     /** The panel woke: one more try for a light there was no memory for. */

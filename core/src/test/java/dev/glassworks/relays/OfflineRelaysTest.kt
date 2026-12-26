@@ -454,7 +454,7 @@ class OfflineRelaysTest {
         assertTrue(texts().toString(), texts().any { Regex("\\d{1,2}:\\d{2}").matches(it) })
         assertTrue(texts().contains("Your dashboard comes back by itself."))
         assertTrue(relays.showing)
-        assertFalse("a screensaver may cover it", relays.relaysShowing)
+        assertTrue("a screensaver may cover it", relays.clockShowing)
         up = true
         run(8)
         assertNull(screen())
@@ -472,6 +472,18 @@ class OfflineRelaysTest {
         assertFalse(light().drifting || dot().beating)
         run(2)
         assertTrue(light().drifting && dot().beating)
+    }
+
+    @Test fun anAnswerForARelayThatWentLeavesTheTimesLampOn() {
+        up = false
+        run(90)
+        assertFalse("the relays aren't the time", relays.clockShowing)
+        cards().first().performClick() // answers with the next message
+        panes = emptyList()
+        relays.tick(true, true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(relays.clockShowing)
+        assertEquals(listOf(true), views().filterIsInstance<dev.glassworks.ui.Uplight>().single().on)
     }
 
     /** Frames drawn in [seconds]. Each costs the S1 8 to 19 ms, so ten or twenty a second took a quarter of a core. */

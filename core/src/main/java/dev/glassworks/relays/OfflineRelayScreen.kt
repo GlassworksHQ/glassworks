@@ -513,7 +513,7 @@ class OfflineRelayScreen(
             view.isEnabled = on != null
             name.alpha = if (on != null) 1f else 0.6f
             view.contentDescription = if (on == null) "$title, $tip" else "$title, $says, $tip"
-            light.turn(index, lit)
+            if (cards.getOrNull(index) === this) light.turn(index, lit, animate = awake) // an answer can come after its column went
         }
     }
 

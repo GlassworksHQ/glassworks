@@ -56,6 +56,7 @@ class UplightViewTest {
     }
 
     @Test fun theLightGlidesOnlyWhereItMayAndDrawsNothingAtRest() {
+        Uplight.bakeOn = { it.run() } // else its light comes from another thread, and a frame with it
         val window = CountedWindow(Robolectric.buildActivity(Activity::class.java).setup().get())
         val lamp = Uplight(window.context).apply { lamps(listOf(true)) }
         window.addView(lamp)
