@@ -9,6 +9,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /**
  * `hui-view-badges`' `.badges` with `--badges-wrap: wrap` (frontend 20261125.1): `display: flex; flex-wrap: wrap;
@@ -35,28 +36,31 @@ internal open class BadgeWrapRow(
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         rows.clear()
         var row = ArrayList<View>()
-        var x = 0
+        var x = 0f
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val bound = max(room.coerceAtLeast(0), (c as? FlexMinWidth)?.minContentWidth() ?: 0)
             // A filter's badges wrap within the row (`min-width: fit-content`, of a flex row of its own).
             c.measure(if ((boundChildren || c is EntityFilterBadge) && bounded) MeasureSpec.makeMeasureSpec(bound, MeasureSpec.AT_MOST) else unspecified, unspecified)
-            if (row.isNotEmpty() && bounded && x + gap + c.measuredWidth > room) {
+            if (row.isNotEmpty() && bounded && x + gap + c.cssWidth() > room + 0.5f) {
                 rows += row
                 row = ArrayList()
-                x = 0
+                x = 0f
             }
-            x += (if (row.isEmpty()) 0 else gap) + c.measuredWidth
+            x += (if (row.isEmpty()) 0 else gap) + c.cssWidth()
             row += c
         }
         if (row.isNotEmpty()) rows += row
-        val widest = rows.maxOfOrNull(::rowWidth) ?: 0
+        val widest = rows.maxOfOrNull(::rowWidth)?.roundToInt() ?: 0
         val height = rows.sumOf { r -> r.maxOf { it.measuredHeight } } + gap * max(rows.size - 1, 0)
         setMeasuredDimension(resolveSize(widest + paddingLeft + paddingRight, widthMeasureSpec), height + paddingTop + paddingBottom)
     }
 
-    private fun rowWidth(row: List<View>) = row.sumOf { it.measuredWidth } + gap * (row.size - 1)
+    private fun rowWidth(row: List<View>) = row.sumOf { it.cssWidth().toDouble() }.toFloat() + gap * (row.size - 1)
+
+    /** A badge's width before rounding: in a long row the rounded ones add up to some px. */
+    private fun View.cssWidth(): Float = measuredWidth + ((this as? UnroundedWidth)?.widthRest ?: 0f)
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val room = r - l - paddingLeft - paddingRight
@@ -68,16 +72,22 @@ internal open class BadgeWrapRow(
             var x = when (horizontal) {
                 Gravity.CENTER_HORIZONTAL -> free / 2
                 Gravity.END, Gravity.RIGHT -> free
-                else -> 0
+                else -> 0f
             }
             for (c in row) {
-                val left = if (rtl) r - l - paddingRight - x - c.measuredWidth else paddingLeft + x
+                val at = x.roundToInt()
+                val left = if (rtl) r - l - paddingRight - at - c.measuredWidth else paddingLeft + at
                 c.layout(left, y, left + c.measuredWidth, y + c.measuredHeight)
-                x += c.measuredWidth + gap
+                x += c.cssWidth() + gap
             }
             y += row.maxOf { it.measuredHeight } + gap
         }
     }
+}
+
+/** A view measured in whole px. [widthRest]: what its CSS width has more (or less) than that. */
+internal interface UnroundedWidth {
+    val widthRest: Float
 }
 
 /** A wrapping flex item's automatic minimum width (`min-width: auto`), e.g. its widest word plus padding. */

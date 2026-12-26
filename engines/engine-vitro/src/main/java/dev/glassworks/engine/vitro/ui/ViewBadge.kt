@@ -62,7 +62,9 @@ internal object ViewBadge {
  * HA's `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into them and 8 px before the text,
  * which is the [name] (10 px on a 10 px line) over the [state] (12 px on 14.4), either alone, or neither.
  */
-internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
+internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth {
+    final override var widthRest = 0f
+        private set
     private val theme = ctx.theme
     private val dp = ctx.dp
     val icon = MdiIconView(context)
@@ -85,8 +87,11 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         /** As wide as its longer line to the nearest px, as GeckoView draws the badge around it: a text view's own width is the next one. */
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            widthRest = 0f
             val exact = listOf(name, state).filter { it.visibility != GONE }.maxOfOrNull { CssFlex.width(it) } ?: return
-            if (measuredWidth - exact in 0f..1f) setMeasuredDimension(exact.roundToInt(), measuredHeight)
+            if (measuredWidth - exact !in 0f..1f) return
+            setMeasuredDimension(exact.roundToInt(), measuredHeight)
+            widthRest = exact - measuredWidth
         }
     }.apply {
         orientation = VERTICAL

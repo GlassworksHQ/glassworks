@@ -4,12 +4,16 @@
 
 package dev.glassworks.engine.vitro
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
 import dev.glassworks.engine.vitro.ui.BadgeScroll
+import dev.glassworks.engine.vitro.ui.BadgeWrapRow
+import dev.glassworks.engine.vitro.ui.UnroundedWidth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +39,19 @@ class BadgeScrollTest {
         // As its parent draws it.
         Canvas(bmp).run { translate(-at.toFloat(), 0f); scroll.draw(this) }
         return (0 until 100).map { Color.alpha(bmp.getPixel(it, 5)) }
+    }
+
+    private class Badge(context: Context, override val widthRest: Float) : View(context), UnroundedWidth {
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(20, 10)
+    }
+
+    @Test fun aLongRowAddsUpItsBadgesUnroundedWidths() {
+        val row = BadgeWrapRow(RuntimeEnvironment.getApplication(), 5, Gravity.START)
+        repeat(9) { row.addView(Badge(row.context, 0.4f)) }
+        row.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        assertEquals("9 of 20.4 and 8 gaps of 5: 223.6", 224, row.measuredWidth)
+        row.layout(0, 0, 224, 10)
+        assertEquals(listOf(0, 25, 51, 76, 102, 127, 152, 178, 203), (0 until 9).map { row.getChildAt(it).left })
     }
 
     @Test fun aRowThatFitsHasNoFade() {
