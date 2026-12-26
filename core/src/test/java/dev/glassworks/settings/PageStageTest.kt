@@ -116,6 +116,10 @@ class PageStageTest {
         slide(8f to -20f, 16f to -60f, 60f to -100f)
         assertEquals("the page's", listOf(60f), set)
         assertTrue("${page.scrollY}", page.scrollY > 0)
+        // A short swipe that starts on the light scrolls too.
+        page.scrollTo(0, 0)
+        slide(0f to -5f, 0f to -12f, 0f to -40f)
+        assertTrue("${page.scrollY}", page.scrollY > 0)
     }
 
     /** The room can change the number between the finger coming down and its first step sideways. */
