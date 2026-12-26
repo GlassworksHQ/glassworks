@@ -198,6 +198,22 @@ class ThemePageTextTest {
     }
 
     /** A line of the card's own keeps its say. */
+    @Test fun tileLinesUsePageDefaultsUnlessTheTileSetsItsOwn() {
+        val theme = mapOf(
+            "ha-font-size-s" to "13px", "ha-font-weight-normal" to "600",
+            "ha-line-height-normal" to "1.5", "ha-line-height-condensed" to "1.25",
+        )
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a"}"""))
+        val page = TileCardView(ctx(theme), config)
+        assertEquals(21f, page.infoStyle.primary.line, 0.001f)
+        assertEquals(16.25f, page.infoStyle.secondary.line, 0.001f)
+        assertSame(VitroFonts.system(600), page.stateView.typeface)
+        val own = mapOf("ha-tile-info-secondary-font-size" to "16px", "ha-tile-info-primary-line-height" to "20px")
+        val tile = TileCardView(ctx(theme, own), config)
+        assertEquals(20f, tile.infoStyle.primary.line, 0.001f)
+        assertEquals(20f, tile.infoStyle.secondary.line, 0.001f)
+    }
+
     @Test fun aTilesOwnVariableComesBeforeThePages() {
         val tile = TileCardView(ctx(mapOf("ha-font-weight-medium" to "600", "ha-tile-info-primary-font-weight" to "400")), LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a"}""")))
         assertSame(VitroFonts.system(400), texts(tile).first { it.text.toString() == "Attic" }.typeface)

@@ -97,6 +97,23 @@ class MushroomExactHeightTest {
 
     private fun template(rest: String) = """{"type": "custom:mushroom-template-card", $rest}"""
 
+    @Test fun templateLinesUseTheTileThemeAtTheirDrawnHeight() {
+        val vars = mapOf(
+            "ha-font-size-s" to "13px", "ha-font-weight-normal" to "600",
+            "ha-line-height-normal" to "1.5", "ha-line-height-condensed" to "1.25",
+        )
+        // 10 + 36 + 10 + 14 × 1.5 + 13 × 1.25 + 10.
+        highAs(103.25f, template(""""vertical": true, "primary": "Desk", "secondary": "On", "icon": "mdi:desk""""),
+            vars)
+        for (multiline in listOf(false, true)) {
+            val ctx = at(240, vars)
+            val card = build(ctx, template(""""primary": "Desk", "secondary": "On", "multiline_secondary": $multiline""")) as TileCardView
+            val info = requireNotNull(card.mushroom)
+            assertEquals(13f * ctx.dp, info.secondary.textSize, 0.001f)
+            assertEquals(600, card.infoStyle.secondary.weight)
+        }
+    }
+
     @Test fun aTemplateCardInEachOfItsLayouts() {
         highAs(56f, template(""""primary": "One", "secondary": "Two", "icon": "mdi:sofa""""))
         highAs(56f, template(""""primary": "One""""))
