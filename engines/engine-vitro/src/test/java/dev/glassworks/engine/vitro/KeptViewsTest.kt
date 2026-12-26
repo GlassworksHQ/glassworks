@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.KeptViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.forEachCard
+import dev.glassworks.engine.vitro.ui.rebuildForTheme
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -38,7 +39,7 @@ import java.util.concurrent.TimeUnit
 
 /** Built views nobody looks at give their memory back ([KeptViews]), and come back as they were left. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1440dp-h720dp") // the size it's measured at below
 class KeptViewsTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
@@ -140,6 +141,24 @@ class KeptViewsTest {
         minutes(31)
         vv.go("long")
         assertEquals(0, vv.currentScroll()!!.scrollY)
+    }
+
+    @Test
+    fun anotherThemeLeavesEveryViewWhereItWasScrolled() {
+        val vv = page()
+        vv.go("long")
+        val before = vv.currentScroll()!!
+        before.scrollTo(0, 600)
+        vv.rebuildForTheme()
+        settle(vv)
+        assertNotSame("it was built again", before, vv.currentScroll())
+        assertEquals("the one on screen", 600, vv.currentScroll()!!.scrollY)
+        vv.go("home")
+        vv.rebuildForTheme()
+        settle(vv)
+        assertEquals(setOf(0), vv.kept)
+        vv.go("long")
+        assertEquals("one that isn't", 600, vv.currentScroll()!!.scrollY)
     }
 
     @Test

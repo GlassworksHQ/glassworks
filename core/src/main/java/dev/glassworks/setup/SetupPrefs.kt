@@ -40,6 +40,11 @@ class SetupPrefs(context: Context) {
 
     val dashboardMigrated: Boolean get() = sp.contains("dashboard_answered")
 
+    /** Where a fresh install stands between Glassworks Pocket and a wall panel (dev.glassworks.pocket.FirstRun); null: nobody has looked yet. */
+    var firstRun: String?
+        get() = sp.getString("first_run", null)
+        set(v) { sp.edit().putString("first_run", v).commit() }
+
     /**
      * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
      * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.
@@ -55,12 +60,13 @@ class SetupPrefs(context: Context) {
         return if (c.size == 4) Opening(SetupLight(c[0], c[1], c[2]), c[3]) else Opening(SetupLight.BRAND, 0)
     }
 
-    /** A factory reset (#33): forgets every answer, and keeps only that the once-per-install check ran. False when not written. */
+    /** A factory reset (#33): forgets every answer, and keeps only what was settled once per install. False when not written. */
     fun reset(): Boolean = sp.edit().clear()
         .putBoolean("this_device_migrated", thisDeviceMigrated)
         .putBoolean("dashboard_answered", false)
         .putBoolean("extras_answered", false)
         .putBoolean(WelcomeSeen.KEY, false)
+        .putString("first_run", firstRun) // a panel that starts over is still a panel
         .commit()
 
     companion object {

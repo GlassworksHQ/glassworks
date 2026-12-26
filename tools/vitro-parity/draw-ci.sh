@@ -92,6 +92,8 @@ if [[ -n "${WEB_CACHE_DIR:-}" ]]; then
   args+=(--web-cache "$WEB_CACHE_DIR" --web-cache-mode "${WEB_CACHE_MODE:-read}")
   # The run that stored the set.
   if [[ "${WEB_CACHE_FROM:-}" =~ ^[0-9]+$ ]]; then args+=(--web-cache-from "$WEB_CACHE_FROM"); fi
+  if [[ -n "${WEB_CACHE_KEY:-}" ]]; then args+=(--web-cache-key "$WEB_CACHE_KEY"); fi
+  if [[ "${WEB_CACHE_PROVE:-}" == true ]]; then args+=(--web-cache-prove true); fi
 fi
 node tools/vitro-parity/device.mjs \
   --apk engines/engine-vitro/build/outputs/apk/androidTest/debug/engine-vitro-debug-androidTest.apk \

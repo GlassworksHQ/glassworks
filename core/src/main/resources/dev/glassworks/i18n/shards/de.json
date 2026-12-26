@@ -6,7 +6,7 @@
   "shards.add.description.gestures": "Touch-Gesten, die Home Assistant informieren, die Ansicht wechseln oder Assist starten.",
   "shards.add.description.intercom": "Macht das Panel zur Gegensprechanlage: Panels rufen sich gegenseitig an, ganz ohne Server, und auch eine SIP-Türstation kann klingeln.",
   "shards.add.description.nowplaying": "Zeigt im Vollbild, was ein Mediaplayer spielt, mit Cover, Wiedergabetasten und Songtext.",
-  "shards.add.description.photos": "Eine Vollbilduhr über Fotos aus „Meine Medien“ in Home Assistant oder einem Immich-Album, als Bildschirmschoner des Panels.",
+  "shards.add.description.photos": "Deine Fotos und Immich-Videos als Bildschirmschoner des Panels, mit Uhr und Nachtmodus, oder nur eine große Uhr.",
   "shards.add.failed": "Installieren fehlgeschlagen. Versuch es noch mal.",
   "shards.add.fetch": "Herunterladen fehlgeschlagen. Prüf die Internetverbindung des Panels und versuch es noch mal.",
   "shards.add.heading": "Shard hinzufügen",
@@ -18,7 +18,7 @@
   "shards.add.installed": "Installiert",
   "shards.add.installedVersion": "Version {version}",
   "shards.add.intro": "Optionale Funktionen von Glassworks.",
-  "shards.add.mismatch": "Der Download war nicht die Kopie, die diese Glassworks-Version erwartet, deshalb wurde nichts installiert.",
+  "shards.add.mismatch": "Der Download war nicht die Kopie, die Glassworks erwartet, deshalb wurde nichts installiert.",
   "shards.add.needsCamera": "Er braucht eine Kamera, und dieses Panel hat keine.",
   "shards.add.needsMicrophone": "Er braucht ein Mikrofon, und dieses Panel hat keins.",
   "shards.add.needsSpeaker": "Er braucht einen Lautsprecher, und dieses Panel hat keinen.",
@@ -33,10 +33,12 @@
   "shards.add.unavailable": "Wähle einen verfügbaren Shard, der noch nicht installiert ist.",
   "shards.add.unverified": "{publisher} · nicht von Glassworks signiert",
   "shards.add.update": "Aktualisieren",
-  "shards.add.updateDetail": "Glassworks lädt ihn von GitHub herunter und prüft, dass es genau die Kopie ist, die diese Version erwartet. Ist er eingeschaltet, startet Glassworks neu.",
+  "shards.add.updateDetail": "Glassworks lädt ihn von GitHub herunter und prüft, dass es die von Glassworks veröffentlichte Kopie ist. Ist er eingeschaltet, startet Glassworks neu.",
   "shards.add.updateHint": "Installiert ist gerade Version {version}.",
   "shards.add.updateRow": "{name} auf {version} aktualisieren",
   "shards.add.updateTitle": "{name} auf {version} aktualisieren?",
   "shards.add.uses": "Nutzt",
-  "shards.add.working": "Wird heruntergeladen und geprüft …"
+  "shards.add.working": "Wird heruntergeladen und geprüft …",
+  "shards.update.appBusy": "Glassworks installiert gerade ein anderes Update. Versuche es danach noch einmal.",
+  "shards.update.moreAccess": "Diese Version nutzt zusätzlich: {uses}. Installiere sie unter „Shards“ am Panel oder auf der Verwaltungsseite."
 }

@@ -66,7 +66,11 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
             primary.gravity = Gravity.CENTER_VERTICAL or (if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START)
             secondary.gravity = primary.gravity
-            for (line in listOf(primary, secondary)) (line as? GeckoCutText)?.pageParagraph = true
+            for (line in listOf(primary, secondary)) {
+                (line as? GeckoCutText)?.pageParagraph = true
+                // A Hebrew title stands on the same baseline as a Latin one: its line box is `line-height` (#4232).
+                line.ownFontLineHeight()
+            }
             primary.setCssLetterSpacing(style.primary.spacingEm)
             secondary.setCssLetterSpacing(style.secondary.spacingEm)
             // Each line as wide as the info, its text centered in it when vertical: Android lays a centered line out at a

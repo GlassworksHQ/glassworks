@@ -4,6 +4,7 @@
 
 package dev.glassworks.platform
 
+import android.animation.ValueAnimator
 import android.annotation.TargetApi
 import android.app.Activity
 import android.graphics.Matrix
@@ -28,6 +29,12 @@ internal object AppWindow {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
         return Api31.corner(view)
     }
+
+    /**
+     * Animations run in this process now. A battery saver may end them all while the setting says they're on: Android 8's
+     * own does ([dev.glassworks.ui.Motion] reads only the setting). Cheap enough for every frame.
+     */
+    val animates: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
     /** [turn] can move a view: Android 10 and later. */
     val turns: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q

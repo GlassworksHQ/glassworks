@@ -13,15 +13,6 @@
  "expect": {
   "button.coffee_maker_descale": "2026-11-12T14:08:00+00:00"
  },
- "masks": [
-  {
-   "x": -108,
-   "y": 6,
-   "w": 108,
-   "h": 56,
-   "why": "HA's admin-only Settings and menu buttons (the fake's user is an admin): the entity settings and HA's menu, which Vitro's sheet doesn't offer"
-  }
- ],
  "fixture": {
   "states": {
    "button.coffee_maker_descale": {

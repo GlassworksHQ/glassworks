@@ -103,6 +103,12 @@ internal class HandoffTrip(
         if (began) curtain.reveal()
     }
 
+    /**
+     * The engine won't load the page, or not yet, and says why over it: that's to be read now (#3486). A page that was
+     * only waiting then opens by itself, in sight.
+     */
+    fun blocked() = curtain.reveal()
+
     fun firstPaint() {
         painted = true
         if (paintedAt == 0L) paintedAt = now()

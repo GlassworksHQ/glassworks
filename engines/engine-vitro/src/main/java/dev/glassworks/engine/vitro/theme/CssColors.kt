@@ -8,12 +8,30 @@ package dev.glassworks.engine.vitro.theme
 
 import java.util.Locale
 
-/** A bare name in CSS uses the browser's color table. HA's color options use its own palette. */
+/**
+ * CSS colors. A bare name is the browser's: HA's own palette (`red` is #f44336) is for its cards' color options
+ * ([dev.glassworks.engine.vitro.cards.HaStateColor]).
+ */
 internal object CssColors {
+    /** A name, `#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`, or a function ([CssColor4]) as Android ARGB; null for anything else. */
     fun parse(raw: String): Int? {
         val value = raw.trim().lowercase(Locale.ROOT)
-        if (value.firstOrNull()?.isLetter() == true && '(' !in value) return named[value]
-        return ThemeResolver.parseColor(value)
+        return when {
+            value.startsWith("#") -> hex(value.substring(1))
+            '(' in value -> CssColor4.parseFunction(value)
+            else -> named[value]
+        }
+    }
+
+    private fun hex(digits: String): Int? {
+        if (digits.any { it.digitToIntOrNull(16) == null }) return null
+        // CSS puts the alpha last, Android first.
+        fun argb(rgba: String): Int = (rgba.substring(6) + rgba.substring(0, 6)).toLong(16).toInt()
+        return when (digits.length) {
+            3, 4 -> argb(digits.padEnd(4, 'f').map { "$it$it" }.joinToString(""))
+            6, 8 -> argb(digits.padEnd(8, 'f'))
+            else -> null
+        }
     }
 
     /** A CSS Color 4 named color (`color-name` table, excluding `transparent`), or null. */

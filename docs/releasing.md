@@ -223,7 +223,7 @@ gh secret set SHARD_SIGNING_KEY --env shard-signing --repo GlassworksHQ/glasswor
 
 ## 3e. Official shards
 
-The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a shard reaches panels with an app release, in this order:
+The app carries the **official shard catalog**, [`shards/catalog.json`](../shards/catalog.json) (#2483): each shard Glassworks publishes, what it needs to run, and, once it's released, the URL, size and SHA-256 of its signed `.gwp`. Manage and the panel's Shards page install from it. The panel downloads the `.gwp` itself, refuses any other bytes, then checks the signature and installs it as it would any package. So a new shard reaches panels with an app release, in the order below. Panels that already have the shard find its update by themselves once step 3 is done, from the app's own release check (#4415), and show its release notes in Home Assistant. Glassworks 1.2.0 and earlier only get it with the app release.
 
 1. **The shard's code is on `main`**, with its version raised in `shards/<id>/build.gradle.kts` only. Its catalog entry keeps the released version and its pin, so an app released in the meantime still offers that one. `tools/release/check_shard_catalog.py` allows the Gradle build to be ahead of a released entry, never behind, and compares `uses` only when the versions match. An entry that was never released (`gwp: null`) must be the shard's own version.
 2. **Sign it:** Actions → *Sign a shard* → `<id>`, from `main` (3d). The run's artifact is the signed `<id>-<version>.gwp`. The catalog pins this artifact's bytes, never a rebuild's.
@@ -233,7 +233,7 @@ The app carries the **official shard catalog**, [`shards/catalog.json`](../shard
    gh run download <run id> --repo GlassworksHQ/glassworks --name shard-<id>
    git tag shards/<id>/v<version> <the signed commit> && git push origin shards/<id>/v<version>
    gh release create shards/<id>/v<version> <id>-<version>.gwp --verify-tag --latest=false \
-     --title "<Name> shard <version>" --notes "Installs from Manage and the panel's Shards page."
+     --title "<Name> shard <version>" --notes "<What's new, in a sentence or two: Home Assistant shows it>"
    sha256sum <id>-<version>.gwp; stat -c %s <id>-<version>.gwp
    ```
 
@@ -387,9 +387,11 @@ every frame id and line name through the release path's checks in CI, but not th
    their `.sha256`, its notes are the version's changelog section, its version is still higher than its line's last
    release or beta (another run may have published since), and a tag that exists already names this run's commit.
    Then, item by item, pushes the tag over SSH with the tag deploy key and creates the release with every file in one
-   `gh release create`, so a release never has half its ABIs. A line marked `latest` in its frame's data gets
-   `--latest` on a stable; everything else is `--latest=false`. No line is marked yet, 1.0.0 included, so
-   `releases/latest` stays `v0.4.4`, the one release panels up to 0.4.3 can read ([Tags](#tags)).
+   `gh release create`, so a release never has half its ABIs. A line marked `latest` in its frame's data
+   (`generic-android`) gets `--latest` on a stable; everything else is `--latest=false` ([Tags](#tags)). After the
+   tag deploy key is removed, `tools/release/mark_superseded_releases.py` prepends a `[!IMPORTANT]` banner pointing
+   to Kiln and the Releases page onto any older releases in each stable line or frame just published (skipping
+   releases that already have one, and leaving existing releases alone on beta publishes).
 
 The radio bundle and the frame bundle are not published on their own (the Silicon Labs libcpc may only be
 distributed inside the product): the radio bundle is inside the `armeabi-v7a` APK, the frame bundle only in its zip.
@@ -947,6 +949,36 @@ to releases takes a one-time reinstall: uninstall the debug app, then install th
 Both installers do that for you, after asking, and keep the panel on its Wi-Fi. The app's data is
 kept only where adb has root; on a normal panel the switch **resets the app's settings** (sign-in,
 pairing key, options). See [install.md](../frames/aqara-s1-plus/docs/install.md#switching-a-development-build-to-a-release).
+
+### Check an update
+
+Does a panel come out of an update as it went in? [`tools/release/update_check.py`](../tools/release/update_check.py)
+sets the last release up on an emulator, installs the new version over it and compares every stored value, what Home
+Assistant sees (names, entities, their values) and the screen. It signs in to a made-up Home Assistant and turns
+nearly every switch around first. Run it before a release, from the last release's tag to `main`.
+
+1. Build both as debug builds, on one computer so that they share a debug key. An emulator is x86_64, which the frame
+   doesn't list: add it to `abis` in `frames/generic-android/design/frame.json` for the build, and don't commit it.
+
+   ```sh
+   ./gradlew :generic-android:assembleDebug -Ps1Abi=x86_64 -PgenericVersion=1.2.0   # at the release's tag
+   ./gradlew :generic-android:assembleDebug -Ps1Abi=x86_64 -PgenericVersion=1.3.0   # at main
+   ```
+
+2. Start an emulator (API 30 with Google APIs, 1280x800 at 160 dpi is a wall tablet) and run it for each engine, and once
+   for a panel nobody set up:
+
+   ```sh
+   export ANDROID_SERIAL=emulator-5554
+   python3 tools/release/update_check.py --old old.apk --new new.apk --engine vitro --shard photos-1.1.0.gwp
+   python3 tools/release/update_check.py --old old.apk --new new.apk --engine web --wipe
+   python3 tools/release/update_check.py --old old.apk --new new.apk --fresh --wipe
+   ```
+
+It takes about 6 minutes a run, ends with 1 when something was lost or changed, and leaves pictures and logs in
+`build/update-check`. Look at the pictures: a setting can be kept and still show differently, as Vitro's zoom did after
+1.2.0. It runs on an emulator only. What it doesn't cover: release-signed APKs, rooted frames (radio, relays, the root
+agent), a real Wi-Fi change and Google Play's build.
 
 ## Libraries
 

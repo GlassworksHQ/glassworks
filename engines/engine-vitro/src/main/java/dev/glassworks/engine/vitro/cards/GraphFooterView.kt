@@ -116,6 +116,9 @@ class GraphFooterView(private val ctx: VitroCardContext, config: JSONObject) : a
         }
     }
 
+    /** Whether it's a fifth of its width tall: its graph, not an error's alert. */
+    internal val showsGraph: Boolean get() = alert == null
+
     /** CSS px: the footer's height is a fifth of its width (`hui-graph-base`'s `width / 5`), or its error alert's. */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)

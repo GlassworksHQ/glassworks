@@ -24,7 +24,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -39,6 +38,7 @@ import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
+import dev.glassworks.engine.TypingField
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.AMBER
@@ -118,12 +118,16 @@ class SetupOverlay(
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
         val signinMoved: Boolean = false,
+        /** With [signinMoved]: it is another Home Assistant, which somebody chose, not the same one moved. */
+        val signinChosen: Boolean = false,
         /** [SetupDecision.haChecking]: Add it says it checks whether Home Assistant knows the panel already (#665). */
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
         val signinChecking: Boolean = false,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
+        /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
+        val closable: Boolean = false,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
@@ -133,6 +137,8 @@ class SetupOverlay(
     /** Manual URL submitted; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
+    var onClose: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
@@ -270,7 +276,7 @@ class SetupOverlay(
     } }
     private val welcome by welcomeScene
     private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
-    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() }; visibility = View.GONE }
+    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
 
@@ -283,7 +289,7 @@ class SetupOverlay(
         addView(spinner, LinearLayout.LayoutParams(px(20f), px(20f)).apply { marginEnd = px(13f); topMargin = px(4f); bottomMargin = px(4f) })
         addView(waitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    private val urlField = EditText(context).apply {
+    private val urlField = TypingField(context).apply {
         textSize = 17f
         typeface = Inter.typeface(context, Inter.REGULAR, 17f)
         setTextColor(TX)
@@ -816,6 +822,14 @@ class SetupOverlay(
         relight(this)
     }
 
+    /** Hides at once without a fade (screen off while Wi-Fi setup was unlocked behind the settings PIN). */
+    fun hideNow() {
+        hide()
+        fading?.cancel()
+        see(0f)
+        gone()
+    }
+
     private fun cancelFinish() {
         removeCallbacks(opener)
         if (model?.step == SetupFlow.DONE) afterWelcome = null // the end that waited for it is called off
@@ -900,8 +914,8 @@ class SetupOverlay(
         if (changed || title != sceneTitle) { if (scene != null) comeIn(); column.toTop() }
         scene = now
         sceneTitle = title
-        previewChip.put(T("onboarding.preview.close"))
-        previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
+        previewChip.put(if (m.closable && !m.preview) T("onboarding.wifi.close") else T("onboarding.preview.close"))
+        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
@@ -1300,7 +1314,11 @@ class SetupOverlay(
         }
         showQr("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin")
         cardTitle.put(T("onboarding.signin.title"))
-        cardBody.put(if (m.signinMoved) T("onboarding.signin.moved") else T("onboarding.signin.body"))
+        cardBody.put(when {
+            !m.signinMoved -> T("onboarding.signin.body")
+            m.signinChosen -> T("onboarding.signin.chosen")
+            else -> T("onboarding.signin.moved")
+        })
         plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 

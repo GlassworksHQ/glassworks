@@ -16,6 +16,7 @@ import dev.glassworks.shard.format.ShardSigningKey
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -112,7 +113,7 @@ class CatalogPageTest {
         assertEquals("Install and enable Chime 1.0.0", install.title)
         assertEquals("Install and enable Chime?", install.confirm!!.title)
         assertTrue(install.confirm!!.detail.contains(ShardsPage.TRUST))
-        assertTrue(install.needsCode)
+        assertFalse("an official shard needs no code from the panel", install.needsCode)
         assertTrue(install.needsHomeAssistant)
         assertEquals("Chime", group(catalog("1.0.0", gwp("1.0.0"))).title)
     }
@@ -140,7 +141,7 @@ class CatalogPageTest {
         val other = gwp("1.0.0", key = ShardSigningKey.generate())
         for (served in listOf(other, gwp("1.0.0") + byteArrayOf(0), gwp("1.0.0").copyOf(100))) {
             val c = catalog("1.0.0", gwp("1.0.0"), serve = served)
-            assertEquals("The download wasn't the copy this version of Glassworks expects, so nothing was installed.", run(state(c)))
+            assertEquals("The download wasn't the copy Glassworks expects, so nothing was installed.", run(state(c)))
             assertNull(host.store.installed("chime"))
         }
     }
@@ -148,7 +149,7 @@ class CatalogPageTest {
     @Test fun `a package that's the catalog's bytes but another version than the entry says is refused`() {
         val bytes = gwp("1.0.1")
         val c = catalog("1.0.0", bytes)
-        assertEquals("The download wasn't the copy this version of Glassworks expects, so nothing was installed.", run(state(c)))
+        assertEquals("The download wasn't the copy Glassworks expects, so nothing was installed.", run(state(c)))
         assertNull(host.store.installed("chime"))
     }
 

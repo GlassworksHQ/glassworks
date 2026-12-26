@@ -1196,6 +1196,11 @@ class MarkdownEngineTest {
     fun stackInCardPadsOnlyWithKeepMarginAndUsesTheStackGap() {
         val build: (CardConfig) -> View = { View(activity) }
         val dp = activity.resources.displayMetrics.density
+        fun gapOf(stack: StackInCardView): Int {
+            stack.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+            return stack.children[1].top - stack.children[0].bottom
+        }
         val margin = StackInCardView(
             context(),
             card("""{"type": "custom:stack-in-card", "keep": {"margin": true, "background": true}, "cards": [{"type": "x"}, {"type": "y"}]}"""),
@@ -1203,14 +1208,14 @@ class MarkdownEngineTest {
         )
         val inner = margin.children[0].parent as LinearLayout
         assertEquals((8 * dp).toInt(), inner.paddingTop)
-        assertEquals((8 * dp).toInt(), (margin.children[1].layoutParams as LinearLayout.LayoutParams).topMargin)
+        assertEquals((8 * dp).toInt(), gapOf(margin))
         val gapVar = StackInCardView(
             context(),
             card("""{"type": "custom:stack-in-card", "keep": {"background": true}, "card_mod": {"style": "ha-card { --vertical-stack-card-gap: 12px; }"}, "cards": [{"type": "x"}, {"type": "y"}]}"""),
             build,
         )
         assertEquals(0, (gapVar.children[0].parent as LinearLayout).paddingTop)
-        assertEquals((12 * dp).toInt(), (gapVar.children[1].layoutParams as LinearLayout.LayoutParams).topMargin)
+        assertEquals((12 * dp).toInt(), gapOf(gapVar))
         assertFalse(gapVar.children.isEmpty())
     }
 

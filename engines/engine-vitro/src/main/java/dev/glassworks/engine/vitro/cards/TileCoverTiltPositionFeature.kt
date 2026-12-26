@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.cards
 import android.annotation.SuppressLint
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Bundle
@@ -23,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -111,12 +111,12 @@ internal val LEGACY_TILT_SLATS: FloatArray = FloatArray(SLAT_COUNT * 2).also { o
 internal class CoverTiltPositionSlider(
     private val ctx: VitroCardContext,
     private val onCommit: (Int) -> Unit,
-) : View(ctx.context) {
+) : View(ctx.context), DragControl {
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     // Hard-stop CSS linear-gradient slats sample per pixel center without edge anti-aliasing.
     private val slatPaint = Paint().apply { style = Paint.Style.FILL }
     private val cursor = ColorSliderCursor(ctx)
-    private val clipPath = Path()
+    private val round = RoundClip(this)
     private val bounds = RectF()
     private var trackStart = 0.0
     private var exactWidth = Double.NaN
@@ -263,9 +263,8 @@ internal class CoverTiltPositionSlider(
         if (w <= 0f || h <= 0f) return
 
         bounds.set(0f, 0f, w, h)
-        ctx.featureCorners().path(bounds, ctx.dp, clipPath)
         canvas.save()
-        canvas.clipPath(clipPath)
+        round.clip(canvas, ctx.featureCorners(), ctx.dp)
 
         // 1. Track background: `--control-slider-background` at 20%.
         trackPaint.color = CardSurface.withAlpha(accentColor, 0.20f)
@@ -287,7 +286,6 @@ internal class CoverTiltPositionSlider(
             canvas.drawRect(left, 0f, right, h, slatPaint)
             i += 2
         }
-        canvas.restore()
 
         // 3. Cursor: HA's `.slider-track-cursor` via ColorSliderCursor (blurred shadow, snapped edges, no inset shadow).
         cursor.draw(
@@ -300,5 +298,6 @@ internal class CoverTiltPositionSlider(
             thickness = thickness,
             drawInset = false,
         )
+        canvas.restore()
     }
 }

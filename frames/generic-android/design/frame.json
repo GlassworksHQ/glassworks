@@ -124,6 +124,7 @@
         "package": "dev.glassworks.generic_android",
         "minSdk": 26,
         "writeSettings": false,
+        "latest": true,
         "assets": { "*": "glassworks-generic-android-{abi}-{version}.apk" }
       },
       "generic-android-legacy": {

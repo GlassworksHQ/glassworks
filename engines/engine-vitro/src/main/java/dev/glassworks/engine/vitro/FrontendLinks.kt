@@ -21,6 +21,9 @@ import java.net.URLDecoder
 
 private val T = Catalog("vitro")
 
+/** The view of More Info that a link opens in Vitro too. */
+private const val DETAILS = "details"
+
 /**
  * Links with HA frontend behavior even on views Vitro draws: Bubble Card pop-up fragments and Lovelace query links
  * (`?edit=1`, `?conversation=1`, `?more-info-entity-id=...`) (#3456).
@@ -38,7 +41,7 @@ internal object FrontendLinks {
      * Non-`info` `more-info-view` tabs recognized by HA 20261125.6 (`more-info-view.ts` &
      * `more-info-query-params.ts:32`); any other value falls back to `info` in HA.
      */
-    private val NON_INFO_MORE_INFO_VIEWS = setOf("history", "settings", "related", "add_to", "details")
+    private val NON_INFO_MORE_INFO_VIEWS = setOf("history", "settings", "related", "add_to", DETAILS)
 
     /** Why Labs says HA's frontend shows the view while a Bubble Card pop-up is open. */
     fun popUpReason(): String = T("vitro.handoff.pop_up")
@@ -544,6 +547,11 @@ internal class FrontendLinkState {
             return
         }
         val tab = action.moreInfoView
+        if (tab == DETAILS && isNative()) {
+            view.openMoreInfoDetails(entityId)
+            if (action.conversation) openAssist()
+            return
+        }
         if (tab != null) {
             val reason = T("vitro.handoff.page_tab", "tab" to tab)
             // If More Info hands off to HA while `?conversation=1` was also present, forward both params to HA.

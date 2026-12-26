@@ -1,0 +1,43 @@
+{
+  "frame": "shelly-wall-display-x2i",
+  "name": "Shelly Wall Display X2i",
+  "body": { "w": 178, "h": 87, "thickness": 11, "radius": 2 },
+  "board": [
+    { "kind": "window", "at": [43.5, 43.5], "r": 34 },
+    { "kind": "socket", "at": [39.5, 51.5], "size": [18, 7] },
+    { "kind": "pad", "at": [42.0, 53.5] },
+    { "kind": "pad", "at": [44.6, 53.5] },
+    { "kind": "pad", "at": [47.2, 53.5] },
+    { "kind": "pad", "at": [49.8, 53.5] },
+    { "kind": "pad", "at": [52.4, 53.5] },
+    { "kind": "pad", "at": [44.6, 56.5] },
+    { "kind": "pad", "at": [47.2, 56.5] },
+    { "kind": "pad", "at": [49.8, 56.5] },
+    { "kind": "pad", "at": [52.4, 56.5] },
+    { "kind": "pad", "at": [55.0, 56.5] }
+  ],
+  "button": {
+    "at": [42.0, 56.5],
+    "bridge": {
+      "to": [55.0, 53.5],
+      "labels": ["DOWN", "GND"],
+      "resistor": "240 kΩ",
+      "header": {
+        "orientation": "Rear 12-pin connector · locking clips at top · USB-C on the right",
+        "resistor": "240 kΩ",
+        "rows": [
+          ["IO2", "IO1", "NC", "NC", "GND", "GND"],
+          ["DOWN", "ZERO", "NC", "NC", "+5V", "+5V"]
+        ],
+        "connect": [[1, 0], [0, 5]],
+        "avoid": ["+5V"],
+        "warning": "Never touch +5V or IO1/IO2 — bridge only DOWN (bottom-left) to GND (top-right)."
+      }
+    },
+    "what": "the rear 12-pin power-base connector (locking clips at top, USB-C on the right): bridge bottom-left DOWN to top-right GND with a 240 kΩ resistor (220–270 kΩ; do not touch +5V on the bottom-right)"
+  },
+  "port": { "edge": "right", "at": 43.5, "kind": "usb-c" },
+  "steps": ["hold", "plug"],
+  "labels": { "hold": "Bridge DOWN (bottom-left) to GND (top-right) with 240 kΩ", "plug": "Plug in the USB-C to USB-A cable" },
+  "ready": { "seconds": 4, "says": "In Rockchip Loader (2207:330d)." }
+}

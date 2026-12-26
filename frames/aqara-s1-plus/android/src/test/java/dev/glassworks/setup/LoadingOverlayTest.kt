@@ -142,6 +142,25 @@ class LoadingOverlayTest {
         assertEquals(loading, o.state)
     }
 
+    /** All of it, on two lines, between the button and the edge: it ran off both sides of an S1's screen. */
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
+    fun whatIsLeftWithoutBluetoothFits() {
+        val o = overlay()
+        o.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings"), OfflineText.SETUP_ACTION))
+        o.previewBoot(LoadingOverlay.BOOT_END_MS)
+        Mockup.layout(o)
+        val line = Mockup.label(o, o.lineText)
+        val button = Mockup.label(o, OfflineText.SETUP_ACTION)
+        assertEquals("two lines", 2, line.layout.lineCount)
+        assertEquals("nothing left out", 0, line.layout.getEllipsisCount(1))
+        assertEquals("to the last word", o.lineText.length, line.layout.getLineEnd(1))
+        for (i in 0..1) assertTrue("line $i", line.layout.getLineWidth(i) <= line.width)
+        assertTrue("${line.left}..${line.right}", line.left > 0 && line.right < o.width)
+        assertTrue("both lines show: ${line.layout.height} in ${line.height}", line.layout.height + line.textSize / 2 <= line.height)
+        assertTrue("button to ${button.bottom}, line ${line.top}..${line.bottom} of ${o.height}", button.bottom < line.top && line.bottom < o.height)
+    }
+
     @Test
     fun aFlickeringStateDuringBootShowsOnce() {
         // "Connecting to Wi-Fi…" came and went several times before HA (the maintainer's power-on).
@@ -167,6 +186,39 @@ class LoadingOverlayTest {
         val next = first.copy(retryAt = first.retryAt + 10_000)
         o.show(next)
         assertEquals(next, o.state) // at once: the same state, new words
+    }
+
+    /** On the S1's screen, and on a narrow one where the sentence needs two lines. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun everyLineAboutAnotherHomeAssistantShows() {
+        for ((w, h) in listOf(1440 to 720, 720 to 1280)) {
+            val o = overlay()
+            o.show(LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 60_000, other = true))
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            val line = (0 until o.childCount).map(o::getChildAt).filterIsInstance<android.widget.TextView>().first { "another Home Assistant" in it.text }
+            Mockup.layout(o, w, h)
+            line.requestLayout() // a new size set the text's size: a screen makes a second pass then
+            Mockup.layout(o, w, h)
+            val word = Mockup.label(o, "Glassworks")
+            assertEquals("no words cut", line.text.length, line.layout.getLineEnd(line.lineCount - 1))
+            assertTrue("all lines show: ${line.layout.height} in ${line.height}", line.layout.height + line.textSize / 2 <= line.height)
+            assertTrue("on the screen: ${line.top}..${line.bottom} of $h", line.bottom < h)
+            assertTrue("below the name: ${word.bottom}, ${line.top}", word.bottom <= line.top)
+        }
+    }
+
+    @Test
+    fun anotherHomeAssistantIsMentionedOnALineOfItsOwn() {
+        val o = overlay()
+        val s = LoadingOverlay.State.Unreachable("homeassistant.local", SystemClock.elapsedRealtime() + 10_000)
+        o.show(s)
+        after(3_000)
+        assertFalse("another Home Assistant" in o.lineText)
+        o.show(s.copy(other = true))
+        after(3_000)
+        assertEquals("There's another Home Assistant on your network. You can switch to it in this panel's settings.", o.lineText.lines().last())
+        assertEquals(2, o.lineText.lines().size)
     }
 
     @Test

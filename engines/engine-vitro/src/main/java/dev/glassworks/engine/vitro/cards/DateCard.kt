@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
@@ -294,9 +295,18 @@ class DateCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
 
 internal object DateCardSpec : CardSpec(
     type = "date",
-    build = { SmallCardConfigs.dateError(card)?.let { HaErrorCardView(ctx, it) } ?: DateCardView(ctx, card) },
+    configError = { SmallCardConfigs.dateError(raw) },
+    build = { DateCardView(ctx, card) },
     masonry = MasonrySize.Static { if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1 },
     // hui-date-card: one row small, two medium or large.
     gridDefaults = { HaGridSize(6, if (raw.optString("date_size") in setOf("medium", "large")) 2 else 1) },
+    gridMinimums = {
+        when (raw.text("date_size")) {
+            "medium" -> HaGridSize(5, if (raw.truthyText("title") != null) 2 else 1)
+            "large" -> HaGridSize(6, 2)
+            else -> HaGridSize(4, 1)
+        }
+    },
+    gridMaximums = { HaGridSize(null, 4) },
     fullHeight = true,
 )

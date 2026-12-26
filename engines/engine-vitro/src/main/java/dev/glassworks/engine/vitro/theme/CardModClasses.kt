@@ -102,20 +102,97 @@ internal object CardModClasses {
     private val classTest = Regex("""(?i)(?:ha-card|:host)(?=[.#:\[(])[^{}]*\.""")
     fun hasClassTest(css: String) = '.' in css && classTest.containsMatchIn(css)
 
-    /** Qualified rules cannot become dashboard-wide defaults. */
-    fun defaults(theme: String): String =
-        if (!hasClassTest(theme)) theme else collect(theme, null, null, null, defaults = true)
+    /**
+     * What a theme's `card-mod-card` says about any card, as rules for `ha-card` in their order. card-mod 4.2.1 puts the sheet beside
+     * each `ha-card`, in the same shadow root (patch/ha-card.ts, patch/hui-card.ts), so a rule counts here when it ends at the card
+     * itself ([everyCard]): not one for a layer or a text in it, a touched card, or some cards only (#4385). `@supports` counts as if
+     * the browser has it. `@media` doesn't: what themes ask there (hover, more contrast, less transparency) isn't so on a panel.
+     */
+    fun defaults(theme: String): String {
+        if ('{' !in theme) return theme
+        val rules = StringBuilder()
+        fun read(css: String) {
+            ThemeResolver.forEachRule(css) { selector, sheet, start, end ->
+                val head = selector.trim()
+                if (head.startsWith("@supports", ignoreCase = true)) read(sheet.substring(start, end))
+                else if (ThemeResolver.selectorList(head).any(::everyCard)) rules.append("ha-card{").append(ownLines(sheet.substring(start, end))).append("}\n")
+            }
+        }
+        read(ThemeResolver.stripCssComments(theme))
+        return rules.toString()
+    }
+
+    /** [body] without the rules nested in it (`&:hover { … }`, `.content { … }`): they're for something else. */
+    private fun ownLines(body: String): String {
+        if ('{' !in body) return body
+        val own = StringBuilder()
+        var from = 0
+        ThemeResolver.forEachRule(body) { selector, _, start, end ->
+            // [selector] is all since the last `;`, up to its bracket.
+            val head = start - 1 - body.substring(from, start - 1).run { length - trimEnd().length }
+            own.append(body, from, head - selector.length).append(";\n")
+            from = end + 1
+        }
+        return own.append(body, from, body.length).toString()
+    }
+
+    /**
+     * Whether [selector] is the card's own for any card: `ha-card`, `:host` or `:host ha-card`. Of the conditions either can have only
+     * `:not(…)` leaves it one: the rest (a class, an attribute, `:hover`, `:has(…)`, the element of a card type) pick some cards.
+     */
+    internal fun everyCard(selector: String): Boolean {
+        var s = selector.trim().lowercase(java.util.Locale.ROOT)
+        while (s.startsWith(":where(") || s.startsWith(":is(")) {
+            if (closing(s, s.indexOf('(')) != s.length - 1) return false
+            s = s.substring(s.indexOf('(') + 1, s.length - 1).trim()
+            if (ThemeResolver.selectorList(s).size > 1) return ThemeResolver.selectorList(s).any(::everyCard)
+        }
+        if (s == ".") return true
+        if (s.startsWith("ha-card")) return onlyNots(s.substring("ha-card".length))
+        if (!s.startsWith(":host") || s.startsWith(":host-")) return false
+        var rest = s.substring(":host".length)
+        if (rest.startsWith("(")) {
+            val end = closing(rest, 0)
+            if (end < 0 || !onlyNots(rest.substring(1, end))) return false
+            rest = rest.substring(end + 1)
+        }
+        if (rest.isEmpty()) return true
+        val card = rest.trimStart().removePrefix(">").trimStart()
+        return card.length < rest.length && card.startsWith("ha-card") && onlyNots(card.substring("ha-card".length))
+    }
+
+    /** Whether [conditions] is empty or one `:not(…)` after the other. */
+    private fun onlyNots(conditions: String): Boolean {
+        var rest = conditions
+        while (rest.isNotEmpty()) {
+            if (!rest.startsWith(":not(")) return false
+            val end = closing(rest, 4)
+            if (end < 0) return false
+            rest = rest.substring(end + 1)
+        }
+        return true
+    }
+
+    /** Where the bracket [open] in [s] is closed, or -1. */
+    private fun closing(s: String, open: Int): Int {
+        var depth = 0
+        for (i in open until s.length) when (s[i]) {
+            '(' -> depth++
+            ')' -> if (--depth == 0) return i
+        }
+        return -1
+    }
 
     fun select(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?): String? {
         // Plain theme declarations still compete with matched rules, including !important.
         if (theme?.let(::hasClassTest) != true && local?.let(::hasClassTest) != true &&
             (local == null || theme?.contains('!') != true)) return local
-        val result = collect(theme, local, mod, card, defaults = false)
+        val result = collect(theme, local, mod, card)
         // An empty local result resets styles from a previous template render.
         return result.takeUnless { local == null && it.isEmpty() }
     }
 
-    private fun collect(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?, defaults: Boolean): String {
+    private fun collect(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?): String {
         val host = classes(mod, card)
         val surface = inner(card, host)
         val rules = sortedMapOf<Int, StringBuilder>()
@@ -126,8 +203,9 @@ internal object CardModClasses {
                     when {
                         !fromTheme && part.startsWith("ha-card.", ignoreCase = true) && ThemeResolver.hasCombinator(part) ->
                             0 to part // Markdown and Clock match the descendants against their own trees.
-                        hasClassTest(part) -> if (defaults) null else match(part, host, surface)
-                        fromTheme && !defaults && !ThemeResolver.isHostSelector(part) -> null
+                        hasClassTest(part) -> match(part, host, surface)
+                        // Not one with a condition only the page can judge, `[style*="…"]`: that isn't every card ([everyCard]).
+                        fromTheme && !everyCard(part) -> null
                         else -> 0 to part
                     }
                 }

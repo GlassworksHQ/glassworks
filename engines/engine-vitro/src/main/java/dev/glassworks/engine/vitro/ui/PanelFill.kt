@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import org.json.JSONObject
@@ -50,6 +51,27 @@ internal fun CardModStyle.panelHeightPx(viewHeight: Int, dp: Float): Int? {
     return Math.round(if (unit == "%") viewHeight * value / 100f else value * dp)
 }
 
+/**
+ * What counts of [style], the panel's card_mod, for this card's height. Home Assistant's vertical stack and grid card can be
+ * given one, but the cards in them keep their own and run on past it, and the page scrolls to them: here such a card is as
+ * tall as they are. So is a horizontal stack with one of the two in it.
+ */
+internal fun CardConfig.panelStyle(style: CardModStyle): CardModStyle? {
+    if (keepsToItsHeight()) return style
+    val wholeView = (style.panelHeightPx(viewHeight = 1000, dp = 0f) ?: 0) >= 1000
+    return if (wholeView) null else style.copy(fixedHeight = "auto")
+}
+
+private fun CardConfig.keepsToItsHeight(): Boolean = when (type) {
+    "vertical-stack", "grid" -> false
+    "horizontal-stack", "conditional" -> childCards.all { it.keepsToItsHeight() }
+    "custom:auto-entities" -> raw.optJSONObject("card")?.text("type").let { it != "vertical-stack" && it != "grid" }
+    else -> true
+}
+
+/** Whether [panelHeightPx] has a height for the card that isn't its own: what's in it can be taller. */
+internal fun CardModStyle.setsPanelHeight(): Boolean = panelHeightPx(viewHeight = 0, dp = 1f).let { it != null && it != PanelScrollView.OWN_HEIGHT }
+
 private val PANEL_HEIGHT = Regex("""(\d+(?:\.\d+)?)(px|%)""")
 
 /** A native panel view's scroller: its card is as tall as the view when it fills it ([fill]), and content taller than that scrolls. */
@@ -86,13 +108,17 @@ internal class PanelScrollView(context: Context) : InsetScrollView(context) {
         requestLayout()
     }
 
+    /** A card that fills the view keeps its size and its touches (a map's): only a taller one scrolls clear of what covers it ([EndRoom]). */
+    override fun wantsRoom(): Boolean =
+        !fills && height == null || (getChildAt(0)?.height ?: 0) > getHeight() - paddingTop - ownPaddingBottom
+
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
         if (!fills && height == null || MeasureSpec.getMode(heightSpec) == MeasureSpec.UNSPECIFIED) {
             return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
         }
         val lp = child.layoutParams as MarginLayoutParams
         val width = getChildMeasureSpec(widthSpec, paddingLeft + paddingRight + lp.leftMargin + lp.rightMargin + widthUsed, lp.width)
-        val room = (MeasureSpec.getSize(heightSpec) - paddingTop - paddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
+        val room = (MeasureSpec.getSize(heightSpec) - paddingTop - ownPaddingBottom - lp.topMargin - lp.bottomMargin).coerceAtLeast(0)
         if (child.isLayoutRequested || width != lastWidth || room != lastRoom) {
             asked = null
             lastSpec = heightFor(child, width, room)

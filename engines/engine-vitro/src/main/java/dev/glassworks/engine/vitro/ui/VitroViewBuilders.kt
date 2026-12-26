@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
+import dev.glassworks.engine.vitro.compat.PinnedPlacement
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
@@ -31,6 +32,7 @@ import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
@@ -38,6 +40,7 @@ import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.min
 
 /**
  * Sends a `position: fixed` card to the current view's overlay instead of the scrolling layout. False (and
@@ -61,13 +64,67 @@ internal fun VitroView.pinIfFixed(
 }
 
 /**
+ * Overlay [FrameLayout.LayoutParams] for a pinned card: gravity from its offsets/transform, margins in dp. Its
+ * height is the card-mod `height`, else, for `position: fixed` on a card whose own `ha-card` is `height: 100%`
+ * ([fillsHeight]), the viewport's: the viewport is a fixed box's containing block, so HA draws such a card as tall
+ * as the screen (a tile pinned with `bottom: 24px` runs from 24 px above the top to 24 px above the bottom, its
+ * content centered). Otherwise the card's own height.
+ */
+internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolean = false): FrameLayout.LayoutParams {
+    val viewportW = viewport.widthPx
+    val viewportH = viewport.heightPx
+    fun length(raw: String?, extent: Int): Int? {
+        val v = raw?.trim()?.lowercase() ?: return null
+        Regex("""^(-?[\d.]+)%$""").matchEntire(v)?.let { m ->
+            return m.groupValues[1].toFloatOrNull()?.let { (it / 100f * extent).toInt() }
+        }
+        Regex("""^(-?[\d.]+)(px|dp)?$""").matchEntire(v)?.let { m ->
+            return m.groupValues[1].toFloatOrNull()?.let { px(it) }
+        }
+        Regex("""^(-?[\d.]+)r?em$""").matchEntire(v)?.let { m ->
+            return m.groupValues[1].toFloatOrNull()?.let { px(it * 16f) }
+        }
+        return null
+    }
+    val horizontal = when {
+        mod.fixedCenterX -> Gravity.CENTER_HORIZONTAL
+        // Both insets with a width: `left` wins, as CSS resolves it in a left-to-right page.
+        mod.fixedLeft == null && mod.fixedRight != null -> Gravity.END
+        else -> Gravity.START
+    }
+    val vertical = when {
+        mod.fixedCenterY -> Gravity.CENTER_VERTICAL
+        mod.fixedTop == null && mod.fixedBottom != null -> Gravity.BOTTOM
+        else -> Gravity.TOP
+    }
+    // `left` and `right` alone stretch it between them (CSS 2.2 §10.3.7), and it follows the page's width.
+    val stretched = mod.fixedLeft != null && mod.fixedRight != null && mod.fixedWidth.let { it == null || it.trim().lowercase() in PinnedPlacement.UNSET }
+    val w = length(mod.fixedWidth, viewportW)?.takeIf { it > 0 } ?: if (stretched) MATCH_PARENT else WRAP_CONTENT
+    val h = length(mod.fixedHeight, viewportH)?.takeIf { it > 0 }
+        ?: if (fillsHeight && mod.fixedToViewport && mod.fixedHeight?.trim()?.lowercase() != "auto") viewportH else WRAP_CONTENT
+    return FrameLayout.LayoutParams(w, h, horizontal or vertical).apply {
+        if (!mod.fixedCenterY) {
+            topMargin = length(mod.fixedTop, viewportH) ?: 0
+            bottomMargin = length(mod.fixedBottom, viewportH) ?: 0
+        }
+        if (!mod.fixedCenterX) {
+            marginStart = length(mod.fixedLeft, viewportW) ?: 0
+            marginEnd = length(mod.fixedRight, viewportW) ?: 0
+        }
+    }
+}
+
+/**
  * Panel view: single full-width card. A full-viewport island (custom panel card or iframe) fills the viewport
  * and manages its own scrolling, while a native card or container (such as `custom:mod-card` wrapping a stack)
  * is in a scroller, so tall panels scroll instead of clipping, and is as tall as the view where HA's is ([fillsPanel]).
  */
 internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): View {
     val card = view.cards.first()
-    val panel = ctx.forPanel(card.type)
+    // The warning over a card scrolls with it: the card's own height isn't known apart there.
+    val alone = view.cards.size == 1
+    val height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone }?.let(card::panelStyle)
+    val panel = ctx.forPanel(card.type).let { if (height?.setsPanelHeight() == true) VitroCardContext(it.session, it.scope.inFixedSlot()) else it }
     // A flow card draws itself into the view's height, told that it's in one.
     val flow = card.isFlowCard
     val built = buildCard(card, panel, fillViewport = true, layout = if (flow) "panel" else null)
@@ -79,9 +136,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         IslandPanelFrame(context).apply { addView(wrapped, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
     } else {
         PanelScrollView(context).apply {
-            // The warning over a card scrolls with it: the card's own height isn't known apart there.
-            val alone = view.cards.size == 1
-            fill(card.fillsPanel(), exactly = flow && alone, height = layoutStyle(card, ctx).takeIf { it.heightImportant && alone },
+            fill(card.fillsPanel(), exactly = flow && alone, height = height,
                 margins = (built as? MarginCardFrame)?.let { it.paddingTop + it.paddingBottom } ?: 0)
             isVerticalScrollBarEnabled = false
             addView(wrapped, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -229,17 +284,18 @@ internal class SubviewFrame(context: android.content.Context, toolbar: View, val
     }
 
     override fun applyBottomInset(px: Int) = scroll.applyBottomInset(px)
+    override fun applyBottomCover(area: android.graphics.Rect?) = scroll.applyBottomCover(area)
 }
 
 /**
  * HA's view `badges`: a scrollable row of live entity pills above the cards, centered unless [gravity] says otherwise
  * (a sections view's header aligns them by its layout, [buildViewHeader]). With [wrap] (a sections view header's
- * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). Either way the pills' row is the
- * returned view's first child.
+ * `badges_wrap: wrap`) the pills go on to more rows instead ([BadgeWrapRow]). [side]: the margin
+ * at each side, px. Either way the pills' row is the returned view's first child.
  */
-internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, gravity: Int = Gravity.CENTER, wrap: Boolean = false): View {
+internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardContext, gravity: Int = Gravity.CENTER, wrap: Boolean = false, side: Int = 0): View {
     if (wrap) {
-        val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(px(8f), 0, px(8f), 0) }
+        val rows = BadgeWrapRow(context, px(8f), gravity and Gravity.HORIZONTAL_GRAVITY_MASK).apply { setPadding(side, 0, side, 0) }
         for (badge in badges) {
             val pill = buildBadge(badge, ctx) ?: continue
             rows.addView(wrapVisibility(badge, pill, ctx))
@@ -251,13 +307,12 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
-        setPadding(px(8f), 0, px(8f), 0)
+        gapBetweenShown(px(8f), vertical = false)
+        setPadding(side, 0, side, 0)
     }
-    badges.forEachIndexed { idx, badge ->
-        val pill = buildBadge(badge, ctx) ?: return@forEachIndexed
-        row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-            if (idx > 0) marginStart = px(8f)
-        })
+    for (badge in badges) {
+        val pill = buildBadge(badge, ctx) ?: continue
+        row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
     val scroll = HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
@@ -613,20 +668,16 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     val docked = sidebar.docked
     val states = CardStates(store, ::stateForBuild)
     val (placement, count) = HaMasonry.place(placed.map { it.value }, widthDp, states, docked) { shownNow(it, ctx) }
-    val row = MasonryColumnsLayout(context, px(if (widthDp < 600) 600f else 500f)).apply { applyViewPadding(this, ctx) }
+    // A view over the screensaver has a width of its own ([widthDp]).
+    val ofPage = scheduler.buildingIndex >= 0
+    val row = MasonryColumnsLayout(context) { px(if ((if (ofPage) viewport.widthDp else widthDp) < 600) 600f else 500f) }.apply { applyViewPadding(this, ctx) }
     val columns = (0 until count).map { cardColumn(ctx) }
     columns.forEach { row.addView(it, LinearLayout.LayoutParams(0, WRAP_CONTENT)) }
     val viewIndex = scheduler.buildingIndex
     // hui-masonry-view._updateColumns counts viewport media queries, then
     // subtracts one column for an open dock. A cached view checks on return.
-    if (placed.size > 1) {
-        var asked = false
-        row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            if (!asked && docked != sidebar.docked) {
-                asked = true
-                post { rebuildForColumns(viewIndex) }
-            }
-        }
+    rebuildWhenOther(row, viewIndex) {
+        min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed.size)
     }
     fun make(configIndex: Int, card: CardConfig): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
@@ -646,7 +697,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     // within the first screen is built with it (shown again, it's in place at once); one below it is built in its
     // turn, and shows from then on if its conditions hold by then.
     val margin = cardMargin(ctx)
-    val viewportDp = (if (height > 0) height else resources.displayMetrics.heightPixels) / dp
+    val viewportDp = viewport.heightPx / dp
     val firstScreenDp = viewportDp * FIRST_SCREEN_SHARE
     val tops = DoubleArray(count) { 4.0 }
     placed.forEachIndexed { k, (configIndex, card) ->

@@ -63,7 +63,7 @@ class GenericFrameMockups {
         val hardware = ScreenHardware.of(frame, definitions, app)
         val core = CoreSettings(
             KioskPrefs(app), "0.4.3", status = { status(hardware) },
-            deviceSettings = SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.DEVICE_SETTINGS_DETAIL) {},
+            deviceSettings = SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.deviceSettingsDetail(frame)) {},
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {},
             hardware = hardware,
         )

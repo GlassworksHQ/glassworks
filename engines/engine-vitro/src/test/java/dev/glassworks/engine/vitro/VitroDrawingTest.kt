@@ -418,11 +418,11 @@ class VitroDrawingTest {
             return configRoute(view, IslandScripts.ANY, 3, "https://homeassistant.local")
         }
         val light = "\"light.porch\""
-        val cast = """{"type":"cast","view":"tv"}"""
-        // The explicit card's own rows decide: a cast row (weather rows are native since #4048)
+        val banner = """{"type":"custom:banner-row","view":"tv"}"""
+        // The explicit card's own rows decide: a custom row
         // sends it to the frontend, the filter's light doesn't, and the other way round it stays native.
-        assertEquals("frontend rule=card-options card 1 type=entities", route(cast, light))
-        assertEquals("native islands=0", route(light, cast))
+        assertEquals("frontend rule=card-options card 1 type=entities", route(banner, light))
+        assertEquals("native islands=0", route(light, banner))
     }
 
     @Test fun debugPlanHandlesOriginAndBudgetAndNeverPrintsArbitraryConfig() {

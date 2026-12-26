@@ -1,9 +1,9 @@
 // `card_tap`: which cases take one, where it lands, and that each width gets a screen of its own.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cardTap, tapPoint } from '../lib/cardtap.mjs';
+import { cardTap, cardZoom, tapPoint } from '../lib/cardtap.mjs';
 import { planBatches, screenExtras } from '../lib/batches.mjs';
-import { cardTapState } from '../lib/devicepage.mjs';
+import { cardTapState, cardZoomSettle } from '../lib/devicepage.mjs';
 
 const card = { type: 'custom:mini-graph-card', entities: ['sensor.a'] };
 
@@ -128,4 +128,72 @@ test("a chart of Home Assistant's is aimed at once its canvas is there, and touc
   assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '0.4' }), [true, false]);
   assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1', width: 0 }), [true, false]);
   assert.deepEqual(chart(canvas, { visibility: 'visible', opacity: '1' }), [true, true]);
+});
+
+test("a zoomed card is one with charts of its own, alone on its screens, or a More Info", () => {
+  const graph = { type: 'history-graph', entities: ['sensor.a'] };
+  assert.equal(cardZoom({ id: 'a', card: graph }), null);
+  assert.equal(cardZoom({ id: 'a', card: graph, card_zoom: true }), true);
+  assert.equal(cardZoom({ id: 'a', card, more_info: 'sensor.a', card_zoom: true }), true);
+  for (const type of ['energy-usage-graph', 'energy-devices-detail-graph', 'power-sources-graph']) assert.equal(cardZoom({ id: 'a', card: { type }, card_zoom: true }), true);
+  for (const bad of [{ card }, { card: { type: 'energy-devices-graph' } }, { card: graph, card_tap: { x: 0, y: 0 } }, { card: graph, panel: '/history' }, { card, more_info: 'light.a', more_info_handoff: true }]) {
+    assert.throws(() => cardZoom({ id: 'a', card_zoom: true, ...bad }), /nothing else opened/, JSON.stringify(bad));
+  }
+  assert.throws(() => cardZoom({ id: 'a', card: graph, card_zoom: 1 }), /true or nothing/);
+  const plan = planBatches([{ id: 'a', card: graph }, { id: 'z', card: graph, card_zoom: true }], { heightOf: () => 100, budget: 2400 });
+  const own = plan.filter((b) => b.cases.includes('z'));
+  assert.equal(own.length, 4);
+  assert.ok(own.every((b) => b.card_zoom && b.cases.length === 1));
+  assert.equal(plan.find((b) => b.cases.includes('a')).card_zoom, undefined);
+});
+
+test("the page's charts are zoomed once they're all drawn, and waited for", (t) => {
+  const was = [globalThis.document, globalThis.window];
+  t.after(() => { [globalThis.document, globalThis.window] = was; });
+  const asked = [];
+  const chart = (drawn) => ({ localName: 'ha-chart-base', chart: drawn ? {} : undefined, _zoomRange: [0, 100], clientWidth: 640, sampled: [], requestUpdate(what) { this.sampled.push([what, this._contentWidth ?? this.clientWidth]); }, zoom(a, b) { asked.push([a, b]); this._zoomRange = [a, b]; } });
+  const page = (charts, name = 'hui-history-graph-card') => { globalThis.document = { querySelectorAll: () => [{ localName: name, shadowRoot: { querySelectorAll: () => charts } }] }; };
+  globalThis.window = {};
+  page([]);
+  assert.equal(cardZoomSettle(false), 1);
+  const two = [chart(true), chart(false)];
+  page(two);
+  assert.equal(cardZoomSettle(false), 1);
+  assert.deepEqual(asked, [], 'not before all are drawn');
+  two[1].chart = {};
+  assert.equal(cardZoomSettle(false), 1);
+  assert.deepEqual(asked, [[40, 60], [40, 60]]);
+  assert.equal(cardZoomSettle(false), 1, 'moving');
+  assert.deepEqual(two.map((c) => c.sampled), [[['data', 640]], [['data', 640]]], 'its lines are sampled for the width it has, once');
+  globalThis.window.__gwCardZoomed -= 1500;
+  assert.equal(cardZoomSettle(false), 0);
+  two[0]._zoomRange = [0, 100];
+  assert.equal(cardZoomSettle(false), 1, 'a chart made since');
+  // A page's energy cards.
+  for (const [name, zooms] of [['hui-energy-usage-graph-card', true], ['hui-power-sources-graph-card', true], ['hui-statistics-graph-card', true], ['hui-sensor-card', false]]) {
+    asked.length = 0;
+    const own = [chart(true)];
+    page(own, name);
+    cardZoomSettle(false);
+    assert.equal(asked.length === 1, zooms, name);
+  }
+  page(two, 'ha-more-info-history');
+  assert.equal(cardZoomSettle(false), 1, 'the dialog has its own');
+});
+
+test('a chart that was one narrow column when its data came samples its lines again', (t) => {
+  const was = [globalThis.document, globalThis.window];
+  t.after(() => { [globalThis.document, globalThis.window] = was; });
+  const widths = [];
+  const chart = { localName: 'ha-chart-base', chart: {}, _zoomRange: [40, 60], _contentWidth: 118, clientWidth: 118, requestUpdate() { widths.push(this._contentWidth); }, zoom() { assert.fail('it is zoomed'); } };
+  globalThis.document = { querySelectorAll: () => [{ localName: 'hui-statistics-graph-card', shadowRoot: { querySelectorAll: () => [chart] } }] };
+  globalThis.window = { __gwCardZoomed: performance.now() - 5000 };
+  assert.equal(cardZoomSettle(false), 1);
+  globalThis.window.__gwCardZoomed -= 5000;
+  assert.equal(cardZoomSettle(false), 0);
+  chart._contentWidth = 640;
+  assert.equal(cardZoomSettle(false), 1, 'wider now, and drawn again');
+  assert.deepEqual(widths, [118, 640]);
+  globalThis.window.__gwCardZoomed -= 5000;
+  assert.equal(cardZoomSettle(false), 0);
 });

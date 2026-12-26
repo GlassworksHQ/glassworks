@@ -22,7 +22,6 @@ import dev.glassworks.engine.vitro.cards.HaLineChart
 import dev.glassworks.engine.vitro.cards.SlotChart
 import dev.glassworks.engine.vitro.cards.StatisticsChartData
 import dev.glassworks.engine.vitro.cards.measureInSlot
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
@@ -134,7 +133,7 @@ class GraphSlotAndSamplingTest {
     fun statisticsAreDownSampledKeepingTheBandsEdgesAndGaps() {
         val inp = input(statistics())
         val built = StatisticsChartData.build(inp)
-        val out = StatisticsChartData.prepare(inp, 466f, 1.5f, VitroFonts.system(400))
+        val out = StatisticsChartData.prepare(inp, 466f, 1.5f)
         // min (LTTB), mean (minmax), max (LTTB, with the band's area).
         assertEquals(3, out.lines.size)
         for ((raw, line) in built.series.zip(out.lines)) {
@@ -171,16 +170,16 @@ class GraphSlotAndSamplingTest {
         }
         val inp = input(JSONObject().put("sensor.t", rows))
         val built = StatisticsChartData.build(inp)
-        val out = StatisticsChartData.prepare(inp, 466f, 1.5f, VitroFonts.system(400))
+        val out = StatisticsChartData.prepare(inp, 466f, 1.5f)
         for ((raw, line) in built.series.zip(out.lines)) assertArrayEquals(raw.xs, line.xs, 0.0)
     }
 
     @Test
     fun theGraphThreadDrawsTheSameAsTheMainThread() {
         val inp = input(statistics())
-        val sync = StatisticsChartData.prepare(inp, 466f, 1.5f, VitroFonts.system(400))
+        val sync = StatisticsChartData.prepare(inp, 466f, 1.5f)
         var async: StatisticsChartData.Prepared? = null
-        GraphWork.run(Handler(Looper.getMainLooper()), { StatisticsChartData.prepare(inp, 466f, 1.5f, VitroFonts.system(400)) }) { async = it }
+        GraphWork.run(Handler(Looper.getMainLooper()), { StatisticsChartData.prepare(inp, 466f, 1.5f) }) { async = it }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (async == null && System.nanoTime() < deadline) {
             shadowOf(Looper.getMainLooper()).idle()
@@ -241,7 +240,7 @@ class GraphSlotAndSamplingTest {
             unit = "°C", colors = listOf(0xFF4269D0.toInt()), nowMs = endMs,
             minYAxis = 0.0, maxYAxis = 40.0, fitYData = false,
         )
-        val prepared = StatisticsChartData.prepare(inp, 466f, 1.5f, VitroFonts.system(400))
+        val prepared = StatisticsChartData.prepare(inp, 466f, 1.5f)
         val band = prepared.lines.single { it.bandBottom != null }
         // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults areaStyle.opacity to
         // 0.7, yielding alpha round(63 * 0.7) = 44 (0x2C) rather than 63 (0x3F).

@@ -4,7 +4,8 @@
 // no panel. Kiln's demo path takes it beside the frame (kiln/apps/kiln/src/wizard/demo.ts); the frame Kiln installs
 // never has it.
 import { RockUsbLoader, type AppPhase, type FrameSim } from '@glassworks/kiln-core';
-import { fakeXl, type FakeXl } from '../test/fakes';
+import { FakeXlAndroid, fakeXl, type FakeXl } from '../test/fakes';
+import { HOME, PKG, VENDOR_APPS } from './app';
 import { SIM_LAYOUT } from './layout';
 import { xlRecipe } from './recipe';
 import { UPDATE_SERVICE_PROP } from './updates';
@@ -14,6 +15,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** One simulated panel per page: the demo's connect, its restart, and its undo all reach the same device. */
 let panel: Promise<FakeXl> | undefined;
 const simulated = () => (panel ??= fakeXl({ layout: SIM_LAYOUT }));
+const demoAndroid = new FakeXlAndroid();
 
 const real = xlRecipe({ layout: SIM_LAYOUT });
 
@@ -51,12 +53,19 @@ export const simRecipe: typeof real = {
       if (s) step(s);
       await wait(ms);
     }
+    demoAndroid.installed.add(PKG);
+    for (const pkg of VENDOR_APPS) demoAndroid.disabled.add(pkg);
+    demoAndroid.admin = true;
+    demoAndroid.deviceOwner = true;
+    demoAndroid.vendorDeviceOwner = false;
+    demoAndroid.home = HOME;
     return {};
   },
 };
 
 export const kilnSim: FrameSim = {
   recipe: simRecipe,
+  android: async () => demoAndroid,
   props: { [UPDATE_SERVICE_PROP]: '1' },
   installLog: [
     'chip 3566; GPT read (6 partitions), layout OK; uboot: Copy A stock, Copy B stock',

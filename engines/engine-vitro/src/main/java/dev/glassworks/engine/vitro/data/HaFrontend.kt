@@ -357,9 +357,9 @@ object HaFrontend {
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** v4 adds the recorder panels. */
-    private const val STRINGS = "strings-v4"
-    private val OLDER_STRINGS = listOf("strings-v3", "strings-v2", "strings")
+    /** v4 adds the recorder panels, v5 the words to move an item up and down. */
+    private const val STRINGS = "strings-v5"
+    private val OLDER_STRINGS = listOf("strings-v4", "strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */
     private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")
@@ -371,6 +371,10 @@ object HaFrontend {
         "ui.panel.config.devices.unnamed_device",
         "ui.panel.config.devices.type.device",
         "ui.panel.config.devices.type.service",
+        // The to-do card's reorder mode (TodoReorder).
+        "ui.panel.config.automation.editor.move_up",
+        "ui.panel.config.automation.editor.move_down",
+        "ui.panel.config.areas.dialog.reorder_failed",
     )
 
     private fun httpGet(url: String): ByteArray? = runCatching {

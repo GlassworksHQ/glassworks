@@ -113,6 +113,7 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Idle timeout | `idle_timeout` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | Max auto brightness | `max_brightness` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | App update | `app_update` | Core | Config | Yes | Surfaces Glassworks releases in HA Updates |
+| {Shard} update | `update_shard_<id>` | Core | Config | Yes | One for each installed shard from Glassworks ([Shard updates](#shard-updates)) |
 | Frame update | `frame_update` | Core | Config | Yes | S1 Plus and Mirror only ([Frame updates](#frame-updates)) |
 | Allow setup over the network | `lan_setup` | Core | Config | Yes | Reopens `/setup` pairing for 30 minutes |
 | IP address | `ip_address` | Core | Diagnostic | Yes | Quick network lookup |
@@ -192,7 +193,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `select` **Dashboard** | `dashboard` | Lists `Default` plus every Lovelace dashboard fetched from Home Assistant (and `Custom` if a custom URL is saved). Selecting an option saves and reloads immediately. |
 | `number` **Zoom** (`0` = auto) | `zoom` | Overrides CSS display scale ratio and restarts the app. |
 | `button` **Reload dashboard** | `reload_dashboard` | Reloads the active dashboard web page. |
-| `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). |
+| `button` **Open device settings** | `open_settings` | Opens the device's own Android settings app on screen (encrypted connection only). On the S1 Plus that's Aqara's: [don't open its WLAN page](manage.md#changing-the-panels-wi-fi). |
 | `button` **Restart app** | `restart_app` | Restarts the Glassworks kiosk process. |
 | `button` **Start Wi-Fi setup (Bluetooth)** | `improv_ble` | Starts Improv Wi-Fi provisioning over Bluetooth on demand (encrypted connection only). |
 | `button` **Allow setup over the network** | `lan_setup` | Opens `/setup` network pairing for 30 minutes ([Manage guide](manage.md#set-up-over-the-network)). |
@@ -367,6 +368,14 @@ Managed by `update/UpdateManager.kt` (see [Updates and restoring stock software]
 - **Update channels:** Configured on the panel's Device page or Manage page (**Stable** default, or **Beta** to include GitHub pre-releases; `-rc` tags and drafts are always skipped). Returning to Stable waits for a newer stable version rather than downgrading.
 - **Verification before install:** Downloads the `.sha256` and APK over HTTPS from `github.com`, verifies the digest against both the `.sha256` file and GitHub's asset digest, and checks that package ID, version, and signing certificate match the running app.
 - **Install path:** On the Aqara S1 Plus with the root update service, writes `files/update/pending.apk` for silent installation and automatic restart. Elsewhere, uses Android's `PackageInstaller` (silent on Android 12+ with *Install unknown apps*, as device owner, or as a `/system/priv-app` on the Mirror; prompts on screen otherwise).
+
+### Shard updates
+
+Each installed shard from Glassworks has its own update entity, such as **Photos update** (`update_shard_photos`), managed by `shards/OfficialUpdates.kt`. Shards from other authors update on the Manage page, and in the Google Play version shards update with the app.
+
+- **Checks:** The app's own release check also reads the shards' releases (`shards/<id>/v<version>`), so there is no extra request to find one. Glassworks then downloads a newer package once and checks it as it would to install it: the signature and key, the version, and whether it runs on this panel. Only then does Home Assistant show it.
+- **Install:** Press **Install** or call `update.install`. Glassworks downloads the package again, accepts only the file it checked, and restarts if the shard is on.
+- **New access:** If the new version uses something the installed one doesn't, such as the microphone, **Install** does nothing in Home Assistant. The card asks you to install it under **Shards**, on the panel or on the Manage page.
 
 ### Frame updates
 

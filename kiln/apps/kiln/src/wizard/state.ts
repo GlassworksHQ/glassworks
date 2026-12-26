@@ -151,6 +151,12 @@ export interface Part { state: PartState; size?: number; sha256?: string; pct?: 
 
 export interface SetupOffers { panes: boolean; shards: boolean; dashboard: boolean }
 
+/** Outcome of Connect's optional browser-assisted ADB reboot into Loader (`RecoveryMethod.action === 'adb-loader'`). */
+export interface LoaderRestartState {
+  phase: 'busy' | 'ok' | 'err';
+  message?: string;
+}
+
 export interface WizardState extends Partial<SetupOffers> {
   flow: Flow;
   screen: Screen;
@@ -188,6 +194,8 @@ export interface WizardState extends Partial<SetupOffers> {
   busy?: string;
   /** A different dedicated frame detected over ADB before anything was written (shown in WrongFrameDialog). */
   wrongFrame?: DetectedFrame;
+  /** Progress/result of Connect's optional WebUSB ADB reboot into Loader. */
+  loaderRestart?: LoaderRestartState;
 }
 
 export type Action =
@@ -208,7 +216,8 @@ export type Action =
   | { type: 'changed'; by: Changed }
   | { type: 'backup'; backup: SavedBackup }
   | { type: 'offered'; steps: SetupOffers }
-  | { type: 'wrong-frame'; detected?: DetectedFrame };
+  | { type: 'wrong-frame'; detected?: DetectedFrame }
+  | { type: 'loader-restart'; state?: LoaderRestartState };
 
 export const LOG_LIMIT = 400;
 
@@ -232,11 +241,11 @@ export function reduce(s: WizardState, a: Action): WizardState {
       // `wrote` and `touched` are this attempt's. Leaving the Error screen (Try again, Undo) starts the
       // next attempt clean; `changed` keeps the panel's history.
       const left = s.screen === 'error' ? { wrote: false, touched: false } : {};
-      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined };
+      return { ...s, ...left, screen: a.screen, flow: a.flow ?? s.flow, ask: undefined, loaderRestart: undefined };
     }
     case 'start':
       return {
-        ...s, flow: a.flow, screen: 'firing', ask: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
+        ...s, flow: a.flow, screen: 'firing', ask: undefined, loaderRestart: undefined, wrote: false, touched: false, log: [], parts: [], failure: undefined, backupSavedThisRun: false,
         // an install changes what undo would give back: a give-back before it no longer counts, nor its backup's lock
         ...(a.flow === 'install' ? { undo: { ready: false, appsBack: false } } : {}),
         progress: { overall: 0, phase: 'boot', title: t('wizard.progress.starting'), sub: '', started: a.now },
@@ -283,6 +292,8 @@ export function reduce(s: WizardState, a: Action): WizardState {
       return !!s.panes === a.steps.panes && !!s.shards === a.steps.shards && !!s.dashboard === a.steps.dashboard ? s : { ...s, ...a.steps };
     case 'wrong-frame':
       return { ...s, wrongFrame: a.detected, ask: undefined };
+    case 'loader-restart':
+      return { ...s, loaderRestart: a.state };
     case 'changed': // a write outranks the apps, and both outrank not knowing
       return { ...s, changed: s.changed && OUTRANKS[s.changed] > OUTRANKS[a.by] ? s.changed : a.by };
   }

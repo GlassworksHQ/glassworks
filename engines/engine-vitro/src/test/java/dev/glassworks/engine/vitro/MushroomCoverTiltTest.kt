@@ -152,15 +152,18 @@ class MushroomCoverTiltTest {
             fun config(options: String) = LovelaceParser.parseCard(JSONObject("""{"layout": "$layout", $options}"""))
             val cards = listOf(
                 "cover" to MushroomCoverCardView(c, LovelaceParser.parseCard(JSONObject(all3).put("layout", layout))) to "position_control",
-                "light" to MushroomLightCardView(c, config(""""type": "custom:mushroom-light-card", "entity": "light.a", "show_brightness_control": true, "show_color_temp_control": true""")) to "color_temp_control",
-                "fan" to MushroomFanCardView(c, config(""""type": "custom:mushroom-fan-card", "entity": "fan.a", "show_percentage_control": true, "show_oscillate_control": true""")) to "Oscillate",
+                "light" to MushroomLightCardView(c, config(""""type": "custom:mushroom-light-card", "entity": "light.a", "show_brightness_control": true, "show_color_temp_control": true""")) to dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.light.color_temp"),
+                "fan" to MushroomFanCardView(c, config(""""type": "custom:mushroom-fan-card", "entity": "fan.a", "show_percentage_control": true, "show_oscillate_control": true""")) to dev.glassworks.engine.vitro.data.HaText.ui("ui.card.fan.oscillate"),
             )
             idle()
             for ((card, button) in cards) {
+                card.second.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                card.second.layout(0, 0, 400, card.second.measuredHeight)
                 val b = card.second.all().single { it.contentDescription == button && it.visibility == View.VISIBLE }
-                val lp = b.layoutParams as ViewGroup.MarginLayoutParams
+                val row = b.parent as ViewGroup
+                val prev = (0 until row.indexOfChild(b)).map(row::getChildAt).last { it.visibility == View.VISIBLE }
                 val (size, gap) = if (layout == "horizontal") 36f to 10f else 42f to 12f
-                assertEquals("${card.first}, $layout", listOf(c.px(size), c.px(size), c.px(gap)), listOf(lp.width, lp.height, lp.marginStart))
+                assertEquals("${card.first}, $layout", listOf(c.px(size), c.px(size), c.px(gap)), listOf(b.width, b.height, b.left - prev.right))
             }
         }
     }
