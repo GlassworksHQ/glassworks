@@ -12,7 +12,6 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 
 /**
  * Whether the panel's clock can be shown. A panel without a battery for it starts in the past after a power cut, and
@@ -23,7 +22,8 @@ class ClockTrust(private val load: () -> Long, private val save: (Long) -> Unit,
     /** Home Assistant answers. Written about once an hour, and when the clock was set back. */
     fun seen() {
         val now = wall()
-        if (abs(now - load()) >= EVERY_MS) save(now)
+        val kept = load()
+        if (now < kept || now - kept >= EVERY_MS) save(now)
     }
 
     /** The time, or null while the panel can't know it. */

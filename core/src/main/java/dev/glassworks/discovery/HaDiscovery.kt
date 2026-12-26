@@ -42,6 +42,8 @@ class HaDiscovery(
      * screen where someone picks theirs (dev.glassworks.pocket.setup). Null, the panel's: [HaChoice] decides.
      */
     private val found: ((Found) -> Unit)? = null,
+    /** Gets every Home Assistant that's announced, as it says it itself, on this object's thread. Nobody is asked, and nothing is stored. */
+    private val heard: ((HaService) -> Unit)? = null,
     private val onChanged: (url: String, source: String) -> Unit,
 ) {
     /** One Home Assistant on this network: the name someone gave their home, "" when it has none, and where it answers. */
@@ -110,7 +112,7 @@ class HaDiscovery(
     }
 
     /** What the log says of a home's name or address: nothing on someone's phone ([found]), only that there was one. */
-    private fun said(what: Any?) = if (found == null) "$what" else "one"
+    private fun said(what: Any?) = if (found == null && heard == null) "$what" else "one"
 
     /** From the ESPHome API server (any thread). */
     fun onApiHello(clientInfo: String, remote: InetAddress?) {
@@ -190,7 +192,7 @@ class HaDiscovery(
      * Every Home Assistant that answered while the panel wasn't signed in to one, the first first: whoever sets it up picks
      * theirs ([use]). Under each its service, which has its id. Written on [exec]'s thread.
      */
-    private val heard = ArrayList<Pair<HaService, Found>>()
+    private val answered = ArrayList<Pair<HaService, Found>>()
     @Volatile var homes: List<Found> = emptyList()
         private set
 
@@ -198,10 +200,10 @@ class HaDiscovery(
     @Volatile var onHomes: (() -> Unit)? = null
 
     private fun hear(s: HaService, url: String) {
-        val at = heard.indexOfFirst { (o, h) -> (s.id != null && s.id == o.id) || h.url == url }
+        val at = answered.indexOfFirst { (o, h) -> (s.id != null && s.id == o.id) || h.url == url }
         val now = s to Found(s.name, url)
-        if (at < 0) heard += now else if (heard[at].second == now.second) return else heard[at] = now
-        homes = heard.map { it.second }
+        if (at < 0) answered += now else if (answered[at].second == now.second) return else answered[at] = now
+        homes = answered.map { it.second }
         onHomes?.invoke()
     }
 
@@ -211,7 +213,7 @@ class HaDiscovery(
      */
     fun lookAgain() = later {
         if (prefs.haUrlChosen && prefs.signedInAt == null && prefs.haUrlSource == SOURCE_MDNS) prefs.setHaUrl(prefs.haUrl, SOURCE_MDNS, prefs.haUrlId)
-        heard.clear()
+        answered.clear()
         homes = emptyList()
         stopBrowse()
         startBrowse()
@@ -222,7 +224,7 @@ class HaDiscovery(
      * [done] gets whether it's saved, on this object's thread.
      */
     fun use(home: Found, done: (Boolean) -> Unit) = if (exec.isShutdown) done(false) else later {
-        val s = heard.firstOrNull { it.second.url == home.url }?.first
+        val s = answered.firstOrNull { it.second.url == home.url }?.first
         val changed = prefs.haUrl != home.url
         val saved = prefs.setHaUrl(home.url, SOURCE_MDNS, s?.id ?: prefs.haUrlId.takeIf { !changed }, chosen = true)
         if (saved && changed) onChanged(home.url, SOURCE_MDNS)
@@ -312,6 +314,7 @@ class HaDiscovery(
 
     private fun onResolved(si: NsdServiceInfo) {
         val s = HaUrls.service(si.attributes ?: emptyMap(), si.host, si.port)
+        if (heard != null) { if (!exec.isShutdown) heard.invoke(s); return }
         if (found != null) {
             if (exec.isShutdown) return // nobody is choosing any more
             Log.i(TAG, "resolved one: ${s.urls.size} candidate(s)")

@@ -27,10 +27,9 @@ import android.view.animation.LinearInterpolator
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.theme.Themes
 import java.nio.ByteBuffer
-import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -102,10 +101,24 @@ class Uplight(context: Context) : View(context) {
     var cellsTop = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
-    private val drift = SlowBeat(this)
+    private val drift = SlowBeat(this, GLIDE_MS, GLIDE_STEP_MS)
 
-    /** The light drifts from side to side, slowly enough to miss (the brand's "alive"): about a pixel a step, for hours on end. */
+    /** The light may [glide]. */
     var drifting by drift::on
+
+    /** Where the light rests ([SPOTS]), and where the glide under way began. */
+    private var spot = 0
+    private var from = 0f
+    private val swing: Float get() = SPOTS[spot].let { to -> drift.at?.let { from + (to - from) * eased(it) } ?: to }
+
+    /** The light glides a few pixels to its next spot and rests there (the brand's "alive"); what stands still can burn in. */
+    fun glide() {
+        if (wash != null) return
+        val here = swing
+        if (!drift.play()) return
+        from = here
+        spot = (spot + 1) % SPOTS.size
+    }
 
     /** The lamps' colors. New ones are baked while the old light stays. */
     var color = LampLight.GLASSWORKS
@@ -157,8 +170,13 @@ class Uplight(context: Context) : View(context) {
         lamps.forEach { it.stop() }
         lamps = on.map { Lamp(it) }
         this.stacked = stacked
+        drift.stop()
+        spot = 0
         invalidate()
     }
+
+    /** Each lamp's state, for the tests. */
+    internal val on: List<Boolean> get() = lamps.map { it.on }
 
     /** For a single [lamp], switch index 0 off and on without losing its [level]. */
     fun turn(index: Int, on: Boolean, animate: Boolean = true) {
@@ -178,6 +196,8 @@ class Uplight(context: Context) : View(context) {
     fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, revealMs: Long = 0) {
         if (this.wash == null) {
             if (lamps.isNotEmpty()) release()
+            drift.stop()
+            spot = 0
             lamps = listOf(Lamp(true))
             washLevel.move(1f, 0)
             stacked = false
@@ -421,7 +441,7 @@ class Uplight(context: Context) : View(context) {
         if (lamps.isEmpty() || width == 0 || height == 0) return
         wash?.let { drawWash(c, it); return }
         val bmp = if (lamps.any { it.level > 0f }) light() else light
-        val swing = if (drifting && Motion.animatorsOn(context)) sin(2 * PI * (android.os.SystemClock.uptimeMillis() % DRIFT_MS) / DRIFT_MS).toFloat() else 0f
+        val swing = swing
         if (bmp != null) lamps.forEachIndexed { i, l -> if (l.level > 0f) light(c, i, l.level, bmp, swing) }
         if (!stacked) lines(c)
         lamps.forEachIndexed { i, l -> slit(c, i, l.level) }
@@ -432,7 +452,7 @@ class Uplight(context: Context) : View(context) {
 
     private fun light(c: Canvas, i: Int, level: Float, bmp: Bitmap, swing: Float) {
         val w = lightWidth()
-        val h = lightHeight() * (0.5f + 0.5f * level) * (1f + 0.02f * swing)
+        val h = lightHeight() * (0.5f + 0.5f * level) * (1f - 0.02f * abs(swing)) // never taller than in the middle: text lies over it
         val x = centre(i) + w * DRIFT * swing
         box.set(x - w / 2, foot(i) - h, x + w / 2, foot(i))
         smooth.alpha = (min(1f, level * 1.2f) * 255).toInt()
@@ -512,9 +532,14 @@ class Uplight(context: Context) : View(context) {
         private val main = Handler(Looper.getMainLooper())
         private const val RISE_MS = 950L
         private const val FALL_MS = 500L
-        private const val DRIFT_MS = 18_000L
-        /** How far the light drifts either way, as a share of its width. */
-        private const val DRIFT = 0.016f
+        /** Fifteen steps a second: a step moves the light by about two pixels at most, and nothing in it has an edge (UplightViewTest). */
+        internal const val GLIDE_MS = 2_000L
+        internal const val GLIDE_STEP_MS = 66L
+        /** How far the light glides either way, as a share of its width. */
+        internal const val DRIFT = 0.016f
+        /** The light's resting places, as shares of [DRIFT], one after the other. */
+        internal val SPOTS = floatArrayOf(0f, 0.8f, -0.4f, 1f, -0.8f, 0.5f, -1f)
+        internal fun eased(k: Float) = k * k * (3 - 2 * k)
 
         /** The light's size: past its cell's sides, and as shares of the screen's height. */
         private const val SPILL = 1.375f

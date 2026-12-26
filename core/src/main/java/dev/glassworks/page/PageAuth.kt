@@ -13,6 +13,8 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.PanelSignIn
+import dev.glassworks.pocket.HomeNetwork
+import dev.glassworks.pocket.Where
 import dev.glassworks.web.LocalName
 import org.json.JSONObject
 
@@ -71,17 +73,23 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         if (HaAuth.signedIn && FrontendUrls.sameOrigin(url, HaAuth.signedInBase)) FrontendUrls.withFlag(url) else url
 
     /** Where someone signs in to the open home anew: its Home Assistant is there now, and no longer where the app has it. */
-    private class Moved(val url: String, val plain: Boolean)
+    private class Moved(val url: String, val where: Where, val plain: Boolean, val on: HomeNetwork?)
     @Volatile private var movedTo: Moved? = null
 
     /** The Home Assistant whose login page may be up. */
     val loginBase: String? get() = movedTo?.url ?: prefs.haBase
 
-    /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
-    fun loginPage(): String? = loginBase?.let(signIn::start)
+    /** The network [loginPage] came up on, in Pocket. */
+    @Volatile private var loginOn: HomeNetwork? = null
 
-    /** [loginPage] at [url], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
-    fun loginPageAt(url: String, plain: Boolean): String { movedTo = Moved(url, plain); return signIn.start(url) }
+    /** Home Assistant's login page for a new sign-in of the app's own; null while its address isn't known. */
+    fun loginPage(): String? { loginOn = HaAuth.here(); return loginBase?.let(signIn::start) }
+
+    /** [loginPage] at [url], [where], whose "http://" someone typed if [plain]. Whoever signs in there has the home there from then on; until then nothing of it changes. */
+    fun loginPageAt(url: String, where: Where, plain: Boolean): String { movedTo = Moved(url, where, plain, HaAuth.here()); return signIn.start(url) }
+
+    /** The login page is at a plain http address, and the phone has left the network it came up on: whoever has that address here must not get the password. */
+    val lostLogin: Boolean get() = loginBase?.startsWith("http://") == true && !HaAuth.stillOn(movedTo?.on ?: loginOn)
 
     /**
      * For [dev.glassworks.engine.PageHost.redirect]. Once signed in, every top-level HA page gets `external_auth=1`, so
@@ -120,21 +128,22 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     private fun finish(url: String) {
         val home = home // its page may be closed, and another home open, before Home Assistant answers, or before the next line
         val movedTo = movedTo
-        host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo) }
+        val on = HaAuth.here()
+        host.post { if (host.alive && stillUp(home)) trade(url, home, movedTo, on) }
     }
 
-    /** The sign-in is [home]'s, whichever is open by the time it's there. */
-    private fun trade(url: String, home: String?, movedTo: Moved?) {
+    /** The sign-in is [home]'s, whichever is open by the time it's there. The page came back [on] that network, and its code goes out on no other. */
+    private fun trade(url: String, home: String?, movedTo: Moved?, on: HomeNetwork?) {
         host.signInFinishing(url)
         Thread({
-            val failed = when (val o = signIn.finish(url)) {
+            val failed = if (url.startsWith("http://") && !HaAuth.stillOn(on)) "another_network" else when (val o = signIn.finish(url)) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes
                     when {
                         homes == null || home == null -> { prefs.auth = o.auth; null }
-                        movedTo == null -> { homes.keepSignIn(home, o.auth); null }
-                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.plain) -> null
+                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase, on); null }
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {
@@ -170,17 +179,19 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
         }
         val asked = home
         HaAuth.accessToken(force, asked) { a ->
-            val r = when (a) {
+            // The page asked at [url]: a token that was given out for the home's other address isn't for whoever is there now.
+            val given = if (a is HaAuth.Access.Ok && !HaAuth.stillFor(a, url, asked)) HaAuth.Access.Failed("not_at_home", signedOut = false) else a
+            val r = when (given) {
                 is HaAuth.Access.Ok -> JSONObject().put("success", true)
-                    .put("access_token", a.accessToken)
+                    .put("access_token", given.accessToken)
                     // GeckoView native-message replies go through GeckoBundle, which has no Long:
                     // a Long here fails with "Invalid event data for callback" and the page never hears back.
-                    .put("expires_in", a.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
+                    .put("expires_in", given.expiresIn.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt())
                 is HaAuth.Access.Failed -> {
-                    Log.w(TAG, "getExternalAuth failed: ${a.reason}")
+                    Log.w(TAG, "getExternalAuth failed: ${given.reason}")
                     // Not over the next home's page, which is on its way: this one is closed.
                     if (stillUp(asked)) redirectGuard.onExternalAuthFailed()
-                    host.post { if (stillUp(asked)) host.stopWaiting("external auth failed: ${a.reason}") }
+                    host.post { if (stillUp(asked)) host.stopWaiting("external auth failed: ${given.reason}") }
                     JSONObject().put("success", false)
                 }
             }

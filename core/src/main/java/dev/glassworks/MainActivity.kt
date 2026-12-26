@@ -462,15 +462,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             val barHeight = (LoadingBar.HEIGHT_DP * resources.displayMetrics.density).toInt().coerceAtLeast(2)
             addView(loadingBar, android.widget.FrameLayout.LayoutParams(-1, barHeight, android.view.Gravity.TOP))
             // Focus lost only because the display went dark isn't something in front ([PanelCover]).
-            fun covered(windowFocus: Boolean) = PanelCover.covered(
+            // The offline screen's time is in front as well, for a shard, but a screensaver may cover it and what it covers.
+            fun covered(windowFocus: Boolean, idle: Boolean = false) = PanelCover.covered(
                 screenOn = (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive,
                 windowFocus = windowFocus,
                 panelLayer = setupOverlay.isShowing || settingsOverlay.isShowing ||
-                    threadJoinOverlay.isShowing || loadingOverlay.isShowing || offlineRelays.relaysShowing ||
+                    threadJoinOverlay.isShowing || !(idle && offlineRelays.clockShowing) && (loadingOverlay.isShowing || offlineRelays.showing) ||
                     overlays.any { (it.view as? IdleInterruption)?.interruptsIdle == true },
             )
             extensionLayer = runtime.extensions?.attach(this, covered = { covered(this@MainActivity.hasWindowFocus()) }, idleCovered = {
-                covered(PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving))
+                covered(PanelCover.focus(this@MainActivity.hasWindowFocus(), focusDue, glassworks.screen.arriving), idle = true)
             }, hideMenu = {
                 // A shard's call can't ring under the menu: it closes, as it does for a notification.
                 if (settingsOverlay.isShowing) settingsOverlay.hide()

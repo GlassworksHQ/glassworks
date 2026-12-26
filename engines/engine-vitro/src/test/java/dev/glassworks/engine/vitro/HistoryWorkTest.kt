@@ -355,6 +355,33 @@ class HistoryWorkTest {
         assertEquals("up to when it shows", now, spec(card).xMax)
     }
 
+    /** [leave]s, a new value comes, and it's [back], all while older lines are being made: the new value is drawn without another report. */
+    private fun aValueThatCameMeanwhile(leave: (HistoryGraphCardView) -> Unit, back: (HistoryGraphCardView) -> Unit) {
+        val card = card()
+        sendAll()
+        drain()
+        now += 60_000
+        whileMade(card, { send(false, ids[0], listOf(minute + 1)) }) {
+            leave(card)
+            now += 61_000
+            send(false, ids[0], listOf(minute + 2))
+            until("it's kept for later") { ReflectionHelpers.getField(card, "renderPending") }
+            back(card)
+        }
+        assertEquals("up to the last value", now, spec(card).xMax)
+        assertEquals(now.toDouble(), spec(card).lines.first().xs.last(), 0.0)
+        // The value itself: the line's end says only what the store has.
+        val at = (minute + 2) * 60_000.0
+        assertEquals("the last value too", at to value(minute + 2).getString("s").toDouble(), spec(card).lines.first().history!!.before(at))
+        assertTrue("and nothing left to do", !ReflectionHelpers.getField<Boolean>(card, "renderPending"))
+    }
+
+    @Test fun aValueThatCameWhileItWasScrolledAwayIsDrawnAfterTheLinesOnTheirWay() =
+        aValueThatCameMeanwhile({ it.setCulled(true) }, { it.setCulled(false) })
+
+    @Test fun aValueThatCameWhileItsViewWasHiddenIsDrawnAfterTheLinesOnTheirWay() =
+        aValueThatCameMeanwhile({ it.setViewHidden(true) }, { it.setViewHidden(false) })
+
     @Test fun linesForAnotherWidthArentDrawn() {
         val card = card()
         // Not even until the ones for the new width come.

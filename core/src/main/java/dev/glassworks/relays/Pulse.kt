@@ -10,20 +10,18 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.os.SystemClock
 import android.view.View
 import dev.glassworks.ui.Glass
-import dev.glassworks.ui.Motion
 import dev.glassworks.ui.SlowBeat
 import kotlin.math.PI
 import kotlin.math.cos
 
-/** A status dot in its colour's light, breathing once every two seconds: the brand's one loop for a state. Main thread. */
+/** A status dot in its colour's light. It takes one soft breath now and then and is still in between. Main thread. */
 internal class Pulse(context: Context) : View(context) {
     var color = Glass.AMBER
         set(v) { if (field != v) { field = v; light = null; invalidate() } }
 
-    private val beat = SlowBeat(this)
+    private val beat = SlowBeat(this, BREATH_MS, STEP_MS, EVERY_MS)
 
     var beating by beat::on
 
@@ -37,7 +35,7 @@ internal class Pulse(context: Context) : View(context) {
         val y = height / 2f
         val r = minOf(x, y)
         if (r <= 0f) return
-        val breath = if (Motion.animatorsOn(context)) (0.5 + 0.5 * cos(2 * PI * (SystemClock.uptimeMillis() % CYCLE_MS) / CYCLE_MS)).toFloat() else 1f
+        val breath = beat.at?.let { (0.5 + 0.5 * cos(2 * PI * it)).toFloat() } ?: 1f
         paint.shader = light ?: RadialGradient(x, y, r, Color.argb(150, Color.red(color), Color.green(color), Color.blue(color)),
             Color.TRANSPARENT, Shader.TileMode.CLAMP).also { light = it }
         paint.alpha = (255 * (0.25f + 0.75f * breath)).toInt()
@@ -58,6 +56,8 @@ internal class Pulse(context: Context) : View(context) {
 
     companion object {
         const val DOT_DP = 7.5f
-        private const val CYCLE_MS = 2_000L
+        private const val BREATH_MS = 1_200L
+        private const val STEP_MS = 60L
+        private const val EVERY_MS = 20_000L
     }
 }
