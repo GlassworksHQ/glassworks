@@ -532,6 +532,35 @@ class CardShadowsTest {
     /** Below it they're drawn along, and none is missing. */
     @Test @Config(sdk = [28]) fun belowAndroid10TheyAreDrawnAlong() = show("""{"type":"masonry","cards":[$stacked]}""").run { assertOnGround(5) }
 
+    /** A card on the screen that fades while the page is built has its shadow drawn again in each frame, though others wait out of sight: only its own. */
+    @Test fun aFadeWhileThePageIsBuiltTakesItsShadowAlong() {
+        show(long)
+        val batches = batches(30, 5)
+        cards[0].alpha = 0.95f
+        frame()
+        val recorded = CardShadows.recorded
+        for (batch in batches) for (added in listOf(true, false)) {
+            val renewed = CardShadows.renewed
+            cards[0].alpha -= 0.05f
+            if (added) batch() else view.viewTreeObserver.dispatchOnPreDraw()
+            assertTrue("with a batch $added", CardShadows.renewed > renewed)
+        }
+        assertEquals("not the page's", recorded, CardShadows.recorded)
+    }
+
+    /** A card that's scaled up has a shadow as much wider, which still gets to the card before it. */
+    @Test fun aScaledCardsShadowReachesAsFarAsItsDrawn() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = "0 0 0 7px rgb(255,0,0)")
+        val (first, second) = cards
+        assertEquals("not as it is", Color.WHITE, picture().getPixel(at(first).centerX(), at(first).bottom - 2))
+        second.pivotY = 0f
+        second.scaleY = 2f
+        frame()
+        ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        frame()
+        assertEquals("but twice as high", Color.RED, picture().getPixel(at(first).centerX(), at(first).bottom - 2))
+    }
+
     /** Who scrolls down before the page is complete finds the shadows there in the same frame. */
     @Test fun aScrollWhileThePageIsBuiltFindsThem() {
         show(long)
