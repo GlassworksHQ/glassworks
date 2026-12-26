@@ -322,7 +322,7 @@ class SetupPanesTest {
     fun aWifiStepThatIsDoneLeadsWithContinue() {
         // Reopened on a connected panel (a preview here): Continue moves on, another network is second.
         val s = overlay(m = model(SetupFlow.WIFI, done = setOf(SetupFlow.WIFI), preview = true))
-        assertTrue(shown(s, "Connected to Example-WiFi") != null)
+        assertTrue(shown(s, "Example-WiFi") != null)
         assertTrue(shown(s, "Use another network") != null)
         shown(s, "Continue")!!.performClick()
         Mockup.idle()
@@ -339,7 +339,7 @@ class SetupPanesTest {
         SetupEyes.tap(s, "Back")
         assertTrue(shown(s, "Signed in") != null)
         SetupEyes.tap(s, "Back")
-        assertTrue(shown(s, "Connected to Example-WiFi") != null)
+        assertTrue(shown(s, "Example-WiFi") != null)
         assertTrue("the first step has none", SetupEyes.views(s).none { it.isShown && it.contentDescription == "Back" })
         repeat(3) { SetupEyes.tap(s, "Continue") }
         assertTrue("and Continue comes back to it", shown(s, "What should it do?") != null)

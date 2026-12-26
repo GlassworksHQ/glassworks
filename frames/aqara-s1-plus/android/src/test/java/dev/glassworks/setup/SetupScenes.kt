@@ -7,6 +7,7 @@ import dev.glassworks.PanelExtensions
 import dev.glassworks.camera.CameraDefinition
 import dev.glassworks.frame.Frame
 import dev.glassworks.improv.ImprovState
+import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.RadioMode
@@ -63,9 +64,47 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     private fun show(name: String, m: SetupOverlay.Model) { s.render(m); watch(); save(name) }
 
+    private val around = Networks(listOf(WifiNetwork("Harbour", -48, true, "WPA2"), WifiNetwork("Harbour Guest", -52, false, "NO"), WifiNetwork("Lighthouse", -61, true, "WPA2/WPA3"),
+        WifiNetwork("Dockside", -70, true, "WPA2"), WifiNetwork("Sail Loft and Boat Yard 5 GHz", -74, true, "WPA2"), WifiNetwork("Gull's Rest", -81, true, "WPA2 EAP")))
+
+    private fun words(key: String, vararg args: Pair<String, Any?>) = dev.glassworks.i18n.Catalog("onboarding")(key, *args)
+
+    /** The Wi-Fi step where the panel joins a network by itself: every scene of it. */
+    fun wifiHere() {
+        fun m(networks: Networks? = around, installer: InstallerWifi? = null, spot: HotspotStep.Card? = this.spot) =
+            at(SetupFlow.WIFI, wifi = offline, haUrl = null).copy(networks = networks, installer = installer, hotspot = spot)
+        fun mine(phase: InstallerWifi.Phase, why: String? = null) = InstallerWifi("Harbour", phase, why, via = dev.glassworks.provisioning.ImprovDone.Via.PANEL)
+        show("02a-wifi-looking", m(Networks(looking = true)))
+        show("02b-wifi-none", m(Networks()))
+        show("02c-wifi-off", m(Networks(off = true)))
+        show("02d-wifi-list", m())
+        SetupEyes.tap(s, words("onboarding.more"))
+        save("02e-wifi-other-ways")
+        SetupEyes.tap(s, words("onboarding.close"))
+        SetupEyes.tap(s, words("onboarding.wifi.more_networks"))
+        save("02f-wifi-more")
+        SetupEyes.tap(s, "Gull's Rest")
+        save("02g-wifi-user-name")
+        check(s.back())
+        SetupEyes.tap(s, "Harbour")
+        save("02h-wifi-password")
+        SetupEyes.views(s).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText("harbour-lights")
+        show("02i-wifi-join", m(installer = mine(InstallerWifi.Phase.CONNECTING)))
+        show("02j-wifi-wrong", m(installer = mine(InstallerWifi.Phase.FAILED, WifiProvisioner.WRONG_PASSWORD)))
+        show("02k-wifi-far", m(installer = mine(InstallerWifi.Phase.FAILED, WifiProvisioner.TIMED_OUT)))
+        show("02l-wifi-failed", m(installer = mine(InstallerWifi.Phase.FAILED, WifiProvisioner.NOT_RECORDED)))
+        SetupEyes.tap(s, words("onboarding.wifi.other"))
+        val asks = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Explain("android.permission.NEARBY_WIFI_DEVICES", words("onboarding.wifi.body")), null)
+        show("02m-wifi-list-again", m(spot = asks))
+        SetupEyes.tap(s, words("onboarding.wifi.phone"))
+        save("02n-wifi-phone-permission")
+        check(s.back())
+    }
+
     fun all() {
         show("01-wifi", at(SetupFlow.WIFI, wifi = offline, haUrl = null))
         show("02-wifi-joining", at(SetupFlow.WIFI, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTING, "Maple Street"), haUrl = null))
+        wifiHere()
         show("03-find", at(SetupFlow.SIGNIN, haUrl = null))
         show("04-found", at(SetupFlow.SIGNIN))
         SetupEyes.tap(s, "That's my home")

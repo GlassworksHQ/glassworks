@@ -58,6 +58,9 @@ import dev.glassworks.setup.Backdrop
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.setup.LoadingOverlay
+import dev.glassworks.setup.NetworksHere
+import dev.glassworks.setup.WifiNetwork
+import dev.glassworks.provisioning.ImprovDone
 import dev.glassworks.setup.PageHold
 import dev.glassworks.setup.OfflineText
 import dev.glassworks.setup.holdingPanes
@@ -382,6 +385,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
             onChooseNetwork = { if (!setupPreview) glassworks.setupHotspot?.configured(); openWifiSettings() }
+            onJoinNetwork = ::onJoinNetwork
+            // Whoever chooses here needs the radio: the panel's own Wi-Fi doesn't open by itself under their fingers.
+            onChoosingNetwork = { if (glassworks.setupHotspot?.view is SetupHotspot.View.Off) glassworks.setupHotspot?.cancel() }
+            onTurnOnWifi = { if (!dev.glassworks.platform.WifiRadio.ensureOn(this@MainActivity)) openWifiSettings() }
             onSkipHa = ::onSkipHaSetup
             onClosePreview = ::closeSetupPreview
             onImprovAction = ::onImprovAction
@@ -743,6 +750,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             glassworks.afterFirstFrame.reached("setup screen")
             if (welcomeDue) welcome()
             setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
+            // The networks around the panel: whether it can list them is known only once they're asked for.
+            if (networksHere.tick(setupOverlay.listsNetworks)) setupOverlay.render(setupModel(d, d.step, d.done, preview = false))
             if (HaAuth.signedIn) greetInSetup()
         } else if (setupOverlay.isShowing && setupOverlay.model?.step != SetupFlow.DONE) {
             Log.i(TAG, "Setup complete; loading the dashboard")
@@ -815,6 +824,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signedIn = HaAuth.signedIn,
             signinMoved = !preview && HaAuth.movedAway,
             preview = preview,
+            networks = if (preview) null else networksHere.seen,
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
             signinChecking = d.signinChecking,
@@ -859,6 +869,24 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             HotspotStep.Action.STOP -> { hotspotAsked = false; h.cancel() }
             HotspotStep.Action.WIFI_SETTINGS -> openWifiSettings()
         }
+        refreshSetup()
+    }
+
+    /** The networks around the panel, for the setup screen's own list. */
+    private val networksHere by lazy {
+        NetworksHere(
+            can = { ImprovController.joinsHere },
+            off = { dev.glassworks.platform.WifiRadio.switchedOff(this) },
+            scan = { done -> ImprovController.scanFromInstaller { done(it.map(WifiNetwork::of)) } },
+            clock = SystemClock::elapsedRealtime,
+            onChange = { if (!isFinishing && !isDestroyed) refreshSetup() },
+        )
+    }
+
+    /** A network picked on the setup screen. [password] goes to Android and nowhere else. */
+    private fun onJoinNetwork(ssid: String, password: String) {
+        if (setupPreview) return
+        if (!ImprovController.connectFromInstaller(ssid, password, ImprovDone.Via.PANEL)) Log.w(TAG, "Setup: the panel's Wi-Fi isn't ready yet")
         refreshSetup()
     }
 
@@ -1710,6 +1738,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // The topmost layer only. Give pane layers and setup first refusal before the shard layer.
         if (::settingsOverlay.isInitialized && settingsOverlay.isShowing) { settingsOverlay.back(); return }
         if (overlays.asReversed().any { it.back() }) return
+        if (::setupOverlay.isInitialized && setupOverlay.back()) return
         if (setupPreview) { closeSetupPreview(); return }
         if (::root.isInitialized && offlineRelays.back()) return
         if (::root.isInitialized && !setupOverlay.isShowing && !threadJoinOverlay.isShowing && extensionLayer?.back() == true) return

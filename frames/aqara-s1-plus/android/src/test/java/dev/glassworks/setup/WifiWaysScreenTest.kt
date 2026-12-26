@@ -122,7 +122,7 @@ class WifiWaysScreenTest {
         assertTrue(texts(s).toString(), texts(s).any { it.startsWith("Couldn't join") })
         s.render(s.model!!.copy(wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")))
         relayout(s)
-        assertTrue(texts(s).toString(), "Connected to Example-WiFi" in texts(s))
+        assertTrue(texts(s).toString(), "You're online" in texts(s) && "Example-WiFi" in texts(s))
         assertFalse(texts(s).toString(), texts(s).any { it.startsWith("Couldn't join") })
     }
 

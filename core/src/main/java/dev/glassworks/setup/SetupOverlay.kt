@@ -112,8 +112,10 @@ class SetupOverlay(
         val preview: Boolean = false,
         /** Improv's status block for the Wi-Fi step (SetupDecision.improv). */
         val improv: WifiStep.ImprovLine = WifiStep.improv(ImprovFacts()),
-        /** A Wi-Fi join sent from the computer (web installer), if any. */
+        /** A Wi-Fi join with details from a computer, the setup page or this screen, if any. */
         val installer: InstallerWifi? = null,
+        /** The networks around the panel, where it can join one by itself ([NetworksHere]); null: Android's own page does it. */
+        val networks: Networks? = null,
         /** The setup hotspot's part of the Wi-Fi step (#197); null where the app has none, and in a preview. */
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
@@ -127,6 +129,11 @@ class SetupOverlay(
     )
 
     var onChooseNetwork: (() -> Unit)? = null
+    /** A network picked here, with the password typed for it (none for an open one). */
+    var onJoinNetwork: ((ssid: String, password: String) -> Unit)? = null
+    /** Somebody is choosing a network here: nothing else may take the radio meanwhile. */
+    var onChoosingNetwork: (() -> Unit)? = null
+    var onTurnOnWifi: (() -> Unit)? = null
     var onSkipHa: (() -> Unit)? = null
     /** "Sign in on this panel instead". */
     var onUsePanel: (() -> Unit)? = null
@@ -300,6 +307,34 @@ class SetupOverlay(
         }
     }
     private val panes = PanesView()
+    private val more = SetupMore(context).apply { onUp = { up ->
+        for (v in listOf(words, back, previewChip)) v.importantForAccessibility = if (up) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        words.descendantFocusability = if (up) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        back.isFocusable = !up
+    } }
+    private val wifiHere = WifiHere(context, object : WifiHere.Card {
+        override fun title(text: String) = cardTitle.put(text)
+        override fun body(text: String) { cardBody.put(text); used += cardBody }
+        override fun line(text: String, bad: Boolean) { wifiLine = true; showStatus(text, if (bad) ROSE else MU) }
+        override fun content(view: View) { stepContentSet = true; setContent(view) }
+        override fun go(text: String, tap: () -> Unit) = primary.shows(text, tap)
+        override fun quiet(text: String, tap: () -> Unit) = plainLeft.shows(text, tap)
+        override fun more(title: String, items: List<SetupMore.Item>) = quiet.shows(T("onboarding.more")) { more.show(title, items) }
+        override fun again() { model?.let { bind(it, stepChanged = false) } }
+    }).apply {
+        onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
+        onChoosing = { onChoosingNetwork?.invoke() }
+        onTurnOnWifi = { this@SetupOverlay.onTurnOnWifi?.invoke() }
+        onSettings = { onChooseNetwork?.invoke() }
+        onHotspot = { onHotspotAction?.invoke(it) }
+    }
+
+    /** The Wi-Fi step lists the networks around the panel now, or is about to: it wants them fresh ([NetworksHere.tick]). Under the welcome too, so they're there when it goes. */
+    val listsNetworks: Boolean get() {
+        val m = model ?: return false
+        return isShowing && input == Input.TOUCH && !m.preview && (moment == null || moment == Moment.WELCOME) && shown() == SetupFlow.WIFI && m.hotspot?.title == null &&
+            wifiHere.wantsScan
+    }
 
     init {
         background = sky
@@ -312,6 +347,7 @@ class SetupOverlay(
         addView(leaving)
         addView(back)
         addView(previewChip)
+        addView(more)
         // The app may make this screen again halfway: Android does when Glassworks becomes the home screen. It goes on in the
         // light it had.
         if (SetupLight.now != SetupLight.BRAND) { sky.turnTo(SetupLight.now); sky.mix = 1f; stage.turnTo(SetupLight.now) }
@@ -366,6 +402,7 @@ class SetupOverlay(
         if (welcomeUp) welcome.measure(exact(w), exact(h))
         back.measure(exact(px(52f)), exact(px(52f)))
         previewChip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        if (more.up) more.measure(exact(w), exact(h))
         setMeasuredDimension(w, h)
     }
 
@@ -374,6 +411,7 @@ class SetupOverlay(
         stage.layout(0, 0, stage.measuredWidth, stage.measuredHeight)
         for (v in arrayOf<View>(words, leaving)) v.layout(area.leftMargin, area.topMargin, area.leftMargin + v.measuredWidth, area.topMargin + v.measuredHeight)
         if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
+        if (more.up) more.layout(0, 0, right - left, bottom - top)
         val edge = px(8f)
         back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
         val w = right - left
@@ -414,7 +452,13 @@ class SetupOverlay(
         return id.takeIf { m.preview || it in m.done }
     }
 
-    private fun goBack() = previous()?.let(::open)
+    private fun goBack() { if (!wifiBack || !wifiHere.back()) previous()?.let(::open) }
+
+    /** Android's Back: closes "More", or goes one scene back on the Wi-Fi step. False when there's nothing of that kind. */
+    fun back(): Boolean = isShowing && (more.close() || (wifiBack && wifiHere.back()))
+
+    /** The arrow leads to the Wi-Fi step's own scene before, not to another step. */
+    private val wifiBack get() = moment == null && stepDrawn == SetupFlow.WIFI && wifiDrawn && wifiHere.canGoBack
 
     /** Back or Continue picked [id]: show it, if it can be shown. */
     private fun open(id: String) {
@@ -789,6 +833,8 @@ class SetupOverlay(
         cancelFinish()
         panes.forgetPreview()
         shards?.forgetPreview()
+        wifiHere.forget()
+        more.close()
         viewing = null // opened again, it starts on its own step, not the one last looked at
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         manualShown = false
@@ -897,7 +943,7 @@ class SetupOverlay(
         draw(m, stepChanged)
         if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
-        if (changed || title != sceneTitle) { if (scene != null) comeIn(); column.toTop() }
+        if (changed || title != sceneTitle) { if (scene != null) comeIn(); column.toTop(); more.close() }
         scene = now
         sceneTitle = title
         previewChip.put(T("onboarding.preview.close"))
@@ -905,7 +951,7 @@ class SetupOverlay(
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
-        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && !covered && m.step != SetupFlow.DONE && !works && previous() != null) View.VISIBLE else View.GONE
+        back.visibility = if (input == Input.TOUCH && moment != Moment.HELLO && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || previous() != null)) View.VISIBLE else View.GONE
         bindStage(m)
     }
 
@@ -997,6 +1043,7 @@ class SetupOverlay(
     private fun drawStep(m: Model, entered: Boolean) {
         primary.isEnabled = true; primary.alpha = 1f
         val shown = shown()
+        if (shown != SetupFlow.WIFI) wifiHere.forget()
         // Also when the caller saw no change: a pane step's Continue clears `viewing` before the screen draws
         // the current step again, so that draw can't tell (the tablet run on 28c157d: the camera's
         // "Android allows the camera." stayed on Sign in).
@@ -1068,7 +1115,7 @@ class SetupOverlay(
             }
         }
         setContent(content)
-        if (content !== urlField) hideKeyboard()
+        if (content !== urlField && content !== wifiHere.password) hideKeyboard()
     }
 
     /** The step's own view under the heading. */
@@ -1124,19 +1171,39 @@ class SetupOverlay(
 
     // ---- Wi-Fi
 
+    /** The last draw of the Wi-Fi step was [wifiHere]'s. */
+    private var wifiDrawn = false
+
+    /** That draw said something under it all. */
+    private var wifiLine = false
+
     private fun bindWifi(m: Model, done: Boolean): View? {
+        wifiDrawn = false
         val w = m.wifi
         val inst = m.installer
         val spot = m.hotspot?.takeIf { !w.online && !done }
         if (spot?.title != null) return bindHotspotCard(spot)
+        val joinsHere = m.networks != null && inst?.phase == InstallerWifi.Phase.CONNECTING
+        // Another network was picked, and the panel is on it: done here.
+        if (wifiHere.changing && inst?.phase == InstallerWifi.Phase.CONNECTED && inst !== changedFrom) wifiHere.forget()
+        if (m.networks != null && !m.preview && (if (w.online || done) wifiHere.changing else m.improv.phase !in SENT_WIFI || joinsHere || wifiHere.password.isShown)) {
+            wifiDrawn = true
+            wifiLine = false
+            used -= cardBody
+            stepContentSet = false
+            wifiHere.bind(m.networks, inst, spot)
+            if (!wifiLine) status.visibility = View.GONE
+            return if (stepContentSet) slot.getChildAt(0) else null
+        }
         if (w.online || done) {
-            cardTitle.put(if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid)))
-            cardBody.put(T("onboarding.wifi.online"))
+            wifiHere.forget()
+            cardTitle.put(T("onboarding.wifi.online"))
+            cardBody.put(if (w.ethernet) T("onboarding.wifi.cable") else network(w.ssid))
             // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
             status.visibility = View.GONE
             // Already there: on to the next step, or change the network.
             continueButton()
-            ghost.shows(T("onboarding.wifi.use_another")) { onChooseNetwork?.invoke() }
+            ghost.shows(T("onboarding.wifi.use_another")) { if (m.networks != null && !m.preview) { changedFrom = inst; wifiHere.change() } else onChooseNetwork?.invoke() }
             return null
         }
         val plan = WifiWays.plan(m.improv, spot)
@@ -1146,7 +1213,7 @@ class SetupOverlay(
         when {
             // A line about opening the hotspot is its row's own while another way leads (#468).
             spot?.status != null && (spot.action !in WifiWays.OPENS || plan.lead == WifiWays.Way.HOTSPOT) -> showStatus(spot.status, tone(spot.tone))
-            inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
+            inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to WifiWords.failure(inst.detail.orEmpty(), inst.restored)), ROSE)
             w.message != null -> showStatus(w.message, AMBER)
             m.improv.expired && plan.lead != WifiWays.Way.IMPROV -> showStatus(T("onboarding.wifi.improv.timed_out"), MU)
             else -> status.visibility = View.GONE // nor the hotspot card's line from a moment ago
@@ -1172,6 +1239,9 @@ class SetupOverlay(
         }
         return list
     }
+
+    /** The join there was when "Use another network" was tapped: only a newer one ends that. */
+    private var changedFrom: InstallerWifi? = null
 
     private fun wayRow(way: WifiWays.Way, improv: WifiStep.ImprovLine, spot: HotspotStep.Card?, turnOnWifi: HotspotStep.Action?, leads: Boolean): SetupList.Row = when (way) {
         WifiWays.Way.IMPROV -> {
