@@ -7,22 +7,15 @@ package dev.glassworks.settings
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import dev.glassworks.platform.NetworkUp
 import dev.glassworks.platform.WifiLink
 
 /** What stands over the Network page's lamp (Uplight, #4449): how strong the Wi-Fi is, the lamp as high; full on a cable. */
 internal object NetworkLamp {
-    fun of(context: Context): LampSays.Said = say(
-        wired = runCatching { wired(context) }.getOrDefault(false),
-        link = runCatching { WifiLink.of(context) }.getOrNull(),
-        up = NetworkUp.now(context),
-    )
-
     /** The panel's traffic goes over a cable. */
-    private fun wired(context: Context): Boolean {
+    fun wired(context: Context): Boolean = runCatching {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
-        return cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
-    }
+        cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+    }.getOrDefault(false)
 
     /** [up]: on a network at all, also when Android tells nothing more about it. */
     fun say(wired: Boolean, link: WifiLink?, up: Boolean): LampSays.Said {

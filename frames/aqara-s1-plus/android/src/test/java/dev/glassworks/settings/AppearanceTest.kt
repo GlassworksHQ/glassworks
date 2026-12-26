@@ -288,7 +288,7 @@ class AppearanceTest {
         scroll.scrollTo(0, 200)
         val y = scroll.scrollY
         assertTrue("the page scrolls", y > 0)
-        val row = views(o).filterIsInstance<ThemeLamps>().single()
+        val row = first.parent as android.view.ViewGroup
         fun drawn() = android.graphics.Bitmap.createBitmap(row.width, row.height, android.graphics.Bitmap.Config.ARGB_8888).also { row.draw(android.graphics.Canvas(it)) }
         prefs.overlayTheme = "dune/dark"
         o.refresh()
