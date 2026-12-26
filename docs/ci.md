@@ -14,9 +14,11 @@ The queue defaults to two slots and requires at least 6 GiB available in WSL bef
 build. A slot release wakes the next waiter. Windows can still be short of RAM even when WSL has
 room, so check host memory before starting another heavy job. Leave other sessions' processes alone.
 
-Keep the queue around the build only. For device comparisons, follow the
-[device parity instructions](../tools/vitro-parity/README.md#device-parity-on-metis-before-you-push)
-so drawing on an emulator doesn't hold a build slot. To reproduce a timing or memory failure,
+For [device comparisons](../tools/vitro-parity/README.md#device-parity-on-metis-before-you-push),
+`device.sh` builds under a separate lock (`/tmp/gw-heavy.lock`) outside the two slots, so check
+available memory first and run it without wrapping it in `gw-gradle`.
+
+To reproduce a timing or memory failure,
 use the CI job's worker settings on an idle runner.
 
 ## Only what a change needs
