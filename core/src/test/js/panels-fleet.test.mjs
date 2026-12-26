@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { backupOf, can, fileName, identify, installShard, matrix, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
+import { backupOf, can, drawn, fileName, identify, installShard, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -32,9 +32,22 @@ test('a panel is fine, needs a look, or could be better, and says what about it,
   assert.equal(verdict(panel('E', [], { health: undefined, old: true })).tone, 'work');
 });
 
-test('the count at the top: fine, needing a look, and still answering are apart', () => {
+test('the headline: what needs a look and what is still answering are apart; an update that is ready is no trouble', () => {
   const asking = { reach: { state: 'asking' } };
-  assert.deepEqual(tally([panel('A'), panel('B'), panel('C', [], { reach: { state: 'down', why: '' } }), asking]), { fine: 2, look: 1, asking: 1 });
+  const down = panel('C', [], { reach: { state: 'down', why: 'No answer.' } });
+  const update = panel('D', [], { health: health({ update: { version: '1.3.0', installing: false } }) });
+  assert.deepEqual(tally([panel('A'), panel('B'), down, update, asking]), { look: [down], asking: 1 });
+  assert.equal(needs(update), false);
+  assert.deepEqual(looksFirst([asking, panel('A'), update, down]).map((p) => p.name), ['C', undefined, 'A', 'D'], 'the ones to look at first, the rest as they came');
+});
+
+test('a panel is drawn in its own shape, and twice as wide as high until it says one', () => {
+  const of = (aspect) => drawn(panel('A', [], { health: health({ aspect }) }));
+  assert.deepEqual(of(undefined), [112, 56]);
+  assert.deepEqual(of(1), [92, 92]);
+  assert.deepEqual(of(0.625), [58, 92], 'upright');
+  assert.deepEqual(of(40), [112, 28], 'an odd answer still draws');
+  assert.deepEqual(of('x'), [112, 56]);
 });
 
 test('nothing goes to a panel that is not local, trusted and read', async () => {

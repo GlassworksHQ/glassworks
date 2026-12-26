@@ -830,7 +830,7 @@ async function signInAndCopy() {
   await shot('07-not-admin');
   // Sign out while Home Assistant won't take the revoke: the page says the sign-in may stay active, and Try again ends it.
   revokeOk = false;
-  await js("document.querySelector('[data-f=signout]').click()");
+  await js("[...document.querySelectorAll('.main button')].find((b) => b.textContent === 'Sign out').click()");
   await until("document.querySelector('#gw-list .note')?.textContent.includes(\"didn't confirm it ended the sign-in\")", 'the revoke warning');
   await shot('10-sign-out-not-confirmed');
   revokeOk = true;
@@ -840,7 +840,7 @@ async function signInAndCopy() {
   admin = true;
   await js("document.querySelector('#gw-list button').click()");
   await until("[...document.querySelectorAll('#gw-list .chip')].some((c) => c.textContent === 'Asking')", 'a panel still being read');
-  await js("document.querySelector('[data-f=signout]').click()");
+  await js("[...document.querySelectorAll('.main button')].find((b) => b.textContent === 'Sign out').click()");
   await sleep(2500);
   assert.ok(await js("document.querySelector('#gw-list .note')?.textContent.includes('Sign in with a Home Assistant administrator') && !document.querySelector('#gw-list .chip') && document.getElementById('gw-copy').hidden"),
     'still signed out after the slow panel answered');
@@ -889,7 +889,7 @@ async function signInAndCopy() {
   assert.equal(await pages(), pagesBefore + 1, 'the click reserved a tab');
   forgetHeld = Promise.withResolvers();
   const forgetsBefore = forgetCsrfs.length;
-  await js("document.querySelector('[data-f=signout]').click()");
+  await js("[...document.querySelectorAll('.main button')].find((b) => b.textContent === 'Sign out').click()");
   // While the panel ends it, there is no second Sign out to click: one attempt decides what the page shows next.
   await until("document.querySelector('#gw-list .note')?.textContent === 'Signing out…'", 'signing out');
   assert.ok(!(await js("!!document.querySelector('[data-f=signout]')")), 'no second Sign out while the first waits');
@@ -994,7 +994,7 @@ async function signInAndCopy() {
   // Sign out there, and the panel confirms: Continue, with no question to the panel after it (2026-11-19 run's 404).
   const accessBeforeSignOut = accessAsked;
   forgetOk = true;
-  await js("document.querySelector('[data-f=signout]').click()");
+  await js("[...document.querySelectorAll('.main button')].find((b) => b.textContent === 'Sign out').click()");
   await until("[...document.querySelectorAll('#gw-list button')].some((b) => b.textContent.startsWith('Continue with Home Assistant'))", 'Continue after a confirmed sign-out');
   await sleep(300);
   assert.equal(accessAsked, accessBeforeSignOut, 'no renewal asked after the panel ended its sign-in');

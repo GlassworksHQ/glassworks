@@ -64,6 +64,7 @@ class ManageFleetTest {
         val h = get(ManageFleet.HEALTH).json()
         assertEquals("S1 Plus", h.getString("frame"))
         assertEquals("3 days, 4 h", h.getString("up").removePrefix("up "))
+        assertEquals("its shape, for its drawing", 2.0, h.getDouble("aspect"), 0.001)
         assertEquals(listOf("ok", "ok", "ok", "off"), (0 until 4).map { h.getJSONArray("tiles").getJSONObject(it).getString("tone") })
         // Only what's wrong: a pane that's off, or whose hardware isn't there, is as it should be.
         assertEquals(1, h.getJSONArray("panes").length())
