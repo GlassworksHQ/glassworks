@@ -25,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 
 /** How often button-card's own keyframes run: once, unless `animation` gives a count or `infinite` (#3804). */
@@ -33,16 +34,20 @@ import java.time.Duration
 class ButtonCardAnimationTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    /** Time goes on only with [frames]: else a blink has run its times before anyone looks. */
+    /**
+     * Time goes on only with [frames]: else a blink has run its times before anyone looks. A minute after the start, as an animation that
+     * seems to have begun before the clock did ([halfway]) begins anew.
+     */
     private fun stopTheClock() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(1))
     }
 
     /** A few frames, in which a blink of some seconds hardly gets on. */
     private fun frames() = shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(48))
 
-    /** Moves a blink on to its middle, once it's really going: before its first frame it would begin anew. */
+    /** Moves a blink on to its middle, once it's going. */
     private fun ObjectAnimator.halfway() {
         repeat(20) { if (animatedFraction == 0f) frames() }
         assertTrue("it's going", isStarted && animatedFraction > 0f)
