@@ -62,7 +62,7 @@ private fun TileCardView.templateContentPx(m: MushroomTemplateViews): Float {
         vertical -> max(56f, 10f + icon + (if (icon > 0f && lines > 0f) 10f else 0f) + lines + 10f)
         // `.content:has(.multiline)`: 10 px over and under; one line's 36.8 px have room in the 56.
         config.raw.optBoolean("multiline_secondary", false) -> max(56f, 10f + max(icon, lines) + 10f)
-        else -> 56f
+        else -> max(56f, lines)
     }
     val column = m.row.parent as? FeatureColumn
     if (column != null && column.childCount > 1) {
