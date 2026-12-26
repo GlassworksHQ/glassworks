@@ -80,6 +80,9 @@ class CornerHintTest {
         h.dashboardDrawn()
         assertTrue("shown (${h.state()})", h.hint()?.isShowing == true)
         val d = h.activity.resources.displayMetrics.density
+        repeat(SettingsMenu.CORNER_TAPS - 1) { tap(h.activity.window.decorView, 20 * d, 20 * d); assertEquals("a dot for each", it + 1, h.hint()!!.filled) }
+        h.advance(SettingsMenu.CORNER_WINDOW_MS + 100)
+        assertEquals("too slow: from the start again", 0, h.hint()!!.filled)
         repeat(SettingsMenu.CORNER_TAPS) { tap(h.activity.window.decorView, 20 * d, 20 * d) }
         h.idle()
         assertTrue("five taps in the corner open the menu", h.menu().isShowing)

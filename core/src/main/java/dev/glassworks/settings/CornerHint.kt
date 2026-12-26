@@ -24,7 +24,8 @@ import dev.glassworks.ui.Inter
 /**
  * Teaches the settings gesture once. After setup finishes on a screen that takes a tap, a ring pulses over the
  * top-left corner ([SettingsMenu.CORNER_DP]) and a card beside it says that tapping there five times opens settings.
- * It stays until Got it, or until the gesture opens the menu, and then never comes back ([due]).
+ * It can be tried right there: a dot fills for each tap ([tapped]). It stays until Got it, or until the gesture opens the
+ * menu, and then never comes back ([due]).
  *
  * A frame without touch (the Mirror) never shows it, since nobody can tap there. Only Got it takes a touch: the rest
  * goes through to the dashboard, taps in the corner included, so the gesture works with the hint up. Main thread only.
@@ -49,6 +50,7 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     private val heading = g.text(17f, TX, Inter.MEDIUM)
     private val detail = g.text(14.5f, MU).apply { setLineSpacing(0f, 1.2f) }
+    private val dots = Dots(context)
     private val card = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         // Opaque night glass, as the notifications' cards: it reads the same on a light dashboard and a dark one.
@@ -61,6 +63,7 @@ class CornerHint(context: Context) : FrameLayout(context) {
         setPadding(px(20f), px(18f), px(20f), px(18f))
         addView(heading)
         addView(detail, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(6f) })
+        addView(dots, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(13f) })
         addView(gotIt, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
     }
 
@@ -87,6 +90,21 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     val isShowing: Boolean get() = visibility == View.VISIBLE
 
+    /** The corner was tapped, for the [n]th time in a row (0: somewhere else): a dot fills for each, and the ring says it felt it. */
+    fun tapped(n: Int) {
+        if (!isShowing) return
+        dots.filled = n
+        if (n > 0) ring.felt()
+        // They count for so long from the first of them on.
+        if (n <= 1) removeCallbacks(startOver)
+        if (n == 1) postDelayed(startOver, SettingsMenu.CORNER_WINDOW_MS)
+    }
+
+    private val startOver = Runnable { dots.filled = 0 }
+
+    /** How many of its dots are full (tests). */
+    val filled: Int get() = dots.filled
+
     /** Shows it (the ring pulses a few times, then rests), or hides it. */
     fun show(on: Boolean) {
         if (on) {
@@ -96,7 +114,36 @@ class CornerHint(context: Context) : FrameLayout(context) {
         }
         if (on == isShowing) return
         visibility = if (on) View.VISIBLE else View.GONE
+        removeCallbacks(startOver)
+        dots.filled = 0
         if (on) ring.pulse() else ring.stop()
+    }
+
+    /** One for each tap it takes. */
+    private class Dots(context: Context) : View(context) {
+        private val dp = resources.displayMetrics.density
+        private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dp; color = Color.argb(85, 255, 255, 255) }
+        private val full = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.SKY }
+
+        var filled = 0
+            set(v) { if (field != v) { field = v; invalidate() } }
+
+        init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(((SIZE + (SettingsMenu.CORNER_TAPS - 1) * STEP) * dp).toInt(), (SIZE * dp).toInt())
+
+        override fun onDraw(canvas: Canvas) {
+            for (i in 0 until SettingsMenu.CORNER_TAPS) {
+                val x = (SIZE / 2 + STEP * i) * dp
+                val r = SIZE / 2 * dp
+                if (i < filled) canvas.drawCircle(x, r, r, full) else canvas.drawCircle(x, r, r - line.strokeWidth / 2, line)
+            }
+        }
+
+        private companion object {
+            const val SIZE = 11f
+            const val STEP = 20f
+        }
     }
 
     /** The ring over the corner: sky to violet, the brand's "lit", with a few pulses that grow out of it. */
@@ -141,7 +188,18 @@ class CornerHint(context: Context) : FrameLayout(context) {
             }
         }
 
+        private val rest = fill.alpha
+        private var glow: ValueAnimator? = null
+
+        /** A finger was on it. */
+        fun felt() {
+            glow?.cancel()
+            fun at(v: Float) { fill.alpha = (rest + (150 - rest) * v).toInt(); invalidate() }
+            glow = ValueAnimator.ofFloat(1f, 0f).apply { duration = 380; addUpdateListener { at(it.animatedValue as Float) }; start() }
+        }
+
         fun stop() {
+            glow?.cancel()
             anim?.cancel()
             anim = null
             phase = -1f

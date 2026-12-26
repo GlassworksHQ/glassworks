@@ -1663,13 +1663,16 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                     cornerTaps = 0
                     firstCornerTapAt = now
                 }
-                if (++cornerTaps >= SettingsMenu.CORNER_TAPS) {
+                cornerTaps++
+                if (cornerHintAdded) cornerHint.tapped(cornerTaps)
+                if (cornerTaps >= SettingsMenu.CORNER_TAPS) {
                     cornerTaps = 0
                     cornerHintDone() // the gesture is known now, whether or not the hint ever showed
                     showSettings()
                 }
             } else {
                 cornerTaps = 0
+                if (cornerHintAdded) cornerHint.tapped(0)
             }
         }
         return super.dispatchTouchEvent(ev)
