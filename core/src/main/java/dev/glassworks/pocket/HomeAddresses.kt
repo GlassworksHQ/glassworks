@@ -45,14 +45,23 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         /** [url] is the home's from now on, [where]. [plain]: someone typed its "http://". */
         fun set(where: Where, url: String, plain: Boolean)
 
-        /** The home's Home Assistant is at [url] now, and nothing answers where it was: its login page there. */
-        fun signInThere(url: String, plain: Boolean)
+        /** Nothing can say whether [url] is the home's Home Assistant: its login page there. */
+        fun signInThere(where: Where, url: String, plain: Boolean)
 
         /** Whether Home Assistant has said which addresses it has. */
         fun heard(): Boolean
 
         /** Nothing typed any more: what Home Assistant says of itself, if it says one. */
         fun forget()
+
+        /** The Wi-Fi that the phone is on, if that isn't known as the home's for sure. */
+        fun mayBeHere(): HomeNetwork?
+
+        /** Someone says that [on] is the home's, which they were asked about. False when the phone is on another one by now. */
+        fun here(on: HomeNetwork): Boolean
+
+        /** Whether the phone's VPN leads to the address at home. */
+        fun vpn(home: Boolean)
 
         /** The sign at the top, which does what Android's Back does. */
         fun back()
@@ -135,6 +144,12 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
     private fun says(words: String, ink: Int = c.mu, sp: Float = 15f, under: Int = 16) = ui.text(sp, ink).apply { text = words; setLineSpacing(px(3).toFloat(), 1f) }
         .also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(under) }) }
 
+    /** Good to know of an address that works: quiet, with an open lock. Red is only for what keeps one from being saved. */
+    private fun caution(words: String, sp: Float): View = LinearLayout(context).apply {
+        addView(PocketSettings.Sign(context, PocketSettings.Sign.OPEN, c.mu).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }, LayoutParams(px(16), px(16)).apply { marginEnd = px(7) })
+        addView(ui.text(sp, c.mu).apply { text = words; setLineSpacing(px(2).toFloat(), 1f) }, LayoutParams(0, WRAP_CONTENT, 1f))
+    }
+
     // ---- both of them
 
     private fun both() {
@@ -160,13 +175,43 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                 addView(ui.text(16f).apply { text = url ?: T("pocket.addresses.none") }, top(6))
                 addView(ui.text(12.5f, c.mu).apply { text = from; setLineSpacing(px(2).toFloat(), 1f) }, top(4))
                 if (url != null && where != h.where && h.other?.checked != true) addView(ui.text(12.5f, c.mu).apply { text = T("pocket.addresses.unchecked"); setLineSpacing(px(2).toFloat(), 1f) }, top(4))
-                if (where == Where.AWAY && readable(url)) addView(ui.text(12.5f, rose).apply { text = T("pocket.addresses.plain"); setLineSpacing(px(2).toFloat(), 1f) }, top(6))
+                val only = url?.takeIf { where == Where.AWAY }?.let { if (HomeReach.onlyAtHome(h, it)) T("pocket.reach.homeOnly") else if (HomeReach.needsVpn(h, it)) T("pocket.reach.vpnOnly") else null }
+                if (only != null) addView(ui.text(12.5f, c.mu).apply { text = only; setLineSpacing(px(2).toFloat(), 1f) }, top(4))
+                if (where == Where.AWAY && readable(url)) addView(caution(T("pocket.addresses.plain"), 12.5f), top(6))
                 isFocusable = true
                 background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(OverlayLook.withAlpha(c.tx, 0.12f)), ui.surface(16f), ui.surface(16f, Color.WHITE, Color.TRANSPARENT))
                 saysButton()
                 setOnClickListener { show(where) }
             }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(10) })
         }
+        if (h.atHome != null) vpn(h.vpnHome)
+        actions.mayBeHere()?.let { on -> body.addView(ui.ghost(T("pocket.reach.here")).apply { setOnClickListener { if (!actions.here(on)) show(null) } }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(14) }) }
+    }
+
+    /** Only someone who has a VPN into the house knows that it leads there. */
+    private fun vpn(on: Boolean) {
+        val toggle = ui.toggle(on).apply { isClickable = false; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+        body.addView(LinearLayout(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = px(56)
+            setPadding(px(16), px(10), px(16), px(10))
+            addView(LinearLayout(context).apply {
+                orientation = VERTICAL
+                addView(ui.text(15f).apply { text = T("pocket.reach.vpn") })
+                addView(ui.text(12.5f, c.mu).apply { text = T("pocket.reach.vpn.body"); setLineSpacing(px(2).toFloat(), 1f) }, top(4))
+            }, LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = px(14) })
+            addView(toggle)
+            isFocusable = true
+            accessibilityDelegate = object : AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.className = "android.widget.Switch"
+                    info.isCheckable = true
+                    @Suppress("DEPRECATION") info.isChecked = toggle.checked
+                }
+            }
+            setOnClickListener { toggle.checked = !toggle.checked; actions.vpn(toggle.checked) }
+        }, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
     private fun top(dp: Int) = LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(dp) }
@@ -197,13 +242,13 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
             setPadding(px(16), px(15), px(16), px(15))
         }
         body.addView(field, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(8) })
-        val plain = says(T("pocket.addresses.plain"), rose, 13.5f, 4)
+        val plain = caution(T("pocket.addresses.plain"), 13.5f).also { body.addView(it, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = px(6) }) }
         val wrong = says("", rose, 13.5f, 6).apply { visibility = GONE; accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
         fun plainly() = field.text.toString().trim().startsWith("http://", ignoreCase = true)
         val save = ui.primary(T("pocket.addresses.save"))
-        // The one the app uses, and its Home Assistant isn't there any more: a sign-in at the new one is all that's left.
+        // Its Home Assistant can't be asked, or takes the sign-in nowhere else: a sign-in there is all that's left.
         var there: String? = null
-        val signIn = ui.ghost(T("pocket.addresses.signIn")).apply { visibility = GONE; setOnClickListener { there?.let { actions.signInThere(it, plainly()) } } }
+        val signIn = ui.ghost(T("pocket.addresses.signIn")).apply { visibility = GONE; setOnClickListener { there?.let { actions.signInThere(where, it, plainly()) } } }
         fun offer(url: String?) { there = url; signIn.visibility = if (url == null) GONE else VISIBLE }
         fun say(words: String?) { wrong.text = words.orEmpty(); wrong.visibility = if (words == null) GONE else VISIBLE }
         fun typed() { say(null); offer(null); plain.visibility = if (where == Where.AWAY && TypedAddress.candidates(field.text.toString()).any(::readable)) VISIBLE else GONE }
@@ -232,13 +277,13 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
                 val used = where == h.where
                 when (found) {
                     is Checked.Same -> {
-                        if (found.url != now) actions.set(where, found.url, plainly())
+                        if (found.url != now || plainly() && (if (where == h.where) h.address else h.other)?.plain != true) actions.set(where, found.url, plainly())
                         show(null)
                     }
                     Checked.Another -> say(T("pocket.addresses.another"))
                     Checked.HomeOnly -> say(T("pocket.addresses.localUser"))
-                    is Checked.Bound -> { say(T("pocket.addresses.bound", "host" to found.host)); if (used) offer(found.url) }
-                    is Checked.CantAsk -> { say(if (used) T("pocket.addresses.moved") else T("pocket.addresses.cantAsk")); if (used) offer(found.url) }
+                    is Checked.Bound -> { say(T("pocket.addresses.bound", "host" to found.host)); offer(found.url) }
+                    is Checked.CantAsk -> { say(if (used) T("pocket.addresses.moved") else T("pocket.addresses.cantAsk")); offer(found.url) }
                     Checked.NoAnswer -> say(if (where == Where.AT_HOME) T("pocket.addresses.noAnswer.home") else T("pocket.addresses.noAnswer.away"))
                 }
             }
