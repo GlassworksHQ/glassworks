@@ -161,7 +161,7 @@ object EntityFilterConfig {
         prepareEntries(raw).filter { it.matches(lookup) }.map { it.stripped }
 
     /** hui-entity-filter-card's `_baseCardConfig`: `{type: "entities", entities: [], ...config.card}`. */
-    private fun baseCard(raw: JSONObject): JSONObject {
+    internal fun baseCard(raw: JSONObject): JSONObject {
         val inner = JSONObject().put("type", "entities").put("entities", JSONArray())
         raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
         return inner.apply { if (!takesEntities(this)) remove("entities") }

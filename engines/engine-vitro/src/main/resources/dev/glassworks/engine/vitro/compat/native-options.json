@@ -1482,10 +1482,23 @@
       "list": {
         "anyOf": [
           "@stateEntity",
-          {"keys": {"type": "any", "entity": "@stateEntity", "name": "@name", "icon": "any", "color": {"anyOf": ["@cssColor", {"values": [""]}]}, "show_name": "@displayFlag", "show_state": "@displayFlag", "show_icon": "@displayFlag", "show_entity_picture": {"values": [false]}, "state_content": {"list": "@stateContent"}, "display_type": {"values": ["standard"]}, "tap_action": "@haAction", "hold_action": "@haAction", "double_tap_action": "@haAction", "visibility": "@visibility", "state_filter": "@badgeStateFilter", "conditions": {"list": "@filterCondition", "array": true}}, "required": ["entity"]}
+          {"by": "type", "default": "entity", "cases": {
+            "entity": "@filterEntityBadge",
+            "power-total": "@filterEnergyBadge",
+            "gas-total": "@filterEnergyBadge",
+            "water-total": "@filterEnergyBadge"
+          }}
         ]
       },
       "array": true
+    },
+    "filterEntityBadge": {
+      "note": "hui-entity-filter-badge builds {type: 'entity', ...badgeConfig}. The row's type wins. Its entity and filter keys select the row, then the badge reads its own options.",
+      "keys": {"type": "any", "entity": "@stateEntity", "name": "@name", "icon": "any", "color": {"anyOf": ["@cssColor", {"values": [""]}]}, "show_name": "@displayFlag", "show_state": "@displayFlag", "show_icon": "@displayFlag", "show_entity_picture": {"values": [false]}, "state_content": {"list": "@stateContent"}, "display_type": {"values": ["standard"]}, "tap_action": "@haAction", "hold_action": "@haAction", "double_tap_action": "@haAction", "visibility": "@visibility", "state_filter": "@badgeStateFilter", "conditions": {"list": "@filterCondition", "array": true}}, "required": ["entity"]
+    },
+    "filterEnergyBadge": {
+      "keys": {"type": "any", "entity": "@stateEntity", "title": "text", "collection_key": "@energyKey", "visibility": "@visibility", "state_filter": "@badgeStateFilter", "conditions": {"list": "@filterCondition", "array": true}},
+      "required": ["entity"]
     },
     "badgeStateFilter": {
       "list": {"anyOf": ["text", {"by": "operator", "default": "(unset)", "why": "only HA's evaluateStateFilter operators are drawn, and a regex only in the card", "cases": {"==": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, "!=": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, "<=": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, "<": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, ">=": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, ">": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, "in": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}, "not in": {"keys": {"operator": "any", "value": "any", "attribute": "text"}}}}]},
