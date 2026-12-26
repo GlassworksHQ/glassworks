@@ -123,6 +123,7 @@ class AppearanceTest {
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertEquals("a lamp each", 6, Regex("""<button class="th[ "]""").findAll(page).count())
         assertEquals("only the picked one lit", 1, Regex("""<i class="lamp">""").findAll(page).count())
+        assertTrue("four to a row on a phone, as these names fit", page.contains("--n:6;--m:4"))
         assertTrue("the default", page.contains("""<button class="th on" type="submit" name="value" value="glassworks/dark" aria-pressed="true" aria-label="Glassworks, Default""""))
         assertTrue("another keeps the dark that's picked", page.contains("""value="dune/dark" aria-pressed="false""""))
         assertTrue(page.contains("""value="glassworks/light" aria-pressed="false">Light</button>""") && page.contains("""value="glassworks/dark" aria-pressed="true">Dark</button>"""))
