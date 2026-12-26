@@ -436,6 +436,7 @@ class SetupOverlay(
         words.under = shape.over || ends
         column.fromTop = ends || (shape.over && (at == shape.words || letters >= StageShape.LARGE_LETTERS))
         column.centered = ends
+        column.beside = shape.over && !column.fromTop
         write(ends, at.width / words.size, letters)
         val area = words.layoutParams as LayoutParams
         area.leftMargin = (at.x * dp).toInt()
@@ -1128,6 +1129,9 @@ class SetupOverlay(
     private var trouble = false
     private var low = false
 
+    /** What of the step's words may go where it's tight ([SetupColumn.spare]). */
+    private var spare: View? = null
+
     private val measures = lazy { SetupMeasure(stage, lamp, words, object : SetupMeasure.Screen {
         override var can by this@SetupOverlay::can
         override fun picture(then: (Bitmap?) -> Unit) = takePicture(then)
@@ -1207,9 +1211,10 @@ class SetupOverlay(
         used.clear()
         used += cardBody
         val heldBefore = held
-        held = null; seeks = false; trouble = false; low = false
+        held = null; seeks = false; trouble = false; low = false; spare = null
         val waited = primary.waits
         drawStep(m, entered = stepChanged || shown() != before)
+        column.spare = spare
         if (trouble != dotted(cardTitle)) cardTitle.text = cardTitle.text.toString().let { if (trouble) RoseDot.before(it, g.dp) else it }
         // The words' place depends on it.
         if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass) words.requestLayout()
@@ -1504,6 +1509,7 @@ class SetupOverlay(
         // Shared with the hotspot's card, so it may be there still.
         if (waiting.parent !== addSteps) { (waiting.parent as? ViewGroup)?.removeView(waiting); addSteps.addView(waiting, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) }) }
         showPhone(steps)
+        spare = cardBody
         return addSteps
     }
 

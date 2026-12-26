@@ -39,7 +39,7 @@ class SetupShapesTest {
         val wrong = ArrayList<String>()
         SetupScenes(w, h, frame) { name, s ->
             seen += name
-            for (check in listOf(::whole, ::wayOn, ::spoken)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
+            for (check in listOf(::whole, ::wayOn, ::spoken, ::nothingCut)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
         }.all()
         assertEquals(emptyList<String>(), wrong)
         assertEquals("every scene: $seen", SetupScenes.COUNT, seen.size)
@@ -57,6 +57,13 @@ class SetupShapesTest {
 
     /** The scenes that go on by themselves, or by something on a row or on a phone. */
     private val byThemselves = setOf("02a", "02b", "02d", "02e", "02f", "02g", "02i", "02m", "03", "03b", "03f", "05", "05b", "05c", "05d", "05e", "06", "07", "14")
+
+    /** Only a list, or tiles, may be longer than the screen; everything else is there at once, at the usual size of letters. */
+    private fun nothingCut(at: String, s: View, w: Int, h: Int) {
+        if (s.resources.configuration.fontScale > 1f || at.substringBefore('-') in listOf("02d", "02e", "02f", "02g", "02m", "03f", "08", "09", "10", "10b", "10c", "11", "12", "13")) return
+        val scroll = SetupEyes.scroll(s)
+        assertTrue("$at: something is cut off", !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1))
+    }
 
     private fun spoken(at: String, s: View, w: Int, h: Int) {
         val dp = s.resources.displayMetrics.density

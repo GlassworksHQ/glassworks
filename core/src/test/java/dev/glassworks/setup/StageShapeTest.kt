@@ -51,6 +51,16 @@ class StageShapeTest {
                 val b = s.wordsHeld
                 assertFalse("$at: $what lies over the words", x < b.x + b.width - 1 && x + p.x > b.x + 1 && y < b.y + b.height - 1 && y + p.y > b.y + 1)
             }
+            // What stands up comes from the stack: it's there under it, large enough to see, with room for the beam.
+            s.hold?.let { p ->
+                on("the stack under it", p.x - 52 * p.unit, p.y - 49 * p.unit, 104 * p.unit, 98 * p.unit)
+                val low = s.held.y + maxOf(s.code, s.phone.y, s.dashboard.y) / 2
+                assertTrue("$at: the stack touches what it holds up", p.y - 49 * p.unit >= low + 8)
+                val b = s.wordsHeld
+                assertFalse("$at: the stack lies over the words", p.x + 52 * p.unit > b.x && p.x - 52 * p.unit < b.x + b.width && p.y + 49 * p.unit > b.y && p.y - 49 * p.unit < b.y + b.height)
+                assertTrue("$at: the stack is ${98 * p.unit} high", 98 * p.unit >= 36)
+            } ?: assertTrue("$at: only small screens with large letters go without", letters >= StageShape.LARGE_LETTERS && s.over)
+            assertTrue("$at: the code is ${s.code} wide", s.code >= if (letters > 1f) 120f else 140f)
             // The stack is 104 units wide and about 98 high.
             for ((what, p) in listOf("the stack" to s.rest, "the large stack" to s.big, "the last stack" to s.end)) on(what, p.x - 52 * p.unit, p.y - 49 * p.unit, 104 * p.unit, 98 * p.unit)
         }

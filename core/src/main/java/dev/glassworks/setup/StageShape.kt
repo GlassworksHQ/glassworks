@@ -32,7 +32,7 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
     val rest = spot(on.rest)
     val big = spot(on.big)
 
-    /** Null: what's held up takes the stack's place, and the stack isn't there meanwhile. */
+    /** Null, with large letters on a small screen: what's held up takes the stack's place, and the stack isn't there meanwhile. */
     val hold: Spot? = on.hold?.let(::spot)
 
     /** Where the welcome has its stack, and setup its last scene. */
@@ -87,9 +87,9 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
             Box(482f, 20f, 430f, 440f), Spot(480f, 158f, 1.86f), 312f, 52f, Point(236f, 480f), Point(480f, 480f),
         )
         private val SQUARE = Laid(
-            480f, 480f, Spot(240f, 82f, .8f), Spot(240f, 88f, 1f), null, Point(122f, 240f), 190f, Point(136f, 243f), Point(190f, 190f),
+            480f, 480f, Spot(240f, 82f, .8f), Spot(240f, 88f, 1f), Spot(122f, 390f, .75f), Point(122f, 178f), 180f, Point(130f, 232f), Point(190f, 190f),
             Box(28f, 146f, 424f, 330f), Spot(240f, 166f, 1.7f), 312f, 38f, Point(240f, 132f), Point(240f, 282f),
-            Point(122f, 392f), Box(238f, 16f, 218f, 448f), .92f, over = true,
+            Point(122f, 436f), Box(238f, 16f, 218f, 448f), .92f, over = true,
         )
         private val WIDE = Laid(
             1280f, 800f, Spot(316f, 400f, 2.9f), Spot(316f, 400f, 3.3f), Spot(316f, 664f, 1.6f), Point(316f, 316f), 350f, Point(230f, 411f), Point(528f, 330f),
@@ -100,8 +100,8 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
             Box(110f, 740f, 580f, 520f), Spot(400f, 470f, 3f), 790f, 58f, Point(400f, 684f), Point(400f, 690f), scale = 1.28f, over = true,
         )
         private val PHONE = Laid(
-            390f, 760f, Spot(195f, 182f, 1.6f), Spot(195f, 178f, 1.75f), null, Point(195f, 160f), 232f, Point(156f, 278f), Point(143f, 279f),
-            Box(24f, 356f, 342f, 392f), Spot(195f, 280f, 2.2f), 474f, 46f, Point(195f, 316f), Point(195f, 420f), Point(195f, 322f), over = true,
+            390f, 760f, Spot(195f, 182f, 1.6f), Spot(195f, 178f, 1.75f), Spot(195f, 316f, .5f), Point(195f, 136f), 200f, Point(124f, 221f), Point(125f, 221f),
+            Box(24f, 356f, 342f, 392f), Spot(195f, 280f, 2.2f), 474f, 46f, Point(195f, 316f), Point(195f, 420f), Point(195f, 332f), over = true,
         )
 
         // With large letters. What isn't said here is as above.

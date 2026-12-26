@@ -44,7 +44,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         SetupPane(camera.setupChoice!!, camera.setupSteps, "camera"),
         SetupPane(radio.setupChoice, radio.setupSteps, "radio"),
     )
-    private val dashboards = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
+    private val dashboards = DashboardStep({ DashboardChoices("browser", listOf("Home", "Kitchen", "Energy"), "Home", mapOf("Home" to 0), mapOf("Home" to listOf("w2g", "2oo", "do"), "Kitchen" to listOf("mo", "2e"), "Energy" to listOf("gg", "d2"))) }, { false }, {}) { _, _ -> null }
     private val updates = SilentUpdatesStep({ SilentUpdates.UnknownAppsOff }, { false }, {})
     private val device = ThisDeviceStep({ ThisDeviceStep.Grants(home = true, admin = false) }, { false }, {}, { true }, { true }, updates)
     private val shards = ShardsInSetup({ listOf(PanelExtensions.Offer("photos", "Photos", "", listOf("network")), PanelExtensions.Offer("intercom", "Intercom", "", listOf("network", "microphone", "speaker")),

@@ -42,6 +42,27 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         addView(words, FrameLayout.LayoutParams(-1, -2))
     }
 
+    /** A line that may go where there's too little room: the rest says it too. */
+    var spare: View? = null
+        set(v) { if (field !== v) { spare(false); field = v; requestLayout() } }
+
+    /** Its own margin, while it's gone. */
+    private var spared = IntArray(0)
+
+    private fun spare(gone: Boolean) {
+        val p = spare?.layoutParams as? LinearLayout.LayoutParams ?: return
+        if (gone == spared.isNotEmpty()) return
+        if (gone) { spared = intArrayOf(p.topMargin); p.topMargin = 0; p.height = 0 } else { p.topMargin = spared[0]; p.height = -2; spared = IntArray(0) }
+        spare?.layoutParams = p
+    }
+
+    /** On a small screen the buttons come closer before anything scrolls; beside the stack the gap is always the same. */
+    private val least get() = if (fromTop || beside) TIGHT_GAP else FOOT_GAP
+
+    /** The words have the narrow place beside what's held up, on a small screen. */
+    var beside = false
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
     /** What's between the words and the buttons. */
     private var gap = 0
 
@@ -88,8 +109,11 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         foot.measure(exactly(w), free)
         val buttons = foot.shown()
         rows.measure(exactly(w), free)
-        // Closer together where that saves the scroll.
-        gap = if (!buttons) 0 else if (rows.measuredHeight + px(FOOT_GAP) + foot.measuredHeight <= h) px(FOOT_GAP) else px(TIGHT_GAP)
+        fun fits(gap: Int) = rows.measuredHeight + (if (buttons) gap + foot.measuredHeight else 0) <= h
+        // What the rest says too goes before anything has to scroll.
+        if (spared.isNotEmpty()) { spare(false); rows.measure(exactly(w), free) }
+        if (!fits(px(least)) && spare != null) { spare(true); rows.measure(exactly(w), free) }
+        gap = if (!buttons) 0 else if (fits(px(FOOT_GAP))) px(FOOT_GAP) else px(least)
         val under = if (buttons) foot.measuredHeight + gap else 0
         footScrolls = buttons && (h - under) < px(LEAST_ROOM)
         val home: ViewGroup = if (footScrolls) words else this
