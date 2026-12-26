@@ -258,10 +258,10 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
 
     /** Made while [rows] may not be yet (the headers are the card's first fields). */
     private fun sectionTitle(): TextView = if (modern) {
-        extLabel(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale) }
+        extLabel(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14f * ctx.theme.fontScale) }
     } else {
         // Its longest word stays whole beside the menu, as a flex item's does.
-        cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { todoSpacing(modern, 14f) }
+        cssBlockText(ctx, 14f, ctx.theme.primaryTextColor, ctx.pageWeight(PageWeight.MEDIUM)).apply { todoSpacing(modern, 14f) }
     }
 
     private fun headerRow() = if (modern) TodoHeaderRow(ctx.context) else LinearLayout(ctx.context)
