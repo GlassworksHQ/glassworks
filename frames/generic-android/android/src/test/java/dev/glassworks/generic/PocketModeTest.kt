@@ -1772,6 +1772,20 @@ class PocketModeTest {
     private fun closes() = GeckoShadows.events.count { it.endsWith(".close") }
 
     /** The page has a token of its own, and would go on sending it to the address at home, wherever the phone is by then. */
+    @Test fun aPageAtHomeClosesAlsoWhenSomethingAskedAboutAnotherHome() {
+        atHome()
+        drawn()
+        val (_, cabin) = twoPlaces()
+        KioskPrefs(app).homes!!.run { signInNow(get(cabin)!!) } // a check of the home that was open before, say
+        val before = closes()
+        on("cafe")
+        networkSays()
+        pass(48)
+        assertEquals("${loads()}", before + 1, closes())
+        pass(1_500)
+        assertTrue(loads().toString(), loads().last().startsWith("$remote/"))
+    }
+
     @Test fun aPageAtHomeClosesAsSoonAsThePhoneLeavesAlsoInTheBackground() {
         val a = atHome()
         drawn()

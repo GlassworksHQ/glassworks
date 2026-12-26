@@ -157,9 +157,17 @@ object HomeReach {
     /** [mayCarry] now, on the network the phone is on. */
     internal fun allowed(context: Context, home: Home, url: String): Boolean = mayCarry(home, url, seen(home, HomeNetwork.now(context)))
 
-    /** The way to [home] that's in use, or the one that's right now if none is yet. */
-    internal fun inUse(context: Context, homes: Homes, home: Home): Way =
-        using?.takeIf { it.home == home.id && it.fits(homes, home) }?.way ?: settle(context, homes, home)
+    /**
+     * The way to [home] that's in use, or the one that's right now if none is yet. Only the open home's is kept, and only while
+     * nobody else has settled one: a thread that still asks about another home, or that was slow, mustn't make the app forget
+     * where its page is. That page would stay when the phone leaves its network ([noLonger]).
+     */
+    internal fun inUse(context: Context, homes: Homes, home: Home): Way {
+        val was = using
+        was?.takeIf { it.home == home.id && it.fits(homes, home) }?.let { return it.way }
+        val open = homes.current?.id == home.id
+        return look(context, homes, home).also { way -> if (open) synchronized(this) { if (using === was) using = Using(home.id, way) } }
+    }
 
     /** An address that isn't the home's any more is nothing to go on with. */
     private fun Using.fits(homes: Homes, home: Home) = way !is Way.At || isIts(homes, home, way.url)
@@ -168,7 +176,7 @@ object HomeReach {
     internal fun isIts(homes: Homes, home: Home, url: String) = url == homes.reach(home) || url == home.base || url == home.other?.url
 
     /** Looks where [home] is reached now, and uses that from here on. */
-    internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { using = Using(home.id, it) }
+    internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { way -> synchronized(this) { using = Using(home.id, way) } }
 
     internal fun look(context: Context, homes: Homes, home: Home): Way {
         val net = HomeNetwork.now(context)
