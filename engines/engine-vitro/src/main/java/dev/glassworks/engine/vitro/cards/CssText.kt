@@ -53,6 +53,13 @@ internal fun cssText(
  */
 internal fun CharSequence.collapses(): Boolean = all { it == ' ' || it == '\t' || it == '\n' }
 
+/**
+ * [collapses] for the text this view shows, which on a right-to-left page can start with the mark that [CssBlockText] puts
+ * before it. An empty one has no line either.
+ */
+internal val TextView.hasNoLine: Boolean
+    get() = text.let { t -> (if (t.startsWith('\u200F') || t.startsWith('\u200E')) t.subSequence(1, t.length) else t).collapses() }
+
 /** This name, or an empty one where the browser shows none ([collapses]). */
 internal fun String.orNoLine(): String = if (collapses()) "" else this
 
@@ -67,7 +74,7 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
     val baseline = if (gecko) CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, total) else Float.NaN
-    val none = tv.text.isNotEmpty() && tv.text.collapses()
+    val none = tv.text.isNotEmpty() && tv.hasNoLine
     // One line of no height: Android starts another at a line feed.
     val text = android.text.SpannableString(if (none) " " else tv.text)
     val box = if (none) CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, 0f, 0f))

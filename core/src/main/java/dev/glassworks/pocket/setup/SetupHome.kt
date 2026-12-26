@@ -38,8 +38,10 @@ internal class SetupHome(
     val dashboard: String? = null,
     /** Which of the app's homes it is, once it's one of them ([add]). */
     val id: String? = null,
+    /** Someone typed its "http://" ([dev.glassworks.pocket.HomeAddress.plain]). */
+    val plain: Boolean = false,
 ) {
-    fun with(name: String = this.name, auth: StoredAuth? = this.auth, dashboard: String? = this.dashboard, id: String? = this.id) = SetupHome(url, source, name, auth, dashboard, id)
+    fun with(name: String = this.name, auth: StoredAuth? = this.auth, dashboard: String? = this.dashboard, id: String? = this.id) = SetupHome(url, source, name, auth, dashboard, id, plain)
 
     private val opensWith get() = dashboard?.let { "$url/$it" } ?: KioskPrefs.AUTO
 
@@ -50,13 +52,13 @@ internal class SetupHome(
          * be saved.
          */
         fun add(context: Context, home: SetupHome, space: String?): SetupHome? =
-            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true)?.let { home.with(id = it.id) }
+            KioskPrefs(context).homes?.add(home.url, home.source, home.name.ifEmpty { null }, home.opensWith, home.auth, space, adding = true, plain = home.plain)?.let { home.with(id = it.id) }
 
         /** Pocket: the home that was [add]ed and never opened, or null. Also null while the key store can't open its sign-in. */
         fun unfinished(context: Context): SetupHome? {
             val homes = KioskPrefs(context).homes ?: return null
             val home = homes.all.firstOrNull { it.adding } ?: return null
-            return SetupHome(home.base ?: return null, home.address?.source.orEmpty(), home.name.orEmpty(), homes.signIn(home.id) ?: return null, id = home.id)
+            return SetupHome(home.base ?: return null, home.address?.source.orEmpty(), home.name.orEmpty(), homes.signIn(home.id) ?: return null, id = home.id, plain = home.address?.plain == true)
         }
 
         /** Nobody wants [home], which was [add]ed: it goes, and its sign-in ends. Not once it has been opened. False when it couldn't be removed. */
@@ -84,7 +86,7 @@ internal class SetupHome(
             if (!save(context, home) || !PocketMode.choose(context, runtime, pocket = true)) return false
             FirstRun.done(context)
             val homes = KioskPrefs(context).homes
-            if (home.name.isNotEmpty()) homes?.current?.let { now -> homes.change(now.id) { it.copy(name = home.name) } }
+            homes?.current?.let { now -> homes.change(now.id) { h -> h.copy(name = home.name.ifEmpty { h.name }, addresses = h.addresses.map { if (it.url == home.url) it.copy(plain = home.plain) else it }) } }
             return true
         }
 

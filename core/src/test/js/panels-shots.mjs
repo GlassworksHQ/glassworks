@@ -230,6 +230,7 @@ async function handle(req, res) {
     res.on('close', () => { s.open = false; });
     return void stalled.push(s);
   }
+  if (u.pathname.startsWith('/manage/font/')) return send(res, 200, readFileSync(join(assets, 'inter.woff2')), 'font/woff2');
   if (u.pathname.startsWith('/manage/js/')) return send(res, 200, readFileSync(join(assets, u.pathname.slice(11))), 'text/javascript');
   // Slow, like a panel whose Home Assistant check takes a while: the page draws the others first.
   if (u.host === 'porch-panel.local:8099' && u.pathname === '/manage/api/settings') {

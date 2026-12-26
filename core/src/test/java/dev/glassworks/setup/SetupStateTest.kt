@@ -44,7 +44,7 @@ class SetupStateTest {
 
     @Test
     fun theSetupScreenCarriedAcrossTheRestartConnectsUntilTheSignInIsKnown() {
-        val d = SetupState.decide(afterRestart.copy(showing = true, afterOwnRestart = true))
+        val d = SetupState.decide(afterRestart.copy(showing = true, addressIsNew = true))
         assertTrue(d.show)
         assertEquals(SetupFlow.SIGNIN, d.step)
         assertTrue(d.signinChecking)
@@ -54,7 +54,7 @@ class SetupStateTest {
 
     @Test
     fun theSignInCheckEndsWhenThePageAnswersOrAfterAWhile() {
-        val up = afterRestart.copy(showing = true, afterOwnRestart = true)
+        val up = afterRestart.copy(showing = true, addressIsNew = true)
         // Home Assistant's login page: a sign-in is needed, asked at once
         SetupState.decide(up.copy(onAuthPage = true)).let { assertEquals(SetupFlow.SIGNIN, it.step); assertFalse(it.signinChecking) }
         // the dashboard with a session it has: no sign-in, and nothing else left
@@ -534,5 +534,49 @@ class SetupStateTest {
         assertEquals("Send Wi-Fi from a phone", d.improv.title)
         assertTrue(d.improv.actions.isEmpty())
         assertEquals("a touchscreen keeps Stop", listOf(WifiStep.Action.STOP), SetupState.decide(mirror.copy(input = Input.TOUCH)).improv.actions)
+    }
+
+    @Test
+    fun offlineWifiSetupStaysHiddenBehindSettingsPinUntilRequested() {
+        val offline = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true)
+        assertFalse("offline past grace does not open setup while PIN-locked", SetupState.decide(offline).show)
+        // A panel that was never set up still opens setup.
+        assertTrue(SetupState.decide(offline.copy(neverSetUp = true)).show)
+        // Explicit request from Settings (after entering the PIN) opens Wi-Fi setup right away, even within the grace.
+        val opened = SetupState.decide(offline.copy(offlineForMs = 5_000, wifiSetupLocked = false, wifiSetupRequested = true))
+        assertTrue(opened.show)
+        assertEquals(SetupFlow.WIFI, opened.step)
+        // Once the known network returns, setup finishes and clears.
+        val backOnline = SetupState.decide(offline.copy(online = true, offlineForMs = 0, showing = true, wifiSetupLocked = false, wifiSetupRequested = false))
+        assertFalse(backOnline.show)
+        assertEquals(SetupFlow.DONE, backOnline.step)
+    }
+
+    @Test
+    fun aSetupScreenThatIsUpGoesAwayOfflineBehindThePin() {
+        // Reviews on #4440: Sign in was up, Wi-Fi dropped, and the screen turned into Wi-Fi setup without the PIN.
+        val up = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true, showing = true)
+        assertFalse(SetupState.decide(up).show)
+        assertFalse("also when it hid for the panel's own login page", SetupState.decide(up.copy(showing = false, hidForPanelLogin = true)).show)
+        assertTrue("without the lock it stays", SetupState.decide(up.copy(wifiSetupLocked = false)).show)
+        assertTrue("a fresh panel has nothing to lock", SetupState.decide(up.copy(neverSetUp = true)).show)
+        val back = SetupState.decide(up.copy(online = true, offlineForMs = 0, signedIn = false, signedOut = true))
+        assertTrue(back.show)
+        assertEquals("back online, the steps left are up again", SetupFlow.SIGNIN, back.step)
+    }
+
+    @Test
+    fun behindThePinOnlyAJoinUnderWayShows() {
+        val offline = deskPanel(10 * min, haSeen = true, apiKey = true, hello = false)
+            .copy(online = false, offlineForMs = 10 * min, wifiSetupLocked = true)
+        fun installer(p: InstallerWifi.Phase) = SetupState.decide(offline.copy(installer = InstallerWifi("Garden Shed", p))).show
+        assertTrue(installer(InstallerWifi.Phase.CONNECTING))
+        assertFalse("a failed join is no way in", installer(InstallerWifi.Phase.FAILED))
+        fun improv(s: dev.glassworks.improv.ImprovState) = SetupState.decide(offline.copy(improv = ImprovFacts(running = true, state = s))).show
+        assertTrue(improv(dev.glassworks.improv.ImprovState.PROVISIONING))
+        assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZED))
+        assertFalse(improv(dev.glassworks.improv.ImprovState.AUTHORIZATION_REQUIRED))
     }
 }

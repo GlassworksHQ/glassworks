@@ -79,7 +79,7 @@ class HomesTest {
         val home = prefs().homes!!.all.single()
         assertEquals("what the app kept so far is this home's", "", home.space)
         assertTrue(home.used)
-        assertFalse("the id says nothing of the address", home.id.contains("192") || home.id.contains("home"))
+        assertEquals("the id says nothing of the address: it is random", 4, java.util.UUID.fromString(home.id).version())
         assertFalse("one place for a sign-in", app.getSharedPreferences("auth", 0).contains("refresh_token"))
     }
 
@@ -239,6 +239,31 @@ class HomesTest {
         assertEquals(signIn("two-again"), prefs().auth)
         assertEquals(signIn("one"), prefs().homes!!.signIn(one))
         assertEquals(2, prefs().homes!!.all.size)
+    }
+
+    @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val id = prefs().homeId!!
+        val other = HomeAddress("https://harbour.example", "manual", checked = true)
+        assertTrue(prefs().homes!!.change(id) { it.copy(other = other) })
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+        assertEquals(Where.AT_HOME, prefs().homes!!.get(id)!!.baseAt)
+        HomesMove.toPanel(prefs())
+        assertFalse("nothing of it is the panel's", app.getSharedPreferences("kiosk", 0).all.toString().contains("harbour.example"))
+        HomesMove.toPocket(prefs())
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+
+        HomesMove.toPanel(prefs())
+        prefs().auth = signIn("another")
+        HomesMove.toPocket(prefs())
+        assertTrue("whether someone typed its http:// goes along", prefs().homes!!.move(id, local, "manual", plain = true))
+        HomesMove.toPanel(prefs())
+        HomesMove.toPocket(prefs())
+        assertEquals(HomeAddress(local, "manual", checked = true, plain = true), prefs().homes!!.get(id)!!.address)
+        assertEquals("signed in anew there: to be checked again", other.copy(checked = false), prefs().homes!!.get(id)!!.other)
+        assertTrue(prefs().homes!!.clear())
+        assertFalse(app.getSharedPreferences("homes", 0).all.toString().contains("harbour.example"))
     }
 
     /**

@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import org.json.JSONObject
 
 /** Direct children of `custom:mod-card` that have no `ha-card` of their own (HA skips `hui-card`, so card-mod ignores them). */
 private val NO_HA_CARD_MOD_CHILD_TYPES = VitroSupport.STACK_TYPES + setOf(
@@ -20,6 +22,18 @@ private val CARD_MOD_SKIPS = setOf("conditional", "entity-filter")
 
 /** Whether card-mod styles [card], by its own `card_mod` or the theme's. The compare card has no `ha-card`. */
 internal fun cardModStyles(card: CardConfig): Boolean = card.type !in CARD_MOD_SKIPS && card.type != "energy-compare"
+
+/**
+ * This card without its `card_mod` when HA refuses its config, else null. card-mod reads the config of the element
+ * hui-card made (`element._config`, patch/hui-card.ts), and an error card's is `{type: "error", message}`: what
+ * the card sets for itself isn't there, only the theme's own card-mod styles. A `padding` left no room for its words.
+ */
+internal fun CardConfig.asRefused(): CardConfig? {
+    if (!raw.has("card_mod") || HaConfigErrors.of(this) == null) return null
+    val bare = JSONObject()
+    for (key in raw.keys()) if (key != "card_mod") bare.put(key, raw.opt(key))
+    return copy(raw = bare)
+}
 
 /**
  * The card_mod of [card] that styles it and hands its custom properties down, in the variables around it, under [theme].
