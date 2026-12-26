@@ -19,7 +19,7 @@
   "pane.change.off_by_default": "Les entités grisées sont désactivées par défaut dans Home Assistant. Active-les dans Home Assistant pour conserver leur historique.",
   "pane.change.sign_in_not_saved": "Les données de connexion n’ont pas été enregistrées.",
   "pane.change.password_empty": "Saisis un mot de passe.",
-  "pane.change.password_new": "undefined",
+  "pane.change.password_new": "Nouveau mot de passe · laisse ce champ vide pour garder l’actuel",
   "pane.change.cant_now": "Impossible de modifier ce paramètre pour le moment.",
   "pane.change.cant_here": "Cela ne peut pas être changé ici.",
   "pane.change.pick": "Choisis l’une des options.",

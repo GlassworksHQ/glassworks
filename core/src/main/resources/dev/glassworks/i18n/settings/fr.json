@@ -56,7 +56,7 @@
   "settings.edit.earlier": "{label} plus tôt",
   "settings.edit.from": "De",
   "settings.edit.later": "{label} plus tard",
-  "settings.edit.newPassword": "undefined",
+  "settings.edit.newPassword": "Nouveau mot de passe · laisse ce champ vide pour garder l’actuel",
   "settings.edit.on": "Activé",
   "settings.edit.password": "Mot de passe",
   "settings.edit.save": "Enregistrer",
