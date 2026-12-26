@@ -2228,7 +2228,12 @@ function shownValue(value: string): string {
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
   if (name === "--ha-card-box-shadow") return value.includes("inset");
-  if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
+  if (name === "--ha-card-border-radius") {
+    // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
+    return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
+      || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
+  }
+  if (name !== "--ha-card-border-width") return false;
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
 

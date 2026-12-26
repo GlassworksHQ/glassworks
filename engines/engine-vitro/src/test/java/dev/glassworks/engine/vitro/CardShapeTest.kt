@@ -208,7 +208,10 @@ class CardShapeTest {
         assertEquals(page.primaryTextColor, shape(CardShape.COLOR, "nope").cardBorderColor)
         // Empty (a `var()` of nothing) is the fallback; what only Vitro can't read leaves the theme's.
         assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "").cardBackgroundColor)
-        assertEquals(page.cardBorderRadiusDp, shape(CardShape.RADIUS, "50%").cardBorderRadiusDp)
+        assertEquals(page.cardBorderRadiusDp, shape(CardShape.RADIUS, "2vw").cardBorderRadiusDp)
+        for (value in listOf("50%", "20px 4px", "20px / 10px")) {
+            assertEquals(value, shape(CardShape.RADIUS, value).cardBorderRadiusCss)
+        }
         assertEquals(page.cardBackgroundColor, shape(CardShape.BACKGROUND, "url(/local/a.png)").cardBackgroundColor)
     }
 
@@ -281,6 +284,21 @@ class CardShapeTest {
         for (css in listOf("linear-gradient(90deg, #ff0000, #aa0000) left top / 100% 4px no-repeat", "linear-gradient(#ff0000, #aa0000), url(/local/a.png)", "repeating-linear-gradient(90deg, #ff0000 0 5px, transparent 5px 8px)")) {
             assertEquals(css, listOf("blue", "blue"), card(css))
         }
+    }
+
+    @Test @Config(sdk = [27])
+    fun aLayeredGradientsOutlineHasTheShapeOfItsFill() {
+        val layers = CssBackground.parse("linear-gradient(red, transparent), linear-gradient(blue, green)", strict = true)!!
+        val d = CssBackgroundDrawable(layers, 1f)
+        d.setBounds(10, 20, 210, 120)
+        d.surfaceCorners = dev.glassworks.engine.vitro.ui.SurfaceCorners(dev.glassworks.engine.vitro.cards.CssCorners.parse("25% 0 / 50% 0", 14f)!!, 1f)
+        val outline = android.graphics.Outline()
+        d.getOutline(outline)
+        assertFalse(outline.isEmpty)
+        assertFalse("an uneven outline isn't a round rect", outline.getRect(android.graphics.Rect()))
+        d.clearCornerRadius()
+        d.getOutline(outline)
+        assertEquals(0f, outline.radius, 0f)
     }
 
     /** `#0000c8 200%`: at the end of the box, the gradient is halfway; Android's own would be at its last color there. */

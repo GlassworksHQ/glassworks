@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.ScrollPath
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawsShadow
+import dev.glassworks.engine.vitro.ui.shadowSurface
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -51,6 +52,7 @@ class CardShadowsTest {
     private val controller = Robolectric.buildActivity(Activity::class.java).setup()
     private val tile = """{"type":"tile","entity":"light.a"}"""
     private lateinit var view: VitroView
+    private var template: ((String) -> Unit)? = null
 
     private val worker = CardGlass.worker
 
@@ -73,7 +75,7 @@ class CardShadowsTest {
         view = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
             holdFirstBuildForStatesMs = 0
             layerPool.cardLayers = LayerPool.CardLayers.ALL
-            useTestSession(accessToken = { FakeHaServer.TOKEN })
+            useTestSession(accessToken = { FakeHaServer.TOKEN }, subscribeTemplate = { _, answer -> template = answer; { template = null } })
             setThemes(theme)
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$shown]}""")), null)
         }
@@ -120,6 +122,81 @@ class CardShadowsTest {
     @Test fun filled() = show("""{"type":"masonry","cards":[$stacked]}""", fill = "rgb(30, 44, 66)").run { assertOnGround(5) }
 
     @Test fun tinted() = show("""{"type":"masonry","cards":[$stacked]}""", fill = "rgba(30, 44, 66, 0.4)").run { assertOnGround(5) }
+
+    @Test fun aCardWithoutASurfaceDropsItsUnevenShadowToo() {
+        val markdown = """{"type":"markdown","text_only":true,"content":"Words"}"""
+        show("""{"type":"masonry","cards":[$markdown]}""", "white", "0 0 0 6px red", "ha-card-border-radius" to "28px 0")
+        val card = ParityViews.all(view).filterIsInstance<CardSurface>().single { it.cardType == "markdown" }
+        val b = at(card)
+        val bmp = picture()
+        assertEquals("no ring", bmp.getPixel(b.centerX(), b.bottom + 60), bmp.getPixel(b.centerX(), b.bottom + 3))
+        assertTrue(card.background == null && card.shadowSurface == null && !card.drawsShadow && card.elevation == 0f)
+    }
+
+    @Test fun aTemplateMovesThePaneFillAndClipBetweenUnevenAndEvenCorners() {
+        val styled = """{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card { border-radius: {{ radius }}; }"}}"""
+        show("""{"type":"masonry","cards":[$styled]}""", "white")
+        val card = cards.single()
+        val content = View(card.context).apply { setBackgroundColor(Color.GREEN) }
+        card.addView(content, ViewGroup.LayoutParams(12, 12))
+        for (radius in listOf("28px 0", "0px", "28px 0")) {
+            template!!("ha-card { border-radius: $radius; }")
+            repeat(2) { frame() }
+            assertOnGround(1)
+            val b = at(card)
+            val bmp = picture()
+            val round = radius != "0px"
+            assertEquals("pane $radius", !round, bmp.getPixel(b.left + 2, b.top - 3) == Color.RED)
+            assertEquals("content $radius", !round, bmp.getPixel(b.left + 2, b.top + 2) == Color.GREEN)
+            val fill = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)
+            card.background.draw(Canvas(fill))
+            assertEquals("fill $radius", !round, fill.getPixel(2, 2) == Color.WHITE)
+            assertEquals("opposite corner $radius", Color.WHITE, fill.getPixel(card.width - 3, 2))
+        }
+    }
+
+    @Test fun theGroundFollowsUnevenCornersWhenAStyleChanges() {
+        show("""{"type":"masonry","cards":[$tile]}""")
+        val card = cards.single()
+        for ((radius, left) in listOf("25% 0 / 50% 0" to true, "0 24px" to false, "0" to false)) {
+            card.applyStyleCss("ha-card { border-radius: $radius; }")
+            frame()
+            assertOnGround(1)
+            val b = at(card)
+            val bmp = picture()
+            assertEquals(radius, !left, bmp.getPixel(b.left + 2, b.top - 3) == Color.RED)
+            assertEquals(radius, left || radius == "0", bmp.getPixel(b.right - 3, b.top - 3) == Color.RED)
+        }
+    }
+
+    @Test fun theGroundDrawsAnUnevenRingOnlyOnce() {
+        show("""{"type":"masonry","cards":[$tile]}""", "white", "0 0 0 6px rgba(255,0,0,0.5)", "ha-card-border-radius" to "28px 0")
+        val c = cards.single()
+        val b = at(c)
+        val bmp = picture()
+        assertTrue("the card can keep its layer", !c.drawsShadow && c.elevation == 0f && layers(c) == 1)
+        val page = bmp.getPixel(b.centerX(), b.bottom + 60)
+        val red = Color.red(bmp.getPixel(b.centerX(), b.top - 3))
+        assertEquals("half-red ring", (255 + Color.red(page)) / 2f, red.toFloat(), 2f)
+        assertEquals("around the arc", red, Color.red(bmp.getPixel(b.left + 6, b.top + 6)))
+    }
+
+    @Test fun aButtonPictureCanReplaceTheFillWhileTheGroundKeepsTheShadow() {
+        val button = """{"type":"custom:button-card","entity":"light.a","styles":{"card":[{"border-radius":"25% 0 / 50% 0"}]}}"""
+        show("""{"type":"masonry","cards":[$button]}""")
+        val c = ParityViews.all(view).filterIsInstance<CardSurface>().single()
+        val b = at(c)
+        val plain = c.background
+        for (fill in listOf(plain, android.graphics.drawable.ColorDrawable(Color.TRANSPARENT), plain)) {
+            c.background = fill
+            frame()
+            val bmp = picture()
+            assertTrue(!c.drawsShadow && c.elevation == 0f)
+            assertRing(c, bmp)
+            assertTrue(bmp.getPixel(b.left + 2, b.top - 3) != Color.RED)
+            assertEquals(Color.RED, bmp.getPixel(b.right - 3, b.top - 3))
+        }
+    }
 
     @Test fun sidebar() = show("""{"type":"sidebar","cards":[$tile,{"type":"tile","entity":"light.a","view_layout":{"position":"sidebar"}}]}""").run { assertOnGround(2) }
 
