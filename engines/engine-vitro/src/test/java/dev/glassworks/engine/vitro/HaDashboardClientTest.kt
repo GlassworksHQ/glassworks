@@ -3200,6 +3200,30 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun energyRechecksAccessAndNeverReusesPreferencesAfterARefusal() {
+        server.otherPanels = mapOf("energy" to "energy")
+        server.haConfig.put("version", "2026.12.2").put("components", JSONArray().put("energy"))
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
+        val c = connected()
+        c.fetchDashboard("energy")
+        awaitCondition("a single Electricity view") { listener.configs.any { it.first == "energy" } }
+        assertEquals("electricity", listener.configs.last().second.views.single().path)
+        assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
+        server.energyPrefs = null
+        c.fetchDashboard("energy")
+        awaitCondition("a refusal hands the whole panel to HA") { listener.failedConfigs.any { it.first == "energy" } }
+        assertEquals(1, listener.configs.count { it.first == "energy" })
+        server.otherPanels = emptyMap()
+        server.pushPanelsUpdated()
+        awaitCondition("the panel is no longer listed") { c.panels()?.components?.containsKey("energy") == false }
+        val reads = server.commands("energy/get_prefs").size
+        val failed = listener.failedConfigs.size
+        c.fetchDashboard("energy")
+        awaitCondition("only listed energy panels may open") { listener.failedConfigs.size > failed }
+        assertEquals(reads, server.commands("energy/get_prefs").size)
+    }
+
+    @Test
     fun haMaintenancePanelRequiresTheListedMaintenanceComponent() {
         server.otherPanels = mapOf("maintenance" to "lovelace")
         val c = connected()
