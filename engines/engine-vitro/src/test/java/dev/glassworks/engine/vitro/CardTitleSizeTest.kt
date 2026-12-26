@@ -146,6 +146,23 @@ class CardTitleSizeTest {
         }
     }
 
+    /** A card with a font of its own is built on a copy of its scope: both are the same card's, and one inside it isn't. */
+    @Test fun aTemplateReachesACardWithItsOwnFont() {
+        val outer = context(emptyMap())
+        val own = outer.withFontFamily("monospace")
+        assertNotEquals(outer.scope, own.scope)
+        val card = MarkdownCardView(own, LovelaceParser.parseCard(JSONObject("""{"type":"markdown","title":"Living","content":"Bins"}""")))
+        val title = views(card).filterIsInstance<TextView>().first { "Living" in it.text }
+        val before = title.typeface
+        for (answer in listOf(16f, 24f, 16f)) {
+            card.applyStyleCss(if (answer == 24f) "ha-card { --something: 1; }" else "ha-card { --ha-card-header-font-size: 16px; }")
+            assertEquals(answer, title.textSize, 0.001f)
+            assertEquals("still in its font", before, title.typeface)
+            for (ctx in listOf(own, outer, own.withFontFamily("serif"))) assertEquals(answer, ctx.titleSize(), 0.001f)
+            assertEquals("a card inside it", 24f, VitroCardContext(own.session, own.scope.forChild(emptyMap(), null)).titleSize(), 0f)
+        }
+    }
+
     /** The header is as tall as what's drawn in it: its icon, or the title at the dashboard's font scale. */
     @Test fun anEntitiesHeaderCountsItsIconAndTheFontScale() {
         fun exact(size: Int, scale: String, icon: Boolean): Float {

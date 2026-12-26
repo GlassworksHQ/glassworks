@@ -131,18 +131,18 @@ internal fun VitroCardContext.headerText(): VitroCardContext {
  * `--ha-font-size-2xl`, which is 24 px unless a theme sets it. No larger than [LARGEST], whatever a theme says.
  */
 internal fun VitroCardContext.titleSize(): Float {
-    val now = scope.titleVars
-    if (scope.titleSizeOf?.let { it.first === cardVars && it.second === now } != true) {
-        scope.titleSizeOf = cardVars to now
+    val now = scope.title.vars
+    if (scope.title.sizeOf?.let { it.first === cardVars && it.second === now } != true) {
+        scope.title.sizeOf = cardVars to now
         val size = (cssVarFontSize(HEADER_SIZE, answered = now[HEADER_SIZE]) ?: cssVarFontSize(LARGE_SIZE, answered = now[LARGE_SIZE]) ?: TITLE_SIZE).coerceAtMost(LARGEST)
         // The scale is taken out of HA's own size again, which leaves it a hair off.
-        scope.titleSizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
+        scope.title.sizeCss = if (kotlin.math.abs(size - TITLE_SIZE) < 0.001f) TITLE_SIZE else size
     }
-    return scope.titleSizeCss
+    return scope.title.sizeCss
 }
 
 /** A card's title's color, `--ha-card-header-color`, or [own]. */
-internal fun VitroCardContext.titleColor(own: Int = theme.primaryTextColor): Int = cssVarColor(HEADER_COLOR, scope.titleVars[HEADER_COLOR]) ?: own
+internal fun VitroCardContext.titleColor(own: Int = theme.primaryTextColor): Int = cssVarColor(HEADER_COLOR, scope.title.vars[HEADER_COLOR]) ?: own
 
 private const val TITLE_SIZE = 24f
 private const val HEADER_FONT = "ha-card-header-font-family"
@@ -164,16 +164,16 @@ internal val CARD_TITLE_IN_ITS_FONT = Any()
 internal fun CardSurface.retitle(ctx: VitroCardContext, own: Map<String, String>, before: Map<String, String>): Boolean {
     if (HEADER.all { own[it] == before[it] }) return false
     val old = ctx.titleSize()
-    ctx.scope.titleVars = own.filterKeys { it in HEADER }
+    ctx.scope.title.vars = own.filterKeys { it in HEADER }
     val size = ctx.titleSize()
     val scoped = if (HEADER_FONT !in own) ctx else VitroCardContext(ctx.session, ctx.scope.forChild(ctx.cardVars + (HEADER_FONT to own.getValue(HEADER_FONT)), ctx.cardLayout))
     val face = VitroFonts.typeface(scoped.headerText().context, Inter.REGULAR, size)
     var changed = false
     fun visit(v: View) {
         val title = v.tag === CARD_TITLE || v.tag === CARD_TITLE_IN_ITS_FONT
-        if (title && v is MdiIconView) v.tintColor = ctx.titleColor(ctx.scope.titleColorBefore ?: v.tintColor.also { ctx.scope.titleColorBefore = it })
+        if (title && v is MdiIconView) v.tintColor = ctx.titleColor(ctx.scope.title.colorBefore ?: v.tintColor.also { ctx.scope.title.colorBefore = it })
         if (title && v is TextView) {
-            v.setTextColor(ctx.titleColor(ctx.scope.titleColorBefore ?: v.currentTextColor.also { ctx.scope.titleColorBefore = it }))
+            v.setTextColor(ctx.titleColor(ctx.scope.title.colorBefore ?: v.currentTextColor.also { ctx.scope.title.colorBefore = it }))
             val newFace = v.tag === CARD_TITLE && v.typeface !== face
             if (newFace) v.cssTypeface = face
             if (size != old) if (old > 0f) v.setTextSize(TypedValue.COMPLEX_UNIT_PX, v.textSize * size / old) else v.textSize = ctx.scaledSp(size)
