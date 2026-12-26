@@ -432,7 +432,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
             boot = { loadingOverlay.bootLook() }
             onWelcomed = { loadingOverlay.release() }
-            if (recreated?.getBoolean(STATE_WELCOMING) == true) welcome(still = true) else if (welcomeDue) warmWelcome(wide, high)
+            if (!glassworks.pinLock(this@MainActivity).locksWifiSetup(input)) {
+                if (recreated?.getBoolean(STATE_WELCOMING) == true) welcome(still = true)
+                else if (welcomeDue && screenLit()) warmWelcome(wide, high)
+            }
         }
         threadJoinOverlay = dev.glassworks.setup.ThreadJoinOverlay(this).apply {
             onClose = { HaAuth.threadJoin.disarm(); hide() }
@@ -494,6 +497,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         wifiStatus.observe { refreshSetup() }
         ImprovController.inlineHost = improvHost
         glassworks.screen.start(this)
+        // A start in the dark gets no screen-off broadcast.
+        setupOverlay.screenChanged(glassworks.screen.screenOn)
         glassworks.screen.onKeepScreenOn = { on ->
             if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -763,7 +768,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         setupOverlay.welcome()
     }
 
-    private fun neverSetUp() = prefs.haBase == null && SetupState.neverSetUp(
+    // A settings PIN counts even if there's no Home Assistant address or setup answer left.
+    private fun neverSetUp() = prefs.haBase == null && !wifiSetupPinLocked() && SetupState.neverSetUp(
         haKnown = false, haSeen = prefs.haSeen || SetupSignals.haSubscribed,
         apiKeySet = prefs.apiEncryption, haSkipped = prefs.haSetupSkipped, paneStepDone = paneSteps.any { it.done() },
         signedIn = HaAuth.signedIn,
@@ -773,7 +779,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun wifiSetupPinLocked(): Boolean = glassworks.pinLock(this).locksWifiSetup(setupOverlay.input)
 
     /** Wi-Fi setup is behind the settings PIN now, and nobody past it has it open: it doesn't show, and nothing starts it. */
-    private fun wifiSetupLocked(): Boolean = !wifiSetupUnlocked && wifiSetupPinLocked() && !neverSetUp()
+    private fun wifiSetupLocked(): Boolean = !wifiSetupUnlocked && wifiSetupPinLocked()
 
     /**
      * Holds the lock, whichever way it came to be locked: closed, the screen off, a PIN set just now, this activity made
@@ -860,6 +866,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
             syncImprovInline()
             return
+        }
+        // A PIN can be set from Manage while the welcome is up, even online.
+        if (setupOverlay.welcoming && wifiSetupLocked()) {
+            setupOverlay.hideNow()
+            setupCarried = true
         }
         if (d.reasons != lastSetupReasons) {
             if (d.reasons.isNotEmpty()) Log.i(TAG, "Setup screen: ${d.reasons.joinToString()} (step ${d.step})")

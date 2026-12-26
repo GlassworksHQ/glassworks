@@ -346,6 +346,16 @@ class WifiSetupLockTest {
         assertFalse(hotspot.isOn)
     }
 
+    @Test fun aPinAloneKeepsWifiSetupLocked() {
+        offline()
+        assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+        GeckoPinHarness().use { h ->
+            h.staysLocked()
+            h.opensWithThePin()
+            h.staysLocked()
+        }
+    }
+
     @Test fun setupThatGoesOnAfterARestartIsBehindThePin() {
         offline()
         panel(before = { it.markSetupUpAtRestart(true) }) { h ->
@@ -408,6 +418,22 @@ class WifiSetupLockTest {
         panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
             assertTrue("it is up", h.setup.isShowing && h.setup.welcoming)
             assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.staysLocked()
+        }
+    }
+
+    @Test fun aPinSetDuringTheWelcomeOnlineLeavesTheNextStepInPlace() {
+        online()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            assertTrue(h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.advance(3_000)
+            assertFalse(h.setup.welcoming)
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.SIGNIN, h.setup.model?.step)
+            offline()
             h.staysLocked()
         }
     }

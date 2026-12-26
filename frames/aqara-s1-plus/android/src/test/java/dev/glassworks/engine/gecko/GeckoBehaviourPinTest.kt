@@ -3,10 +3,12 @@ package dev.glassworks.engine.gecko
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.PowerManager
 import android.view.MotionEvent
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -28,7 +30,10 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.glassworks
+import dev.glassworks.setup.SetupEyes
+import dev.glassworks.setup.SetupOverlay
 import java.io.File
+import java.time.Duration
 import dev.glassworks.s1.BuildConfig
 
 /**
@@ -509,15 +514,40 @@ class GeckoBehaviourPinTest {
     }
 
     @Test
-    fun `the welcome stands still while the panel's screen is off, and goes on with it`() = harness(prefs = {}).use { h ->
-        val setup = h.rootChildren().filterIsInstance<dev.glassworks.setup.SetupOverlay>().single()
-        assertTrue("the welcome is up", setup.welcoming)
-        h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
-        h.advance(8_000)
-        assertFalse("in the dark", dev.glassworks.setup.SetupEyes.sees(setup, "Get started"))
-        h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
-        h.advance(8_000)
-        assertTrue(dev.glassworks.setup.SetupEyes.texts(setup).toString(), dev.glassworks.setup.SetupEyes.sees(setup, "Get started"))
+    fun `the welcome stands still while the panel's screen is off, and goes on with it`() = welcomeInTheDark(startOff = false)
+
+    @Test
+    fun `the welcome waits when the activity starts with the screen already off`() = welcomeInTheDark(startOff = true)
+
+    private fun welcomeInTheDark(startOff: Boolean) {
+        // Otherwise Robolectric can finish the whole animation as the activity starts.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val power = shadowOf(RuntimeEnvironment.getApplication().getSystemService(PowerManager::class.java))
+        try {
+            power.setIsInteractive(!startOff)
+            harness(prefs = {}).use { h ->
+                val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
+                h.advance(300)
+                assertTrue("the welcome is up", setup.welcoming)
+                assertFalse("before the button comes", SetupEyes.sees(setup, "Get started"))
+                if (!startOff) {
+                    power.setIsInteractive(false)
+                    h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_OFF))
+                }
+                h.advance(4_000)
+                assertFalse("screen off", h.app.glassworks.screen.screenOn)
+                assertFalse("in the dark", SetupEyes.sees(setup, "Get started"))
+                power.setIsInteractive(true)
+                h.app.sendBroadcast(Intent(Intent.ACTION_SCREEN_ON))
+                h.advance(4_000)
+                assertTrue(SetupEyes.texts(setup).toString(), SetupEyes.sees(setup, "Get started"))
+            }
+        } finally {
+            power.setIsInteractive(true)
+            ShadowChoreographer.setPaused(false)
+            ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+        }
     }
 
     /** The restart this used to take held the Sign in step until the page said whether one is needed: it still does. */
