@@ -343,7 +343,7 @@ class SettingsOverlayTest {
         val list = views(sheet).filterIsInstance<android.widget.ScrollView>().single()
         assertTrue("it scrolls", list.canScrollVertically(1) && list.canScrollVertically(-1))
         val picked = views(list).filterIsInstance<TextView>().first { it.text.toString() == "Zone 40" }
-        assertTrue("the picked one shows", at(picked).top >= at(list).top && at(picked).bottom <= at(list).bottom)
+        assertTrue("the picked one shows: ${at(picked)} in ${at(list)}", at(picked).top >= at(list).top && at(picked).bottom <= at(list).bottom)
         save.performClick()
         settle()
         assertTrue("the same one again saves nothing", saved.isEmpty() && o.previewSheet() == null)
@@ -884,13 +884,16 @@ class SettingsOverlayTest {
     }
 
     @Test
-    fun aChoiceAppliesWhenPicked() {
+    fun aChoiceAppliesWhenSaved() {
         var word = "okay_nabu"
         val o = one(listOf(SettingsItem.Choice("Wake word", { word }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis") }) { v, done -> word = v; done(null) }))
         assertTrue(shown(o, "Okay Nabu"))
         row(o, "Wake word").performClick()
         Mockup.idle()
         Mockup.label(o, "Hey Jarvis").performClick()
+        settle()
+        assertEquals("only marked", "okay_nabu", word)
+        Mockup.label(o, "Save").performClick()
         settle()
         assertEquals("hey_jarvis", word)
         assertTrue(shown(o, "Hey Jarvis"))

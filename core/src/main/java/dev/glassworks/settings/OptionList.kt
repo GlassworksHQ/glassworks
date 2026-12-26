@@ -12,6 +12,7 @@ import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -29,7 +30,8 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
         private set(v) { if (field != v) { field = v; rows.forEach { it.invalidate() } } }
 
     private val rows = options.mapIndexed { i, (id, name) -> Row(id, name, last = i == options.lastIndex) }
-    private var placed = false
+    /** Someone has touched it or picked in it: it stays where it is. */
+    private var used = false
 
     init {
         isVerticalScrollBarEnabled = false
@@ -41,9 +43,14 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (placed || height == 0) return
-        placed = true
+        // Also when its room changes as the sheet opens.
+        if (used || height == 0) return
         rows.firstOrNull { it.id == picked }?.let { scrollTo(0, it.top - (height - it.height) / 2) }
+    }
+
+    override fun dispatchTouchEvent(e: MotionEvent): Boolean {
+        used = true
+        return super.dispatchTouchEvent(e)
     }
 
     private inner class Row(val id: String, name: String, private val last: Boolean) : TextView(context) {
@@ -60,7 +67,7 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
             setPaddingRelative(g.px(MARK_DP + 14f), g.px(10f), g.px(6f), g.px(10f))
             isFocusable = true
             background = StateListDrawable().apply { addState(intArrayOf(android.R.attr.state_pressed), ColorDrawable(Color.argb(15, 255, 255, 255))) }
-            setOnClickListener { this@OptionList.picked = id }
+            setOnClickListener { used = true; this@OptionList.picked = id }
         }
 
         override fun onDraw(c: Canvas) {
@@ -85,6 +92,7 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
 
         override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
             super.onFocusChanged(focused, direction, previouslyFocusedRect)
+            if (focused) used = true
             invalidate()
         }
 

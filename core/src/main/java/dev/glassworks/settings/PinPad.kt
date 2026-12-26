@@ -321,16 +321,32 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             between = heading.paint.measureText(heading.text.toString()) <= beside
             if (between) heading.measure(MeasureSpec.makeMeasureSpec(beside, MeasureSpec.EXACTLY), free)
         }
-        line.measure(width, free)
-        lineHeight = maxOf(line.measuredHeight, android.text.StaticLayout.Builder.obtain(longest, 0, longest.length, line.paint, textWidth)
-            .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).build().height)
         dots.measure(width, free)
+        measureLine(width, textWidth)
+        // Beside the keys of a small screen a long line gets smaller rather than push what's under it off the glass or over the lamp.
+        var sp = if (tight) 14f else 16f
+        while (wide && sp > LEAST && wordsTop(h) + dotsTop(0) + dots.measuredHeight + under() > h - px(FOOT_DP + 5f)) {
+            sp -= 1f
+            size(line, sp)
+            measureLine(width, textWidth)
+        }
         if (!wide) keySize = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
         val k = MeasureSpec.makeMeasureSpec(keySize, MeasureSpec.EXACTLY)
         keys.forEach { it.measure(k, k) }
         light.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, h)
     }
+
+    private fun measureLine(width: Int, px: Int) {
+        line.measure(width, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        lineHeight = maxOf(line.measuredHeight, android.text.StaticLayout.Builder.obtain(longest, 0, longest.length, line.paint, px)
+            .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).build().height)
+    }
+
+    /** What stands under the dots beside the keys: the button that turns the PIN off. */
+    private fun under() = if (off.visibility == VISIBLE) px(if (small) 0f else 12f) + off.measuredHeight - px(BAR_INSET_DP) else 0
+    /** The top of the words beside the keys. */
+    private fun wordsTop(h: Int) = maxOf((h * 0.44f).toInt() - (dotsTop(0) + dots.measuredHeight + under()) / 2, outBottom + px(8f))
 
     private fun size(t: TextView, sp: Float) {
         if (t.textSize == android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)) return
@@ -346,7 +362,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     /** The highest the words can start, above the keys. */
     private fun headTop() = if (between) outTop + (out.measuredHeight - heading.measuredHeight) / 2 else outBottom + px(6f)
     private fun lineTop(top: Int) = maxOf(top + heading.measuredHeight + px(if (small || !wide) 7f else 10f), if (wide) 0 else outBottom + px(2f))
-    private fun dotsTop(top: Int) = lineTop(top) + lineHeight + px(if (small || !wide) 10f else 22f)
+    private fun dotsTop(top: Int) = lineTop(top) + lineHeight + px(if (small) 10f else if (wide || heading.textSize >= BIG * dp) 22f else 10f)
     private fun headHeight() = dotsTop(headTop()) + dots.measuredHeight - headTop()
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -359,12 +375,10 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         val top: Int
         put(out, margin, outTop)
         if (wide) {
-            val more = if (off.visibility == VISIBLE) px(if (small) 0f else 12f) + off.measuredHeight - px(BAR_INSET_DP) else 0
-            val high = dotsTop(0) + dots.measuredHeight + more
-            top = maxOf((h * 0.44f).toInt() - high / 2, outBottom + px(8f))
+            top = wordsTop(h)
             x = w - margin - grid()
             y = ((h - px(FOOT_DP) - tall) / 2).coerceAtLeast(px(if (small) 10f else 14f))
-            put(off, margin, dotsTop(top) + dots.measuredHeight + more - off.measuredHeight + px(BAR_INSET_DP))
+            put(off, margin, dotsTop(top) + dots.measuredHeight + under() - off.measuredHeight + px(BAR_INSET_DP))
         } else {
             // What room is left goes over the words, under them and under the keys alike.
             val spare = (h - headTop() - headHeight() - px(10f) - tall - px(FOOT_DP + 14f)).coerceAtLeast(0) / 3
@@ -385,7 +399,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         light.layout(0, 0, w, h)
         val wide = w >= h * 1.2f
         val high = if (wide) h * 0.94f else minOf(h * 0.83f, w * 0.95f)
-        val size = LitPage.Light(width = minOf(w / dp * if (wide) 0.26f else 0.32f, 280f), wide = w / dp * if (wide) 1.42f else 1.6f, high = high / dp, under = FOOT_DP)
+        val size = LitPage.Light(width = minOf(w / dp * if (wide) 0.26f else 0.32f, 280f), wide = w / dp * if (wide) 1.42f else 1.6f, high = high / dp, under = UNDER_DP)
         light.lamp(LitPage.wash(size, colors, dp), w / 2f, h - FOOT_DP * dp, size.width * dp)
         if (laid) return
         laid = true
@@ -481,6 +495,9 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         const val TARGET_DP = 64f
         /** The lamp above the foot of the glass. */
         const val FOOT_DP = 16f
+        /** Its light goes on under it, past the glass's own edge. */
+        const val UNDER_DP = 56f
+        const val LEAST = 11f
         const val CLIMB_MS = 350L
         const val STEP = 24f
         const val SIZE = 12f
