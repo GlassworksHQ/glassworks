@@ -559,25 +559,39 @@ on the way:
 ### Setup screen ✅
 
 `setup/SetupOverlay.kt` (UI), `setup/SetupState.kt` (rules, pure, `SetupStateTest`), wired in
-`MainActivity`. A native full-screen overlay over the page, drawn in #1878. On one side the stack of plates
-(`setup/SetupStage.kt`, on `ui/PlateStack.kt`), which shows what the panel has so far: a plate lands when Home Assistant
-is found, a second one when the panel is signed in, and everything turned on lands on that one as a small glass tile. On
-the other side the step's words and choices (`setup/SetupColumn.kt`): a heading, a line, the step's own view, and one
-white button. The last plate is the dashboard: at the end it lifts off, turns to face you and becomes it.
+`MainActivity`. A native full-screen overlay over the page, drawn in #1878. On one side the stack of plates, on the other
+the step's words and choices: a heading, a line, the step's own view, and one white button.
+
+**The stack holds things up** (`setup/SetupStage.kt`). Each empty plate stands up, turns to face you with something to scan
+or to look at, and lies down lit once the panel has it: your home, you, your dashboard. In between, a drawn phone
+(`setup/PhonePicture.kt`) shows the three taps that add the panel in Home Assistant. Everything turned on lands on your plate
+as a small tile. The last plate opens into the real dashboard. The screen only says what there is (`SetupStage.Scene`), and
+the stage finds the way there from what was. The same scene again moves nothing.
+
+| File | What it has |
+|---|---|
+| `setup/StageShape.kt` | Where everything is, in dp: five screens laid out by hand, each once more for letters 1.6 times as large or more. Any other screen is the one it's most like, stretched |
+| `setup/StageClock.kt` | One clock for everything that moves on the stage, so a test or a mock-up can stop it at any moment |
+| `setup/StagePaint.kt` | How glass looks: clear, lit, its rims, the rings and the beam. Everything soft is made once for a light, nothing blurs |
+| `setup/SetupWords.kt`, `setup/SetupColumn.kt` | The words: they come in line by line and go together. What doesn't fit over the buttons scrolls, and the buttons stay |
+| `setup/SetupPieces.kt`, `ui/LitGlass.kt` | The button that turns into the wait, lists and tiles |
+
+While the panel looks for something, rings go out from the stack. When something went wrong there's a rose dot before the
+words that say what, and the light goes low. How far the light reaches (`SetupStage.LEVELS`) and where it comes from
+(`StageShape.lamp`) belong to the step.
 
 The glow behind (`setup/SetupSky.kt`) is the brand's sky and violet until the panel is signed in, and then the two colors
 of Home Assistant's default theme, where it has some that glow on night (`ui/SetupLight.kt`,
-`HaGatewayClient.greeting`).
+`HaGatewayClient.greeting`). It is baked once for a size and a light, with the backdrop's dither, so it has no rings.
 
-It is baked once for a size and a light, with the backdrop's dither, so it has no rings. A slow panel (`Motion.slow`: a
-32-bit app process, as on the S1, or a device Android calls low on memory) takes a new light at once, keeps no fading
-picture of the step that goes, and has no rings around the stack while it looks for a network.
+A slow panel (`Motion.slow`: a 32-bit app process, as on the S1, or a device Android calls low on memory) takes a new light
+at once, moves the words as one, and draws one line to a ring. What the stack holds up fades in there without its way up.
+None of this has been measured on a real S1 yet.
 
 Shapes: the stack is beside the words on a screen wider than 1.2 times its height, and over them on a square one or one
-that stands upright. What doesn't fit over the buttons scrolls, and the buttons stay; with letters so large that the
-buttons would leave no room, they scroll too. Nothing draws the whole screen as one layer, nothing blurs, and the two
-things that loop (the rings on the Wi-Fi step, the ring that waits) hold still with animations off and while the dashboard
-loads behind.
+that stands upright. On a small square one, what's held up stands beside the words. Nothing draws the whole screen as one
+layer. With animations off every scene is its own last picture, and what loops (the rings, the phone, the ring in the
+button) holds still.
 
 Before the first step, once, a new panel says **Welcome to Glassworks** (`welcome/`). It goes on from the boot screen's
 last picture: `LoadingOverlay.hold` keeps that one, and `WelcomeScene` takes its stack, wordmark and line from where they
@@ -694,8 +708,8 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    the tap (QR code to Kiln); an S1 whose boot image has no update service says Kiln adds one. Continue or Not now answers
    it (`setup_silent_updates_answered`), and so does `silent_updates.answer` over the setup channel. A panel set up
    before the step existed has it marked answered once, at the first start of the new build.
-8. **Dashboard** (`DashboardStep`): "Familiar or faster?" (Browser or Vitro; `RECOMMENDED` says which one setup recommends), then "Which dashboard opens first?", the home's dashboards as small
-   screens in the panel's own shape (`setup/DashboardCarousel.kt`; a sketch, only the names are real). What draws the
+8. **Dashboard** (`DashboardStep`): "Familiar or faster?" (Browser or Vitro; `RECOMMENDED` says which one setup recommends), then "Which dashboard opens first?", the home's dashboards as a list.
+   The stack holds up a picture of the one that's picked (`setup/DashboardSketch.kt`; a sketch, only the name is real). What draws the
    dashboard is the process's from its start, so a change restarts the app once, at setup's very end
    (`Glassworks.restartAfterSetup`): the last plate has landed by then, and the new process goes on from that same picture
    (`SetupPrefs.markOpening`), never with a step.
