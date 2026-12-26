@@ -9,9 +9,12 @@ import android.graphics.Point
 import android.graphics.Rect
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.device.SlotClip
+import dev.glassworks.engine.vitro.testContext
+import dev.glassworks.engine.vitro.ui.BadgePill
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -55,6 +58,20 @@ class SlotClipTest {
         val r = SlotClip.visibleRect(text, card)!!
         assertEquals("its whole width, in card px (the window isn't a clip, nor the card)", 0 to 200, r.left to r.right)
         assertEquals(0 to 20, r.top to r.bottom)
+    }
+
+    @Test
+    fun aBadgeScrolledOutOfItsRowIsntRead() {
+        val badges = List(3) { i -> BadgePill(testContext(context)).apply { state.text = "Badge $i" } }
+        val row = LinearLayout(context).apply { badges.forEach { addView(it, LinearLayout.LayoutParams(150, 54)) } }
+        val scroller = HorizontalScrollView(context).apply { addView(row) }
+        val page = FrameLayout(context).apply { addView(scroller, FrameLayout.LayoutParams(200, 54)) }
+        page.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        page.layout(0, 0, 300, 100)
+        fun shown() = badges.map { SlotClip.visibleRect(it.state, it) != null }
+        assertEquals(listOf(true, true, false), shown())
+        scroller.scrollTo(250, 0)
+        assertEquals("at its end", listOf(false, true, true), shown())
     }
 
     @Test
