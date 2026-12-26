@@ -23,25 +23,26 @@ internal object CssColorFrom {
     private const val LONGEST = 1000
     private val CALL = Regex("""(rgba?|hsla?)\(\s*(from\s.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val FROM = Regex("""\(\s*from\s""", RegexOption.IGNORE_CASE)
-    private val COLOR = Regex("""/\*[\s\S]*?\*/|(?<![\w-])(?:rgba?|hsla?|color-mix|url)\(""", RegexOption.IGNORE_CASE)
+    private val COLOR = Regex("""(?<![\w-])(?:rgba?|hsla?|color-mix|url)\(""", RegexOption.IGNORE_CASE)
     private val TURNED = Regex("""(hsla?|hwb)\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val BETWEEN = Regex("""[,/\s]+""")
 
-    /** [value] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read stays as it stands, and so does what's quoted, in a `url()` or in a comment: that can have half a color in it. */
-    fun fillIn(value: String): String {
-        if (!FROM.containsMatchIn(value)) return value
+    /** [css] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read stays as it stands, and so does what's quoted or in a `url()`. The comments go first: one can have half a color in it, or an apostrophe ("don't"). */
+    fun fillIn(css: String): String {
+        if (!FROM.containsMatchIn(css)) return css
+        val value = ThemeResolver.stripCssComments(css)
         val quoted = ThemeResolver.quotedChars(value)
         val out = StringBuilder()
         var at = 0
         for (call in COLOR.findAll(value)) {
-            if (call.range.first < at || quoted[call.range.first] || call.value.startsWith("/*")) continue
+            if (call.range.first < at || quoted[call.range.first]) continue
             val end = closing(value, call.range.last, quoted)
             if (end < 0) break
-            val css = value.substring(call.range.first, end + 1)
-            val argb = if (FROM.containsMatchIn(css)) CssColorMix.unclipped(css.lowercase(Locale.ROOT))?.argb() else null
+            val color = value.substring(call.range.first, end + 1)
+            val argb = if (FROM.containsMatchIn(color)) CssColorMix.unclipped(color.lowercase(Locale.ROOT))?.argb() else null
             // An unread one is passed over whole: what it's made of is no color of its own.
             out.append(value, at, call.range.first)
-            if (argb == null) out.append(css) else out.append("#%06x%02x".format(Locale.ROOT, argb and 0xFFFFFF, argb ushr 24))
+            if (argb == null) out.append(color) else out.append("#%06x%02x".format(Locale.ROOT, argb and 0xFFFFFF, argb ushr 24))
             at = end + 1
         }
         return out.append(value, at, value.length).toString()
