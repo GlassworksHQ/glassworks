@@ -27,24 +27,26 @@ class HotspotStepTest {
     fun `on - the join QR code, the setup address, the key, the minutes left and Close it`() {
         val c = HotspotStep.card(SetupHotspot.View.On(net, 14 * 60_000L + 1, asked = false), ready, url)
         assertEquals(net.qrText(), c.qr)
-        assertEquals("Join the panel's Wi-Fi", c.title)
+        assertEquals("Scan with your phone", c.title)
         val body = c.body!!
-        assertTrue(body, "\n$url\n" in body && "abcdefghjkmn" in body && "“Example-Setup”" in body)
-        assertEquals("Wi-Fi · closes within 15 minutes", c.label)
+        assertTrue(body, body.endsWith("\n$url") && "abcdefghjkmn" in body && "“Example-Setup”" in body)
+        assertNull("its time is nobody's business yet", c.label)
         assertEquals(Action.STOP, c.action)
     }
 
     @Test
-    fun `on, before the panel has its address - the text says it shows here`() {
+    fun `on, before the panel has its address - none is promised`() {
         val c = HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = true), ready, null)
-        assertTrue(c.body!!, "the address that shows here" in c.body!!)
-        assertEquals("Wi-Fi · closes within 1 minute", c.label)
+        assertTrue(c.body!!, "“Example-Setup”" in c.body!! && "http" !in c.body!!)
+        assertEquals("Closes in 1 minute", c.label)
+        assertEquals("Closes in 2 minutes", HotspotStep.card(SetupHotspot.View.On(net, 2 * 60_000L, asked = true), ready, null).label)
+        assertNull(HotspotStep.card(SetupHotspot.View.On(net, 2 * 60_000L + 1, asked = true), ready, null).label)
     }
 
     @Test
     fun `starting - its own card at once, with the spinner and Close it, before the QR code`() {
         val c = HotspotStep.card(SetupHotspot.View.Starting, ready, null)
-        assertEquals("Starting setup Wi-Fi…", c.title)
+        assertEquals("One moment", c.title)
         assertTrue("the spinner's line", c.waiting != null)
         assertNull("no QR code yet", c.qr)
         assertNull(c.status)
@@ -55,9 +57,9 @@ class HotspotStepTest {
     fun `on, once a phone reached the panel over it - the setup page's QR code, its address written out`() {
         val c = HotspotStep.card(SetupHotspot.View.On(net, 14 * 60_000L, asked = true, phone = true), ready, url)
         assertEquals(url, c.qr)
-        assertEquals("Open the setup page", c.title)
+        assertEquals("Your phone is connected", c.title)
         assertTrue(c.body!!, "\n$url\n" in c.body!!)
-        assertEquals("Wi-Fi · closes within 14 minutes", c.label)
+        assertNull(c.label)
         assertEquals(Action.STOP, c.action)
     }
 
@@ -70,12 +72,15 @@ class HotspotStepTest {
     @Test
     fun `a start the person asked for that failed - the reason in the same card, with Try again`() {
         val c = HotspotStep.card(off(Stop.FAILED, HotspotFailure.TETHERING_ON), ready, null, asked = true)
-        assertEquals(Card(title = "Couldn't start setup Wi-Fi", status = HotspotFailure.TETHERING_ON.text, tone = Tone.ROSE, action = Action.RETRY), c)
+        assertEquals("That didn't work", c.title)
+        assertEquals("somebody can do something about it", HotspotFailure.TETHERING_ON.text, c.status)
+        assertEquals(Action.RETRY, c.action)
         val wifiOff = HotspotStep.card(off(error = HotspotFailure.WIFI_OFF), ready, null, asked = true)
-        assertEquals("Couldn't start setup Wi-Fi", wifiOff.title)
+        assertEquals("That didn't work", wifiOff.title)
         assertEquals(Action.WIFI_SETTINGS, wifiOff.action)
         val noReason = HotspotStep.card(off(Stop.FAILED, HotspotFailure.FAILED), ready, null, asked = true)
-        assertEquals("the title says it already", "Android didn't say why.", noReason.status)
+        assertNull("nothing anybody could do: it's under More", noReason.status)
+        assertEquals(HotspotFailure.FAILED.text, noReason.why)
     }
 
     @Test
@@ -108,9 +113,9 @@ class HotspotStepTest {
     }
 
     @Test
-    fun `after 15 minutes it says the panel tries your Wi-Fi again`() {
+    fun `with nobody on it for its 15 minutes it says that no phone came`() {
         val c = HotspotStep.card(off(Stop.TIMED_OUT), ready, null)
-        assertTrue(c.status!!, "15 minutes" in c.status!!)
+        assertEquals("No phone connected, so the panel stopped waiting.", c.status)
         assertEquals(Action.OPEN, c.action)
     }
 

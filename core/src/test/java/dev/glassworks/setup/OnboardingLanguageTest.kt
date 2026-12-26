@@ -36,19 +36,19 @@ class OnboardingLanguageTest {
     fun germanThenEnglishAgain() {
         Language.setProfile("de")
         val c = HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null)
-        assertEquals("Ins WLAN des Panels", c.title)
-        assertEquals("WLAN · noch bis zu 1 Minute", c.label)
-        assertEquals("Scanne mit dem Handy und öffne\ndie Adresse, die hier erscheint\nWLAN „Example-Setup“\nPasswort abcdefghjkmn", c.body)
+        assertEquals("Mit dem Handy scannen", c.title)
+        assertEquals("Schließt in 1 Minute", c.label)
+        assertEquals("Es verbindet sich kurz mit diesem Panel und fragt, welches WLAN deins ist.\nOder von Hand verbinden:\nWLAN „Example-Setup“\nPasswort abcdefghjkmn", c.body)
         assertEquals("15 Minuten", HotspotStep.minutes(15 * 60_000L))
         assertEquals("Erlauben", HotspotStep.Action.ALLOW.label)
         assertEquals("Die Bluetooth-Einrichtung ist bereit", WifiStep.improv(on).title)
         assertEquals("Wrong password. Prüfe das Passwort und sende es erneut.", WifiStep.failureText("wrong password"))
         assertEquals("Das WLAN ist aus", OfflineText.WIFI_OFF_TITLE)
-        assertEquals("Stille Updates", ThisDeviceStep.UPDATES)
+        assertEquals("Bleibt aktuell", ThisDeviceStep.UPDATES)
 
         Language.setProfile(null)
-        assertEquals("Join the panel's Wi-Fi", HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null).title)
-        assertEquals("Wi-Fi · closes within 1 minute", HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null).label)
+        assertEquals("Scan with your phone", HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null).title)
+        assertEquals("Closes in 1 minute", HotspotStep.card(SetupHotspot.View.On(net, 60_000L, asked = false), ready, null).label)
         assertEquals("Bluetooth setup · ready", WifiStep.improv(on).label)
         assertEquals("Wrong password. Check the password and send it again.", WifiStep.failureText("wrong password"))
         assertEquals("Wi-Fi is off", OfflineText.WIFI_OFF_TITLE)
@@ -84,7 +84,7 @@ class OnboardingLanguageTest {
     @Test
     fun anUnsupportedProfileUsesAndroidEnglish() {
         Language.setProfile("qaa") // Reserved for private use, so adding a translation cannot change this test.
-        assertEquals("Silent updates", ThisDeviceStep.UPDATES)
+        assertEquals("Stay up to date", ThisDeviceStep.UPDATES)
         assertEquals("2 minutes", HotspotStep.minutes(60_001))
     }
 }

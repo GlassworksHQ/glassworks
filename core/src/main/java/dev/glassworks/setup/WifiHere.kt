@@ -6,7 +6,6 @@ package dev.glassworks.setup
 
 import android.content.Context
 import android.os.SystemClock
-import android.view.View
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.provisioning.ImprovDone
@@ -15,31 +14,16 @@ import dev.glassworks.ui.LineIcon
 private val T = Catalog("onboarding")
 
 /**
- * The Wi-Fi step where the panel can join a network by itself ([Networks]): the networks around it, the password of the one
- * somebody taps, the join, and what to do when that didn't work. It draws one scene of these at a time into the setup
- * screen's own words and buttons ([Card]). Main thread.
+ * The Wi-Fi step: the networks around the panel, the password of the one somebody taps, the join, and what to do when that
+ * didn't work. Where the panel can't join a network by itself ([Networks] null) Android's own page leads instead. A phone
+ * that wants to send its Wi-Fi over Bluetooth asks here too; until then nothing says that it could. It draws one scene of these at a time into the setup
+ * screen's own words and buttons ([SetupScene]). Main thread.
  *
  * The password is in its field and nowhere else: gone once the panel is online, another network is picked, or the step or
  * the screen goes ([forget]). It stays while the panel joins, so that a typo is a letter to change and not a word to type
  * again.
  */
-internal class WifiHere(context: Context, private val card: Card, private val now: () -> Long = SystemClock::elapsedRealtime) {
-    /** The setup screen's part that this fills. What a draw doesn't set isn't there. */
-    interface Card {
-        fun title(text: String)
-        fun body(text: String)
-        /** The line under it all: what went wrong ([bad]), or just news. */
-        fun line(text: String, bad: Boolean)
-        fun content(view: View)
-        /** The one white button. */
-        fun go(text: String, tap: () -> Unit)
-        /** Buttons that are only their words, in the order they're set. */
-        fun quiet(text: String, tap: () -> Unit)
-        fun more(title: String, items: List<SetupMore.Item>)
-        /** Draws the step again, as nothing new came from outside. */
-        fun again()
-    }
-
+internal class WifiHere(context: Context, private val card: SetupScene, private val now: () -> Long = SystemClock::elapsedRealtime) {
     /** Joins [ssid]; the password is for that call alone. */
     var onJoin: ((ssid: String, password: String) -> Unit)? = null
 
@@ -50,6 +34,7 @@ internal class WifiHere(context: Context, private val card: Card, private val no
     /** Android's own Wi-Fi settings, for a network that isn't in the list. */
     var onSettings: (() -> Unit)? = null
     var onHotspot: ((HotspotStep.Action) -> Unit)? = null
+    var onImprov: ((WifiStep.Action) -> Unit)? = null
 
     private val list = SetupList(context)
     val password = SetupPassword(context) { join() }
@@ -67,6 +52,7 @@ internal class WifiHere(context: Context, private val card: Card, private val no
     /** Tapped, and it asks for a user name too: the list says that the panel can't. */
     private var refused = false
     private var last: InstallerWifi? = null
+    private var hasSettings = true
     private var joiningSince = 0L
 
     /** "Use another network" was tapped on a panel that is online. */
@@ -131,7 +117,8 @@ internal class WifiHere(context: Context, private val card: Card, private val no
     }
 
     /** Draws what there is to see now. */
-    fun bind(networks: Networks, installer: InstallerWifi?, spot: HotspotStep.Card?) {
+    fun bind(networks: Networks?, improv: WifiStep.ImprovLine, installer: InstallerWifi?, spot: HotspotStep.Card?, settings: Boolean = true) {
+        hasSettings = settings
         password.bindWords()
         if (last !== installer) {
             if (installer?.phase == InstallerWifi.Phase.CONNECTING && last?.phase != InstallerWifi.Phase.CONNECTING) joiningSince = now()
@@ -144,11 +131,13 @@ internal class WifiHere(context: Context, private val card: Card, private val no
         val mine = failed?.takeIf { it.via == ImprovDone.Via.PANEL && it.ssid == picked?.ssid }
         when {
             joining -> bindJoining(installer!!)
-            mine?.detail in WIFI_IS_OFF -> bindOff()
+            improv.phase in ASKED && !password.isShown -> bindBluetooth(improv)
+            mine?.detail in WIFI_IS_OFF -> bindOff(spot)
             mine != null && !(picked!!.secure && mine.detail in ABOUT_THE_PASSWORD) -> bindFailure(mine)
             picked?.secure == true -> bindPassword(picked, mine)
-            networks.off -> bindOff()
+            networks?.off == true || (networks == null && spot?.action == HotspotStep.Action.WIFI_SETTINGS) -> bindOff(spot)
             phoneAsked && permission -> bindPermission(spot!!)
+            networks == null -> bindElsewhere(spot, failed)
             else -> bindList(networks, spot, failed)
         }
     }
@@ -159,7 +148,7 @@ internal class WifiHere(context: Context, private val card: Card, private val no
             i.detail != null -> WifiWords.progress(i.detail)
             i.via == ImprovDone.Via.COMPUTER -> T("onboarding.wifi.joining.computer")
             i.via == ImprovDone.Via.SETUP_PAGE -> T("onboarding.wifi.joining.phone")
-            now() - joiningSince >= LONG_MS -> T("onboarding.wifi.joining.long")
+            now() - joiningSince >= SetupTimes.JOIN_LONG_MS -> T("onboarding.wifi.joining.long")
             else -> T("onboarding.wifi.joining.body")
         })
     }
@@ -189,10 +178,21 @@ internal class WifiHere(context: Context, private val card: Card, private val no
         card.more(T("onboarding.wifi.saw.title"), listOf(SetupMore.Item(f.ssid, why)))
     }
 
-    private fun bindOff() {
+    /** A phone nearby wants to send its Wi-Fi: may it, then it's its turn. A join it sent that failed is said here as well. */
+    private fun bindBluetooth(i: WifiStep.ImprovLine) {
+        card.title(i.title)
+        card.body(i.detail)
+        for (a in i.actions) if (a == WifiStep.Action.ALLOW) card.go(a.label) { onImprov?.invoke(a) } else card.quiet(a.label) { onImprov?.invoke(a) }
+    }
+
+    private fun bindOff(spot: HotspotStep.Card?) {
         card.title(T("onboarding.wifi.off.title"))
         card.body(T("onboarding.wifi.off.body"))
-        card.go(HotspotStep.Action.WIFI_SETTINGS.label) { letGo(); onTurnOnWifi?.invoke(); card.again() }
+        card.go(HotspotStep.Action.WIFI_SETTINGS.label) {
+            letGo()
+            if (spot?.action == HotspotStep.Action.WIFI_SETTINGS) onHotspot?.invoke(HotspotStep.Action.WIFI_SETTINGS) else onTurnOnWifi?.invoke()
+            card.again()
+        }
         others()
     }
 
@@ -218,10 +218,26 @@ internal class WifiHere(context: Context, private val card: Card, private val no
         val last = when {
             networks.looking -> null
             !rest && all.size > FIRST -> SetupList.Row(LineIcon.WIFI, T("onboarding.wifi.more_networks"), sign = LineIcon.NEXT) { moreNetworks = true; card.again() }
+            !hasSettings -> null
             else -> SetupList.Row(LineIcon.WIFI, T("onboarding.wifi.not_here"), T("onboarding.wifi.not_here.line"), sign = LineIcon.NEXT) { onSettings?.invoke() }
         }
         list.rows(rows + listOfNotNull(last))
         card.content(list)
+        below(spot, failed)
+        if (!rest) others()
+    }
+
+    /** Android's own Wi-Fi page chooses the network: the panel may not join one by itself, or can't see them. */
+    private fun bindElsewhere(spot: HotspotStep.Card?, failed: InstallerWifi?) {
+        card.title(T("onboarding.wifi.title"))
+        card.body(T("onboarding.wifi.elsewhere"))
+        card.go(T("onboarding.wifi.choose")) { onSettings?.invoke() }
+        below(spot, failed)
+        others()
+    }
+
+    /** What's under the networks: news of a join or of the panel's own Wi-Fi, and the way to that. */
+    private fun below(spot: HotspotStep.Card?, failed: InstallerWifi?) {
         val news = spot?.status?.takeIf { spot.action != HotspotStep.Action.ALLOW && spot.action != HotspotStep.Action.WIFI_SETTINGS && (spot.action != null || phoneAsked) }
         when {
             refused -> card.line(WifiWords.reason(WifiProvisioner.EAP_UNSUPPORTED), bad = true)
@@ -229,12 +245,11 @@ internal class WifiHere(context: Context, private val card: Card, private val no
             news != null && !changing -> card.line(news, bad = spot.tone == HotspotStep.Tone.ROSE)
         }
         // The panel is no access point while it's online.
-        if (!changing && !rest && spot?.action in WifiWays.OPENS) card.quiet(if (news != null) T("onboarding.wifi.phone.again") else T("onboarding.wifi.phone")) {
+        if (!changing && !moreNetworks && spot?.action in HotspotStep.OPENS) card.quiet(if (news != null) T("onboarding.wifi.phone.again") else T("onboarding.wifi.phone")) {
             phoneAsked = true
             spot?.action?.takeIf { it != HotspotStep.Action.ALLOW }?.let { onHotspot?.invoke(it) }
             card.again()
         }
-        if (!rest) others()
     }
 
     private fun others() = card.more(T("onboarding.wifi.more.title"), listOf(
@@ -247,8 +262,8 @@ internal class WifiHere(context: Context, private val card: Card, private val no
         /** So many networks at first; the others are behind "More networks". */
         const val FIRST = 3
 
-        /** A join that takes longer than this says how long it may be. */
-        const val LONG_MS = 10_000L
+        /** Bluetooth has something to say: a phone asks, may send, or has sent. */
+        val ASKED = setOf(WifiStep.Phase.ASKING, WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
         private val BARS = listOf(96f, 142f, 80f)
         private val WIFI_IS_OFF = setOf(WifiProvisioner.WIFI_OFF, WifiProvisioner.WIFI_WONT_TURN_ON)
 

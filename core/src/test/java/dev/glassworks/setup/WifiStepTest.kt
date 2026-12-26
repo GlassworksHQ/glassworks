@@ -67,7 +67,7 @@ class WifiStepTest {
     fun connectedClientAsksForPermission() {
         val l = WifiStep.improv(on.copy(clients = 1))
         assertEquals(Phase.ASKING, l.phase)
-        assertEquals("A device wants to send Wi-Fi", l.title) // any BLE central: HA, a proxy, improv-wifi.com
+        assertEquals("Get Wi-Fi from your phone?", l.title) // any BLE central: HA, a proxy, improv-wifi.com
         assertEquals(listOf(Action.ALLOW, Action.NOT_NOW), l.actions)
     }
 
@@ -78,7 +78,7 @@ class WifiStepTest {
         assertTrue(l.label, l.label.endsWith("allowed for 2:00"))
         assertEquals(listOf(Action.STOP), l.actions)
         val approve = WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, needsApproval = true))
-        assertTrue(approve.detail.contains("notification"))
+        assertTrue(approve.detail.endsWith("Android then asks once more if that's OK."))
     }
 
     /** #611: without touch, open by itself, it says where to send the Wi-Fi from, with the countdown, and offers no button. */
@@ -87,12 +87,12 @@ class WifiStepTest {
         val l = WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, authLeftMs = 299_001), Input.NONE)
         assertEquals(Phase.AUTHORIZED, l.phase)
         assertEquals("Bluetooth setup · open for 5:00", l.label)
-        assertEquals("Send Wi-Fi from a phone", l.title)
-        assertEquals("Open Home Assistant (Settings → Devices & services) or improv-wifi.com on your phone to send your Wi-Fi.", l.detail)
+        assertEquals("Send your Wi-Fi from a phone", l.title)
+        assertEquals("Open Home Assistant on your phone: Settings, Devices & services. This panel is waiting there.", l.detail)
         assertTrue(l.actions.isEmpty())
         val failed = WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, ssid = "Home", failure = "wrong password"), Input.NONE)
         assertEquals(Phase.FAILED, failed.phase)
-        assertEquals("Couldn't connect to Home", failed.title)
+        assertEquals("Home didn't work", failed.title)
         assertTrue(failed.actions.isEmpty())
         assertEquals("a touchscreen keeps Allow's line", WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, authLeftMs = 1)),
             WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, authLeftMs = 1), Input.TOUCH))
@@ -102,7 +102,7 @@ class WifiStepTest {
     fun connectingAndConnected() {
         val c = WifiStep.improv(on.copy(state = ImprovState.PROVISIONING, ssid = "Home"))
         assertEquals(Phase.CONNECTING, c.phase)
-        assertEquals("Connecting to Home…", c.title)
+        assertEquals("Joining Home", c.title)
         assertTrue(c.actions.isEmpty())
         assertEquals("Turning Wi-Fi on…", WifiStep.improv(on.copy(state = ImprovState.PROVISIONING, progress = "Turning Wi-Fi on…")).detail)
         val ok = WifiStep.improv(on.copy(state = ImprovState.PROVISIONED, ssid = "Home"))
@@ -115,7 +115,7 @@ class WifiStepTest {
     fun failedConnectShowsTheReasonAndStaysAllowed() {
         val l = WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, ssid = "Home", failure = "wrong password (authentication failed)"))
         assertEquals(Phase.FAILED, l.phase)
-        assertEquals("Couldn't connect to Home", l.title)
+        assertEquals("Home didn't work", l.title)
         assertEquals("That password didn't work. Check it and try again. Capital letters count.", l.detail)
         assertEquals(WifiStep.Tone.ROSE, l.tone)
     }

@@ -230,11 +230,29 @@ object ImprovController {
 
     fun startOnDemand(why: String) = start(why, isAuto = false)
 
-    fun start(why: String, isAuto: Boolean) {
+    private val listening = ImprovListening()
+
+    /** It listens without anybody having asked for it ([listen]): the screen neither wakes nor stays on until a phone comes. */
+    private var quiet = false
+
+    /** Setup asks for Wi-Fi: a phone nearby may send it from now on. Called at every refresh of the setup screen. */
+    fun listen() {
+        if (!initialized || !listening.due(input, prefs.improvAuto, hasNetwork(), active, SystemClock.elapsedRealtime())) return
+        start("setup", isAuto = true, quietly = true)
+    }
+
+    /** "Not now" or "Stop" on the setup screen. */
+    fun refuse(why: String) {
+        listening.refused(SystemClock.elapsedRealtime())
+        stop(why)
+    }
+
+    fun start(why: String, isAuto: Boolean, quietly: Boolean = false) {
         if (!initialized) return
         val now = SystemClock.elapsedRealtime()
         val selfAuth = ImprovSelfAuth.atStart(input, hasNetwork())
         if (active) {
+            quiet = quiet && quietly
             windowEndsAt = now + WINDOW_MS
             Log.i(TAG, "already running; window extended ($why)")
             if (selfAuth && session?.state == ImprovState.AUTHORIZATION_REQUIRED) authorize(NO_TOUCH_WINDOW)
@@ -244,6 +262,7 @@ object ImprovController {
         val server = ble ?: ImprovBleServer(app, main, bleListener).also { ble = it }
         val s = ImprovSelfAuth.session(effects, input)
         session = s
+        quiet = quietly
         reason = why; auto = isAuto; failure = null; failureRestored = null; progress = null; provisionedUrl = null; connectingSsid = ""; joinPath.sessionStarted()
         startError = null; didntStart = false; expired = false; advertising = false; clients.clear()
         windowEndsAt = now + WINDOW_MS
@@ -254,6 +273,7 @@ object ImprovController {
             status = "failed to start"
             // The setup screen says it in the panel's words ([setupFacts]); the log stays English.
             if (startError == null) didntStart = true
+            listening.failed(now)
             Log.w(TAG, "Improv didn't start: ${startError ?: "Bluetooth didn't start"} ($why)")
             notifyHost()
             return
@@ -263,7 +283,7 @@ object ImprovController {
         status = "starting ($why)"
         Log.i(TAG, "Improv started: $why; window ${WINDOW_MS / 60000} min; ${wifi.status()}")
         if (selfAuth) Log.i(TAG, "authorized by $NO_TOUCH_WINDOW")
-        app.glassworks.screen.wake("improv")
+        if (!quiet) app.glassworks.screen.wake("improv")
         refreshOverlay()
         main.removeCallbacks(tick)
         main.post(tick)
@@ -552,6 +572,7 @@ object ImprovController {
         override fun onClientConnected(address: String) {
             Log.i(TAG, "client connected: $address")
             if (session != null) clients += address
+            if (session != null && quiet) app.glassworks.screen.wake("improv") // now it has something to ask
             refreshOverlay()
         }
 
@@ -572,6 +593,7 @@ object ImprovController {
                 Log.e(TAG, "advertising failed: $detail")
                 status = "advertising failed: $detail"
                 startError = detail
+                listening.failed(SystemClock.elapsedRealtime())
                 if (session != null) stop("advertising failed") else notifyHost()
             }
         }
@@ -588,7 +610,8 @@ object ImprovController {
                 stop(WINDOW_EXPIRED)
                 return
             }
-            if ((overlay.isShown || inline()) && s.state != ImprovState.PROVISIONED) app.glassworks.screen.userActivity()
+            val idle = quiet && clients.isEmpty() && s.state == ImprovState.AUTHORIZATION_REQUIRED
+            if ((overlay.isShown || inline()) && s.state != ImprovState.PROVISIONED && !idle) app.glassworks.screen.userActivity()
             if (s.state == ImprovState.AUTHORIZED) refreshOverlay() // countdown
             main.postDelayed(this, 1000)
         }
