@@ -63,6 +63,9 @@ class FuseSearchTest {
 
     @Test
     fun diacriticsGoAsFuseStripsThem() {
+        val ascii = (0..127).map { it.toChar() }.joinToString("")
+        assertEquals(ascii, Fuse.stripDiacritics(ascii))
+        assertEquals("Room 52 Cafe 東京 💡", Fuse.stripDiacritics("Room 52 Cafe\u0301 東京 💡"))
         assertEquals("cafe", Fuse.stripDiacritics("café"))
         assertEquals("strasse", Fuse.stripDiacritics("straße"))
         assertEquals("lodz", Fuse.stripDiacritics("łódź"))
