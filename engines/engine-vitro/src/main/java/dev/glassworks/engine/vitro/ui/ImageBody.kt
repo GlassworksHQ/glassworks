@@ -326,7 +326,11 @@ internal object ImageBody {
                 if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale)?.let { return it }
                 // Its own copy back means there was no memory for the one asked for.
                 turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
-                    ?.let { if (deep) PictureColors.lighter(it) else it }
+                    ?.let {
+                        // An opaque PNG may still have an alpha channel. Check its final pixels on the picture thread.
+                        if (dither && it.hasAlpha() && bounds.outMimeType == "image/png") PictureColors.lookThrough(it)
+                        if (deep) PictureColors.lighter(it) else it
+                    }
                     ?: run { stored.recycle(); null }
             } catch (_: OutOfMemoryError) {
                 null

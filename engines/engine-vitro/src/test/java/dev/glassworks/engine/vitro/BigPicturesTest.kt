@@ -397,10 +397,11 @@ class BigPicturesTest {
                 rows[4].load(large) { photo = it }
                 until { plan != null && photo != null }
                 scroll.goTo(2)
-                until { photo!!.width == 1440 && asked > 0 }
+                until { asked > 0 }
                 pass(5_000)
                 assertEquals(Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plan!!.at())
-                assertEquals("the plan's four bytes a pixel, and the photo's two", 3 * pale, rows[0].picturesForTests.used)
+                assertEquals("the photo waits for room", 480, photo!!.width)
+                assertEquals("the plan's four bytes a pixel", 2 * pale, rows[0].picturesForTests.used)
                 assertEquals("asked once", 1, asked)
                 SizedPicture.dimmer = before
                 scroll.goTo(0)
