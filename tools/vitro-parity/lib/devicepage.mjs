@@ -1156,6 +1156,17 @@ export async function pageProbe(opts, topLevelViewCards) {
     let block = null;
     let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
+    // Walk out to the outermost ha-card when not in a sheet/pop-up so a nested ha-card (such as hui-error-card inside
+    // hui-picture-elements-card's overflow:hidden ha-card) is still clipped by the enclosing card without escaping into
+    // the view scroll container.
+    let outerCard = null;
+    if (!sheet) {
+      for (let p = box; p && p.nodeType === 1; p = up(p)) {
+        const ps = getComputedStyle(p);
+        if (p.localName === 'ha-card') outerCard = p;
+        if (topLayer(p) || ps.position === 'fixed') break;
+      }
+    }
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
@@ -1193,7 +1204,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           };
         }
       }
-      if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
+      if ((sheet ? e === sheet : e === outerCard) || topLayer(e) || es.position === 'fixed') break;
     }
     // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
     // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
@@ -3515,6 +3526,8 @@ export function energyComparePending({ mode, collections }) {
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
  * slider-entity-row's rows that hid their state for another width measure again ([sliderRowSettle]): in `chartsPending` too.
+ * ha-chart-base charts with `sampling: 'minmax'` lines re-sample at their final width ([haChartSettle]): in `chartsPending` too.
+ * A panel view's card is told its layout again and drawn once more ([panelLayoutSettle]): in `chartsPending` until it is.
  * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
 export function probeSource(topLevelViewCards) {
@@ -3532,6 +3545,8 @@ export function probeSource(topLevelViewCards) {
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
     const rows = (${sliderRowSettle})();
+    const hc = (${haChartSettle})();
+    const panelLayout = (${panelLayoutSettle})();
     const h = (${hasSettle})();
     const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
     const extra = {
@@ -3574,7 +3589,7 @@ export function probeSource(topLevelViewCards) {
     r.graphsPending = g.pending + g.reset;
     r.graphsReset = g.reset;
     r.graphs = g.graphs;
-    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending;
+    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending + hc.pending + panelLayout;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
     r.energyPending = compared;
@@ -3605,6 +3620,77 @@ export async function chartsInView(r) {
     r.chartsInView.push({ at, texts: texts(e.chart, { x: 0, y: 0 }) });
   }
   return r;
+}
+
+/**
+ * `ha-chart-base` charts whose line series are down-sampled for their width (`sampling === 'minmax'`, #4487):
+ * `ha-chart-base._getSeries()` runs `downSampleLineData` once when `data` arrives, using `_contentWidth ?? clientWidth`,
+ * and never re-runs it when a Sections view widens from its initial 150 px column to its final width (affecting
+ * `state-history-chart-line` in history-graph / More Info and `statistics-chart` in statistics-graph / More Info;
+ * energy cards do not set `sampling: 'minmax'`). Asking each drawn chart for `requestUpdate('data')` once at its
+ * current width (remembered in `__gwSampledAt`, shared with [cardZoomSettle]) re-thins its lines for the width it
+ * actually has, and counts in `pending` until Lit finishes the update. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function haChartSettle() {
+  const charts = [];
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'ha-chart-base') charts.push(e);
+      if (e.shadowRoot) walk(e.shadowRoot);
+    }
+  };
+  walk(document);
+  let pending = 0;
+  let asked = 0;
+  for (const c of charts) {
+    if (!c.chart || c._pendingSetup || !c.isConnected) continue;
+    const width = c._contentWidth ?? c.clientWidth;
+    if (!(width > 0)) continue;
+    const series = Array.isArray(c.data) ? c.data : (c.data ? [c.data] : []);
+    if (!series.some((s) => s && s.type === 'line' && s.sampling === 'minmax')) continue;
+    if (c.__gwSampledAt !== width) {
+      c.__gwSampledAt = width;
+      if (typeof c.requestUpdate === 'function') {
+        c.requestUpdate('data');
+        asked++;
+        pending++;
+      }
+    } else if (c.isUpdatePending || (c._intersecting !== false && c._pendingUpdate)) {
+      pending++;
+    }
+  }
+  return { pending, asked };
+}
+
+/**
+ * The card of each panel view on the page (`hui-panel-view`) drawn once more with the view's layout, and how many still have to
+ * draw. Runs inside HA's page: self-contained, as [pageProbe].
+ *
+ * `hui-card` hands its `layout` on to the card it holds, and a card that knows it fills the panel by it: the energy sankey
+ * sets `is-panel` (`height: 100%`) when it draws. In one run it had drawn without it and stood 400 px tall, its height
+ * outside a panel, in a panel of 5,400 px, with nothing pending (`panel-energy-sankey`, run 51901304862). So each card that
+ * declares a `layout` gets it again, and draws, once for each layout.
+ */
+export function panelLayoutSettle() {
+  let pending = 0;
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'hui-panel-view') {
+        for (const card of (e.shadowRoot || e).querySelectorAll('hui-card')) {
+          const el = card.firstElementChild;
+          if (!card.layout || !el?.requestUpdate || !el.constructor.elementProperties?.has('layout')) continue;
+          if (el.__gwLaidOut !== card.layout) {
+            el.__gwLaidOut = card.layout;
+            el.layout = card.layout;
+            el.requestUpdate();
+            pending++;
+          } else if (el.isUpdatePending) pending++;
+        }
+      } else if (e.shadowRoot) walk(e.shadowRoot);
+    }
+  };
+  walk(document);
+  return pending;
 }
 
 /**
