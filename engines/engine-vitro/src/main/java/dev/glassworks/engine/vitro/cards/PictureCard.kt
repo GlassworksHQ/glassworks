@@ -589,7 +589,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             return
         }
         // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
-        val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+        // A column's exact width, where it's known: 746.7 px and not the 747 it's laid out at, which made it a px too tall (#4482).
+        val inner = ((ExactOrigin.exactWidthOf(this, width) ?: width.toFloat()) - paddingLeft - paddingRight).coerceAtLeast(1f)
         val content = Math.round(inner / (imageAspect ?: aspect)).coerceAtLeast(1)
         val naturalHeight = content + paddingTop + paddingBottom
         // `ha-card { height: 100% }`: a card its container stretches (a grid's row, a horizontal stack, a section's slot)
@@ -611,6 +612,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
+        img.fitBox(ownShape = loaded && slotAspect == null && (height == naturalHeight || box == content), fitMode)
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         // Before any picture has loaded, hui-image's `.ratio` box, in a slot of any height too.
@@ -727,13 +729,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     internal companion object {
         private const val GLANCE_INACTIVE = 0xFFA9A9A9.toInt()
         private const val GLANCE_ACTIVE = Color.WHITE
-
-        /** hui-image's `fit_mode` (`hui-image.ts:294-339`, `485-516`): `cover` (default), `contain`, or `fill`. */
-        internal fun scaleTypeFor(fitMode: String?): ImageView.ScaleType = when (fitMode) {
-            "contain" -> ImageView.ScaleType.FIT_CENTER
-            "fill" -> ImageView.ScaleType.FIT_XY
-            else -> ImageView.ScaleType.CENTER_CROP
-        }
 
         /**
          * picture-glance's per-icon `tap_action`: the configured one, else what its row does, `more-info` in the
