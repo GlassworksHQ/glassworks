@@ -52,7 +52,7 @@ internal class MoreInfoLogbookView(
     private var capped: Boolean,
     private val onEntry: (LogbookEntry, HaLogbook.Users) -> Unit,
     private val onShowMore: (String) -> Unit,
-) : CssColumn(ctx.context) {
+) : CssColumn(ctx.context), RecorderSection {
     private val theme = ctx.theme
     private val side = px(24f)
     private val list = LinearLayout(ctx.context).apply { orientation = VERTICAL }
@@ -67,7 +67,10 @@ internal class MoreInfoLogbookView(
         isFillViewport = false
         addView(list, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
+    private val header = RecorderHeading(ctx)
     private val body = FrameLayout(ctx.context)
+
+    override fun placeContent(fraction: Float) = header.placeBelow(body, fraction)
 
     /** ha-more-info-logbook.ts changes the scroll limit without restarting the Activity stream. */
     fun setHeightCap(enabled: Boolean) {
@@ -96,7 +99,7 @@ internal class MoreInfoLogbookView(
         orientation = VERTICAL
         // .header: Activity at the inline start, Show more at the end (from the right in a right-to-left page), 8 px over
         // the list, 24 px sides.
-        val header = RecorderHeading(ctx).apply {
+        header.apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(side, 0, side, 0)

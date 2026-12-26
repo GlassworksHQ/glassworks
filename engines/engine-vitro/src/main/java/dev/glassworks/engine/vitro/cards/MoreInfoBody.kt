@@ -9,7 +9,13 @@ import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.engine.vitro.ui.span
+
+/** History and Activity round the gap below their heading from their position in the sheet. */
+internal interface RecorderSection {
+    fun placeContent(fraction: Float)
+}
 
 /**
  * More Info's scrolling column. Its first edge is the end of the header. A short dialog wraps its
@@ -31,6 +37,12 @@ internal class MoreInfoBody(private val ctx: VitroCardContext) : LinearLayout(ct
         bottomCss = bottom
         val x = ctx.span(0f, side)
         setPadding(x, ctx.px(top), x, ctx.px(bottom))
+    }
+
+    /** A warning fills the width against the header. Put the body's full inset after it instead. */
+    fun warningParams() = ctx.cssRow(LayoutParams.MATCH_PARENT, top = -topCss, bottom = topCss).apply {
+        leftMargin = -paddingLeft
+        rightMargin = -paddingRight
     }
 
     /** The scroller's first device pixel has already been rounded by the surface. */
@@ -84,7 +96,7 @@ internal class MoreInfoBody(private val ctx: VitroCardContext) : LinearLayout(ct
             if (slot != top) child.offsetTopAndBottom(top - slot)
             y += if (flexible && lp.weight > 0f) share * lp.weight else heights[i]
             child.endAt(child.top + ExactOrigin.roundHalfUp(y) - top)
-            if (child is MoreInfoHistoryView) child.placeCharts(fraction)
+            if (child is RecorderSection) child.placeContent(fraction)
             slot += child.measuredHeight + lp.bottomMargin
             y += lp.bottomMargin + (css?.lostBelowPx ?: 0f)
         }

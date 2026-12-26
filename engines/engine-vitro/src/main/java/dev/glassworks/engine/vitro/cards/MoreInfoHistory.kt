@@ -53,7 +53,7 @@ internal class MoreInfoHistoryView(
     private val entityId: String,
     private val onShowMore: (String) -> Unit,
     private val onGraph: (View) -> Unit = {},
-) : CssColumn(ctx.context) {
+) : CssColumn(ctx.context), RecorderSection {
     private val theme = ctx.theme
     private val header = RecorderHeading(ctx)
     private val body = LinearLayout(ctx.context)
@@ -175,12 +175,7 @@ internal class MoreInfoHistoryView(
         return height + inset - Math.round(inset)
     }
 
-    /** Round the heading, gap and first chart's inset together from the section's exact top. */
-    fun placeCharts(fraction: Float) {
-        val inset = chartInset()
-        val top = ExactOrigin.snap(fraction, header.exactHeightPx.toDouble() + 8f * ctx.dp + inset) - Math.round(inset)
-        if (body.top != top) body.offsetTopAndBottom(top - body.top)
-    }
+    override fun placeContent(fraction: Float) = header.placeBelow(body, fraction, chartInset())
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -589,6 +584,12 @@ internal fun moreInfoShowMoreLink(ctx: VitroCardContext, open: () -> Unit): Text
 internal class RecorderHeading(private val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), ExactHeight {
     override var exactHeightPx = Float.NaN
         private set
+
+    /** Round the heading, gap and any inset on the first chart from the section's exact top. */
+    fun placeBelow(body: View, fraction: Float, inset: Float = 0f) {
+        val top = ExactOrigin.snap(fraction, exactHeightPx.toDouble() + 8f * ctx.dp + inset) - Math.round(inset)
+        if (body.top != top) body.offsetTopAndBottom(top - body.top)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)

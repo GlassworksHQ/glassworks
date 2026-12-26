@@ -118,9 +118,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         return parts.entity ?: parts.device ?: s?.friendlyName ?: entityId
     }
 
-    /** `.horizontal.justified.layout`: state-info, then [end] [endGap] px after it, the row [heightCss] tall. */
+    /** `.horizontal.justified.layout`: state-info, then [end] [endGap] px after it, at least [heightCss] tall. */
     private fun infoRow(info: StateInfo, end: View, endParams: LinearLayout.LayoutParams, endGap: Float, heightCss: Float = 40f) {
-        exactHeightPx = heightCss * ctx.dp
+        exactHeightPx = maxOf(heightCss * ctx.dp, info.labels.stackHeightPx)
         val row = object : MirrorLinearLayout(ctx.context) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
@@ -133,7 +133,7 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         row.addView(info.badge, LinearLayout.LayoutParams(ctx.span(0f, 40f), ctx.span(0f, 40f)))
         row.addView(info.labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ctx.span(40f, 48f) })
         row.addView(end, endParams.apply { marginStart = ctx.px(endGap) })
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, Math.round(heightCss * ctx.dp)))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, exactHeightPx.roundToInt()))
     }
 
     private fun stateText(): TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
@@ -220,14 +220,14 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
         }
-        val line = Math.round(EVENT_LINE * ctx.dp)
+        val line = EVENT_LINE * theme.fontScale
         val time = stateText()
         val type = stateText().apply { setTextColor(theme.secondaryTextColor) }
-        column.addView(time, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, line))
-        column.addView(type, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, line))
-        // `.container`: two body lines (22.4 px each), taller than the badge, so the row is too.
+        column.addView(time, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.span(0f, line)))
+        column.addView(type, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.span(line, 2 * line)))
+        // `.container` has two regular body lines. At a small text size the badge can be taller.
         infoRow(info, column, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), 8f,
-            heightCss = maxOf(40f, 2 * EVENT_LINE))
+            heightCss = maxOf(40f, 2 * line))
         return { s ->
             info.bind(s)
             time.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
@@ -493,16 +493,17 @@ internal class StateInfoLabels(
     } else null
     private val nameHeight = 1.2f * name.textSize
     private val timeHeight = normal?.get(0) ?: (1.6f * time.textSize)
+    val stackHeightPx = nameHeight + timeHeight
 
     init {
         orientation = VERTICAL
         addView(name, LayoutParams(LayoutParams.MATCH_PARENT, nameHeight.roundToInt()))
-        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, (nameHeight + timeHeight).roundToInt() - nameHeight.roundToInt()))
+        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, stackHeightPx.roundToInt() - nameHeight.roundToInt()))
     }
 
     fun snap(rowHeight: Int) {
         // Center the unrounded stack first. The two baselines can round in opposite directions.
-        val start = (rowHeight - nameHeight - timeHeight) / 2f - top
+        val start = (rowHeight - stackHeightPx) / 2f - top
         // GeckoCutText already centers tall fonts that overflow the condensed name line.
         if (name !is GeckoCutText || name.lineBoxShiftPx == 0) {
             val fm = name.paint.fontMetrics

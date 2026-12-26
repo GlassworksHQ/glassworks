@@ -12,16 +12,21 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.MoreInfoBody
 import dev.glassworks.engine.vitro.cards.MoreInfoFlex
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoLogbookView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.MoreInfoSheetHeader
+import dev.glassworks.engine.vitro.cards.MoreInfoStateCard
 import dev.glassworks.engine.vitro.cards.MoreInfoStateHeader
 import dev.glassworks.engine.vitro.cards.TextControlButton
+import dev.glassworks.engine.vitro.cards.withWarnings
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -141,6 +146,63 @@ class MoreInfoGeometryTest {
             val content = section.getChildAt(1)
             assertEquals(px(32f + 8f), content.top)
             assertEquals(40.0 * ctx.dp + content.measuredHeight, ExactHeight.of(section, section.measuredHeight), 0.01)
+        }
+    }
+
+    @Test fun everyStateInfoRowFitsTheThemedNameAndTimeAboveHistory() {
+        for (size in listOf(16f, 12f, 18f)) {
+            val themed = testContext(activity, theme = ctx.theme.copy(fontScale = size / 14f))
+            for (domain in listOf("sensor", "button", "input_button", "alert", "automation", "scene", "event")) {
+                val id = "$domain.hall"
+                val card = MoreInfoStateCard(themed, id)
+                card.bind(EntityState(id, "on", mapOf("friendly_name" to "Hall"), 1234.0))
+                val body = MoreInfoBody(themed)
+                body.addView(card)
+                val next = View(activity)
+                body.addView(next, LinearLayout.LayoutParams(MATCH_PARENT, 10))
+                place(body, px(500f))
+                // Events have two regular lines at the end. The name uses the condensed line.
+                val height = maxOf(40f, size * if (domain == "event") 3.2f else 2.8f)
+                val description = "$domain at $size px"
+                assertEquals(description, px(height), next.top)
+                assertEquals(description, (height * ctx.dp).toDouble(), ExactHeight.of(card, card.measuredHeight), 0.01)
+                val row = card.getChildAt(0) as ViewGroup
+                val labels = row.getChildAt(1) as ViewGroup
+                assertEquals(description, px(2.8f * size), labels.height)
+                assertTrue(description, labels.top >= 0 && labels.bottom <= row.height)
+            }
+        }
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h900dp-213dpi")
+    fun bothRecorderListsRoundFromTheSectionTopOnEveryLayout() {
+        val history = MoreInfoHistoryView(ctx, "sensor.hall", {})
+        val logbook = MoreInfoLogbookView(ctx, "sensor.hall", true, { _, _ -> }, {})
+        for (section in listOf<ViewGroup>(history, logbook)) {
+            val body = MoreInfoBody(ctx)
+            body.addView(section)
+            for (fraction in listOf(0.3f, 0f, 0.3f)) {
+                body.startAt(fraction / ctx.dp)
+                place(body, px(500f))
+                assertEquals(Math.round(40f * ctx.dp + fraction), section.getChildAt(1).top)
+            }
+        }
+    }
+
+    @Test fun missingEntityWarningIsFlushEvenWhenTheBodyPaddingRoundsUp() {
+        val body = MoreInfoBody(ctx)
+        body.insets(24f, 24f, 24f)
+        ctx.store.markSnapshot(setOf("sensor.hall"))
+        val binding = withWarnings(ctx, body, "sensor.hall") {}
+        try {
+            binding.bind(null)
+            for (fraction in listOf(0.2f, -0.3f, 0.2f)) {
+                body.startAt(fraction / ctx.dp)
+                place(body, px(500f))
+                assertEquals(0, body.getChildAt(0).top)
+            }
+        } finally {
+            binding.release()
         }
     }
 }
