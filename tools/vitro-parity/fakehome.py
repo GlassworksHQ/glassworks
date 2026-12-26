@@ -1204,6 +1204,7 @@ HANDLERS = {
     # HA's admin tiles (the Home dashboard's repairs and discovered-devices cards): the fixture's open repairs issues,
     # and its config flows in progress, sent as HA's first, whole-list event (`type: null`). None in a made-up home.
     "repairs/list_issues": _const(lambda: {"issues": fixture().get("repairs") or []}),
+    "frontend/get_system_data": lambda c, m: c.result(m["id"], {"value": (fixture().get("system_data") or {}).get(m.get("key"))}),
     # HA's energy preferences: the fixture's `energy_prefs`, else what Home Assistant answers a home without them.
     "energy/get_prefs": lambda c, m: (c.result(m["id"], fixture()["energy_prefs"]) if fixture().get("energy_prefs") is not None
                                       else c.result(m["id"], None, success=False, error={"code": "not_found", "message": "No prefs"})),

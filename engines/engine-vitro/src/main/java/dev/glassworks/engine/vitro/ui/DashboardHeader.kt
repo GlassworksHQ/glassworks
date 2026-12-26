@@ -80,7 +80,7 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
             yamlResources = false
         }
         val session = owner.session ?: return
-        if (owner.hideHeader || owner.dashboard == null || resourceSession === session) return
+        if (owner.hideHeader || hasBackArrow || owner.dashboard == null || resourceSession === session) return
         resourceSession = session
         val generation = ++resourceGeneration
         yamlResources = false

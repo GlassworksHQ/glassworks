@@ -24,13 +24,16 @@ internal object EnergyPanel {
         private val usage = grid || has("battery") || has("home")
         private val electricity = distribution || usage
         private val power = sources.any {
-            it.type == "grid" && it.raw.optJSONObject("power_config") != null ||
-                it.type in setOf("grid", "battery", "solar", "home") && !it.stat("stat_rate").isNullOrEmpty()
+            when (it.type) {
+                "grid" -> it.raw.optJSONObject("power_config") != null || !it.stat("stat_rate").isNullOrEmpty()
+                "battery", "solar", "home" -> !it.stat("stat_rate").isNullOrEmpty()
+                else -> false
+            }
         }
         private val devices = prefs.deviceConsumption
         private val gas = has("gas") || prefs.deviceConsumptionGas.isNotEmpty()
         private val water = has("water") || prefs.deviceConsumptionWater.isNotEmpty()
-        private val live = power || sources.any { it.type in setOf("water", "gas") && !it.stat("stat_rate").isNullOrEmpty() } ||
+        private val live = power || sources.any { (it.type == "water" || it.type == "gas") && !it.stat("stat_rate").isNullOrEmpty() } ||
             listOf(devices, prefs.deviceConsumptionWater, prefs.deviceConsumptionGas).any { group -> group.any { !it.statRate.isNullOrEmpty() } }
 
         private val candidates = buildMap<String, List<String>> {
@@ -72,10 +75,10 @@ internal object EnergyPanel {
 
         private fun utility(type: String, devices: List<EnergyPrefs.DeviceConsumption>) = buildList {
             if (has(type)) {
-                add("energy-$type-graph")
+                add(if (type == "gas") "energy-gas-graph" else "energy-water-graph")
                 add("energy-sources-table")
             }
-            if (devices.isNotEmpty()) add("$type-sankey")
+            if (devices.isNotEmpty()) add(if (type == "gas") "gas-sankey" else "water-sankey")
         }
 
         // A badge-only Now has no catalog cards. HA keeps it, and restores the candidates if all tabs were hidden.

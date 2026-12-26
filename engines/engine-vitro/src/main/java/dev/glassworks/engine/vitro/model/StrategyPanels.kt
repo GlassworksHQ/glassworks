@@ -21,7 +21,7 @@ import org.json.JSONObject
  * the way `goBack()` does.
  */
 object StrategyPanels {
-    /** The panels' url paths, each its `get_panels` `component_name` and its view strategy's type too. */
+    /** Panels that draw one subview and have no view path in their URL. */
     val SINGLE: Set<String> = setOf(LightPanel.PANEL, ClimatePanel.PANEL, SecurityPanel.PANEL, MaintenancePanel.PANEL)
     val ALL: Set<String> = SINGLE + EnergyPanel.PANEL
 

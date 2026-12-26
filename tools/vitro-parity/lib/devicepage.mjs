@@ -720,7 +720,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
-    if (opts.panelAction && opts.panelInfo.pickerOpen) {
+    // Energy's sections scroll with the document. Compare the viewport including the sticky header and footer.
+    if (pe.localName === 'ha-panel-energy' || (opts.panelAction && opts.panelInfo.pickerOpen)) {
       owners.set(document.body, 0);
       slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: pe.localName, section: -1 });
     } else {
@@ -2542,6 +2543,7 @@ export function panelState(opts) {
   };
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
+  if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
   }

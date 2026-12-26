@@ -297,8 +297,7 @@ internal fun homeInstead(url: String, overviewHome: String?): String =
 
 /**
  * The address of the view at [viewPath] (its `path`, else its index) of the dashboard at [dashPath] on [origin]. The
- * native summary panels ([StrategyPanels]) have one view and no path for it: its address is the panel's, opened
- * with its back arrow.
+ * single-view summary panels have no path for their view. Energy keeps the view and the original search string.
  */
 internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String, currentUrl: String? = null): String? {
     if (origin.isNullOrBlank()) return null

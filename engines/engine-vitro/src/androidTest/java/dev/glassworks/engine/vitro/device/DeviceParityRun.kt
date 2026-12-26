@@ -641,6 +641,12 @@ class DeviceParityRun {
                         return@onMain false
                     }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+                    if (panel.substringBefore('?').trimStart('/').substringBefore('/') == "energy") {
+                        // Energy is a generated dashboard. Exercise the same URL as Home's summary tile.
+                        vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", true))
+                        page.load(batch.getString("url"))
+                        return@onMain true
+                    }
                     val widthCss = activity.root.width / density
                     val baseQ = HistoryQuery.of(panel, panelNow)
                     val q = if (recorder != null) {
