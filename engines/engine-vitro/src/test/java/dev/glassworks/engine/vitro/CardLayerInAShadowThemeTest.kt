@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Path
+import android.graphics.Rect
 import android.view.View
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -50,6 +51,12 @@ class CardLayerInAShadowThemeTest {
         override fun clipPath(path: Path): Boolean { paths++; return super.clipPath(path) }
     }
 
+    private fun frame() {
+        view.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
+        view.layout(0, 0, 960, 1200)
+        ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
     private fun cards(fill: String): List<CardSurface> {
         val shadow = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)"
         val theme = mapOf("ha-card-background" to fill, "ha-card-box-shadow" to shadow, "ha-card-border-width" to "1px", "ha-card-border-color" to "rgba(234,235,238,0.22)", "ha-card-border-radius" to "18px")
@@ -63,11 +70,7 @@ class CardLayerInAShadowThemeTest {
                 {"type":"markdown","content":"Bins"},{"type":"picture","image":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}]}]}""")), null)
         }
         controller.get().setContentView(view)
-        repeat(4) {
-            view.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
-            view.layout(0, 0, 960, 1200)
-            ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
-        }
+        repeat(4) { frame() }
         return ParityViews.all(view).filterIsInstance<CardSurface>().toList().also { assertEquals(3, it.size) }
     }
 
@@ -91,15 +94,26 @@ class CardLayerInAShadowThemeTest {
         }
     }
 
-    /** From Android 9 the shadow shows: a layer or the outline would cut it, so the card has neither, and only the content that reaches the corners is clipped. */
+    /**
+     * From Android 9 the shadow shows. What the cards stand on draws it, so they keep their layers. One that lies on another draws its
+     * own: a layer or the outline would cut it, so it has neither, and only the content that reaches the corners is clipped.
+     */
     @Config(sdk = [28])
     @Test fun whereTheShadowShowsItStaysWhole() {
         val cards = cards("transparent")
-        assertTrue("each draws its own", cards.all { it.drawsShadow })
-        assertEquals("no layer", List(3) { View.LAYER_TYPE_NONE }, cards.map { it.layerType })
+        assertTrue("none draws its own", cards.none { it.drawsShadow || it.elevation > 0f })
+        assertEquals("each card's layer", List(3) { View.LAYER_TYPE_HARDWARE }, cards.map { it.layerType })
+        val (first, _, picture) = cards
+        fun at(c: View) = Rect(0, 0, c.width, c.height).also { view.offsetDescendantRectToMyCoords(c, it) }
+        picture.translationX = (at(first).left - at(picture).left).toFloat()
+        picture.translationY = (at(first).top - at(picture).top).toFloat()
+        repeat(4) { frame() }
+        assertTrue("on another, it draws its own", picture.drawsShadow)
+        assertEquals("no layer", View.LAYER_TYPE_NONE, picture.layerType)
         // A card settles it as it's drawn.
         view.draw(Clips())
-        assertTrue("nor an outline to cut it", cards.none { it.clipToOutline })
+        assertTrue("nor an outline to cut it", !picture.clipToOutline)
+        assertEquals("the others as before", List(2) { View.LAYER_TYPE_HARDWARE }, cards.take(2).map { it.layerType })
     }
 
     /** An elevation is drawn past the card's edges: a layer would cut it. */
