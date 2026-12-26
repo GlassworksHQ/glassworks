@@ -56,6 +56,7 @@ class CardLayerInAShadowThemeTest {
         val shadow = "0 14px 38px rgba(0,0,0,0.34), 0 2px 10px rgba(0,0,0,0.24)"
         val theme = mapOf("ha-card-background" to fill, "ha-card-box-shadow" to shadow, "ha-card-border-width" to "1px", "ha-card-border-color" to "rgba(234,235,238,0.22)", "ha-card-border-radius" to "18px")
         view = VitroView(controller.get(), store, 0xFF000000.toInt()).apply {
+            useTestSession(haBase = "http://homeassistant.local:8123")
             holdFirstBuildForStatesMs = 0
             layerPool.cardLayers = LayerPool.CardLayers.ALL
             setThemes(ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(theme))))
@@ -67,7 +68,7 @@ class CardLayerInAShadowThemeTest {
         repeat(4) {
             view.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1200, View.MeasureSpec.EXACTLY))
             view.layout(0, 0, 960, 1200)
-            ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+            ShadowLooper.idleMainLooper(300, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         return ParityViews.all(view).filterIsInstance<CardSurface>().toList().also { assertEquals(3, it.size) }
     }
