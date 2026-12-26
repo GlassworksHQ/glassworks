@@ -2,10 +2,19 @@
 
 import Link from "next/link";
 import { useRef, useState, type CSSProperties } from "react";
-import { ENTRIES, type LayerId } from "./Stack";
 import { GitHubGlyph, MicGlyph, MusicGlyph, RadioGlyph, SensorGlyph, TimerGlyph, ChipGlyph } from "./Glyphs";
 import { KILN, links } from "@/lib/links";
 import s from "./StackStory.module.css";
+
+const ENTRIES = [
+  { id: "panes", name: "Panes" },
+  { id: "api", name: "Pane API" },
+  { id: "core", name: "Glassworks Core" },
+  { id: "frame", name: "Frame" },
+  { id: "hardware", name: "Hardware" },
+  { id: "kiln", name: "Kiln" },
+] as const;
+type LayerId = (typeof ENTRIES)[number]["id"];
 
 const guides: Record<LayerId, { text: string; href: string; link: string }> = {
   panes: {
