@@ -450,6 +450,7 @@ class HomesSignInTest {
                 ends()
                 until(way) { shadowOf(Looper.getMainLooper()).idle(); heard.peek() == false }
                 assertFalse(way, HaAuth.homeRefused)
+                ask().get() // a new sign-in asks for the home's name and its dashboards on the same thread: a late answer to that belongs to this round
             }
         } finally {
             HaAuth.removeRefusedListener(listener)
