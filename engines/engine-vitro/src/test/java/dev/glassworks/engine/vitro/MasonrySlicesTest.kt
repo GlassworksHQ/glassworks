@@ -857,6 +857,29 @@ class MasonrySlicesTest {
         assertEquals(listOf("a", "a again", "a"), drawn)
     }
 
+    /** The graph's frame has come, and its message is on its way behind it, as a view starts to be built: the build goes first all the same. */
+    @Test
+    fun aBuildThatStartsInAGraphsFrameGoesFirstToo() = withFrames { frames ->
+        val vv = vitroView(dashboard("small" to 2, "heavy" to 80), sliced = true, realScheduler = true)
+        built(vv, frames)
+        frames(3)
+        val real = vv.scheduler.postFrame
+        vv.scheduler.postFrame = { frame ->
+            vv.scheduler.postFrame = real
+            real(android.view.Choreographer.FrameCallback { at ->
+                frame.doFrame(at)
+                vv.navigateToView("heavy")
+            })
+        }
+        val whileBuilt = ArrayList<Boolean>()
+        vv.scheduler.afterFrame { whileBuilt += vv.buildInProgress }
+        frames(1)
+        assertTrue("the view is being built", vv.buildInProgress)
+        built(vv, frames)
+        frames(3)
+        assertEquals("once, after the last chunk", listOf(false), whileBuilt)
+    }
+
     // A card that takes long to make starts a chunk: after other cards it would run their budget over.
     @Test
     fun aHeavyCardStartsAChunk() {

@@ -420,12 +420,13 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      */
     private fun refresh() {
         if (shown == null || streamError != null) return render()
-        if (paused && !(culled && old())) {
-            renderPending = true
-            return
-        }
-        ctx.session.graphTurns.ask(this) { moves -> guarded("update") { render(mayWait = !moves) } }
+        if (waits()) return
+        // It may have left the page's visible part since.
+        ctx.session.graphTurns.ask(this) { moves -> guarded("update") { if (!waits()) render(mayWait = !moves) } }
     }
+
+    /** True when new data can wait until the card shows again, which then draws it ([renderPending]). */
+    private fun waits(): Boolean = (paused && !(culled && old())).also { if (it) renderPending = true }
 
     /** Whether the charts end so long ago that it shows: two pixels or so of a chart as wide as a phone. */
     private fun old(): Boolean = content?.let { ctx.now() - it.end > (it.end - it.start) / 200 } == true

@@ -224,6 +224,19 @@ class GraphTurnsTest {
         assertEquals(now, end(1))
     }
 
+    @Test fun oneThatLeavesTheScreenWhileItWaitsIsBuiltAsItComesBack() {
+        page(3)
+        send()
+        pass(100) { scrolls() }
+        cards[2].setCulled(true)
+        pass(500)
+        assertEquals("not the one nobody sees", listOf(0, 1), built.sorted())
+        cards[2].setCulled(false)
+        pass(100)
+        assertEquals(listOf(0, 1, 2), built.sorted())
+        assertEquals(now, end(2))
+    }
+
     @Test fun oneThatsTakenOutWhileItWaitsIsDrawnWhenItsBack() {
         page(3)
         send()

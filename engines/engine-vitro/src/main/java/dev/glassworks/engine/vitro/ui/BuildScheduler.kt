@@ -331,15 +331,17 @@ internal class BuildScheduler(private val view: VitroView) {
 
     // ---- Work that takes turns with a build ----
 
-    /** What waits for a frame of its own ([afterFrame]), and whether that frame is asked for. */
+    /** What waits for a frame of its own ([afterFrame]), and whether that frame is asked for, or [takeTurn] on its way behind it. */
     private var turn: Runnable? = null
     private var turnAsked = false
-    private val turnFrame = android.view.Choreographer.FrameCallback {
+    private val takeTurn = Runnable {
         turnAsked = false
-        // Behind this frame's layout and draw, as a chunk ([postSlice]).
-        turn?.let { view.mainHandler.sendMessage(chunkMessage(it)) }
+        val task = turn
         turn = null
+        task?.run()
     }
+    // Behind this frame's layout and draw, as a chunk ([postSlice]).
+    private val turnFrame = android.view.Choreographer.FrameCallback { view.mainHandler.sendMessage(chunkMessage(takeTurn)) }
 
     /**
      * Runs [task] once the next frame has been drawn, or, while a view is being built, once a frame has been drawn after its
@@ -352,17 +354,18 @@ internal class BuildScheduler(private val view: VitroView) {
         askForTurn()
         return {
             if (turn === task) turn = null
-            view.mainHandler.removeCallbacks(task)
             askForTurn()
         }
     }
 
-    /** The frame for [turn] is asked for exactly while there's one and no build. */
+    /** The frame for [turn] is asked for exactly while there's one and no build. One that starts behind that frame takes [takeTurn] back too. */
     private fun askForTurn() {
         val wanted = turn != null && building == null
         if (wanted == turnAsked) return
         turnAsked = wanted
-        if (wanted) postFrame(turnFrame) else android.view.Choreographer.getInstance().removeFrameCallback(turnFrame)
+        if (wanted) return postFrame(turnFrame)
+        android.view.Choreographer.getInstance().removeFrameCallback(turnFrame)
+        view.mainHandler.removeCallbacks(takeTurn)
     }
 
     /** Asks for the next frame, for a chunk or a turn. Tests count them. */
