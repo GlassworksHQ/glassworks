@@ -10,6 +10,7 @@ import android.content.Context
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -781,8 +782,8 @@ class LayoutCardExactHeightTest {
     }
 
     @Test
-    fun fractionalGridCardMarginAndNestedVerticalLayoutMarginReportNaN() {
-        // L4: grid-layout with masonry-view-card-margin: 5px at 1.5x (7.5 px fractional top margin) -> NaN.
+    fun aGridCardsMarginKeepsItsFractionAndANestedVerticalLayoutMarginReportsNaN() {
+        // L4: grid-layout with masonry-view-card-margin: 5px at 1.5x: 7.5 px over and under each card, in 6 px of padding (#3493).
         val theme5 = ThemeResolver.resolve(
             ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))),
             dark = true,
@@ -794,7 +795,16 @@ class LayoutCardExactHeightTest {
         )
         val grid5 = LayoutCardView(ctx5, gridCfg, { StubExactCard(ctx5.context, 38, 38.4f) }, widthDp = 400)
         grid5.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        assertTrue("fractional grid card top margin must report NaN", grid5.exactHeightPx.isNaN())
+        assertEquals(6 + 7.5f + 38.4f + 7.5f + 6, grid5.exactHeightPx, 1e-3f)
+
+        // The same in a grid of named areas: the card from 7.5 to 45.9 px of it.
+        lateinit var card: View
+        val areas = LayoutCardView(ctx5, LovelaceParser.parseCard(JSONObject("""{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-areas":"\"a\""},"cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}}]}""")),
+            { StubExactCard(ctx5.context, 38, 38.4f).also { card = it } }, widthDp = 400)
+        areas.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        areas.layout(0, 0, 600, areas.measuredHeight)
+        assertEquals(6 + 7.5f + 38.4f + 7.5f + 6, areas.exactHeightPx, 1e-3f)
+        assertEquals(8 to 46, card.top to card.bottom)
 
         // L5: nested layout-card with vertical layout.margin inside a layout-card column -> NaN.
         val innerCfg = LovelaceParser.parseCard(
@@ -975,7 +985,7 @@ class LayoutCardExactHeightTest {
         colRoot.layout(0, 0, colRoot.measuredWidth, colRoot.measuredHeight)
         assertEquals("updated enclosing 0.2 fraction reaches column child", 0.2f, visibleColReader.lastFractionY, 1e-3f)
 
-        // Case B: fractional grid card top margin (5px at 1.5x = 7.5 px -> NaN) under a 100.4 px predecessor.
+        // Case B: a grid card with a margin of 7.5 px (5px at 1.5x) in 6 px of padding, under a 100.4 px predecessor: its top is at 113.9.
         val theme5 = ThemeResolver.resolve(
             ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))),
             dark = true,
@@ -1005,10 +1015,111 @@ class LayoutCardExactHeightTest {
         }
         gridRoot.measure(wSpec, uSpec)
         gridRoot.layout(0, 0, gridRoot.measuredWidth, gridRoot.measuredHeight)
-        assertTrue(gridLc.exactHeightPx.isNaN())
         assertEquals("enclosing cell gave grid layout-card 0.4", 0.4f, ExactOrigin.ofY(gridLc), 1e-3f)
-        assertEquals("fractional-margin grid layout keeps enclosing 0.4 fraction", 0.4f, ExactOrigin.ofY(gridReader), 1e-3f)
-        assertEquals("grid layout reader saw enclosing 0.4 fraction", 0.4f, gridReader.lastFractionY, 1e-3f)
+        assertEquals("its own margin's half px on top", -0.1f, ExactOrigin.ofY(gridReader), 1e-3f)
+        assertEquals("grid layout reader saw it", -0.1f, gridReader.lastFractionY, 1e-3f)
+        val at = generateSequence(gridReader as View) { it.parent as? View }.takeWhile { it !== gridRoot }.sumOf { it.top }
+        assertEquals("and is drawn there", 114, at)
+    }
+
+    /**
+     * Named areas with a card margin of 5 px (7.5 at 1.5x) in a grid 105.6 px down: the card from 113.1 to 151.5 px is drawn from 113 to 152,
+     * where a margin rounded by itself put it at 114. When only what's above changes, the grid rounds again.
+     */
+    @Test
+    fun aNamedAreaGridRoundsBothEdgesAgainForANewFraction() {
+        val theme5 = ThemeResolver.resolve(
+            ThemeCatalog(themes = mapOf("m5" to ThemeCatalog.ThemeDefinition(base = mapOf("masonry-view-card-margin" to "5px")))), dark = true, overrideTheme = "m5",
+        )
+        val ctx5 = VitroCardContext(ctx.session, ctx.scope.copy(theme = theme5))
+        // 6 px of the 105.6 are layout-card's own padding.
+        val above = StubExactCard(ctx5.context, 100, 99.6f)
+        val card = StubOriginLayoutCard(ctx5.context, 38, 38.4f)
+        val lc = LayoutCardView(ctx5, LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-areas":"\"a\""},
+                "cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}}]}""")), { card }, widthDp = 400)
+        val root = HaGridLayout(ctx5.context, 1, 0, 0, stretch = true).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(lc, HaGridLayout.LayoutParams(1))
+        }
+        fun edges(): Pair<Int, Int> {
+            root.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+            val top = generateSequence(card as View) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top }
+            return top to top + card.height
+        }
+        assertEquals(113 to 152, edges())
+        assertEquals(ExactOrigin.fraction(113.1), card.lastFractionY, 1e-3f)
+        // 100.2 px: the card from 113.7 to 152.1, a px lower at the top alone.
+        above.exactHeightPx = 100.2f
+        above.requestLayout()
+        assertEquals(114 to 152, edges())
+        assertEquals(ExactOrigin.fraction(113.7), card.lastFractionY, 1e-3f)
+    }
+
+    /**
+     * Two tiles beside a card over both rows, 255.2 px high: each is 112.6 px, laid out as 113 and 112, and its state is centred in the 112.6.
+     * GeckoView's state is 79.1 px under each tile's exact top at 1.5x; the second was drawn a px high (`view-layout-grid-areas`), and at 2x both names.
+     * Measured again, when the tiles answer from their cache and stand stretched, it's the same.
+     */
+    @Test
+    fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeight() = stretchedTilesInNamedAreas(1.5f)
+
+    @Test
+    @Config(qualifiers = "w960dp-h2400dp-port-xhdpi")
+    fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeightAt2x() = stretchedTilesInNamedAreas(2f)
+
+    private fun stretchedTilesInNamedAreas(dp: Float) {
+        assertEquals(dp, ctx.dp, 0f)
+        for (id in listOf("light.a", "light.b")) ctx.store.putLocal(EntityState(id, "on", mapOf("friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))))
+        for (tenth in 0..20) {
+            val side = 169.6f * dp + tenth / 10f
+            val tiles = ArrayList<TileCardView>()
+            val lc = LayoutCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr","grid-gap":"8px","grid-template-areas":"\"side a\" \"side b\""},
+                    "cards":[{"type":"button","view_layout":{"grid-area":"side"}},{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"b"}}]}""")),
+                { c -> if (c.type == "tile") TileCardView(ctx, c).also { tiles += it } else StubExactCard(ctx.context, side.roundToInt(), side) }, widthDp = 800)
+            for (pass in 1..2) {
+                for (p in generateSequence(tiles.firstOrNull()?.parent as? View) { it.parent as? View }) p.forceLayout()
+                lc.measure(MeasureSpec.makeMeasureSpec((800 * dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                lc.layout(0, 0, lc.measuredWidth, lc.measuredHeight)
+            }
+            assertEquals(2, tiles.size)
+            // Less the 4 and 8 px margins and the 8 px gap of the two rows.
+            val tall = (side - 20.0 * dp) / 2
+            val name = (tall - 36.8 * dp) / 2
+            for ((i, tile) in tiles.withIndex()) {
+                for ((line, top, high) in listOf(Triple(tile.titleView, name, 22.4f * dp), Triple(tile.stateView, name + 22.4 * dp, 14.4f * dp))) {
+                    val at = generateSequence(line as View) { it.parent as View }.takeWhile { it !== tile }.sumOf { it.top }
+                    val fm = line.paint.fontMetrics
+                    val exact = top + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, line.textSize, high, line.typeface)
+                    assertEquals("side $side, tile $i of ${tile.height}: ${line.text}", ExactOrigin.snap(ExactOrigin.ofY(tile), exact), (at + line.baseline + line.translationY).roundToInt())
+                }
+            }
+        }
+    }
+
+    /** A grid of named areas under a card that ends at 100.4 px: each card rounds from its own exact top, and is measured once. */
+    @Test
+    fun aNamedAreaGridBetweenPixelsRoundsEachCardOnce() {
+        val above = StubExactCard(ctx.context, 100, 100.4f)
+        val readers = listOf("a", "b").associateWith { StubOriginLayoutCard(ctx.context, 38, 38.4f) }
+        val lc = LayoutCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr","grid-template-areas":"\"a\" \"b\""},
+                "cards":[{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"b"}}]}""")),
+            { c -> readers.getValue(c.entity!!.substringAfter('.')) }, widthDp = 400)
+        val root = HaGridLayout(ctx.context, 1, 0, 0, stretch = true).apply {
+            addView(above, HaGridLayout.LayoutParams(1))
+            addView(lc, HaGridLayout.LayoutParams(1))
+        }
+        root.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        root.layout(0, 0, root.measuredWidth, root.measuredHeight)
+        // 100.4 px, layout-card's 6 of padding, a margin of 6 over each card and 12 under it, cards of 38.4: tops at 112.4 and 168.8.
+        for ((name, top) in listOf("a" to 112.4, "b" to 168.8)) {
+            val card = readers.getValue(name)
+            assertEquals(name, ExactOrigin.fraction(top), card.lastFractionY, 1e-3f)
+            assertEquals(name, ExactOrigin.roundHalfUp(top), generateSequence(card as View) { it.parent as? View }.takeWhile { it !== root }.sumOf { it.top })
+        }
     }
 
     @Test

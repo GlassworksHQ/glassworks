@@ -289,7 +289,7 @@ class OfflineRelayScreen(
 
     private var awake = true
 
-    /** What moves for as long as the panel is offline: the status dot, and the light under the time. */
+    /** What may move while the panel is offline, each for a second or two at a time: the status dot, and the light under the time. */
     private fun move() {
         val moves = filled && awake && !aside
         dot.beating = moves
@@ -362,7 +362,9 @@ class OfflineRelayScreen(
         dot.color = if (problem != null) Glass.ROSE else Glass.AMBER
         val face = now?.let { OfflineTime.clock(context, it) }.orEmpty()
         timeText.put(if (relays.isEmpty()) "" else face)
-        bigTime.put(if (relays.isEmpty()) face else "")
+        val big = if (relays.isEmpty()) face else ""
+        if (big.isNotEmpty() && bigTime.text.isNotEmpty() && bigTime.text.toString() != big) light.glide() // with the minute
+        bigTime.put(big)
         dateText.put(if (relays.isEmpty() && now != null) OfflineTime.date(now) else "")
     }
 
@@ -511,7 +513,7 @@ class OfflineRelayScreen(
             view.isEnabled = on != null
             name.alpha = if (on != null) 1f else 0.6f
             view.contentDescription = if (on == null) "$title, $tip" else "$title, $says, $tip"
-            light.turn(index, lit)
+            if (cards.getOrNull(index) === this) light.turn(index, lit, animate = awake) // an answer can come after its column went
         }
     }
 

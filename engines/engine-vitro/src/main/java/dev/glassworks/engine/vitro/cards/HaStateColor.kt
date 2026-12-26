@@ -251,13 +251,17 @@ internal object HaStateColor {
         } else {
             domain
         }
-        val active = HaStateActive.of(s, state)
+        return of(ctx, target, dc, state, HaStateActive.of(s, state), inactiveDefault)
+    }
+
+    /** `domainColorProperties(domain, deviceClass, state, active)`: the first of them that's a color. */
+    fun of(ctx: VitroCardContext, domain: String, deviceClass: String?, state: String, active: Boolean, inactiveDefault: Boolean = true): Int? {
         val key = state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
         val activeKey = if (active) "active" else "inactive"
         val props = buildList {
-            if (dc != null) add("state-$target-$dc-$key-color")
-            add("state-$target-$key-color")
-            add("state-$target-$activeKey-color")
+            if (deviceClass != null) add("state-$domain-$deviceClass-$key-color")
+            add("state-$domain-$key-color")
+            add("state-$domain-$activeKey-color")
             if (active || inactiveDefault) add("state-$activeKey-color")
         }
         for (p in props) property(ctx, p)?.let { return it }

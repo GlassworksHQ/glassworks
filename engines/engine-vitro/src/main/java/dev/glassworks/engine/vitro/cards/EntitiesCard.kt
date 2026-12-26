@@ -154,7 +154,7 @@ class EntitiesCardView(
         // unrounded heights ([FractionalColumn]): the header's 64.8 px, a divider's 1 px, a two-line row's 44.8 and an
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
-            setPadding(0, 0, 0, ctx.px(16f))
+            cssPadding(ctx, 0f, 16f)
             // In a card lower than its rows they run on over the padding, to the card's edge, as `#states`' overflow does.
             clipToPadding = false
         }.also { column = it }
@@ -259,7 +259,7 @@ class EntitiesCardView(
             }
             headerView = header
         } else {
-            col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
+            col.cssPadding(ctx, 16f, 16f)
         }
         // While the rows are built, each one's first render would refresh the header switch and the filter again for
         // every row before it: they run once, when the card is complete.
@@ -272,7 +272,7 @@ class EntitiesCardView(
             if (!headerStays) headerView?.let { header ->
                 val on = headerToggleOn()
                 header.visibility = if (on) VISIBLE else GONE
-                col.setPadding(0, if (on) 0 else ctx.px(16f), 0, ctx.px(16f))
+                col.cssPadding(ctx, if (on) 0f else 16f, 16f)
             }
             val sw = masterSwitch ?: return
             val ids = headerToggleIds()
@@ -314,9 +314,7 @@ class EntitiesCardView(
                 val after = prevAny
                 prevAny = true
                 if (child in gapRows) {
-                    val lp = child.layoutParams as LinearLayout.LayoutParams
-                    val want = if (prevRow || (after && child in dividerRows)) ctx.px(8f) else 0
-                    if (lp.topMargin != want) { lp.topMargin = want; child.layoutParams = lp }
+                    col.cssMarginAbove(ctx, child, if (prevRow || (after && child in dividerRows)) 8f else 0f)
                     prevRow = true
                 } else {
                     prevRow = false

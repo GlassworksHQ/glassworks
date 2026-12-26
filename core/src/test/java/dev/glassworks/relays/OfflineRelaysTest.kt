@@ -17,10 +17,14 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.runningRelayPanes
+import dev.glassworks.ui.CountedWindow
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -72,7 +76,7 @@ class OfflineRelaysTest {
         )
     })
     /** In a window: a view outside one holds its delayed work and its taps. */
-    private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
+    private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let(::CountedWindow)
     private val relays = OfflineRelays(root, { panes.runningRelayPanes(definitions) }, { base }, {
         when (under) {
             "dashboard" -> OfflineStatus(action = OfflineStatus.Action("Dashboard", aside = true))
@@ -83,12 +87,19 @@ class OfflineRelaysTest {
     }, { overSetup }, { clockMayShow }, ClockTrust({ seenAt }, { seenAt = it; saves++ }, { wall }), openSettings = { settings++ },
         answers = { checks++; up }, clock = { now }, checks = { if (!stuck) it.run() }, switching = { it.run() })
 
-    private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
+    private val bakeOn = Uplight.bakeOn
+
+    /** The lamp's light is painted in place: from another thread it can come in the next test, and draw this one's window there. */
+    @Before fun setUp() { Uplight.bakeOn = { it.run() } }
+
+    @After fun tearDown() { Uplight.bakeOn = bakeOn }
+
+    private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true, lay: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
         wall += 2_000
         relays.tick(network, screenOn)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-        layout()
+        if (lay) layout()
     }
 
     private fun layout() {
@@ -453,7 +464,7 @@ class OfflineRelaysTest {
         assertTrue(texts().toString(), texts().any { Regex("\\d{1,2}:\\d{2}").matches(it) })
         assertTrue(texts().contains("Your dashboard comes back by itself."))
         assertTrue(relays.showing)
-        assertFalse("a screensaver may cover it", relays.relaysShowing)
+        assertTrue("a screensaver may cover it", relays.clockShowing)
         up = true
         run(8)
         assertNull(screen())
@@ -471,6 +482,45 @@ class OfflineRelaysTest {
         assertFalse(light().drifting || dot().beating)
         run(2)
         assertTrue(light().drifting && dot().beating)
+    }
+
+    @Test fun anAnswerForARelayThatWentLeavesTheTimesLampOn() {
+        up = false
+        run(90)
+        assertFalse("the relays aren't the time", relays.clockShowing)
+        cards().first().performClick() // answers with the next message
+        panes = emptyList()
+        relays.tick(true, true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(relays.clockShowing)
+        assertEquals(listOf(true), views().filterIsInstance<dev.glassworks.ui.Uplight>().single().on)
+    }
+
+    /** Frames drawn in [seconds]. Each costs the S1 8 to 19 ms, so ten or twenty a second took a quarter of a core. */
+    private fun frames(seconds: Int, screenOn: Boolean = true): Int {
+        run(2, screenOn = screenOn, lay = false) // the window's own size again
+        root.frames = 0
+        run(seconds, screenOn = screenOn, lay = false)
+        return root.frames
+    }
+
+    @Test fun theTimeDrawsFewerThanAHundredFramesAMinuteAndNoneInTheDark() {
+        withoutRelays()
+        run(120)
+        val n = frames(300)
+        println("the time: ${n / 5f} frames a minute")
+        assertTrue("$n in five minutes", n in 5 * 60..5 * 95)
+        run(4, screenOn = false)
+        val dark = frames(300, screenOn = false)
+        assertTrue("$dark in five dark minutes: the time's text alone", dark <= 5)
+    }
+
+    @Test fun theRelaysDrawTheDotsBreathsAndNothingElse() {
+        up = false
+        run(60)
+        val n = frames(300)
+        println("the relays: ${n / 5f} frames a minute")
+        assertTrue("$n in five minutes", n in 5 * 40..5 * 62)
     }
 
     @Test fun aScreenAddedWhileThePanelIsDarkDoesntMoveEither() {

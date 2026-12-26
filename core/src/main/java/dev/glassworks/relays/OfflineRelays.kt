@@ -78,8 +78,8 @@ class OfflineRelays(
     /** The relays, or the time, cover the screen. */
     val showing: Boolean get() = added && screen.covers
 
-    /** The relays do. The time alone is nothing to keep a screensaver away for. */
-    val relaysShowing: Boolean get() = showing && screen.hasRelays
+    /** The time alone does. It's nothing to keep a screensaver away for. */
+    val clockShowing: Boolean get() = showing && !screen.hasRelays
 
     /** When Home Assistant stopped answering, by the panel's clock as it is now: one put right since says the right time. */
     private fun since(): Long? = reach.failingForMs?.let { ago -> trust.now()?.minus(ago) }

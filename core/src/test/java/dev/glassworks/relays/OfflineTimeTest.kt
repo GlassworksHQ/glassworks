@@ -35,6 +35,18 @@ class OfflineTimeTest {
         assertEquals(wall, trust.now())
     }
 
+    @Test fun aClockSetBackALittleIsKeptAtOnceToo() {
+        trust.seen()
+        wall -= 30 * 60_000
+        assertNull(trust.now())
+        trust.seen()
+        assertEquals(wall, trust.now())
+        val once = kept
+        wall += 30 * 60_000
+        trust.seen()
+        assertEquals("forward it's written about hourly", once, kept)
+    }
+
     @Test fun theLargeTimeHasNoHalfOfTheDay() {
         assertEquals("h:mm", OfflineTime.withoutHalf("h:mm a"))
         assertEquals("h:mm", OfflineTime.withoutHalf("h:mm\u202fa"))

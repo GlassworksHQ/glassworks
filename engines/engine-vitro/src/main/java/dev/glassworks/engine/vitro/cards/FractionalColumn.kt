@@ -8,6 +8,7 @@ import android.content.Context
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.abs
 
 /** A view whose height HA's layout leaves unrounded, which [FractionalColumn] places to the device px the running total rounds to. */
@@ -67,6 +68,29 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     var exactHeight = 0f
         private set
 
+    /** What the paddings and a child's margin above it lost to whole px ([cssPadding], [cssMarginAbove]). */
+    private var lostTop = 0f
+    private var lostBottom = 0f
+    private val lostAbove = HashMap<View, Float>()
+
+    /** The paddings above and below in CSS px, none at the sides. */
+    fun cssPadding(ctx: VitroCardContext, top: Float, bottom: Float) {
+        lostTop = top * ctx.dp - ctx.px(top)
+        lostBottom = bottom * ctx.dp - ctx.px(bottom)
+        setPadding(0, ctx.px(top), 0, ctx.px(bottom))
+    }
+
+    /** [child]'s margin above it, [css] CSS px. */
+    fun cssMarginAbove(ctx: VitroCardContext, child: View, css: Float) {
+        val lost = css * ctx.dp - ctx.px(css)
+        if (lost == 0f) lostAbove.remove(child) else lostAbove[child] = lost
+        val lp = child.layoutParams as LayoutParams
+        if (lp.topMargin != ctx.px(css)) { lp.topMargin = ctx.px(css); child.layoutParams = lp }
+    }
+
+    /** Whether a gap or a padding isn't whole px here: the children then don't stand where [LinearLayout] puts them. */
+    private val moves get() = lostTop != 0f || lostBottom != 0f || lostAbove.isNotEmpty()
+
     /** Heights given by the column's owner, for children that are plain views. */
     private val given = HashMap<View, () -> Float>()
 
@@ -109,14 +133,14 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
         lastPasses = 1
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         // In the column's px, as its children's tops are: from under its top padding.
-        var total = offset + paddingTop
-        var prev = paddingTop
+        var total = offset + paddingTop + lostTop
+        var prev = if (lostTop == 0f) paddingTop else Math.round(total)
         var changed = false
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as LayoutParams
-            total += lp.topMargin
+            total += lp.topMargin + (lostAbove[c] ?: 0f)
             prev = Math.round(total)
             val h = exactOf(c)
             if (h == null) {
@@ -137,11 +161,13 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
                 changed = true
             }
         }
-        exactHeight = total - offset + paddingBottom
+        exactHeight = total - offset + paddingBottom + lostBottom
         if (changed) {
             lastPasses = 2
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         }
+        if (moves && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY)
+            setMeasuredDimension(measuredWidth, resolveSize(Math.round(total + paddingBottom + lostBottom), heightMeasureSpec))
     }
 
     /**
@@ -169,12 +195,13 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
             requestLayout()
         }
         // What the children place by their own fractional offsets settles now they have their tops.
-        var total = offset + paddingTop
+        var total = offset + paddingTop + lostTop
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as LayoutParams
-            total += lp.topMargin
+            total += lp.topMargin + (lostAbove[c] ?: 0f)
+            if (moves) c.offsetTopAndBottom(Math.round(total) - c.top)
             val h = exactOf(c)
             if (h == null) {
                 total += c.height + lp.bottomMargin
@@ -191,11 +218,11 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
      */
     override fun onViewRemoved(child: View?) {
         super.onViewRemoved(child)
-        child?.let { given.remove(it); natural.remove(it); assigned.remove(it) }
+        child?.let { given.remove(it); natural.remove(it); assigned.remove(it); lostAbove.remove(it) }
     }
 
     /** How many children the column keeps something for (tests): never more than it holds. */
-    internal val tracked: Int get() = (given.keys + natural.keys + assigned.keys).size
+    internal val tracked: Int get() = (given.keys + natural.keys + assigned.keys + lostAbove.keys).size
 
     private companion object {
         /** [v] and everything in it measure again, whatever their measure caches hold. */

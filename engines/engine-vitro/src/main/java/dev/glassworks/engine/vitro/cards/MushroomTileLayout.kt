@@ -311,6 +311,16 @@ internal fun TileCardView.buildMushroomTemplate() {
         val noText = primary.text.isNullOrBlank() && secondary.text.isNullOrBlank()
         // With an inline feature the row stays: it holds the feature beside the (empty) content.
         mushroom?.row?.visibility = if (noIcon && noText && !inlineFeature) GONE else VISIBLE
+        // template-card.ts renders `ha-tile-info` only for a primary or a secondary: an icon alone has no gap under it either.
+        if (vertical) {
+            labels.visibility = if (noText) GONE else VISIBLE
+            val lp = avatarFrame.layoutParams as LinearLayout.LayoutParams
+            val under = if (noText) -ctx.px(6f) else ctx.px((if (fixedInfo) 2f else 10f) - 6f)
+            if (lp.bottomMargin != under) {
+                lp.bottomMargin = under
+                avatarFrame.layoutParams = lp
+            }
+        }
         // `.container.feature-only`: no content, the features at the bottom with `--ha-space-3` all around.
         if (features != null && !inlineFeature) {
             features.rootCol.gravity = if (noIcon && noText) Gravity.BOTTOM else Gravity.NO_GRAVITY
