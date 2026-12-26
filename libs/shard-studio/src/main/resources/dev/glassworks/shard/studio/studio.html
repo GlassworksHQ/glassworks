@@ -94,17 +94,33 @@ function settingRow(s) {
   return kinds[s.kind]?.();
 }
 let webcam;
-async function camera() {
-  if (webcam) { webcam.getTracks().forEach((t) => t.stop()); webcam = null; return draw(S); }
-  try { webcam = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } }); } catch (e) { return line('No camera: ' + e.message); }
-  const v = el('video', { srcObject: webcam, muted: true }), c = el('canvas', { width: 640, height: 480 }), g = c.getContext('2d', { willReadFrequently: true });
-  await v.play(); draw(S);
-  while (webcam) {
-    g.drawImage(v, 0, 0, 640, 480);
-    const px = g.getImageData(0, 0, 640, 480).data, y = new Uint8Array(640 * 480);
-    for (let i = 0; i < y.length; i++) y[i] = (px[4 * i] * 77 + px[4 * i + 1] * 150 + px[4 * i + 2] * 29) >> 8;
-    await fetch('/frame?w=640&h=480', { method: 'POST', headers: { 'X-Shard-Studio': '1' }, body: y }).catch(() => {});
-    await new Promise((r) => setTimeout(r, 180));
+function stopCamera(request = webcam) {
+  request?.stream?.getTracks().forEach((t) => t.stop());
+  if (webcam === request) webcam = null;
+}
+async function camera(on) {
+  if (!on) { stopCamera(); return draw(S); }
+  if (webcam || !S.running) return;
+  const request = webcam = {};
+  draw(S);
+  try {
+    request.stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    // Stop may have been pressed while the browser was asking for permission.
+    if (webcam !== request) return stopCamera(request);
+    const v = el('video', { srcObject: request.stream, muted: true }), c = el('canvas', { width: 640, height: 480 }), g = c.getContext('2d', { willReadFrequently: true });
+    await v.play();
+    while (webcam === request) {
+      g.drawImage(v, 0, 0, 640, 480);
+      const px = g.getImageData(0, 0, 640, 480).data, y = new Uint8Array(640 * 480);
+      for (let i = 0; i < y.length; i++) y[i] = (px[4 * i] * 77 + px[4 * i + 1] * 150 + px[4 * i + 2] * 29) >> 8;
+      await fetch('/frame?w=640&h=480', { method: 'POST', headers: { 'X-Shard-Studio': '1' }, body: y }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 180));
+    }
+  } catch (e) {
+    if (webcam !== request) return;
+    stopCamera();
+    line('No camera: ' + e.message);
+    draw(S);
   }
 }
 function panelRows() {
@@ -145,7 +161,11 @@ function draw(s) {
     $(id).replaceChildren(...list.map((o) => el('option', { value: o.value ?? o, textContent: o.label ?? o }))); $(id).value = value;
   }
   $('saver').hidden = !s.running || s.screensaver === 'none'; $('saver').setAttribute('aria-pressed', s.screensaver === 'showing');
-  if (!s.running) return;
+  if (!s.running) {
+    stopCamera();
+    for (const id of ['ha', 'settings', 'panel']) $(id).replaceChildren();
+    return;
+  }
   const of = (f) => s.entities.filter(f).map(entityRow);
   const groups = [['Controls and sensors', (e) => e.category === 'none' && e.kind !== 'action'], ['Actions', (e) => e.kind === 'action'], ['Configuration', (e) => e.category === 'config'], ['Diagnostic', (e) => e.category === 'diagnostic']];
   fill('ha', s.entities.length ? groups.flatMap(([t, f]) => { const r = of(f); return r.length ? [el('h3', { textContent: t }), ...r] : []; }) : none('No entities yet. Return them from entities().'));
