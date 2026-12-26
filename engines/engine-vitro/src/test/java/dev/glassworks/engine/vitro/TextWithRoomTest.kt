@@ -39,7 +39,7 @@ class TextWithRoomTest {
     private val rooms = listOf("Living room", "Kitchen", "Bedroom", "Bathroom", "Office", "Hallway", "Garage", "Garden", "Basement", "Attic", "Laundry", "Dining room", "Kids' room", "Guest room", "Terrace", "Balcony", "Pantry", "Studio", "Workshop", "Entrance")
     private val texts = rooms.flatMap { room -> listOf("", " lights", " climate", " & music", " 2", " today", " sensors", " upstairs").map { room + it } }
 
-    private fun all(v: View): List<TextView> = if (v.visibility != View.VISIBLE) emptyList() else if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
+    private fun all(v: View): List<TextView> = if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { all(v.getChildAt(it)) } else emptyList()
 
     /** The texts of [texts] that are cut, each in a card of its own, 1,000 px wide. */
     private fun cut(theme: Map<String, String>, cardOf: (Int, String) -> String): List<String> {
@@ -55,8 +55,8 @@ class TextWithRoomTest {
             vv.layout(0, 0, 1000, HIGH)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
         }
-        val shown = all(vv).filter { v -> texts.any { it.startsWith(v.text.toString().trim().take(4).ifEmpty { "-" }) } }
-        assertTrue("${shown.size} of ${texts.size} texts", shown.size >= texts.size)
+        val shown = all(vv).filter { v -> v.visibility == View.VISIBLE && v.width > 0 && texts.any { it.startsWith(v.text.toString().trim().take(4).ifEmpty { "-" }) } }
+        assertTrue("${shown.size} of ${texts.size} texts, ${all(vv).size} in all", shown.size >= texts.size)
         return shown.filter { it.layout != null && ("\u2026" in it.layout.text || it.layout.getEllipsisCount(0) > 0) }.map { it.layout.text.toString() }
     }
 
