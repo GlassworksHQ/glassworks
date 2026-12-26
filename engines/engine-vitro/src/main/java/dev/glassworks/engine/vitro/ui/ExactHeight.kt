@@ -31,7 +31,26 @@ interface ExactHeight {
      */
     val exactAtPx: Int get() = -1
 
+    /** False while the view knows before its measure that it will report no exact height: a graph without its lines yet. */
+    val willBeExact: Boolean get() = true
+
     companion object {
+        /** Whether [of] can give [view] an exact height once it's measured, as far as that's known before: through the same wrappers. */
+        fun expected(view: View): Boolean {
+            var v: View = view
+            while (true) {
+                if (v is CardSurface) {
+                    if (v.failure != null) return false
+                    if (v.entityNotFoundView != null) return true
+                }
+                if (v is ExactHeight) return v.willBeExact
+                val g = v as? ViewGroup ?: return false
+                if (g.childCount == 0) return true
+                if (g.childCount != 1 || g.getChildAt(0).visibility == View.GONE) return false
+                v = g.getChildAt(0)
+            }
+        }
+
         /**
          * [view]'s exact height, device px, for a [natural] measured height: an [ExactHeight]'s own, inside whole-px
          * wrappers that add only their paddings and margins (a card's visibility wrapper, its containment), when it's

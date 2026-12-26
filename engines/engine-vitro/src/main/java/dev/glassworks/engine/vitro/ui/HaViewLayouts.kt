@@ -258,6 +258,9 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         override var originFractionY = 0f
         internal var remeasureY = false
 
+        /** It was expected to report its exact height ([ExactHeight.expected]) and didn't, as of its last measure. */
+        internal var notExact = false
+
         constructor(source: ViewGroup.LayoutParams) : super(source)
         constructor(source: LinearLayout.LayoutParams) : super(source)
     }
@@ -291,9 +294,11 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
         }
         if (settlingY) return super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
         // The cards over it are measured: it's told where it starts before its own measure, and needs no second one.
-        if (lp != null && !fractionOnly) placeFirst(child, lp)
+        val expected = exactRun && ExactHeight.expected(child)
+        if (lp != null && !fractionOnly) placeFirst(child, lp, exact = expected && !lp.notExact)
         super.measureChildWithMargins(child, widthSpec, widthUsed, heightSpec, heightUsed)
-        val exact = if (exactRun) ExactHeight.of(child, child.measuredHeight) else Double.NaN
+        val exact = if (expected) ExactHeight.of(child, child.measuredHeight) else Double.NaN
+        if (expected) lp?.notExact = exact.isNaN()
         if (exact.isNaN()) exactRun = false else exactExtra += exact - child.measuredHeight
     }
 
@@ -301,8 +306,9 @@ internal class CardColumn(context: Context, private val firstTopPx: Int, private
     private var exactExtra = 0.0
     private var exactRun = true
 
-    private fun placeFirst(child: View, lp: CardParams) {
-        val f = ExactOrigin.fraction(ExactOrigin.ofY(this) + if (exactRun) exactExtra else 0.0)
+    /** As [ExactHeight.giveFractionsY] has it after the measure: a card that isn't [exact] itself starts at a whole px. */
+    private fun placeFirst(child: View, lp: CardParams, exact: Boolean) {
+        val f = ExactOrigin.fraction(ExactOrigin.ofY(this) + if (exact) exactExtra else 0.0)
         if (lp.originFractionY == f) return
         lp.originFractionY = f
         if (readsFractionInMeasure(child)) ExactOrigin.remeasureY(child)

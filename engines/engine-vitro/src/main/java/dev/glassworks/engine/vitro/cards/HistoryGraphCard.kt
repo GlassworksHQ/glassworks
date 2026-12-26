@@ -132,6 +132,8 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      * ([ExactOrigin.exactWidthOf]), not its whole-px one, and the title's exact line ([CardHeaderRow.exactExtraPx]).
      * NaN in a fixed slot, with no line chart or no exact width.
      */
+    override val willBeExact: Boolean get() = !fixedHeight && !shown?.lines.isNullOrEmpty()
+
     override val exactHeightPx: Float
         get() {
             val lines = shown?.lines
