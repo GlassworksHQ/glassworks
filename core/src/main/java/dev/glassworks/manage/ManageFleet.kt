@@ -77,7 +77,7 @@ class ManageFleet(
         }
         val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
             .put("aspect", (s.aspect * 1000).roundToInt() / 1000.0)
-        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.detail).put("tone", tone(it.tone)) }))
+        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.note ?: it.detail).put("tone", tone(it.tone)) }))
         o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
         o.put("screen", host.screen != null).put("backup", true)
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }

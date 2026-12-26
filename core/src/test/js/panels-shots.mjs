@@ -387,6 +387,7 @@ try {
   await look(1440, 'dark');
   await call('Page.navigate', { url: PAGE });
   await until("document.querySelector('#gw-list button')", 'the sign-in button');
+  assert.equal(await js("getComputedStyle(document.querySelector('#gw-head [role=tablist]')).display"), 'none', 'one part only: nothing to choose');
   await shot('01-signed-out');
   await js("document.querySelector('#gw-list button').click()");
   await until(listed + " && !document.getElementById('gw-copy').hidden", 'the panels and the copy card');
@@ -562,6 +563,16 @@ async function fleet() {
   assert.ok(await js('window.gwButton.isConnected'), 'nothing redrawn under a press');
   await js("window.gwButton.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))");
   await until("document.querySelectorAll('.fscreen.has').length === 2 && !window.gwButton.isConnected", 'redrawn once it ends');
+  // The same for Sign out, whose line changes as panels answer.
+  await js("{ const b = document.querySelector('[data-f=signout]'); window.gwOut = b; b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }");
+  const settingsOf = panels['bedroom-panel.local:8099'];
+  delete panels['bedroom-panel.local:8099'];
+  await js('window.gwMinute()');
+  assert.ok(await js('window.gwOut.isConnected'), 'Sign out is still the one under the press');
+  await js("window.gwOut.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))");
+  panels['bedroom-panel.local:8099'] = settingsOf;
+  await js('window.gwMinute()');
+  await until(of('Bedroom') + "?.querySelector('.chip').textContent === 'Needs a look'", 'Bedroom back');
   // Signed out while a panel draws its screen: its late answer brings nothing back.
   await sleep(100);
   pictureHeld = Promise.withResolvers();
@@ -591,7 +602,7 @@ async function fleet() {
   assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
   for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
     await tabTo(id);
-    assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scrolling on a phone: ' + id);
+    assert.ok(await js('document.documentElement.scrollWidth <= 390'), 'no sideways scrolling on a phone: ' + id);
     if (name) await shot(name);
   }
   await look(1440, 'dark');

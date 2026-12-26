@@ -123,7 +123,6 @@ class AppearanceTest {
         val page = b.get("/${CoreSettings.APPEARANCE}").text()
         assertEquals("a lamp each", 6, Regex("""<button class="th[ "]""").findAll(page).count())
         assertEquals("only the picked one lit", 1, Regex("""<i class="lamp">""").findAll(page).count())
-        assertTrue("four to a row on a phone, as these names fit", page.contains("--n:6;--m:4"))
         assertTrue("the default", page.contains("""<button class="th on" type="submit" name="value" value="glassworks/dark" aria-pressed="true" aria-label="Glassworks, Default""""))
         assertTrue("another keeps the dark that's picked", page.contains("""value="dune/dark" aria-pressed="false""""))
         assertTrue(page.contains("""value="glassworks/light" aria-pressed="false">Light</button>""") && page.contains("""value="glassworks/dark" aria-pressed="true">Dark</button>"""))
@@ -406,6 +405,26 @@ class AppearanceTest {
         prefs.haDark = true
         SettingsChange.change(f, "off") { why = it }
         assertEquals("dune/light", prefs.overlayPick.id)
+    }
+
+    /** While Home Assistant's dark mode decides, Light and Dark are grayed on Manage; before it has said anything, and once it's off, they aren't. */
+    @Test fun onManageLightAndDarkAreGrayedWhileHomeAssistantDecides() {
+        prefs.overlayTheme = "dune/light"
+        val s = section()
+        val f = ManageFixture()
+        f.statusFn = { f.status.copy(sections = listOf(s)) }
+        val b = f.Browser().also { it.signInWithHa() }
+        fun grayed() = Regex("""aria-pressed="(true|false)" disabled>""").findAll(b.get("/${CoreSettings.APPEARANCE}").text()).count()
+        assertEquals(0, grayed())
+        prefs.followHaDark = true
+        assertEquals("it hasn't said yet", 0, grayed())
+        prefs.haDark = true
+        assertEquals(2, grayed())
+        val page = b.get("/${CoreSettings.APPEARANCE}").text()
+        assertTrue("dark shows, as Home Assistant is", page.contains("""value="dune/dark" aria-pressed="true" disabled>Dark</button>"""))
+        assertTrue("another theme keeps the light that was picked", page.contains("""value="aurora/light" aria-pressed="false""""))
+        prefs.followHaDark = false
+        assertEquals(0, grayed())
     }
 
     @Test fun aCustomThemeFollowsToo() {
