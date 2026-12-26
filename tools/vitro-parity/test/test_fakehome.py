@@ -654,8 +654,10 @@ class Home(unittest.TestCase):
             self.assertEqual(got[len(cards):], [{"id": "vitro-parity-case-0", **sheet}])
             H.http_post("/vitro-parity/case", json.dumps({"id": "b001", "fixture": {}}))
             self.assertEqual(call({"type": "lovelace/resources"})[0]["result"], cards)
-            # Only a stylesheet under the fixtures folder.
-            for bad in ({"type": "module", "url": sheet["url"]}, {"type": "css", "url": "/local/x.css"},
+            script = {"type": "module", "url": "/local/vitro-harness-fixtures/icons/shapes.js"}
+            self.assertEqual(H.case_resources([script]), [{"id": "vitro-parity-case-0", **script}])
+            # Only a stylesheet or a script under the fixtures folder.
+            for bad in ({"type": "module", "url": sheet["url"]}, {"type": "css", "url": script["url"]}, {"type": "js", "url": script["url"]}, {"type": "css", "url": "/local/x.css"},
                         {"type": "css", "url": "/local/vitro-harness-fixtures/../x.css"},
                         {"type": "css", "url": "/local/vitro-harness-fixtures/a.css?v=1"}, "x"):
                 with self.assertRaises(ValueError, msg=bad):

@@ -248,7 +248,7 @@ internal class BuildScheduler(private val view: VitroView) {
             mine()
             if (view.dashboard !== config) return
             if (view.currentViewIndex == index) {
-                view.renderView(index, forceRebuild = true, pushHistory = false)
+                view.renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
             } else {
                 view.keptViews.remember(index)
                 view.dropView(index, keepIslands = false)

@@ -563,6 +563,8 @@ class DeviceParityRun {
                     // screen with two large SVG floor plans (#1804: about a second each on the loader's three threads)
                     // arrived after two still screenshots. Up to half the budget, as HA's pending flags above.
                     if (engine == "vitro" && dev.glassworks.engine.vitro.ui.VitroCardContext.pendingImageLoads.get() > 0 && waited < timeoutMs / 2) continue
+                    // Nor while it reads an icon the view names out of the set's own files, which starts once the view is built.
+                    if (engine == "vitro" && waited < timeoutMs / 2 && onMain { dev.glassworks.engine.vitro.icons.IconSets.reading }) continue
                     // A More Info dialog still loading what it shows (a spinner in it: an update's release notes, fetched
                     // after it opens) can hold still meanwhile: not ready while either side shows one, up to half the
                     // budget (lib/devicepage.mjs and VitroDump: `dialogPending`, #1691). For a History tab case (#2226),

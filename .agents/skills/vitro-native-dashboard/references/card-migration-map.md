@@ -386,7 +386,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.conditionEntityText.why` | an entity named by its registry ID is one only Home Assistant can look up |
 | `defs.condition.cases.time.keys.after.why` | a time from an entity isn't read |
 | `defs.condition.cases.time.keys.before.why` | a time from an entity isn't read |
-| `defs.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.timeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowTimeFormat.why` | a timestamp format Home Assistant doesn't have |
 | `defs.rowCardMod.why` | a row's card_mod Vitro doesn't draw |
@@ -402,8 +402,8 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.buttonColor.why` | HA's computeCssColor: a theme color name, CSS named color, hex, rgb()/hsl()/hwb(), HA color var(), none, or empty |
 | `defs.buttonIconHeight.why` | Vitro reads icon_height in px, em, rem, % and 0 |
 | `defs.buttonCard.why` | show_state takes true or false |
-| `defs.buttonCard.cases.false.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
-| `defs.buttonCard.cases.true.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.buttonCard.cases.false.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
+| `defs.buttonCard.cases.true.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.stateContent.why` | an empty state_content entry |
 | `defs.humidifierFeature.why` | a card feature Vitro doesn't draw as HA does |
 | `defs.humidifierFeature.cases.humidifier-modes.keys.modes.why` | HA's filterModes throws on modes that aren't a list |
@@ -473,7 +473,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `defs.stateEntity.why` | a domain whose state HA may show differently |
 | `defs.bubbleText.why` | Bubble renders templates (Jinja or its JavaScript) itself |
 | `defs.bubbleName.why` | Bubble renders templates (Jinja or its JavaScript) and HTML in a name itself |
-| `defs.bubbleIcon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `defs.bubbleIcon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `defs.bubbleLayout.why` | Vitro draws a pop-up's header in Bubble's normal and large layouts |
 | `defs.bubbleRows.why` | a row size Vitro doesn't lay out |
 | `defs.bubbleGridOptions.keys.rows.why` | a row size Vitro doesn't lay out |
@@ -554,9 +554,9 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.calendar.keys.entities.list.why` | a calendar, by its id or as `entity` |
 | `cards.logbook.keys.target.why` | a target Vitro doesn't resolve to entities as Home Assistant does |
 | `cards.area.keys.features.list.cases.area-controls.keys.controls.why` | HA maps the controls array and cannot map a single string or object |
-| `cards.empty-state.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `cards.empty-state.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `cards.empty-state.keys.icon_color.why` | HA's computeCssColor: a theme color name or its color variable, hex, comma rgb()/hsl(), or empty for --secondary-text-color |
-| `cards.empty-state.keys.buttons.list.keys.icon.why` | only Material Design Icons are bundled; another icon set would draw the home glyph |
+| `cards.empty-state.keys.buttons.list.keys.icon.why` | an icon is a set and a name, such as `mdi:lamp` |
 | `cards.iframe.keys.url.why` | a Home Assistant page needs HA's origin (X-Frame-Options: SAMEORIGIN) |
 | `cards.grid.keys.columns.why` | the grid's repeat count must be a positive integer |
 | `cards.custom:mushroom-template-card.keys.fill_container.why` | Mushroom 5 drops it (migrateTemplateCardConfig); Vitro ignores it |
