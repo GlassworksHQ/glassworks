@@ -277,7 +277,7 @@ internal fun VitroView.makeCard(
             val inherited = fontCtx.scope.colors
             if (template != null || inherited != null && own.isNotEmpty()) {
                 val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars) }
-                it.scope.colors = LiveColors(parent, if (template == null) own else emptyMap())
+                it.scope.colors = LiveColors(parent, if (template == null) stackMod.rawCustomProperties else emptyMap(), fontCtx.theme.vars)
             }
             it.scope.corners.templated = waits
             it.scope.corners.inherit(fontCtx.scope, scope)

@@ -833,7 +833,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         cardModSurfaceOnly = surfaceOnly
         fun apply(css: String?, answered: Boolean = false) {
             withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let(::applyStyleCss)
-            if (answered) ctx.scope.colors?.answer(this, activeCardMod.customProperties)
+            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {

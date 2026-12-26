@@ -8,6 +8,7 @@ import android.text.TextPaint
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import java.util.Locale
@@ -57,7 +58,7 @@ internal inline fun VitroCardContext.followRow(
     row: View, name: TextView, value: TextView?, secondary: TextView?, icon: MdiIconView, crossinline tint: () -> Int,
 ) = onColors(row) {
     name.setTextColor(primaryInk)
-    value?.setTextColor(primaryInk)
+    if ((value as? GeckoUnderlineText)?.underlineAll != true) value?.setTextColor(primaryInk)
     secondary?.setTextColor(secondaryInk)
     icon.tintColor = tint()
 }

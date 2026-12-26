@@ -22,12 +22,41 @@ import dev.glassworks.engine.vitro.ui.styleVars
  * needs this. A child made after an answer starts with the same colors as one already on screen.
  * The views own their updates so removing a child leaves no references on the parent.
  */
-internal class LiveColors(private val parent: LiveColors?, private var own: Map<String, String>) {
-    operator fun get(name: String): String? = own[name] ?: parent?.get(name)
+internal class LiveColors(
+    private val parent: LiveColors?,
+    private var own: Map<String, String>,
+    private val theme: Map<String, String> = emptyMap(),
+) {
+    private var inherited: Map<String, String>? = null
+    private var resolved: Map<String, String> = emptyMap()
+
+    // Compute each alias where it is declared. A child's --brand cannot change the meaning of an
+    // inherited --ink: var(--brand). Children share this snapshot until a declaration above changes.
+    private fun values(): Map<String, String> {
+        val outer = parent?.values() ?: emptyMap()
+        if (inherited === outer) return resolved
+        inherited = outer
+        resolved = when {
+            own.isEmpty() -> outer
+            own.values.none { "var(" in it } -> outer + own
+            else -> {
+                val source = theme + outer
+                val invalid = ThemeResolver.invalidNames(own, source.keys)
+                val scope = (source + own) - invalid
+                outer + own.mapValues { (name, raw) ->
+                    if (name in invalid) "initial" else ThemeResolver.resolveValue(raw, scope, 0)
+                }
+            }
+        }
+        return resolved
+    }
+
+    operator fun get(name: String): String? = values()[name]
 
     fun answer(view: View, vars: Map<String, String>) {
         if (own == vars) return
         own = vars
+        inherited = null
         fun visit(v: View) {
             (v.getTag(R.id.vitro_colors) as? Runnable)?.run()
             if (v is ViewGroup) for (i in 0 until v.childCount) visit(v.getChildAt(i))
@@ -75,7 +104,7 @@ internal fun VitroCardContext.followTitle(root: View) {
 internal fun VitroCardContext.followStack(root: View, card: CardConfig, template: String) {
     val colors = scope.colors ?: return
     fun subscribe() = subscribeCardModTemplate(template, card.source) { css ->
-        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, styleVars(), theme, css).customProperties)
+        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, styleVars(), theme, css).rawCustomProperties)
     }
     var end: (() -> Unit)? = subscribe()
     fun stop() {

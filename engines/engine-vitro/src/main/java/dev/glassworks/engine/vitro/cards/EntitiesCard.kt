@@ -656,7 +656,7 @@ class EntitiesCardView(
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
-                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.primaryInk) }
                         }
                         if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
