@@ -335,6 +335,15 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
     private var ownPx = -1
     private var ownWidth = 0f
 
+    /** The font it asked in: in another (a web font that comes late, a new size), it hasn't asked yet. */
+    private var ownSize = 0f
+    private var ownFace: android.graphics.Typeface? = null
+    private var ownSpacing = 0f
+    private var ownFeatures: String? = null
+
+    private fun askedInThisFont() = ownSize == paint.textSize && ownFace === paint.typeface && ownSpacing == paint.letterSpacing &&
+        ownFeatures == paint.fontFeatureSettings
+
     /** [layOutWhole] laid the line out a px wider than its box; and [originPx] is its. */
     private var laidOutWider = false
     private var ownOrigin = false
@@ -349,6 +358,10 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         val width = geckosWidthPast(px, laidOutWider, cutPaint())
         ownPx = if (width != null) px else -1
         ownWidth = width ?: 0f
+        ownSize = paint.textSize
+        ownFace = paint.typeface
+        ownSpacing = paint.letterSpacing
+        ownFeatures = paint.fontFeatureSettings
     }
 
     private fun measureInOwnBox(widthMeasureSpec: Int, heightMeasureSpec: Int): Boolean {
@@ -356,7 +369,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
         if (ownPx < 0 || limit - compoundPaddingLeft - compoundPaddingRight != ownPx || clip || exactBox != null || !oneLine()) return false
         direct()
         // [direct] can set the text anew.
-        if (ownPx < 0 || gecko && !fitsAgain(ownWidth)) return false
+        if (ownPx < 0 || !askedInThisFont() || gecko && !fitsAgain(ownWidth)) return false
         memoValid = false
         dropOwnOrigin()
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)

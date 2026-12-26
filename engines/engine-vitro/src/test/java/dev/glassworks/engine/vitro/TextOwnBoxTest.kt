@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Typeface
 import android.text.Layout
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.View.MeasureSpec
@@ -56,6 +58,27 @@ class TextOwnBoxTest {
             }
             t.measure(MeasureSpec.makeMeasureSpec(wants - 2, MeasureSpec.EXACTLY), free)
             assertTrue("$text has less room now", '\u2026' in shown(t))
+        }
+    }
+
+    /** A parent that gives the old px again without asking, once the font is another one: the text is cut in them as any other. */
+    @Test fun anotherFontHasntAsked() {
+        val changes = mapOf<String, (GeckoCutText) -> Unit>(
+            "size" to { it.setTextSize(TypedValue.COMPLEX_UNIT_PX, it.textSize * 1.004f) },
+            "letter spacing" to { it.letterSpacing += 0.002f },
+            "typeface" to { it.typeface = Typeface.create(it.typeface, Typeface.BOLD) },
+        )
+        for ((what, change) in changes) for (text in listOf("Guest room", "Office climate")) {
+            val t = subtitle(text)
+            t.measure(free, free)
+            val old = MeasureSpec.makeMeasureSpec(t.measuredWidth, MeasureSpec.EXACTLY)
+            t.measure(old, free)
+            assertEquals(text, shown(t))
+            change(t)
+            t.measure(old, free)
+            val fresh = subtitle(text).also(change).apply { measure(old, free) }
+            assertEquals("$text, another $what", shown(fresh), shown(t))
+            assertTrue("$text, another $what: ${shown(t)}", '\u2026' in shown(t))
         }
     }
 
