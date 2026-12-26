@@ -22,6 +22,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.time.Duration
 
 /** The light alone, at the film's lamp positions. Set -Ps1MockupDir to keep the pictures. */
@@ -42,6 +44,19 @@ class UplightMockups {
     }
 
     private fun light() = Uplight(Mockup.activity()).apply { setBackgroundColor(Themes.GLASSWORKS.dark.ground) }
+
+    @Test fun offlineSlitsAndHalosAreUnchanged() {
+        val view = light()
+        Mockup.layout(view, 480, 240)
+        val b = Bitmap.createBitmap(480, 240, Bitmap.Config.ARGB_8888)
+        view.lamps(listOf(true, false))
+        view.draw(Canvas(b))
+        val bytes = ByteBuffer.allocate(b.byteCount)
+        b.copyPixelsToBuffer(bytes)
+        val hash = MessageDigest.getInstance("SHA-256").digest(bytes.array()).joinToString("") { "%02x".format(it) }
+        // The whole drawing at a8a37eb4f3, including the slit, both halos and the unlit track.
+        assertEquals("6763de6982530feac19aaf570684e4c01333ac00c532dcf586f3a289109db961", hash)
+    }
 
     @Test fun setup() {
         val view = light()
@@ -83,16 +98,17 @@ class UplightMockups {
         val view = light()
         val dp = view.resources.displayMetrics.density
         val w = 980f * dp
+        // The gradients use the mock-up's box. Extending the fade below the slit doesn't stretch them.
         val h = (440f + 44f) * dp
         val colors = LampLight.GLASSWORKS
-        val wash = UplightMath.Wash(w, 440f * dp, 44f * dp, listOf(
+        val wash = UplightMath.Wash(w, 440f * dp, 240f * dp, listOf(
             Layer(.04f * w, 0f, .50f * w, .98f * h, .38f, colors.b),
             Layer(-.03f * w, 0f, .40f * w, .62f * h, .72f, colors.a),
             Layer(0f, 0f, .18f * w, .24f * h, .66f, 0xfff5faff.toInt()),
         ), colors, UplightMath.Level(.36f, .3f))
         val x = 1440f - 150f * dp
         val y = 720f - 16f * dp
-        view.lamp(wash, x, y, 138f * dp)
+        view.lamp(wash, x, y, 169f * dp)
         Mockup.layout(view)
         val b = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(b)
@@ -107,12 +123,86 @@ class UplightMockups {
             last = brightness
             if (Mockup.dir != null) Mockup.save("settings-${(level * 100).toInt()}", view)
         }
+        // At full level the first 32 dp above the blue side should still be within a few steps of night.
+        val top = (y - wash.above).toInt()
+        for (row in top..top + (32 * dp).toInt()) {
+            assertEquals("blue at row $row", 15f, (b.getPixel(1300, row) and 255).toFloat(), 3f)
+        }
+        view.level(.5f)
+        view.draw(canvas)
+        val half = b.getPixel(1215, 620)
+        view.turn(0, false)
+        view.draw(canvas)
+        if (Mockup.dir != null) Mockup.save("settings-off", view)
+        val night = Themes.GLASSWORKS.dark.ground
+        assertEquals(night, b.getPixel(1215, 620))
+        assertEquals(night, b.getPixel(1270, 685))
+        assertEquals(night, b.getPixel(1215, 718))
+        assertEquals(0xff333437.toInt(), b.getPixel(1215, 696))
+        view.turn(0, true)
+        view.draw(canvas)
+        assertEquals(half, b.getPixel(1215, 620))
+        view.turn(0, false)
+        view.level(0f)
+        view.turn(0, true)
+        view.draw(canvas)
+        assertNotEquals(night, b.getPixel(1215, 620))
+        assertNotEquals(half, b.getPixel(1215, 620))
+        view.level(1f)
+        view.draw(canvas)
         val sky = b.getPixel(900, 620)
         check(android.graphics.Color.blue(sky) > android.graphics.Color.red(sky))
-        view.lamp(wash, x, y, 138f * dp, maxHeight = 72f)
+        view.lamp(wash, x, y, 169f * dp, maxHeight = 72f)
         view.draw(canvas)
         assertEquals(Themes.GLASSWORKS.dark.ground, b.getPixel(x.toInt(), y.toInt() - 80))
         assertEquals(1, count)
+    }
+
+    @Test fun offEndsTheRevealAndWaitsForOnToBakeUnlessPrepared() {
+        val view = attached(240, 240)
+        val b = Bitmap.createBitmap(240, 240, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(b)
+        fun blue(): Int {
+            view.draw(canvas)
+            return b.getPixel(120, 136) and 255
+        }
+        val ours = UplightMath.setup(240f, 240f)
+        val home = UplightMath.setup(240f, 240f, home = pale, middle = middle)
+        var count = 0
+        Uplight.bakeOn = { count++; it.run() }
+        view.lamp(ours, 120f, 136f, 0f)
+        view.turn(0, false, animate = false)
+        assertEquals(15, blue())
+        assertEquals(0, count)
+        view.turn(0, true, animate = false)
+        val full = blue()
+        view.lamp(home, 120f, 136f, 0f, revealMs = 1700)
+        blue()
+        advance(350)
+        assertNotEquals(home.color, view.colorNow)
+        view.turn(0, false)
+        assertEquals(home.color, view.colorNow)
+        advance(100)
+        check(blue() in 16 until full)
+        advance(450)
+        assertEquals(15, blue())
+        view.lamp(ours, 120f, 136f, 0f)
+        assertEquals(15, blue())
+        assertEquals(2, count)
+        view.turn(0, true)
+        advance(150)
+        check(blue() in 16 until full)
+        advance(850)
+        assertEquals(full, blue())
+        assertEquals(3, count)
+        Settings.Global.putFloat(view.context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        view.turn(0, false)
+        view.prepare(home)
+        view.lamp(home, 120f, 136f, 0f)
+        assertEquals(15, blue())
+        view.turn(0, true)
+        check(blue() > 15)
+        assertEquals(4, count)
     }
 
     @Test fun movingDuringTheRevealDoesNotBakeAgain() {
