@@ -113,7 +113,7 @@ internal object CardModLayer {
 
     /** What makes the layer another size, moves it or hides some of it, as any margin does. */
     private val UNUSUAL = setOf(
-        "max-width", "max-height", "inline-size", "block-size", "scale", "rotate", "translate", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image",
+        "max-width", "max-height", "inline-size", "block-size", "scale", "rotate", "translate", "clip", "mask", "mask-image", "-webkit-mask", "-webkit-mask-image",
     )
     private val FAMILIES = listOf(setOf("background", "background-color", "background-image"), setOf("inset", "top", "right", "bottom", "left"))
     private const val ODD = "!"
