@@ -1637,6 +1637,23 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         }
         shadowOf(Looper.getMainLooper()).idle()
         layout(view, w, h)
+        (view as? VitroView)?.backdropController?.glass?.let { awaitGlass(view, it, w, h) }
+    }
+
+    /**
+     * A theme's glass shows the page's background, blurred on a thread of its own for the page's size, and follows its cards before each
+     * frame. After [settle]'s last layout no frame comes, so it would keep the window's lower page, or none at all, by how fast that thread was.
+     */
+    private fun awaitGlass(view: VitroView, glass: dev.glassworks.engine.vitro.ui.CardGlass, w: Int, h: Int) {
+        val until = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
+        glass.onPreDraw()
+        while (glass.late) {
+            check(System.nanoTime() < until) { "$caseId: the blurred background behind the cards isn't there after $IMAGE_TIMEOUT_MS ms" }
+            Thread.sleep(5L)
+            shadowOf(Looper.getMainLooper()).idle()
+            layout(view, w, h)
+            glass.onPreDraw()
+        }
     }
 }
 
