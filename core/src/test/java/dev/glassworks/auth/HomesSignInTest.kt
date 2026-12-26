@@ -869,12 +869,14 @@ class HomesSignInTest {
         net = away
         x.go.countDown()
         assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), late.get())
-        assertFalse("nor is the café the home's now", HomeReach.looks(homes.get(a)!!, away))
+        for (n in listOf(home, away)) assertFalse("nobody knows which of the two it came over: $n", HomeReach.looks(homes.get(a)!!, n))
         x.asked.clear()
         assertEquals("nor does the next one", HaAuth.Access.Failed("not_at_home", signedOut = false), ask(force = true).get())
         assertEquals(emptyList<String>(), x.asked.toList())
         assertFalse("nobody refused it", HaAuth.homeRefused)
         assertEquals("still signed in", x.signIn("one"), homes.signIn(a))
+        net = home
+        assertEquals("at home the app asks", HomeReach.Way.Nowhere, look())
     }
 
     @Test fun onANetworkThatIsntTheHomesNoTokenGoesOutOverHttp() {
@@ -1010,18 +1012,6 @@ class HomesSignInTest {
         assertFalse(homes.get(a)!!.vpnHome)
         assertTrue(HaAuth.vpnLeadsHome())
         assertTrue(homes.get(a)!!.vpnHome)
-    }
-
-    /** The phone changed networks while Home Assistant was still answering. */
-    @Test fun aNetworkThatCameInTheMeantimeIsNotLearnt() {
-        val (a, _) = two()
-        x.slow = "x-one"
-        val late = ask()
-        assertTrue(x.waiting.await(10, TimeUnit.SECONDS))
-        net = away
-        x.go.countDown()
-        late.get()
-        assertEquals(emptyList<String>(), homes.get(a)!!.networks)
     }
 
     @Test fun aHomeAndItsNetworksComeBackFromDisk() {
