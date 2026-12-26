@@ -289,7 +289,10 @@ class CardShadowsTest {
         cards[1].alpha = 0.25f
         view.viewTreeObserver.dispatchOnPreDraw()
         val bmp = picture()
-        for ((c, a) in cards.zip(listOf(0.5f, 0.25f))) at(c).let { assertEquals("at $a", page * (1 - a), Color.green(bmp.getPixel(it.centerX(), it.bottom + 5)).toFloat(), 2f) }
+        // On the sides where the other one's shadow isn't.
+        val (first, second) = cards.map(::at)
+        assertEquals("the first", page * 0.5f, Color.green(bmp.getPixel(first.centerX(), first.top - 4)).toFloat(), 2f)
+        assertEquals("the second", page * 0.75f, Color.green(bmp.getPixel(second.centerX(), second.bottom + 4)).toFloat(), 2f)
     }
 
     /** A soft one's copies are paler by themselves, and one that's painted takes a layer no larger than it is. */
