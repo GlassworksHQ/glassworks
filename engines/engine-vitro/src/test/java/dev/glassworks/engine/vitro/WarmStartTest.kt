@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.web.HaPageData
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -155,6 +156,139 @@ class WarmStartTest {
     }
 
     private fun liveThemes() = ThemeCatalog.parse(server.themes, server.haVersion)
+
+    private fun saveHome() {
+        dashboardUrl = "$base/home"
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home", "energy" to "energy")
+        server.systemData["home"] = JSONObject().put("favorite_entities", JSONArray().put("light.lounge_lamp"))
+        firstStart()
+        server.holdTypes += "frontend/get_system_data"
+    }
+
+    @Test fun savedHomeWaitsForUserAndPanelAndBuildsOnceWhenLiveMatches() {
+        saveHome()
+        server.holdTypes += "auth/current_user"
+        server.holdPanels = true
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val page = open(engine(), builds)
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("the new sign-in") { server.commands("auth/current_user").size == 2 }
+        flushCache()
+        idle()
+        assertNull(vv.dashboard)
+        server.release("auth/current_user")
+        awaitMain("user answered") { server.answered.count { it == "auth/current_user" } == 2 }
+        flushCache()
+        idle()
+        assertNull(vv.dashboard)
+        server.releasePanels()
+        awaitMain("saved Home before system data") { builds.isNotEmpty() }
+        assertTrue(vv.dashboard!!.source!!.contains("light.lounge_lamp"))
+        assertEquals(1, builds.size)
+        server.release("frontend/get_system_data")
+        awaitMain("live Home") { server.answered.count { it == "frontend/get_system_data" } == 4 }
+        settle()
+        assertEquals(1, builds.size)
+    }
+
+    @Test fun savedHomeAlsoOpensAfterTheDefaultDashboardSendsTheUserHome() {
+        saveHome()
+        server.missingDashboards = setOf("lovelace")
+        server.dashboards = JSONArray()
+        dashboardUrl = "$base/lovelace"
+        val page = open(engine())
+        page.load(dashboardUrl)
+        awaitMain("redirect to Home") { server.commands("frontend/get_system_data").size == 4 }
+        awaitMain("saved Home after redirect") { vitroView(page).dashboard?.source?.contains("light.lounge_lamp") == true }
+    }
+
+    @Test fun savedHomeKeepsTheTouchedCardAndScrollWhenAnAreaWasAdded() {
+        server.areaRegistry = JSONArray().apply {
+            repeat(24) { put(JSONObject().put("area_id", "room_$it").put("name", "Room $it")) }
+        }
+        saveHome()
+        server.areaRegistry.put(JSONObject().put("area_id", "studio").put("name", "Studio"))
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val page = open(engine(), builds)
+        val vv = vitroView(page)
+        fun layout() {
+            repeat(3) {
+                idle()
+                vv.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+                vv.layout(0, 0, 720, 400)
+            }
+        }
+        page.load(dashboardUrl)
+        awaitMain("saved overview") { builds.isNotEmpty() }
+        layout()
+        assertFalse(vv.dashboard!!.views.any { it.path == "areas-studio" })
+        val before = vv.currentScroll()!!
+        before.scrollTo(0, 160)
+        assertEquals(160, before.scrollY)
+        val draws = vv.session!!.stateDraws
+        draws.touched(true)
+        server.release("frontend/get_system_data")
+        awaitMain("live settings") { server.answered.count { it == "frontend/get_system_data" } == 4 }
+        settle()
+        assertTrue(before === vv.currentScroll())
+        draws.touched(false)
+        awaitMain("live studio") { builds.size == 2 && vv.dashboard!!.views.any { it.path == "areas-studio" } }
+        layout()
+        assertEquals(160, vv.currentScroll()!!.scrollY)
+    }
+
+    @Test fun savedHomeIsBoundToTheUserRoleReleaseAndHomePanelEvenForTheSameSignIn() {
+        saveHome()
+        val user = server.currentUser!!
+        val version = server.haVersion
+        fun denied(reason: String) {
+            val before = server.answered.count { it == "auth/current_user" }
+            val page = open(engine())
+            page.load(dashboardUrl)
+            awaitMain(reason) { server.answered.count { it == "auth/current_user" } > before && server.answered.count { it == "get_panels" } > before }
+            settle()
+            flushCache()
+            idle()
+            assertNull(reason, vitroView(page).dashboard)
+            page.close()
+            closeClient(page)
+        }
+        server.currentUser = JSONObject(user.toString()).put("id", "another-user")
+        denied("another user")
+        server.currentUser = JSONObject(user.toString()).put("is_admin", false)
+        denied("admin rights lost")
+        server.currentUser = user
+        release("2026.12.0")
+        denied("another release")
+        release(version)
+        server.otherPanels = emptyMap()
+        denied("Home missing from the panel list")
+    }
+
+    @Test fun savedHomeKeepsOnlyDisplayConfigAndGoesOnSignOutAndReset() {
+        server.initialEntities.put("person.reader", JSONObject("""{"s":"Private place","a":{"latitude":12.34567,"friendly_name":"Private name"}}"""))
+        server.haConfig.put("components", JSONArray().put("usage_prediction").put("energy"))
+        server.commonControls = listOf("person.reader")
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.private_import"}]}""")
+        saveHome()
+        fun saved() = warmDir.walkTopDown().filter { it.isFile && it.extension == "cfg" }.joinToString { it.readText() }
+        val text = saved()
+        assertTrue(text.contains("person.reader"))
+        assertTrue(text.contains("/energy?"))
+        listOf("Private place", "12.34567", "Private name", "sensor.private_import", "wall-user", SIGN_IN, TOKEN, "rgb_color").forEach {
+            assertFalse("private input in saved Home", text.contains(it))
+        }
+        val app = activity.applicationContext
+        assertTrue(HaPageData.signInReplaced(app.cacheDir, SIGN_IN, null))
+        assertTrue(saved().isEmpty())
+        server.release("frontend/get_system_data")
+        firstStart()
+        assertTrue(saved().contains("person.reader"))
+        assertTrue(HaPageData.forget(app))
+        assertTrue(saved().isEmpty())
+    }
 
     @Test fun lateEnergyWaitsForTheFingerToLiftAndBuildsHomeOnlyOnceMore() {
         dashboardUrl = "$base/home"

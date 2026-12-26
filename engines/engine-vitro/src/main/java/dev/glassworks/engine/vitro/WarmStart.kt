@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -25,7 +26,8 @@ import java.util.concurrent.atomic.AtomicReference
  * - The cache is read once, at the client's first token ([signedIn]), on the cache's thread.
  * - The kept look (themes, the user's theme choice, resources) goes on [view] at once, unless the live answer came
  *   first.
- * - The kept config of [firstPath] routes its cards and picks the entities to follow at once ([follow]), and goes on
+ * - Home waits for the live user, role, release and panel before reading a saved layout, even on a redirect.
+ * - A saved Lovelace config routes its cards and picks the entities to follow at once ([follow]), and goes on
  *   screen ([show]) only once Home Assistant has said who the user is and which panels they have
  *   ([HaDashboardClient.Listener.onAccessKnown]), if the user may open it and it is still one of their panels. The view
  *   still waits for its live states.
@@ -44,13 +46,15 @@ internal class WarmStart(
     /** The view path the page opens (its cards are routed first, [CompatWarmup]). */
     private val viewPath: () -> String?,
     /** Follows the kept config's first view's entities, as a live config's are. Cache thread. */
-    private val follow: (DashboardConfig) -> Unit,
+    private val follow: (String?, DashboardConfig) -> Unit,
     /** Puts the kept config on screen if nothing is there yet and HA's answer hasn't come. Main thread. */
     private val show: (path: String?, config: DashboardConfig) -> Unit,
 ) {
     /** The sign-in this client's answers are kept under, once its token came; null keeps nothing. */
     @Volatile private var key: WarmDashboardCache.Key? = null
     private val asked = AtomicBoolean(false)
+    private val askedHome = AtomicBoolean(false)
+    @Volatile private var liveHome = false
 
     /** The kept config of [firstPath], read and parsed, until HA has said whether this user may open it. */
     private val config = AtomicReference<Pair<String?, DashboardConfig>?>(null)
@@ -85,7 +89,36 @@ internal class WarmStart(
     }
 
     /** HA said who the user is and which panels they have ([HaDashboardClient.Listener.onAccessKnown]). */
-    fun onAccessKnown() = take()
+    fun onAccessKnown() {
+        if (firstPath == HomeDashboardStrategy.PANEL) homeRequested() else take()
+    }
+
+    /** The authenticated user on this connection, including the exact role and HA release used to generate Home. */
+    private fun homeKey(): WarmDashboardCache.Key? {
+        val signIn = key ?: return null
+        val c = client() ?: return null
+        if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
+        val id = c.knownUserId ?: return null
+        val user = c.currentUser
+        if (id != user.opt("id") || c.haConfig.optString("state") != "RUNNING" || c.haConfig.optBoolean("recovery_mode")) return null
+        val admin = user.opt("is_admin") as? Boolean ?: return null
+        val owner = user.opt("is_owner") as? Boolean ?: return null
+        return signIn.home(id, admin, owner, c.haVersion)
+    }
+
+    /** Also called after HA redirects a missing default dashboard to Home on the existing client. */
+    fun homeRequested() {
+        val cache = cache ?: return
+        if (liveHome || askedHome.get()) return
+        val scope = homeKey() ?: return
+        if (!askedHome.compareAndSet(false, true)) return
+        cache.loadHome(scope) { kept ->
+            if (liveHome || homeKey() != scope) return@loadHome
+            CompatWarmup.start(kept, viewPath())
+            follow(HomeDashboardStrategy.PANEL, kept)
+            post { if (!liveHome && homeKey() == scope) show(HomeDashboardStrategy.PANEL, kept) }
+        }
+    }
 
     // ---- Live answers: written through, and the kept ones they make late ----
 
@@ -105,13 +138,20 @@ internal class WarmStart(
     }
 
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
-    fun liveConfig(urlPath: String?) {
+    fun liveConfig(urlPath: String?): WarmDashboardCache.Key? {
         if (urlPath == firstPath) liveConfigIn = true
+        if (urlPath != HomeDashboardStrategy.PANEL) return null
+        liveHome = true
+        return homeKey()
     }
 
     /** [urlPath]'s config, accepted and about to be shown: the next start draws it from disk. */
-    fun keepDashboard(urlPath: String?, config: DashboardConfig) {
-        config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
+    fun keepDashboard(urlPath: String?, config: DashboardConfig, home: WarmDashboardCache.Key?) {
+        if (urlPath == HomeDashboardStrategy.PANEL) {
+            if (home != null && home == homeKey()) cache?.putHome(home, config)
+        } else {
+            config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
+        }
     }
 
     /** HA failed to give [urlPath]'s config with [code]: unless the connection dropped, it isn't kept. */
@@ -121,8 +161,8 @@ internal class WarmStart(
 
     /** HA refused [urlPath] to this user, has no config for it or draws it from a strategy: it isn't kept. */
     fun forgetDashboard(urlPath: String?) {
-        liveConfig(urlPath)
-        keep { removeDashboard(it, urlPath) }
+        val home = liveConfig(urlPath)
+        keep { removeDashboard(home ?: it, urlPath) }
     }
 
     // ---- The kept answers ----
@@ -134,7 +174,7 @@ internal class WarmStart(
         val kept = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
         if (liveConfigIn) return
         CompatWarmup.start(kept, viewPath())
-        follow(kept)
+        follow(firstPath, kept)
         config.set(firstPath to kept)
         // Access may have been known before the disk answered: then nothing else would take it.
         if (client()?.accessKnown() == true) take()

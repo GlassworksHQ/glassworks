@@ -1569,7 +1569,7 @@ class VitroEngine(
             val warm = WarmStart(
                 cache = if (warmStart) WarmDashboardCache.of(activity) else null, origin = origin, firstPath = firstPath,
                 view = vitroView, current = { generation == clientGeneration && !disposed }, client = { ownClient }, post = ::post,
-                viewPath = { pendingViewPath }, follow = { config -> ownClient?.let { followFirstView(it, firstPath, config) } },
+                viewPath = { pendingViewPath }, follow = { path, config -> ownClient?.let { followFirstView(it, path, config) } },
                 show = { path, config -> showConfig(path, config, kept = true) },
             )
 
@@ -1649,6 +1649,7 @@ class VitroEngine(
 
             // The islands' hass.config follows it: a page made before it arrived has none.
             override fun onConfig(config: JSONObject) {
+                if (currentDashboardPath == HomeDashboardStrategy.PANEL) warm.homeRequested()
                 post { vitroView.refreshHeader() }
                 if (generation == clientGeneration) configWatchers.forEach { runCatching { it(config) } }
                 post { vitroView.applyThemeConfig(config) }
@@ -1664,7 +1665,7 @@ class VitroEngine(
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
-                warm.liveConfig(urlPath)
+                val home = warm.liveConfig(urlPath)
                 // Route the cards off the UI thread while the config waits for it to build the view.
                 CompatWarmup.start(config, pendingViewPath)
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
@@ -1686,7 +1687,7 @@ class VitroEngine(
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
                         return@post
                     }
-                    warm.keepDashboard(urlPath, config)
+                    warm.keepDashboard(urlPath, config, home)
                     showConfig(urlPath, config, kept = false)
                 }
             }
@@ -1794,7 +1795,14 @@ class VitroEngine(
 
             // As HA's frontend: Overview's route replaced with the Home panel's, which Vitro draws, and Back and Reload go to (#1855).
             override fun onSentToHomePanel(urlPath: String?) = warm.forgetDashboard(urlPath).also {
-                post { if (urlPath == currentDashboardPath) { overviewHome = currentOrigin; currentUrl?.let(HomeDashboardStrategy::sentHome)?.let { loadPage(it, PageVisit.REPLACE, keepPending = true) } } }
+                post {
+                    if (urlPath != currentDashboardPath) return@post
+                    overviewHome = currentOrigin
+                    currentUrl?.let(HomeDashboardStrategy::sentHome)?.let {
+                        loadPage(it, PageVisit.REPLACE, keepPending = true)
+                        warm.homeRequested()
+                    }
+                }
             }
 
             override fun onDisconnected(reason: String) {
