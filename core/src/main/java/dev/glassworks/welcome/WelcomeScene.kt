@@ -143,9 +143,10 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     // ---- showing
 
-    private enum class Stage { WAITING, PREPARING, GLASS, COMING, THERE, LEAVING }
+    private enum class Stage { WAITING, PREPARING, GLASS, COMING, ASLEEP, THERE, LEAVING }
 
     private var stage = Stage.WAITING
+    private var askedAt = 0L
 
     private var boot: (() -> Boot?)? = null
     private var only: WelcomeLevel? = null
@@ -157,6 +158,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
      * milliseconds after [onReady] its holder goes on, which a thin bar shows.
      */
     fun show(button: Boolean, goesOn: Long = 0, still: Boolean = false, only: WelcomeLevel? = null, boot: (() -> Boot?)? = null) {
+        askedAt = SystemClock.uptimeMillis()
         stop()
         dropGlass()
         said = T("onboarding.welcome.title")
@@ -185,6 +187,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (!drawsAll) { cool(); GlassTry.forgive(context) }
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
         stage = if (still) Stage.THERE else Stage.WAITING
+        if (rests && !still) finishOnWake()
         visibility = VISIBLE
         at(if (still) IN_MS else 0f)
         if (still) post { if (stage == Stage.THERE) readyOnce() }
@@ -196,7 +199,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
      * still has to do. [gone] gives it back where it never is.
      */
     fun warm(width: Int, height: Int) {
-        if (warmed != null || glass != null || !Motion.animatorsOn(context) || !WelcomeGlass.possible(context)) return
+        if (rests || warmed != null || glass != null || !Motion.animatorsOn(context) || !WelcomeGlass.possible(context)) return
         warmed = WelcomeGlass(context).apply { warm(WelcomeShow.Layout.about(width / dp, height / dp), width, height) }
     }
 
@@ -218,20 +221,44 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private var rests = false
 
     /**
-     * The screen went off ([on] false): nothing is drawn, and what moves waits where it is. On again, it goes on from there.
+     * The screen went off ([on] false): nothing is drawn. Sleep in the first 1.5 seconds skips the opening.
+     * Later, what moves waits where it is and goes on from there.
      * The way on never waits: [leave] takes no time in the dark, and a [leave] that's under way is over.
      */
     fun screen(on: Boolean) {
         if (rests == !on) return
         rests = !on
+        if (rests) {
+            cool()
+            if (visibility == VISIBLE && stage != Stage.LEAVING && stage != Stage.THERE &&
+                SystemClock.uptimeMillis() - askedAt <= EARLY_SLEEP_MS) return finishOnWake()
+        }
         when (stage) {
+            Stage.ASLEEP -> {
+                stage = Stage.THERE
+                stack.visibility = VISIBLE
+                lampComes(still = true)
+                at(IN_MS)
+                readyOnce()
+                requestLayout()
+            }
             Stage.WAITING -> if (on && visibility == VISIBLE) requestLayout()
+            Stage.PREPARING -> if (rests) { dropGlass(); stage = Stage.WAITING }
             Stage.LEAVING -> if (rests) finish()
             Stage.GLASS -> if (rests) { vsync.removeFrameCallback(frames); glass?.rest() } else glassGoesOn()
             Stage.COMING -> if (rests) clock.pause() else { last = SystemClock.uptimeMillis(); clock.resume() }
             else -> {}
         }
         if (!rests) bar.invalidate()
+    }
+
+    /** Retire the surface now, including any pending first picture. The button and its timer wait for wake. */
+    private fun finishOnWake() {
+        stop()
+        dropGlass()
+        drawsAll = false
+        plainFor = "screen-off"
+        stage = Stage.ASLEEP
     }
 
     private fun glassGoesOn() {
@@ -344,7 +371,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** Which scene this is, in one line of the log: the glass, or the plain one and why ([plainFor], a token). Again only if that changes. */
     private fun ran() {
         val now = when {
-            stage == Stage.WAITING || stage == Stage.PREPARING -> "nothing:over-before-its-first-picture"
+            stage == Stage.WAITING || stage == Stage.PREPARING || stage == Stage.ASLEEP -> "nothing:over-before-its-first-picture"
             !drawsAll -> "plain:$plainFor"
             else -> "glass:${glass?.level ?: return}"
         }
@@ -596,6 +623,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     /** Without the glass, for [why]: the plain one from its start, or its finished picture where the scene was already on its way. */
     private fun plain(why: String) {
+        if (rests) return finishOnWake()
         plainFor = why
         val under = stage == Stage.GLASS
         dropGlass()
@@ -821,6 +849,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     override fun hasOverlappingRendering() = false
 
     companion object {
+        private const val EARLY_SLEEP_MS = 1_500L
         // The mark, in units of its box of 120, as PlateStack has it: what's drawn of it is 98 high, from 11 down.
         private const val BOX = 120f
         private const val SIDE = 60f

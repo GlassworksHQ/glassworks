@@ -247,9 +247,33 @@ class SetupWelcomeTest {
         return s to c
     }
 
-    @Test fun withTheScreenOffItDrawsNothingAndGoesOnFromThereAfterwards() {
+    @Test fun anEarlySleepWakesToTheFinishedWelcome() {
+        for (ms in listOf(0L, 300L, 800L, 1_200L, 1_500L)) {
+            val a = Mockup.activity()
+            val s = SetupOverlay(a, TestFrames.s1())
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            s.welcome()
+            s.render(offline)
+            after(ms)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms % 16))
+            s.screenChanged(false)
+            after(10_000)
+            assertFalse("still dark at $ms", SetupEyes.sees(s, "Get started"))
+            s.screenChanged(true)
+            after(16)
+            assertTrue("first frame after sleep at $ms", SetupEyes.sees(s, "Get started"))
+            val button = SetupEyes.button(s, "Get started")
+            assertEquals(1f, button.alpha, 0f)
+            assertEquals(0f, button.translationY, 0f)
+            button.performClick()
+            after(1_500)
+            assertTrue(SetupEyes.sees(s, "Let's get you online"))
+        }
+    }
+
+    @Test fun aLaterSleepPausesTheOpeningAndResumesItOnWake() {
         val (s, c) = upIn()
-        c.frames(200)
+        c.frames(1_040)
         c.draws = 0
         c.frames(200)
         assertTrue("it moves", c.draws > 5)
@@ -260,6 +284,8 @@ class SetupWelcomeTest {
         assertEquals("in the dark", 0, c.draws)
         assertEquals("and gets no further", listOf(title), SetupEyes.texts(s).distinct())
         s.screenChanged(true)
+        c.frames(16)
+        assertFalse("still finishing", SetupEyes.sees(s, "Get started"))
         c.frames(2_000)
         assertTrue("on again, it goes on", c.draws > 5)
         assertEquals(listOf(title, "Get started"), SetupEyes.texts(s).distinct())

@@ -46,6 +46,22 @@ class WelcomeFramesTest {
         if (context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
     }
 
+    @Test fun halfSizeGlassStillFillsAFullSizeSurface() {
+        val r = WelcomeRenderer()
+        assertTrue(r.problem.orEmpty(), r.make())
+        try {
+            val m = WelcomeMotion().apply { layout = WelcomeShow.Layout.about(W.toFloat(), H.toFloat()); level = WelcomeLevel.BARE }
+            assertTrue(r.use(m.level, W / 2, H / 2))
+            m.at(WelcomeMotion.BURST)
+            r.draw(m, 0)
+            val viewport = IntArray(4)
+            GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, viewport, 0)
+            org.junit.Assert.assertArrayEquals(intArrayOf(0, 0, W, H), viewport)
+        } finally {
+            r.free()
+        }
+    }
+
     @Test fun everyMomentIsAPicture() {
         val r = WelcomeRenderer()
         assertTrue(r.problem.orEmpty(), r.make())
