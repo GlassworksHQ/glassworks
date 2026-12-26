@@ -21,6 +21,8 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.SwipeCardView
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * The shadows of a view's cards, drawn on what the cards stand on instead of by each card ([Ground]): the content that scrolls, or a
@@ -64,14 +66,17 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             seen = IslandSpill.epoch
             views.keys.retainAll { it.parent === content }
         }
+        var glazed: Ground? = null
         for (i in 0 until content.childCount) {
             val view = content.getChildAt(i)
             if (view.visibility != View.VISIBLE) continue
             if (again || view !in views) find(view)
             val grounds = views[view] ?: continue
             grounds.forEach { it.follow() }
-            behind(grounds.firstOrNull { it.glazedBehind })
+            if (glazed == null) glazed = grounds.firstOrNull { it.glazedBehind }
         }
+        // Also when no view shows: one that waits for its states hides them all.
+        behind(glazed)
         return true
     }
 
@@ -225,8 +230,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** For each piece, those before it that its shadow reaches: their places in [pieces]. */
         private var earlier: Array<IntArray> = emptyArray()
 
-        /** Whether some card's glass is drawn behind this, not on it. */
-        val glazedBehind: Boolean get() = under.inner !is Glazed && pieces.any { it.glass && it.surface != null }
+        /** Whether some card's glass is drawn behind this, not on it, and some card, that one or another, has a shadow. */
+        val glazedBehind: Boolean get() = under.inner !is Glazed && pieces.any { it.glass } && pieces.any { it.surface != null }
 
         /** Draws the shadows under the cards in place of [under]. */
         var behind: Behind? = null
@@ -389,7 +394,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             page.translationX = x + inX
             page.translationY = y + inY
             if (alpha != faded) alpha = faded
-            seen.set(x.toInt(), y.toInt(), x.toInt() + scroller.width, y.toInt() + scroller.height)
+            seen.set(floor(x).toInt(), floor(y).toInt(), ceil(x + scroller.width).toInt(), ceil(y + scroller.height).toInt())
             if (clipBounds != seen) clipBounds = seen
         }
     }

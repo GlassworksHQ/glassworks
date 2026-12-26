@@ -231,15 +231,15 @@ class CardShadowsTest {
     }
 
     /** A page half black, half white, whose cards are glass. */
-    private fun glass(shadow: String, scrolls: Boolean) {
+    private fun glass(shadow: String, scrolls: Boolean, first: String = tile) {
         val b = Bitmap.createBitmap(60, 40, Bitmap.Config.ARGB_8888).apply { for (y in 0 until 40) for (x in 0 until 60) setPixel(x, y, if (x < 30) Color.BLACK else Color.WHITE) }
         val png = android.util.Base64.encodeToString(java.io.ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray(), android.util.Base64.NO_WRAP)
         show(
-            """{"type":"masonry","background":{"image":"data:image/png;base64,$png","size":"cover","attachment":"${if (scrolls) "scroll" else "fixed"}"},"cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""",
+            """{"type":"masonry","background":{"image":"data:image/png;base64,$png","size":"cover","attachment":"${if (scrolls) "scroll" else "fixed"}"},"cards":[{"type":"vertical-stack","cards":[$first,$tile]}]}""",
             fill = "rgba(0, 0, 200, 0.4)", shadow = shadow, "ha-card-backdrop-filter" to "blur(12px)", "ha-card-border-radius" to "16px",
         )
         repeat(3) { frame() }
-        assertTrue("glass", cards.all { (it.background as HaCardDrawable).fillElsewhere })
+        assertTrue("glass", cards.drop(if (first == tile) 0 else 1).all { (it.background as HaCardDrawable).fillElsewhere })
     }
 
     /** Under a card with glass there's nothing of the shadow of the one before it, beside its round corners there is, with either kind of background. */
@@ -292,6 +292,36 @@ class CardShadowsTest {
         val ordered = CardShadows.ordered
         repeat(3) { view.viewTreeObserver.dispatchOnPreDraw() }
         assertEquals("a scroll works nothing out again", ordered, CardShadows.ordered)
+    }
+
+    private val behind get() = (0 until view.childCount).map(view::getChildAt).filterIsInstance<CardShadows.Behind>().singleOrNull()
+
+    /** While the next view waits for its states no view shows, and no shadow of the last one either. A page at rest asks for nothing. */
+    @Test fun nothingStaysBehindAnEmptyPage() {
+        glass("0 0 0 6px rgb(255,0,0)", scrolls = false)
+        assertEquals(View.VISIBLE, behind!!.visibility)
+        repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
+        val recorded = CardShadows.recorded
+        repeat(5) { view.viewTreeObserver.dispatchOnPreDraw() }
+        assertEquals("at rest", recorded, CardShadows.recorded)
+        val shown = (0 until view.contentHost.childCount).map(view.contentHost::getChildAt).filter { it.visibility == View.VISIBLE }
+        shown.forEach { it.visibility = View.GONE }
+        view.viewTreeObserver.dispatchOnPreDraw()
+        assertEquals("no view shows", View.GONE, behind!!.visibility)
+        shown.forEach { it.visibility = View.VISIBLE }
+        repeat(2) { frame() }
+        assertEquals("back again", View.VISIBLE, behind!!.visibility)
+    }
+
+    /** One card has a shadow of its own in a theme whose glass has none: it's under its neighbor's glass all the same. */
+    @Test fun oneShadowAmongGlass() {
+        val own = """{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card { background: rgb(1,2,3); box-shadow: 0 0 0 24px rgb(255,0,0); }"}}"""
+        glass("none", scrolls = false, first = own)
+        val (first, second) = cards.map(::at)
+        picture().let { bmp ->
+            assertEquals("round it", Color.RED, bmp.getPixel(first.centerX(), first.bottom + 3))
+            assertTrue("not on the glass after it", bmp.getPixel(second.centerX(), second.top + 5) != Color.RED)
+        }
     }
 
     /** Two cards fade at once, each as far as it is, with no layer for either. */
