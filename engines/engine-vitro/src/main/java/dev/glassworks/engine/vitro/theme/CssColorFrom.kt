@@ -16,15 +16,24 @@ internal object CssColorFrom {
     /** One color from another from another: no theme goes further. */
     private const val DEEPEST = 4
     private const val LONGEST = 1000
+    private val CALL = Regex("""(rgba?|hsla?)\(\s*(from\s.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val FROM = Regex("""\(\s*from\s""")
 
     /** [inner]: what stands in the brackets of [fn], trimmed and in lower case, from the word `from` on. */
-    fun parse(fn: String, inner: String): Int? {
+    fun parse(fn: String, inner: String): Int? = read(fn, inner)?.argb()
+
+    /** [css] before it's clipped to what a screen shows, when it's such a color. The next one made from it starts there. */
+    fun unclipped(css: String): CssColorMix.Mixed? {
+        val m = CALL.matchEntire(css) ?: return null
+        return read(m.groupValues[1], CssColor4.trimCss(m.groupValues[2]))
+    }
+
+    private fun read(fn: String, inner: String): CssColorMix.Mixed? {
         if (inner.length > LONGEST || FROM.findAll(inner).count() >= DEEPEST) return null
         val words = words(inner.substring(START.length)) ?: return null
         // The color, three numbers, and maybe a slash and an opacity.
         if (words.size != 4 && (words.size != 6 || words[4] != "/")) return null
-        val from = CssColorMix.of(CssColors.parse(words[0]) ?: return null)
+        val from = CssColorMix.color(words[0]) ?: return null
         val hsl = fn.startsWith("hsl")
         val letters = HashMap<String, Double>(4)
         letters["alpha"] = from.a
@@ -42,8 +51,7 @@ internal object CssColorFrom {
         val v = DoubleArray(3) { i -> value(words[i + 1], letters, whole.takeUnless { hsl && i == 0 }) ?: return null }
         val a = (if (words.size == 6) value(words[5], letters, 1.0) ?: return null else from.a).coerceIn(0.0, 1.0)
         // What lies outside is only clipped once it's drawn: a lightness of 110 is white, whatever its hue.
-        val made = if (hsl) CssColorMix.Space.HSL.back(doubleArrayOf(v[0], v[1] / 100, v[2] / 100), a) else CssColorMix.Mixed(v[0] / 255, v[1] / 255, v[2] / 255, a)
-        return made.argb()
+        return if (hsl) CssColorMix.Space.HSL.back(doubleArrayOf(v[0], v[1] / 100, v[2] / 100), a) else CssColorMix.Mixed(v[0] / 255, v[1] / 255, v[2] / 255, a)
     }
 
     /** One number: [whole] is what 100% is, null where there's no percentage (a hue). */
@@ -129,7 +137,7 @@ internal object CssColorFrom {
             }
             val from = at
             if (text.getOrNull(at) == '-' || text.getOrNull(at) == '+') at++
-            while (at < text.length && (text[at].isLetterOrDigit() || text[at] == '.' || text[at] == '%' || text[at] == '_' || text[at] == '-')) at++
+            while (at < text.length && (text[at].isLetterOrDigit() || text[at] == '.' || text[at] == '%' || text[at] == '_' || text[at] == '-' || text[at] == '+' && text[at - 1] == 'e' && at > from + 1 && text[from].let { it.isDigit() || it == '.' || it == '-' || it == '+' })) at++
             val word = text.substring(from, at)
             return letters[word] ?: CssColor4.number(word)
         }

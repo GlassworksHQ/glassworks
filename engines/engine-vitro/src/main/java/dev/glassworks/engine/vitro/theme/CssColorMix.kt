@@ -78,8 +78,11 @@ internal object CssColorMix {
         return argb
     }
 
+    /** [s], trimmed and in lower case, on its way: not clipped yet, nor in 8 bits, where it's a mix or made from another color. */
+    fun color(s: String): Mixed? = read(s, 0)
+
     private fun read(s: String, depth: Int): Mixed? {
-        if (!s.startsWith(START)) return CssColors.parse(s)?.let(::of)
+        if (!s.startsWith(START)) return CssColorFrom.unclipped(s) ?: CssColors.parse(s)?.let(::of)
         if (depth > DEEPEST || !s.endsWith(')')) return null
         val parts = commas(s.substring(START.length, s.length - 1)) ?: return null
         if (parts.size != 3) return null
