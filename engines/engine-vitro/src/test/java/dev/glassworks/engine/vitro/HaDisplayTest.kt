@@ -66,6 +66,47 @@ class HaDisplayTest {
     }
 
     @Test
+    fun areaMembershipFollowsRegistryReplacementAndDisconnect() {
+        HaDisplay.connectionTo("http://homeassistant.local:8123")
+        assertTrue(HaDisplay.areaEntityIds("hall").isEmpty())
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.a","ai":"hall"},{"ei":"light.b","di":"lamp"}]}"""))
+        val first = HaDisplay.areaEntityIds("hall")
+        assertEquals(listOf("light.a"), first)
+        HaDisplay.applyDevices(org.json.JSONArray("""[{"id":"lamp","area_id":"hall"}]"""))
+        assertEquals(listOf("light.a", "light.b"), HaDisplay.areaEntityIds("hall"))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"light.b","di":"lamp"},{"ei":"light.a","ai":"hall"}]}"""))
+        assertEquals(listOf("light.b", "light.a"), HaDisplay.areaEntityIds("hall"))
+        HaDisplay.connectionTo(null)
+        assertTrue(HaDisplay.areaEntityIds("hall").isEmpty())
+        assertEquals(listOf("light.a"), first)
+    }
+
+    @Test
+    fun concurrentAreaReadsSeeWholeDeviceSnapshots() {
+        val ids = List(200) { "light.l$it" }
+        val entities = ids.joinToString { """{"ei":"$it","di":"lamp"}""" }
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[$entities]}"""))
+        val hall = org.json.JSONArray("""[{"id":"lamp","area_id":"hall"}]""")
+        val empty = org.json.JSONArray()
+        val writer = java.util.concurrent.FutureTask {
+            repeat(500) {
+                HaDisplay.applyDevices(hall)
+                HaDisplay.applyDevices(empty)
+            }
+        }
+        Thread(writer).start()
+        try {
+            repeat(500) {
+                val snapshot = HaDisplay.areaEntityIds("hall")
+                assertTrue(snapshot.isEmpty() || snapshot == ids)
+            }
+        } finally {
+            writer.get()
+        }
+        assertTrue(HaDisplay.areaEntityIds("hall").isEmpty())
+    }
+
+    @Test
     fun numbersFollowHaFormatNumber() {
         // The string's own decimals stay; a whole step and value drop them; the registry's precision wins.
         assertEquals("1.0", HaDisplay.formatState("1.0", null, 0.1))
