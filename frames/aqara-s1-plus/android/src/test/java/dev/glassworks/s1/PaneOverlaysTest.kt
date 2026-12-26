@@ -1,11 +1,15 @@
 package dev.glassworks.s1
 
 import android.content.Intent
+import android.os.Looper
+import android.view.View
+import dev.glassworks.KioskPrefs
 import dev.glassworks.notifications.NotificationCenter
 import dev.glassworks.notifications.NotificationOutputs
 import dev.glassworks.notifications.NotificationStore
 import dev.glassworks.notifications.NotificationsHub
 import dev.glassworks.notifications.Sound
+import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,6 +19,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import dev.glassworks.camera.CameraDot
 import dev.glassworks.engine.gecko.GeckoPinHarness
@@ -45,6 +50,21 @@ class PaneOverlaysTest {
         val order = listOf(TimerOverlay::class.java, NotificationOverlay::class.java, VoiceOverlay::class.java, KioskSettingsOverlay::class.java).map(::at)
         assertEquals("timers, notifications, voice, then the settings menu", order.sorted(), order)
         assertTrue("the camera's privacy dot comes after the menus, so they never cover it", at(CameraDot::class.java) > at(ThreadJoinOverlay::class.java))
+    }
+
+    /** #4655: a new panel has voice on with the edge glow. Its start prepares no orb for voice or timers, only the critical alert's. */
+    @Test fun theStartPreparesOnlyWhatThisPanelCanShow() {
+        fun baked(v: View) = v.javaClass.getDeclaredField("baked").apply { isAccessible = true }.getBoolean(v)
+        for (look in listOf(KioskPrefs.ASSIST_GLOW, KioskPrefs.ASSIST_ORB)) GeckoPinHarness(prefs = { it.assistLook = look }).use { h ->
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
+            val kids = h.rootChildren()
+            val timers = kids.filterIsInstance<TimerOverlay>().single()
+            val stage = (0 until timers.childCount).map(timers::getChildAt).single { it is dev.glassworks.timers.TimerDoneView }
+            val orb = look == KioskPrefs.ASSIST_ORB
+            assertEquals("$look: voice", orb, baked(kids.filterIsInstance<VoiceOverlay>().single()))
+            assertEquals("$look: timers", orb, baked(stage))
+            assertTrue("$look: the critical alert", baked(kids.filterIsInstance<NotificationOverlay>().single().criticalOrb))
+        }
     }
 
     private val dash = "http://homeassistant.local:8123/lovelace/0"

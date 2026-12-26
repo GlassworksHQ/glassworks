@@ -23,6 +23,7 @@ import dev.glassworks.ui.Dither
 import dev.glassworks.assist.OrbArt
 import dev.glassworks.assist.OrbBakes
 import dev.glassworks.assist.OrbBakes.Companion.bitmap
+import dev.glassworks.assist.Prebake
 import kotlin.math.sin
 
 /**
@@ -37,7 +38,7 @@ import kotlin.math.sin
  * dark. Not Choreographer as TimerDoneView: a Choreographer loop's next frame is always due at once
  * under Robolectric's paused looper, so every test that showed the alert hung.
  *
- * Its layers bake once it is attached, as TimerDoneView's, so the first alert has its orb; the sphere
+ * Its layers bake once it is attached, as TimerDoneView's, while the pane is on ([prebake]), so the first alert has its orb; the sphere
  * and shine are the timer's own bitmaps ([OrbBakes]). Main thread.
  */
 class CriticalOrb(
@@ -95,7 +96,9 @@ class CriticalOrb(
             main.postDelayed(this, FRAME_MS)
         }
     }
-    private val bakeLater = Runnable { bake() }
+
+    /** After the backdrop and the voice orb, as TimerDoneView: ready before the first alert. */
+    val prebake = Prebake(BAKE_AFTER_MS) { bake() }
 
     init {
         clipChildren = false
@@ -144,14 +147,13 @@ class CriticalOrb(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         attached = true
-        // After the backdrop and the voice orb, as TimerDoneView: ready before the first alert.
-        main.postDelayed(bakeLater, BAKE_AFTER_MS)
+        prebake.attach()
         sync()
     }
 
     override fun onDetachedFromWindow() {
         attached = false
-        main.removeCallbacks(bakeLater)
+        prebake.detach()
         sync()
         super.onDetachedFromWindow()
     }
@@ -181,7 +183,6 @@ class CriticalOrb(
     private fun bake() {
         if (baked) return
         baked = true
-        main.removeCallbacks(bakeLater)
         val art = art // this theme's, even if another is picked while it bakes (that one bakes after)
         val light = light
         // The rose layers are its own; a dark glass's sphere and shine are the timer's (OrbBakes), a light one's are baked here.

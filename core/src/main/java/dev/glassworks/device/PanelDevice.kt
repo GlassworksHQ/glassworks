@@ -277,7 +277,6 @@ class PanelDevice(
 
     fun start() {
         exec.execute { startInternal() }
-        Chimes.prepare()
     }
 
     fun stop() {
@@ -349,6 +348,8 @@ class PanelDevice(
             webserverPort = OAuth.SIGNIN_PORT,
         )
         EspHomeLog.i("ESPHome device '${id.name}' mac ${id.macAddress}, voice=${id.voiceFeatures != 0}")
+        // Only voice plays them, a finished timer's too, which Assist set.
+        if (id.voiceFeatures != 0) Chimes.prepare()
         if (!unlessStopped { initEntities(id); acquireLocks() }) return
         applyVolume()
         if (!unlessStopped { volume.onChange = volumeListener }) return
@@ -646,6 +647,7 @@ class PanelDevice(
         if (features != identity.voiceFeatures) {
             identity = identity.copy(voiceFeatures = features)
             runtime.voiceState = if (features != 0) "idle" else "off"
+            if (features != 0) Chimes.prepare() // the first wake word chimes on time
             EspHomeLog.i("voice=${features != 0}: Home Assistant reconnects to read the voice features")
             rebuildEntities()
         }

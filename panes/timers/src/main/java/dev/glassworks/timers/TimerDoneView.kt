@@ -5,6 +5,7 @@
 package dev.glassworks.timers
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -38,7 +39,9 @@ import dev.glassworks.assist.MainTextFit
 import dev.glassworks.assist.OrbArt
 import dev.glassworks.assist.OrbBakes
 import dev.glassworks.assist.OrbBakes.Companion.bitmap
+import dev.glassworks.assist.Prebake
 import dev.glassworks.assist.ThemedBackdrop
+import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.theme.Themes
 import kotlin.math.sin
 import dev.glassworks.i18n.Catalog
@@ -126,6 +129,7 @@ class TimerDoneView(
             if (v == field) return
             field = v
             applyLookMode()
+            prebake.check()
         }
 
     init {
@@ -199,11 +203,17 @@ class TimerDoneView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        // After the backdrop and the voice orb (1.5 s): nothing needs this until a timer finishes (Orb mode only).
-        if (!edgeGlow) postDelayed({ if (!edgeGlow) bake() }, 4_000)
+        prebake.attach()
     }
 
+    /** After the backdrop and the voice orb (1.5 s): nothing needs this until a timer finishes (Orb mode only). */
+    private val prebake = Prebake(afterMs = 4_000) { if (!edgeGlow) bake() }
+
+    /** Prepares the orb ahead only while Voice is on ([assist] is its settings file): Assist sets every timer there is. */
+    fun prepareWith(assist: SharedPreferences) = VoicePrefs(assist).let { prefs -> prebake.onlyWhile(assist) { prefs.enabled } }
+
     override fun onDetachedFromWindow() {
+        prebake.detach()
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
         super.onDetachedFromWindow()

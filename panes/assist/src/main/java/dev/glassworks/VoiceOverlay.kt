@@ -7,6 +7,7 @@ package dev.glassworks
 import dev.glassworks.assist.VoiceTexts.assistText
 import dev.glassworks.i18n.Language
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -38,10 +39,12 @@ import dev.glassworks.assist.Fader
 import dev.glassworks.assist.LevelSmoother
 import dev.glassworks.assist.MainTextFit
 import dev.glassworks.assist.OrbArt
+import dev.glassworks.assist.Prebake
 import dev.glassworks.assist.ThemedBackdrop
 import dev.glassworks.theme.Themes
 import dev.glassworks.assist.TextFade
 import dev.glassworks.assist.VoiceLevels
+import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.assist.VoiceTexts
 import dev.glassworks.assist.VoiceUi
 import java.nio.ByteBuffer
@@ -194,8 +197,16 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         applyTheme()
         // A theme picked while the overlay is hidden bakes then, so the next run shows it at once.
         kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
-        // Let the backdrop bake first (it is on screen at start-up); the orb isn't needed yet.
-        postDelayed({ bake() }, 1_500)
+        prebake.attach()
+    }
+
+    /** Lets the backdrop bake first (it is on screen at start-up); the orb isn't needed yet. */
+    private val prebake = Prebake(afterMs = 1_500) { bake() }
+
+    /** Prepares the orb ahead only while a voice run would show it: with voice on ([assist] is its settings file), its overlay on, and the orb picked. */
+    fun prepareWith(assist: SharedPreferences) {
+        val prefs = VoicePrefs(assist)
+        prebake.onlyWhile(assist) { prefs.enabled && prefs.overlay && (kiosk ?: KioskPrefs(context)).assistLook == KioskPrefs.ASSIST_ORB }
     }
 
     /**
@@ -206,6 +217,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     private val themeChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
+        if (key == KioskPrefs.KEY_ASSIST_LOOK) post { prebake.check() }
     }
 
     /**
@@ -236,6 +248,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     override fun onDetachedFromWindow() {
         Language.removeListener(languageChanged)
+        prebake.detach()
         runCatching { kiosk?.unregisterListener(themeChanged) }; kiosk = null
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false

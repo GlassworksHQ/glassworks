@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
@@ -178,6 +179,9 @@ class TimerOverlay(
         drawingPosition == 0 -> childCount - 1
         else -> drawingPosition - 1
     }
+
+    /** [TimerDoneView.prepareWith]. */
+    fun prepareWith(assist: SharedPreferences) = done.prepareWith(assist)
 
     fun layoutParams(): LayoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
 

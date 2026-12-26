@@ -1,6 +1,7 @@
 package dev.glassworks.device
 
 import android.app.Application
+import dev.glassworks.assist.Chimes
 import dev.glassworks.platform.AppBuild
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +39,7 @@ class PanelDevicePaneSwitchesTest {
     private val runtime = KioskApp.runtime(AqaraS1Plus(), build = AppBuild("1.0.0", 10000, debug = false))
     private val mdns = RecordingMdns()
     private lateinit var device: PanelDevice
+    private val chimesBefore = Chimes.asked
     private val port get() = mdns.starts.single().port
 
     private fun switch(id: String) = runtime.paneDefinitions(app).single { it.id == id }.switch!!
@@ -181,6 +183,18 @@ class PanelDevicePaneSwitchesTest {
             c.awaitDisconnectRequest()
         }
         Client(port).use { assertEquals(0, it.voiceFeatures()) }
+    }
+
+    /** #4655: only voice plays the chimes, a finished timer's too. Turned on, they're made at once, so the first wake word chimes on time. */
+    @Test fun theChimesAreMadeOnlyForVoice() {
+        assertEquals("voice was off at the start", chimesBefore, Chimes.asked)
+        set("notifications", false)
+        set("diagnostics", false)
+        assertEquals("another switch", chimesBefore, Chimes.asked)
+        set("assist", true)
+        assertEquals("voice on", chimesBefore + 1, Chimes.asked)
+        set("assist", false)
+        assertEquals("and off again", chimesBefore + 1, Chimes.asked)
     }
 
     @Test fun anotherSwitchKeepsHomeAssistantConnected() {
