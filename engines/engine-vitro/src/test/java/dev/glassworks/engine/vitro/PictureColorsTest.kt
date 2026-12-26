@@ -179,22 +179,24 @@ class PictureColorsTest {
 
     /** A large photo is read strip by strip: every row, those at a strip's edge too, is the one the whole picture has. */
     @Test fun aLargePhotoInStripsIsTheSamePicture() {
-        // Waves ten rows apart: a row that's missing, or there twice, moves all below it.
-        val sky = sky(2560, 1440)
-        val waves = picture(2560, 1440) { x, y ->
-            val c = sky.getPixel(x, y)
-            val up = (30 * kotlin.math.sin(y * 0.35)).toInt()
-            Color.rgb((Color.red(c) + up).coerceIn(0, 255), Color.green(c) + up, Color.blue(c) + up)
-        }
-        val jpeg = bytes(waves, Bitmap.CompressFormat.JPEG)
-        for (across in listOf(1440, 1000)) {
-            val box = PictureBox(across, 0, fills = false, most = 1440)
+        // As it is, and at half its size first.
+        for (across in listOf(2560, 3840)) {
+            val high = across * 9 / 16
+            val sky = sky(across, high)
+            // Waves ten rows apart as it's shown: a row that's missing, or there twice, moves all below it.
+            val waves = picture(across, high) { x, y ->
+                val c = sky.getPixel(x, y)
+                val up = (30 * kotlin.math.sin(y * 504.0 / high)).toInt()
+                Color.rgb((Color.red(c) + up).coerceIn(0, 255), Color.green(c) + up, Color.blue(c) + up)
+            }
+            val jpeg = bytes(waves, Bitmap.CompressFormat.JPEG)
+            val box = PictureBox(1440, 0, fills = false, most = 1440)
             val whole = ImageBody.decodeBytes(jpeg, fullColor = true, box = box)!!
             val before = PictureColors.stripped
             val strips = ImageBody.decodeBytes(jpeg, box = box)!!
             assertEquals("$across: read in strips", before + 1, PictureColors.stripped)
             assertEquals(Bitmap.Config.RGB_565, strips.config)
-            assertEquals(2560 to 1440, VitroImageCache.naturalSize(strips))
+            assertEquals(across to high, VitroImageCache.naturalSize(strips))
             assertTrue("$across: ${apart(whole, strips)}", apart(whole, strips) < 1.5)
             // The same pattern on both: what differs is the reading.
             val same = PictureColors.lighter(whole, soft = true)

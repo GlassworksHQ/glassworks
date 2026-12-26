@@ -1045,13 +1045,14 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         } else null
         val url = raw?.let { if (s?.domain == "camera") cameraUrl(it, 80) else it }
         pictureWanted = url
+        if (url == null) smallPicture.clear()
         if (url == pictureUrl) return
         pictureUrl = url
         pictureView?.setImageDrawable(null)
         showPicture(false)
         // The icon stays for a picture not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
-        if (url == null) return smallPicture.clear()
+        if (url == null) return
         if (PictureFallback.skip(url)) { pictureUrl = null; return smallPicture.clearUnless(url) }
         val gen = PictureFallback.started()
         smallPicture.load(url) { bmp ->

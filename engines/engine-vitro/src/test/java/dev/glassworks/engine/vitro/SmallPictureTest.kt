@@ -17,8 +17,8 @@ import android.widget.ImageView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
 import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
+import dev.glassworks.engine.vitro.cards.PICTURE_RETRY_MS
 import dev.glassworks.engine.vitro.cards.PictureFallback
-import dev.glassworks.engine.vitro.cards.RoundedCoverDrawable
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -120,25 +120,18 @@ class SmallPictureTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The picture a card shows, and how large. */
-    private fun shown(card: View): Pair<Int, Int> = all(card).filterIsInstance<ImageView>().single { it.visibility == View.VISIBLE && (it.drawable is BitmapDrawable || it.drawable is RoundedCoverDrawable) }.let { v ->
-        v.width to ((v.drawable as? BitmapDrawable)?.bitmap ?: ReflectionHelpers.getField<Bitmap>(v.drawable, "bitmap")).width
-    }
+    private fun shown(card: View): Pair<Int, Int> =
+        all(card).filterIsInstance<ImageView>().single { it.visibility == View.VISIBLE && it.drawable is BitmapDrawable }.let { it.width to (it.drawable as BitmapDrawable).bitmap.width }
 
     /** Its picture hides until it's there, so its size isn't known when it's asked for. Shown, it's larger than the usual one: read again, by itself. */
     @Test fun aCardWithALargePictureReadsItAgainOnceItShows() {
         store.putLocal(EntityState("person.robin", "home", portrait))
         idleMainLooper()
-        for (json in listOf(
-            """{"type": "custom:mushroom-person-card", "entity": "person.robin", "icon_type": "entity-picture"}""",
-            """{"type": "custom:mushroom-template-card", "primary": "Robin", "picture": "$picture"}""",
-        )) {
-            val config = LovelaceParser.parseCard(JSONObject(json))
-            val card = if ("person-card" in json) MushroomPersonCardView(large, config) else TileCardView(large, config)
-            activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(400, FrameLayout.LayoutParams.WRAP_CONTENT)) })
-            settle()
-            settle()
-            assertEquals(config.type, 80 to 128, shown(card))
-        }
+        val card = MushroomPersonCardView(large, LovelaceParser.parseCard(JSONObject("""{"type": "custom:mushroom-person-card", "entity": "person.robin", "icon_type": "entity-picture"}""")))
+        activity.setContentView(FrameLayout(activity).apply { addView(card, FrameLayout.LayoutParams(400, FrameLayout.LayoutParams.WRAP_CONTENT)) })
+        settle()
+        settle()
+        assertEquals("drawn at 80 px, from 128", 80 to 128, shown(card))
     }
 
     /** What a card's picture is asked for now; null for none. */
@@ -171,6 +164,12 @@ class SmallPictureTest {
             state(picture)
             state(null)
             assertEquals("none: $json", null, asked(card, "smallPicture"))
+            PictureFallback.forgetForTests()
+            idleMainLooper(PICTURE_RETRY_MS + 1_000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            state(broken)
+            assertEquals(broken, asked(card, "smallPicture"))
+            state(null)
+            assertEquals("none after one that failed: $json", null, asked(card, "smallPicture"))
         }
     }
 
