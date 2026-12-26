@@ -289,14 +289,21 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The app is Glassworks Pocket, or a fresh install that may become it: this activity only opened that one ([onCreate]), and nothing of it was made. */
     private var handedOver = false
 
+    /** [handedOver], and only here still until the other one has covered it ([onStop]). Input may still come until then. */
+    private var leavesCovered = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
         if (FirstRun.opens(this, intent)) {
             // A fresh install that hasn't been told yet what it is: nothing of a panel is made before that.
             handedOver = true
-            startActivity(Intent(this, PocketSetupActivity::class.java))
-            finish()
+            // In a task of its own (the manifest), which Android would slide in. Its first picture is this one's launch picture,
+            // which stays until then: this draws nothing, and leaves once it's covered. Up to Android 13 the slide, or black,
+            // would come with a finish() here.
+            leavesCovered = true
+            window.decorView.viewTreeObserver.addOnPreDrawListener { false }
+            startActivity(Intent(this, PocketSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             return
         }
@@ -1192,6 +1199,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (handedOver) { // tapped, or started by adb, meanwhile: that one counts
+            setIntent(intent)
+            return recreate()
+        }
         screenExtras(intent, runtime.app::trustsExtras)
         applyIntent(intent, fromNewIntent = true)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
@@ -1351,6 +1362,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (handedOver) return
         outState.putInt(STATE_PID, android.os.Process.myPid())
         outState.putBoolean(STATE_SETUP_UP, setupCarried || (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview))
         outState.putBoolean(STATE_RESTARTED_IN_SETUP, restartedInSetup)
@@ -1365,12 +1377,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (handedOver) return
         focusDue = false
         if (hasFocus) window.hideBars() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
+        if (handedOver) return
         resumed = true
         focusDue = !hasWindowFocus()
         // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
@@ -1387,6 +1401,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onPause() {
+        if (handedOver) return super.onPause()
         resumed = false
         glassworks.screen.darkenPage()
         extensionLayer?.let {
@@ -1482,7 +1497,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return photos
     }
 
-    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = wakesByKey(event) || super.dispatchKeyEvent(event)
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean = (!handedOver && wakesByKey(event)) || super.dispatchKeyEvent(event)
 
     private val idleTouch = IdleTouch(
         screensaverShowing = { extensionLayer?.screensaverShowing == true },
@@ -1494,6 +1509,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (handedOver) return true // nothing here to touch, and nothing made that could hear of it
         // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
@@ -2011,6 +2027,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         notDrawnAfterAll()
         pageDrawn = drawn
         if (settleMs > 0L) handler.postDelayed(drawn, settleMs.coerceAtMost(SETTLE_MAX_MS)) else handler.post(drawn)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (leavesCovered && !isChangingConfigurations) finish()
     }
 
     override fun onDestroy() {

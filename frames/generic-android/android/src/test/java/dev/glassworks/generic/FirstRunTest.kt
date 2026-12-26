@@ -11,6 +11,8 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -102,7 +104,7 @@ class FirstRunTest {
         val c = Robolectric.buildActivity(MainActivity::class.java, intent).create()
         open += c
         val asked = PocketSetupActivity::class.java.name in started()
-        assertEquals("it hands over at once, or stays", asked, c.get().isFinishing)
+        if (!asked) assertFalse("it stays", c.get().isFinishing)
         val service = shadowOf(app).nextStartedService?.component?.className
         if (asked) {
             assertNull("no service", service)
@@ -114,7 +116,62 @@ class FirstRunTest {
         return asked
     }
 
+    /**
+     * From the launch picture into the setup, in a task of its own: nothing slides, no other launch picture comes, and the
+     * first one stays until the setup covers it. It draws nothing itself, and nothing of a panel starts.
+     */
+    @Test fun theSetupTakesOverFromTheLaunchPicture() {
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        open += c
+        val setup = generateSequence { shadowOf(app).nextStartedActivity }.single { it.component?.className == PocketSetupActivity::class.java.name }
+        assertEquals(Intent.FLAG_ACTIVITY_NO_ANIMATION, setup.flags)
+        val info = app.packageManager.getActivityInfo(setup.component!!, 0)
+        val none = app.resources.newTheme().apply { applyStyle(info.themeResource, true) }.obtainStyledAttributes(intArrayOf(android.R.attr.windowDisablePreview))
+        assertTrue(none.getBoolean(0, false))
+        none.recycle()
+        c.start().resume()
+        assertTrue("it draws nothing over the launch picture", c.get().window.decorView.viewTreeObserver.dispatchOnPreDraw())
+        assertFalse("not before it's covered", c.get().isFinishing)
+        c.pause()
+        c.saveInstanceState(android.os.Bundle()).stop()
+        assertTrue(c.get().isFinishing)
+        assertNull("no service", shadowOf(app).nextStartedService)
+    }
+
+    /** People tap an app that's starting: until the setup covers it nothing of a panel may be made, or be missing. */
+    @Test fun whatIsTappedMeanwhileGoesNowhere() {
+        val sessions = GeckoShadows.sessions.size
+        val c = Robolectric.buildActivity(MainActivity::class.java, Intent(Intent.ACTION_MAIN).setClassName(app.packageName, GenericParts.LAUNCHER)).create()
+        open += c
+        val a = c.start().resume().get()
+        a.onWindowFocusChanged(true)
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(0, 0, action, 50f, 50f, 0)
+            assertTrue("a finger is swallowed", a.dispatchTouchEvent(e))
+            e.recycle()
+        }
+        for (key in listOf(KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_BACK)) for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) a.dispatchKeyEvent(KeyEvent(action, key))
+        @Suppress("DEPRECATION") a.onBackPressed()
+        idle()
+        assertFalse("Back doesn't close it before it's covered", a.isFinishing)
+        c.pause().stop()
+        assertTrue(a.isFinishing)
+        assertNull("no service", shadowOf(app).nextStartedService)
+        assertEquals("no page", sessions, GeckoShadows.sessions.size)
+        assertEquals("nothing of a panel", listOf(false), listOf("remoteTouch", "blackout", "darkPage").map { a.made(it) }.distinct())
+    }
+
+    /** Whether this lazy part of the panel's activity has been made. */
+    private fun MainActivity.made(name: String): Boolean = (MainActivity::class.java.getDeclaredField("$name\$delegate").apply { isAccessible = true }.get(this) as Lazy<*>).isInitialized()
+
+    @Test fun theWallPanelComesWithoutASlide() {
+        tap(setup(), "Wall panel")
+        val panel = generateSequence { shadowOf(app).nextStartedActivity }.single { it.component?.className == MainActivity::class.java.name }
+        assertEquals(Intent.FLAG_ACTIVITY_NO_ANIMATION, panel.flags)
+    }
+
     private fun setup(): PocketSetupActivity {
+        dev.glassworks.welcome.WelcomeSeen.seen(app)
         val c = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java)).setup()
         open += c
         idle()

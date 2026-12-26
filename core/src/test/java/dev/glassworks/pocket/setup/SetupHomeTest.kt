@@ -150,6 +150,15 @@ class SetupHomeTest {
         assertEquals(auth(other), prefs.auth)
     }
 
+    /** The one line that keeps an old setup from taking a home that's in use. */
+    @Test fun aHomeThatWasOpenedIsntDropped() {
+        pocket()
+        val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!
+        assertTrue(HaAuth.openHome(added.id!!))
+        assertTrue(SetupHome.drop(app, added))
+        assertEquals(auth(other), prefs.homes!!.signIn(added.id!!))
+    }
+
     @Test fun aHomeThatIsGoneIsntOpened() {
         pocket()
         val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other)), null)!!
