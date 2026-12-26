@@ -6,7 +6,6 @@ package dev.glassworks.setup
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -32,7 +31,7 @@ class StageShapeTest {
 
     @Test fun aSquareScreenMakesRoomBesideWhatItHolds() {
         val s = StageShape.of(480f, 480f)
-        assertNull("the stack gives its place", s.hold)
+        assertTrue("the stack goes under it", s.hold!!.x == s.held.x && s.hold!!.y > s.held.y + s.code / 2)
         assertTrue(s.held.x + s.code / 2 <= s.wordsHeld.x)
         assertTrue("else the words are under it", s.over && s.words.y > s.rest.y)
     }

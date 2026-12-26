@@ -88,6 +88,7 @@ internal object SetupEyes {
             for (t in shown(s)) seen(s, t).let { b -> assertTrue("$at: what the stack holds ($r) is over '${t.text}' ($b)", b.isEmpty || !Rect.intersects(b, r)) }
         }
         for (t in shown(s)) {
+            if (t.layoutParams.height == 0) continue // gave its place to the rest ([SetupColumn.spare])
             val r = box(t)
             val need = (t.layout?.height ?: 0) + t.totalPaddingTop + t.totalPaddingBottom
             assertTrue("$at: '${t.text}' is squeezed (${t.height} < $need)", t.height + 1 >= need)

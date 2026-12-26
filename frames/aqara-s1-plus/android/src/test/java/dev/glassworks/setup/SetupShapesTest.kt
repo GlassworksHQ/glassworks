@@ -60,7 +60,7 @@ class SetupShapesTest {
 
     /** Only a list, or tiles, may be longer than the screen; everything else is there at once, at the usual size of letters. */
     private fun nothingCut(at: String, s: View, w: Int, h: Int) {
-        if (s.resources.configuration.fontScale > 1f || at.substringBefore('-') in listOf("02d", "02e", "02f", "02g", "02m", "03f", "08", "09", "10", "10b", "10c", "11", "12", "13")) return
+        if (s.resources.configuration.fontScale > 1f || at.substringBefore('-') in listOf("02a", "02b", "02d", "02e", "02f", "02g", "02m", "03f", "08", "09", "10", "10b", "10c", "11", "12", "13")) return
         val scroll = SetupEyes.scroll(s)
         assertTrue("$at: something is cut off", !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1))
     }

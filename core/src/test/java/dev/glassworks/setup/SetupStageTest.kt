@@ -137,12 +137,26 @@ class SetupStageTest {
         assertTrue("it looks for something", stage.running)
         stage.show(SetupStage.Scene(plates = 1))
         pass(1_900)
-        stage.turnOn(booleanArrayOf()) // it begins to count anew, so what ends now ends by itself
+        stage.sweep() // it begins to count anew, so what ends now ends by itself
         pass(1_000)
-        assertFalse("and then it's found, and rests", stage.running)
+        assertFalse("and then it's found, and rests: ${stage.busyWith()}", stage.running)
         stage.visibility = View.GONE
         stage.show(SetupStage.Scene(seeks = true))
         assertFalse("nobody sees it", stage.running)
+    }
+
+    /** The screen draws setup every other second: the same tiles again start nothing. */
+    @Test fun theSameTilesAgainDrawNothing() {
+        pass(50)
+        stage.show(SetupStage.Scene(plates = 2))
+        stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.MUSIC))
+        stage.turnOn(booleanArrayOf(true, false))
+        pass(1_900)
+        assertFalse(stage.running)
+        stage.turnOn(booleanArrayOf(true, false))
+        assertFalse("nothing new", stage.running)
+        stage.turnOn(booleanArrayOf(true, true))
+        assertTrue("one more lands", stage.running)
     }
 
     /** The light goes low when something is wrong, and comes back where it was. */

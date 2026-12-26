@@ -509,6 +509,8 @@ class SetupStage(context: Context) : View(context) {
     }
 
     fun turnOn(on: BooleanArray) {
+        // Asked at every refresh: nothing new starts no frames.
+        if (chips.indices.all { on.getOrElse(it) { false } == chips[it].on }) return
         move {
             var fresh = 0
             chips.forEachIndexed { i, c ->
@@ -602,6 +604,9 @@ class SetupStage(context: Context) : View(context) {
     private var stepping = false
 
     private val busy: Boolean get() = !clock.idle || rings.isNotEmpty() || seeking.now > 0f || floats.now > 0f || sparks.now > 0f || held is Held.Phone
+
+    /** What keeps it drawing, in words, for a test that says why it still does. */
+    internal fun busyWith(): String = "at ${clock.time}: ${clock.left()}, ${rings.size} rings, seeking ${seeking.now}, floats ${floats.now}, sparks ${sparks.now}, held $held"
 
     /** Whether it's drawing frames now (tests). */
     val running: Boolean get() = frames.isStarted

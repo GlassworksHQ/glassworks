@@ -56,30 +56,30 @@ class SetupFootTest {
         SetupEyes.assertWhole("S1", s, Mockup.W, Mockup.H)
     }
 
-    private fun thisDevice(): SetupOverlay {
+    private fun thisDevice(w: Int = Mockup.W, h: Int = Mockup.H): SetupOverlay {
         val a = Mockup.activity()
         val step = ThisDeviceStep({ ThisDeviceStep.Grants(home = false, admin = false) }, { false }, {}, { true }, { true })
         val s = SetupOverlay(a, TestFrames.tablet(a), emptyList(), listOf(step))
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(model(ThisDeviceStep.ID, setOf(SetupFlow.WIFI, SetupFlow.HA, SetupFlow.SIGNIN)))
         Mockup.idle()
-        Mockup.layout(s)
+        Mockup.layout(s, w, h)
         return s
     }
 
-    /** This device's rows with large letters (#524): they scroll over Continue, which stays. */
-    @Test fun rowsScrollAndTheButtonStaysWithLargeLetters() {
+    /** This device's rows on a small screen with large letters (#524): they scroll over Continue, which stays. */
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun rowsScrollAndTheButtonStaysWithLargeLetters() {
         RuntimeEnvironment.setFontScale(2f)
-        val s = thisDevice()
+        val s = thisDevice(480, 480)
         val go = button(s, "Continue")
         assertTrue("Continue is whole", SetupEyes.whole(s, go))
         val rows = scroll(s)
         assertTrue("the rows scroll", rows.canScrollVertically(1))
         // Scrolled to the end, the screen row's last line (how to undo it) is in view.
         rows.scrollTo(0, rows.getChildAt(0).height)
-        Mockup.layout(s)
+        Mockup.layout(s, 480, 480)
         assertTrue("the undo line ends in view", box(s, Mockup.label(s, ThisDeviceStep.SCREEN_OFF)).run { height() > 0 && bottom <= box(s, rows).bottom })
-        SetupEyes.assertWhole("S1 at 2", s, Mockup.W, Mockup.H)
+        SetupEyes.assertWhole("480x480 at 2", s, 480, 480)
     }
 
     /** A redraw of the same step (every couple of seconds) keeps the step's own view attached, so a drag isn't cut (#524). */
