@@ -87,8 +87,14 @@ class ManageOverviewPageTest {
         assertEquals(200, asked.status)
         assertTrue(asked.text().contains("Turn the radio off?"))
         assertTrue("nothing changed yet", saved.isEmpty())
-        b.post("/settings", form + ("answer" to asked.answer()!!))
+        val dialog = asked.text().substringAfter("role=\"dialog\"")
+        assertTrue("the question remembers where it was asked", dialog.contains("""<input type="hidden" name="from" value="overview">"""))
+        assertTrue("and so does Cancel", dialog.contains("""href="/#panes""""))
+        val done = b.post("/settings", form + mapOf("answer" to asked.answer()!!, "from" to "overview"))
         assertEquals(listOf(false), saved)
+        assertEquals("/#panes", done.headers["Location"])
+        val own = b.post("/settings", form + ("from" to "//example.com")).text().substringAfter("role=\"dialog\"")
+        assertFalse("only the one page", own.contains("name=\"from\"") || own.contains("example.com"))
     }
 
     @Test fun aPaneCarriesItsSwitchWhichComesBackHere() {
@@ -110,10 +116,41 @@ class ManageOverviewPageTest {
     @Test fun aPaneThatCantRunHasNoSwitchAndSaysWhatItNeeds() {
         f.status = f.status.copy(
             panes = f.status.panes.map { if (it.id == "wall-base") it.copy(sectionId = "wall-base") else it },
-            sections = f.status.sections + SettingsSection("wall-base", "Wall base", emptyList(), master = SettingsItem.Switch("Wall base", "", { true }) { _, d -> d(null) }))
+            sections = f.status.sections + SettingsSection("wall-base", "Wall base", emptyList(), master = SettingsItem.Switch("Wall base", "", { true }) { _, d -> d(null) }, unavailable = { "Needs the wall base attached" }))
         val base = page().substringAfter("""<div class="pn no">""").substringBefore("</small>")
         assertTrue(base, base.endsWith("Needs the wall base attached"))
         assertFalse(base.contains("role=\"switch\""))
+        val html = page()
+        assertTrue("on, but not working: no claim that everything does", html.contains("<h1>Running</h1>"))
+        assertFalse("and nothing to fix", html.contains("class=\"alert\""))
+    }
+
+    /** Bluetooth off, say: the pane's status says it can't run, and its page has what turns it on. */
+    @Test fun aPaneThatIsOnButStoppedNeedsALook() {
+        val off = PaneState(PaneState.Kind.CANT_RUN, "Bluetooth is off")
+        var on = true
+        fun show() {
+            f.status = f.status.copy(panes = listOf(PaneRow("bluetooth-proxy", "Bluetooth proxy", if (on) off else PaneState(PaneState.Kind.OFF, "Turned off"), "bluetooth-proxy")),
+                sections = listOf(SettingsSection("bluetooth-proxy", "Bluetooth proxy", emptyList(), master = SettingsItem.Switch("Bluetooth proxy", "", { on }) { _, d -> d(null) }, status = { off })))
+        }
+        show()
+        val html = page()
+        assertTrue(html, html.contains("<h1>Bluetooth proxy needs a look</h1>") && html.contains("<small>Bluetooth is off</small>"))
+        assertTrue(html.contains("""<a class="pill primary" href="/bluetooth-proxy">"""))
+        assertTrue("its card keeps its switch", html.substringAfter("class=\"pts\"").contains("role=\"switch\" aria-checked=\"true\""))
+        on = false
+        show()
+        assertTrue("turned off, it's nobody's problem", page().contains("<h1>Everything's working</h1>"))
+    }
+
+    /** The radio turned on is still off until a role is picked: its page, at the picker, not back here. */
+    @Test fun aSwitchThatLeavesSomethingToChooseGoesThere() {
+        var choosing = false
+        fun radio() = SettingsItem.Switch("Radio", "", { choosing }, see = if (choosing) "Role" else null) { v, done -> choosing = v; done(null) }
+        f.statusFn = { f.status.copy(sections = f.status.sections.map { if (it.id == "radio") SettingsSection("radio", "Radio", it.items, master = radio()) else it }) }
+        fun send(value: String) = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "radio", "key" to dev.glassworks.pane.SettingsChange.MASTER, "value" to value, "from" to "overview")).headers["Location"]
+        assertEquals("/radio#i-role", send("on"))
+        assertEquals("nothing left to choose", "/#panes", send("off"))
     }
 
     @Test fun aPanesOwnWordIsKept() {

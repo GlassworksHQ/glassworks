@@ -6,6 +6,8 @@ package dev.glassworks.manage
 
 import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.settingsText
 import dev.glassworks.settings.statusDetail
 import dev.glassworks.settings.statusWord
 import dev.glassworks.theme.Themes
@@ -25,15 +27,26 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
 
     private val troubles: List<Trouble> = s.tiles.filter { it.tone == Tile.Tone.PROBLEM }.map { t ->
         Trouble(t.trouble ?: manageText("manage.overview.look", "name" to t.label), "${t.label} · ${t.value}", t.detail, t.href)
-    } + s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { p ->
+    } + s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM || blocked(it) }.map { p ->
         Trouble(manageText("manage.overview.look", "name" to p.title), p.title, p.state.statusDetail.ifEmpty { p.state.statusWord.orEmpty() }, "/" + p.id)
     }
 
     val headline: String get() = when (troubles.size) {
-        0 -> manageText("manage.overview.fine")
+        // A pane that's on without the hardware for it isn't one to fix, but not everything works either.
+        0 -> if (s.panes.any { isOn(it) && it.state.kind == PaneState.Kind.CANT_RUN }) settingsText("settings.overview.running") else manageText("manage.overview.fine")
         1 -> troubles.single().headline
         else -> manageText("manage.panels.needLook", "n" to troubles.size, "count" to troubles.size)
     }
+
+    private fun section(p: PaneRow) = s.sections.firstOrNull { it.id == p.sectionId }
+    private fun isOn(p: PaneRow) = section(p)?.master?.let { runCatching(it.value).getOrDefault(false) } == true
+    private fun lacksHardware(p: PaneRow) = section(p)?.let { runCatching(it.unavailable).getOrNull() } != null
+
+    /**
+     * On, but stopped by something that can be put right: Bluetooth or location is off, a permission is missing. Its status says
+     * it can't run ([SettingsSection.status]); what the panel doesn't have is the section's own [SettingsSection.unavailable].
+     */
+    private fun blocked(p: PaneRow) = p.state.kind == PaneState.Kind.CANT_RUN && isOn(p) && !lacksHardware(p)
 
     /** How high the lamp stands, 0 to 1. */
     private val height get() = if (troubles.isEmpty()) "1" else ".3"
@@ -83,11 +96,12 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
         if (s.panes.isEmpty()) return ""
         val tiles = s.panes.joinToString("") { p ->
             val kind = p.state.kind
-            val master = s.sections.firstOrNull { it.id == p.sectionId }?.master?.takeIf { kind != PaneState.Kind.CANT_RUN }
+            val stopped = blocked(p)
+            val master = section(p)?.master?.takeIf { kind != PaneState.Kind.CANT_RUN || stopped }
             OVERVIEW.fill(
-                "pane", "state" to when (kind) { PaneState.Kind.RUNNING, PaneState.Kind.PROBLEM -> "on"; PaneState.Kind.CANT_RUN -> "no"; else -> "off" },
+                "pane", "state" to when (kind) { PaneState.Kind.RUNNING, PaneState.Kind.PROBLEM -> "on"; PaneState.Kind.CANT_RUN -> if (stopped) "on" else "no"; else -> "off" },
                 "icon_html" to icon(p.id), "switch_html" to master?.let { switch(p, it) }.orEmpty(), "href" to "/" + p.id, "name" to p.title,
-                "dot_html" to if (kind == PaneState.Kind.PROBLEM) dot("bad") else "", "detail" to said(p.state, master),
+                "dot_html" to if (kind == PaneState.Kind.PROBLEM || stopped) dot("bad") else "", "detail" to said(p.state, master),
             )
         }
         return OVERVIEW.fill("panes", "title" to manageText("manage.nav.panes"), "summary" to panesSummary(s.panes), "panes_html" to tiles)
@@ -114,6 +128,9 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
         private val OVERVIEW = Fragments("/dev/glassworks/manage/overview.html")
         private val ICONS = Fragments("/dev/glassworks/manage/icons.html")
         private const val PANE = "pane"
+
+        /** The form field that says a switch was on [page], to come back to. */
+        fun from(page: String): String = OVERVIEW.fill("from", "name" to ManagePages.FROM, "page" to page)
 
         private fun icon(id: String): String = id.replace("-", "").takeIf(ICONS::has).let { ICONS.fill(it ?: PANE) }
 

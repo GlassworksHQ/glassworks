@@ -228,9 +228,10 @@ ${foot(viewer)}"""
 
         /**
          * Ask [ask] before setting the switch at [key] to [value] (`on`/`off`), picking the choice's [value], or
-         * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back.
+         * running the action there ([SettingsItem.Action.RUN]). [answer]: the one-shot token the form sends back. [from]: the
+         * page the switch was on ([FROM]), to come back to.
          */
-        class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String) : Dialog
+        class Confirm(override val key: String, val value: String, val ask: SettingsItem.Confirm, val answer: String, val from: String? = null) : Dialog
 
         /**
          * The Wi-Fi sheet for [key] (#660): a network nearby or a typed one, its password, and, when [code], the code the
@@ -243,10 +244,12 @@ ${foot(viewer)}"""
     private fun fields(v: Viewer, section: String, key: String) =
         csrf(v) + """<input type="hidden" name="section" value="${esc(section)}"><input type="hidden" name="key" value="${esc(key)}">"""
 
+    private fun from(page: String?) = page?.let(ManageOverview::from).orEmpty()
+
     /** The on/off: a switch that posts the other value. [from]: the page to come back to, when it isn't the section's own. */
     private fun toggle(v: Viewer, section: String, key: String, item: SettingsItem.Switch, label: String, from: String? = null): String {
         val on = runCatching { item.value() }.getOrDefault(false)
-        return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}${from?.let { """<input type="hidden" name="$FROM" value="$it">""" }.orEmpty()}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
+        return """<form class="tgf" method="post" action="/settings">${fields(v, section, key)}${from(from)}<button class="tg${if (on) " on" else ""}" type="submit" name="value" value="${if (on) "off" else "on"}" role="switch" aria-checked="$on" aria-label="${esc(label)}"><i></i></button></form>"""
     }
 
     /**
@@ -391,7 +394,7 @@ ${foot(viewer)}"""
         key?.let { """<a class="see" href="#${anchor(it)}">${esc(text)}</a>""" } ?: esc(text)
 
     /** An item's place on its page, from its key ([SettingsChange.titleOf], a group's title first). */
-    private fun anchor(key: String) = "i-" + key.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
+    internal fun anchor(key: String) = "i-" + key.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     /**
      * A pane's blueprints, as the panel's card: each button is a link to Home Assistant's own page in a new
@@ -441,20 +444,21 @@ ${foot(viewer)}"""
     /** The edit for [d.key] in [sec], or the question before a switch: the panel's sheet as a dialog. */
     private fun dialog(v: Viewer, path: String, sec: SettingsSection, d: Dialog): String {
         val item = ManageApi.find(sec, d.key) ?: return ""
-        fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "") =
+        fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "", cancel: String = path) =
             """<div class="scrim"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${fields(v, sec.id, d.key)}""" +
                 // Enter submits the form's first button: make that the action, not Show or Clear.
                 (if (action != null) """<button class="dflt" type="submit" tabindex="-1" aria-hidden="true">${esc(action)}</button>""" else "") +
                 """<h2 id="dlg-t">${esc(title)}</h2>""" +
                 (if (hint.isNotEmpty()) "<p>${esc(hint)}</p>" else "") + body + (problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()) +
-                """<div class="dbtns"><a class="pill" href="${esc(path)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
+                """<div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
         fun chips(now: String, options: List<Pair<String, String>>) = """<div class="pcs">""" + options.joinToString("") { (value, name) ->
             """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
         } + "</div>"
         return when (d) {
             is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d, ::sheet) }.orEmpty()
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
-                """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">""", d.ask.action, null)
+                """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">${from(d.from)}""", d.ask.action, null,
+                cancel = if (d.from == FROM_OVERVIEW) TO_PANES else path)
             is Dialog.Edit -> when (item) {
                 // A color: the browser's color picker, offering the same swatches as the panel's sheet.
                 is SettingsItem.Text -> if (item.kind == SettingsItem.TextKind.COLOR) {
@@ -728,6 +732,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         /** The form field that says which page a switch was on, and its one value. */
         const val FROM = "from"
         const val FROM_OVERVIEW = "overview"
+        /** The Overview, at its panes. */
+        const val TO_PANES = "/#panes"
 
         /** The sidebar's foot for a browser signed in with the code the panel showed. */
         /** How often a page with a live row ([DockRow], [CoreSettings.VITRO_DETAILS]) reloads, in seconds: about as often as the panel's menu reads it (2 s). */
@@ -871,8 +877,8 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
 .logs{padding:12px 14px;font-size:12.5px}.lr{grid-template-columns:auto 1fr;gap:4px 12px}.lr span{grid-column:1/-1;padding-bottom:6px}}"""
 
-        val DIALOG_CSS = """.dim{position:fixed;inset:0;filter:brightness(.45);pointer-events:none;overflow:hidden}
-.scrim{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.25)}
+        val DIALOG_CSS = """.dim{position:fixed;inset:0;z-index:9;filter:brightness(.45);pointer-events:none;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.25)}
 .dlg{width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:36px 36px 32px}
 .scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
 .pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
