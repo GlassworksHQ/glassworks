@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
