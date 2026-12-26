@@ -14,7 +14,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /**
  * HA's masonry view (`hui-masonry-view.ts`, frontend 20261125.1: 2026.12 reuses its columns, the placement is 2026.11's), the parts that decide where each card goes:
@@ -76,7 +75,7 @@ internal val HA_CARD_FULL_HEIGHT: Set<String> by lazy {
  * The masonry view's `#columns`: a row of `flex: 1 0 0` columns, centered, each at most [maxColumnPx] wide: 500 px,
  * or 600 on a page under 600 px, which it asks at each measure.
  *
- * A column is a fraction of a device px wide at times, a third of the page's 1069 say. Each one's edges are rounded where
+ * A column can be a fraction of a device px wide: 352.33 in a page 1069 px wide with three. Each one's edges are rounded where
  * they fall, as GeckoView paints them, and its cards are told the exact width ([CarrierParams], as a horizontal stack's
  * are): the height of a button, a gauge or a picture follows from it (#4446).
  */
@@ -160,7 +159,7 @@ internal class SidebarColumnsLayout(context: Context, private val main: View, pr
         main.measure(room, anyH)
         sidebar.measure(room, anyH)
         val dp = resources.displayMetrics.density.toDouble()
-        return exactWidths(inner.toDouble(), main.measuredWidth.toDouble(), sidebar.measuredWidth.toDouble(), 1620 * dp, 380 * dp)
+        return widths(inner.toDouble(), main.measuredWidth.toDouble(), sidebar.measuredWidth.toDouble(), 1620 * dp, 380 * dp)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -197,12 +196,7 @@ internal class SidebarColumnsLayout(context: Context, private val main: View, pr
          * Flexbox for `#main` (grow 2, shrink 1, `min-width: 0`) and `#sidebar` (grow 1, shrink 0) in [inner] px, from
          * their content widths and maximums: (main, sidebar).
          */
-        fun widths(inner: Int, mainContent: Int, sideContent: Int, maxMain: Int, maxSide: Int): Pair<Int, Int> =
-            exactWidths(inner.toDouble(), mainContent.toDouble(), sideContent.toDouble(), maxMain.toDouble(), maxSide.toDouble())
-                .let { (m, s) -> m.roundToInt() to s.roundToInt() }
-
-        /** [widths] with their fractions of a px. */
-        fun exactWidths(inner: Double, mainContent: Double, sideContent: Double, maxMain: Double, maxSide: Double): Pair<Double, Double> {
+        fun widths(inner: Double, mainContent: Double, sideContent: Double, maxMain: Double, maxSide: Double): Pair<Double, Double> {
             // Hypothetical sizes: the bases clamped by max-width.
             var m = min(mainContent, maxMain)
             var s = min(sideContent, maxSide)
