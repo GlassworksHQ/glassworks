@@ -271,7 +271,6 @@
   "onboarding.dashboard.more.vitro": "Dans les réglages, c'est Vitro. Le panneau dessine lui-même les cartes et ouvre dans le navigateur celles qu'il ne connaît pas.",
   "onboarding.dashboard.none.title": "Ton tableau de bord est prêt",
   "onboarding.dashboard.none.body": "Home Assistant choisit celui qui s'ouvre. Tu peux en choisir un autre dans les réglages.",
-  "onboarding.dashboard.back": "Familier ou plus rapide ?",
   "onboarding.panes.more": "Qu'est-ce que c'est ?",
   "onboarding.phone.overview": "Aperçu",
   "onboarding.phone.map": "Carte",

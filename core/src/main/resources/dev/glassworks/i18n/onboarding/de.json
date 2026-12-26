@@ -271,7 +271,6 @@
   "onboarding.dashboard.more.vitro": "In den Einstellungen heißt das Vitro. Das Panel zeichnet die Karten selbst und öffnet unbekannte im Browser.",
   "onboarding.dashboard.none.title": "Dein Dashboard ist bereit",
   "onboarding.dashboard.none.body": "Home Assistant entscheidet, welches sich öffnet. In den Einstellungen kannst du ein anderes wählen.",
-  "onboarding.dashboard.back": "Vertraut oder schneller?",
   "onboarding.panes.more": "Was das alles ist",
   "onboarding.phone.overview": "Übersicht",
   "onboarding.phone.map": "Karte",

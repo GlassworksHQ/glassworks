@@ -226,6 +226,12 @@ open class PlatformApi(
      */
     val hasFrameMetrics: Boolean get() = apiLevel >= 26
 
+    /** `View.setImportantForAutofill` is Android 8's: before, no autofill service reads a view. */
+    private val hasAutofill: Boolean get() = apiLevel >= 26
+
+    /** No autofill service may read what's typed in [view], or offer to keep it. */
+    fun noAutofill(view: View) { if (hasAutofill) Api26.noAutofill(view) }
+
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
 
@@ -651,6 +657,7 @@ open class PlatformApi(
     }
 
     private object Api26 {
+        fun noAutofill(view: View) { if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO }
         fun hintText(info: AccessibilityNodeInfo, text: String) { if (Build.VERSION.SDK_INT >= 26) info.hintText = text }
     }
 

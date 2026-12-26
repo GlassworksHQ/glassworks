@@ -55,7 +55,7 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
 
     /** Runs right after a scene is drawn for, before anything has moved. */
     var watch: () -> Unit = {}
-    private val s = SetupOverlay(a, f, panes, own, answer, shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)) }
+    private val s = SetupOverlay(a, f, panes, own, answer, shards).also { a.setContentView(it, ViewGroup.LayoutParams(-1, -1)); SetupEyes.stage(it).inPlace = true }
     private val flow = SetupFlow.ids(true, listOf("camera", "radio"), own.map { it.id })
     private val bluetooth = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZATION_REQUIRED))
     private val spot = HotspotStep.card(SetupHotspot.View.Off(null, null), HotspotPermission.Step.Ready, null)

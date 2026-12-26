@@ -40,7 +40,7 @@ internal class SetupPassword(context: Context, private val onGo: () -> Unit) : L
         typeface = Inter.typeface(context, Inter.REGULAR, 17f) // a password's own letters are a typewriter's
         imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN or IME_FLAG_NO_PERSONALIZED_LEARNING
         isSaveEnabled = false
-        if (Platform.apiLevel >= 26) importantForAutofill = IMPORTANT_FOR_AUTOFILL_NO
+        Platform.noAutofill(this)
         setPadding(pieces.px(18f), pieces.px(14f), pieces.px(4f), pieces.px(14f))
         setOnEditorActionListener { _, id, ev ->
             if (id == EditorInfo.IME_ACTION_GO || (ev?.keyCode == KeyEvent.KEYCODE_ENTER && ev.action == KeyEvent.ACTION_DOWN)) { onGo(); true } else false

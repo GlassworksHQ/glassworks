@@ -271,7 +271,6 @@
   "onboarding.dashboard.more.vitro": "I Inställningar heter det Vitro. Panelen ritar korten själv och öppnar okända i webbläsaren.",
   "onboarding.dashboard.none.title": "Din instrumentpanel är klar",
   "onboarding.dashboard.none.body": "Home Assistant väljer vilken som öppnas. Du kan välja en annan i Inställningar.",
-  "onboarding.dashboard.back": "Bekant eller snabbare?",
   "onboarding.panes.more": "Vad allt det här är",
   "onboarding.phone.overview": "Översikt",
   "onboarding.phone.map": "Karta",

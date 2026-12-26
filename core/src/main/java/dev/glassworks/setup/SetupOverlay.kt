@@ -333,7 +333,7 @@ class SetupOverlay(
         override fun body(text: String) { cardBody.put(text); used += cardBody }
         override fun line(text: String, bad: Boolean) { sceneLine = true; showStatus(text, if (bad) ROSE else MU) }
         override fun seeks() { seeks = true }
-        override fun trouble() { trouble = true; low = true }
+        override fun trouble(dot: Boolean) { trouble = dot; low = true }
         override fun content(view: View) { stepContentSet = true; setContent(view) }
         override fun go(text: String, tap: () -> Unit) = primary.shows(text, tap)
         override fun quiet(text: String, tap: () -> Unit) = plainLeft.shows(text, tap)
@@ -517,6 +517,7 @@ class SetupOverlay(
         model = m
         if (m.signedIn && !m.preview && asked && SetupFlow.SIGNIN in m.done) hello()
         else if (isShowing && !m.preview && before?.preview == false && stepDrawn == SetupFlow.HA && SetupFlow.HA !in before.done && SetupFlow.HA in m.done && phone != null) added()
+        if (awaitsName) return
         bind(m, shown() != shownBefore)
         reveal()
     }
@@ -535,7 +536,10 @@ class SetupOverlay(
     private fun goBack() { if (!sceneBack()) previous()?.let(::open) }
 
     /** The step's own scene before, if it has one. */
-    private fun sceneBack() = (wifiBack && wifiHere.back()) || (searchBack && search.back())
+    private fun sceneBack() = (wifiBack && wifiHere.back()) || (searchBack && search.back()) || inStep?.let { it.back(); true } == true
+
+    /** The step on screen, while it's at a scene that isn't its first. */
+    private val inStep: ScenesOfItsOwn? get() = stepDrawn?.takeIf { moment == null }?.let { screens[it] as? ScenesOfItsOwn }?.takeIf { it.canGoBack }
     private val searchBack get() = searchDrawn && search.canGoBack
 
     /** Android's Back: closes "More", or goes one scene back within the step. False when there's nothing of that kind. */
@@ -741,8 +745,13 @@ class SetupOverlay(
     /** The dashboard's page was drawn and asked for no sign-in: when it loads again later, setup stays where it is. */
     private var pageDrawn = false
 
+    /** Signed in, and the name is on its way: the scene before it stays that long, or somebody would read "Signed in" for a blink. */
+    private var awaitsName = false
+    private val nameless = Runnable { if (awaitsName) { awaitsName = false; model?.let { bind(it, true) } } }
+
     private fun hello() {
         helloing = true
+        if (person == null && isShowing) { awaitsName = true; removeCallbacks(nameless); postDelayed(nameless, NAME_MS) }
         homeSeen = true
         removeCallbacks(helloEnds)
         postDelayed(helloEnds, HELLO_MS)
@@ -773,6 +782,7 @@ class SetupOverlay(
     private fun endHello() {
         if (!helloing) return
         helloing = false
+        awaitsName = false
         removeCallbacks(helloEnds)
         val next = afterHello
         afterHello = null
@@ -786,7 +796,7 @@ class SetupOverlay(
     fun greet(name: String?, light: SetupLight?) {
         person = name?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }
         turnTo(light ?: SetupLight.BRAND)
-        if (helloing) model?.let { bind(it, false) }
+        if (helloing) { awaitsName = false; removeCallbacks(nameless); model?.let { bind(it, false) } }
     }
 
     private fun turnTo(light: SetupLight) {
@@ -947,6 +957,8 @@ class SetupOverlay(
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         dropWelcome()
         helloing = false
+        awaitsName = false
+        removeCallbacks(nameless)
         justAdded = false
         removeCallbacks(addedEnds)
         afterHello = null
@@ -1074,7 +1086,7 @@ class SetupOverlay(
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
-        showArrow(input == Input.TOUCH && moment != Moment.HELLO && moment != Moment.ADDED && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || previous() != null))
+        showArrow(input == Input.TOUCH && moment != Moment.HELLO && moment != Moment.ADDED && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || inStep != null || previous() != null))
         bindStage(m)
     }
 
@@ -1127,6 +1139,7 @@ class SetupOverlay(
 
     /** The stage as the step has it. */
     private fun bindStage(m: Model) {
+        if (awaitsName) return // the code stays up until it's known whose it was
         if (welcoming || arriving || (measures.isInitialized() && measures.value.on)) return // the mark is still on its way here
         val flow = flow()
         val current = flow.indexOf(m.step)
@@ -1824,6 +1837,9 @@ class SetupOverlay(
 
         /** "Hi, …" stays this long. */
         const val HELLO_MS = 2_700L
+
+        /** Home Assistant says whose sign-in it was within this, or it's "Signed in". */
+        private const val NAME_MS = 900L
 
         /** "You're connected" stays this long. */
         const val ADDED_MS = 1_500L

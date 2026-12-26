@@ -39,6 +39,7 @@ internal class SetupDashboard(
             dashboards = DashboardOptions.pickerOptions(list, current),
             dashboard = current,
             compatibility = if (check) compatibility(list) else emptyMap(),
+            outlines = if (check) DashboardCompatibility.outlines(list) else emptyMap(),
         )
     }
 

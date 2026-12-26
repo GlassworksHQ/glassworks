@@ -271,7 +271,6 @@
   "onboarding.dashboard.more.vitro": "Em Configurações isso se chama Vitro. O painel desenha os cartões e abre no navegador os que não conhece.",
   "onboarding.dashboard.none.title": "Seu dashboard está pronto",
   "onboarding.dashboard.none.body": "O Home Assistant escolhe qual abre. Você pode escolher outro em Configurações.",
-  "onboarding.dashboard.back": "Do jeito de sempre ou mais rápido?",
   "onboarding.panes.more": "O que são estas opções",
   "onboarding.phone.overview": "Visão geral",
   "onboarding.phone.map": "Mapa",

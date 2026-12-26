@@ -96,7 +96,7 @@ internal class HomeSearch(context: Context, private val address: EditText, priva
         if (since == null) { since = now(); onLookAgain?.invoke() }
         val looked = now() - since!!
         if (looked >= SetupTimes.FIND_NOTHING_MS) {
-            scene.trouble()
+            scene.trouble(dot = false)
             scene.title(T("onboarding.find.nothing.title"))
             scene.body(if (network != null) T("onboarding.find.nothing.body", "network" to network) else T("onboarding.find.nothing.body_no_name"))
             scene.go(T("onboarding.find.again")) { since = null; scene.again() }

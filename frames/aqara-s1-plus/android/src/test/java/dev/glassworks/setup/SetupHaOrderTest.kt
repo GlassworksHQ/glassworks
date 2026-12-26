@@ -155,7 +155,7 @@ class SetupHaOrderTest {
         SetupEyes.tap(s, "That's my home")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
         s.render(m.copy(step = SetupFlow.PANES, done = m.done + SetupFlow.SIGNIN, signedIn = true))
-        assertEquals("before the name is known", true, "Signed in" in texts(s))
+        assertEquals("until the name is known, the code stays", true, "Scan to sign in" in texts(s))
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))
         s.greet("Alex Rivera", null)
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100))

@@ -24,6 +24,8 @@ data class DashboardChoices(
     val dashboard: String,
     /** Opening view by picker label. Missing means unchecked, -1 means HA, otherwise the number of browser cards. */
     val compatibility: Map<String, Int>,
+    /** What an opening view looks like, by picker label ([dev.glassworks.dashboard.DashboardOutline]), where the app has read it. */
+    val outlines: Map<String, List<String>> = emptyMap(),
 )
 
 class DashboardStep(
@@ -49,7 +51,7 @@ class DashboardStep(
         val RECOMMENDED = DisplayEngine.BROWSER
     }
 
-    private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen {
+    private inner class Screen(private val context: Context, private val host: SetupHost) : SetupScreen, ScenesOfItsOwn {
         /** What draws the dashboard is asked first, then which one opens. */
         private var picking = false
         private var preview = host.preview
@@ -78,10 +80,15 @@ class DashboardStep(
         }
 
         /** The stack holds up a picture of [label], the [seed]th of them. */
-        private fun hold(label: String, seed: Int) { (host as? StageHost)?.hold(sketch.of(if (named(label)) label else HomeSearch.UNNAMED, seed), label) }
+        private fun hold(label: String, seed: Int) { (host as? StageHost)?.hold(sketch.of(if (named(label)) label else HomeSearch.UNNAMED, seed, last?.outlines?.get(label)), label) }
 
         /** Home Assistant's own default and a custom address have no name to open by. */
         private fun named(label: String) = label != DashboardOptions.DEFAULT && label != DashboardOptions.CUSTOM
+
+        /** From the list back to the question before it. */
+        override val canGoBack get() = picking
+
+        override fun back() { picking = false; problem = null; host.redraw() }
 
         override fun tick(current: Boolean) {
             if (current && choices() != last) host.redraw()
@@ -142,11 +149,6 @@ class DashboardStep(
             card.content(list)
             val note = compatibility(options.copy(engine = mode, dashboard = selected), selected)
             if (problem != null) card.status(problem, SetupCard.Tone.ROSE) else card.status(note, SetupCard.Tone.MUTED)
-            card.secondary(T("onboarding.dashboard.back")) {
-                picking = false
-                problem = null
-                host.redraw()
-            }
             card.primary(if (named(selected)) T("onboarding.dashboard.open", "name" to selected) else T("onboarding.dashboard.open_default")) {
                 if (host.preview) {
                     host.next()

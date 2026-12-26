@@ -54,6 +54,31 @@ class SetupScenesMockups {
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1Large() { RuntimeEnvironment.setFontScale(2f); shape(1440, 720, "s1-200") { TestFrames.s1() }.all() }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phoneLarge() { RuntimeEnvironment.setFontScale(2f); shape(720, 1600, "phone-200") { TestFrames.phone(it) }.all() }
 
+    /** The stack in three homes: the film's own three colors, the same with the middle the app works out, and Home Assistant's blue. */
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun homes() {
+        val film = SetupLight(0xFFFBBF6B.toInt(), 0xFFF08A5D.toInt(), 0xFF2DD4BF.toInt())
+        for ((name, home) in listOf("film" to film, "app" to light!!, "blue" to SetupLight.of("#03a9f4", "#ff9800")!!)) {
+            val a = Mockup.activity()
+            val stage = SetupStage(a)
+            val lamp = SetupLamp(a)
+            val all = android.widget.FrameLayout(a).apply { lamp.into(this); addView(stage, ViewGroup.LayoutParams(-1, -1)) }
+            a.setContentView(all)
+            lamp.glass(1440f, 720f, underStack = false)
+            stage.lamp = lamp
+            stage.turnTo(home); lamp.lamp(home)
+            fun save(what: String, scene: SetupStage.Scene) {
+                stage.preview(scene); stage.previewAfter(3_500f)
+                Mockup.idle(); Mockup.layout(all)
+                val b = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888).also { all.draw(Canvas(it)) }
+                File(Mockup.dir!!, "home-$name-$what.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            save("1-you", SetupStage.Scene(plates = 2, camera = SetupStage.Camera.BIG))
+            save("2-dashboard", SetupStage.Scene(plates = 2, held = SetupStage.Held.Dashboard(DashboardSketch(a).of("Home", 0, listOf("wg", "22o", "do")), "Home")))
+            save("3-all", SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END))
+        }
+    }
+
     /** German is the longest of the languages setup speaks, nearly everywhere. */
     private fun german(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) {
         dev.glassworks.i18n.Language.setProfile("de")

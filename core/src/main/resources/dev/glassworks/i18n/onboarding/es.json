@@ -271,7 +271,6 @@
   "onboarding.dashboard.more.vitro": "En Ajustes se llama Vitro. El panel dibuja las tarjetas y abre en el navegador las que no conoce.",
   "onboarding.dashboard.none.title": "Tu panel de control está listo",
   "onboarding.dashboard.none.body": "Home Assistant decide cuál se abre. Puedes elegir otro en Ajustes.",
-  "onboarding.dashboard.back": "¿Como siempre o más rápido?",
   "onboarding.panes.more": "Qué son estas opciones",
   "onboarding.phone.overview": "Resumen",
   "onboarding.phone.map": "Mapa",

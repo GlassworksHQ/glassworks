@@ -275,7 +275,6 @@
   "onboarding.dashboard.more.vitro": "Settings calls this Vitro. The panel draws the cards itself, and opens the ones it doesn't know in the browser.",
   "onboarding.dashboard.none.title": "Your dashboard is ready",
   "onboarding.dashboard.none.body": "Home Assistant picks which one opens. You can choose another in Settings.",
-  "onboarding.dashboard.back": "Familiar or faster?",
   "onboarding.panes.more": "What these are",
   "onboarding.phone.overview": "Overview",
   "onboarding.phone.map": "Map",

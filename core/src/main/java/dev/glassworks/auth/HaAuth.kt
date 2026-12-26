@@ -29,6 +29,7 @@ import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
+import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
@@ -685,7 +686,10 @@ object HaAuth {
             if (access !is Access.Ok || access.signIn != session.epoch || !current()) return@accessToken
             Thread({
                 val origin = OAuth.origin(session.auth.haBase) ?: return@Thread
-                dashboardGateway.checkDashboards(origin, access.accessToken, paths, current, publish) { user, resources, config ->
+                // One after the other, on this thread: what was read last is what's published next.
+                var outline: List<String>? = null
+                dashboardGateway.checkDashboards(origin, access.accessToken, paths, current, { path, count -> DashboardCompatibility.looks(path, outline); publish(path, count) }) { user, resources, config ->
+                    outline = DashboardOutline.of(config)
                     planner.openingView(context, origin, user, resources, config)
                 }
             }, "ha-dashboard-checks").apply { isDaemon = true }.start()

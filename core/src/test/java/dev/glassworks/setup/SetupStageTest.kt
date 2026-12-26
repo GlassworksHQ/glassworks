@@ -91,6 +91,35 @@ class SetupStageTest {
         assertTrue("then nothing moves any more", still.sameAs(picture()))
     }
 
+    /** Your name comes a moment after the sign-in, while the code is on its way down: it still becomes your plate. */
+    @Test fun aNameOnTheWayDownDoesntCutItShort() {
+        stage.preview(SetupStage.Scene(plates = 1, held = code))
+        stage.previewAfter(3_000f)
+        stage.preview(SetupStage.Scene(plates = 2, camera = SetupStage.Camera.BIG))
+        stage.previewAfter(150f)
+        stage.preview(SetupStage.Scene(plates = 2, camera = SetupStage.Camera.BIG, names = listOf("", "Alex")))
+        // All the way down there's a plate there: it never fades, and yours lights up as it lands.
+        repeat(42) { i ->
+            stage.previewAfter(16f)
+            assertTrue("${150 + 16 * (i + 1)} ms: ${stage.heldUp}", stage.heldUp > .99f)
+        }
+        stage.previewAfter(120f)
+        assertEquals("landed", 0f, stage.heldUp, 0f)
+        assertTrue("and lit", stage.litNow(1) > .99f)
+    }
+
+    /** One cone from the plate to the card: nothing of it beside the card, no edge where it begins or ends. */
+    @Test fun theBeamIsAConeWithSoftSides() {
+        val b = StagePaint.Beam(x = 236f, half = 29.7f, foot = 396f, xTop = 236f, halfTop = 103f, top = 294f, u = 1.1f, dp = 1f)
+        val p = b.picture!!
+        fun at(x: Int, y: Int) = p.getPixel(x - b.left.toInt(), y - b.above.toInt()).ushr(24)
+        assertTrue("light inside, ${at(236, 340)}", at(236, 340) in 40..110)
+        assertTrue("none beside the card, ${at(236 - 125, 300)}", at(236 - 125, 300) < 3 && at(236 + 125, 300) < 3)
+        assertTrue("it narrows, ${at(236 - 90, 370)}", at(236 - 90, 370) < 3)
+        for (x in listOf(236, 260)) for (y in 285 until 415) assertTrue("no edge at $x, $y: ${at(x, y)}, ${at(x, y + 1)}", kotlin.math.abs(at(x, y) - at(x, y + 1)) < 24)
+        assertTrue("a thin bright line under the card", at(236, 299) > at(236, 318) + 20)
+    }
+
     /** The screen draws setup every other second, and at any news: the same scene is no news. */
     @Test fun theSameSceneAgainMovesNothing() {
         stage.show(SetupStage.Scene(plates = 1))

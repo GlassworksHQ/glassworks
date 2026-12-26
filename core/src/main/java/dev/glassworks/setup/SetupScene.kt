@@ -23,8 +23,8 @@ internal interface SetupScene {
     /** The panel looks for something, or waits for it: rings go out from the stack meanwhile. */
     fun seeks()
 
-    /** This didn't work, and the words are about that: a rose dot before them, and the light goes low. */
-    fun trouble()
+    /** This didn't work, and the words are about that: the light goes low, and a rose dot stands before them unless they say it themselves ([dot]). */
+    fun trouble(dot: Boolean = true)
 
     /** The one white button. */
     fun go(text: String, tap: () -> Unit)
@@ -45,4 +45,10 @@ internal interface StageHost : SetupHost {
 
     /** A band of light crosses what it holds: something about it changed. */
     fun sweep()
+}
+
+/** A step of this app with more than one scene: the arrow goes back through them before it leaves the step. */
+internal interface ScenesOfItsOwn {
+    val canGoBack: Boolean
+    fun back()
 }

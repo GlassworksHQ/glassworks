@@ -22,6 +22,7 @@ import dev.glassworks.setup.StageClock.Num
 import dev.glassworks.setup.StagePaint.Companion.COS30
 import dev.glassworks.setup.StagePaint.Companion.mix
 import dev.glassworks.setup.StagePaint.Companion.smooth
+import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.Motion
@@ -127,6 +128,9 @@ class SetupStage(context: Context) : View(context) {
     /** It goes back into a plate that stays lit meanwhile: the phone, into yours. */
     private var folding = false
 
+    /** What was held up is on its way down. A name that comes meanwhile, or any other news, doesn't stop it. */
+    private var goesDown = false
+
     private class Ring(val back: Boolean, val ms: Float, val far: Float, val born: Float) { var kill = Float.MAX_VALUE }
     private val rings = ArrayList<Ring>()
 
@@ -175,6 +179,10 @@ class SetupStage(context: Context) : View(context) {
     /** How many plates there are by now, and small tiles on them. */
     val lit: Int get() = chips.count { it.on }
     val plateCount: Int get() = scene?.plates ?: 0
+
+    /** How much of what's held up is there, down to its last moment on the way, and how brightly plate [i] is lit (tests). */
+    val heldUp: Float get() = if (held == null) 0f else upA.now
+    fun litNow(i: Int): Float = plates[i].lit.now
 
     /** What's held up now, for the tests. */
     val holding: Held? get() = scene?.held
@@ -227,6 +235,7 @@ class SetupStage(context: Context) : View(context) {
         clock.set(camA, 1f)
         aim(s, 0f)
         held = null
+        goesDown = false
         if (s.held != null) lift(s.held, s)
         seek(s.seeks)
         clock.set(level, reach(s))
@@ -239,19 +248,24 @@ class SetupStage(context: Context) : View(context) {
         val code = held is Held.Code
         val phone = held is Held.Phone
         val gained = s.plates > was.plates
+        // The same place and light again are no news to what's on its way there.
+        val moves = s.camera != was.camera || (s.held == null) != (was.held == null)
+        val relit = reach(s) != reach(was)
         if (!s.seeks || !was.seeks) seek(s.seeks)
         // It reaches further as the plate lands, not before.
         val lands = if (gained && s.plates == 2 && code) 780f else if (gained && s.plates == 1) 480f else if (s.camera == Camera.END) 760f else 0f
         val to = reach(s)
-        clock.to(level, to, LEVEL_MS, OUT3, lands)
-        clock.clear(LAMP)
-        clock.after(lands, LAMP) { lamp?.level(to, if (clock.still) 0 else LEVEL_MS.toLong()) }
-        light(s, if (s.camera == Camera.END) 1_000f else 900f)
+        if (relit) {
+            clock.to(level, to, LEVEL_MS, OUT3, lands)
+            clock.clear(LAMP)
+            clock.after(lands, LAMP) { lamp?.level(to, if (clock.still) 0 else LEVEL_MS.toLong()) }
+        }
+        if (moves) light(s, if (s.camera == Camera.END) 1_000f else 900f)
         for (i in 0..2) name(i, s)
         for (i in 0..2) if (i >= s.plates && plates[i].lit.goal > 0f) { clock.to(plates[i].lit, 0f, 240f, LINEAR); clock.to(plates[i].label, 0f, 200f, LINEAR) }
         when {
             s.held != null -> lift(s.held, s)
-            held == null -> {}
+            held == null || (goesDown && !gained) -> {}
             // What was scanned becomes your plate; the phone folds into it, and the dashboard into the last one.
             gained && code && from == s.plates - 1 -> { layDown(s, 760f); aim(s, 900f, 60f); return }
             gained && s.plates == 3 -> { layDown(s, 960f); aim(s, if (SetupMove.STANDS in can) 1_050f else 560f, 60f); return }
@@ -264,7 +278,7 @@ class SetupStage(context: Context) : View(context) {
                 if (i == 0 && was.seeks) found(s) else clock.after(LAND_APART * (i - first), PLATES) { land(i, s) }
             }
         }
-        if (s.held == null) aim(s, if (s.camera == Camera.KEYBOARD) 420f else if (s.camera == Camera.BIG) 1_000f else 800f)
+        if (s.held == null && moves) aim(s, if (s.camera == Camera.KEYBOARD) 420f else if (s.camera == Camera.BIG) 1_000f else 800f)
         if (was.linked != s.linked) link(s.linked)
     }
 
@@ -386,6 +400,8 @@ class SetupStage(context: Context) : View(context) {
         }
         held = what
         folding = false
+        goesDown = false
+        shine(what)
         if (what is Held.Phone && !clock.still) what.picture.start(clock.time)
         from = if (what is Held.Code) min(s.plates, 1).coerceAtLeast(0).let { if (s.plates >= 2) 2 else 1 } else 2
         clock.set(lum, if (plates[from].lit.now > 0f) LIT[from] else .25f)
@@ -408,11 +424,33 @@ class SetupStage(context: Context) : View(context) {
         clock.to(labels, 0f, 200f, LINEAR)
     }
 
+    private var beam: StagePaint.Beam? = null
+
+    /** The beam is made on this thread, for pictures and tests. */
+    var inPlace = false
+
+    /** The beam to [what], once it stands: made beside its way up, which it only comes at the end of. */
+    private fun shine(what: Held) {
+        val at = shape.hold ?: run { beam = null; return }
+        val (w, h) = sizeOf(what)
+        val u = at.unit * dp
+        val x = at.x * dp; val foot = at.y * dp - GAP * u + 12 * u
+        val xTop = shape.held.x * dp; val halfTop = w * dp * .45f; val top = (shape.held.y + h / 2) * dp - 4 * dp
+        if (beam?.fits(x, 27 * u, foot, xTop, halfTop, top) == true) return
+        beam = null
+        val asked = shape
+        fun use(b: StagePaint.Beam) { if (shape === asked && held?.let { it::class } == what::class) { beam = b; invalidate() } }
+        if (rests || inPlace || !isAttachedToWindow) use(StagePaint.Beam(x, 27 * u, foot, xTop, halfTop, top, u, dp))
+        else Bakery.bake("setup's beam", { StagePaint.Beam(x, 27 * u, foot, xTop, halfTop, top, u, dp) }, ::use)
+    }
+
     /** What was held up lies down on its place, lit: it's what the panel has now. */
     private fun layDown(s: Scene, ms: Float) {
         val i = from
+        goesDown = true
         fun there() {
             held = null
+            goesDown = false
             land(i, s, atOnce = true)
             press()
             if (s.camera == Camera.END) finale()
@@ -431,10 +469,11 @@ class SetupStage(context: Context) : View(context) {
         if (SetupMove.STANDS !in can || clock.still) { clock.to(upA, 0f, 180f, LINEAR) { held = null }; return }
         from = 1
         folding = true
+        goesDown = true
         clock.to(picture, 0f, 240f, LINEAR, 80f)
         clock.to(up, 0f, 760f, IN_OUT, 60f)
         clock.to(lum, LIT[1], 300f, LINEAR)
-        clock.to(upA, 0f, 130f, LINEAR, 800f) { held = null; folding = false }
+        clock.to(upA, 0f, 130f, LINEAR, 800f) { held = null; folding = false; goesDown = false }
         clock.after(790f, PLATES) { clock.set(plates[1].flash, .5f); clock.to(plates[1].flash, 0f, 800f, OUT); press() }
     }
 
@@ -522,6 +561,7 @@ class SetupStage(context: Context) : View(context) {
         held = Held.Dashboard(picture ?: NOTHING, "")
         from = 2
         folding = false
+        goesDown = false
         for (n in arrayOf(up, this.picture, full, upSweep, upFlash)) clock.set(n, 0f)
         clock.set(upSweep, -1f); clock.set(upA, 1f); clock.set(turn, 1f); clock.set(lum, 1f); clock.set(cone, 0f)
         clock.set(plates[2].lit, 1f)
@@ -599,7 +639,7 @@ class SetupStage(context: Context) : View(context) {
     fun previewAfter(ms: Float) { var left = ms; while (left > 0f) { step(min(left, 16f)); left -= 16f } }
 
     /** Moves also where nothing is on screen (mock-ups). */
-    fun preview(next: Scene) { rests = false; val was = scene; scene = next; if (was == null) { clock.still = true; place(next); clock.still = false } else go(was, next) }
+    fun preview(next: Scene) { rests = false; inPlace = true; val was = scene; scene = next; if (was == null) { clock.still = true; place(next); clock.still = false } else go(was, next) }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); if (scene?.seeks == true) move { seek(true) }; run() }
 
@@ -796,7 +836,7 @@ class SetupStage(context: Context) : View(context) {
         val edge = mix(u, shape.rest.unit * dp, e)
         if (e > 0f && f <= 0f && camA.now > 0f) {
             if (SetupMove.GLOW in can) paint.glow(c, pose.midX, pose.midY, max(pose.v[0], pose.v[3]) * .92f, max(pose.v[0], pose.v[3]) * .8f, .34f * e * a, tone)
-            paint.beam(c, camX.now, 27 * u, camY.now - gap.now * u + 12 * u, pose.midX, pose.v[0] * .45f, pose.v[5] + pose.v[3] - 4 * dp, cone.now * smooth(e) * a * camA.now, tone)
+            beam?.let { paint.beam(c, it, camX.now, 27 * u, camY.now - gap.now * u + 12 * u, pose.midX, pose.v[0] * .45f, pose.v[5] + pose.v[3] - 4 * dp, cone.now * smooth(e) * a * camA.now, tone) }
         }
         val shows = picture.now
         val open = f > 0f && real == null
