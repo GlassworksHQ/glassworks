@@ -11,7 +11,11 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactStackColumn
+import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.gapBetweenShown
 import org.json.JSONObject
 
 /**
@@ -27,46 +31,50 @@ open class StackInCardView(
     protected val config: CardConfig,
     build: CardBuilder,
     horizontal: Boolean = config.raw.optString("mode", "vertical") == "horizontal",
-) : CardSurface(ctx) {
+) : CardSurface(ctx), ExactHeight {
     private val keep = config.raw.optJSONObject("keep") ?: JSONObject()
 
     /** The built child cards, in order. */
     val children: List<View>
     private val stack: LinearLayout
 
+    // A child whose content overflows its slot (a big heading in a 1-row Markdown card) paints past it, as in the browser;
+    // only the card's own rounded outline clips.
+    private val column = ExactStackColumn(ctx.context)
+
+    /** Its title's and its cards' exact heights, and its own insets round them, as [VerticalStackInCardView]'s. */
+    override val exactHeightPx: Float
+        get() = (ExactHeight.of(column, column.measuredHeight) + measuredHeight - column.measuredHeight).toFloat()
+
+    override val mainHeightPx: Int
+        get() = ExactHeight.mainOf(column, column.measuredHeight).let { if (it == column.measuredHeight) -1 else it + measuredHeight - column.measuredHeight }
+
     init {
-        // A child whose content overflows its slot (a big heading in a 1-row Markdown card) paints past it, as in
-        // the browser; only the card's own rounded outline clips.
-        val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false }
         // `<ha-card header=${title}>` (stack-in-card.ts:98).
         config.title?.takeIf { it.isNotEmpty() }?.let { column.addView(haCardHeader(ctx, it), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         // stack-in-card 0.2.0 wraps the cards in a plain vertical/horizontal stack; `keep.margin` turns on
         // `outer_padding`, 8 px around that stack.
         val outerPadding = if (keep.has("outer_padding")) keep.optBoolean("outer_padding") else keep.optBoolean("margin", false)
-        stack = LinearLayout(ctx.context).apply {
-            orientation = if (horizontal) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            clipChildren = false
-            clipToPadding = false
-            if (outerPadding) {
-                val pad = ctx.px(8f)
-                setPadding(pad, pad, pad, pad)
-            }
-        }
         // The inner stack's gap: `--vertical-stack-card-gap` (or the horizontal one), then `--stack-card-gap`, 8 px.
         // Each name from the stack's own card_mod first, then the enclosing cards' (inherited), then the theme's.
         val vars = dev.glassworks.engine.vitro.theme.ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars, ctx.theme).customProperties
         val gapVar = listOf(if (horizontal) "horizontal-stack-card-gap" else "vertical-stack-card-gap", "stack-card-gap")
             .firstNotNullOfOrNull { vars[it] ?: ctx.cardVars[it] ?: ctx.theme.vars[it] }
         val gap = ctx.px(dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f))
-        children = config.childCards.mapIndexed { idx, child ->
+        // The very stack HA's own `horizontal-stack` or `vertical-stack` is here: a hidden card leaves no gap.
+        stack = (if (horizontal) HorizontalStackRow(ctx.context, gap) else ExactStackColumn(ctx.context)).apply {
+            clipChildren = false
+            clipToPadding = false
+            gapBetweenShown(gap, vertical = !horizontal)
+            if (outerPadding) {
+                val pad = ctx.px(8f)
+                setPadding(pad, pad, pad, pad)
+            }
+        }
+        children = config.childCards.map { child ->
             val v = build(child)
             strip(v)
-            val lp = if (horizontal) {
-                LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { if (idx > 0) marginStart = gap }
-            } else {
-                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (idx > 0) topMargin = gap }
-            }
-            stack.addView(v, lp)
+            stack.addView(v, if (horizontal) LinearLayout.LayoutParams(0, MATCH_PARENT, 1f) else LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             v
         }
         column.addView(stack, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

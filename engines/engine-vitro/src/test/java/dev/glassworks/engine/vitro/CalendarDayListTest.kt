@@ -68,7 +68,7 @@ class CalendarDayListTest {
     private var push: ((JSONObject) -> Unit)? = null
 
     /** The card showing [view], [cssWidth] wide and [cssHeight] tall (6 rows' 376), on 2026-11-12 10:08 in Chicago. */
-    private fun card(view: String, cssWidth: Int, events: String, entities: String = """["calendar.family"]""", cssHeight: Int = 376): CalendarCardView {
+    private fun card(view: String, cssWidth: Int, events: String, entities: String = """["calendar.family"]""", cssHeight: Int = 376, more: String = ""): CalendarCardView {
         val now = java.time.ZonedDateTime.of(2026, 11, 12, 10, 8, 0, 0, java.time.ZoneId.of("America/Chicago")).toInstant().toEpochMilli()
         val store = EntityStore()
         store.putLocal(EntityState("calendar.family", "on", mapOf("friendly_name" to "Family")))
@@ -86,7 +86,7 @@ class CalendarDayListTest {
             },
             now = { now },
         )
-        val c = CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "calendar", "entities": $entities, "initial_view": "$view"}""")))
+        val c = CalendarCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "calendar", "entities": $entities, "initial_view": "$view"$more}""")))
         val root = FrameLayout(activity)
         root.addView(c, FrameLayout.LayoutParams((cssWidth * 1.5f).toInt(), cssHeight * 3 / 2))
         activity.setContentView(root)
@@ -214,6 +214,25 @@ class CalendarDayListTest {
         val card = bmp.getPixel(4 * 3 / 2, 300 * 3 / 2)
         val muted = bmp.getPixel(40 * 3 / 2, 300 * 3 / 2)
         assertTrue("the list's ${hex(muted)} is lighter than the card's ${hex(card)}", Color.red(muted) > Color.red(card) + 8)
+    }
+
+    /** Its words keep their 60 px in less room than they and it take, as a narrow card's under a title leaves. */
+    @Test
+    fun anEmptyListWithLittleRoomKeepsTheRoomOverItsWords() {
+        for (height in listOf(240, 220)) assertAt(card("listWeek", 324, "[]", cssHeight = height), "No events to display", 99.183f, 166.97f, 22.4f)
+    }
+
+    /** With no height of its own, as in a stack: Home Assistant cuts it off by its title's height (docs/vitro-differences.md). */
+    @Test
+    fun aCalendarWithATitleInAStackShowsAllOfItself() {
+        for (title in listOf("", """, "title": "Family"""")) {
+            val c = card("listWeek", 324, "[]", more = title)
+            c.measure(View.MeasureSpec.makeMeasureSpec(486, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            val list = all(c).single { it.javaClass.simpleName == "CalendarEmptyList" }
+            assertEquals("400 px of it$title", 600, list.height)
+            assertEquals("8 px and the border under it$title", 13f, c.height - IntArray(2).also(list::getLocationInWindow)[1] + IntArray(2).also(c::getLocationInWindow)[1] - list.height.toFloat(), 1f)
+        }
     }
 
     private val day = """[
