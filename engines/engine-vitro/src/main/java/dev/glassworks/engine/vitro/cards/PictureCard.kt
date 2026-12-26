@@ -112,9 +112,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val filtered = CssFilteredImage(img)
 
     /** The card's picture, read at the size it has in the card; a camera's comes from its [feed]. */
-    private val sized = SizedPicture(ctx, img) {
-        // Without a ratio of its own, the picture's shape makes the height, until it's known.
-        val height = if (naturalAspect && imageAspect == null && !fixedRowsSlot) 0 else img.height
+    private val sized: SizedPicture = SizedPicture(ctx, img) {
+        // Without a ratio of its own, the picture's shape makes the height, until it's known: the one before it may have had another.
+        val height = if (naturalAspect && (imageAspect == null || sized.new) && !fixedRowsSlot) 0 else img.height
         PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx)
     }
     /** The live players' views, over [img] and under the caption bar. */

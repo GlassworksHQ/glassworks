@@ -175,6 +175,9 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
 
     /** The long side of what's shown, and the picture's own size, px. */
     private var shown = 0
+
+    /** Nothing of the address last asked for is shown yet. */
+    val new: Boolean get() = shown == 0
     private var natural: Pair<Int, Int>? = null
 
     /** How many bytes a pixel of it takes, by its kind. */
