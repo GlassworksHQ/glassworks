@@ -106,7 +106,13 @@ private fun TileCardView.tileContentCssAndLaid(
         if (row.measuredHeight != padPx + iconPx + linesPx) return null
         10f + 36f + 10f + 10f + tileLinesExactPx(ctx, true, false, title, state) / dp
     }
-    var laidPx = row.measuredHeight
+    val (featuresCss, featuresPx) = featuresCssAndLaid(ctx, container) ?: return null
+    return (infoCss + featuresCss) to row.measuredHeight + featuresPx
+}
+
+/** The features under the info in [container], CSS px, and as laid out in whole px. Null when one isn't 42 px over a 12 px gap. */
+internal fun featuresCssAndLaid(ctx: VitroCardContext, container: LinearLayout): Pair<Float, Int>? {
+    var laidPx = 0
     var featuresCss = 0f
     if (container.childCount > 1) {
         val featH = ctx.px(FEATURE_HEIGHT_CSS)
@@ -129,10 +135,13 @@ private fun TileCardView.tileContentCssAndLaid(
         if (container.paddingBottom != gaps) return null
         laidPx += gaps
     }
-    return (infoCss + featuresCss) to laidPx
+    return featuresCss to laidPx
 }
 
-private fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float {
+/** Whether a card_mod `height:` leaves the card its content's: none, `auto`, or a percentage under a parent of auto height. */
+internal fun autoHeight(height: String?): Boolean = height == null || height == "auto" || PERCENT_HEIGHT.matches(height)
+
+internal fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float {
     val modTop = mod.paddingInsets?.top ?: mod.paddingDp
     val padTopCss = if (modTop != null && cardContext.px(modTop) == paddingTop) modTop else paddingTop / dp
     val modBot = mod.paddingInsets?.bottom ?: mod.paddingDp
@@ -145,7 +154,7 @@ private fun TileCardView.verticalPaddingCss(mod: CardModStyle, dp: Float): Float
  * own height (in a stack, masonry column, `rows: auto`, or panel — with or without bottom features) or with an in-flow
  * literal card_mod `height: Npx`. Percentage heights act as `auto` under an auto-height parent; `min-height` skips only
  * when non-literal or exceeding the card's CSS height; `max-height` skips only when non-literal or below it. NaN
- * otherwise and for Mushroom cards.
+ * otherwise. A Mushroom card's: [mushroomExactHeightPx].
  */
 internal fun TileCardView.tileExactHeightPx(
     ctx: VitroCardContext,
@@ -155,13 +164,13 @@ internal fun TileCardView.tileExactHeightPx(
     title: View,
     state: View,
 ): Float {
-    if (!isTile || missingWarning?.visibility == View.VISIBLE) return Float.NaN
+    if (missingWarning?.visibility == View.VISIBLE) return Float.NaN
+    if (!isTile) return mushroomExactHeightPx()
     val mod = activeCardMod
     if (mod.positionFixed) return Float.NaN
     val dp = resources.displayMetrics.density
     tileModHeightCss(mod)?.let { h -> return if (minHeightExceeds(mod, h.toDouble())) Float.NaN else h * dp }
-    val fixed = mod.fixedHeight
-    if (fixed != null && fixed != "auto" && !PERCENT_HEIGHT.matches(fixed)) return Float.NaN
+    if (!autoHeight(mod.fixedHeight)) return Float.NaN
     val (contentCss, _) = tileContentCssAndLaid(ctx, container, vertical, fixedInfo, title, state) ?: return Float.NaN
     val padCss = verticalPaddingCss(mod, dp)
     val cardCss = (padCss + contentCss).toDouble()
