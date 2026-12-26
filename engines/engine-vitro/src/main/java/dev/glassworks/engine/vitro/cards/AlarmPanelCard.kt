@@ -121,8 +121,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     /** HA's masked text field, for an alarm whose `code_format` is `text` (the keypad is for `number` codes). */
     private val textCode = TypingField(ctx.context).apply {
+        setSingleLine(true) // before the type: after it, it would show the code in place of the dots
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        setSingleLine(true)
         takesOneLine()
         hint = HaText.ui("ui.card.alarm_control_panel.code")
         setTextColor(ctx.theme.primaryTextColor)
