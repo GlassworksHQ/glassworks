@@ -350,9 +350,18 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val at = box() ?: return
         if (!wants()) return
         val ask = asked
-        val drawn = svg != null
-        tried = svg?.let(at::drawn)
-        ctx.loadImage(url, view, box = at) { sharper -> if (ask == asked && sharper != null && (drawn || max(sharper.width, sharper.height) > shown)) got(ask, sharper) }
+        val target = svg?.let(at::drawn)
+        tried = target
+        ctx.loadImage(url, view, box = at) { sharper ->
+            if (ask != asked) return@loadImage
+            if (sharper != null) {
+                if (target != null || max(sharper.width, sharper.height) > shown) got(ask, sharper)
+            } else if (target != null && tried === target) {
+                // Only this attempt failed. Wait for a scroll or layout, as for a small photo.
+                tried = null
+                if (view.isAttachedToWindow && wants()) pictures.await(this)
+            }
+        }
     }
 
     /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */

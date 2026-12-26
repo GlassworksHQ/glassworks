@@ -108,19 +108,30 @@ internal object VitroImageCache {
      * is the size it's drawn at; one no larger than usual is kept with the small pictures.
      */
     fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
-        if (box == null) return ""
-        val ratio = synchronized(shapes) {
-            loaded?.let(::drawnRatio)?.let { ratios[url] = it }
-            ratios[url]
+        if (box == null && loaded == null) return ""
+        val ratio: Float?
+        val shape: Long?
+        synchronized(shapes) {
+            // One address can change from an SVG to a photo or back, even on a load without a box.
+            if (loaded != null) {
+                val svg = drawnRatio(loaded)
+                if (svg != null) {
+                    shapes.remove(url)
+                    if (box != null) ratios[url] = svg
+                } else {
+                    ratios.remove(url)
+                    if (box != null) naturalSize(loaded)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
+                }
+            }
+            ratio = ratios[url]
+            shape = shapes[url]
         }
+        if (box == null) return ""
         if (ratio != null) {
             val (w, h) = loaded?.let { it.width to it.height } ?: box.drawn(ratio) ?: return ""
             return if (max(w, h) <= VitroCardContext.MAX_IMAGE_DIM) "#${w}x$h" else "$BOX${w}x$h"
         }
-        val shape = synchronized(shapes) {
-            loaded?.let(::naturalSize)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
-            shapes[url]
-        } ?: return "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
+        if (shape == null) return "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
         val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
         val long = max(w, h)
         val usual = long / ImageBody.sampleOf(long, VitroCardContext.MAX_IMAGE_DIM)

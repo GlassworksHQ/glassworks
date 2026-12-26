@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -108,6 +109,27 @@ class PictureBoxTest {
             assertTrue("read at its size, by skipping: black or white", red().let { it < 20 || it > 235 })
         } finally { ImageBody.largestRead = most }
         assertEquals("1.5 times what a page may hold", listOf(12L, 18L, 48L), listOf(8L, 12L, 32L).map { dev.glassworks.engine.vitro.ui.BigPictures.largestRead(it) })
+    }
+
+    @Test fun anAddressCanChangeFromAnSvgToAPhotoAndBack() {
+        val url = "/local/gate"
+        val box = whole(320, 0)
+        val plan = Bitmap.createBitmap(320, 160, Bitmap.Config.ARGB_8888)
+        VitroImageCache.recordDrawn(plan, 2f)
+        val photo = Bitmap.createBitmap(480, 270, Bitmap.Config.RGB_565)
+        VitroImageCache.recordNaturalSize(photo, 1920, 1080)
+        fun store(bitmap: Bitmap) {
+            VitroImageCache.putBitmap(url + VitroImageCache.boxKey(url, box, bitmap), bitmap, VitroImageCache.generation)
+        }
+        fun cached() = VitroImageCache.getBitmap(url + VitroImageCache.boxKey(url, box))
+        store(plan)
+        store(photo)
+        assertEquals("the old plan is still cached but no longer applies", photo, cached())
+        store(plan)
+        assertEquals(plan, cached())
+        // A load without a box forgets the SVG ratio. The earlier photo's shape must not come back.
+        VitroImageCache.boxKey(url, null, photo)
+        assertFalse("neither the old ratio nor the old shape", VitroImageCache.knowsShape(url))
     }
 
     /** An address with a fragment that looks like the mark of a picture read for a box is kept as any small one. */

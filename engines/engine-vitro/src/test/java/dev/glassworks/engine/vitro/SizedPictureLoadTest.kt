@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -250,6 +251,24 @@ class SizedPictureLoadTest {
         gate.await("still open", 640 to 360)
         gate.card.layoutParams = gate.card.layoutParams.apply { width = 1200 }
         gate.await("sharper in a wider card", 1216 to 684)
+    }
+
+    @Test fun aFailedSvgResizeWaitsForTheNextLayoutToTryAgain() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val gate = Gate(a.get(), 322) // 320 px inside the card's border
+        gate.await("open", 480 to 270)
+        val plan = """<svg xmlns="http://www.w3.org/2000/svg" width="800" height="400"><rect width="800" height="400"/></svg>""".toByteArray()
+        files["/closed.jpg"] = plan
+        gate.turns("closed")
+        gate.await("the plan", 320 to 160)
+        files.remove("/closed.jpg")
+        gate.card.layoutParams = gate.card.layoutParams.apply { width = 642 }
+        gate.until { asked.count { it == "/closed.jpg" } >= 2 && ImageLoads.size == 0 }
+        gate.await("still showing the small plan", 320 to 160)
+        assertEquals("no retry while idle", 2, asked.count { it == "/closed.jpg" })
+        files["/closed.jpg"] = plan
+        gate.card.viewTreeObserver.dispatchOnGlobalLayout()
+        gate.await("the same box gets its sharp plan", 640 to 320)
+        assertEquals("just one retry", 3, asked.count { it == "/closed.jpg" })
     }
 
     /** A photo there's no room for goes back to one small copy, which every card and the cache share: not one each. */
