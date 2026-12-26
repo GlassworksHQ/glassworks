@@ -49,9 +49,9 @@ class CardTitleSizeTest {
     private val activity: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp"))) }
 
-    private fun context(vars: Map<String, String>) = testContext(
+    private fun context(vars: Map<String, String>, fontScale: Float = 1f) = testContext(
         activity, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars))).put("default_theme", "T")), true, "T"),
+        theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars))).put("default_theme", "T")), true, "T").copy(fontScale = fontScale),
     )
 
     @Test fun theSizeAsHomeAssistantReadsIt() {
@@ -165,8 +165,8 @@ class CardTitleSizeTest {
 
     /** The header is as tall as what's drawn in it: its icon, or the title at the dashboard's font scale. */
     @Test fun anEntitiesHeaderCountsItsIconAndTheFontScale() {
-        fun exact(size: Int, scale: String, icon: Boolean): Float {
-            val ctx = context(mapOf("ha-card-header-font-size" to "${size}px", "ha-font-size-scale" to scale))
+        fun exact(size: Int, scale: Float, icon: Boolean): Float {
+            val ctx = context(mapOf("ha-card-header-font-size" to "${size}px"), scale)
             val v = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject().put("type", "entities").put("title", "Living").put("entities", org.json.JSONArray(listOf("light.a"))).apply { if (icon) put("icon", "mdi:sofa") }))
             v.measure(MeasureSpec.makeMeasureSpec(400, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
             v.layout(0, 0, v.measuredWidth, v.measuredHeight)
@@ -175,11 +175,11 @@ class CardTitleSizeTest {
             assertEquals("$size px at $scale, icon $icon: the card counts what it draws", v.height.toFloat(), v.exactHeightPx, 1f)
             return header.height.toFloat()
         }
-        assertEquals("the icon's 24 px", 60f, exact(16, "1", true), 0f)
-        assertEquals("the title's 19.2", 55f, exact(16, "1", false), 0f)
-        assertEquals("28.8 at 1.5", 65f, exact(16, "1.5", false), 0f)
-        assertEquals("43.2", 79f, exact(24, "1.5", true), 0f)
-        assertEquals("as before", 65f, exact(24, "1", true), 0f)
+        assertEquals("the icon's 24 px", 60f, exact(16, 1f, true), 0f)
+        assertEquals("the title's 19.2", 55f, exact(16, 1f, false), 0f)
+        assertEquals("28.8 at 1.5", 65f, exact(16, 1.5f, false), 0f)
+        assertEquals("43.2", 79f, exact(24, 1.5f, true), 0f)
+        assertEquals("as before", 65f, exact(24, 1f, true), 0f)
     }
 
     @Test fun theSizeFollowsTheCardsVariables() {
@@ -225,7 +225,7 @@ class CardTitleSizeTest {
             }
             vv.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(1000, 1500, android.graphics.Bitmap.Config.ARGB_8888)))
             assertEquals(size, emptyList<String>(), caught)
-            val drawn = mapOf("0" to 0f, "0px" to 0f, "0.01px" to 0.01f, "calc(1px * 0)" to 0f, "100000px" to 200f, "1e30px" to 200f)[size]
+            val drawn = mapOf("0" to 0f, "0px" to 0f, "0.01px" to 0.01f, "calc(1px * 0)" to 0f, "100000px" to 200f, "1e30px" to 24f, "-5px" to 24f)[size]
             val titles = views(vv).filterIsInstance<TextView>().filter { it.tag === CARD_TITLE }
             assertTrue("$size: ${titles.size} titles", titles.size >= 6)
             if (drawn != null) for (t in titles) assertEquals("$size: ${t.text}", drawn, t.textSize, 0.001f)
