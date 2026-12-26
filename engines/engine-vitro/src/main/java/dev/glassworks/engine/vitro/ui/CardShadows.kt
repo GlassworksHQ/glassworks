@@ -28,6 +28,8 @@ import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.platform.Platform
 import java.util.Collections
 import java.util.WeakHashMap
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /**
  * The shadows of a view's cards, drawn on what the cards stand on instead of by each card ([Ground]): the content that scrolls, or a
@@ -287,6 +289,12 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         /** Where the card is seen: [box], moved as [matrix] says. For one that's turned, the straight box round it. */
         val seenAt: RectF get() = matrix?.let { m -> RectF(0f, 0f, box.width(), box.height()).also(m::mapRect) } ?: box
 
+        /** [seenAt] with its shadow round it, scaled or turned as the card is. */
+        fun withShadow(shadows: BoxShadows): RectF {
+            val by = shadows.reach.toFloat()
+            return matrix?.let { m -> RectF(-by, -by, box.width() + by, box.height() + by).also(m::mapRect) } ?: RectF(box).apply { inset(-by, -by) }
+        }
+
         /** Where the card is on [ground] and whether its shadow is drawn there: what of it changed. Runs before every frame: it makes nothing. */
         fun follow(ground: View, holders: Holders): Change {
             looked++
@@ -487,7 +495,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (placed) order()
             if (now) draw() else if (placed || !waiting.isEmpty) now = defer()
             // Also while others wait out of sight: that can take as long as the page is being built.
-            if (moved && !now) moving.renew()
+            if (moved && !now) moving.renew(onTheirWay())
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (these.isNotEmpty()) move = pieces.any { it.moves }
             if (move) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
@@ -523,9 +531,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (!p.shown) continue
                 // Most cards are nowhere near: only the few a shadow gets to are worth asking how strong it is there.
                 val at = p.seenAt
-                val by = shadows.reach.toFloat()
                 // Scaled or turned with the card, where how strong it is isn't worked out.
-                val near = p.matrix?.let { m -> RectF(-by, -by, p.box.width() + by, p.box.height() + by).also(m::mapRect) } ?: RectF(at).apply { inset(-by, -by) }
+                val near = p.withShadow(shadows)
                 fun reached(o: Piece) = o.shown && o.seenAt.let { RectF.intersects(near, it) && (p.matrix != null || shadows.strength(at, it).also { weighed++ } >= FAINTEST) }
                 earlier[i] = (0 until i).filter { reached(pieces[it]) }.toIntArray()
                 for (k in i + 1 until pieces.size) if (pieces[k].tinted && reached(pieces[k])) colored += pieces[k]
@@ -541,6 +548,13 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             if (earlier.any { it.isNotEmpty() }) { if (view.foreground == null) view.foreground = over } else if (view.foreground === over) view.foreground = null
         }
 
+        /** Where the shadows of those that move or fade are now, all together. */
+        private fun onTheirWay(): RectF {
+            val all = RectF()
+            for (p in pieces) if (p.moves && p.shown) p.surface?.boxShadows?.let { all.union(p.withShadow(it)) }
+            return all
+        }
+
         private val again = Runnable(::draw)
         private val rested = Runnable { if (!waiting.isEmpty) draw() }
         private val stopped = Runnable { view.postInvalidateOnAnimation() }
@@ -554,8 +568,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val overlay = (view as? ViewGroup)?.overlay ?: return
             if (pieces.none { it.moves }) { if (moving.parent != null) overlay.remove(moving); return }
             if (moving.parent == null) overlay.add(moving)
-            moving.layout(0, 0, view.width, view.height)
-            moving.renew()
+            moving.renew(onTheirWay())
         }
 
         /** A card is growing: its shadow is drawn once more when that's over ([BoxShadows.draw]). */
@@ -626,7 +639,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
     /**
      * What [shadows] draws, over all cards. A view and not a drawable: one of those in a view's overlay has the view record itself again
-     * whenever it changes, and below Android 10 all of the page's shadows with it, in every frame of a blink.
+     * whenever it changes, and below Android 10 all of the page's shadows with it, in every frame of a blink. It's no larger than what it
+     * draws: all of it is painted anew when it changes, and a view as large as the page would be the whole screen.
      */
     private class Moving(context: Context, private val shadows: (Canvas) -> Unit) : View(context) {
         init {
@@ -634,13 +648,19 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
-        fun renew() {
+        /** They're to be drawn again, and are in [area] now. */
+        fun renew(area: RectF) {
             renewed++
+            layout(floor(area.left).toInt(), floor(area.top).toInt(), ceil(area.right).toInt(), ceil(area.bottom).toInt())
             invalidate()
         }
 
         override fun hasOverlappingRendering() = false
-        override fun onDraw(canvas: Canvas) = shadows(canvas)
+
+        override fun onDraw(canvas: Canvas) {
+            canvas.translate(-left.toFloat(), -top.toFloat())
+            shadows(canvas)
+        }
     }
 
     /**

@@ -755,6 +755,11 @@ class CardShadowsTest {
         val ground = ParityViews.all(view).first { it.background is CardShadows.Sheet }
         val flags = View::class.java.getDeclaredField("mPrivateFlags").apply { isAccessible = true }
         fun toRecord() = flags.getInt(ground) and 0x80000000.toInt() != 0
+        // What's painted anew is as large as the shadow, not as the page.
+        val overlay = ViewGroup::class.java.getMethod("getOverlay").invoke(ground)!!
+        val layer = android.view.ViewOverlay::class.java.getDeclaredField("mOverlayViewGroup").apply { isAccessible = true }.get(overlay) as ViewGroup
+        val moving = layer.getChildAt(0)
+        assertEquals("round the card", listOf(cards[0].width + 14, cards[0].height + 14), listOf(moving.width, moving.height))
         val (recorded, ordered) = CardShadows.recorded to CardShadows.ordered
         for (alpha in listOf(0.5f, 0.1f, 0f, 0f, 0.2f, 0.8f, 0f, 1f, 0.4f)) {
             cards[0].alpha = alpha
