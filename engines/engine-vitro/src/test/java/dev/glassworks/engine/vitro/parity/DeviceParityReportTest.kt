@@ -314,7 +314,7 @@ class DeviceParityReportTest {
             val wd = web.getJSONObject("dump"); val vd = vit.getJSONObject("dump")
             val dpr = wd.optDouble("dpr", density.toDouble())
             val vx = wd.optInt("viewX", 0); val vy = wd.optInt("viewY", 0)
-            fun webPx(o: JSONObject) = intArrayOf((o.getDouble("x") * dpr).roundToInt() + vx, (o.getDouble("y") * dpr).roundToInt() + vy, (o.getDouble("w") * dpr).roundToInt(), (o.getDouble("h") * dpr).roundToInt())
+            fun webPx(o: JSONObject) = intArrayOf(WebPx.of(o.getDouble("x"), dpr) + vx, WebPx.of(o.getDouble("y"), dpr) + vy, WebPx.of(o.getDouble("w"), dpr), WebPx.of(o.getDouble("h"), dpr))
             fun vitroPx(o: JSONObject) = intArrayOf(o.getInt("x"), o.getInt("y"), o.getInt("w"), o.getInt("h"))
             val ws = wd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             val vs = vd.getJSONArray("slots").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -1504,7 +1504,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         val CHECKS = listOf("cards", "ink", "shape", "region", "weight", "width", "size", "chrome-pos", "chrome-color", "overflow", "text-missing", "text-extra", "text-cut", "text-chars", "text")
 
         /** Panel and bottom-sheet viewport unit keys (lib/batches.mjs's VIEWPORTS, #2122). */
-        val VIEWPORT_UNITS = listOf("phone", "narrow", "compact", "wide")
+        val VIEWPORT_UNITS = listOf("handset", "phone", "square", "narrow", "compact", "wide")
 
         fun widthKey(width: Int?) = if (width == null) "view" else "w$width"
 

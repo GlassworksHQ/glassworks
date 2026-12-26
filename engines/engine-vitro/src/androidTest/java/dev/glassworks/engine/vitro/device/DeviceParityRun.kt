@@ -585,6 +585,7 @@ class DeviceParityRun {
                         dialogPending = d.optInt("dialogPending"),
                         dialogOpenElapsedMs = d.optLong("dialogOpenElapsedMs", waited),
                         dialogSwitchExhausted = d.optBoolean("dialogSwitchExhausted", false),
+                        problem = d.optString("dialogSwitchProblem").ifEmpty { null },
                     )?.let { reason ->
                         Log.w(TAG, "$id $engine: $reason")
                         dialogError = reason
@@ -740,7 +741,11 @@ class DeviceParityRun {
                     if (vv == null) Log.w(TAG, "$id: no Vitro view to open $moreInfo's More Info on") else {
                         // HA's page has its sidebar, and an administrator so the dialog's gear and menu (#2473).
                         vv.header.sidebarInView = { true }
-                        vv.openMoreInfo(moreInfo)
+                        if (moreInfoTab?.startsWith("details") == true) vv.openMoreInfoDetails(moreInfo) else vv.openMoreInfo(moreInfo)
+                        if (moreInfoTab == "details-yaml") {
+                            val braces = dev.glassworks.engine.vitro.data.HaText.ui("ui.dialogs.more_info_control.toggle_yaml_mode")
+                            vv.openSheet?.let { sheet -> VitroDump.all(sheet).firstOrNull { it.isClickable && it.contentDescription == braces }?.performClick() }
+                        }
                     }
                 }
                 if (engine == "vitro" && batch.optBoolean("moreInfoLightColor")) {

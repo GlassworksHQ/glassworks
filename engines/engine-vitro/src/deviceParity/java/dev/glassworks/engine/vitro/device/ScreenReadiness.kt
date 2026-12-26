@@ -245,6 +245,8 @@ object ScreenReadiness {
         dialogPending: Int,
         dialogOpenElapsedMs: Long,
         dialogSwitchExhausted: Boolean,
+        /** What was missing, where the page can say it (an entity's details, [dialogSwitchExhausted]). */
+        problem: String? = null,
     ): String? {
         if (!dialogOpen || moreInfoTab == null || slots > 0 || dialogPending > 0) return null
         val tabName = moreInfoTab.replaceFirstChar { it.uppercaseChar() }
@@ -254,7 +256,7 @@ object ScreenReadiness {
             } else null
         }
         return if (dialogSwitchExhausted) {
-            if (engine == "web") "HA couldn't switch to the $tabName tab" else "Vitro couldn't switch to the $tabName tab"
+            (if (engine == "web") "HA couldn't switch to the $tabName tab" else "Vitro couldn't switch to the $tabName tab") + problem?.let { ": $it" }.orEmpty()
         } else null
     }
 }
