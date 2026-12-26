@@ -27,7 +27,8 @@ async function post(to, id) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 20_000);
   try {
-    const r = await fetch(AT[to], { method: 'POST', body: form(id), redirect: 'error', cache: 'no-store', signal: c.signal }); // nosemgrep: one of three fixed paths
+    // nosemgrep: rules_lgpl_javascript_ssrf_rule-node-ssrf -- this panel's own address, and one of three fixed words
+    const r = await fetch(AT[to], { method: 'POST', body: form(id), redirect: 'error', cache: 'no-store', signal: c.signal });
     if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob() };
     const body = await r.json().catch(() => null);
     return { status: r.status, problem: body && body.problem, watch: body && body.watch };
