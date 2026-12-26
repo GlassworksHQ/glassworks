@@ -95,7 +95,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             space = where
         }
         pane.picture = picture
-        if (where.background !== pane) where.background = pane
+        if (where.groundBackground !== pane) where.groundBackground = pane
         if (!listening) { listening = true; host.viewTreeObserver.addOnPreDrawListener(this) }
         return scrolling != null
     }
@@ -136,7 +136,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         dropPicture()
         pieces.clear()
         seen = -1
-        space?.let { if (it.background === pane) it.background = null }
+        space?.let { if (it.groundBackground === pane) it.groundBackground = null }
         space = null
         pane.picture = null
     }
@@ -274,8 +274,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             val color = s?.glassFill
             val place = if (s == null || color == null) Place.ELSEWHERE else place(s, space)
             if (s == null || color == null || place == Place.ELSEWHERE) return off()
-            fill = color
+            fill = if (s.fillsItself) Color.TRANSPARENT else color
             if (surface !== s && place != Place.HIDDEN) { surface?.fillElsewhere = false; surface = s; s.fillElsewhere = true }
+            if (surface === s) s.fillElsewhere = !s.fillsItself
             val was = on
             on = place == Place.SEEN
             return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha)
@@ -301,7 +302,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 box.offset(x, y)
                 clip.offset(x, y)
                 // Another card, a section with a color: Home Assistant blurs that too, this picture doesn't have it.
-                if (parent !== space && parent.background.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
+                if (parent !== space && parent.groundBackground.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
                 v = parent
             }
             radius = s.glassRadius * (box.width() / card.width)
