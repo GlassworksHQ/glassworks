@@ -765,6 +765,18 @@ class CardShadowsTest {
             drawn()
         }
         assertEquals("nor its shadows", recorded to ordered, CardShadows.recorded to CardShadows.ordered)
+        // It stops while the card is gone: no shadow stays behind, at once and once the page has it again.
+        val beside = at(cards[0]).let { it.left - 4 to it.centerY() }
+        cards[0].alpha = 0f
+        next()
+        val page = picture().getPixel(940, 8)
+        assertEquals("gone with the card", page, picture().getPixel(beside.first, beside.second))
+        ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+        repeat(2) { next() }
+        assertEquals("and stays gone", page, picture().getPixel(beside.first, beside.second))
+        cards[0].alpha = 1f
+        next()
+        assertEquals("back with it", Color.RED, picture().getPixel(beside.first, beside.second))
     }
 
     /** A card too far off screen isn't drawn, so Android doesn't tell all it does. It's looked at as it comes back. */
