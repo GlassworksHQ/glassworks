@@ -5,6 +5,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.i18n.Language
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.welcome.GlassTry
@@ -21,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
 
 /** "Welcome to Glassworks" (#1878): one tap to the first step, and never a place to be stuck in. */
@@ -49,6 +51,32 @@ class SetupWelcomeTest {
         s.render(m)
         after(300)
         return s
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLampStaysAboveTheWelcomesWords() {
+        Mockup.interFromSources()
+        fun check(text: String, lines: Int) {
+            val a = Mockup.activity()
+            val s = SetupOverlay(a, TestFrames.tablet(a))
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            s.welcome(still = true)
+            s.render(offline)
+            Mockup.layout(s, 720, 720)
+            val heading = Mockup.label(s, text)
+            val light = SetupEyes.stage(s).lamp!!.y
+            assertEquals(text, lines, heading.lineCount)
+            assertTrue("$text starts at ${heading.top}, lamp at $light", light > 0f && light + 14 * s.resources.displayMetrics.density <= heading.top)
+        }
+        check(title, 1)
+        try {
+            Language.setProfile("de")
+            org.robolectric.RuntimeEnvironment.setFontScale(2f)
+            check("Willkommen bei Glassworks", 2)
+        } finally {
+            Language.setProfile(null)
+            org.robolectric.RuntimeEnvironment.setFontScale(1f)
+        }
     }
 
     @Test fun itComesFirstAndOneTapLeadsToTheFirstStep() {

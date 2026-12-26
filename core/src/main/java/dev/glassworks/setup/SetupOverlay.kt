@@ -294,6 +294,8 @@ class SetupOverlay(
         onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
         onPlain = { see(0f); fade(1f, 250) }
+        onBehind = { behind = true; see(seen) }
+        onLamp = { still -> stage.lampComes(still) }
         // Over the light, under the rest: its mark flies to where the stack will be, and the words come in over it.
         this@SetupOverlay.addView(this, lamp.views().size)
     } }
@@ -511,7 +513,10 @@ class SetupOverlay(
         val area = words.layoutParams as LayoutParams
         for (v in lamp.views() + stage) v.layout(0, 0, v.measuredWidth, v.measuredHeight)
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
-        if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
+        if (welcomeUp) {
+            welcome.layout(0, 0, right - left, bottom - top)
+            if (welcoming) stage.welcomeLimit = welcome.lampLimit
+        }
         if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
         val edge = px(StageShape.BACK_EDGE)
         back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
@@ -625,6 +630,7 @@ class SetupOverlay(
         welcome.untilGone = untilGone
         welcoming = true
         welcomeReady = false
+        behind = false
         welcomeSince = SystemClock.uptimeMillis()
         stage.alpha = 0f
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
@@ -669,7 +675,8 @@ class SetupOverlay(
         // Setup's own plates, still empty, come up inside the mark's outlines while it travels: the light never goes out.
         along = welcome.drawsAll
         val mark = welcome.mark
-        if (along) stage.alongWelcome(0f, mark)
+        if (along) stage.alongWelcome(0f, mark) else stage.lampTravels()
+        welcome.wordsWait = shape.over
         stage.alpha = if (along) seen else 0f
         welcome.leave(stage.box, going = { if (along) stage.alongWelcome(it, mark) }, arriving = { if (!along) stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
             val then = afterWelcome
@@ -683,6 +690,9 @@ class SetupOverlay(
             if (then != null) then() else model?.let(::bindStage)
         }
     }
+
+    /** The welcome's glass covers the boot screen by now, and lets setup's own night and lamp through. */
+    private var behind = false
 
     /** The mark travels as the glass has it, and the stack's plates with it. */
     private var along = false
@@ -1129,7 +1139,7 @@ class SetupOverlay(
     /** How much of the screen there is. Each part fades on its own: never the whole screen as one layer. */
     private fun see(v: Float) {
         seen = v
-        lamp.show(if (welcoming && welcome.drawsAll) 0f else v) // the boot screen is still there, until the glass is
+        lamp.show(if (welcoming && welcome.drawsAll && !behind) 0f else v) // the boot screen is still there, until the glass is
         stage.alpha = if (welcoming || (arriving && !along)) 0f else v
         if (welcomeUp && !welcome.drawsAll) welcome.alpha = v
         words.alpha = v * (1f - .92f * veil)

@@ -89,6 +89,7 @@ class SetupStage(context: Context) : View(context) {
             if (v === field) return
             field = v
             settle()
+            if (lampCame && scene == null) lampComes(still = true) // the welcome is up, and has another size
         }
 
     // ---- what there is now
@@ -394,9 +395,60 @@ class SetupStage(context: Context) : View(context) {
         clock.set(camY, mix(from.top + 60 * from.unit, to.y * dp, k))
         val up = if (mark == null) 1f else smooth((t - .08f) / .8f)
         clock.set(camA, up)
-        clock.set(lampOn, up)
-        lamp?.turn(up)
+        // The lamp goes with the stack, from under the one to under the other. It's on already, unless nobody saw it come.
+        val on = if (lampCame) 1f else up
+        clock.set(lampOn, on)
+        travels(k)
+        lamp?.let { light(it); it.turn(on) }
         invalidate()
+    }
+
+    /** How far down the lamp may stand above the welcome's words, in pixels. */
+    var welcomeLimit = Float.MAX_VALUE
+        set(v) {
+            if (field == v) return
+            field = v
+            if (lampCame && shape.over) { travels(0f); lamp?.let(::light) }
+        }
+
+    /** The lamp [k] of the way from the welcome's stack to setup's. */
+    private fun travels(k: Float) {
+        val a = shape.lampEnd; val b = shape.lamp
+        val y = if (shape.over) min(a.y * dp, welcomeLimit) else a.y * dp
+        clock.set(lampX, mix(a.x, b.x, k) * dp)
+        clock.set(lampY, mix(y, b.y * dp, k))
+        clock.set(lampLong, mix(a.width, b.width, k) * dp)
+    }
+
+    /** The lamp came on under the welcome's stack ([lampComes]): the first scene doesn't switch it on once more. */
+    private var lampCame = false
+
+    /** The welcome's stack is about to be whole: the lamp comes on under it. [still]: it's there at once. */
+    fun lampComes(still: Boolean) {
+        lampCame = true
+        travels(0f)
+        clock.set(lampShows, 1f)
+        clock.set(lampFlat, 1f)
+        val quick = still || !moving()
+        clock.set(lampOn, if (quick) 1f else 0f)
+        clock.set(level, if (quick) LEVELS[0] else .02f)
+        lamp?.let { it.level(level.now); light(it); it.turn(lampOn.now) }
+        if (quick) return
+        clock.to(lampOn, 1f, 1_100f, SMOOTH)
+        clock.to(level, LEVELS[0], 1_500f, OUT3)
+        lamp?.level(LEVELS[0], 1_500)
+        run()
+    }
+
+    /** The plain welcome's mark is on its way here: the lamp goes along. */
+    fun lampTravels() {
+        if (!lampCame || !moving()) return
+        travels(0f)
+        clock.to(lampX, shape.lamp.x * dp, 800f, IN_OUT, 40f)
+        clock.to(lampY, shape.lamp.y * dp, 800f, IN_OUT, 40f)
+        clock.to(lampLong, shape.lamp.width * dp, 800f, IN_OUT, 40f)
+        lamp?.let(::light)
+        run()
     }
 
     /** How much of the empty plates there is on their way here (tests). */
@@ -640,6 +692,7 @@ class SetupStage(context: Context) : View(context) {
         real = null
         night = null
         clock.set(full, 0f); clock.set(lampOn, 1f); clock.set(sparks, 0f)
+        lampCame = false
         lamp?.turn(1f)
         settle()
     }

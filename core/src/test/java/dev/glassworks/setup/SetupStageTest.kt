@@ -156,6 +156,28 @@ class SetupStageTest {
         assertEquals(1f, lamp.shows, 0f)
     }
 
+    /** The welcome switches it on; the first step finds it on, and it never goes out on the way there. */
+    @Test fun theWelcomesLampGoesOnIntoSetup() {
+        val lamp = SetupLamp(a)
+        stage.lamp = lamp
+        stage.lampComes(still = false)
+        assertEquals("under the welcome's stack", 480f to 463f, lamp.x to lamp.y)
+        pass(3_000)
+        assertEquals(.2f, lamp.level, 0f)
+        assertEquals(1f, lamp.lit, 0f)
+        stage.show(SetupStage.Scene())
+        val mark = dev.glassworks.ui.PlateStack.Place(480f - 60 * 1.86f, 158f - 60 * 1.86f, 1.86f)
+        var x = 480f
+        for (i in 0..20) {
+            stage.alongWelcome(i * .05f, mark)
+            assertEquals("on all the way, at ${lamp.x}", 1f, lamp.lit, 0f)
+            assertTrue("it goes one way, $x to ${lamp.x}", lamp.x <= x)
+            x = lamp.x
+        }
+        stage.alongWelcome(null)
+        assertEquals(236f to 463f, lamp.x to lamp.y)
+    }
+
     @Test fun theSameSceneAgainMovesNothing() {
         stage.show(SetupStage.Scene(plates = 1))
         stage.show(SetupStage.Scene(plates = 1, held = code))

@@ -49,6 +49,7 @@ class WelcomeMockups {
 
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1() = play(1440, 720, "s1") { TestFrames.s1() }
     @Test @Config(qualifiers = "w480dp-h480dp-land-hdpi") fun square() = play(720, 720, "square") { TestFrames.tablet(it) }
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480() = play(480, 480, "square480") { TestFrames.tablet(it) }
     @Test @Config(qualifiers = "w360dp-h800dp-port-xhdpi") fun phone() = play(720, 1600, "phone") { TestFrames.phone(it) }
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = play(1280, 800, "tablet", every = 400) { TestFrames.tablet(it) }
     @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun square480Large() { RuntimeEnvironment.setFontScale(2f); play(480, 480, "square480-200", every = 750) { TestFrames.tablet(it) } }
