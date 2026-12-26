@@ -59,15 +59,15 @@ data class PictureBox(val width: Int, val height: Int, val fills: Boolean, val m
 /**
  * One address asked for by cards of several sizes at once: until its picture's own size is known nobody can tell whether they need
  * the same copy, and a photo would be fetched once for each. The first one goes, the others wait for it and then ask again, most of
- * them finding theirs in the cache.
+ * them finding theirs in the cache. [url] is what [VitroImageCache.boxKey] knows it by, [name] what a report of open loads calls it.
  */
-internal class ShapeFirst(private val ctx: VitroCardContext, private val url: String, address: String) {
+internal class ShapeFirst(private val ctx: VitroCardContext, private val url: String, address: String, private val name: String = url) {
     private val key = InFlight.Key(VitroImageCache.generation, "$address#shape")
 
     /** True when another card's load of it is on its way: [again] runs once that's over, or [none] when it brought nothing. */
     fun waits(again: () -> Unit, none: (LoadedPicture) -> Unit): Boolean {
         if (VitroImageCache.knowsShape(url)) return false
-        val load = ImageLoads.start("image", url)
+        val load = ImageLoads.start("image", name)
         var first = false
         first = VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got ->
             ctx.main.post {

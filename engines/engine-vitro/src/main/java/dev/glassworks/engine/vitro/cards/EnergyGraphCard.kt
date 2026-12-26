@@ -468,11 +468,11 @@ private class NoData(private val ctx: VitroCardContext, private val words: TextV
 }
 
 /** `.card-header`: the title and, at the row's end, the [chips]. */
-internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+internal fun energyChartHeader(ctx: VitroCardContext, title: String, chips: Chips): View = ChartHeader(ctx, cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
     tag = CARD_TITLE
     text = title
     setCssLetterSpacing(HEADER_SPACING)
-    lineBox(ctx, this, 24f, 1.2f, gecko = true)
+    lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
 }, title, chips)
 
 /** `.card-header { letter-spacing: -0.012em }`, which the chips inherit as the length it is at 24 px. */

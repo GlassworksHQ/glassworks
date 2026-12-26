@@ -26,7 +26,8 @@ import java.util.TimeZone
  * render Home Assistant's own frontend made of it (refs/, from tools/vitro-parity/capture.mjs), on structure: the
  * card's bounds and slots, its texts and their sizes, taps on controls HA disables. How a card looks is the device
  * run's to judge (DeviceParityReportTest), on Android: desktop Chromium against Robolectric can't tell a Vitro bug from
- * how two hosts rasterize. Writes build/reports/vitro-parity/index.html (and report.md, report.json) and fails when a
+ * how two hosts rasterize. One thing about looks is judged here: a fill in a color the other side doesn't have there
+ * ([ColorCheck]). Writes build/reports/vitro-parity/index.html (and report.md, report.json) and fails when a
  * case drifts past its threshold and isn't listed in open.json or baseline.json, or further than they say it does.
  *
  * Needs no device and no Home Assistant: CI runs it on the committed references. Regenerating them needs HA:
@@ -157,6 +158,8 @@ internal object ParityHarnessCase {
         open: ParityOpen,
         outDir: File,
         wanted: MutableMap<String, LinkedHashSet<String>>,
+        colors: ColorCheck = ColorCheck.of(label, root),
+        onCi: Boolean = System.getenv("CI") == "true",
     ): ParityResult {
         var rendered: VitroRender? = null
         return try {
@@ -246,14 +249,18 @@ internal object ParityHarnessCase {
             val over = structural.over(case.threshold) + render.disabledTaps.distinct().map { "a tap on a control HA's card disables called $it" }
             val known = baseline.entry("${frame.id}/${case.id}")
             val isOpen = open.entry("${frame.id}/${case.id}") != null
-            // On CI, clean matches never upload or display side-by-side PNGs (host parity judges structure only;
-            // the device run judges pixels). Any regression, drift, open bug, or local run still generates the full strip.
-            val needVisual = System.getenv("CI") != "true" || over.isNotEmpty() || known != null || isOpen
+            // A color one side lacks is judged where the structure matches: a card a row taller has its fills elsewhere.
+            // On CI, clean matches never upload or display side-by-side PNGs (the device run judges how a card looks), so
+            // the color is read alone. Any regression, drift, open bug, or local run still generates the full strip.
+            val quick = if (onCi && over.isEmpty() && known == null && !isOpen) colors.judge(case.id, ParityCompare.measureColor(case, frame, ref, render)) else null
+            val needVisual = quick == null || quick.wrong != null
+            var color = quick
             val m: ParityMeasure
             val img: String?
             if (needVisual) {
                 val (pixel, side) = ParityCompare.measureVisual(case, frame, ref, render)
-                m = structural.copy(pixel = pixel)
+                if (over.isEmpty()) color = colors.judge(case.id, pixel.stray)
+                m = structural.copy(pixel = pixel, strayColor = color?.failure)
                 img = "img/$label/${frame.id}/${case.id}.png"
                 writeStrip(File(outDir, img), pixel, side)
             } else {
@@ -270,7 +277,12 @@ internal object ParityHarnessCase {
                 return ParityResult(label, frame, case, status, m, why, notes, img)
             }
             when {
+                over.isEmpty() && color?.failure != null ->
+                    ParityResult(label, frame, case, ParityStatus.REGRESSION, m, listOf(color.failure, ColorCheck.HINT), notes, img)
+                over.isEmpty() && color?.wrong != null ->
+                    ParityResult(label, frame, case, ParityStatus.DRIFT, m, listOf(color.wrong), notes, img)
                 over.isEmpty() -> {
+                    color?.stale?.let { notes += it }
                     if (known != null) notes += "now within threshold: drop it from baseline.json"
                     ParityResult(label, frame, case, ParityStatus.MATCH, m, emptyList(), notes, img)
                 }

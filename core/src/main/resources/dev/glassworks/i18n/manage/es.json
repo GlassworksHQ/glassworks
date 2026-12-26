@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Recargando el panel de control.",
   "manage.overview.restart": "Reiniciar aplicación",
   "manage.overview.restartStarted": "La aplicación se está reiniciando. El panel volverá a mostrar el panel de control en unos segundos.",
-  "manage.overview.running": "En marcha",
   "manage.overview.summary": "Activos: {on} · Inactivos: {off}",
   "manage.overview.update": "Comprobar actualizaciones",
   "manage.overview.updateStarted": "Buscando actualizaciones. Consulta los resultados en la tarjeta de actualizaciones de Home Assistant.",
