@@ -57,16 +57,26 @@ internal class PopUpHost(private val owner: VitroView) {
     val over: Int? get() = open?.view
 
     /** The hash the address of view [index] keeps while its pop-up is open or about to be. */
-    fun hashOn(index: Int): String = asked?.takeIf { it.first == index }?.second.orEmpty()
+    fun hashOn(index: Int): String = if (asked?.first == index) pageUrl?.let(FrontendLinks::fragmentOf).orEmpty() else ""
 
     /** [url] as Back's history keeps it: a page left with its pop-up open comes back without it. */
     fun plain(url: String): String = if (open == null) url else FrontendLinks.withoutFragment(url)
 
     /** The pop-up of [view] that [url]'s fragment names, or null. */
-    private fun named(view: ViewConfig, url: String?): BubblePopUp? = url?.let(FrontendLinks::fragmentOf)?.let { BubblePopUps.of(view)[it] }
+    private fun named(view: ViewConfig, url: String?): BubblePopUp? {
+        val hash = url?.let(FrontendLinks::fragmentOf) ?: return null
+        val popUps = BubblePopUps.of(view)
+        return popUps[hash] ?: popUps.values.lastOrNull { FrontendLinks.matchesPopUpHash(hash, it.hash) }
+    }
 
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
     fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
+
+    /** Use the same native pop-ups for plain links as for a navigation action on this view. */
+    fun linkHashes(view: ViewConfig): Set<String> =
+        FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList)) {
+            BubblePopUps.of(view).values.mapNotNullTo(LinkedHashSet()) { if (reason(view, it) == null) it.hash else null }
+        }
 
     /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
     private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
@@ -202,7 +212,7 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun context(view: ViewConfig, popUp: BubblePopUp): VitroCardContext? {
         val theme = themeOf(view)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-        val hashes = FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList))
+        val hashes = linkHashes(view)
         return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
     }
 

@@ -110,6 +110,44 @@ class MoreInfoBadgeTest {
         assertEquals(Color.RED, b.pixel(6, 6))
     }
 
+    @Test fun aWarmBadgeFollowsTheReleaseWhenConfigArrivesWithoutAnotherStateChange() {
+        val config = JSONObject()
+        val watchers = mutableSetOf<(JSONObject) -> Unit>()
+        var reads = 0
+        val ctx = VitroCardContext(
+            context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { "t" },
+            haConfig = { reads++; config }, watchConfig = { callback -> watchers += callback; { watchers -= callback } },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        val state = EntityState("person.robin", "home", mapOf("entity_picture" to "/warm.png"))
+        val badge = MoreInfoBadge(ctx, "person.robin")
+        badge.bind(state)
+        val root = android.widget.FrameLayout(activity)
+        root.addView(badge, 40, 40)
+        activity.setContentView(root)
+        badge.settle("/warm.png")
+        assertEquals("unknown release", Color.RED, badge.pixel(4, 4))
+        config.put("version", "2026.10.4")
+        watchers.toList().forEach { it(config) }
+        ShadowLooper.idleMainLooper()
+        assertEquals("an older HA draws a circle", 0, badge.pixel(4, 4))
+        val before = reads
+        repeat(5) { badge.bind(state) }
+        assertEquals("state updates reuse the corners", before, reads)
+        root.removeView(badge)
+        assertTrue(watchers.isEmpty())
+        config.put("version", "2026.12.0")
+        root.addView(badge)
+        ShadowLooper.idleMainLooper()
+        assertEquals("the release changed while detached", Color.RED, badge.pixel(4, 4))
+        assertEquals(1, asked.count { it == "/warm.png" })
+        assertEquals(1, watchers.size)
+        badge.bind(null)
+        assertTrue(watchers.isEmpty())
+    }
+
     @Test fun itsShapeIsTheDomainsAndTheReleases() {
         val update = badge("update.b", "2026.12.0", "entity_picture" to "/b.png", "supported_features" to 0)
         update.settle("/b.png")

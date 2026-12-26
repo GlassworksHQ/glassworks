@@ -1425,16 +1425,16 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 for (c in n.children) inline(c, sb, runs, images, st, mul)
                 if (code) sb.codePadding(s.padding[1] * dp)
                 // A link to a page of this Home Assistant navigates there in place, as HA's markdown does.
-                val href = if (n.tag == "a") n.attrs["href"]?.let { homePathOf(it.trim(), ctx.haBase) } else null
+                val href = if (n.tag == "a") n.attrs["href"]?.let { ctx.markdownPath(it.trim()) } else null
                 if (href != null && sb.length > start) {
                     // Only the visible parts: hidden text keeps its room but takes no tap (a descendant that is
                     // visible again does).
                     var from = start
                     for (h in st.hidden.filter { it.first >= start }.sortedBy { it.first }) {
-                        if (h.first > from) sb.setSpan(MdLinkSpan(href, ctx.navigate), from, h.first, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        if (h.first > from) sb.setSpan(ctx.markdownLink(href), from, h.first, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                         from = maxOf(from, h.last + 1)
                     }
-                    if (sb.length > from) sb.setSpan(MdLinkSpan(href, ctx.navigate), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    if (sb.length > from) sb.setSpan(ctx.markdownLink(href), from, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 }
                 if (s.background != null && !s.hidden && sb.length > start) {
                     val metrics = if (code) fontMetrics(s, typefaceFor(s)) else null

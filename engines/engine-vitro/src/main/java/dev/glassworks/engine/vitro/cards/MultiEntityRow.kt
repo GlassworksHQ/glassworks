@@ -89,7 +89,7 @@ internal class MultiEntityRowView(
             visibility = GONE
         }
         /** `icon: true` of an entity with a picture: 40 px of it, and the icon in its middle until it has come. */
-        private val picture = if (icon != null && value.icon == true) Picture() else null
+        private val picture = if (icon != null && value.icon == true) Picture(value.entity) else null
         private val isGone: Boolean get() = gone.visibility == VISIBLE
         private val body: View get() = if (isGone) gone else words ?: picture?.takeIf { it.url != null } ?: icon ?: toggle!!.shown
         private val line2: TextView? get() = words.takeUnless { isGone }
@@ -134,7 +134,7 @@ internal class MultiEntityRowView(
             } else {
                 toggle?.bind(s, shown = true, title ?: s.displayName)
                 icon?.setIcon(MdiIcons.resolveIconName(value.icon as? String, s), HaStateColor.badge(ctx, s, value.stateColor?.let { on -> if (on) RowStateColor.STATE else RowStateColor.NONE } ?: row.stateColor ?: RowStateColor.UNSET) { rowBadgeTint(ctx, s) })
-                picture?.show(EntityRowSupport.rowPictureUrl(EntityRowConfig(entity = value.entity), s), EntityRowSupport.badgeCorners(ctx, value.entity))
+                picture?.show(EntityRowSupport.badgePictureUrl(s))
                 words?.let { w ->
                     val shown = MultiEntityRowModel.display(value, s, ctx.now(), ctx.haConfig())
                     TimestampText.show(w, { w.text }, { inRow { w.text = it } }, s, shown.text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
@@ -256,11 +256,11 @@ internal class MultiEntityRowView(
     }
 
     /** A `state-badge`'s picture. */
-    private inner class Picture : View(ctx.context) {
-        private val badge = EntityRowSupport.RowBadgePicture(this) { inRow { relayout() } }
+    private inner class Picture(private val entityId: String) : View(ctx.context) {
+        private val badge = RowBadgePicture(this) { inRow { relayout() } }
         val url: String? get() = badge.url
         val isDrawn: Boolean get() = badge.hidesIcon
-        fun show(url: String?, corners: Float) = badge.bind(ctx, url, corners)
+        fun show(url: String?) = badge.bind(ctx, url, entityId)
         override fun onDraw(canvas: Canvas) { badge.draw(canvas, 0, 0, width) }
     }
 

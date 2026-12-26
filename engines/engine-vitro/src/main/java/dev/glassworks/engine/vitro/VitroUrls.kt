@@ -114,7 +114,7 @@ internal fun cardActionUrl(origin: String?, path: String): String? =
     if (path.startsWith("http://") || path.startsWith("https://")) path else FrontendUrls.pathOn(origin, path)
 
 /** Decodes valid `%XX` UTF-8 byte runs without changing `+` or failing on stray `%` characters. */
-private fun decodePercentRuns(raw: String): String {
+internal fun decodePercentRuns(raw: String): String {
     if ('%' !in raw) return raw
     val out = StringBuilder(raw.length)
     var i = 0
