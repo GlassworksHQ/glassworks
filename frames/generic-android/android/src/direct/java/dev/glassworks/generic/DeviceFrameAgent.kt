@@ -243,7 +243,12 @@ private class DeviceRootUpdates(
                 "ok" -> { installing("Installed $version; restarting"); return null }
                 "error" -> return "root update service: ${st.detail}"
                 "running" -> Unit
-                else -> if (now() - started > START_TIMEOUT_MS) return "the root update service did not start (${DeviceFrameAgent.Names.UPDATE_SERVICE})"
+                else -> if (now() - started >= START_TIMEOUT_MS) {
+                    if (!acknowledged && current?.state == "error" && !requestPending("update")) {
+                        return "root update service: no new status (last error: ${current.detail})"
+                    }
+                    return "the root update service did not start (${DeviceFrameAgent.Names.UPDATE_SERVICE})"
+                }
             }
             try {
                 props.sleep(1_000)

@@ -149,19 +149,30 @@ class DeviceFrameAgentTest {
         assertFalse("update request file should be consumed by agent", File(reqDir, "update").exists())
     }
 
-    @Test fun consumingARequestWithoutPublishingANewStatusTimesOut() {
-        val dir = tmp.newFolder("agent-timeout")
+    private fun unchangedStatus(status: String, consumed: Boolean = true): String {
+        val dir = tmp.newFolder()
         var elapsed = 0L
         val props = object : AgentProps {
-            override fun get(name: String) = "error: previous installation"
+            override fun get(name: String) = status
             override fun set(name: String, value: String) = error("unexpected direct property write")
             override fun sleep(ms: Long) {
-                File(dir, "update").delete()
+                if (consumed) File(dir, "update").delete()
                 elapsed += ms
             }
         }
         val agent = DeviceFrameAgent("lululemon-mirror-1.1", props, now = { elapsed }, requestDir = dir)
         val error = agent.appUpdates.install("1.2.0", {}) { elapsed > 60_000 }
-        assertTrue(error.orEmpty().contains("did not start"))
+        assertTrue("give the bridge time to publish a new result", elapsed >= 30_000)
+        return requireNotNull(error)
+    }
+
+    @Test fun consumingARequestWithoutPublishingANewStatusTimesOut() {
+        assertTrue(unchangedStatus("ok: previous installation").contains("did not start"))
+        assertTrue(unchangedStatus("error: old failure", consumed = false).contains("did not start"))
+    }
+
+    @Test fun consecutiveIdenticalFailuresShowTheLastErrorOnlyAfterTheTimeout() {
+        val result = unchangedStatus("error: could not install")
+        assertTrue(result, result.contains("last error: could not install"))
     }
 }
