@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.LayerPool
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.drawsShadow
@@ -139,7 +140,7 @@ class CardShadowsTest {
             canvas.drawColor(ground.getPixel(950, 1190))
             for (c in cards) {
                 val b = at(c)
-                val s = c.background as dev.glassworks.engine.vitro.ui.HaCardDrawable
+                val s = c.background as HaCardDrawable
                 s.castAt(canvas, android.graphics.RectF(b)) {}
                 canvas.save()
                 canvas.translate(b.left.toFloat(), b.top.toFloat())
@@ -189,6 +190,20 @@ class CardShadowsTest {
         second.translationX = 0f
         repeat(2) { view.viewTreeObserver.dispatchOnPreDraw() }
         assertOnGround(2)
+    }
+
+    /** Under a card with glass there's nothing of the shadow of the one before it, but beside its round corners there is. */
+    @Test fun aShadowStopsAtTheGlassAfterIt() {
+        show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile]}]}""", shadow = "0 0 0 24px rgb(255,0,0)")
+        val b = at(cards[1])
+        fun red(bmp: Bitmap, x: Int, y: Int) = bmp.getPixel(x, y) == Color.RED
+        picture().let { assertTrue("it shows through a card without glass", red(it, b.centerX(), b.top + 3)) }
+        (cards[1].background as HaCardDrawable).fillElsewhere = true // as CardGlass does
+        view.viewTreeObserver.dispatchOnPreDraw()
+        picture().let { bmp ->
+            for (y in 1..12) assertTrue("$y px into the glass", !red(bmp, b.centerX(), b.top + y))
+            assertTrue("beside its corners", red(bmp, b.left, b.top) && red(bmp, b.right - 1, b.top))
+        }
     }
 
     /** Cards pulled over each other: the later one draws its own, over the one before it. */

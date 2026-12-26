@@ -21,6 +21,9 @@ import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.cards.SwipeCardView
+import kotlin.math.ceil
+import kotlin.math.round
+import kotlin.math.sqrt
 
 /**
  * The shadows of a view's cards, drawn on what the cards stand on instead of by each card ([Ground]): the content that scrolls, or a
@@ -142,6 +145,22 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             card.invalidate()
         }
 
+        /** The card's shape in a few rectangles: with its whole [box], a neighbor's shadow would be missing beside its round corners. */
+        fun rounded(): List<RectF> {
+            val r = minOf((card.background as? HaCardDrawable)?.glassRadius ?: 0f, box.height() / 2f, box.width() / 2f)
+            if (r < 1f) return listOf(box)
+            val rows = ArrayList<RectF>(2 * STEPS + 1)
+            rows += RectF(box.left, box.top + ceil(r), box.right, box.bottom - ceil(r))
+            for (i in 0 until STEPS) {
+                val (from, to) = round(ceil(r) * i / STEPS) to round(ceil(r) * (i + 1) / STEPS)
+                val up = r - (from + to) / 2f
+                val inset = round(r - sqrt((r * r - up * up).coerceAtLeast(0f)))
+                rows += RectF(box.left + inset, box.top + from, box.right - inset, box.top + to)
+                rows += RectF(box.left + inset, box.bottom - to, box.right - inset, box.bottom - from)
+            }
+            return rows.filterNot { it.isEmpty }
+        }
+
         fun giveBack() {
             val s = surface ?: return
             surface = null
@@ -219,8 +238,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 val near = RectF(p.box).apply { inset(-shadows.reach.toFloat(), -shadows.reach.toFloat()) }
                 for ((k, o) in pieces.withIndex()) {
                     if (k == i || !o.shown || o.matrix != null || !RectF.intersects(near, o.box)) continue
-                    if (k < i && shadows.strength(p.box, o.box) >= FAINTEST) earlier[i] = earlier[i] + o.box
-                    if (k > i && o.glass) leftOut[i] = leftOut[i] + o.box
+                    if (k > i && !o.glass || shadows.strength(p.box, o.box) < FAINTEST) continue
+                    if (k < i) earlier[i] = earlier[i] + o.box else leftOut[i] = leftOut[i] + o.rounded()
                 }
             }
             val any = pieces.any { it.surface != null }
@@ -296,6 +315,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
     private companion object {
         /** A shadow fainter than this on the card before it isn't worth drawing there: 2 of 255. */
         const val FAINTEST = 0.01f
+
+        /** In how many steps [Piece.rounded] follows a corner: with 20 px, at most some 3 px beside it. */
+        const val STEPS = 5
     }
 }
 
