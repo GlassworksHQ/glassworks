@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.GapCardView
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -96,6 +97,52 @@ class MushroomExactHeightTest {
     }
 
     private fun template(rest: String) = """{"type": "custom:mushroom-template-card", $rest}"""
+
+    @Test fun templateLinesUseTheTileThemeAtTheirDrawnHeight() {
+        val vars = mapOf(
+            "ha-font-size-s" to "13px", "ha-font-weight-normal" to "600",
+            "ha-line-height-normal" to "1.5", "ha-line-height-condensed" to "1.25",
+        )
+        // 10 + 36 + 10 + 14 × 1.5 + 13 × 1.25 + 10.
+        highAs(103.25f, template(""""vertical": true, "primary": "Desk", "secondary": "On", "icon": "mdi:desk""""),
+            vars)
+        for (multiline in listOf(false, true)) {
+            val ctx = at(240, vars)
+            val card = build(ctx, template(""""primary": "Desk", "secondary": "On", "multiline_secondary": $multiline""")) as TileCardView
+            val info = requireNotNull(card.mushroom)
+            assertEquals(13f * ctx.dp, info.secondary.textSize, 0.001f)
+            assertEquals(600, card.infoStyle.secondary.weight)
+        }
+    }
+
+    @Test fun aHorizontalTemplateGrowsPastItsMinimumForTallerLines() {
+        val two = template(""""primary": "Desk", "secondary": "On"""")
+        highAs(56.4f, two, mapOf("ha-line-height-normal" to "3"))
+        highAs(73.6f, two, mapOf("vitro-font-scale" to "2"))
+    }
+
+    @Test fun templateLinesRespectTheSectionsSlotAndVerticalFixedInfo() {
+        val ctx = at(160, mapOf("vitro-font-scale" to "2"), layout = "grid")
+        fun inGrid(vertical: Boolean, rows: Int?): TileCardView {
+            val json = template(""""primary": "Desk", "secondary": "On", "vertical": $vertical, "grid_options": {"rows": ${rows ?: "\"auto\""}}""")
+            val card = build(ctx, json) as TileCardView
+            val grid = HaGridLayout(activity, 12, 8, 8, stretch = false)
+            grid.addView(card, HaGridLayout.LayoutParams(12, fixedHeight = rows?.let { it * 64 - 8 }))
+            grid.lay(324)
+            return card
+        }
+        val fixed = inGrid(false, 1)
+        assertEquals(56, fixed.height)
+        assertEquals(56, requireNotNull(fixed.mushroom).row.height)
+        val vertical = inGrid(true, 2)
+        assertEquals(120, vertical.height)
+        val primary = requireNotNull(vertical.mushroom).primary
+        assertEquals(32, (primary.parent as View).height)
+        assertEquals(16, primary.height)
+        val auto = inGrid(false, null)
+        assertEquals(74, auto.height)
+        assertEquals(74, requireNotNull(auto.mushroom).row.height)
+    }
 
     @Test fun aTemplateCardInEachOfItsLayouts() {
         highAs(56f, template(""""primary": "One", "secondary": "Two", "icon": "mdi:sofa""""))
