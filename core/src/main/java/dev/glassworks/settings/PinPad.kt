@@ -28,7 +28,8 @@ import dev.glassworks.ui.Uplight
 /**
  * The settings PIN's keypad ([PinLock]), over the whole settings menu: [ask] before the menu opens, [choose] to set,
  * change or turn it off. A digit shows only as a dot, and what a screen reader hears is how many there are. The words
- * sit beside the keys on a wide screen and above them on any other; the keys take the room that's left.
+ * sit beside the keys on a wide screen and above them on any other; the keys take the room that's left. A square one has little of
+ * it: there only the name and the dots stand with the keys, one short line after a wrong PIN, and the way back is an arrow.
  *
  * Behind it all is the settings' lamp (Uplight, #4449): out while nothing is typed, and a step higher with each digit. A
  * step is as high for the fourth digit as for the eighth and the last one leaves it short of the top, so the light says
@@ -52,13 +53,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         g.quiet(this, true, BAR_INSET_DP)
         setOnClickListener { canceled() }
     }
+    /** The same on a square screen: round, with only its arrow. */
+    private val back = Key(BACK).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(QUIET) }.let(::ringed); setOnClickListener { canceled() } }
     private val off = g.ghost("").apply {
         minHeight = px(TARGET_DP)
         setPadding(px(20f), 0, px(20f), 0)
         g.quiet(this, true, BAR_INSET_DP)
         setOnClickListener { turnOff() }
     }
-    private val heading = g.heading(BIG).apply { setLineSpacing(0f, 1.05f) }
+    // Digits of one width: the time left counts down in it on a square screen.
+    private val heading = g.heading(BIG).apply { setLineSpacing(0f, 1.05f); fontFeatureSettings = "tnum" }
     private val line = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
     private val dots = Dots()
 
@@ -75,6 +79,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     /** What's wrong with the last try, in place of the usual [hint] until the next digit. */
     private var problem: String? = null
     private var hint = ""
+    /** What the pad asks for: its name. */
+    private var name = ""
+    /** What a square screen says in place of [hint] while there's nothing else to say, and all it can say there in a line. */
+    private var brief = ""
+    private var briefs: List<String> = emptyList()
     /** The longest of the hints while the pad is open: the room the line keeps. */
     private var longest = ""
     /** Checking or saving a PIN: a new one can't be canceled any more. */
@@ -93,7 +102,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     init {
         addView(light)
         // Heard in this order.
-        listOf(out, heading, line, dots, off).forEach(::addView)
+        listOf(out, back, heading, line, dots, off).forEach(::addView)
         keys.forEach(::addView)
         visibility = GONE
     }
@@ -105,9 +114,10 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             address == null -> settingsText("settings.pin.forgot")
             else -> settingsText("settings.pin.forgotAt", "address" to address)
         }
-        open(settingsText("settings.pin.enter"), forgot, canceled)
+        open(settingsText("settings.pin.enter"), forgot, "", listOf(settingsText("settings.pin.wrong", "count" to PinLock.FREE_TRIES)), canceled)
         out.text = settingsText("settings.nav.dashboard")
         out.contentDescription = settingsText("settings.nav.dashboardLabel")
+        back.contentDescription = out.contentDescription
         this.lock = lock
         length = PinLock.LENGTH
         onEnter = { pin ->
@@ -135,9 +145,10 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             first = null
             // While it saves, Cancel would close the pad as if nothing changed.
             open(if (set) settingsText("settings.pin.change") else settingsText("settings.pin.choose"),
-                "${settingsText("settings.pin.chooseHint")} ${settingsText("settings.pin.keep")}") { if (!busy) closed() }
+                "${settingsText("settings.pin.chooseHint")} ${settingsText("settings.pin.keep")}", settingsText("settings.pin.chooseHint"), listOf(settingsText("settings.pin.mismatch"))) { if (!busy) closed() }
             out.text = settingsText("settings.edit.cancel")
             out.contentDescription = null
+            back.contentDescription = out.text
             length = item.digits ?: PinLock.LENGTH
             off.visibility = if (set) VISIBLE else GONE
             why?.let(::wrong)
@@ -149,8 +160,9 @@ internal class PinPad(context: Context) : ViewGroup(context) {
                 null -> {
                     first = pin
                     typed.setLength(0)
-                    heading.text = settingsText("settings.pin.again")
+                    name = settingsText("settings.pin.again")
                     hint = ""
+                    brief = ""
                     bind()
                 }
                 pin -> save("" to pin)
@@ -161,14 +173,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         start(null)
     }
 
-    private fun open(title: String, hint: String, canceled: () -> Unit) {
+    private fun open(title: String, hint: String, brief: String, others: List<String>, canceled: () -> Unit) {
         turn++
         busy = false
         lock = null
         typed.setLength(0)
         problem = null
-        heading.text = title
+        name = title
         this.hint = hint
+        this.brief = brief
+        briefs = others + brief + settingsText("settings.pin.checking")
         longest = hint
         this.canceled = canceled
         off.text = settingsText("settings.pin.off")
@@ -230,23 +244,30 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     private val tick = Runnable { bind() }
 
     /** A line said once: the time left to wait counts down on screen only, and the usual hint coming back isn't news. */
-    private fun say(words: String, news: Boolean) {
-        if (line.text.toString() == words) return
-        line.accessibilityLiveRegion = if (news) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
-        line.text = words
+    private fun say(words: String, news: Boolean, on: TextView = line) {
+        if (on.text.toString() == words) return
+        on.accessibilityLiveRegion = if (news) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
+        on.text = words
     }
     private var waited = false
+
+    /** The name and the line under it. On a square screen the time to wait is the name, and how to get back in is said only then. */
+    private fun words(wait: Long) {
+        val time = ((wait + 999) / 1000).let { s -> "${s / 60}:${(s % 60).toString().padStart(2, '0')}" }
+        say(if (square && wait > 0) settingsText("settings.pin.waitTitle", "time" to time) else name, news = square && wait > 0 && !waited, on = heading)
+        when {
+            busy -> say(settingsText("settings.pin.checking"), news = true)
+            wait > 0 -> if (square) say(hint, news = false) else say(settingsText("settings.pin.wait", "time" to time), news = !waited)
+            else -> problem.let { say(it ?: if (square) brief else hint, news = it != null) }
+        }
+        line.setTextColor(if (!busy && (wait > 0 && !square || wait == 0L && problem != null)) Glass.TX else Glass.MU)
+    }
 
     private fun bind() {
         val wait = if (busy) 0 else lock?.waitMs() ?: 0
         val on = !busy && wait == 0L
-        when {
-            busy -> say(settingsText("settings.pin.checking"), news = true)
-            wait > 0 -> ((wait + 999) / 1000).let { s -> say(settingsText("settings.pin.wait", "time" to "${s / 60}:${(s % 60).toString().padStart(2, '0')}"), news = !waited) }
-            else -> problem.let { say(it ?: hint, news = it != null) }
-        }
+        words(wait)
         waited = wait > 0
-        line.setTextColor(if (!busy && (wait > 0 || problem != null)) Glass.TX else Glass.MU)
         dots.count = typed.length
         lamp()
         keys.forEach { k ->
@@ -295,6 +316,15 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         val h = MeasureSpec.getSize(heightMeasureSpec)
         val least = minOf(w, h)
         small = least < px(400f)
+        val even = least < px(600f) && maxOf(w, h) < least * 1.2f
+        if (square != even) {
+            square = even
+            out.visibility = if (even) GONE else VISIBLE
+            back.visibility = if (even) VISIBLE else GONE
+            words(if (busy) 0 else lock?.waitMs() ?: 0)
+        }
+        if (even) return measureSquare(w, h)
+        dots.visibility = VISIBLE
         // On a small square there's no room for the words above the keys.
         wide = w >= h * 1.2f || small && w >= h * 0.9f
         val tight = small || least < px(600f)
@@ -337,6 +367,87 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         setMeasuredDimension(w, h)
     }
 
+    /** A square or nearly square glass with little room. */
+    private var square = false
+    /** On one: where each thing stands. */
+    private var nameLeft = 0
+    private var nameTop = 0
+    private var lineAt = 0
+    private var dotsAt = 0
+    private var keysAt = 0
+
+    /**
+     * The name and the dots, with even air between them, and the room of one short line there: nothing moves when it comes or goes. What
+     * needs more than that (how to get back in, during the wait) takes the dots' room too. The words stand above the keys, or beside
+     * them on the smallest, where they have more lines.
+     */
+    private fun measureSquare(w: Int, h: Int) {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        fun exactly(v: Int) = MeasureSpec.makeMeasureSpec(v, MeasureSpec.EXACTLY)
+        wide = small
+        margin = px(if (small) 14f else 20f)
+        gapX = px(if (small) 8f else 22f)
+        gapY = px(if (small) 8f else 10f)
+        outTop = px(if (small) 10f else 14f)
+        val foot = px(FOOT_DP + 14f)
+        back.measure(exactly(px(BACK_DP)), exactly(px(BACK_DP)))
+        off.measure(free, free)
+        for (t in listOf(heading, line)) t.gravity = if (small) Gravity.START else Gravity.CENTER_HORIZONTAL
+        val room: Int
+        if (small) {
+            keySize = minOf((h - px(14f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
+            room = w - 3 * margin - grid()
+            nameLeft = margin
+            nameTop = outTop + back.measuredHeight + px(AIR_DP)
+            fit(heading, 21f) { t -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
+            heading.measure(exactly(room), free)
+        } else {
+            room = minOf(px(440f), w - 2 * margin)
+            // In the middle of the glass, or of what the two buttons leave.
+            val left = margin + back.measuredWidth + px(10f)
+            val right = if (off.visibility == VISIBLE) margin + off.measuredWidth + px(10f) else left
+            fit(heading, 27f) { t -> t.paint.measureText(t.text.toString()) <= w - left - right }
+            val middle = heading.paint.measureText(heading.text.toString()) <= w - 2 * maxOf(left, right)
+            nameLeft = if (middle) maxOf(left, right) else left
+            heading.measure(exactly(w - nameLeft - if (middle) nameLeft else right), free)
+            nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
+        }
+        lineAt = nameTop + heading.measuredHeight + px(if (small) AIR_DP else 16f)
+        size(line, WORDS)
+        val slot = briefs.maxOfOrNull { high(it, room) } ?: 0
+        dotsAt = lineAt + slot + px(AIR_DP)
+        dots.measure(exactly(room), free)
+        val dotsFoot = dotsAt + dots.measuredHeight
+        if (!small) {
+            keySize = minOf(px(70f), (h - dotsFoot - px(20f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+            keysAt = dotsFoot + px(20f) + (h - dotsFoot - px(20f) - foot - 4 * keySize - 3 * gapY).coerceAtLeast(0) / 2
+        } else keysAt = ((h - px(FOOT_DP) - 4 * keySize - 3 * gapY) / 2).coerceAtLeast(px(10f))
+        // More than the line's room: the dots make way, and the words get as small as they must.
+        val long = high(line.text, room) > slot
+        dots.visibility = if (long || lock != null && waiting() && !busy) INVISIBLE else VISIBLE
+        val floor = when {
+            !small -> keysAt - px(AIR_DP)
+            off.visibility == VISIBLE -> h - foot - off.measuredHeight
+            else -> h - foot
+        }
+        fit(line, WORDS) { high(it.text, room) <= if (long) floor - lineAt else slot }
+        line.measure(exactly(room), free)
+        exactly(keySize).let { k -> keys.forEach { it.measure(k, k) } }
+        light.measure(exactly(w), exactly(h))
+        setMeasuredDimension(w, h)
+    }
+
+    /** [t] as large as [fits] allows, from [from] sp down. */
+    private fun fit(t: TextView, from: Float, fits: (TextView) -> Boolean) {
+        var sp = from
+        size(t, sp)
+        while (sp > LEAST && !fits(t)) { sp -= 1f; size(t, sp) }
+    }
+
+    /** How high [text] is as the line under the name, [width] px wide. */
+    private fun high(text: CharSequence, width: Int) = android.text.StaticLayout.Builder.obtain(text, 0, text.length, line.paint, width)
+        .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).build().height
+
     private fun measureLine(width: Int, px: Int) {
         line.measure(width, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         lineHeight = maxOf(line.measuredHeight, android.text.StaticLayout.Builder.obtain(longest, 0, longest.length, line.paint, px)
@@ -370,6 +481,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         val h = b - t
         val tall = 4 * keySize + 3 * gapY
         fun put(v: View, x: Int, y: Int) = v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        if (square) {
+            put(back, margin, outTop)
+            put(heading, nameLeft, nameTop)
+            put(line, if (small) margin else (w - line.measuredWidth) / 2, lineAt)
+            put(dots, if (small) margin else (w - dots.measuredWidth) / 2, dotsAt)
+            if (small) put(off, margin, dotsAt + dots.measuredHeight + px(4f)) else put(off, w - margin - off.measuredWidth, outTop + (back.measuredHeight - off.measuredHeight) / 2)
+            val left = if (small) w - margin - grid() else (w - grid()) / 2
+            keys.forEachIndexed { i, v -> put(v, left + (i % 3) * (keySize + gapX), keysAt + (i / 3) * (keySize + gapY)) }
+            return stand(w, h)
+        }
         val x: Int
         val y: Int
         val top: Int
@@ -412,6 +533,13 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     override fun shouldDelayChildPressedState() = false
 
     // ------------------------------------------------------------------ pieces
+
+    /** [plain] as a button: lighter under a finger, and with a ring for a keyboard or a remote. */
+    private fun ringed(plain: GradientDrawable) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PRESSED) })
+        addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(QUIET); setStroke(px(2f), Glass.TX) })
+        addState(intArrayOf(), plain)
+    }
 
     private fun digit(d: Int) = Key().apply { text = d.toString(); setOnClickListener { press(d) } }
 
@@ -502,6 +630,11 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         /** Its light goes on under it, past the glass's own edge. */
         const val UNDER_DP = 56f
         const val LEAST = 11f
+        /** On a square screen: the round way back, the least air between two things, and the line's size. */
+        const val BACK_DP = 48f
+        const val AIR_DP = 12f
+        const val WORDS = 14.5f
+        val QUIET = Color.rgb(29, 30, 35)
         const val CLIMB_MS = 350L
         const val STEP = 24f
         const val SIZE = 12f
@@ -515,6 +648,7 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             moveTo(9f, 5.5f); lineTo(20.5f, 5.5f); lineTo(20.5f, 18.5f); lineTo(9f, 18.5f); lineTo(3.5f, 12f); close()
             moveTo(12f, 9.5f); lineTo(17f, 14.5f); moveTo(17f, 9.5f); lineTo(12f, 14.5f)
         }
+        val BACK = Path().apply { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
         val CHECK = Path().apply { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19.5f, 7f) }
     }
 }
