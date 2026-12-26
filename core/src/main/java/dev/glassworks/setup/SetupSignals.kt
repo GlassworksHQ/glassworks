@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import dev.glassworks.auth.SignInServer
+import dev.glassworks.auth.PanelApproval
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -15,6 +16,23 @@ import java.util.concurrent.CopyOnWriteArrayList
  * from API connection threads. Listeners run on the main thread.
  */
 object SetupSignals {
+    /** An opaque marker keeps a late detach from closing the next activity's invitation. */
+    private var owner: Any? = null
+    @Volatile internal var invitation: PanelApproval.Window? = null
+        private set
+
+    internal fun screen(marker: Any, step: String?) {
+        if (step == SetupFlow.SIGNIN && (owner !== marker || invitation?.atSteps == true)) {
+            owner = marker
+            invitation = PanelApproval.Window(::changed)
+        } else if (owner === marker && step == SetupFlow.HA) {
+            invitation?.atSteps = true
+        } else if (owner === marker && step == null) {
+            owner = null
+            invitation = null
+        }
+    }
+
     /** A client whose Hello said "Home Assistant" connected in this process (also HA's discovery probe). */
     @Volatile var haHello = false
         private set

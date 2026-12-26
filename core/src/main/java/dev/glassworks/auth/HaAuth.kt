@@ -30,6 +30,8 @@ import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.Where
 import dev.glassworks.pocket.setup.TypedAddress
 import dev.glassworks.setup.SetupChannelServer
+import dev.glassworks.setup.SetupSignals
+import dev.glassworks.platform.PanelAddress
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
@@ -273,7 +275,7 @@ object HaAuth {
      * sign-in pages ([SignInServer]) and, behind them, the app's Manage page ([dev.glassworks.Glassworks.managePage], #33).
      */
     @Synchronized
-    fun startServer(context: Context) {
+    internal fun startServer(context: Context, panel: (String) -> PanelFlow.Panel?) {
         init(context)
         if (server != null) return
         // One store for the process: a bind retry keeps the Manage page, and the sign-in server inside it, built with it.
@@ -283,6 +285,7 @@ object HaAuth {
         val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
             reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone,
             onScreen = { dev.glassworks.setup.SetupSignals.code })
+        signIn.approval = approval ?: panelApproval(context.applicationContext, panel).also { approval = it }
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {
             val page = context.glassworks.managePage(context, signIn, tokens, prefs)
@@ -330,7 +333,7 @@ object HaAuth {
         } catch (e: IOException) {
             AuthLog.w("Cannot listen on ${OAuth.SIGNIN_PORT}: ${e.message}; retrying in 10 s")
             // Cancelled by stopServer: a stopped service mustn't get its web server back (CodeRabbit on #534).
-            val retry = Runnable { bindRetry = null; startServer(context) }
+            val retry = Runnable { bindRetry = null; startServer(context, panel) }
             bindRetry = retry
             main.postDelayed(retry, 10_000)
         }
@@ -367,13 +370,15 @@ object HaAuth {
     internal fun qrOnly(signIn: SignInServer, ownHosts: () -> Set<String>): HttpServer = HttpServer(OAuth.SIGNIN_PORT, { req ->
         if (!dev.glassworks.manage.ManageServer.hostAllowed(req.headers["host"], ownHosts())) HttpResponse.text(400, T("auth.page.panel_address"))
         else {
-            val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers))
+            val r = signIn.handle(SignInServer.Request(req.method, req.path, req.query, req.headers, body = req.body))
             HttpResponse(r.status, r.headers, r.body)
         }
     })
 
     @Synchronized
     fun stopServer() {
+        approval?.stop()
+        approval = null
         bindRetry?.let(main::removeCallbacks)
         bindRetry = null
         server?.stop()
@@ -381,6 +386,34 @@ object HaAuth {
         manage?.stop()
         manage = null
     }
+
+    private var approval: PanelApproval? = null
+
+    private fun panelApproval(context: Context, panel: (String) -> PanelFlow.Panel?) = PanelApproval(
+        here = here@{
+            if (inPocket || home() != null) return@here null
+            val (network, address) = PanelAddress.active(context) ?: return@here null
+            val device = panel(address) ?: return@here null
+            val base = prefs.haBase?.let(OAuth::trimBase) ?: return@here null
+            if (OAuth.origin(base) != base || prefs.route(base).url != base) return@here null
+            PanelApproval.Site(device, network, base)
+        },
+        window = { SetupSignals.invitation },
+        generation = { signInGeneration },
+        saved = { prefs.auth == it && signedIn },
+        waiting = { !prefs.haSetupSkipped && !prefs.haSeen && !prefs.apiEncryption && !SetupSignals.haSubscribed },
+        client = acquire@{ site, epoch, current, waiting ->
+            if (!current() || !waiting()) return@acquire null
+            val ready = java.util.concurrent.CountDownLatch(1)
+            var answer: Access.Ok? = null
+            accessToken(false) { answer = it as? Access.Ok; ready.countDown() }
+            if (!ready.await(8, java.util.concurrent.TimeUnit.SECONDS)) return@acquire null
+            val access = answer ?: return@acquire null
+            PanelFlow(site.base, access.accessToken, {
+                access.signIn == epoch && access.base == site.base && current() && signedIn && stillFor(access, site.base)
+            }, waiting)
+        },
+    )
 
     private fun onSignedIn(auth: StoredAuth, first: TokenResult.Ok) {
         val replaced = prefs.auth
@@ -390,7 +423,7 @@ object HaAuth {
         // A new generation: a refresh of the replaced sign-in still on its way no longer caches its token (putIf), and
         // a connection that authenticated with the old one's (Vitro's) can tell it runs as the wrong user.
         cache.replace(first.accessToken, first.expiresIn)
-        AuthLog.i("Refresh token stored for ${auth.haBase}")
+        AuthLog.i("Refresh token stored")
         dev.glassworks.setup.SetupSignals.onPhone(null)
         // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
         // then closes every connection still authenticated with it, so none runs on as the old user.

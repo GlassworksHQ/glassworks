@@ -230,6 +230,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private val setupSignalListener: () -> Unit = { refreshSetup() }
+    private val setupWindow = Any()
 
     /**
      * "Join Home Assistant's Thread network" (auth/ThreadJoin), from the settings menu, the setup
@@ -424,6 +425,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
         setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this)).apply {
+            onApprovalStep = { SetupSignals.screen(setupWindow, it) }
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
             onLookForHome = { if (!setupPreview) glassworks.discovery?.lookAgain() }
@@ -1007,6 +1009,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             signinChecking = d.signinChecking,
             phone = if (preview) null else SetupSignals.phone,
             signinCode = if (preview) "" else SetupSignals.code,
+            adding = !preview && SetupSignals.invitation?.notice is dev.glassworks.auth.PanelApproval.Notice.Working,
+            differentEntry = if (preview) null else (SetupSignals.invitation?.notice as? dev.glassworks.auth.PanelApproval.Notice.Different)?.entry,
             helped = SetupChannelServer.inUse,
             closable = !preview && wifiSetupUnlocked && wifiSetupPinLocked() && step == SetupFlow.WIFI && !wifiJoinInFlight(),
         )
@@ -2448,6 +2452,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onDestroy() {
+        SetupSignals.screen(setupWindow, null)
         if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)
