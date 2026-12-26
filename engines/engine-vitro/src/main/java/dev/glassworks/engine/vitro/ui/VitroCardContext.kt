@@ -506,8 +506,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val deliver: (LoadedPicture?) -> Unit = { got ->
             main.post {
                 try {
-                    // Keep sizes sharing the first answer until delivery. A fast 404 leaves no cached
-                    // bitmap for another card laid out in the same frame.
+                    // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
                     shape?.over(got ?: LoadedPicture(null))
                     if (got != null && generation == VitroImageCache.generation) done(got) else {
                         if (snapshot != null) got?.bitmap?.recycle()
