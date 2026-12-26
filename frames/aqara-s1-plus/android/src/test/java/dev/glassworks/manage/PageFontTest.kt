@@ -50,7 +50,9 @@ class PageFontTest {
         // The pages' own texts, what the panes put on them, and the sign-in's and Thread's.
         val catalogs = listOf("core", "pane-api", "panes", "frames").flatMap { top ->
             RepoFiles.file(top).walkTopDown().onEnter { it.name != "build" && it.name != "node_modules" }
-                .filter { it.extension == "json" && "/src/main/resources/dev/glassworks/i18n/" in it.invariantSeparatorsPath }.toList()
+                .filter { it.extension == "json" && "/src/main/resources/dev/glassworks/i18n/" in it.invariantSeparatorsPath }
+                // Not languages.json beside them: how each language writes numbers, no texts.
+                .filter { it.parentFile!!.name != "i18n" }.toList()
         }
         val names = catalogs.map { it.parentFile!!.name }.toSet()
         assertTrue(names.toString(), names.containsAll(listOf("manage", "settings", "auth", "pane", "assist", "radio")))
