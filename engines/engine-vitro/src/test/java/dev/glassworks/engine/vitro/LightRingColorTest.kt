@@ -6,6 +6,9 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.BrightnessDialView
@@ -21,6 +24,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** A light's ring is drawn in `--slider-track-color` (hui-light-card.ts), the same in 20260930.5, 20261028.8 and 20261125.6. */
 @RunWith(RobolectricTestRunner::class)
@@ -50,5 +56,30 @@ class LightRingColorTest {
         assertEquals("ff2e7d32", ring("scrollbar-thumb-color" to "#2e7d32"))
         assertEquals("through another variable", "ff2e7d32", ring("slider-track-color" to "var(--mine)", "mine" to "#2e7d32"))
         assertEquals("a text's color says nothing here", "ff6e6e6e", ring("disabled-text-color" to "#3f51b5"))
+    }
+
+    /**
+     * At 100 % GeckoView leaves out the dot at the arc's end in a small card, a dash of no length. Vitro draws it on
+     * purpose (docs/vitro-differences.md), so the parity case is at 98 % and this keeps the dot at 100.
+     */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDotAtTheArcsEndIsThereAtFullBrightnessToo() {
+        // 118 px, as in a card 150 px wide.
+        val side = 118
+        for (brightness in listOf(0.98f, 1f)) {
+            val dial = BrightnessDialView(activity, activeColor = Color.YELLOW, trackColor = Color.GRAY, offIconColor = Color.BLACK, handleRingColor = Color.RED)
+            dial.minSide = side
+            dial.maxSide = side
+            dial.update(isOn = true, frac = brightness, iconName = "mdi:lightbulb")
+            dial.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            dial.layout(0, 0, side, side)
+            val picture = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { dial.draw(Canvas(it)) }
+            // The arc starts at 135 degrees and is 270 long, on a circle of 145 / 320 of the dial.
+            val angle = Math.toRadians(135.0 + 270 * brightness)
+            val x = side / 2 + side * 145 / 320.0 * cos(angle)
+            val y = side / 2 + side * 145 / 320.0 * sin(angle)
+            assertEquals("the dot at $brightness", Color.WHITE, picture.getPixel(x.toInt(), y.toInt()))
+        }
     }
 }
