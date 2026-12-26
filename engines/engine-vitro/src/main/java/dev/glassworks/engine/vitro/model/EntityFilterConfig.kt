@@ -130,6 +130,7 @@ object EntityFilterConfig {
      * Every entity id whose state change can affect which rows pass (`hui-entity-filter-card.ts` `_haveEntitiesChanged`):
      * every listed entity id, plus every entity referenced by card-level or per-entity `conditions` (including other
      * entities named in `entity` / `entity_id` and entity-id operands in `state` / `state_not` / `above` / `below`).
+     * [badge]: a view's entity-filter badge ([prepareEntries]), whose entities may each have a `visibility` too.
      */
     fun watchedEntities(raw: JSONObject, badge: Boolean = false): Set<String> {
         val out = LinkedHashSet<String>()
@@ -143,6 +144,7 @@ object EntityFilterConfig {
             }
             val id = conf.text("entity") ?: continue
             out += id
+            if (badge) VisibilityCondition.parseList(conf.optJSONArray("visibility")).forEach { it.referencedEntities(out) }
             val conditions = conf.optJSONArray("conditions") ?: cardConditions
             if (conditions != null && (badge || !conf.has("state_filter"))) {
                 for (cond in aimedOnce(conditions, id)) cond.referencedEntities(out)

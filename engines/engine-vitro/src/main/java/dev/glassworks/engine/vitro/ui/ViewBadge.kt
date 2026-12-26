@@ -130,7 +130,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
  */
 internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
     EnergyBadge.of(badge, ctx)?.let { return it }
-    if (badge.type == "entity-filter") return EntityFilterBadge(ctx, badge) { buildBadge(it, ctx) }
+    if (badge.type == "entity-filter") return EntityFilterBadge(ctx, badge) { b -> buildBadge(b, ctx)?.let { wrapVisibility(b, it, ctx) } }
     val eid = badge.entity ?: return null
     val theme = ctx.theme
     val showIcon = badge.raw.defaultOn("show_icon")

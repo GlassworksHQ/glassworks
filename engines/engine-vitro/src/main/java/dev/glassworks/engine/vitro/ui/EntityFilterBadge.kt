@@ -8,14 +8,15 @@ import android.view.Gravity
 import android.view.View
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * HA's `hui-entity-filter-badge` (frontend 20261125.5): a badge of its own for each of its entities that passes the filter,
  * in the middle of a wrapping flex row, 8 px apart; in a row that scrolls they stay on one line. With none it stays in the
- * view's row, empty: its `hui-badge` isn't
- * hidden, so the row keeps the gap beside it. [build] makes one badge.
+ * view's row, empty: its `hui-badge` isn't hidden, so the row keeps the gap beside it. [build] makes one badge, which its own
+ * `visibility` hides and shows (each is a `hui-badge`).
  */
 internal class EntityFilterBadge(
     private val ctx: VitroCardContext,
@@ -59,7 +60,7 @@ internal class EntityFilterBadge(
             // `{type: "entity", ...badgeConfig}`
             val raw = JSONObject().put("type", "entity")
             entry.stripped.keys().forEach { raw.put(it, entry.stripped.get(it)) }
-            build(CardConfig("entity", raw))?.let(::addView)
+            build(LovelaceParser.parseCard(raw, strip = false))?.let(::addView)
         }
     }
 

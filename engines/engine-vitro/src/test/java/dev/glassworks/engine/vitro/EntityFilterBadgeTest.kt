@@ -15,12 +15,16 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.EntityFilterBadge
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildBadge
+import dev.glassworks.engine.vitro.ui.buildBadgeBar
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -33,6 +37,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Duration
 
 /** HA's `entity-filter` badge (#4438), and an `entity-filter` card around a card of one entity. */
 @RunWith(RobolectricTestRunner::class)
@@ -48,7 +53,10 @@ class EntityFilterBadgeTest {
         )
     }
 
+    private val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    /** Past a badge's fade. */
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
     private fun put(id: String, state: String) = store.putLocal(EntityState(id, state, emptyMap())).also { idle() }
     private fun badge(json: String): ViewGroup {
         val v = VitroView(activity, store, 0xFF000000.toInt()).buildBadge(JSONObject(json).let { CardConfig(it.getString("type"), it) }, ctx) as ViewGroup
@@ -87,12 +95,57 @@ class EntityFilterBadgeTest {
     @Test fun itWrapsInARowThatWrapsAndNotInOneThatScrolls() {
         for (i in 0 until 9) put("sensor.s$i", "a state $i")
         val v = badge("""{"type": "entity-filter", "entities": ${JSONArray((0 until 9).map { "sensor.s$it" })}, "state_filter": [{"operator": "!=", "value": ""}]}""")
-        val any = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         v.measure(any, any)
         val line = v.measuredHeight
         v.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.AT_MOST), any)
         assertTrue("${v.measuredHeight} px", v.measuredHeight > 2 * line)
         assertTrue(v.measuredWidth <= 300)
+    }
+
+    @Test fun anEntitysOwnVisibilityHidesItsBadgeAndTheGapBesideIt() {
+        put("sensor.a", "one")
+        put("sensor.b", "two")
+        put("sensor.c", "three")
+        put("switch.show", "off")
+        val rule = """"visibility": [{"condition": "state", "entity": "switch.show", "state": "on"}]"""
+        val v = badge("""{"type": "entity-filter", "entities": ["sensor.a", {"entity": "sensor.b", $rule}, "sensor.c"], "state_filter": ["one", "two", "three"]}""")
+        fun width(): Int { v.measure(any, any); return v.measuredWidth }
+        val gap = 8
+        fun badgeWidth(i: Int) = v.getChildAt(i).measuredWidth
+        assertEquals(listOf(View.VISIBLE, View.GONE, View.VISIBLE), (0 until 3).map { v.getChildAt(it).visibility })
+        assertEquals("no gap for the hidden one", width(), badgeWidth(0) + gap + badgeWidth(2))
+        put("switch.show", "on")
+        settle()
+        assertEquals(View.VISIBLE, v.getChildAt(1).visibility)
+        assertEquals(width(), badgeWidth(0) + gap + badgeWidth(1) + gap + badgeWidth(2))
+        put("switch.show", "off")
+        settle()
+        assertEquals("hidden again", width(), badgeWidth(0) + gap + badgeWidth(2))
+    }
+
+    @Test fun whatItsRulesNameIsFollowedFromHomeAssistant() {
+        val rule = """[{"condition": "state", "entity": "switch.rule", "state": "on"}]"""
+        val badge = """{"type": "entity-filter", "entities": [{"entity": "sensor.a", "state_filter": ["one"], "visibility": ${rule.replace("rule", "shown")}}], "conditions": $rule}"""
+        val view = LovelaceParser.parseView(0, JSONObject("""{"badges": [$badge], "cards": []}"""))
+        val followed = CardRouter.referencedEntities(view)
+        assertTrue("$followed", followed.containsAll(listOf("sensor.a", "switch.rule", "switch.shown")))
+    }
+
+    @Test fun aFilterWithItsOwnVisibilityWrapsTooAndComesBack() {
+        for (i in 0 until 9) put("sensor.s$i", "a state $i")
+        put("switch.show", "off")
+        val json = JSONObject("""{"type": "entity-filter", "entities": ${JSONArray((0 until 9).map { "sensor.s$it" })}, "state_filter": [{"operator": "!=", "value": ""}],
+            "visibility": [{"condition": "state", "entity": "switch.show", "state": "on"}]}""")
+        val bar = VitroView(activity, store, 0xFF000000.toInt()).buildBadgeBar(listOf(LovelaceParser.parseCard(json, strip = false)), ctx, wrap = true) as ViewGroup
+        activity.setContentView(FrameLayout(activity).apply { addView(bar, FrameLayout.LayoutParams(300, ViewGroup.LayoutParams.WRAP_CONTENT)) })
+        settle()
+        fun height(): Int { bar.measure(MeasureSpec.makeMeasureSpec(300, MeasureSpec.EXACTLY), any); return bar.measuredHeight }
+        assertEquals("hidden", 0, height())
+        put("switch.show", "on")
+        settle()
+        val filter = all(bar).filterIsInstance<EntityFilterBadge>().single()
+        assertTrue("${height()} px", height() > 2 * filter.getChildAt(0).measuredHeight)
+        assertTrue(filter.measuredWidth <= 300)
     }
 
     @Test fun aCardOfOneEntityIsDrawnWithoutTheEntities() {
