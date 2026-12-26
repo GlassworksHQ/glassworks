@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.ui.readsFractionInMeasure
 import dev.glassworks.engine.vitro.ui.HandsOnOriginY
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
+import dev.glassworks.engine.vitro.ui.OwnHeight
 import dev.glassworks.engine.vitro.ui.HaCssGrid
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -61,6 +62,9 @@ internal class LayoutCardAreaGrid(
     private class CellParams : LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT), ExactOrigin.CarrierY {
         override var originFractionY = 0f
         override var exactHeightPx = Float.NaN
+
+        /** The card's height before the grid stretched it, which it can't tell any more once it's stretched. */
+        val own = OwnHeight()
     }
 
     override fun checkLayoutParams(p: LayoutParams?) = p is CellParams
@@ -201,11 +205,14 @@ internal class LayoutCardAreaGrid(
                 val v = visible[idx].view
                 val rect = placement.rects[idx]
                 val cellW = (cRight[rect.c1 - 1] - cLeft[rect.c0] - marginLeftPx - marginRightPx).coerceAtLeast(0)
+                val own = (v.layoutParams as CellParams).own
+                val stale = own.stale(v, cellW, unspecH)
                 v.measure(MeasureSpec.makeMeasureSpec(cellW, MeasureSpec.EXACTLY), unspecH)
+                if (stale) own.read(v, cellW, unspecH)
                 val hExact = if (v is LayoutCardView.PinnedSlot) {
                     0.0
                 } else {
-                    val e = ExactHeight.of(v, v.measuredHeight)
+                    val e = own.exact
                     if (e.isNaN()) {
                         if ((rect.r0 until rect.r1).any { rowSpecs.getOrNull(it)?.fixedDp == null }) allExact = false
                         v.measuredHeight.toDouble()

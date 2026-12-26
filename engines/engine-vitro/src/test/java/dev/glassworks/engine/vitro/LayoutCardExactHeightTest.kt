@@ -1059,6 +1059,7 @@ class LayoutCardExactHeightTest {
     /**
      * Two tiles beside a card over both rows, 255.2 px high: each is 112.6 px, laid out as 113 and 112, and its state is centred in the 112.6.
      * GeckoView's baseline is 79.1 px under each tile's exact top at 1.5x; the second was drawn a px high (`view-layout-grid-areas`).
+     * Measured again, when the tiles answer from their cache and stand stretched, it's the same.
      */
     @Test
     fun aStretchedTileInNamedAreasCentresItsLinesInItsExactHeight() {
@@ -1070,8 +1071,11 @@ class LayoutCardExactHeightTest {
                 """{"type":"custom:layout-card","layout_type":"custom:grid-layout","layout":{"grid-template-columns":"1fr 1fr","grid-gap":"8px","grid-template-areas":"\"side a\" \"side b\""},
                     "cards":[{"type":"button","view_layout":{"grid-area":"side"}},{"type":"tile","entity":"light.a","view_layout":{"grid-area":"a"}},{"type":"tile","entity":"light.b","view_layout":{"grid-area":"b"}}]}""")),
                 { c -> if (c.type == "tile") TileCardView(ctx, c).also { tiles += it } else StubExactCard(ctx.context, side.roundToInt(), side) }, widthDp = 800)
-            lc.measure(MeasureSpec.makeMeasureSpec(1200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            lc.layout(0, 0, lc.measuredWidth, lc.measuredHeight)
+            for (pass in 1..2) {
+                for (p in generateSequence(tiles.firstOrNull()?.parent as? View) { it.parent as? View }) p.forceLayout()
+                lc.measure(MeasureSpec.makeMeasureSpec(1200, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                lc.layout(0, 0, lc.measuredWidth, lc.measuredHeight)
+            }
             assertEquals(2, tiles.size)
             // Less the 4 and 8 px margins and the 8 px gap of the two rows, 30 px at 1.5x.
             val tall = (side - 30.0) / 2
