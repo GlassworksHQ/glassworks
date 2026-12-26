@@ -204,6 +204,7 @@ class GridCardLayout(
             exactHeightPx = (padY + total).toFloat()
             settled = true
             if (exact == null) {
+                rowExact = null
                 content = wholeRows(cards, n, heights)
                 if (heightMode == MeasureSpec.EXACTLY && rows > 0 && available > content) {
                     // The free height in equal shares, the remainder to the first rows so the rows fill it exactly.
