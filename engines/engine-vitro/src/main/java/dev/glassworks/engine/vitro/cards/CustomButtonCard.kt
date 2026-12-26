@@ -101,6 +101,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var lastRender: EntityState? = null
     private var drawnVars: Map<String, String> = emptyMap() // the card's own, as last drawn: what a press reads
     private val animKeys = HashMap<ValueAnimator, String?>()
+
+    /** The opacity of what each blink is on, without it ([stop]). */
+    private val restingAlpha = java.util.WeakHashMap<ValueAnimator, Float>()
     private var rendered = false
 
     /**
@@ -746,7 +749,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         val spec = value?.let { ButtonCardCss.animation(it.trim().lowercase(Locale.ROOT)) }
         val key = spec?.toString()
         if (running != null && animKeys[running] == key) return running
-        running?.cancel()
+        running?.let(::stop)
         running?.let { animKeys.remove(it) }
         v.rotation = 0f
         if (spec == null || spec.ms <= 0L || spec.times?.let { it <= 0 } == true) return null
@@ -759,9 +762,17 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             interpolator = LinearInterpolator()
         }
         animKeys[anim] = key
+        if (spec.name != "rotating") restingAlpha[anim] = v.alpha
         // Only while it still owns its slot: a later render may have replaced it before this runs.
         post { if (isAttachedToWindow && (anim === cardAnimator || anim === iconAnimator)) runAnimation(anim) }
         return anim
+    }
+
+    /** Ends [anim]. A blink gives its view the opacity back that it began with, as the browser does, unless the card's styles have set another since. */
+    private fun stop(anim: ValueAnimator) {
+        anim.cancel()
+        val v = (anim as? ObjectAnimator)?.takeIf { it.propertyName == View.ALPHA.name }?.target as? View ?: return
+        if (v.alpha == anim.animatedValue) v.alpha = restingAlpha.remove(anim) ?: return
     }
 
     private fun animEnded(anim: ValueAnimator) = anim.repeatCount != ValueAnimator.INFINITE && !anim.isStarted && anim.animatedFraction >= 1f
@@ -784,8 +795,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
     /** The card failed and is HA's error card: its animations and its minute tick end. */
     private fun stopOwnTimers() {
-        cardAnimator?.cancel()
-        iconAnimator?.cancel()
+        cardAnimator?.let(::stop)
+        iconAnimator?.let(::stop)
         lastChangedTick.cancel()
     }
 

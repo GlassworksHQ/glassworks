@@ -4,11 +4,15 @@
 
 package dev.glassworks.engine.vitro
 
+import android.animation.ObjectAnimator
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
+import android.view.View
 import dev.glassworks.engine.vitro.cards.ButtonCardCss
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -54,5 +58,46 @@ class ButtonCardAnimationTest {
         activity.setContentView(android.view.View(activity))
         activity.setContentView(card)
         assertEquals("the view is shown again", true, animator.isStarted)
+    }
+
+    /** A blink that's taken away leaves the card as it is without one, wherever in it that happens, and the next one is whole. */
+    @Test fun aBlinkThatsTakenAwayGivesTheOpacityBack() {
+        for ((own, rest) in listOf("" to 1f, """, {"opacity": "0.6"}""" to 0.6f)) {
+            val store = EntityStore()
+            fun turn(state: String) { store.putLocal(EntityState("light.a", state, emptyMap())); shadowOf(activity.mainLooper).idle() }
+            turn("on")
+            val card = CustomButtonCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
+                """{"type": "custom:button-card", "entity": "light.a", "styles": {"card": [{"height": "80px"}$own]}, "state": [{"value": "on", "styles": {"card": [{"animation": "blink 8s"}]}}]}""",
+            )))
+            activity.setContentView(card)
+            shadowOf(activity.mainLooper).idle()
+            repeat(2) {
+                val blink = card.animator() as ObjectAnimator
+                val surface = blink.target as View
+                assertEquals("before it, $own", rest, surface.alpha, 0.01f)
+                blink.setCurrentFraction(0.5f)
+                assertEquals("gone in the middle, $own", 0f, surface.alpha, 0.01f)
+                turn("off")
+                assertNull(card.animator())
+                assertEquals("back without it, $own", rest, surface.alpha, 0.01f)
+                turn("on")
+            }
+        }
+    }
+
+    /** One whose styles say another opacity as the blink goes has that. */
+    @Test fun aNewOpacityStaysAsTheBlinkGoes() {
+        val store = EntityStore()
+        fun turn(state: String) { store.putLocal(EntityState("light.a", state, emptyMap())); shadowOf(activity.mainLooper).idle() }
+        turn("on")
+        val card = CustomButtonCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
+            """{"type": "custom:button-card", "entity": "light.a", "state": [{"value": "on", "styles": {"card": [{"animation": "blink 8s"}]}}, {"value": "off", "styles": {"card": [{"opacity": "0.3"}]}}]}""",
+        )))
+        activity.setContentView(card)
+        shadowOf(activity.mainLooper).idle()
+        val blink = card.animator() as ObjectAnimator
+        blink.setCurrentFraction(0.5f)
+        turn("off")
+        assertEquals(0.3f, (blink.target as View).alpha, 0.01f)
     }
 }
