@@ -38,17 +38,17 @@
       "total": "cerca de 10 minutos"
     },
     "recoveryNote": {
-      "title": "Use um cabo USB-C para USB-A e uma porta USB potente",
-      "body": "Evite cabos USB-C para USB-C. Eles podem causar uma queda de tensão no painel durante a instalação. Muitas portas USB de computador também são fracas demais quando o Android liga a tela. Se o painel ficar reiniciando nesse momento, conecte-o por um hub USB com alimentação própria de 5 V / 3 A ou coloque-o na base de parede energizada e deixe o USB-C conectado."
+      "title": "Use um cabo de dados USB-C para USB-A e uma porta USB potente",
+      "body": "Evite cabos USB-C para USB-C e cabos apenas de carregamento: eles podem impedir a entrada no modo de recuperação ou causar queda de tensão no painel durante a instalação. Muitas portas USB de computador também são fracas demais quando o Android liga a tela. Se o painel ficar reiniciando nesse momento, conecte-o por um hub USB com alimentação própria de 5 V / 3 A ou coloque-o na base de parede energizada e deixe o USB-C conectado."
     },
     "recoverySteps": [
       "**Desligue o painel**. Retire-o da base de parede e desconecte o cabo USB-C.",
       "**Mantenha pressionada a ponta de cima do botão superior da moldura**, ao lado do LED superior à direita da tela.",
-      "Sem soltar o botão, **conecte o cabo USB-C para USB-A** deste computador.",
-      "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar apagada."
+      "Sem soltar o botão, **conecte o cabo de dados USB-C para USB-A** deste computador.",
+      "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar apagada. Se aparecer o logotipo da Shelly e depois um robô do Android (\"No command\"), o cabo ou a porta não estão transmitindo dados USB — desconecte e tente outro cabo de dados USB-C para USB-A ou outra porta do computador."
     ],
     "drivers": {
-      "win": "Primeiro, tente localizar o painel. Clique em Conectar e procure Rockchip Loader (2207:350a). Se não aparecer ou não abrir, use o Zadig para instalar o driver WinUSB uma única vez. Depois, desconecte e reconecte o painel.",
+      "win": "Primeiro, tente localizar o painel. Clique em Conectar e procure Rockchip Loader (2207:350a). Se não aparecer ou não abrir com a tela apagada, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 350A, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, desconecte e reconecte o painel.",
       "linux": "Primeiro, tente localizar o painel. Clique em Conectar e procure Rockchip Loader (2207:350a). Se não aparecer ou não abrir, adicione uma única vez uma regra udev para 2207:350a. Depois, desconecte e reconecte o painel."
     },
     "undo": {

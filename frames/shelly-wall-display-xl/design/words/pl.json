@@ -45,17 +45,17 @@
       "total": "około 10 minut"
     },
     "recoveryNote": {
-      "title": "Użyj kabla USB-C do USB-A i mocnego portu USB",
-      "body": "Unikaj kabli USB-C do USB-C — mogą powodować spadki napięcia w panelu podczas wgrywania oprogramowania. Wiele portów USB w komputerach jest też za słabych, gdy Android włącza ekran. Jeśli panel wtedy ciągle uruchamia się ponownie, podłącz go przez hub USB z własnym zasilaniem 5 V / 3 A albo załóż go na zasilany uchwyt ścienny i zostaw podłączony kabel USB-C."
+      "title": "Użyj kabla USB-C do USB-A z przesyłem danych i mocnego portu USB",
+      "body": "Unikaj kabli USB-C do USB-C i kabli służących tylko do ładowania — mogą uniemożliwić wejście w tryb odzyskiwania lub powodować spadki napięcia w panelu podczas wgrywania oprogramowania. Wiele portów USB w komputerach jest też za słabych, gdy Android włącza ekran. Jeśli panel wtedy ciągle uruchamia się ponownie, podłącz go przez hub USB z własnym zasilaniem 5 V / 3 A albo załóż go na zasilany uchwyt ścienny i zostaw podłączony kabel USB-C."
     },
     "recoverySteps": [
       "**Wyłącz panel**: zdejmij go z uchwytu ściennego i odłącz kabel USB-C.",
       "**Przytrzymaj górny koniec górnego przycisku na ramce**, tuż przy górnej diodzie LED po prawej stronie ekranu.",
-      "**Podłącz kabel USB-C do USB-A** z tego komputera, cały czas trzymając przycisk.",
-      "**Puść po około 2 sekundach.** Ekran pozostanie czarny, co jest normalne."
+      "**Podłącz kabel USB-C do USB-A z przesyłem danych** z tego komputera, cały czas trzymając przycisk.",
+      "**Puść po około 2 sekundach.** Ekran pozostanie czarny, co jest normalne. Jeśli pojawi się logo Shelly, a potem robot Android („No command”), kabel lub port nie przesyłają danych USB — odłącz go i spróbuj innego kabla USB-C do USB-A z przesyłem danych lub innego portu w komputerze."
     ],
     "drivers": {
-      "win": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj Rockchip Loader (2207:350a). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo przypisz mu sterownik WinUSB za pomocą Zadig, a potem odłącz i podłącz kabel ponownie.",
+      "win": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj Rockchip Loader (2207:350a). Jeśli go nie ma (lub nie da się go otworzyć), gdy ekran pozostaje czarny, otwórz Zadig (zadig.akeo.ie), włącz Options → List All Devices, wybierz urządzenie z USB ID 2207 350A, wybierz WinUSB i kliknij Install Driver (lub Replace Driver), a potem odłącz i podłącz kabel ponownie.",
       "linux": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj Rockchip Loader (2207:350a). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo dodaj regułę udev dla 2207:350a, a potem odłącz i podłącz kabel ponownie."
     },
     "undo": {

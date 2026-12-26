@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Schließe jeden anderen Browser-Tab und jedes Android-Werkzeug, das das Panel verwendet (oder führe \"adb kill-server\" aus), und versuche es dann erneut. Prüfe unter Windows, ob das Panel den WinUSB-Treiber hat.",
   "explain.otherProgram.fix": "Schließe jeden anderen Browser-Tab und jedes Android-Werkzeug, das das Panel verwendet (oder führe \"adb kill-server\" aus), und versuche es dann erneut.",
   "explain.notFound.title": "Kein Panel im Wiederherstellungsmodus",
-  "explain.notFound.fix": "Zieh das Gerät ab, halte zuerst die Wiederherstellungstaste auf der Platine gedrückt, steck es dann ein und halte sie noch 10 Sekunden lang.",
+  "explain.notFound.fix": "Zieh das Gerät ab, wiederhole die Wiederherstellungsschritte auf dem Bildschirm „Verbinden“ mit einem Datenkabel und prüfe unter Windows oder Linux die einmalige USB-Treibereinrichtung.",
   "explain.secureBoot.title": "Dieses Panel führt nur signierte Software aus",
   "explain.secureBoot.fix": "Auf dem Chip ist Secure Boot aktiviert, daher kann Kiln darauf nicht starten.",
   "explain.unknownPanel.title": "Dieses Panel erkennt Kiln nicht",

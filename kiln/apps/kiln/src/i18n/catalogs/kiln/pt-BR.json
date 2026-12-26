@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Feche qualquer outra guia do navegador ou ferramenta Android usando o painel (ou execute \"adb kill-server\"), depois tente novamente. No Windows, verifique se o painel tem o driver WinUSB.",
   "explain.otherProgram.fix": "Feche qualquer outra guia do navegador ou ferramenta Android usando o painel (ou execute \"adb kill-server\"), depois tente novamente.",
   "explain.notFound.title": "Nenhum painel no modo de recuperação",
-  "explain.notFound.fix": "Desconecte o painel. Pressione e segure o botão de recuperação da placa antes de reconectar o painel. Mantenha o botão pressionado por mais 10 segundos após a conexão.",
+  "explain.notFound.fix": "Desconecte o painel, repita os passos de recuperação da tela Conectar usando um cabo de dados e verifique a configuração única do driver USB no Windows ou Linux.",
   "explain.secureBoot.title": "Este painel só executa software assinado",
   "explain.secureBoot.fix": "Seu chip tem o modo de inicialização segura ativado, então o Kiln não pode iniciar nele.",
   "explain.unknownPanel.title": "Este não é um painel reconhecido pelo Kiln",

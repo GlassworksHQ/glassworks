@@ -51,25 +51,25 @@
       "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
     },
     "recoveryNote": {
-      "title": "Use a USB-C to USB-A cable and a strong USB port",
-      "body": "Avoid USB-C to USB-C cables: they can brown out the panel during flashing. Many computer USB ports are also too weak once Android turns the screen on, so if the panel keeps restarting at that point, connect it through a powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected."
+      "title": "Use a USB-C to USB-A data cable and a strong USB port",
+      "body": "Avoid USB-C to USB-C and charge-only cables: they can fail to enter recovery mode or brown out the panel during flashing. Many computer USB ports are also too weak once Android turns the screen on, so if the panel keeps restarting at that point, connect it through a powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected."
     },
     "recoverySteps": [
       "**Power the panel off** — detach it from the wall base and unplug USB-C.",
       "**Hold the top end of the upper bezel button**, right by the top LED on the right of the screen.",
-      "**Plug the USB-C to USB-A cable in** from this computer while you hold it.",
-      "**Let go after about 2 seconds.** The screen stays dark, which is normal."
+      "**Plug the USB-C to USB-A data cable in** from this computer while you hold it.",
+      "**Let go after about 2 seconds.** The screen stays dark, which is normal. If you see the Shelly logo and an Android robot (\"No command\"), the cable or port isn't carrying USB data — unplug it and try another USB-C to USB-A data cable or computer port."
     ],
     "felPick": "Rockchip Loader (2207:350a)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open) once the screen stays dark, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 350A, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
       "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:350a). If it doesn't appear (or won't open), add a udev rule once for 2207:350a, then unplug and reconnect it."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#troubleshooting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-xl/README.md"
     },
     "undo": {

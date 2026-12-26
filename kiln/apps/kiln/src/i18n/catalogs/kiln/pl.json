@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Zamknij inne karty przeglądarki lub narzędzia Androida używające panelu (lub uruchom \"adb kill-server\"), a potem spróbuj ponownie. W Windows sprawdź, czy panel ma sterownik WinUSB.",
   "explain.otherProgram.fix": "Zamknij inne karty przeglądarki lub narzędzia Androida używające panelu (lub uruchom \"adb kill-server\"), a potem spróbuj ponownie.",
   "explain.notFound.title": "Brak panelu w trybie odzyskiwania",
-  "explain.notFound.fix": "Odłącz go, najpierw przytrzymaj przycisk odzyskiwania na płytce, potem podłącz i trzymaj jeszcze przez 10 sekund.",
+  "explain.notFound.fix": "Odłącz go, powtórz kroki wejścia w tryb odzyskiwania z ekranu Połącz, używając kabla z przesyłem danych, i sprawdź jednorazową konfigurację sterownika USB w systemie Windows lub Linux.",
   "explain.secureBoot.title": "Ten panel uruchamia tylko podpisane oprogramowanie",
   "explain.secureBoot.fix": "Jego układ ma włączony secure boot, więc Kiln nie może się na nim uruchomić.",
   "explain.unknownPanel.title": "Kiln nie rozpoznaje tego panelu",

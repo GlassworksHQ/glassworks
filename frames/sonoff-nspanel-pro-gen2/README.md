@@ -74,6 +74,57 @@ What works today on real hardware (tested on stock SONOFF `4.7.0` / `ns_relay_4.
 If Home Assistant stops answering, the relays fill the screen, one lamp each: tap a lamp to switch it. Name
 them on the relay page, or from Home Assistant with *Relay N name* (off until you enable them).
 
+## Install
+
+Open **[kiln.glassworks.dev/sonoff-nspanel-pro-gen2](https://kiln.glassworks.dev/sonoff-nspanel-pro-gen2)** in Google
+Chrome or Microsoft Edge (Firefox and Safari do not support WebUSB) with a **USB-C data cable**.
+
+### One-time setup for your computer
+
+In RockUSB Loader mode, the panel's screen stays dark and Chrome lists it as `Rockchip Loader (2207:330d)`. On a Mac
+there is nothing extra to set up. Windows and Linux need a one-time setup before Chrome or Edge can open it:
+
+| Operating system | One-time preparation |
+|---|---|
+| **macOS** | None. If you have `adb` installed, run `adb kill-server` first so nothing else holds the USB connection. |
+| **Windows** | Follow the [Zadig steps below](#windows-winusb-driver-with-zadig) once the panel is in RockUSB Loader (screen dark). |
+| **Linux** | Save the udev rules below to `/etc/udev/rules.d/51-nspanel-pro-gen2.rules`, run `sudo udevadm control --reload`, then unplug the panel and reconnect it. Stop `adb` if it is running (`adb kill-server`). |
+
+```
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="330d", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="0006", MODE="0660", TAG+="uaccess"
+```
+
+#### Windows: WinUSB driver with Zadig
+
+Chrome and Edge on Windows can only talk to RockUSB Loader through Microsoft's **WinUSB** driver. Before opening Zadig,
+make sure the panel is actually in RockUSB Loader (**screen completely dark**)—if you see the SONOFF logo or an
+Android robot ("No command"), see [Troubleshooting](#troubleshooting) first, because Zadig will not list `2207:330d`
+in that mode.
+
+1. Download and open **[Zadig](https://zadig.akeo.ie/)**.
+2. In the top menu, click **Options** and check **List All Devices**.
+3. Open the large device dropdown at the top and select the panel. Look at the **USB ID** boxes right below the
+   dropdown to confirm you picked the right device: it must read **`2207`** and **`330D`** (the device name in the
+   dropdown varies depending on existing drivers—for example `Rockusb Device`, `Class for rockusb devices`, or
+   `Unknown Device`).
+4. To the right of the green arrow, make sure the target driver is set to **WinUSB** (use the up/down arrows next to
+   the box if another driver is selected).
+5. Click **Install Driver** (or **Replace Driver** if a Rockchip driver is already installed) and wait for Zadig to
+   finish.
+6. Close Zadig, unplug the USB-C cable, hold the internal `UBOOT` button while plugging it back in, let go after about
+   2 seconds, and click **Connect** in Kiln.
+
+If you previously installed Rockchip's driver for `RKDevTool`, switching `2207:330d` to WinUSB stops `RKDevTool` from
+seeing the panel until you roll the driver back in Device Manager.
+
+### Troubleshooting
+
+| Symptom | What to try |
+|---|---|
+| **The screen shows the SONOFF logo or an Android robot ("No command") instead of staying dark** | The panel either missed the `UBOOT` button press or did not detect a USB **data** connection from your computer (a charge-only cable or charging-only port). Unplug USB-C, switch to a USB-C **data** cable plugged directly into your computer, hold the internal `UBOOT` button (below `RST`, next to the Zigbee chip) while plugging the cable in, and let go after about 2 seconds. While Android or "No command" is showing, Kiln and Zadig will not list `2207:330d`. |
+| **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark. On Windows, complete the [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D`, then unplug and reconnect. On Linux, add the [udev rules](#one-time-setup-for-your-computer) and reconnect. Close any other Kiln tab or `adb` (`adb kill-server`). |
+
 ## Hardware
 
 | Specification | Details |

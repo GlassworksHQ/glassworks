@@ -38,17 +38,17 @@
       "total": "environ 10 minutes"
     },
     "recoveryNote": {
-      "title": "Utilise un câble USB-C vers USB-A et un port USB assez puissant",
-      "body": "Évite les câbles USB-C vers USB-C, qui risquent de provoquer une chute de tension pendant l’installation. De nombreux ports USB d’ordinateur sont aussi trop faibles dès qu’Android allume l’écran. Si le panneau redémarre en boucle à ce moment-là, branche-le sur un hub USB alimenté qui fournit 5 V / 3 A, ou remets-le sur sa base murale sous tension en laissant l’USB-C branché."
+      "title": "Utilise un câble de données USB-C vers USB-A et un port USB assez puissant",
+      "body": "Évite les câbles USB-C vers USB-C et les câbles de charge uniquement : ils peuvent empêcher l’entrée en mode de récupération ou provoquer une chute de tension pendant l’installation. De nombreux ports USB d’ordinateur sont aussi trop faibles dès qu’Android allume l’écran. Si le panneau redémarre en boucle à ce moment-là, branche-le sur un hub USB alimenté qui fournit 5 V / 3 A, ou remets-le sur sa base murale sous tension en laissant l’USB-C branché."
     },
     "recoverySteps": [
       "**Éteins le panneau** — détache-le de la base murale et débranche le câble USB-C.",
       "**Maintiens enfoncée l’extrémité haute du bouton supérieur du cadre**, juste à côté du voyant du haut, à droite de l’écran.",
-      "Sans relâcher le bouton, **branche le câble USB-C vers USB-A** relié à cet ordinateur.",
-      "**Relâche le bouton après environ 2 secondes.** L’écran reste éteint, c’est normal."
+      "Sans relâcher le bouton, **branche le câble de données USB-C vers USB-A** relié à cet ordinateur.",
+      "**Relâche le bouton après environ 2 secondes.** L’écran reste éteint, c’est normal. Si le logo Shelly puis un robot Android (« No command ») s’affichent, le câble ou le port ne transporte pas de données USB : débranche-le et essaie un autre câble de données USB-C vers USB-A ou un autre port de l’ordinateur."
     ],
     "drivers": {
-      "win": "Clique d’abord sur Se connecter et cherche Rockchip Loader (2207:350a). S’il est absent ou ne s’ouvre pas, installe le pilote WinUSB avec Zadig, puis débranche et rebranche le panneau.",
+      "win": "Clique d’abord sur Se connecter et cherche Rockchip Loader (2207:350a). S’il est absent ou ne s’ouvre pas alors que l’écran reste éteint, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 350A, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver), puis débranche et rebranche le panneau.",
       "linux": "Clique d’abord sur Se connecter et cherche Rockchip Loader (2207:350a). S’il est absent ou ne s’ouvre pas, ajoute une règle udev pour 2207:350a, puis débranche et rebranche le panneau."
     },
     "undo": {

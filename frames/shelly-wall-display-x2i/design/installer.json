@@ -89,14 +89,14 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open) once the screen stays dark, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
       "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#troubleshooting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md"
     },
     "undo": {

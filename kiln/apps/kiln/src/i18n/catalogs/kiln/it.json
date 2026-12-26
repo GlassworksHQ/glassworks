@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Chiudi le altre schede del browser e gli strumenti Android che usano il pannello (oppure esegui \"adb kill-server\"), poi riprova. Su Windows verifica che per il pannello sia installato il driver WinUSB.",
   "explain.otherProgram.fix": "Chiudi ogni altra scheda del browser o strumento Android in uso con il pannello (o esegui \"adb kill-server\"), poi riprova.",
   "explain.notFound.title": "Nessun pannello in modalità di ripristino",
-  "explain.notFound.fix": "Scollegalo, tieni premuto il pulsante di ripristino sulla scheda, poi ricollegalo e mantieni il pulsante premuto per 10 secondi.",
+  "explain.notFound.fix": "Scollegalo, ripeti i passaggi di ripristino nella schermata Connetti con un cavo dati e controlla la configurazione iniziale del driver USB su Windows o Linux.",
   "explain.secureBoot.title": "Questo pannello esegue solo software firmato",
   "explain.secureBoot.fix": "Il suo chip ha il secure boot abilitato, quindi Kiln non può avviarsi.",
   "explain.unknownPanel.title": "Questo non è un pannello riconosciuto da Kiln",

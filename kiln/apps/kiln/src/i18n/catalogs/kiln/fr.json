@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Ferme tout autre onglet de navigateur ou outil Android utilisant le panneau (ou exécute \"adb kill-server\"), puis réessaie. Sur Windows, vérifie que le panneau a le pilote WinUSB.",
   "explain.otherProgram.fix": "Ferme tout autre onglet de navigateur ou outil Android utilisant le panneau (ou exécute \"adb kill-server\"), puis réessaie.",
   "explain.notFound.title": "Aucun panneau en mode de récupération",
-  "explain.notFound.fix": "Débranche le panneau. Maintiens le bouton de récupération de la carte enfoncé, puis rebranche le panneau sans relâcher le bouton pendant 10 secondes.",
+  "explain.notFound.fix": "Débranche le panneau, répète les étapes de récupération de l’écran Se connecter avec un câble de données et vérifie la configuration unique du pilote USB sous Windows ou Linux.",
   "explain.secureBoot.title": "Ce panneau n’exécute que des logiciels signés",
   "explain.secureBoot.fix": "Le démarrage sécurisé est activé sur sa puce. Kiln ne peut donc pas démarrer sur ce panneau.",
   "explain.unknownPanel.title": "Ce panneau n’est pas reconnu par Kiln",

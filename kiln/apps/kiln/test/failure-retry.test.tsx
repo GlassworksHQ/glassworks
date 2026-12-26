@@ -39,7 +39,7 @@ describe('Try again after a failed write', () => {
     // what happened, then how to fix it in its own callout (#672)
     expect(document.querySelector('main .note')?.textContent).toBe('This attempt wrote nothing; an earlier try did.');
     expect(screen.getByRole('group', { name: 'How to fix it' }).textContent)
-      .toBe('How to fix itUnplug it, hold the recovery button on the board first, then plug it in and keep holding for 10 seconds. Then use Undo with your backup.');
+      .toBe('How to fix itUnplug it, repeat the recovery steps on the Connect screen with a data cable, and check the one-time USB driver setup on Windows or Linux. Then use Undo with your backup.');
     expect(screen.getAllByRole('button', { name: 'Undo with your backup' })[0]!.className).toMatch(/ember/);
     expect(s.store.state.failure).toMatchObject({ at: 1, wrote: true });
     s.close();

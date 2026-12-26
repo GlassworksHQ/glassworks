@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Stäng andra webbläsarflikar eller Android-verktyg som använder panelen (eller kör \"adb kill-server\") och försök igen. I Windows kontrollerar du att panelen har drivrutinen WinUSB.",
   "explain.otherProgram.fix": "Stäng andra webbläsarflikar eller Android-verktyg som använder panelen (eller kör \"adb kill-server\") och försök igen.",
   "explain.notFound.title": "Ingen panel i återställningsläge",
-  "explain.notFound.fix": "Koppla ur den, håll först in återställningsknappen på kretskortet, anslut den sedan och fortsätt hålla i 10 sekunder.",
+  "explain.notFound.fix": "Koppla ur den, upprepa återställningsstegen på skärmen Anslut med en datakabel och kontrollera engångsinstallationen av USB-drivrutinen på Windows eller Linux.",
   "explain.secureBoot.title": "Den här panelen kör bara signerad programvara",
   "explain.secureBoot.fix": "Dess krets har säker start aktiverad, så Kiln kan inte starta på den.",
   "explain.unknownPanel.title": "Kiln känner inte igen den här panelen",

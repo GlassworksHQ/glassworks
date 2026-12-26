@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Close any other browser tab or Android tool using the panel (or run \"adb kill-server\"), then try again. On Windows, check the panel has the WinUSB driver.",
   "explain.otherProgram.fix": "Close any other browser tab or Android tool using the panel (or run \"adb kill-server\"), then try again.",
   "explain.notFound.title": "No panel in recovery mode",
-  "explain.notFound.fix": "Unplug it, hold the recovery button on the board first, then plug it in and keep holding for 10 seconds.",
+  "explain.notFound.fix": "Unplug it, repeat the recovery steps on the Connect screen with a data cable, and check the one-time USB driver setup on Windows or Linux.",
   "explain.secureBoot.title": "This panel only runs signed software",
   "explain.secureBoot.fix": "Its chip has secure boot enabled, so Kiln can't start on it.",
   "explain.unknownPanel.title": "This isn't a panel Kiln recognizes",

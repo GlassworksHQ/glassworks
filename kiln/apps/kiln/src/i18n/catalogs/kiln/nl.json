@@ -78,7 +78,7 @@
   "explain.claimed.fix": "Sluit andere browsertabbladen of Android-tools die het paneel gebruiken (of voer \"adb kill-server\" uit) en probeer het opnieuw. Controleer op Windows of het paneel het WinUSB-stuurprogramma heeft.",
   "explain.otherProgram.fix": "Sluit andere browsertabbladen of Android-tools die het paneel gebruiken (of voer \"adb kill-server\" uit) en probeer het opnieuw.",
   "explain.notFound.title": "Geen paneel in herstelmodus",
-  "explain.notFound.fix": "Koppel het los, houd eerst de herstelknop op de printplaat ingedrukt, sluit het dan aan en blijf 10 seconden drukken.",
+  "explain.notFound.fix": "Koppel het los, herhaal de herstelstappen op het scherm Verbinden met een datakabel en controleer op Windows of Linux de eenmalige installatie van het USB-stuurprogramma.",
   "explain.secureBoot.title": "Dit paneel draait alleen ondertekende software",
   "explain.secureBoot.fix": "De chip heeft secure boot aan, dus Kiln kan er niet op starten.",
   "explain.unknownPanel.title": "Kiln herkent dit paneel niet",

@@ -54,14 +54,14 @@ describe('a failure, in words', () => {
 
   it('a closed device list, with no earlier write: nothing was written', () => {
     const f = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none');
-    expect(f.body).toBe('Nothing was written. Unplug it, hold the recovery button on the board first, then plug it in and keep holding for 10 seconds.');
+    expect(f.body).toBe('Nothing was written. Unplug it, repeat the recovery steps on the Connect screen with a data cable, and check the one-time USB driver setup on Windows or Linux.');
     expect(f.wrote).toBe(false);
   });
 
   it('after an earlier try wrote, an attempt that wrote nothing says so, and keeps Undo', () => {
     const closed = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none', false, 'written');
     expect(closed.title).toBe('No panel in recovery mode');
-    expect(closed.body).toBe('This attempt wrote nothing; an earlier try did. Unplug it, hold the recovery button on the board first, then plug it in and keep holding for 10 seconds. Then use Undo with your backup.');
+    expect(closed.body).toBe('This attempt wrote nothing; an earlier try did. Unplug it, repeat the recovery steps on the Connect screen with a data cable, and check the one-time USB driver setup on Windows or Linux. Then use Undo with your backup.');
     expect(closed.wrote).toBe(true);
     expect(closed.tips[0]![0]).toMatch(/Recovery mode still works/);
     const step2 = explain(new Error('transferIn: the device was disconnected'), 2, 'none', false, 'written');
@@ -72,7 +72,7 @@ describe('a failure, in words', () => {
 
   it('after the apps were given back (or partly), says so, not that software was written, and keeps Undo', () => {
     const f = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none', false, 'apps');
-    expect(f.body).toBe('This attempt wrote nothing; the panel\'s apps were changed earlier. Unplug it, hold the recovery button on the board first, then plug it in and keep holding for 10 seconds. Then use Undo with your backup.');
+    expect(f.body).toBe('This attempt wrote nothing; the panel\'s apps were changed earlier. Unplug it, repeat the recovery steps on the Connect screen with a data cable, and check the one-time USB driver setup on Windows or Linux. Then use Undo with your backup.');
     expect(f.wrote).toBe(true);
   });
 
