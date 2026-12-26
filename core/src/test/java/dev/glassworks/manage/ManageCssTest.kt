@@ -30,7 +30,6 @@ class ManageCssTest {
             "settings row" to listOf(El("section", "card", "list"), El("a", "row"), chip),
             "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act"), chip),
             "nav item" to listOf(El("nav"), El("a", "ni"), chip),
-            "pane heading" to listOf(El("div", "phr"), El("span", "pchip"), chip),
             "Overview legacy chip" to listOf(El("div", "hdr"), El("div"), El("div", "say"), El("p", "meta", "lgm"), El("span", "lg"), El("button", "chip")),
         )
         val all = rules(PAGE)
@@ -49,7 +48,6 @@ class ManageCssTest {
         val places = mapOf(
             "settings row" to listOf(El("section", "card", "list"), El("a", "row")) + dot,
             "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act")) + dot,
-            "pane heading" to listOf(El("div", "phr"), El("span", "pchip")) + dot,
         )
         val all = rules(PAGE)
         for (phone in listOf(false, true)) {

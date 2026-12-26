@@ -45,7 +45,6 @@
   "radio.change": "Changer le mode",
   "radio.child": "Enfant · le réseau lui attribue le rôle de routeur au bout de quelques minutes",
   "radio.childShort": "connecté{net}, deviendra routeur dans quelques minutes",
-  "radio.choose": "Choisis un mode radio",
   "radio.connectDaemon": "démarrage : connexion à zigbeed",
   "radio.connected": "Connecté maintenant",
   "radio.continue": "Continuer",
@@ -265,5 +264,11 @@
   "radio.zhaShortScan": "Dans Home Assistant, ajoute ZHA en choisissant le type de radio EZSP et ce chemin de port série. Scanne ensuite le code pour appairer des appareils.",
   "radio.zhaTcpFor": "Pour ZHA (EZSP sur TCP)",
   "radio.zigbeeFor": "Pour ZHA ou Zigbee2MQTT",
-  "radio.zigbeeRepeater": "Répéteur Zigbee"
+  "radio.zigbeeRepeater": "Répéteur Zigbee",
+  "radio.setup.title": "Utiliser la radio intégrée ?",
+  "radio.setup.zigbee": "Pour les lampes, boutons et capteurs Zigbee.",
+  "radio.setup.thread": "Pour les appareils Matter qui utilisent Thread.",
+  "radio.setup.threadJoins": "Rejoint le réseau Thread que tu as déjà.",
+  "radio.setup.off": "La laisser désactivée",
+  "radio.setup.off.detail": "Tu pourras changer ça plus tard."
 }

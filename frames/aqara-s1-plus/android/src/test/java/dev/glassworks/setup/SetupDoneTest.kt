@@ -12,6 +12,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import dev.glassworks.ui.Mockup
 import java.time.Duration
 
@@ -65,6 +66,64 @@ class SetupDoneTest {
         assertEquals(1, closed)
     }
 
+    /** Its Continue plays the last plate becoming the dashboard, and closes the preview with it. */
+    @Test
+    fun aPreviewsContinueOpensTheDashboardAndCloses() {
+        val s = overlay(preview = true)
+        var closed = 0
+        s.onClosePreview = { closed++; s.hide() }
+        after(2)
+        SetupEyes.button(s, "Continue").performClick()
+        after(3)
+        assertEquals(1, closed)
+        assertFalse(s.isShowing)
+    }
+
+    /** The app starts again first where setup changed something only a start applies: once the last plate lies there. */
+    @Test
+    fun aRestartItNeedsComesOnceInsteadOfTheDashboard() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        var restarts = 0
+        s.finish(SetupOverlay.Model(
+            step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null, haSource = "", panelIp = null, signedIn = false,
+        ), restart = { restarts++ }) {}
+        assertEquals("not before the plate has landed", 0, restarts)
+        after(5)
+        assertEquals(1, restarts)
+        assertTrue("the picture stays until the process goes", s.isShowing)
+    }
+
+    /** Done waits for the dashboard behind it, and gives way where that has something of its own to say. */
+    @Test
+    fun doneWaitsForTheDashboard() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        var state = SetupOverlay.PageState.LOADING
+        s.page = { state }
+        val m = SetupOverlay.Model(
+            step = SetupFlow.SIGNIN, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null, haSource = "", panelIp = null, signedIn = false,
+        )
+        s.finish(m) {}
+        after(10)
+        assertTrue("still loading", s.isShowing)
+        state = SetupOverlay.PageState.READY
+        after(3)
+        assertFalse(s.isShowing)
+        state = SetupOverlay.PageState.STUCK
+        s.finish(m) {}
+        after(3)
+        assertFalse("no network: the screen behind says so", s.isShowing)
+        state = SetupOverlay.PageState.LOADING
+        s.finish(m) {}
+        after(40)
+        assertFalse("not forever", s.isShowing)
+    }
+
     /** The relays (#3524) stay away while the panel is being set up, not when a set-up panel only lost its Wi-Fi. */
     @Test
     fun aLostWifiOnASetUpPanelIsNotSettingUp() {
@@ -82,5 +141,37 @@ class SetupDoneTest {
         assertTrue("a new panel", at(SetupFlow.WIFI))
         assertFalse("set up, lost its Wi-Fi", at(SetupFlow.WIFI, SetupFlow.HA, SetupFlow.SIGNIN))
         assertTrue("a later step", at(SetupFlow.SIGNIN, SetupFlow.WIFI, SetupFlow.HA))
+    }
+
+    /** Wi-Fi goes while the last plate becomes the dashboard: setup is back, with all its words and buttons. */
+    @Test
+    fun setupThatComesBackWhileItUnfoldsHasItsWords() {
+        // Frames 16 ms apart: by itself a test's animation runs to its end at once.
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        fun frames(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
+        for (touch in listOf(true, false)) for (ms in listOf(1_350L, 1_500L, 1_800L, 2_100L, 2_300L)) {
+            val a = Mockup.activity()
+            val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            val m = SetupOverlay.Model(
+                step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+                haUrl = null, haSource = "", panelIp = "192.0.2.10", signedIn = false,
+            )
+            s.render(m)
+            Mockup.idle()
+            s.finish(m) {}
+            frames(ms)
+            assertTrue("$ms ms: still there", s.isShowing)
+            if (ms > 1_300L) assertTrue("$ms ms: its words are on their way out", SetupEyes.up(Mockup.label(s, "You're all set")).fold(1f) { k, v -> k * v.alpha } < 1f)
+            s.render(m.copy(step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)))
+            frames(3_000)
+            assertTrue("$ms ms: up", s.isShowing)
+            val words = SetupEyes.shown(s).filter { it.text.isNotBlank() }.toList()
+            assertTrue("$ms ms: words", words.isNotEmpty())
+            for (t in words) assertEquals("$ms ms, touch $touch: '${t.text}' in ${SetupEyes.up(t).map { "${it.javaClass.simpleName} ${it.alpha}" }.toList()}", 1f, SetupEyes.up(t).fold(1f) { k, v -> k * v.alpha }, 0f)
+            frames(5_000)
+            assertTrue("$ms ms: the end that was called off doesn't come", s.isShowing)
+        }
     }
 }

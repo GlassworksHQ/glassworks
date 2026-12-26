@@ -264,11 +264,11 @@ class RadioSectionView(
         setTextColor(SetupStyle.TX)
         setHintTextColor(SetupStyle.FA)
         hint = radioText("radio.pasteHint")
+        setSingleLine() // before the type: after it, it would show the dataset, its network key too, in place of the dots
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         typeface = Inter.typeface(context, SetupStyle.REGULAR, 15f) // password fields default to monospace
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        setSingleLine()
         background = s.glass(14f)
         setPadding(s.px(14f), s.px(10f), s.px(14f), s.px(10f))
         setOnFocusChangeListener { v, has -> if (has) onFieldFocus?.invoke(v) }

@@ -46,11 +46,19 @@ internal class Server(port: Int, private val handle: (Request) -> Response) : Au
         for (out in streams) try {
             synchronized(out) { out.write(bytes); out.flush() }
         } catch (_: IOException) {
-            streams -= out
+            closeStream(out)
         }
     }
 
-    override fun close() = socket.close()
+    private fun closeStream(out: OutputStream) {
+        streams -= out
+        try { out.close() } catch (_: IOException) {}
+    }
+
+    override fun close() {
+        socket.close()
+        streams.forEach(::closeStream)
+    }
 
     private fun serve(s: Socket) {
         s.soTimeout = 10_000
@@ -74,6 +82,7 @@ internal class Server(port: Int, private val handle: (Request) -> Response) : Au
             out.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n\r\nevent: hello\ndata:\n\n".toByteArray())
             out.flush()
             streams += out
+            if (socket.isClosed) closeStream(out) // Shutdown raced the handshake.
             return
         }
         val query = target.substringAfter('?', "").split('&').filter { '=' in it }

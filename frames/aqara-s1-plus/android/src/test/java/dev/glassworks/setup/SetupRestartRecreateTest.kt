@@ -43,6 +43,14 @@ class SetupRestartRecreateTest {
 
     private fun GeckoPinHarness.setupTexts(): List<String> = setupTexts(activity)
 
+    /** Past "There it is", which asks no sign-in and takes one tap. */
+    private fun GeckoPinHarness.thatsMyHome() {
+        val root = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
+        val b = views(root).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "That's my home" }
+        b.performClick()
+        advance(500)
+    }
+
     private fun setupTexts(a: android.app.Activity): List<String> {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
         val s = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SetupOverlay>().single()
@@ -64,9 +72,11 @@ class SetupRestartRecreateTest {
         it.markSetupUpAtRestart(true)
     }).use { h ->
         h.advance(2_000)
+        h.thatsMyHome()
         assertTrue("after the restart: ${h.setupTexts()}", SetupOverlay.SIGNIN_CHECKING in h.setupTexts())
         h.controller.recreate()
         h.advance(2_000)
+        h.thatsMyHome()
         assertTrue("recreated: ${h.setupTexts()}", SetupOverlay.SIGNIN_CHECKING in h.setupTexts())
     }
 
@@ -76,6 +86,7 @@ class SetupRestartRecreateTest {
         it.markSetupUpAtRestart(true)
     }).use { h ->
         h.advance(2_000)
+        h.thatsMyHome()
         assertTrue("after the restart: ${h.setupTexts()}", SetupOverlay.SIGNIN_CHECKING in h.setupTexts())
         val saved = Bundle()
         h.controller.pause().saveInstanceState(saved)
