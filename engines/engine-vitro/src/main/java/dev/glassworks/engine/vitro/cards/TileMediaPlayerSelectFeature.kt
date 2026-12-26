@@ -232,18 +232,6 @@ internal fun TileCardView.buildMediaPlayerDropdownFeature(
     return box
 }
 
-/** [tv]'s line in a `<button>`, px, and how much of it is over the baseline: taller where another font draws the text too, as with Hebrew. */
-private fun buttonLine(tv: TextView): Pair<Int, Float> = normalLineOf(tv).let { (line, above) -> maxOf(buttonLinePx(tv), line) to above }
-
-/** Makes [tv] as high as its line ([buttonLine]); [placeButtonLines] puts it in place. */
-private fun takeButtonLine(tv: TextView) {
-    val line = buttonLine(tv).first
-    val lp = tv.layoutParams
-    if (lp.height == line) return
-    lp.height = line
-    tv.layoutParams = lp
-}
-
 /**
  * Puts the shown ones of [lines], a label over its value in [box], on GeckoView's baselines: the lines stand in the middle of the feature's
  * row, which starts at a part of a px at some densities (half a one at 1.5x, [CssColumn]), and each baseline is rounded once from [card]'s

@@ -12,6 +12,8 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.hebrewLine
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
@@ -252,6 +254,36 @@ class CssColumnTest {
                 menu.setLabel("Fan mode")
                 assertEquals("$dpi dpi, $picked", listOf(line(own), line(14f)), heights())
             }
+        }
+    }
+
+    /** A Hebrew option in an English More Info: both lines are as high as their fonts make them, nothing of them is cut, and Latin letters after it have their own again. */
+    @Test fun aMenusLinesHaveRoomForHebrewOnAnEnglishPage() {
+        val hebrew = "\u05D8\u05DC\u05D5\u05D5\u05D9\u05D6\u05D9\u05D4"
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            val ctx = at(dpi)
+            val menu = HaControlSelectMenu(ctx, "mdi:fan", "Fan mode")
+            activity.setContentView(menu, ViewGroup.LayoutParams(ctx.px(160f), ctx.px(48f)))
+            val (label, value) = all(menu).filterIsInstance<TextView>()
+            val options = listOf("he" to hebrew, "en" to "Auto")
+            fun bind(picked: String, name: String): List<Int> {
+                menu.bind(options, picked, true)
+                menu.setLabel(name)
+                ShadowLooper.idleMainLooper()
+                menu.measure(MeasureSpec.makeMeasureSpec(ctx.px(160f), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(48f), MeasureSpec.EXACTLY))
+                menu.layout(0, 0, menu.measuredWidth, menu.measuredHeight)
+                return listOf(label.height, value.height)
+            }
+            val latin = bind("en", "Fan mode")
+            val both = bind("he", hebrew)
+            // HA's `<button>`: Noto Sans Hebrew's ascent and descent, each rounded out (30 and 26 px at 1.5x).
+            assertEquals("$dpi dpi", listOf(label, value).map { hebrewLine(hebrew, it.textSize)!!.sum() }, both)
+            for (tv in listOf(label, value)) {
+                val (above, below) = hebrewLine(hebrew, tv.textSize)!!
+                assertTrue("$dpi dpi: over the letters", tv.drawnBaseline >= above)
+                assertTrue("$dpi dpi: under them", tv.height - tv.drawnBaseline >= below)
+            }
+            assertEquals("$dpi dpi: Latin again", latin, bind("en", "Fan mode"))
         }
     }
 }
