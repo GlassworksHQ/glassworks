@@ -705,7 +705,6 @@
     "summary": "collapsible sections",
     "input": "checkboxes",
     "area": "image maps",
-    "ha-alert": "HA's alert boxes",
     "ha-qr-code": "QR codes",
     "ha-svg-icon": "raw SVG icons"
   },

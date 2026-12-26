@@ -1131,16 +1131,16 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend(icon({ color: "hsla(0, 100%, 50% / 50%)" }), "elements[0].style.color");
     frontend(icon({ transform: "scale(2, 1) rotate(45deg)" }), "elements[0].style.transform");
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
-    frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
+    frontend({ type: "markdown", content: "<ha-alert><video></video></ha-alert>" }, "`<video>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
     for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
       for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
-        frontend({ type: "markdown", content }, "Markdown alerts");
+        native({ type: "markdown", content });
       }
     }
     for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
-      frontend({ type: "markdown", content }, "Markdown alerts");
+      native({ type: "markdown", content });
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {

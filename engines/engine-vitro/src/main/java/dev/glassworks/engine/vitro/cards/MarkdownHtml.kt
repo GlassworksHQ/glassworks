@@ -27,6 +27,12 @@ class MdNode(val tag: String, val attrs: Map<String, String> = emptyMap(), val t
         return child
     }
 
+    internal fun replaceChild(index: Int, child: MdNode) {
+        children[index].parent = null
+        child.parent = this
+        children[index] = child
+    }
+
     /** Element children only (text nodes don't count for `:first-child` and friends). */
     fun elementChildren(): List<MdNode> = children.filter { !it.isText }
 

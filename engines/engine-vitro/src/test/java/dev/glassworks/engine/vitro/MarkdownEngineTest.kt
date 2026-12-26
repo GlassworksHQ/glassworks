@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ClockCardView
+import dev.glassworks.engine.vitro.cards.MarkdownAlerts
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MarkedLite
@@ -51,6 +52,44 @@ import kotlin.math.roundToInt
 @Config(sdk = [34], application = Application::class)
 class MarkdownEngineTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    @Test
+    fun markdownAlertsUseOnlyTheSanitizedTree() {
+        val root = MdHtml.parse(
+            """<ha-alert alert-type="warning" title="A &amp; B" dismissable narrow style="display:none" onclick="bad()">""" +
+                """<a href="java&#115;cript:bad()" slot="action" target="_blank">Bad</a>""" +
+                """<img src="data:text/html,bad" onerror="bad()"><a href="/safe">Safe</a></ha-alert>""",
+        )
+        val alert = root.elementChildren().single()
+        assertEquals(mapOf("alert-type" to "warning", "title" to "A & B"), alert.attrs)
+        assertEquals(mapOf("target" to "_blank"), alert.children[0].attrs)
+        assertTrue(alert.children[1].attrs.isEmpty())
+        assertEquals(mapOf("href" to "/safe"), alert.children[2].attrs)
+    }
+
+    @Test
+    fun rejectedAlertUrlsStayEmptyEvenWithDuplicatesAndNamedSpaces() {
+        val alert = MdHtml.parse(
+            """<ha-alert><a href="javascript:bad()" href="/second">Go</a><img src="" src="/other">""" +
+                """<a href="&nbsp;/hidden">Hidden</a><a href="&#47;local?a=1&amp;b=2">Safe</a></ha-alert>""",
+        ).elementChildren().single()
+        assertTrue(alert.children.take(3).all { it.attrs.isEmpty() })
+        assertEquals("/local?a=1&b=2", alert.children.last().attrs["href"])
+    }
+
+    @Test
+    fun githubAlertsFlattenBlocksAndRemoveOnlyTheMarker() {
+        val root = MdHtml.fromMarkdown(
+            "> [!NOTE]\n> <ha-icon icon=\"mdi:home\"></ha-icon> **Door**\n> open\n>\n> - A\n> - B\n>\n" +
+                "> ~~~\n> code\n> ~~~\n\n> **[!tip] Save**\n\n> [!IMPORTANT]\n> I\n\n> [!WARNING]\n> W\n\n> [!caution]\n> C",
+        )
+        MarkdownAlerts.convert(root)
+        val alerts = root.elementChildren()
+        assertEquals(listOf("info", "success", "info", "warning", "error"), alerts.map { it.attrs["alert-type"] })
+        assertEquals(listOf("strong", "li", "li", "code"), alerts.first().elementChildren().map { it.tag })
+        assertEquals("Save", alerts[1].elementChildren().single().textContent())
+        assertTrue(alerts.all { "title" !in it.attrs })
+    }
 
     private fun context(haConfig: JSONObject = JSONObject()) = VitroCardContext(
         context = activity,
