@@ -35,7 +35,7 @@ internal object CardModLayer {
         val background = layer["background-color"] ?: layer["background"] ?: return null
         val content = layer["content"] ?: return null
         if (content == "none" || content == "normal" || layer["position"] != "absolute" || (layer["z-index"]?.toIntOrNull() ?: 0) >= 0) return null
-        return background.takeIf { covers(layer) && stacks(card, vars) }
+        return background.takeIf { plain(layer) && covers(layer) && stacks(card, vars) }
     }
 
     /** Adds [body]'s declarations: the last one wins, or the last `!important` one. */
@@ -53,6 +53,11 @@ internal object CardModLayer {
             if (name == "inset") for ((i, side) in SIDES.withIndex()) into[side] = into.getValue(name).split(' ').filter { it.isNotEmpty() }.let { v -> v.getOrNull(i) ?: v.getOrNull(i - 2) ?: v[0] }
         }
     }
+
+    /** Whether its color shows as written: nothing hides, fades, moves or blends the layer. */
+    private fun plain(layer: Map<String, String>): Boolean =
+        PLAIN.all { (name, none) -> layer[name].let { it == null || it == none } } && layer["display"] != "none" &&
+            layer["opacity"].let { it == null || it == "100%" || (it.toFloatOrNull() ?: 0f) >= 1f }
 
     private fun covers(layer: Map<String, String>): Boolean {
         fun near(side: String) = layer[side]?.let { if (it == "0") 0f else PX.matchEntire(it)?.groupValues?.get(1)?.toFloatOrNull() }?.let { it in 0f..EDGE } == true
@@ -76,5 +81,6 @@ internal object CardModLayer {
     private val IMPORTANT = Regex("""\s*!\s*important\s*$""")
     private val PX = Regex("""([\d.]+)px""")
     private val LESS = Regex("""calc\(\s*100%\s*-\s*([\d.]+)px\s*\)""")
+    private val PLAIN = mapOf("visibility" to "visible", "transform" to "none", "filter" to "none", "mix-blend-mode" to "normal")
     private val SIDES = listOf("top", "right", "bottom", "left")
 }

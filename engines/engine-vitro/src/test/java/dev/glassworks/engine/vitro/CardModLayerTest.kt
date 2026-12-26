@@ -66,6 +66,17 @@ class CardModLayerTest {
         }
     }
 
+    /** A tint at `opacity: 0.1` isn't the card's full color, and one that isn't displayed is none at all. */
+    @Test fun aLayerThatDoesntShowAsWrittenIsntTheFill() {
+        for (not in listOf("opacity: 0.1", "opacity: 10%", "opacity: 0", "display: none", "visibility: hidden", "transform: translateX(-100%)", "filter: blur(20px)", "mix-blend-mode: overlay")) {
+            assertEquals(not, "ffff0000", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed $not; }"))
+        }
+        for (still in listOf("opacity: 1", "opacity: 100%", "display: block", "visibility: visible", "transform: none", "filter: none", "mix-blend-mode: normal")) {
+            assertEquals(still, "ff0000ff", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed $still; }"))
+        }
+        assertEquals("the later one", "ff0000ff", fill("ha-card { $stacks background: red; } ha-card::before { background: blue; $placed opacity: 0; } ha-card::before { opacity: 1; }"))
+    }
+
     /** One that lets something through lies on the card's own color, and one Vitro can't draw takes that with it: both rules or neither. */
     @Test fun seeThroughAndUnreadable() {
         assertNear("over the card's own", 0xFF7F0080.toInt(), fill("ha-card { $stacks background: rgb(255, 0, 0); } ha-card::before { background: rgba(0, 0, 255, 0.5); $placed }"))
