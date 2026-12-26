@@ -725,7 +725,7 @@ class SetupOverlay(
         if (welcomeUp) welcome.gone()
         stage.alpha = seen
         wifiHere.password.forget()
-        words.forget()
+        stopMoves()
         super.onDetachedFromWindow()
     }
 
@@ -1064,7 +1064,14 @@ class SetupOverlay(
         }
     }
 
+    private fun stopMoves() {
+        if (measures.isInitialized()) measures.value.end()
+        words.settle()
+        words.forget()
+    }
+
     fun hide() {
+        stopMoves()
         cancelFinish()
         panes.forgetPreview()
         shards?.forgetPreview()
@@ -1098,7 +1105,7 @@ class SetupOverlay(
     /** Off the screen: the dashboard is there. */
     private fun gone() {
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
-        words.forget()
+        stopMoves()
         code = null
         phone = null
         held = null

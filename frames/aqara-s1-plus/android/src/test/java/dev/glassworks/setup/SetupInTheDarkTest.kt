@@ -58,6 +58,29 @@ class SetupInTheDarkTest {
         step = step, done = done.toSet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"), haUrl = url, haSource = "mdns", panelIp = "192.0.2.10", signedIn = signedIn, homeChosen = true)
     private fun render(m: SetupOverlay.Model) { s.render(m); pass(100) }
 
+    @Test fun hidingMidStepSettlesTheWords() {
+        android.provider.Settings.Global.putFloat(a.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        render(at(SetupFlow.SIGNIN, SetupFlow.WIFI))
+        pass(2000)
+        s.render(at(SetupFlow.WIFI))
+        val moving = SetupEyes.shown(s).flatMap { SetupEyes.up(it).takeWhile { v -> v !== s } }.filter { it.alpha == 0f }.toList()
+        assertTrue("caught the start of the move", moving.isNotEmpty())
+        s.hideNow()
+        assertTrue("all the words are ready for next time", moving.all { it.alpha == 1f && it.translationX == 0f && it.translationY == 0f })
+    }
+
+    @Test fun hidingStopsTheMeasurementAndRestoresBothLayers() {
+        render(at(SetupFlow.SIGNIN, SetupFlow.WIFI).copy(preview = true))
+        val lamp = SetupEyes.stage(s).lamp!!
+        val before = s.can
+        assertTrue(s.measure("light", setOf(SetupMove.LIGHT), .8f, 1700, "lamp"))
+        s.hide()
+        assertEquals(before, s.can)
+        assertEquals(dev.glassworks.ui.Uplight.Draws.BOTH, lamp.draws)
+        pass(4500)
+        assertFalse(lamp.spreads)
+    }
+
     private val canvas by lazy { Canvas(Bitmap.createBitmap(counter.width, counter.height, Bitmap.Config.ARGB_8888)) }
 
     private fun draws(ms: Long): Int {
