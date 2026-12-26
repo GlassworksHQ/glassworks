@@ -14,6 +14,8 @@ HA is the brain, ESPHome is the wire, the dashboard is the UI, and nothing gets 
 4. **Boot patch, root helper, radio, or `frames/aqara-s1-plus/tools/root` changes require real-panel verification before merge.** Say so in the PR.
 5. **Shared dev panel etiquette:** check installed version and radio mode before modifying it, and restore it afterward.
 
+On METIS, use the [shared build queue](docs/ci.md#sharing-metis) for Gradle.
+
 ## Process & voice
 
 - **Agent time:** Batch related tests with repeated `--tests` on one Gradle task. Verify each class ran. On METIS in Ubuntu-24.04, `~/bin/gw-vitro-test ClassA ClassB` queues and checks exact engine-vitro classes. Wait on job handles or PR notifications while doing independent work. Avoid polling and detached log followers.
