@@ -438,7 +438,10 @@ class CardShadowsTest {
         cards[0].alpha = 0.5f
         frame()
         val bmp = picture()
-        assertTrue("where it would be", apart(bmp.getPixel(940, 1100), bmp.getPixel(second.centerX(), second.top + 3)) > 60)
+        // Between the two, where the second would be without being shifted: the first one's ring, half as strong, on the page.
+        val (page, ring) = bmp.getPixel(940, 1100) to bmp.getPixel(second.centerX(), second.top + 3)
+        val half = listOf((Color.red(page) + 255) / 2f, Color.green(page) / 2f, Color.blue(page) / 2f)
+        for ((want, got) in half.zip(listOf(Color.red(ring), Color.green(ring), Color.blue(ring)))) assertEquals("the ring where the second card would be: $half", want, got.toFloat(), 2f)
     }
 
     private val many = 60
