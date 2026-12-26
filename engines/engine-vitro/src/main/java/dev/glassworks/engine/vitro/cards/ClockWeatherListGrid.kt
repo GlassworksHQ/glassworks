@@ -18,6 +18,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
 import kotlin.math.max
@@ -56,8 +57,8 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
     private val trackPath = android.graphics.Path()
     /** `--cwc-list-row-height` (28 px): the icon column, and every row's least height. */
     private val iconCol = ctx.px(28f)
-    /** `grid-auto-rows: minmax(row-height, auto)`: 28 px, or the row's text when a larger font scale needs more. */
-    private var rowH = iconCol
+    /** `grid-auto-rows: minmax(row-height, auto)`: 28 px uncut, or the row's text when a larger font scale needs more. */
+    private var rowPx = 28f * ctx.dp
     /**
      * The max-content columns, px, at the texts' widths in Gecko's advances, as Gecko sizes them: whole-px columns
      * (Android's advances, each text rounded up) put the w150 lows, the bar and today's dot a device px right of HA's.
@@ -100,10 +101,11 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         col1 = labels.maxOfOrNull(::exact) ?: 0f
         col3 = lows.maxOfOrNull(::exact) ?: 0f
         col5 = highs.maxOfOrNull(::exact) ?: 0f
-        rowH = max(iconCol, (labels + lows + highs).maxOfOrNull { it.measuredHeight } ?: 0)
+        rowPx = max(28f * ctx.dp, ((labels + lows + highs).maxOfOrNull { it.measuredHeight } ?: 0).toFloat())
         icons.forEach { it.measure(MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(iconCol, MeasureSpec.EXACTLY)) }
         val rows = bars?.size ?: model.listCount
-        setMeasuredDimension(w, rows * rowH)
+        exacts.set(this, rows * rowPx)
+        setMeasuredDimension(w, ExactOrigin.roundHalfUp((rows * rowPx).toDouble()))
     }
 
     private val gap get() = 8f * ctx.dp
@@ -123,16 +125,17 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         shiftY = (exacts.top(this, card) - actual).coerceIn(-2f, 2f)
         // The grid's columns run from inline-start: mirrored under RTL.
         val rtl = pageRtl(this)
-        // All three text columns share the same font. Snap their baseline once from the
+        // All three text columns share the same font. Snap their baseline once a row, from the
         // fractional row center, before subtracting TextView's already rounded baseline.
-        val baseline = labels.firstOrNull()?.let {
-            GeckoSnap.centeredBaseline(GeckoSnap.au(shiftY, ctx.dp), GeckoSnap.au(rowH.toFloat(), ctx.dp),
+        fun baseline(row: Int) = labels[row].let {
+            GeckoSnap.centeredBaseline(GeckoSnap.au(shiftY, ctx.dp) + GeckoSnap.au(row * rowPx, ctx.dp), GeckoSnap.au(rowPx, ctx.dp),
                 GeckoSnap.au(it.textSize, ctx.dp), it.paint, ctx.dp)
-        } ?: 0
+        }
         for (i in labels.indices) {
-            val top = shiftY + i * rowH
+            val top = shiftY + i * rowPx
+            val baseline = baseline(i)
             fun place(v: View, x: Int, w: Int = v.measuredWidth, h: Int = v.measuredHeight) {
-                val y = if (v is TextView) baseline + i * rowH - v.baseline else (top + (rowH - h) / 2f).roundToInt()
+                val y = if (v is TextView) baseline - v.baseline else (top + (rowPx - h) / 2f).roundToInt()
                 val left = if (rtl) width - x - w else x
                 v.layout(left, y, left + w, y + h)
             }
@@ -168,7 +171,7 @@ internal class ListGrid(private val card: ClockWeatherCardView, private val bars
         val thickness = max(8f * ctx.dp, iconCol * 0.6f)
         val rows = bars?.size ?: model.listCount
         for (i in 0 until rows) {
-            val cy = shiftY + i * rowH + rowH / 2f
+            val cy = shiftY + i * rowPx + rowPx / 2f
             val x0 = barX.toFloat()
             snapped(rect, x0, cy - thickness / 2f, x0 + barW, cy + thickness / 2f)
             paint.shader = null

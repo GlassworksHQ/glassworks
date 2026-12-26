@@ -2041,7 +2041,8 @@ class ScreenPolicyTest {
         val brighter = brightness.last()
         assertTrue("dim first, then the new light: $brightness", brightness.first() < 0.11f && brighter > 0.3f)
         advance(5_000)
-        assertEquals("nothing older comes after it", brighter, brightness.last(), 0f)
+        assertEquals("nothing older comes after it: $brightness", brightness.sorted(), brightness)
+        assertEquals("and it gets there (#4439)", 1f, brightness.last(), 0f)
         screen.stop()
     }
 
