@@ -289,15 +289,15 @@ internal class EntityRowLayout(
             clipChildren = !v
         }
 
-    private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private var badgePicture: RowBadgePicture? = null
     private var pictureTop = 0
 
-    fun setPicture(ctx: VitroCardContext, url: String?, corners: Float) {
+    fun setPicture(ctx: VitroCardContext, url: String?, entityId: String) {
         if (url == null && badgePicture == null) return
         // The icon (child 0) gives way to a picture loading or shown, and comes back when there's none to draw.
-        (badgePicture ?: EntityRowSupport.RowBadgePicture(this) {
+        (badgePicture ?: RowBadgePicture(this) {
             getChildAt(0)?.visibility = if (badgePicture?.hidesIcon == true) INVISIBLE else VISIBLE
-        }.also { badgePicture = it }).bind(ctx, url, corners)
+        }.also { badgePicture = it }).bind(ctx, url, entityId)
     }
 
     /** An entity's picture fills the 40 px badge, which starts 8 px before the icon: its size and its left edge, px. */

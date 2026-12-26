@@ -256,12 +256,11 @@ internal class MultiEntityRowView(
     }
 
     /** A `state-badge`'s picture. */
-    private inner class Picture(entityId: String) : View(ctx.context) {
-        private val corners = EntityRowSupport.badgeCorners(ctx, entityId)
-        private val badge = EntityRowSupport.RowBadgePicture(this) { inRow { relayout() } }
+    private inner class Picture(private val entityId: String) : View(ctx.context) {
+        private val badge = RowBadgePicture(this) { inRow { relayout() } }
         val url: String? get() = badge.url
         val isDrawn: Boolean get() = badge.hidesIcon
-        fun show(url: String?) = badge.bind(ctx, url, corners)
+        fun show(url: String?) = badge.bind(ctx, url, entityId)
         override fun onDraw(canvas: Canvas) { badge.draw(canvas, 0, 0, width) }
     }
 

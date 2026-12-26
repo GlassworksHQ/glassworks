@@ -220,7 +220,6 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 }
                 // `image`: state-badge's `overrideImage`, over the entity's own picture and any icon.
                 val own = e.raw?.text("image")
-                val corners = if (showIcon) EntityRowSupport.badgeCorners(ctx, e.entity) else 0f
                 val color = e.stateColor ?: cardColor
                 // hui-glance-card: a timestamp state through hui-timestamp-display ("In 3 hours"), else with
                 // `show_last_changed` how long ago the state changed.
@@ -230,7 +229,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 observe(e.entity, { StateDraws.mayWait(config) }) { s ->
                     warn(s == null && ctx.store.isMissing(e.entity))
                     if (warned) {
-                        cell.setPicture(null, 0f)
+                        cell.setPicture(null, e.entity)
                         icon.setIcon("mdi:alert-outline", haWarningColor(ctx))
                         name.setTextIfChanged(HaText.ui("ui.card.common.entity_not_found"))
                         ctx.showTimestampOr(state, null, e.entity)
@@ -241,7 +240,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     }
                     // Set with a picture too, which it shows until one comes.
                     icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
-                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), corners)
+                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), e.entity)
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)
@@ -313,13 +312,13 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
 
 /** One item of a glance: its icon gives way to the entity's picture, a 40 px `state-badge` round the icon's middle. */
 private class GlanceItem(private val ctx: VitroCardContext, private val icon: View) : LinearLayout(ctx.context), DrawsInBox {
-    private var picture: EntityRowSupport.RowBadgePicture? = null
+    private var picture: RowBadgePicture? = null
     private val pictureBox = Rect()
 
-    fun setPicture(url: String?, corners: Float) {
+    fun setPicture(url: String?, entityId: String) {
         if (url == null && picture == null) return
-        (picture ?: EntityRowSupport.RowBadgePicture(this) { icon.visibility = if (picture?.hidesIcon == true) View.INVISIBLE else View.VISIBLE }
-            .also { picture = it }).bind(ctx, url, corners)
+        (picture ?: RowBadgePicture(this) { icon.visibility = if (picture?.hidesIcon == true) View.INVISIBLE else View.VISIBLE }
+            .also { picture = it }).bind(ctx, url, entityId)
     }
 
     /** The picture's box, before there's one too: one that comes later asks for no layout, and the card decides its clip in one. */

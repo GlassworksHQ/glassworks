@@ -437,7 +437,6 @@ class EntitiesCardView(
             val dynamicSwitch = mode.comesAndGoes
             val switchView = if (mode.switches) HaSwitchView(ctx, this@EntitiesCardView) else null
             val alignStart = EntityRowSupport.alignsStateStart(mode, rowCfg.entity)
-            val corners = EntityRowSupport.badgeCorners(ctx, rowCfg.entity)
             val row = EntityRowView(
                 ctx, rowPaint, switchView, allowStateWithSwitch = dynamicSwitch, stateAlignStart = alignStart, badgeInsetAu = badgeInset,
             ).apply {
@@ -472,7 +471,7 @@ class EntitiesCardView(
                 if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
                     syncNested?.invoke(s)
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
-                    row.setPicture(picUrl, corners)
+                    row.setPicture(picUrl, rowCfg.entity)
                     // Set with a picture too: it shows when the picture doesn't (an SVG, a failed load; EntityRowView.drawIcon).
                     row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, null, mode, false))
                     val setsBefore = row.textSets
@@ -574,7 +573,6 @@ class EntitiesCardView(
             row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false
             val badge = control?.badge != false
-            val corners = if (badge) EntityRowSupport.badgeCorners(ctx, rowCfg.entity) else 0f
             if (!badge) iconView.visibility = GONE
 
             row.addView(iconView, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply {
@@ -627,7 +625,7 @@ class EntitiesCardView(
                 if (badge) {
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                     if (picUrl == null) iconView.visibility = VISIBLE
-                    row.setPicture(ctx, picUrl, corners)
+                    row.setPicture(ctx, picUrl, rowCfg.entity)
                 }
                 control?.empty?.let { row.empty = it(s) }
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
