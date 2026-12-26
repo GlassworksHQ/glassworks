@@ -389,6 +389,7 @@ class PocketActivity : Activity() {
 
     /** The home at the address it's reached at now: a page of its own, where the last one was. */
     private fun openThere() {
+        noteReader()
         left = shownPage() ?: left // until a page is there again
         asksHere = false
         failed = false
@@ -432,8 +433,8 @@ class PocketActivity : Activity() {
     /** The page closes, and what opens in its place is found out once the app is in front and on a network. */
     private fun closeForNow() {
         left = shownPage() ?: left
-        // Someone was at it, or read it for longer than a moment: the way to another home isn't open then ([mayMove]).
-        closedInUse = closedInUse || touched || pageShown && !loading.isShowing && !untouched
+        if (touched) closedInUse = true
+        noteReader()
         swipe.stop()
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
@@ -448,12 +449,16 @@ class PocketActivity : Activity() {
         frontSince = SystemClock.elapsedRealtime()
     }
 
+    /** The page goes: someone was at it, or read it for longer than a moment, and the way to another home isn't open then ([mayMove]). */
+    private fun noteReader() { closedInUse = closedInUse || pageShown && !loading.isShowing && !untouched }
+
     /**
      * The phone is on another network, or someone changed the home's addresses. A page that's still good stays: it only goes
      * on at the home's other address once the app comes to the front ([onStart]), or where it can't stay.
      */
     private fun networkChanged() {
         if (!visible) return
+        leaveNetwork() // Android may not have said so yet
         addresses?.changed() // it asks about the Wi-Fi
         if (HomeNetwork.now(this).which != listenedOn) listen()
         if (signsInElsewhere || offer()) return
@@ -471,7 +476,7 @@ class PocketActivity : Activity() {
     private var usedAt: Long? = null
     private val usingIt get() = usedAt?.let { SystemClock.elapsedRealtime() - it < USING_MS } == true
 
-    /** [closeForNow] took a page from someone who was using it, since they came to the app. */
+    /** The app took a page from someone who was using it, since they came to the app ([noteReader]). */
     private var closedInUse = false
 
     private fun used() {
@@ -1226,6 +1231,7 @@ class PocketActivity : Activity() {
             Log.w(TAG, "Pocket: the page's process ${if (killed) "was ended" else "crashed"}; starting it over")
             handler.post {
                 pageGone = true
+                noteReader()
                 handler.removeCallbacks(showAnyway) // it's about the page that went
                 showConnecting(prefs.url)
                 if (visible) open() // in the background, Android would only end it again: as it comes back
