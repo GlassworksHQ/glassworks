@@ -363,6 +363,26 @@ class VitroEngineTest {
         assertTrue("it never opened the fallback", fallback.opens.isEmpty())
     }
 
+    /** Vitro reads the dashboard's address as it goes; the browser under it has to be told, and [started] is what that one has. */
+    @Test
+    fun aNewAddressIsTheBrowsersToTakeOn() {
+        val engine = vitro()
+        openPage(engine)
+        val first = settings
+        settings = settings.copy(secureHosts = listOf("192.0.2.77"), dashboard = "http://192.0.2.77:8123/lovelace/0")
+        openPage(engine)
+        assertEquals("another page tells the browser nothing", first.secureHosts, engine.started!!.secureHosts)
+        val said = mutableListOf<Boolean>()
+        fallback.takesAddress = false
+        engine.readdress(activity) { said += it }
+        assertEquals(first.secureHosts, engine.started!!.secureHosts)
+        fallback.takesAddress = true
+        engine.readdress(activity) { said += it }
+        assertEquals(listOf(false, true), said)
+        assertEquals(2, fallback.readdressed)
+        assertEquals(settings.secureHosts to settings.dashboard, engine.started!!.run { secureHosts to dashboard })
+    }
+
     @Test
     fun enabledConnectsAPortAndRendersWithoutEverOpeningTheFallback() {
         val engine = vitro()

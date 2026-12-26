@@ -195,6 +195,22 @@ class VitroEngine(
     /** The fallback's: GeckoView may have opened (a dashboard Vitro hands to it), and Vitro saves nothing it would lose. */
     override fun beforeRestart(done: () -> Unit) = fallback.beforeRestart(done)
 
+    /**
+     * Vitro asks for the dashboard's address each time it needs it. The browser under it doesn't, which shows Home
+     * Assistant's own pages and the web cards: it has to take on the new one.
+     */
+    override fun readdress(context: Context, done: (Boolean) -> Unit) {
+        val was = startedSettings
+        if (activeInProcess != true || was == null) return fallback.readdress(context, done)
+        val now = settings(context.applicationContext)
+        fallback.readdress(context) { taken ->
+            if (taken) startedSettings = was.copy(secureHosts = now.secureHosts, dashboard = now.dashboard)
+            done(taken)
+        }
+    }
+
+    override val addressOpen: Boolean get() = fallback.addressOpen
+
     /** HA's profile language as Vitro's own connection hears it, live: one listener per engine ([VitroLanguageWatch]). */
     override fun watchLanguage(changed: (String) -> Unit): AutoCloseable = languageWatch.watch(changed)
     private val languageWatch = VitroLanguageWatch()
@@ -209,7 +225,8 @@ class VitroEngine(
         if (!useVitro) return fallback.open(activity, host, background)
 
         val cfg = settings(activity.applicationContext)
-        startedSettings = cfg
+        // The address is still the one the browser under it has, which takes a new one only by [readdress].
+        startedSettings = startedSettings?.let { cfg.copy(secureHosts = it.secureHosts, dashboard = it.dashboard) } ?: cfg
         MdiIcons.init(activity.applicationContext)
         // HA's frontend strings, kept per frontend version and language for a start without HA (HaFrontend).
         HaFrontend.cacheDir = java.io.File(activity.applicationContext.cacheDir, HaPageData.FRONTEND_CACHE)
