@@ -217,8 +217,16 @@ class SizedPictureLoadTest {
     @Test fun aStatesPictureIsReadByItsOwnShape() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val gate = Gate(a.get(), 600)
         gate.await("open", 640 to 360)
-        gate.turns("closed")
-        assertEquals("the last one stays till it's there", 640 to 360, gate.size)
+        val door = java.util.concurrent.CountDownLatch(1)
+        held["/closed.jpg"] = door
+        try {
+            gate.turns("closed")
+            gate.until { "/closed.jpg" in asked }
+            assertTrue("/closed.jpg" in asked)
+            assertEquals("the last one stays till it's there", 640 to 360, gate.size)
+        } finally {
+            door.countDown()
+        }
         gate.await("closed", 640 to 640)
         gate.turns("open")
         gate.await("open again, no larger", 640 to 360)
