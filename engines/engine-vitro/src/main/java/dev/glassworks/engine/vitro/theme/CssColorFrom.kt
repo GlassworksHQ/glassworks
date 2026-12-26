@@ -23,18 +23,18 @@ internal object CssColorFrom {
     private const val LONGEST = 1000
     private val CALL = Regex("""(rgba?|hsla?)\(\s*(from\s.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val FROM = Regex("""\(\s*from\s""", RegexOption.IGNORE_CASE)
-    private val COLOR = Regex("""(?<![\w-])(?:rgba?|hsla?|color-mix)\(""", RegexOption.IGNORE_CASE)
+    private val COLOR = Regex("""/\*[\s\S]*?\*/|(?<![\w-])(?:rgba?|hsla?|color-mix|url)\(""", RegexOption.IGNORE_CASE)
     private val TURNED = Regex("""(hsla?|hwb)\((.*)\)""", RegexOption.DOT_MATCHES_ALL)
     private val BETWEEN = Regex("""[,/\s]+""")
 
-    /** [value] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read, or quoted, stays as it stands. */
+    /** [value] with each color made from another, and each `color-mix()` with one in it, as `#rrggbbaa`. What isn't read stays as it stands, and so does what's quoted, in a `url()` or in a comment: that can have half a color in it. */
     fun fillIn(value: String): String {
         if (!FROM.containsMatchIn(value)) return value
         val quoted = ThemeResolver.quotedChars(value)
         val out = StringBuilder()
         var at = 0
         for (call in COLOR.findAll(value)) {
-            if (call.range.first < at || quoted[call.range.first]) continue
+            if (call.range.first < at || quoted[call.range.first] || call.value.startsWith("/*")) continue
             val end = closing(value, call.range.last, quoted)
             if (end < 0) break
             val css = value.substring(call.range.first, end + 1)
@@ -46,9 +46,6 @@ internal object CssColorFrom {
         }
         return out.append(value, at, value.length).toString()
     }
-
-    /** The same for a theme's style sheet, where a comment can have half a color in it. */
-    fun fillInSheet(css: String): String = if (FROM.containsMatchIn(css)) fillIn(ThemeResolver.stripCssComments(css)) else css
 
     /** Where the bracket [open] in [s] is closed, or -1. */
     private fun closing(s: String, open: Int, quoted: BooleanArray): Int {

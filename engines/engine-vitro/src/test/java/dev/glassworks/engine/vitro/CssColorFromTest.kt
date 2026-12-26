@@ -70,7 +70,8 @@ class CssColorFromTest {
         assertEquals("0px 2px 1px -1px #00000033, 0px 1px 1px 0px #00000024", CssColorFrom.fillIn("0px 2px 1px -1px rgba(from #000000 r g b / 0.2), 0px 1px 1px 0px rgba(from #000 r g b / 0.14)"))
         assertEquals("linear-gradient(90deg, #ffffffff, blue 40%)", CssColorFrom.fillIn("linear-gradient(90deg, HSL(FROM red h s calc(l + 60)), blue 40%)"))
         assertEquals("url(\"/a) (.png\"), #ff0000ff", CssColorFrom.fillIn("url(\"/a) (.png\"), rgb(from red r g b)"))
-        for (same in listOf("color-mix(in srgb, red 20%, black)", "rgba(var(--rgb-x), 0.4)", "url(from here)", "oklch(from red l c h)", "hsl(from red h s min(l, 20)), red", "hsl(from red h s l", "my-rgb(from red r g b)", "url(\"/local/rgb(from red r g b).png\")", "url('/local/hsl(from red h s l).png') center")) assertEquals(same, CssColorFrom.fillIn(same))
+        assertEquals("/* rgb(from */ #ff0000ff", CssColorFrom.fillIn("/* rgb(from */ rgb(from red r g b)"))
+        for (same in listOf("color-mix(in srgb, red 20%, black)", "rgba(var(--rgb-x), 0.4)", "url(from here)", "oklch(from red l c h)", "hsl(from red h s min(l, 20)), red", "hsl(from red h s l", "my-rgb(from red r g b)", "url(\"/local/rgb(from red r g b).png\")", "url('/local/hsl(from red h s l).png') center", "url(/local/rgb(from red r g b).png)", "/* rgb(from red r g b) */ red")) assertEquals(same, CssColorFrom.fillIn(same))
     }
 
     /** A card's own CSS is read by the site and the audit script as well, which don't know these: on no way in. */
@@ -107,6 +108,13 @@ class CssColorFromTest {
         assertEquals("the card's own over it", 0xFF0000FF.toInt(), style("""{"type":"entity","card_mod":{"style":"ha-card { background: blue !important; }"}}""").backgroundColor)
         assertEquals("beside one for something else", 0xFF3C2F5F.toInt(), style("""{"type":"entity","card_mod":{"style":"ha-card { border-width: 1px !important; }"}}""").backgroundColor)
         assertEquals("the whole card's", 0xFF3C2F5F.toInt(), theme("base" to "#6750a4", "card-mod-theme" to "T", "card-mod-card" to "/* rgb(from */ ha-card { background: hsl(from var(--base) h s calc(l - 20)); }").cardBackgroundColor)
+    }
+
+    /** Home Assistant's own reader of a theme's primary color (culori) knows no color made from another: its palette stays the default. */
+    @Test fun thePaletteIsHomeAssistantsDefaultThen() {
+        fun palette(primary: String) = theme("primary-color" to primary).vars.filterKeys { it.startsWith("ha-color-primary-") }
+        assertEquals(palette("var(--no-color-it-reads, #123456)"), palette("hsl(from #6750a4 h s calc(l - 20))"))
+        assertEquals(0xFF3C2F5F.toInt(), theme("primary-color" to "hsl(from #6750a4 h s calc(l - 20))").primaryColor)
     }
 
     private fun theme(vararg vars: Pair<String, String>) = ThemeResolver.resolve(
