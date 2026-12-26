@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -65,14 +66,9 @@ class GroupSpeakersDialogTest {
     @Before fun home() {
         MdiIcons.init(activity)
         MdiIcons.catalogSize()
-        val entities = listOf(
-            entity("media_player.kitchen", "sonos", "Kitchen", "a1", "kitchen"), entity("media_player.bath", "sonos", "Bath speaker", "a2", "bath").put("np", "device"),
-            entity("media_player.den", "sonos", null, "a3", null), entity("media_player.tv", "cast", "TV", null, null),
-            entity("media_player.old", "sonos", "Old one", null, null), entity("media_player.gone", "sonos", "Gone", null, null), entity("sensor.kitchen", "sonos", "Level", null, null),
-        )
         HaDisplay.applyDevices(JSONArray("""[{"id":"a1","name":"One SL"},{"id":"a2","name":"Move"},{"id":"a3","name":"Den speaker"}]"""))
         HaDisplay.applyAreas(JSONArray("""[{"area_id":"kitchen","name":"Kitchen"},{"area_id":"bath","name":"Bathroom"}]"""))
-        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(entities)))
+        registry()
         speaker("media_player.kitchen", "playing", "group_members" to listOf("media_player.kitchen", "media_player.bath", "media_player.elsewhere"))
         speaker("media_player.bath", "paused")
         speaker("media_player.den", "idle")
@@ -84,6 +80,18 @@ class GroupSpeakersDialogTest {
     @After fun close() {
         ShadowDialog.getShownDialogs().forEach { runCatching { it.dismiss() } }
         HaDisplay.reset()
+    }
+
+    /** Home Assistant's registry comes, with [more] in it. */
+    private fun registry(vararg more: JSONObject) {
+        val entities = listOf(
+            entity("media_player.kitchen", "sonos", "Kitchen", "a1", "kitchen"), entity("media_player.bath", "sonos", "Bath speaker", "a2", "bath").put("np", "device"),
+            entity("media_player.den", "sonos", null, "a3", null), entity("media_player.tv", "cast", "TV", null, null),
+            entity("media_player.old", "sonos", "Old one", null, null), entity("media_player.gone", "sonos", "Gone", null, null), entity("sensor.kitchen", "sonos", "Level", null, null),
+        )
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray(entities + more)))
+        store.renotifyAll()
+        idle()
     }
 
     private fun entity(id: String, platform: String, name: String?, device: String?, area: String?) =
@@ -202,6 +210,62 @@ class GroupSpeakersDialogTest {
         assertEquals("one that comes gets one", listOf("kitchen", "den", "gone"), d.rows.keys.map { it.substringAfter('.') })
         d.apply.performClick()
         assertEquals("but was on, so it's in the call", """media_player.join media_player.kitchen ["media_player.bath","media_player.elsewhere"]""", calls.single())
+    }
+
+    /** Just after a start: the dialog is there before Home Assistant's registry is. */
+    @Test fun theRegistryMayComeLater() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()))
+        val d = open()
+        assertEquals(setOf("media_player.kitchen"), d.rows.keys)
+        registry()
+        assertEquals("they come", listOf("kitchen", "bath", "den"), d.rows.keys.map { it.substringAfter('.') })
+        assertEquals("on as the group is", listOf("kitchen", "bath"), d.on())
+        assertEquals("followed from then on, and nothing twice", 1, following)
+        assertTrue("media_player.den" in followed.last())
+        registry(entity("media_player.new", "sonos", "New one", null, null))
+        speaker("media_player.new", "idle")
+        assertEquals("one that's added while it's open", listOf("kitchen", "bath", "den", "new"), d.rows.keys.map { it.substringAfter('.') })
+        d.cancel.performClick()
+        idle()
+        assertEquals(0, following)
+    }
+
+    @Test fun selectAllTakesNobodyOutForBeingLate() {
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()))
+        val d = open()
+        d.selectAll.performClick()
+        d.apply.performClick()
+        answer()
+        assertEquals("before the registry: the group as it is, and no unjoin", listOf("""media_player.join media_player.kitchen ["media_player.bath","media_player.elsewhere"]"""), calls)
+        assertFalse(isOpen)
+        calls.clear()
+        registry()
+        store.applyCompressedEvent(JSONObject("""{"r":["media_player.bath"]}"""))
+        idle()
+        val e = open()
+        e.selectAll.performClick()
+        e.apply.performClick()
+        assertEquals("a member whose state isn't in yet stays; one of another integration goes, as in Home Assistant", """media_player.join media_player.kitchen ["media_player.den","media_player.bath"]""", calls.single())
+    }
+
+    /** `--ha-switch-min-touch-size`, 40 px: 8 px over and under the switch, also in a row that's no taller than it. */
+    @Test fun aTapBesideTheSwitchIsItsOwn() {
+        val d = open()
+        val switch = d.rows.getValue("media_player.den").switch
+        val at = android.graphics.Rect(0, 0, switch.width, switch.height).also { d.offsetDescendantRectToMyCoords(switch, it) }
+        fun tap(y: Int) {
+            val now = android.os.SystemClock.uptimeMillis()
+            for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) MotionEvent.obtain(now, now, a, at.exactCenterX(), y.toFloat(), 0).let { d.dispatchTouchEvent(it); it.recycle() }
+            idle()
+        }
+        val reach = Math.round(8 * activity.resources.displayMetrics.density)
+        for ((y, on) in listOf(at.top - reach to true, at.bottom + reach - 1 to false, at.centerY() to true)) {
+            tap(y)
+            assertEquals("$y", on, switch.isOn)
+        }
+        tap(at.bottom + reach + 2)
+        assertTrue("no further", switch.isOn)
+        assertTrue(isOpen)
     }
 
     private fun join(on: View): View {

@@ -10,12 +10,14 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
@@ -88,6 +90,9 @@ internal object GroupSpeakersDialog {
         val cancel = HaButton(ctx, accent = false).apply { setFooterLabel(HaText.ui("ui.common.cancel")) }
         val apply = HaButton(ctx, accent = true).apply { setFooterLabel(HaText.ui("ui.common.apply")) }
         val error = HaAlert(ctx).apply { visibility = GONE }
+
+        /** Half of the 16 px between two rows, which is theirs: their switches' touch targets reach that far. */
+        private val gap = ctx.px(8f)
         private val list = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val rows = LinkedHashMap<String, SpeakerRow>()
 
@@ -96,25 +101,42 @@ internal object GroupSpeakersDialog {
         private var released = false
         private val ends = ArrayList<() -> Unit>()
 
+        /** The speakers of its integration that Home Assistant's registry names now, [entityId] aside, and what's followed for them. */
+        @Volatile private var mates: List<String> = emptyList()
+        private var follow: (() -> Unit)? = null
+
         init {
-            selectAll.setGuardedClickListener { selected = others(); bind() }
+            selectAll.setGuardedClickListener { selected = others() + members.filter { it in selected && unknown(it) }; bind() }
             cancel.setGuardedClickListener { close() }
             apply.setGuardedClickListener { submit() }
             apply.ignoresEarlyTouches()
             fill(footer(cancel, apply)) {
                 addView(error, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-                addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) })
+                // 24 px under the header and over the body's end, less what's each row's own.
+                addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) - gap; bottomMargin = -gap })
             }
-            val ids = sameIntegration().toSet() + entityId
-            ends += ctx.session.followWhile(ids)
-            ends += ctx.store.subscribeAny { changed -> if (changed.any { it in ids }) ctx.main.post { if (!released) bind() } }
+            ends += ctx.store.subscribeAny { changed -> if (entityId in changed || mates.any { it in changed }) ctx.main.post { if (!released) bind() } }
+            // The registry and its names: they may come after the dialog, or change while it's open.
+            ends += ctx.store.subscribe(EntityStore.DISPLAY_KEY) { ctx.main.post { if (!released) { know(); bind() } } }
+            know()
             bind()
+        }
+
+        /** Who there is, and follows them: the new ones first, so that one in both stays. */
+        private fun know() {
+            val now = sameIntegration()
+            if (follow != null && now == mates) return
+            val before = follow
+            mates = now
+            follow = ctx.session.followWhile(now.toSet() + entityId)
+            before?.invoke()
         }
 
         fun release() {
             released = true
             ends.forEach { it() }
             ends.clear()
+            follow?.invoke()
         }
 
         private fun sameIntegration(): List<String> {
@@ -122,8 +144,14 @@ internal object GroupSpeakersDialog {
             return HaDisplay.registry.filter { (id, e) -> id != entityId && id.startsWith("media_player.") && e.platform == platform }.keys.toList()
         }
 
+        /**
+         * Vitro can't say yet whether [id] is one of [others]: the registry isn't in, or its state. Home Assistant has both before
+         * it shows a page, so its "Select all" is all of its list and nobody else. Here it takes nobody out for being late.
+         */
+        private fun unknown(id: String) = HaDisplay.registry.isEmpty() || id in mates && ctx.store[id] == null && !ctx.store.isMissing(id)
+
         /** The other speakers that can be grouped now. */
-        private fun others(): List<String> = sameIntegration().filter { id -> ctx.store[id]?.let { MediaControlCardView.featuresOf(it) and MediaControlCardView.GROUPING != 0 } == true }
+        private fun others(): List<String> = mates.filter { id -> ctx.store[id]?.let { MediaControlCardView.featuresOf(it) and MediaControlCardView.GROUPING != 0 } == true }
 
         private fun bind() {
             val ids = listOf(entityId) + others()
@@ -134,7 +162,7 @@ internal object GroupSpeakersDialog {
                 for (id in ids) {
                     val row = had[id] ?: SpeakerRow(id)
                     rows[id] = row
-                    list.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (list.childCount > 0) topMargin = ctx.px(16f) })
+                    list.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
             }
             for ((id, row) in rows) row.bind(ctx.store[id], id == entityId || id in selected)
@@ -184,14 +212,18 @@ internal object GroupSpeakersDialog {
                 gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             }
             val switch = HaSwitchView(ctx, full = true)
+            private val switchTarget = SwitchTouchTarget()
             private val parts = listOf<View>(icon, LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(place, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, switch)
 
+            override fun dispatchTouchEvent(ev: MotionEvent): Boolean = switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
+
             init {
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, gap, 0, gap)
                 addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
                 addView(parts[1], LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(ctx.px(16f), 0, ctx.px(16f), 0) })
                 addView(switch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
