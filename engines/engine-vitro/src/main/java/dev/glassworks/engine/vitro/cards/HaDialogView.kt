@@ -182,6 +182,13 @@ internal open class HaDialogView(
         lineBox(ctx, this, 14f, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0] / textSize, gecko = true)
     }
 
+    /** Centered, the half of an odd px goes down and to the right, as GeckoView rounds it: Android's own center is up and to the left. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        panel.offsetTopAndBottom((height - panel.height) and 1)
+        panel.offsetLeftAndRight((width - panel.width) and 1)
+    }
+
     override fun dispatchDraw(canvas: Canvas) {
         if (!whole) shadow.draw(canvas, panel)
         super.dispatchDraw(canvas)

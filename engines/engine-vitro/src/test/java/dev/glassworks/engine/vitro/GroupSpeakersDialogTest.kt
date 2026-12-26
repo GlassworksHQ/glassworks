@@ -137,6 +137,18 @@ class GroupSpeakersDialogTest {
         assertEquals(30, rows.getValue("media_player.bath").place.height)
     }
 
+    /** 681.5 px from the top is 682 on Home Assistant's page: Android's center would be 681. */
+    @Test fun theHalfPixelOfTheMiddleGoesDown() {
+        val d = open()
+        for (more in 0..1) {
+            val w = d.panel.width + 210 + more
+            val h = d.panel.height + 340 + more
+            d.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            d.layout(0, 0, w, h)
+            assertEquals((w - d.panel.width + 1) / 2 to (h - d.panel.height + 1) / 2, d.panel.left to d.panel.top)
+        }
+    }
+
     @Test fun aSpeakerOutsideTheRegistryIsAlone() {
         speaker("media_player.new", "idle")
         assertEquals(setOf("media_player.new"), open("media_player.new").rows.keys)
