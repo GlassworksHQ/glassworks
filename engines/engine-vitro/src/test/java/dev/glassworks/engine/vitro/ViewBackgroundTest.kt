@@ -84,6 +84,7 @@ class ViewBackgroundTest {
         haBase: String,
         store: EntityStore = EntityStore(),
         epoch: () -> Long = { 1L },
+        watchConnection: ((Boolean) -> Unit) -> () -> Unit = { {} },
         callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
     ) = VitroSession(
         haBase = haBase,
@@ -96,6 +97,7 @@ class ViewBackgroundTest {
         fetchHistory = { _, _, done -> done(emptyMap()) },
         subscribeTemplate = { _, _ -> {} },
         haConnectionEpoch = epoch,
+        watchConnection = watchConnection,
     )
 
     private fun drainMain(until: () -> Boolean) {
@@ -836,8 +838,23 @@ class ViewBackgroundTest {
     }
 
     @Test
-    fun aSlowImageCannotReplaceANewerBackdropOrItsCacheEntry() {
-        val first = CountDownLatch(1)
+    fun aSlowImageCannotReplaceANewerBackdropOrItsCacheEntry() =
+        finishFirstLoadLast(changeImage = true, retrySucceeds = true, expectedWidth = 12)
+
+    @Test
+    fun aReconnectFailureStillLetsTheOriginalImageArrive() =
+        finishFirstLoadLast(changeImage = false, retrySucceeds = false, expectedWidth = 8)
+
+    @Test
+    fun aSuccessfulReconnectWinsEvenAtTheSameAddress() =
+        finishFirstLoadLast(changeImage = false, retrySucceeds = true, expectedWidth = 12)
+
+    @Test
+    fun aFailedReplacementDoesNotRestoreThePreviousAddress() =
+        finishFirstLoadLast(changeImage = true, retrySucceeds = false, expectedWidth = null)
+
+    private fun finishFirstLoadLast(changeImage: Boolean, retrySucceeds: Boolean, expectedWidth: Int?) {
+        val hits = AtomicInteger()
         val release = CountDownLatch(1)
         val workers = Executors.newFixedThreadPool(2)
         val old = testPngBytes(8, 4)
@@ -845,11 +862,14 @@ class ViewBackgroundTest {
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = workers
             createContext("/local/") { ex ->
-                val png = if (ex.requestURI.path == "/local/old.png") {
-                    first.countDown()
+                val png = if (hits.incrementAndGet() == 1) {
                     release.await(10, TimeUnit.SECONDS)
                     old
-                } else fresh
+                } else if (retrySucceeds) fresh else {
+                    ex.sendResponseHeaders(503, -1)
+                    ex.close()
+                    return@createContext
+                }
                 ex.responseHeaders.add("Content-Type", "image/png")
                 ex.sendResponseHeaders(200, png.size.toLong())
                 ex.responseBody.use { it.write(png) }
@@ -863,23 +883,32 @@ class ViewBackgroundTest {
             val store = EntityStore()
             fun update(name: String) = store.putLocal(EntityState("image.front", name, mapOf("entity_picture" to "/local/$name.png")))
             update("old")
-            val vv = VitroView(activity, store, Color.BLACK).apply { session = makeSession(base, store) }
+            val watchers = CopyOnWriteArrayList<(Boolean) -> Unit>()
+            val vv = VitroView(activity, store, Color.BLACK).apply {
+                session = makeSession(base, store, watchConnection = { cb ->
+                    watchers += cb
+                    { watchers.remove(cb) }
+                })
+            }
+            val started = System.nanoTime()
             vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{
                 "path":"a", "background":{"image":"$image"}, "cards":[{"type":"markdown","content":"A"}]
             }]}""")), "a")
             val controller = vv.backdropController
-            drainMain { first.count == 0L }
-            assertEquals("first request started", 0L, first.count)
-            update("new")
-            drainMain { controller.activeImageDrawableForTests != null }
-            val shown = controller.activeImageDrawableForTests!!.bitmap
-            assertEquals(12, shown.width)
+            drainMain { hits.get() == 1 }
+            assertEquals("first request started", 1, hits.get())
+            if (changeImage) update("new") else watchers.forEach { it(true) }
+            drainMain { hits.get() == 2 && ImageLoads.startedSince(started) == 1 }
+            assertEquals("second request started", 2, hits.get())
+            assertEquals("only the first request remains", 1, ImageLoads.startedSince(started))
             release.countDown()
-            drainMain { "backdrop" !in ImageLoads.describe() }
-            assertFalse(ImageLoads.describe(), "backdrop" in ImageLoads.describe())
-            assertSame(shown, controller.activeImageDrawableForTests!!.bitmap)
+            drainMain { ImageLoads.startedSince(started) == 0 }
+            assertEquals(ImageLoads.describe(), 0, ImageLoads.startedSince(started))
+            val shown = controller.activeImageDrawableForTests?.bitmap
+            assertEquals(expectedWidth, shown?.width)
             val key = VitroImageCache.BackdropKey(base, image, controller.targetDecodeDim())
-            assertSame(shown, VitroImageCache.getBackdrop(key, "/local/new.png".hashCode())?.bitmap)
+            val address = if (changeImage) "/local/new.png" else "/local/old.png"
+            assertSame(shown, VitroImageCache.getBackdrop(key, address.hashCode())?.bitmap)
         } finally {
             release.countDown()
             workers.shutdownNow()
