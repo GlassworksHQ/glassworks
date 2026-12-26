@@ -136,6 +136,33 @@ class CardGlassTest {
         assertEquals(0, glass.shownPieces.size)
     }
 
+    /** Those panels are too slow for it: the cards have the theme's see-through color, and nothing is blurred or drawn behind them. */
+    @Config(sdk = [27])
+    @Test fun noneOnAndroid81() {
+        for (attachment in listOf("fixed", "scroll")) {
+            show(tiles, attachment = attachment)
+            frame()
+            assertTrue(cards.size > 3)
+            assertTrue("each card its own fill", cards.none { it.surface.fillElsewhere })
+            assertEquals(0, glass.shownPieces.size)
+            assertNull(glass.picture)
+            assertEquals("no picture is made", 0, glass.picturesMade)
+            val card = cards.first()
+            picture()
+            val own = Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888).also { card.surface.draw(Canvas(it)) }
+            assertEquals("half red", 128f, Color.alpha(own.getPixel(card.width / 2, 2)).toFloat(), 2f)
+        }
+    }
+
+    /** The oldest that has it. */
+    @Config(sdk = [28])
+    @Test fun fromAndroid9On() {
+        show(tiles)
+        frame()
+        assertTrue(cards.filter { it.surface.fillElsewhere }.size > 3)
+        assertEquals(1, glass.picturesMade)
+    }
+
     @Test fun thePiecesFollowTheirCards() {
         show(tiles)
         frame()

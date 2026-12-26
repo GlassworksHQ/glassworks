@@ -19,6 +19,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
+import android.os.Build
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -39,7 +40,8 @@ import java.util.concurrent.Executors
  *   pinned one. So has every card until the picture is there, and where there's none (no memory left, or a picture only the GPU draws).
  * - With an image that scrolls with the page, the pieces scroll with it.
  *
- * A theme without the filter has none of this: no view, no listener, no picture. Main thread, but for [worker].
+ * A theme without the filter has none of this: no view, no listener, no picture. Nor has any on Android 8.1 and older ([AFFORDED]).
+ * Main thread, but for [worker].
  */
 internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener {
     /** What a picture is made of: another one for another background, size, blur or card color. */
@@ -83,7 +85,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     fun follow(theme: ResolvedTheme, of: Any, under: Int, scrolling: View? = null, picture: Drawable? = null, fresh: () -> Drawable): Boolean {
         read.clear()
         val value = value(theme)
-        if (value != css) { css = value; filter = BackdropFilter.parse(value); again() }
+        if (value != css) { css = value; filter = if (AFFORDED) BackdropFilter.parse(value) else null; again() }
         if (filter == null) { stop(); return false }
         this.fresh = fresh
         this.of = of
@@ -364,6 +366,12 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
 
     companion object {
         const val VARIABLE = "ha-card-backdrop-filter"
+
+        /**
+         * The panels with an older Android can't keep up with it: on an NSPanel Pro (8.1) a frame of a scroll took 24 ms with Frosted
+         * Glass's blur and 19 without, and 33 against 25 with visionOS's.
+         */
+        private val AFFORDED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
         private const val HUGE = 1e7f
 
         /** One line in the log is enough. */
