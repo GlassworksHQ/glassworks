@@ -12,10 +12,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.ButtonCardView
+import dev.glassworks.engine.vitro.cards.CalendarListDay
+import dev.glassworks.engine.vitro.cards.CalendarListView
 import dev.glassworks.engine.vitro.cards.ClockCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.LogbookDetails
+import dev.glassworks.engine.vitro.cards.LogbookRows
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.PageWeight
@@ -27,6 +31,7 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLogbook
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -150,6 +155,16 @@ class ThemePageTextTest {
             val markdown = MarkdownCardView(ctx(vars), LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"## Bins"}""")))
             val faces = texts(markdown).flatMap { t -> listOf(t.typeface) + ((t.text as? Spanned)?.getSpans(0, t.text.length, MdTypefaceSpan::class.java)?.map { it.face }.orEmpty()) }
             assertTrue("$vars: ${texts(markdown).map { it.text }}", faces.any { it === VitroFonts.system(heading) })
+        }
+    }
+
+    @Test fun theLogbooksDatesAndTheCalendarListsDaysToo() {
+        for ((vars, weight, size) in listOf(Triple(emptyMap(), 500, 16f), Triple(mapOf("ha-font-weight-medium" to "300", "ha-font-size-l" to "20px"), 300, 20f))) {
+            val ctx = ctx(vars)
+            val date = LogbookRows(ctx, { HaLogbook.Users.NONE }, LogbookRows.Layout.LIST, details = LogbookDetails(ctx)).dateView("Today")
+            assertSame("$vars", VitroFonts.system(weight), date.typeface)
+            val list = CalendarListView(ctx, listOf(CalendarListDay("Monday", "5 January", emptyList())), narrow = true) { 0f }
+            assertEquals("$vars", size * ctx.dp, texts(list).first { it.text.toString() == "Monday" }.textSize, 0.01f)
         }
     }
 
