@@ -23,8 +23,7 @@
   "panel.no_wifi_settings": "Inga wifi-inställningar på den här enheten",
   "panel.find.preview": "Förhandsvisning: inget sparades.",
   "panel.find.starting": "Glassworks startar fortfarande. Försök igen om en stund.",
-  "panel.find.found": "Hittade Home Assistant på {url}",
-  "panel.find.none": "Inget Home Assistant svarade på {url}.",
+  "panel.find.none": "Home Assistant svarade inte där. Kontrollera adressen och försök igen.",
   "panel.dock.docked": "Dockad",
   "panel.dock.on_its_dock": "I sin docka",
   "panel.dock.not_docked": "Inte dockad",
@@ -41,5 +40,8 @@
   "panel.http.too_many": "För många öppna anslutningar. Försök igen om en stund.",
   "panel.http.busy": "Panelen är upptagen. Försök igen om en stund.",
   "panel.screensaver.name": "Skärmsläckare",
-  "panel.screensaver.close": "stänga"
+  "panel.screensaver.close": "stänga",
+  "panel.find.not_saved": "Panelen kunde inte spara det. Försök igen.",
+  "panel.find.not_one": "Det ser inte ut som en adress. Prova till exempel 192.168.1.20.",
+  "panel.find.no_local_names": "Den här Android-versionen hittar inte namn som slutar på .local. Skriv siffrorna i stället, till exempel 192.168.1.20."
 }

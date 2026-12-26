@@ -13,6 +13,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -27,7 +28,12 @@ import dev.glassworks.ui.Inter
  */
 internal class OptionList(context: Context, private val g: Glass, options: List<Pair<String, String>>, picked: String) : ScrollView(context) {
     var picked = picked
-        private set(v) { if (field != v) { field = v; rows.forEach { it.invalidate() } } }
+        private set(v) {
+            if (field == v) return
+            val was = field
+            field = v
+            rows.filter { it.id == was || it.id == v }.forEach { it.marked() }
+        }
 
     private val rows = options.mapIndexed { i, (id, name) -> Row(id, name, last = i == options.lastIndex) }
     /** Someone has touched it or picked in it: it stays where it is. */
@@ -96,7 +102,18 @@ internal class OptionList(context: Context, private val g: Glass, options: List<
             invalidate()
         }
 
+        /** It's the picked one now, or no longer: a screen reader on it hears that at once. */
+        fun marked() {
+            invalidate()
+            sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        }
+
         override fun getAccessibilityClassName(): CharSequence = RadioButton::class.java.name
+
+        override fun onInitializeAccessibilityEvent(event: AccessibilityEvent) {
+            super.onInitializeAccessibilityEvent(event)
+            event.isChecked = this@OptionList.picked == id
+        }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)

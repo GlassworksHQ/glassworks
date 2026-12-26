@@ -8,6 +8,11 @@ import dev.glassworks.dock.DockRow
 import dev.glassworks.pane.copyKey
 import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.GLASSWORKS_SITE
+import dev.glassworks.settings.LampDial
+import dev.glassworks.settings.LampRows
+import dev.glassworks.settings.LampSays
+import dev.glassworks.settings.LampThemes
+import dev.glassworks.settings.OverLamp
 import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.pane.BlueprintAction
 import dev.glassworks.pane.BlueprintSurface
@@ -143,13 +148,6 @@ ${foot(viewer)}"""
 
     private fun tone(state: PaneState) = when (state.chipTone) { ChipTone.OK -> "ok"; ChipTone.PROBLEM -> "bad"; ChipTone.QUIET -> "off" }
 
-    /** The pane's chip: its word ([statusWord]) and dot ([chipTone]), the same as the panel's rail (#243). */
-    private fun chip(state: PaneState): String {
-        val label = state.statusWord ?: return ""
-        val tone = tone(state)
-        return """<span class="chip" aria-label="${esc(manageText("manage.nav.status", "label" to label))}"><i class="dot $tone"></i>${esc(label)}</span>"""
-    }
-
     // ------------------------------------------------------------------ pages
 
     /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
@@ -166,9 +164,9 @@ ${foot(viewer)}"""
     }
 
     /**
-     * A settings page, drawn as the panel's menu draws it (#242): the heading with "Panes ›" for a pane,
+     * A settings page, drawn as the panel's menu draws it (#242): the heading, what stands over its lamp,
      * its on/off at top right, why it can't run, then its items, each changeable here as on the panel.
-     * A pane's [state] puts its chip after the heading on a phone, where the nav is folded away.
+     * A pane's [state] is its lamp's ([ManageStage]).
      * [dialog]: an item's edit or a question over the page. [problem]: what went wrong with the last change, a
      * link to the item at [problemSee] when it says where to fix it ([SettingsItem.Switch.see]).
      * [restart]: a change waits for the app to start again. [lead] and [cards]: a surface's own cards before and
@@ -180,8 +178,7 @@ ${foot(viewer)}"""
         val heading = sec?.heading ?: title
         val why = sec?.let { runCatching { it.unavailable() }.getOrNull() }
         val master = sec?.master?.takeIf { why == null }?.let { m -> toggle(v, sec.id, SettingsChange.MASTER, m, heading) }.orEmpty()
-        val head = """<div class="phr">${if (state != null) """<span class="crumb">${esc(manageText("manage.nav.panes"))} ›</span>""" else ""}<h1 class="ph">${esc(heading)}</h1>""" +
-            """${state?.let { """<span class="pchip">${chip(it)}</span>""" }.orEmpty()}$master</div>"""
+        val head = """<div class="phr"><h1 class="ph">${esc(heading)}</h1>$master</div>"""
         // A page whose rows change by themselves (the dock row) reloads itself: the page has no scripts. Never under a
         // dialog, and the person can pause it (WCAG 2.2.1: a reload restarts a screen reader).
         val follows = when {
@@ -199,6 +196,18 @@ ${foot(viewer)}"""
             problem?.let { """<p class="err" role="alert">${see(it, problemSee)}</p>""" },
             if (restart) """<div class="banner"><i class="dot work"></i><span>${esc(manageText("manage.section.restartHint"))}</span>${action(v, "/action/restart", manageText("manage.section.restart"), "pill primary")}</div>""" else null,
         ).joinToString("")
+        // What stands over the page's lamp, as on the panel: the themes, a number, a word, or the pane's icon.
+        val over = (sec?.items as? LampRows)?.over
+        fun form(item: SettingsItem) = keyOf(sec!!.id, sec.items, item)?.let { it to fields(v, sec.id, it) }
+        val themes = (over as? LampThemes)?.let { l -> form(l.choice)?.let { (key, f) -> ManageAppearance.stage(l, "${anchor(key)}-lamps", f) } }
+        val stage = when {
+            over is LampThemes -> null
+            // While the room sets it, the number has no row and nothing to set it with here.
+            over is LampDial -> ManageStage.dial(over, form(over.slider)?.second)
+            over is LampSays -> ManageStage.says(over)
+            state != null -> ManageStage.icon(path.removePrefix("/"), state, stopped = state.kind == PaneState.Kind.CANT_RUN && why == null && sec?.master?.let { runCatching(it.value).getOrDefault(false) } == true)
+            else -> null
+        }
         val card = if (sec == null) """<section class="card list pg"><div class="row static note"><span>${esc(manageText("manage.section.notRunning"))}</span></div></section>"""
             else {
                 val catalog = sec.items as? ShardCatalogRows
@@ -207,14 +216,16 @@ ${foot(viewer)}"""
                         fields(v, sec.id, step(sec.id, group, group.title) + "/" + step(sec.id, action, action.title))
                     }
                 }.orEmpty()
-                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items)}</section>"""
+                grid + """<section class="card list pg">${items(v, path, sec.id, catalog?.remaining ?: sec.items, over = over)}</section>"""
             }
         val off = state?.kind == PaneState.Kind.OFF
         val more = if (off || links.isEmpty()) "" else """<section class="card list">${links.joinToString("") { (label, href) ->
             """<a class="row" href="${esc(href)}"><div><b>${esc(label)}</b></div><i class="chev" aria-hidden="true">›</i></a>""" }}</section>"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
         val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
-        return frame(s, path, title, v, head + lines + lead + card + more + cards, notice, overlay, reload)
+        val body = lines + themes.orEmpty() + lead + card + more + cards
+        return if (stage == null) frame(s, path, title, v, head + body, notice, overlay, reload, if (themes == null) "" else ManageAppearance.CSS)
+        else frame(s, path, title, v, ManageStage.page(head, stage, body), notice, overlay, reload, ManageStage.CSS)
     }
 
     /** A question or an item's edit over a settings page, as the panel's sheet ([Dialog]). */
@@ -258,7 +269,7 @@ ${foot(viewer)}"""
      * section's stable name for its title ([ManageApi.keyFallback]). A form posts this key, so a page made before a change
      * of language still names the item it showed.
      */
-    private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = ""): String = items.joinToString("") { item ->
+    private fun items(v: Viewer, path: String, section: String, items: List<SettingsItem>, prefix: String = "", over: OverLamp? = null): String = items.filterNot { over is LampDial && it === over.slider }.joinToString("") { item ->
         val key = prefix + step(section, item, SettingsChange.titleOf(item))
         fun edit(title: String, value: String, dot: Int? = null) =
             """<a class="row" id="${anchor(key)}" href="${esc(path)}?edit=${esc(enc(key))}"><div><b>${esc(title)}</b><span>""" +
@@ -279,8 +290,11 @@ ${foot(viewer)}"""
             }
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
             is SettingsItem.TimeRange -> edit(item.title, safe { item.shown(item.value()) })
-            is SettingsItem.Choice -> item.swatch?.let { sw -> themes(v, section, key, item, sw) }
-                ?: item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
+            is SettingsItem.Choice -> when {
+                over is LampThemes && item === over.choice -> ManageAppearance.variants(over, anchor(key), fields(v, section, key))
+                over is LampThemes && ManageAppearance.isTwo(item) -> ManageAppearance.choice(item, anchor(key), fields(v, section, key))
+                else -> item.cards?.let { lines -> cards(v, section, key, item, lines) } ?: edit(item.title, safe { SettingsChange.shown(item) })
+            }
             is SettingsItem.SignIn -> edit(item.title, safe { item.shown(item.isSet()) })
             // As the panel: its line (amber when the last change didn't work) and Change, which opens the sheet behind the
             // panel's code (ManageServer); no button while a change is under way.
@@ -303,7 +317,7 @@ ${foot(viewer)}"""
                 """<a class="row" href="/${esc(id)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${esc(item.detail)}</span>" else ""}</div><i class="chev" aria-hidden="true">›</i></a>"""
             } ?: SettingsChange.twinOf(item).takeIf { it.isNotEmpty() }?.let { group(v, path, section, item, item.title, it, prefix) }
                 ?: row(item.title, item.detail, right = ON_THE_PANEL, dim = item.detail.isEmpty())
-            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix)
+            is SettingsItem.Group -> group(v, path, section, item, item.title, item.items, prefix, over)
             // A view only the panel draws: its typed twin's rows here (#269).
             is SettingsItem.Native -> items(v, path, section, SettingsChange.twinOf(item), prefix)
             // A button on its row; one that asks first on the panel asks here too (ManageServer).
@@ -340,8 +354,17 @@ ${foot(viewer)}"""
     }
 
     /** [list] under [title], [owner]'s rows, their keys under its step too ([SettingsChange.keyed]). */
-    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String) =
-        """<div class="grp"><div class="gl">${esc(title)}</div>${items(v, path, section, list, "$prefix${step(section, owner, title)}/")}</div>"""
+    private fun group(v: Viewer, path: String, section: String, owner: SettingsItem, title: String, list: List<SettingsItem>, prefix: String, over: OverLamp? = null): String {
+        // The themes' lamps, each with its name, stand in place of their heading, as on the panel.
+        val heading = if (over is LampThemes && list.any { it === over.choice }) "" else """<div class="gl">${esc(title)}</div>"""
+        return """<div class="grp">$heading${items(v, path, section, list, "$prefix${step(section, owner, title)}/", over)}</div>"""
+    }
+
+    /** The key a form posts for [target], somewhere in [items]. */
+    private fun keyOf(section: String, items: List<SettingsItem>, target: SettingsItem, prefix: String = ""): String? = items.firstNotNullOfOrNull { i ->
+        val key = prefix + step(section, i, SettingsChange.titleOf(i))
+        if (i === target) key else (i as? SettingsItem.Group)?.let { keyOf(section, it.items, target, "$key/") }
+    }
 
     /** One step of an item's key in [section]: its copy key, else the section's name for its [title]. */
     private fun step(section: String, item: SettingsItem, title: String) = item.copyKey ?: ManageApi.keyFallback(section)(title)
@@ -358,32 +381,6 @@ ${foot(viewer)}"""
             """<div class="ucg">$buttons</div></form>"""
     }
 
-    /**
-     * A choice with swatches as the theme picker (#691), as the panel draws it: one card per theme with its light and
-     * its dark orb, each orb a button that posts its option; the picked orb ringed with a sun or moon badge.
-     */
-    private fun themes(v: Viewer, section: String, key: String, item: SettingsItem.Choice, swatch: (String) -> SettingsItem.Swatch): String {
-        val now = safe { item.value() }
-        val groups = LinkedHashMap<String, MutableList<Pair<String, SettingsItem.Swatch>>>()
-        for ((id, _) in runCatching { item.options() }.getOrDefault(emptyList())) runCatching { swatch(id) }.getOrNull()?.let { groups.getOrPut(it.group) { ArrayList() } += id to it }
-        val cards = groups.entries.joinToString("") { (name, orbs) ->
-            val on = orbs.any { it.first == now }
-            val buttons = orbs.joinToString("") { (id, s) ->
-                val picked = id == now
-                // Home Assistant's theme is light or dark as HA is: its badge is half sun, half moon.
-                val words = if (s.auto) manageText("manage.theme.auto", "name" to name) else if (s.dark) manageText("manage.theme.dark", "name" to name)
-                    else manageText("manage.theme.light", "name" to name)
-                """<button class="sw${if (s.dark) " dk" else ""}${if (picked) " on" else ""}" type="submit" name="value" value="${esc(id)}" aria-pressed="$picked" """ +
-                    """aria-label="${esc(words)}" title="${esc(words)}" style="--a:${css(s.a)};--b:${css(s.b)};--g:${css(s.ground)}">""" +
-                    (if (picked) """<i class="bd ${when { s.auto -> "auto"; s.dark -> "moon"; else -> "sun" }}" aria-hidden="true"></i>""" else "") + "</button>"
-            }
-            val note = orbs.first().second.note
-            """<div class="tc${if (on) " on" else ""}"><div class="pair">$buttons</div><b>${esc(name)}</b>${if (note.isNotEmpty()) "<span>${esc(note)}</span>" else ""}</div>"""
-        }
-        return """<form class="ths" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="thg">$cards</div></form>"""
-    }
-
-    /** A colour as CSS (#rrggbb). */
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
 
     private fun externalLink(address: String, title: String, detail: String) =
@@ -635,7 +632,7 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
         }
         val scriptText = if (ha == null) "" else
             """ data-words="${esc(panelWords().toString())}" data-start-error="${esc(manageText("manage.panels.startError"))}" """
-        val main = """<h1 class="ph">${esc(manageText("manage.nav.panels"))}</h1><p class="sub">${esc(manageText("manage.panels.intro"))}</p>
+        val main = PANELS_HEAD.fill("head", "title" to manageText("manage.nav.panels"), "about" to manageText("manage.panels.intro"), "mark_html" to PageShell.mark(Look.DONE, "dm")) + """
 <div id="gw-panels" data-ha="${esc(ha.orEmpty())}" data-session="${esc(session)}" data-ha-signin="${if (haSignIn) "1" else ""}" data-csrf="${esc(v.csrf)}"$scriptText><section class="card list" id="gw-list"><div class="lh"><b>${esc(manageText("manage.panels.heading"))}</b></div>
 <div class="row static note"><span>${esc(first)}</span></div></section><section class="card list" id="gw-copy" hidden></section></div>
 ${if (ha == null) "" else """<noscript><style>#gw-list .note{display:none}</style><section class="card list"><div class="row static note"><span>${esc(NEEDS_SCRIPT)}</span></div></section></noscript>"""}
@@ -698,6 +695,7 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
         /** The Wi-Fi row's and sheet's markup (#660). */
         private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
+        private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"
@@ -814,7 +812,7 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 details.off summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:500}
 details.off summary::-webkit-details-marker{display:none}details.off summary::after{content:"›";font-size:18px;letter-spacing:0;transition:transform .15s}details.off[open] summary::after{transform:rotate(90deg)}
 .phr{display:flex;align-items:center;gap:14px;margin:0 0 6px}.phr .ph{flex:1;min-width:0;margin:0;overflow-wrap:anywhere}
-.crumb{color:var(--faint);font-size:24px;font-weight:300;white-space:nowrap}.pchip{display:none}.pg{margin-top:14px}.phr{max-width:860px}
+.pg{margin-top:14px}.phr{max-width:860px}
 .tgf{margin:0;flex:none}.tg{position:relative;display:block;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;border:1px solid var(--edge);background:var(--field);cursor:pointer;padding:0}
 .tg i{position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
 .tg.on{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.tg.on i{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
@@ -829,8 +827,8 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .sr em{font-style:normal;color:var(--muted);text-align:right}.sr.quiet span{color:var(--muted)}.sr.quiet em{color:var(--faint)}
 .ptl{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px;padding:10px 0 14px}
 .pt{background:var(--glass);border:1px solid var(--edge);border-radius:var(--r-tile);padding:14px 16px;display:flex;flex-direction:column;gap:2px;min-width:0}
-.pt small{color:var(--faint);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.pt b{font-weight:300;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt b u{text-decoration:none;font-size:14px;color:var(--muted);margin-left:4px}
-.pt span{color:var(--faint);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt small{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.16em;text-transform:uppercase}.pt b{font-weight:300;font-size:26px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pt b u{text-decoration:none;font-size:14px;color:var(--muted);margin-left:4px}
+.pt span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mt{display:block;height:4px;border-radius:2px;background:var(--edge);margin-top:10px;overflow:hidden}.mt i{display:block;height:100%;background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)))}
 .sp{display:block;width:100%;height:24px;margin-top:8px}.sp polyline{fill:none;stroke:var(--sky);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:var(--glass);border:1px solid var(--edge);margin:14px 0;max-width:860px}.banner span{flex:1}.banner form{margin:0}
@@ -838,18 +836,6 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-"]{scroll-margin-top:24px}
 .ucs{margin:0;padding:6px 0 18px;border-bottom:1px solid var(--edge)}.ucs .gl{margin-top:16px}
 .ucg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
-.ths{margin:0;padding:10px 0 18px;min-width:0;max-width:100%}.thg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(104px,100%),1fr));gap:12px;min-width:0}
-.tc{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0;padding:14px 8px 11px;border-radius:16px;border:1px solid var(--edge);background:var(--glass)}
-.tc.on{border-color:color-mix(in srgb,var(--fg) 30%,transparent)}.tc b{font-weight:400;font-size:14px}.tc span{font-size:11.5px;color:var(--faint);margin-top:-5px}
-.tc .pair{display:flex;gap:12px;padding:4px 0}
-.ths .sw{position:relative;width:38px;height:38px;border-radius:50%;border:1px solid rgba(16,20,32,.1);padding:0;cursor:pointer;
-background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 30%),linear-gradient(135deg,color-mix(in srgb,var(--a) 65%,#fff),color-mix(in srgb,var(--b) 75%,#fff))}
-.ths .sw.dk{border-color:rgba(255,255,255,.14);background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.35),transparent 22%),radial-gradient(circle at 32% 34%,var(--a),transparent 62%),radial-gradient(circle at 70% 72%,var(--b),transparent 64%),color-mix(in srgb,var(--g) 95%,#fff)}
-.ths .sw.on{outline:2px solid var(--fg);outline-offset:4px}.ths .sw:focus-visible{outline:2px solid var(--sky);outline-offset:4px}
-.ths .sw .bd{position:absolute;right:-10px;top:-10px;width:20px;height:20px;border-radius:50%;background:var(--bg-2);border:1px solid var(--edge)}
-.ths .sw .bd.sun::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--fg);box-shadow:0 0 0 1.5px var(--bg-2),0 0 0 3px var(--fg)}
-.ths .sw .bd.auto::after{content:"";position:absolute;inset:4px;border-radius:50%;border:1.5px solid var(--fg);background:linear-gradient(90deg,var(--fg) 50%,transparent 50%)}
-.ths .sw .bd.moon::after{content:"";position:absolute;inset:4px;border-radius:50%;box-shadow:inset -4px -3px 0 0 var(--fg);transform:rotate(-20deg)}
 .uc{display:flex;flex-direction:column;gap:4px;text-align:left;padding:16px 18px;border-radius:22px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;cursor:pointer}
 .uc b{font-weight:400;font-size:19px}.uc span{font-size:14px;line-height:1.35;color:var(--muted)}.uc:hover{background:var(--hover)}
 .uc.on{color:var(--fg);border:1.6px solid transparent;background:linear-gradient(var(--bg-2),var(--bg-2)) padding-box,linear-gradient(135deg,var(--sky),var(--violet)) border-box}
@@ -872,7 +858,7 @@ background:radial-gradient(circle at 30% 26%,rgba(255,255,255,.95),transparent 3
 .drop .brand{display:none}.menu>summary>span{display:block;height:2px;border-radius:2px;background:var(--fg)}
 .menu .drop{position:absolute;left:0;right:0;top:100%;z-index:5;background:var(--bg);border-bottom:1px solid var(--edge);padding:16px;max-height:80vh;overflow:auto;font-weight:400}
 .lg{display:flex;width:max-content;margin:6px 0 0}
-.crumb{font-size:20px}.pchip{display:inline-flex}.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
+.ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
 .ucg{grid-template-columns:1fr}.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
 .ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}

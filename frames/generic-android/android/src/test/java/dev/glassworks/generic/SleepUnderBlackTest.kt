@@ -4,6 +4,8 @@
 
 package dev.glassworks.generic
 
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -24,8 +26,10 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
 import org.robolectric.shadows.ShadowSystemProperties
 
 /** The lululemon Mirror sleeps under black: what its activity tells the page, and where the waking touch or key goes (#3981). */
@@ -48,6 +52,15 @@ class SleepUnderBlackTest {
     @Before fun mirror() {
         ShadowSystemProperties.override("ro.board.platform", "msm8916")
         ShadowSystemProperties.override("ro.bootimage.build.fingerprint", "mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR.S22Q401/2:user/test-keys")
+    }
+
+    /** On its network: 30 s without one, and setup's Wi-Fi step is up over the page, closing the keyboard every second. */
+    @Before fun online() {
+        val cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     }
 
     @After fun reset() = ShadowSystemProperties.reset()

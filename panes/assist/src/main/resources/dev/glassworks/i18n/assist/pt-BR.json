@@ -3,7 +3,7 @@
   "assist.certificate": "O modelo da palavra de ativação não pôde ser baixado: o painel não conseguiu verificar o certificado do GitHub. Verifique a data e a hora do painel.",
   "assist.checkFailed": "Verificação do modelo falhou",
   "assist.default": " · padrão da palavra",
-  "assist.detail": "Assist e temporizadores",
+  "assist.detail": "Peça em voz alta",
   "assist.dialog.listen": "Começar a ouvir",
   "assist.dialog.title": "Assist",
   "assist.dialog.type": "Digitar em vez disso",

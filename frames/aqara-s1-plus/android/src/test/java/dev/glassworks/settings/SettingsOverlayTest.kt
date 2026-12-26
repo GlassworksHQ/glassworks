@@ -3,6 +3,7 @@ package dev.glassworks.settings
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.widget.EditText
 import android.widget.TextView
 import org.junit.Assert.assertEquals
@@ -218,6 +219,19 @@ class SettingsOverlayTest {
         assertEquals("" to "made-up-key-9", stored)
     }
 
+    /** As it opens, and as it opens again: closing it sets the password's type once more. */
+    @Test
+    fun aSignInsPasswordStandsAsDots() {
+        val o = one(listOf(SettingsItem.SignIn("Sign-in", { false }, { null }) { _, d -> d(null) }))
+        repeat(2) {
+            row(o, "Sign-in").performClick()
+            Mockup.idle()
+            dev.glassworks.testing.PasswordDots.check("time ${it + 1}", views(o).filterIsInstance<EditText>().filter { f -> f.isShown }.last())
+            Mockup.label(o, "Cancel").performClick()
+            Mockup.idle()
+        }
+    }
+
     /** A row whose value and hint are empty still follows: its value view is there, gone until it has words. */
     @Test
     fun anEmptyRowFollowsAValueSetElsewhere() {
@@ -325,6 +339,78 @@ class SettingsOverlayTest {
         settle()
         assertEquals(300, prefs.idleOffSec)
         assertTrue(shown(o, "After 5 minutes"))
+    }
+
+    /** Marked and then canceled, or asked about and canceled there: the setting stays what it was. */
+    @Test
+    fun cancelingAChoiceKeepsWhatWasSet() {
+        val o = open()
+        prefs.screenMode = "presence"; prefs.idleOffSec = 120
+        o.previewSection("screen")
+        Mockup.idle()
+        row(o, "Turn off when idle").performClick()
+        Mockup.idle()
+        views(o.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "After 5 minutes" }.performClick()
+        Mockup.label(o.previewSheet()!!, "Cancel").performClick()
+        settle()
+        assertTrue("closed", o.previewSheet() == null)
+        assertEquals(120, prefs.idleOffSec)
+
+        var channel = dev.glassworks.update.UpdateChannel.STABLE
+        val c = one(listOf(dev.glassworks.update.UpdateChannelRow.item({ channel }, { channel = it }) {}))
+        row(c, "Update channel").performClick()
+        Mockup.idle()
+        views(c.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "Beta" }.performClick()
+        Mockup.label(c.previewSheet()!!, "Save").performClick()
+        settle()
+        assertTrue("it asks first", shown(c, dev.glassworks.update.UpdateChannelRow.TO_BETA.title))
+        assertEquals("nothing until that's answered", dev.glassworks.update.UpdateChannel.STABLE, channel)
+        Mockup.label(c.previewSheet()!!, "Cancel").performClick()
+        settle()
+        assertEquals(dev.glassworks.update.UpdateChannel.STABLE, channel)
+    }
+
+    /** A save that's refused leaves the sheet open with the reason and what was marked, and the next try can work. */
+    @Test
+    fun aRefusedChoiceKeepsTheSheetOpenAndSaysWhy() {
+        var word = "okay_nabu"
+        var refuse: String? = "The microphone is busy."
+        val o = one(listOf(SettingsItem.Choice("Wake word", { word }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis") }) { v, done -> if (refuse == null) word = v; done(refuse) }))
+        row(o, "Wake word").performClick()
+        Mockup.idle()
+        Mockup.label(o.previewSheet()!!, "Hey Jarvis").performClick()
+        Mockup.label(o.previewSheet()!!, "Save").performClick()
+        settle()
+        assertTrue("the reason, on the sheet", shown(o.previewSheet()!!, "The microphone is busy."))
+        assertEquals("okay_nabu", word)
+        refuse = null
+        Mockup.label(o.previewSheet()!!, "Save").performClick()
+        settle()
+        assertEquals("hey_jarvis", word)
+        assertTrue(o.previewSheet() == null)
+    }
+
+    /** A tap tells a screen reader at once which one is marked now, and that the other no longer is, from Android 6 on. */
+    @Test @Config(sdk = [23, 34])
+    fun aReaderHearsWhichOptionIsMarked() {
+        val o = one(listOf(SettingsItem.Choice("Wake word", { "okay_nabu" }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis", "alexa" to "Alexa") }) { _, done -> done(null) }))
+        row(o, "Wake word").performClick()
+        Mockup.idle()
+        val heard = ArrayList<Pair<String, Boolean>>()
+        for (v in views(o.previewSheet()!!).filterIsInstance<TextView>().filter { it.accessibilityClassName == android.widget.RadioButton::class.java.name }) {
+            v.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun sendAccessibilityEvent(host: View, eventType: Int) {
+                    if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                        val e = AccessibilityEvent.obtain(eventType)
+                        host.onInitializeAccessibilityEvent(e)
+                        heard += (host as TextView).text.toString() to e.isChecked
+                    }
+                    super.sendAccessibilityEvent(host, eventType)
+                }
+            }
+        }
+        Mockup.label(o.previewSheet()!!, "Hey Jarvis").performClick()
+        assertEquals(setOf("Okay Nabu" to false, "Hey Jarvis" to true), heard.toSet())
     }
 
     /** More options than the screen is high (the time zones): the list scrolls to the one that's picked, and the buttons stay. */

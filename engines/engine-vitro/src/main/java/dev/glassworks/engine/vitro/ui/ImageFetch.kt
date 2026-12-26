@@ -92,6 +92,8 @@ internal fun VitroCardContext.fetchBitmap(
     drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
+        // Another size can have rejected this SVG since the caller checked, even before we joined the load.
+        if (SvgFallback.reason(diagnosticUrl) != null) return@runCatching null
         val conn = session.http.open(fullUrl, withToken = !public) { snapshot?.track(this) } ?: return@runCatching null
         try {
             val code = conn.responseCode

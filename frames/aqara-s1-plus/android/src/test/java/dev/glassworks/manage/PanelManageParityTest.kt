@@ -62,7 +62,7 @@ class PanelManageParityTest {
      */
     private fun viewOwn(section: String, text: String): Boolean = section == "radio" && RadioViewWords.own(panes.coordinator, text)
 
-    /** What only the Manage page writes: on the panel the themes' lamps, each with its name, stand in place of their heading (#4449). */
+    /** What only the Manage page says, to a screen reader: the themes' lamps, each with its name, stand in place of their heading (#4449). */
     private fun manageOwn(section: String, word: String): Boolean = section == CoreSettings.APPEARANCE && word == CoreSettings.THEME_TITLE
 
     /** Walk native twins too. A stable form key can differ from the label on the panel. */
