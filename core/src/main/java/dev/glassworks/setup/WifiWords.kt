@@ -11,14 +11,16 @@ private val T = Catalog("onboarding")
 
 /**
  * The Wi-Fi library's words ([WifiProvisioner]: why a join failed, how it's going) in the panel's language. A library
- * can't read a catalog, so its English is the code: matched here by name, and read as it is by
- * [WifiProvisioner.saysWhatToDo]. A reason it builds with a value in it (a refused suggestion's status) shows as the
- * library said it.
+ * can't read a catalog, so its English is the code: matched here by name. A reason it builds with a value in it (a refused suggestion's status) shows as the
+ * library said it, with "check the password" after it.
  */
 object WifiWords {
 
-    /** Why a join failed. */
-    fun reason(r: String): String = when (r) {
+    /** Why a join failed, and what to do about it: each is a sentence or two. */
+    fun reason(r: String): String = known(r) ?: if (r.isBlank()) T("onboarding.wifi.failed.body") else T("onboarding.improv.check_password", "reason" to sentence(r))
+
+    /** [reason] for one the library has a name for, else null. */
+    fun known(r: String): String? = when (r) {
         WifiProvisioner.RADIO_DIDNT_COME_BACK -> T("onboarding.wifi.reason.radio_didnt_come_back")
         WifiProvisioner.UNUSABLE_PASSWORD -> T("onboarding.wifi.reason.unusable_password")
         WifiProvisioner.WRONG_PASSWORD -> T("onboarding.wifi.reason.wrong_password")
@@ -32,7 +34,7 @@ object WifiWords {
         WifiProvisioner.SAE_PASSWORD -> T("onboarding.wifi.reason.sae_password")
         WifiProvisioner.WEP_KEY -> T("onboarding.wifi.reason.wep_key")
         WifiProvisioner.EAP_UNSUPPORTED -> T("onboarding.wifi.reason.eap_unsupported")
-        else -> r
+        else -> null
     }
 
     /** A line about the join while it runs. */
@@ -52,6 +54,14 @@ object WifiWords {
 
     /** A failed join in one line: why, and the network the device went back to ([restored]), if it did. */
     fun failure(reason: String, restored: String?): String =
-        if (restored == null) reason(reason)
-        else T("onboarding.wifi.reason.back_on", "reason" to reason(reason), "network" to network(restored))
+        back(reason(reason), restored)
+
+    /** [said], and the network the device is on again, if it is. */
+    fun back(said: String, restored: String?): String =
+        if (restored == null) said else T("onboarding.wifi.reason.back_on", "reason" to said, "network" to network(restored))
+
+    private fun sentence(s: String): String {
+        val t = s.trim().replaceFirstChar { it.uppercaseChar() }
+        return if (t.endsWith(".") || t.endsWith("!") || t.endsWith("?")) t else "$t."
+    }
 }

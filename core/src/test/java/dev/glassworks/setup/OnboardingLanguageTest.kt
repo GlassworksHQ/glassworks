@@ -56,18 +56,18 @@ class OnboardingLanguageTest {
 
     /**
      * A failed join in the panel's words: the Wi-Fi library's reason, named ([dev.glassworks.improv.WifiProvisioner]),
-     * and the network it went back to. Whether to add "check the password" is still the library's reason's call.
+     * and the network it went back to. Each says what to do; only a reason without a name gets "check the password" after it.
      */
     @Test
     fun aFailedJoinInGermanWithTheAdviceDecidedOnTheReason() {
         val p = dev.glassworks.improv.WifiProvisioner
         Language.setProfile("de")
         assertEquals(
-            "Falsches Passwort (Authentifizierung fehlgeschlagen). Wieder verbunden mit Example-Old. Prüfe das Passwort und sende es erneut.",
+            "Das Passwort stimmt nicht. Prüfe es und versuche es noch mal. Groß- und Kleinschreibung zählt. Du bist weiter mit Example-Old verbunden.",
             WifiStep.failureText(p.WRONG_PASSWORD, "Example-Old"),
         )
-        assertEquals("Das WLAN-Modul ist nicht wieder angegangen. Versuche es erneut.", WifiStep.failureText(p.RADIO_DIDNT_COME_BACK))
-        assertEquals("Zeitüberschreitung. Wieder verbunden mit dem vorherigen Netzwerk. Prüfe das Passwort und sende es erneut.",
+        assertEquals("Das WLAN ist nicht wieder angegangen. Versuche es noch mal.", WifiStep.failureText(p.RADIO_DIDNT_COME_BACK))
+        assertEquals("Das Netzwerk antwortet nicht. Vielleicht ist es zu weit weg oder startet gerade neu. Warte kurz und versuche es noch mal. Du bist weiter mit dem Netzwerk von vorher verbunden.",
             WifiStep.failureText(p.TIMED_OUT, p.PREVIOUS_NETWORK))
         assertEquals("Warte auf das WLAN…", WifiWords.progress(p.WAITING_FOR_WIFI))
         // A reason with a value in it shows as the library said it.
@@ -76,7 +76,7 @@ class OnboardingLanguageTest {
 
         Language.setProfile(null)
         assertEquals(
-            "Wrong password (authentication failed). Back on Example-Old. Check the password and send it again.",
+            "That password didn't work. Check it and try again. Capital letters count. You're still on Example-Old.",
             WifiStep.failureText(p.WRONG_PASSWORD, "Example-Old"),
         )
     }

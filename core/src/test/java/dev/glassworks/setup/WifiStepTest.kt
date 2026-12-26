@@ -116,7 +116,7 @@ class WifiStepTest {
         val l = WifiStep.improv(on.copy(state = ImprovState.AUTHORIZED, ssid = "Home", failure = "wrong password (authentication failed)"))
         assertEquals(Phase.FAILED, l.phase)
         assertEquals("Couldn't connect to Home", l.title)
-        assertTrue(l.detail.startsWith("Wrong password (authentication failed)."))
+        assertEquals("That password didn't work. Check it and try again. Capital letters count.", l.detail)
         assertEquals(WifiStep.Tone.ROSE, l.tone)
     }
 
@@ -131,7 +131,7 @@ class WifiStepTest {
     fun aRadioThatDidntComeBackIsNotThePasswordsFault() {
         val radio = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZED,
             ssid = "Example-WiFi", failure = dev.glassworks.improv.WifiProvisioner.RADIO_DIDNT_COME_BACK))
-        assertTrue(radio.detail, "didn't come back" in radio.detail && "password" !in radio.detail)
+        assertTrue(radio.detail, "didn't turn back on" in radio.detail && "password" !in radio.detail)
         val wrong = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZED,
             ssid = "Example-WiFi", failure = "Wrong password"))
         assertTrue(wrong.detail, "Check the password" in wrong.detail)
@@ -141,14 +141,15 @@ class WifiStepTest {
     fun anUnusablePasswordSaysWhatToDoOnce() {
         val line = WifiStep.improv(ImprovFacts(running = true, advertising = true, state = ImprovState.AUTHORIZED,
             ssid = "Example-WiFi", failure = dev.glassworks.improv.WifiProvisioner.UNUSABLE_PASSWORD))
-        assertEquals(line.detail, 1, Regex("send it again").findAll(line.detail).count())
+        assertEquals(line.detail, 1, Regex("try again").findAll(line.detail).count())
         assertTrue(line.detail, "Check the password" !in line.detail)
     }
 
     @Test
     fun theFailureTextAddsPasswordAdviceOnlyWhenTheReasonHasNone() {
         val unusable = WifiStep.failureText(dev.glassworks.improv.WifiProvisioner.UNUSABLE_PASSWORD)
-        assertEquals(unusable, 1, Regex("send it again").findAll(unusable).count())
+        assertEquals(unusable, 1, Regex("try again").findAll(unusable).count())
+        assertTrue(unusable, "send it again" !in unusable)
         assertTrue(WifiStep.failureText(dev.glassworks.improv.WifiProvisioner.RADIO_DIDNT_COME_BACK).let { "password" !in it })
         assertEquals("Wrong password. Check the password and send it again.", WifiStep.failureText("wrong password"))
     }
@@ -163,7 +164,7 @@ class WifiStepTest {
         val code = dev.glassworks.testing.RepoFiles.code(atLeast = 200)
         assertEquals(emptyList<String>(), code.filter { "Check the password and send it again" in it.readText() }.map { it.name })
         val askers = code.filter { "onboarding.improv.check_password" in it.readText() }.map { it.name }
-        assertEquals(listOf("WifiStep.kt"), askers)
+        assertEquals(listOf("WifiWords.kt"), askers)
         val overlay = code.single { it.name == "ImprovController.kt" }.readText()
         assertTrue("the Improv overlay uses it", "WifiStep.failureText(fail, " in overlay)
     }
