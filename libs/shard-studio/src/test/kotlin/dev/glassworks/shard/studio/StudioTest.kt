@@ -10,6 +10,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -142,6 +143,15 @@ class StudioTest {
             assertTrue("the last good one still runs", broken.getBoolean("running"))
             assertTrue(broken.toString(), broken.getJSONObject("trouble").getJSONArray("lines").getJSONObject(0).getString("where").startsWith("src/Try.kt:"))
 
+            URL(url + "events").openConnection().apply { readTimeout = 10_000 }.getInputStream().bufferedReader().use { events ->
+                assertEquals("event: hello", events.readLine())
+                words.appendText("\n")
+                assertTrue(generateSequence { events.readLine() }.any { it == "event: state" })
+                val edited = until("running after the words edit") { it.getBoolean("running") }
+                assertEquals(broken.getJSONObject("trouble").toString(), edited.getJSONObject("trouble").toString())
+                assertEquals(1, edited.getInt("reloads"))
+            }
+
             write(show = "\"Mended\"")
             val mended = until("mended") { it.isNull("trouble") && it.getInt("reloads") == 2 }
             assertEquals(10.0, mended.getJSONArray("settings").getJSONObject(1).getDouble("value"), 0.0)
@@ -187,6 +197,57 @@ class StudioTest {
             val page = URL(url).openConnection() as HttpURLConnection
             assertEquals("DENY", page.getHeaderField("X-Frame-Options"))
             assertEquals(400, request("shape", JSONObject()).first)
+        }
+    }
+
+    @Test fun `a shutdown closes open event streams`() {
+        Server(0) { error("the event stream needs no request handler") }.use { server ->
+            server.start()
+            URL(server.url + "events").openConnection().apply { readTimeout = 3_000 }.getInputStream().bufferedReader().use { lines ->
+                assertEquals("event: hello", lines.readLine())
+                assertEquals("data:", lines.readLine())
+                assertEquals("", lines.readLine())
+                server.close()
+                assertNull(lines.readLine())
+                assertFalse(server.watched)
+            }
+        }
+    }
+
+    @Test fun `a failed screensaver can be started again`() {
+        write(more = """
+            var first = true
+            context.screensaver.register { activity, _ ->
+                if (first) { first = false; error("creation failed") }
+                android.view.View(activity)
+            }
+        """)
+        studio {
+            until("running") { it.optBoolean("running") }
+            assertEquals("ready", post("screensaver", "on" to true).getString("screensaver"))
+            assertTrue(log().any { "creation failed" in it })
+            assertEquals("showing", post("screensaver", "on" to true).getString("screensaver"))
+        }
+    }
+
+    @Test fun `a broken screensaver does not skip stop or forget settings during a restart`() {
+        write(
+            more = """
+                context.screensaver.register(object : Screensaver {
+                    override fun create(context: android.content.Context, media: HomeAssistantMedia) = android.view.View(context)
+                    override fun onHidden() = error("hidden failed")
+                })
+            """,
+            stop = """android.util.Log.i("Try", "stopped the shard")""",
+        )
+        studio {
+            until("running") { it.optBoolean("running") }
+            post("setting", "key" to "loud", "value" to true)
+            assertEquals("showing", post("screensaver", "on" to true).getString("screensaver"))
+            val restarted = post("restart")
+            assertTrue(log().any { "hidden failed" in it })
+            assertTrue(log().any { "stopped the shard" in it })
+            assertEquals(2, restarted.getJSONArray("settings").length())
         }
     }
 
