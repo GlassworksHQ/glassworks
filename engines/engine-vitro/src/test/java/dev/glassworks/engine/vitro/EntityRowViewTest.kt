@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONObject
 import org.junit.After
@@ -341,7 +342,10 @@ class EntityRowViewTest {
     private fun pictureUrl(): String {
         val url = FakeHaServer.BASE + "/local/restart-picture.png"
         val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
-        VitroImageCache.putBitmap(url, picture, VitroImageCache.generation)
+        // As a 40 CSS px picture is kept: in full color, for its size.
+        val side = Math.round(40 * activity.resources.displayMetrics.density)
+        val key = "$url#argb8888" + VitroImageCache.boxKey(url, PictureBox(side, side, fills = true, most = 720, small = true))
+        VitroImageCache.putBitmap(key, picture, VitroImageCache.generation)
         return url
     }
 

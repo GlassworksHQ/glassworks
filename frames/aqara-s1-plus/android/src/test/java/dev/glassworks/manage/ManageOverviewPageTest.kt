@@ -127,7 +127,8 @@ class ManageOverviewPageTest {
 
     /** Bluetooth off, say: the pane's status says it can't run, and its page has what turns it on. */
     @Test fun aPaneThatIsOnButStoppedNeedsALook() {
-        val off = PaneState(PaneState.Kind.CANT_RUN, "Bluetooth is off")
+        // Said in the middle of a sentence elsewhere, so it starts small there.
+        val off = PaneState(PaneState.Kind.CANT_RUN, "bluetooth is off")
         var on = true
         fun show() {
             f.status = f.status.copy(panes = listOf(PaneRow("bluetooth-proxy", "Bluetooth proxy", if (on) off else PaneState(PaneState.Kind.OFF, "Turned off"), "bluetooth-proxy")),
