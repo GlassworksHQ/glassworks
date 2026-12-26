@@ -310,8 +310,11 @@ class SharpPicturesTest {
         draws(scroll, rows)
     }
 
-    /** With no memory for a small copy the sharp one stays and still counts, so no other is read sharp on top of it. It goes once there's memory. */
-    @Test fun oneThatCantBeMadeSmallStillCounts() = page(4, room = 1) { scroll, rows ->
+    /**
+     * With no memory for a small copy the sharp one stays and still counts. The next one may be on its way by then, but no more are read
+     * sharp on top of them, wherever the page goes. They go once there's memory.
+     */
+    @Test fun oneThatCantBeMadeSmallStillCounts() = page(6, room = 1) { scroll, rows ->
         rows.forEachIndexed { i, r -> r.load(photo(0xFF000000.toInt() + 40 * i)) }
         until("the first is sharp") { rows[0].sharp && rows.all { it.now != null } }
         turn(10)
@@ -323,15 +326,16 @@ class SharpPicturesTest {
         try {
             var tried = 0
             SizedPicture.shrink = { _, _, _ -> tried++; throw OutOfMemoryError("test") }
-            scroll.to(3)
-            until("a small copy was tried") { tried > 0 }
-            turn(20)
-            scroll.to(3)
-            turn(20)
-            assertTrue("it's still the first that's sharp", rows[0].sharp && !rows[0].now!!.isRecycled && rows.count { it.sharp } == 1)
-            assertEquals("and counts", one, pictures.used)
+            for (at in listOf(3, 5, 4, 2, 5)) { scroll.to(at); turn(15) }
+            assertTrue("a small copy was tried", tried > 0)
+            val sharp = rows.count { it.sharp }
+            assertTrue("the first stays", rows[0].sharp && !rows[0].now!!.isRecycled)
+            assertTrue("at most one more: $sharp", sharp <= 2)
+            assertEquals("each counts", sharp * one, pictures.used)
         } finally { SizedPicture.shrink = make }
-        until("the last is sharp and the first small, once there's memory") { scroll.to(3); turn(5); rows[3].sharp && !rows[0].sharp }
+        ShadowLooper.idleMainLooper(BigPictures.TIGHT_MS, TimeUnit.MILLISECONDS)
+        until("the last alone is sharp, once there's memory") { scroll.to(5); turn(5); rows.map { it.sharp } == List(6) { it == 5 } }
+        assertEquals(one, pictures.used)
         draws(scroll, rows)
     }
 

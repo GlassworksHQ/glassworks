@@ -8,6 +8,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewTreeObserver
 import dev.glassworks.platform.Platform
@@ -27,6 +28,9 @@ internal class BigPictures(private val limit: Long) {
 
     private val holds = LinkedHashMap<SizedPicture, Hold>()
     private val waiting = LinkedHashSet<SizedPicture>()
+
+    /** Till when no photo is read sharp that shows as a small one: there was no memory for a copy just now ([keep]). */
+    private var tightUntil = 0L
     private var observer: ViewTreeObserver? = null
     private var look: Runnable? = null
     private val scrolled = ViewTreeObserver.OnScrollChangedListener { soon() }
@@ -67,6 +71,7 @@ internal class BigPictures(private val limit: Long) {
     fun keep(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit) {
         waiting -= owner
         holds[owner] = Hold(bitmap, stuck = true, letGo = letGo)
+        tightUntil = SystemClock.uptimeMillis() + TIGHT_MS
         listen()
     }
 
@@ -83,6 +88,7 @@ internal class BigPictures(private val limit: Long) {
      * way. Asked before one is read, so none is read again and again only to be refused.
      */
     fun fits(owner: SizedPicture, bytes: Long): Boolean {
+        if (SystemClock.uptimeMillis() < tightUntil) return false
         val away = owner.away()
         return holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values.map { it.bitmap }.distinct()
             .sumOf { cost(it.allocationByteCount.toLong()) } + cost(bytes) <= limit
@@ -124,6 +130,7 @@ internal class BigPictures(private val limit: Long) {
 
     companion object {
         private const val LOOK_MS = 80L
+        internal const val TIGHT_MS = 10_000L
         private const val MB = 1024L * 1024
 
         /**
