@@ -14,6 +14,7 @@ import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
+import dev.glassworks.settings.settingsText
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.LineIcon
 import org.json.JSONArray
@@ -27,6 +28,8 @@ private val T = Catalog("onboarding")
  * still come: a shard never holds setup up. One that couldn't be added is said in one line, and the next Continue goes
  * on, or tries again where it was picked again. One that fails later is told on the dashboard ([ShardsNote]). Never
  * required; [answered] keeps the answer across restarts. Kiln asks the same on its own screen, and answers this.
+ *
+ * It installs, so it says over the tiles what access a shard has (docs/principles.md, Shards).
  */
 class ShardsStep(
     private val shards: ShardsInSetup,
@@ -55,7 +58,7 @@ class ShardsStep(
             if (!host.preview && !adding && !shards.busy) shards.failures.takeIf { it.isNotEmpty() }?.let { problem = said(it); shards.told(it) }
             fill()
             card.title(T("onboarding.extras.title"))
-            card.body(T("onboarding.extras.body"))
+            card.body(T("onboarding.extras.body") + "\n" + settingsText("settings.shards.trust"))
             for ((offer, tile) in tiles) {
                 val on = shards.picked(offer.id, host.preview)
                 val uses = T("onboarding.extras.uses", "what" to PanelExtensions.usesInWords(offer.uses))
