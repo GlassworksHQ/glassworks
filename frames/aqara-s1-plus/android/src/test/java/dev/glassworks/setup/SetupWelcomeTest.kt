@@ -192,4 +192,140 @@ class SetupWelcomeTest {
         assertTrue(b.isFocusable && b.height >= 48 * s.resources.displayMetrics.density)
         SetupEyes.assertWhole("welcome", s, s.width, s.height)
     }
+
+    // ---- the panel's screen goes off
+
+    /** Counts what under it asks to be drawn. */
+    private class Counter(context: android.content.Context) : android.widget.FrameLayout(context) {
+        var draws = 0
+        private val canvas = android.graphics.Canvas(android.graphics.Bitmap.createBitmap(16, 16, android.graphics.Bitmap.Config.ARGB_8888))
+        /** Android draws what asked for it, and only then hears of it again. */
+        fun frames(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)); draw(canvas) }
+        override fun onDescendantInvalidated(child: View, target: View) { draws++; super.onDescendantInvalidated(child, target) }
+    }
+
+    private fun upIn(m: SetupOverlay.Model = offline, touch: Boolean = true): Pair<SetupOverlay, Counter> {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
+        val c = Counter(a).apply { addView(s, ViewGroup.LayoutParams(-1, -1)) }
+        a.setContentView(c, ViewGroup.LayoutParams(-1, -1))
+        s.welcome()
+        s.render(m)
+        after(300)
+        return s to c
+    }
+
+    @Test fun withTheScreenOffItDrawsNothingAndGoesOnFromThereAfterwards() {
+        val (s, c) = upIn()
+        c.frames(200)
+        c.draws = 0
+        c.frames(200)
+        assertTrue("it moves", c.draws > 5)
+        s.screenChanged(false)
+        c.frames(100)
+        c.draws = 0
+        c.frames(5_000)
+        assertEquals("in the dark", 0, c.draws)
+        assertEquals("and gets no further", listOf(title), SetupEyes.texts(s).distinct())
+        s.screenChanged(true)
+        c.frames(2_000)
+        assertTrue("on again, it goes on", c.draws > 5)
+        assertEquals(listOf(title, "Get started"), SetupEyes.texts(s).distinct())
+        SetupEyes.button(s, "Get started").performClick()
+        after(1_500)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))
+    }
+
+    /** Its time to go on runs in the dark: before its words were there, and after. */
+    @Test fun inTheDarkItStillGoesOnByItself() {
+        for (before in listOf(0L, 3_000L)) {
+            val (s, _) = upIn()
+            after(before)
+            s.screenChanged(false)
+            repeat(8) { after(2_000); s.render(offline) }
+            assertTrue("$before: not yet", s.welcoming)
+            repeat(4) { after(2_000); s.render(offline) }
+            assertFalse("$before: over", s.welcoming)
+            s.screenChanged(true)
+            after(500)
+            assertTrue("$before: ${SetupEyes.texts(s)}", SetupEyes.sees(s, "Let's get you online"))
+            assertFalse(SetupEyes.sees(s, title))
+        }
+    }
+
+    @Test fun inTheDarkItGoesOnWhereNobodyCanTapAndItsBarStands() {
+        val (s, c) = upIn(touch = false)
+        c.frames(2_000)
+        c.draws = 0
+        c.frames(300)
+        assertTrue("its words are there, and the bar runs", SetupEyes.sees(s, title) && c.draws > 5)
+        s.screenChanged(false)
+        c.frames(100)
+        c.draws = 0
+        c.frames(1_000)
+        assertEquals("its bar stands still", 0, c.draws)
+        after(20_000)
+        assertFalse(s.welcoming)
+        s.screenChanged(true)
+        after(500)
+        assertFalse(SetupEyes.sees(s, title))
+    }
+
+    /** With a screen reader it stays a minute, the dark included. */
+    @Test fun aScreenReadersTimeIsTheSameInTheDark() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        shadowOf(app.getSystemService(android.view.accessibility.AccessibilityManager::class.java)).setTouchExplorationEnabled(true)
+        val (s, _) = upIn()
+        after(3_000)
+        s.screenChanged(false)
+        after(20_000)
+        s.screenChanged(true)
+        after(20_000)
+        assertTrue("40 s", s.welcoming && SetupEyes.sees(s, "Get started"))
+        after(25_000)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))
+    }
+
+    /** "Get started" was tapped, and the screen goes off on the way: the step is there at once, and what waited comes. */
+    @Test fun theWayOutIsOverWhenTheScreenGoesOff() {
+        val (s, _) = upIn()
+        after(3_000)
+        var ran = 0
+        s.afterWelcome { ran++ }
+        SetupEyes.button(s, "Get started").performClick()
+        after(100)
+        assertEquals("on its way", 0, ran)
+        s.screenChanged(false)
+        assertEquals(1, ran)
+        s.render(offline)
+        s.screenChanged(true)
+        after(500)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Let's get you online"))
+    }
+
+    /** Asked for while the screen is off: it waits for somebody to see it. */
+    @Test fun itBeginsOnceTheScreenIsOn() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.s1())
+        a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+        s.screenChanged(false)
+        s.welcome()
+        s.render(offline)
+        after(4_000)
+        assertFalse(SetupEyes.sees(s, "Get started"))
+        s.screenChanged(true)
+        after(4_000)
+        assertTrue(SetupEyes.texts(s).toString(), SetupEyes.sees(s, "Get started"))
+    }
+
+    /** One line of the log says which scene ran, and why it was the plain one. */
+    @Test fun theLogSaysWhichSceneRan() {
+        org.robolectric.shadows.ShadowLog.clear()
+        fun said() = org.robolectric.shadows.ShadowLog.getLogsForTag(WelcomeGlass.TAG).map { it.msg }.filter { it.startsWith("ran as") }
+        val (s, _) = upIn()
+        after(3_000)
+        SetupEyes.button(s, "Get started").performClick()
+        after(1_500)
+        assertEquals(listOf("ran as plain:no-opengl-es3"), said())
+    }
 }

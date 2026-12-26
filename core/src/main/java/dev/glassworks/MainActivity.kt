@@ -509,6 +509,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 if (::settingsOverlay.isInitialized) settingsOverlay.screenOff()
                 if (wifiSetupUnlocked && wifiSetupPinLocked()) closeWifiSetup(instant = true)
             }
+            if (::setupOverlay.isInitialized) setupOverlay.screenChanged(glassworks.screen.screenOn)
             overlays.forEach { it.screenChanged() }
         }
         glassworks.screen.onTestDashboard = { onTestDashboard() }

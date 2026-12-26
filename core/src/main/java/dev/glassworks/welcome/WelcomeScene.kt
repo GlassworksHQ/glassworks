@@ -146,6 +146,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         this.boot = boot
         this.only = only
         told = false
+        ran = null
+        plainFor = when {
+            still -> "already-there"
+            !Motion.animatorsOn(context) -> "animations-off"
+            GlassTry.failed(context) -> "last-try-crashed"
+            else -> "no-opengl-es3"
+        }
         drawsAll = !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
         if (!drawsAll) { cool(); GlassTry.forgive(context) }
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
@@ -179,8 +186,34 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private var warmed: WelcomeGlass? = null
     private fun cool() { warmed?.free(); warmed = null }
 
+    /** The screen is off, or it's on again. */
+    private var rests = false
+
+    /**
+     * The screen went off ([on] false): nothing is drawn, and what moves waits where it is. On again, it goes on from there.
+     * The way on never waits: [leave] takes no time in the dark, and a [leave] that's under way is over.
+     */
+    fun screen(on: Boolean) {
+        if (rests == !on) return
+        rests = !on
+        when (stage) {
+            Stage.LEAVING -> if (rests) finish()
+            Stage.GLASS -> if (rests) { vsync.removeFrameCallback(frames); glass?.rest() } else glassGoesOn()
+            Stage.COMING -> if (rests) clock.pause() else { last = SystemClock.uptimeMillis(); clock.resume() }
+            else -> {}
+        }
+        if (!rests) bar.invalidate()
+    }
+
+    private fun glassGoesOn() {
+        lastT = -1f // it only stood still
+        glass?.play()
+        vsync.postFrameCallback(frames)
+    }
+
     /** Nothing of it is left: it can be shown again. */
     fun gone() {
+        if (stage != Stage.WAITING) ran()
         after = null
         removeCallbacks(stuck)
         cool()
@@ -201,7 +234,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val was = stage
         stop()
         val glass = glass
-        if (!moving() || was == Stage.WAITING || was == Stage.PREPARING) { gone(); next(); arriving(1f); done(); return }
+        if (rests || !moving() || was == Stage.WAITING || was == Stage.PREPARING) { gone(); next(); arriving(1f); done(); return }
         stage = Stage.LEAVING
         onArriving = arriving
         after = done
@@ -270,8 +303,22 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (counts > 0) (bar.background as Countdown).run(counts)
         // Beside the event log's times of the boot (tools/perf/welcome.py).
         Log.i(WelcomeGlass.TAG, "its words are there at ${SystemClock.uptimeMillis()}")
+        ran()
         onReady?.invoke()
     }
+
+    /** Which scene this is, in one line of the log: the glass, or the plain one and why ([plainFor], a token). Again only if that changes. */
+    private fun ran() {
+        val now = when {
+            stage == Stage.WAITING || stage == Stage.PREPARING -> "nothing:over-before-its-first-picture"
+            !drawsAll -> "plain:$plainFor"
+            else -> "glass:${glass?.level ?: return}"
+        }
+        if (now != ran) { ran = now; Log.i(WelcomeGlass.TAG, "ran as $now") }
+    }
+
+    private var ran: String? = null
+    private var plainFor = ""
 
     /** Holds still where it is: nothing comes of the move it was in. */
     private fun stop() { runs = false; clock.cancel() }
@@ -284,6 +331,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         runs = true
         clock.duration = (ms * SLOWEST).toLong()
         clock.start()
+        if (rests) clock.pause()
     }
 
     private fun ended() {
@@ -302,7 +350,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         clock.cancel()
         cool()
         // Whoever waited for its way out goes with this window: nothing starts from here any more.
-        if (stage == Stage.LEAVING) gone() else if (glass != null) plain()
+        if (stage == Stage.LEAVING) gone() else if (glass != null) plain("off-its-window")
         super.onDetachedFromWindow()
     }
 
@@ -391,7 +439,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             paint.color = Glass.TX
             if (k > 0f) c.drawRoundRect(0f, 0f, max(bounds.width() * k, 2 * r), 2 * r, r, r, paint)
             // Animations off: it only says that it goes on.
-            if (k > 0f && k < 1f && Motion.animatorsOn(context)) bar.postInvalidateOnAnimation()
+            if (k > 0f && k < 1f && !rests && Motion.animatorsOn(context)) bar.postInvalidateOnAnimation()
         }
         override fun setAlpha(alpha: Int) = Unit
         override fun setColorFilter(filter: ColorFilter?) = Unit
@@ -499,22 +547,23 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 lastT = -1f
                 letters.visibility = VISIBLE
                 letters.at(WelcomeMotion.START)
-                glass.play()
+                if (!rests) glassGoesOn()
                 Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - asked} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
-                vsync.postFrameCallback(frames)
             }
             bake()
-            glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain() } }
-            glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain() }
+            glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain(glass.why) } }
+            glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain(glass.why) }
         }
     }
 
-    /** Without the glass: the plain one from its start, or its finished picture where the scene was already on its way. */
-    private fun plain() {
+    /** Without the glass, for [why]: the plain one from its start, or its finished picture where the scene was already on its way. */
+    private fun plain(why: String) {
+        plainFor = why
         val under = stage == Stage.GLASS
         dropGlass()
         drawsAll = false
         stack.visibility = VISIBLE
+        if (told) ran()
         onPlain?.invoke()
         if (under || !here) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
         requestLayout()
@@ -547,7 +596,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             val x = glass.gone
             val ms = SystemClock.uptimeMillis()
             if (t != lastT || x != lastX || t >= until) { lastT = t; lastX = x; ticked = ms }
-            else if (ms - ticked > HANGS_MS && stage == Stage.GLASS) { Log.w(WelcomeGlass.TAG, "its thread hangs"); return plain() }
+            else if (ms - ticked > HANGS_MS && stage == Stage.GLASS) { Log.w(WelcomeGlass.TAG, "its thread hangs"); return plain("no-frames-on-its-thread") }
             vsync.postFrameCallback(this)
             // Over the boot's own last picture, which it starts from.
             glass.alpha = if (x < GONE_AT) WelcomeMotion.part(t, WelcomeMotion.START, WelcomeMotion.START + 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + FADES)

@@ -479,7 +479,16 @@ class SetupOverlay(
         welcomeReady = false
         welcomeSince = SystemClock.uptimeMillis()
         stage.alpha = 0f
+        welcome.screen(screenOn)
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
+    }
+
+    private var screenOn = true
+
+    /** The panel's screen went off or on: the welcome draws nothing in the dark, and its time to go on runs all the same. */
+    fun screenChanged(on: Boolean) {
+        screenOn = on
+        if (welcomeScene.isInitialized()) welcome.screen(on)
     }
 
     /** The welcome comes with this start, on a screen of [width] by [height] pixels: it gets ready beside everything else. */
@@ -517,7 +526,7 @@ class SetupOverlay(
         sky.shown = seen // under the glass, which covers it until it's gone
         // The step's words come while the mark is on its way; none do where something else waits for its end.
         fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
-        welcome.leave(stage.box, arriving = { stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
+        welcome.leave(stage.box.takeIf { stage.visibility == View.VISIBLE }, arriving = { stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
             val then = afterWelcome
             afterWelcome = null
             arriving = false
