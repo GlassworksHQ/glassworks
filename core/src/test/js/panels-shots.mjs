@@ -591,7 +591,7 @@ async function fleet() {
   assert.equal(await js("document.getElementById('gw-panels').dataset.tab"), 'shards');
   for (const [id, name] of [['shards', null], ['settings', '27-settings-phone'], ['panels', '25-fleet-phone']]) {
     await tabTo(id);
-    assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scrolling on a phone: ' + id);
+    assert.ok(await js('document.documentElement.scrollWidth <= 390'), 'no sideways scrolling on a phone: ' + id);
     if (name) await shot(name);
   }
   await look(1440, 'dark');
