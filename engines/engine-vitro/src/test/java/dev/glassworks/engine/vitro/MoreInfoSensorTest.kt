@@ -178,6 +178,32 @@ class MoreInfoSensorTest {
     }
 
     @Test
+    @Config(qualifiers = "w720dp-h1280dp-port-384dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFirstLineChartStartsAfterBothEightPixelGapsInASheet() = checkFirstChart(48)
+
+    @Test
+    @Config(qualifiers = "w1080dp-h1280dp-port-384dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theFirstLineChartStartsAfterBothEightPixelGapsInADialog() = checkFirstChart(40)
+
+    private fun checkFirstChart(top: Int) {
+        val chart = threeHoursOfHistory(sensor(emptyMap()), "792")
+        val sheet = all(activity.window.decorView).filterIsInstance<MoreInfoSheet>().single()
+        val bounds = android.graphics.Rect()
+        for (width in listOf(1080, 720, 1080)) {
+            fun exact(css: Int) = View.MeasureSpec.makeMeasureSpec(Math.round(css * 2.4f), View.MeasureSpec.EXACTLY)
+            sheet.measure(exact(width), exact(1280))
+            sheet.layout(0, 0, sheet.measuredWidth, sheet.measuredHeight)
+            bounds.set(0, 0, chart.width, chart.height)
+            sheet.offsetDescendantRectToMyCoords(chart, bounds)
+            // The surface keeps the anchor it opened with when the window resizes.
+            // Surface, header, inset, state row, margin, History, its gap and the first line chart's padding.
+            assertEquals(Math.round((top + 68 + 24 + 40 + 16 + 32 + 8 + 8) * 2.4f), bounds.top)
+        }
+    }
+
+    @Test
     fun showMoreOpensTheHistoryPageFromTheStartOfYesterdayAndClosesTheSheet() {
         assertEquals(
             "/history?entity_id=sensor.study_desk_illuminance&start_date=2026-11-11T06%3A00%3A00.000Z&back=1",

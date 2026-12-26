@@ -566,6 +566,38 @@ class MoreInfoActivityTest {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun timeChipMinimumTracksASmallerTheme() = checkTimeChip("12", 0.75f, 6f)
 
+    @Test
+    @Config(qualifiers = "384dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun activityCentersTheTimeAboveTheDividerExceptOnTheLastRow() = checkActivityRows(2)
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun activityRoundsTheValueAboveTheOnePixelDivider() = checkActivityRows(1)
+
+    private fun checkActivityRows(divider: Int) {
+        val sheet = open(store(door()), DOOR)
+        logbook().onEvent(message(row(DOOR, "on", 60.0), row(DOOR, "off", 120.0)), true)
+        idle()
+        val rows = sheet.activityView().rows
+        assertEquals(2, rows.size)
+        rows.forEachIndexed { index, (entry, event) ->
+            entry.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            entry.layout(0, 0, entry.measuredWidth, entry.measuredHeight)
+            val time = LogbookCardView.timeText((event.whenSec * 1000).toLong())
+            val chip = all(entry).filterIsInstance<TextView>().single { it.text.toString() == time }
+            val border = if (index == 0) divider else 0
+            val value = all(entry).filterIsInstance<TextView>().single { it !== chip && it.text.isNotEmpty() }
+            if (divider == 1) {
+                // 40 CSS px minus the divider, with a 14 × 1.6 CSS px line centered inside.
+                assertEquals(60, entry.height)
+                assertEquals("value $index", 13, value.top)
+            }
+            assertEquals("row $index", (entry.height - border - chip.height) / 2, chip.top)
+        }
+    }
+
     private fun checkTimeChip(format: String, scale: Float, em: Float) {
         val previous = HaLocale.current
         try {

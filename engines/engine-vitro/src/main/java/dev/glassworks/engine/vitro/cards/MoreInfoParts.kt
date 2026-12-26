@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -107,7 +108,10 @@ internal fun takeButtonLine(tv: TextView) {
 internal class MoreInfoStateHeader(
     private val ctx: VitroCardContext,
     private val centerRuns: Boolean = false,
-) : LinearLayout(ctx.context) {
+) : LinearLayout(ctx.context), ExactHeight {
+    override var exactHeightPx = Float.NaN
+        private set
+
     private val stateText = cssLine(ctx, 36f, ctx.theme.primaryTextColor)
     private val timeText = cssLine(ctx, 16f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply { setCssLetterSpacing(0.1f / 16f) }
     private val timeRow = FrameLayout(ctx.context)
@@ -130,12 +134,22 @@ internal class MoreInfoStateHeader(
         addView(timeRow, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(20f) })
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // The optional after-time action can be taller than the 25.6 px time line and its two 4 px insets.
+        exactHeightPx = if (timeRow.measuredHeight > timeText.measuredHeight) {
+            stateText.textSize * 1.2f + timeRow.measuredHeight + 20f * ctx.dp
+        } else naturalHeightPx
+        setMeasuredDimension(measuredWidthAndState, resolveSize(Math.round(exactHeightPx), heightMeasureSpec))
+    }
+
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         // Keep the fractional state height until snapping the time baseline. CENTER gravity floors half pixels.
         val dp = ctx.dp
         val line = GeckoSnap.lineAu(timeText.paint, dp)
         val start = GeckoSnap.au(stateText.textSize * 1.2f, dp)
+        stateText.baselineAt(GeckoSnap.centeredBaseline(0, start, start, stateText.paint, dp))
         // Only taller after-time content grows the row beyond the line and its two 4 px insets.
         val box = if (timeRow.height > timeText.height) GeckoSnap.au(timeRow.height.toFloat(), dp)
         else line + GeckoSnap.au(8f * dp, dp)
