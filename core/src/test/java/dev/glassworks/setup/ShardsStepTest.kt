@@ -62,7 +62,8 @@ class ShardsStepTest {
             override fun next() { next++ }
         })
         private fun draw() { screen.bind(card, entered = false) }
-        init { screen.bind(card, entered = true) }
+        fun enter() = screen.bind(card, entered = true)
+        init { enter() }
         fun pick(i: Int) = card.tiles()[i].performClick()
         fun go() = card.primary!!()
     }
@@ -81,6 +82,23 @@ class ShardsStepTest {
     }
 
     @Test fun nothingToOfferIsNoStep() = assertTrue(Rig(emptyList()).step.done())
+
+    @Test fun anotherContinueWaitsForTheDownloadAndItsAnswer() {
+        val r = Rig()
+        r.pick(0)
+        r.go()
+        r.go()
+        r.enter()
+        assertFalse(r.card.enabled)
+        r.go()
+        assertEquals(0, r.next)
+        assertFalse(r.answered)
+        r.installs.single().second("no network")
+        assertEquals("Photos: no network", r.card.status)
+        assertTrue(r.card.enabled)
+        r.go()
+        assertEquals(1, r.next)
+    }
 
     @Test fun thePickedOnesAreAddedOneAfterTheOtherThenItGoesOn() {
         val r = Rig()

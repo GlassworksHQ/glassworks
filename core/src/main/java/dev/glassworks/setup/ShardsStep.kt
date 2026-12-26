@@ -53,7 +53,7 @@ class ShardsStep(
         private val goOn = Runnable { if (adding) next() }
 
         override fun bind(card: SetupCard, entered: Boolean) {
-            if (entered) { adding = false; problem = null; main.removeCallbacks(goOn) }
+            if (entered) problem = null
             // What failed after setup had gone on: whoever comes back here reads it here.
             if (!host.preview && !adding && !shards.busy) shards.failures.takeIf { it.isNotEmpty() }?.let { problem = said(it); shards.told(it) }
             fill()
@@ -87,6 +87,8 @@ class ShardsStep(
         }
 
         private fun apply() {
+            // A queued second tap sees the selected shards as already tried while the first download still runs.
+            if (adding) return
             if (host.preview || shards.nothingToAdd) return next()
             problem = null
             adding = true
