@@ -402,37 +402,7 @@ object AutoEntitiesFilter {
     internal fun jsParseFloat(v: Any?): Double = when (v) {
         null -> Double.NaN
         is Number -> v.toDouble()
-        else -> parseJsFloatString(v.toString())
-    }
-
-    private fun parseJsFloatString(s: String): Double {
-        val len = s.length
-        var i = 0
-        while (i < len && s[i].isWhitespace()) i++
-        if (i >= len) return Double.NaN
-        val start = i
-        if (s[i] == '+' || s[i] == '-') i++
-        if (i < len && s.regionMatches(i, Double.POSITIVE_INFINITY.toString(), 0, 8)) {
-            return if (s[start] == '-') Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
-        }
-        val numStart = i
-        var hasDigits = false
-        while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
-        if (i < len && s[i] == '.') {
-            i++
-            while (i < len && s[i] in '0'..'9') { hasDigits = true; i++ }
-        }
-        if (!hasDigits) return Double.NaN
-        if (i < len && (s[i] == 'e' || s[i] == 'E')) {
-            val expStart = i
-            i++
-            if (i < len && (s[i] == '+' || s[i] == '-')) i++
-            var expDigits = false
-            while (i < len && s[i] in '0'..'9') { expDigits = true; i++ }
-            if (!expDigits) i = expStart
-        }
-        if (i == numStart) return Double.NaN
-        return s.substring(start, i).toDoubleOrNull() ?: Double.NaN
+        else -> HaFormat.jsParseFloat(v.toString())
     }
 
     /** `sort: { method, reverse, numeric, ignore_case, attribute, first, count }`, matching auto-entities `sort.ts` & `main.ts`. */
