@@ -112,9 +112,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val filtered = CssFilteredImage(img)
 
     /** The card's picture, read at the size it has in the card; a camera's comes from its [feed]. */
-    private val sized: SizedPicture = SizedPicture(ctx, img) {
-        // Without a ratio of its own, the picture's shape makes the height, until it's known: the one before it may have had another.
-        val height = if (naturalAspect && (imageAspect == null || sized.new) && !fixedRowsSlot) 0 else img.height
+    private val sized = SizedPicture(ctx, img) {
+        // Without a ratio of its own, each picture's shape makes the height, and the one before it may have had another.
+        val height = if (naturalAspect && !coversSlot) 0 else img.height
         PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx)
     }
     /** The live players' views, over [img] and under the caption bar. */
@@ -183,6 +183,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     private val naturalAspect = configuredAspect == null
     private var imageAspect: Float? = null
+
+    /** The picture covers a card whose height something else gives (a stack that stretches it, a panel, a slot): not its own shape. */
+    private var coversSlot = false
 
     /**
      * In a section's slot of a fixed number of rows (`layout === "grid"`, and the rows hui-card reads: `grid_options.rows`
@@ -611,6 +614,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val loaded = imageAspect != null
         val covers = config.type != "picture" && slotAspect == null &&
             (loaded && ctx.cardLayout == "grid" || given != null && (loaded || fixedRowsSlot))
+        coversSlot = covers && given != null
         val box = when {
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
