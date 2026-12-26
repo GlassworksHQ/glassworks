@@ -422,6 +422,7 @@ class Uplight(context: Context) : View(context) {
     }
 
     private fun install(key: Key, bmp: Baked) {
+        if (key.wash?.lamp != null) dev.glassworks.OpeningTime.mark("lampReady")
         val old = light
         val before = lightIs?.wash
         light = bmp
@@ -552,6 +553,7 @@ class Uplight(context: Context) : View(context) {
 
     private fun bake(key: Key) {
         val (w, h, _, wash) = key
+        if (wash?.lamp != null) dev.glassworks.OpeningTime.mark("lamp")
         bakeOn(Runnable {
             val bmp = try {
                 Baked(picture(w, h, wash?.bake(w, h) ?: UplightMath(key.color).bake(w, h)), wash?.lamp?.let(::cast))
