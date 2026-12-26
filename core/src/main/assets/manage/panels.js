@@ -39,8 +39,14 @@ headline.append(tabs);
 words.title = headline.querySelector('h1').textContent;
 const about = headline.querySelector('.say').textContent;
 
+let latest = [];
+const headHeld = pressing(headline, () => top(...latest));
+
 /** The page's headline, and the line under it. Without words, the ones it came with. */
 function top(title = words.title, ...line) {
+  // Sign out is in that line: while it's pressed, the button must stay the one its click comes to.
+  latest = [title, ...line];
+  if (headHeld()) return;
   const h1 = headline.querySelector('h1');
   const say = headline.querySelector('.say');
   if (h1.textContent !== title) h1.textContent = title;

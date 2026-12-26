@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { backupOf, can, drawn, fileName, headline, identify, installShard, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
+import { backupOf, can, drawn, fileName, headline, identify, installShard, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -36,19 +36,20 @@ test('the headline: what needs a look and what is still answering are apart; an 
   const asking = { reach: { state: 'asking' } };
   const down = panel('C', [], { reach: { state: 'down', why: 'No answer.' } });
   const update = panel('D', [], { health: health({ update: { version: '1.3.0', installing: false } }) });
-  assert.deepEqual(tally([panel('A'), panel('B'), down, update, asking]), { look: [down], asking: 1, silent: 0 });
+  assert.deepEqual(tally([panel('A'), panel('B'), down, update, asking]), { look: [down], asking: 1, unknown: 0 });
   assert.equal(needs(update), false);
   assert.deepEqual(looksFirst([asking, panel('A'), update, down]).map((p) => p.name), ['C', undefined, 'A', 'D'], 'the ones to look at first, the rest as they came');
 });
 
 test('a panel that has not said how it is doing yet is still being asked, and one that did not say is not fine', () => {
   const early = panel('A', [], { health: undefined });
-  assert.deepEqual(tally([early, panel('B')]), { look: [], asking: 1, silent: 0 });
+  assert.deepEqual(tally([early, panel('B')]), { look: [], asking: 1, unknown: 0 });
   const quiet = panel('C', [], { health: undefined, silent: true });
-  assert.deepEqual(tally([quiet, panel('B')]), { look: [], asking: 0, silent: 1 });
+  assert.deepEqual(tally([quiet, panel('B')]), { look: [], asking: 0, unknown: 1 });
   assert.deepEqual([[early, panel('B')], [quiet, panel('B')], [], [panel('B')], [early, panel('F', [], { reach: { state: 'down', why: '' } })]].map(headline), ['title', 'title', 'title', 'fine', 'one']);
   assert.deepEqual(verdict(quiet).notes.map((n) => [n.tone, n.text]), [['work', words.silent]]);
-  assert.deepEqual(tally([panel('D', [], { health: undefined, old: true }), panel('E', [], { silent: true })]), { look: [], asking: 0, silent: 0 }, 'an older panel has answered; health that came later counts');
+  assert.deepEqual(tally([panel('D', [], { health: undefined, old: true }), panel('E', [], { silent: true })]), { look: [], asking: 0, unknown: 1 }, 'an older panel can\'t say; health that came later counts');
+  assert.equal(headline([panel('D', [], { health: undefined, old: true }), panel('B')]), 'title', 'not all fine with one that can\'t say');
 });
 
 test('a lost Home Assistant is said on the row and in the headline; a dashboard without its sign-in is a note only', () => {
@@ -61,6 +62,17 @@ test('a lost Home Assistant is said on the row and in the headline; a dashboard 
   assert.deepEqual(verdict(out).notes, [{ tone: 'work', text: 'Home Assistant: Dashboard not signed in', page: '/' }]);
   assert.equal(needs(out), false);
   assert.equal(headline([out, panel('B')]), 'fine');
+});
+
+test('the lamp comes up with the panels known to be fine, and no answer lowers it', () => {
+  const asking = panel('A', [], { health: undefined, reach: { state: 'asking' } });
+  const down = panel('C', [], { reach: { state: 'down', why: '' } });
+  const older = panel('D', [], { health: undefined, old: true });
+  const steps = [[asking, asking, asking, asking], [panel('B'), asking, asking, asking], [panel('B'), down, asking, asking], [panel('B'), down, older, asking], [panel('B'), down, older, panel('E')]];
+  const heights = steps.map((s) => level(s).toFixed(3));
+  assert.deepEqual(heights, ['0.300', '0.475', '0.475', '0.475', '0.650']);
+  assert.equal(level([panel('B'), panel('E')]), 1);
+  assert.equal(level([]), 0.3);
 });
 
 test('a panel is drawn in its own shape, and twice as wide as high until it says one', () => {

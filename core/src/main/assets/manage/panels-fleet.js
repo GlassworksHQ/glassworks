@@ -65,18 +65,24 @@ const silent = (p) => p.reach?.state === 'up' && !p.health && !p.old && p.silent
 export const asked = (p) => p.reach.state === 'asking' || p.reach.state === 'up' && !p.health && !p.old && !p.silent;
 
 /**
- * The [panels] that need a look, how many are still being asked, and how many didn't say how they're doing: only without any of
- * these are they all fine. An update that's ready or a panel that's busy is no trouble.
+ * The [panels] that need a look, how many are still being asked, and how many nobody knows about: they didn't say how they're
+ * doing, or run a version that can't. Only without any of these are they all fine. An update that's ready or a panel that's busy is no trouble.
  */
 export function tally(panels) {
-  return { look: panels.filter((p) => p.reach.state !== 'asking' && needs(p)), asking: panels.filter(asked).length, silent: panels.filter(silent).length };
+  return { look: panels.filter((p) => p.reach.state !== 'asking' && needs(p)), asking: panels.filter(asked).length, unknown: panels.filter((p) => silent(p) || p.reach.state === 'up' && !p.health && p.old === true).length };
 }
 
 /** What the headline says of [panels]: `one` or `many` need a look, they're all `fine`, or `title`, the page's own name, while that isn't known. */
 export function headline(panels) {
   const t = tally(panels);
   if (t.look.length) return t.look.length === 1 ? 'one' : 'many';
-  return !panels.length || t.asking || t.silent ? 'title' : 'fine';
+  return !panels.length || t.asking || t.unknown ? 'title' : 'fine';
+}
+
+/** How high the lamp stands, 0.3 to 1: the share of [panels] known to be fine. It comes up as they answer, and none that answers later lowers it. */
+export function level(panels) {
+  const t = tally(panels);
+  return panels.length ? 0.3 + 0.7 * (panels.length - t.look.length - t.asking - t.unknown) / panels.length : 0.3;
 }
 
 /** Whether something is wrong with [p], or it can't be reached. */
