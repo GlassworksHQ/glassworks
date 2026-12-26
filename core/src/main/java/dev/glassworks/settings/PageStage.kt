@@ -259,11 +259,11 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             lampsTop = high
         } else {
             // As wide as the first and the last one's light can be without reaching the page's edge, and the same for all of
-            // them: picking another moves it and changes nothing about it. Much higher than wide, it would be a flame.
+            // them: picking another moves it and changes nothing about it. As high as it's wide, it would be a flame.
             val wide = 2 * (side + w / g.dp / row.count.coerceAtLeast(1) / 2)
-            light = LitPage.Light(row.slit, wide, wide * 0.95f, 20f)
-            // On a tall page the lamps come up under the name, as far as their light needs.
-            foot = minOf(high, title.measuredHeight + g.px(OVER_LIGHT + wide * 0.95f + LitPage.FOOT_DP))
+            light = LitPage.Light(row.slit, wide, wide * DOME, 20f)
+            // The lamps come up under the name, as far as their light needs.
+            foot = minOf(high, title.measuredHeight + g.px(OVER_LIGHT + wide * DOME + LitPage.FOOT_DP))
             // Its slits stand on the page's hairline.
             lampsTop = foot - g.px(LitPage.FOOT_DP) - row.slitY
             centre = row.centre
@@ -390,7 +390,9 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         const val NUMBER_SPACING = -0.05f
         const val WORD_SPACING = -0.03f
         /** Between the page's name and the light of the themes in a row, at most. */
-        const val OVER_LIGHT = 40f
+        const val OVER_LIGHT = 30f
+        /** That light's height, as a share of its width. */
+        const val DOME = 0.6f
         /** The picked theme's name over a narrow page's lamp. */
         const val THEME = 38f
         /** An icon this large has a finer line. */
