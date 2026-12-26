@@ -29,7 +29,7 @@ import org.robolectric.annotation.Config
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
-        GeckoShadows.ShadowStorageController::class,
+        GeckoShadows.ShadowStorageController::class, GeckoShadows.ShadowPreferences::class,
     ],
 )
 class LoadingBarTest {
@@ -286,6 +286,21 @@ class LoadingBarTest {
         h.progress.onPageStart(h.session, dash)
         assertTrue(h.loading.isShowing)
         h.advance(delay * 4)
+        assertFalse(h.loadingBar.isShowing)
+    }
+
+    /** Its page is a new session, empty until something answers there, which may be never. */
+    @Test
+    fun `a new address brings the connecting screen, not an empty page`() = harness().use { h ->
+        h.shown()
+        h.navigation.onLocationChange(h.session, "$dash?external_auth=1", mutableListOf(), false)
+        val next = "http://192.0.2.30:8123/lovelace/0"
+        h.newIntent(android.content.Intent().putExtra("url", next))
+        h.progress.onPageStart(h.session, next)
+        assertTrue(h.loading.isShowing)
+        assertFalse("no picture of the old page over it", h.pageHold.isShowing)
+        h.advance(delay * 4)
+        assertTrue("nobody answers", h.loading.isShowing)
         assertFalse(h.loadingBar.isShowing)
     }
 

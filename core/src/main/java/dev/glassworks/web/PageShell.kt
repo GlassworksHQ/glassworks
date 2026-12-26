@@ -10,7 +10,7 @@ import dev.glassworks.i18n.Language
 /**
  * The one look of every page the panel serves: the QR-code pages (sign in, Thread join, their results)
  * and the Manage page. glassworks.dev's tokens, night by default and daylight when the computer or phone
- * is in light mode, the system font, the inline stack, no scripts and no outside files.
+ * is in light mode, Inter from the panel ([FONT]), the inline stack, no scripts and no outside files.
  *
  * Change the look here, not in the servers: both the QR pages (`SignInServer`) and the Manage page draw
  * through this file, so they stay one experience (#33, #63).
@@ -30,14 +30,14 @@ object PageShell {
 
     /**
      * Headers every page carries. No scripts at all and nothing loaded from outside: only the page's own
-     * inline style. [formAction]: where its forms may post (`'none'` on the QR pages, which have no forms;
+     * inline style, and the panel's font. [formAction]: where its forms may post (`'none'` on the QR pages, which have no forms;
      * `'self'` on the Manage page, plus HA's origin on the sign-in page, whose form redirects there). No
      * framing, no sniffing, no caching. No referrer to other sites (the OAuth callback's URL holds a code);
      * `same-origin`, not `no-referrer`, because with `no-referrer` Chromium sends `Origin: null` on the
      * page's own forms and the Manage page's origin check refuses them (seen 2026-11-12).
      */
     fun securityHeaders(formAction: String = "'self'"): Map<String, String> = mapOf(
-        "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; " +
+        "Content-Security-Policy" to "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; " +
             "frame-ancestors 'none'; form-action $formAction",
         "X-Content-Type-Options" to "nosniff",
         "X-Frame-Options" to "DENY",
@@ -45,16 +45,27 @@ object PageShell {
     )
 
     /**
+     * Inter as the pages load it (`assets/manage/inter.woff2`, made by `tools/branding/subset-inter.py`), served by the
+     * Manage server. The name holds the file's hash, so a browser can keep it for good. Without it (a build whose Manage
+     * page couldn't load) the text is in the browser's own font.
+     */
+    const val FONT = "/manage/font/inter-664956e5.woff2"
+
+    /** What [FONT] has: the app's languages. A name in another script is in the browser's own font. */
+    const val FONT_RANGE = "U+0020-007E,U+00A0-017F,U+0192,U+0218-021B,U+02C6,U+02DA,U+02DC,U+2010-2015,U+2018-201E,U+2020-2022,U+2026,U+2030,U+2032-2033,U+2039-203A,U+20AC,U+2122,U+2190-2193,U+2197,U+2212,U+2260,U+2264-2265"
+
+    /**
      * glassworks.dev's tokens, from the one source the panel's screens read too ([Tokens], #243): night,
      * then daylight. Then what only the pages use: the lit gradient, the button, the glows, fields.
      */
     val TOKENS = Tokens.css() + """
+@font-face{font-family:Inter;src:url($FONT) format("woff2");font-weight:100 900;font-display:swap;unicode-range:$FONT_RANGE}
 :root{--lit:linear-gradient(135deg,var(--sky),var(--violet));--btn:#f4f4f5;--btx:#0a0b0f;--pl:#f4f4f5;--g1:rgba(56,189,248,.13);--g2:rgba(167,139,250,.14);
 --field:rgba(255,255,255,.06);--hover:rgba(255,255,255,.06)}
 @media (prefers-color-scheme:light){:root{--btn:#0c0e13;--btx:#f4f4f5;--pl:#0c0e13;--g1:rgba(56,189,248,.22);--g2:rgba(167,139,250,.22);
 --field:rgba(255,255,255,.8);--hover:rgba(16,20,32,.05)}}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
-body{min-height:100vh;color:var(--fg);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+body{min-height:100vh;color:var(--fg);font:16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 background:radial-gradient(900px 600px at -10% -20%,var(--g1),transparent 60%),radial-gradient(800px 600px at 110% 120%,var(--g2),transparent 60%),var(--bg);background-attachment:fixed}
 a{color:inherit}
 svg.mk rect{stroke:var(--pl);stroke-width:2.4}.p0{stroke-opacity:.7}.p1{stroke-opacity:.45}.p2{stroke-opacity:.2}
