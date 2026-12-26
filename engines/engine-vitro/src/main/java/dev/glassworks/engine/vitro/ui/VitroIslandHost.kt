@@ -66,6 +66,7 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
         ?: iconThemeDecision(view)
         ?: (if (icons) iconSetReason(view.namedIcons(IslandScripts.of(resourcesList))) else null)?.let { WebFallback.Decision(it) }
         ?: analogFaceThemeDecision(view)
+        ?: layoutGridDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)

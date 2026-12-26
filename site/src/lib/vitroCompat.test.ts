@@ -15,7 +15,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { cssPaint } from "./vitroCssPaint";
-import { confirmationNotes } from "./vitroNativeOptions";
+import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -697,6 +697,36 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+    expect(literals(python, "GRID_QUERY_NOTE")).toBe(GRID_QUERY_NOTE);
+    expect(literals(python, "GRID_GAP_NOTE")).toBe(GRID_GAP_NOTE);
+  });
+
+  it("notes a layout-card grid that one of its queries sends to Home Assistant", () => {
+    const audit = (view: object) => auditDashboard(JSON.stringify({ views: [view] }));
+    const config = (columns: string) => ({
+      layout: { "grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"', mediaquery: { "(max-width: 800px)": { "grid-template-areas": columns } } },
+      cards: [{ type: "markdown", content: "Hi", view_layout: { "grid-area": "b" } }],
+    });
+    const grid = (columns: string) => audit({ type: "custom:grid-layout", ...config(columns) });
+    const card = (columns: string) => audit({ cards: [{ type: "vertical-stack", cards: [{ type: "custom:layout-card", layout_type: "grid", ...config(columns) }] }] });
+    expect(card('"a a"').triggers).toEqual([]);
+    expect(card('"a a"').warnings).toEqual([`view_0/card[0].vertical-stack[0]: ${GRID_QUERY_NOTE}`]);
+    expect(card('"b a"').warnings).toEqual([]);
+    const generated = (columns: string) => audit({ cards: [{ type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      filter: { include: [{ domain: "light", options: { type: "custom:layout-card", layout_type: "grid", ...config(columns) } }] } }] });
+    expect(generated('"a a"').triggers).toEqual([]);
+    expect(generated('"a a"').warnings).toEqual([`view_0/card[0].generated: ${GRID_QUERY_NOTE}`, `view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(generated('"b a"').warnings).toEqual([`view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(grid('"a a"').triggers).toEqual([]);
+    expect(grid('"a a"').warnings).toContain(`view_0: ${GRID_QUERY_NOTE}`);
+    expect(grid('"b a"').warnings.join()).not.toContain(GRID_QUERY_NOTE);
+  });
+
+  it("notes a layout-card grid whose gap is a variable", () => {
+    const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
+    expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px" })).toEqual([]);
   });
 
   it("says what a native card with an icon of another set is native on, as the engine's report does", () => {

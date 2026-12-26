@@ -74,7 +74,7 @@ class PhotoTurnTest {
             assertEquals("$o: laid out by the size it's seen at", size, bmp.width to bmp.height)
             assertEquals("$o", size, natural[0] to natural[1])
             assertEquals("$o", size, VitroImageCache.naturalSize(bmp))
-            assertEquals("$o: no more memory than an upright one", Bitmap.Config.RGB_565, bmp.config)
+            assertEquals("$o: no more memory than an upright one", ImageBody.decodeBytes(jpeg(exif = exif(1, little)))!!.config, bmp.config)
         }
     }
 
