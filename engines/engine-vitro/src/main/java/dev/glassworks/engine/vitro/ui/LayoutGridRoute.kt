@@ -40,25 +40,21 @@ internal fun VitroView.layoutGridDecision(view: ViewConfig): WebFallback.Decisio
 }
 
 /**
- * The variables in force at [grid] for its [gap], handed down from the view's [theme] as [makeCard] does as it draws. Null: a
+ * The variables in force at [grid] for its [gap], handed down from the view's [theme] as [makeCard] does as it draws: no card
+ * that holds others has a theme of its own. Null: a
  * card_mod on the way gives one the gap uses by a template, whose answer Home Assistant has yet to send.
  */
 private fun VitroView.varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String): Map<String, String>? {
-    var inForce = theme
     var handed = emptyMap<String, String>()
     val sheets = ArrayList<String>()
     var inModCard = false
     for (card in grid.around + listOfNotNull(grid.card)) {
-        if (card.theme != null && card.theme != inForce.name) {
-            inForce = ThemeResolver.resolve(themeCatalog, darkMode, card.theme)
-            handed = handed.under(inForce)
-        }
-        val vars = inForce.vars + handed
+        val vars = theme.vars + handed
         if (cardModReaches(card, inModCard)) ThemeResolver.cardStyle(card.raw, vars)?.let(sheets::add)
-        handed = handed + cardModAround(card, inForce, vars, inModCard).customProperties
+        handed = handed + cardModAround(card, theme, vars, inModCard).customProperties
         inModCard = card.type == "custom:mod-card"
     }
-    return if (templated(gap, sheets)) null else inForce.vars + handed
+    return if (templated(gap, sheets)) null else theme.vars + handed
 }
 
 private val VAR_NAME = Regex("""var\(\s*--([\w-]+)""")
