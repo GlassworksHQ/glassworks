@@ -102,9 +102,10 @@ class SetupStageTest {
     }
 
     @Test fun onlyALookThatGoesOnKeepsDrawing() {
+        pass(50)
         stage.show(SetupStage.Scene(seeks = true))
         pass(6_000)
-        assertTrue("it looks for something", stage.running)
+        assertTrue("it looks for something (on a window ${stage.isAttachedToWindow}, shown ${stage.isShown}, ${stage.width} wide)", stage.running)
         stage.show(SetupStage.Scene(plates = 1))
         pass(6_000)
         assertFalse("and then it's found, and rests", stage.running)
@@ -121,6 +122,26 @@ class SetupStageTest {
         assertEquals(.5f, at(SetupStage.Scene(plates = 1)), .001f)
         assertEquals(.8f, at(SetupStage.Scene(plates = 2)), .001f)
         assertEquals(1f, at(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END)), .001f)
+    }
+
+    /** The light behind it stands under the stack, or in the middle at the end, and only reaches further once the plate has landed. */
+    @Test fun theLampGoesAlong() {
+        val lamp = SetupLamp(SetupSky(1f))
+        stage.lamp = lamp
+        stage.preview(SetupStage.Scene(plates = 1, held = code))
+        stage.previewAfter(3_000f)
+        assertEquals(236f to 480f, lamp.x to lamp.y)
+        assertEquals(.5f, lamp.level, 0f)
+        stage.preview(SetupStage.Scene(plates = 2))
+        stage.previewAfter(600f)
+        assertEquals("your plate is still on its way", .5f, lamp.level, 0f)
+        stage.previewAfter(300f)
+        assertEquals(.8f, lamp.level, 0f)
+        stage.preview(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END))
+        stage.previewAfter(500f)
+        assertTrue("on its way, ${lamp.x}", lamp.x > 240f && lamp.x < 476f)
+        stage.previewAfter(3_000f)
+        assertEquals(480f to 480f, lamp.x to lamp.y)
     }
 
     /** After "Get started" the empty plates' glass comes up all the way over, not in the last moment. */

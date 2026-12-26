@@ -47,6 +47,9 @@ data class SetupLight(val a: Int, val middle: Int, val b: Int) {
             return top >= 110 && top - low >= 40
         }
 
+        /** [x] on its way to [y], [t] of it there. */
+        fun between(x: SetupLight, y: SetupLight, t: Float) = SetupLight(mix(x.a, y.a, t), mix(x.middle, y.middle, t), mix(x.b, y.b, t))
+
         fun mix(x: Int, y: Int, t: Float): Int {
             fun part(shift: Int) = (((x ushr shift) and 0xFF) + (((y ushr shift) and 0xFF) - ((x ushr shift) and 0xFF)) * t + 0.5f).toInt() shl shift
             return part(24) or part(16) or part(8) or part(0)

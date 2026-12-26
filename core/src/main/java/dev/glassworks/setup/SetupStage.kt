@@ -107,8 +107,12 @@ class SetupStage(context: Context) : View(context) {
     private val floats = Num(0f)
     private val sparks = Num(0f)
 
-    /** The lamp under the stack: how far its light reaches (0 to 1), and that it's on. Its light itself is still [SetupSky]'s. */
-    private val level = Num(0f); private val lampOn = Num(1f)
+    /** The lamp under the stack: how far its light reaches (0 to 1), that it's on, and where it stands. Its light itself is [lamp]'s. */
+    private val level = Num(0f); private val lampOn = Num(1f); private val lampX = Num(0f); private val lampY = Num(0f)
+
+    /** The light behind all of it goes along with the scenes. */
+    var lamp: SetupLamp? = null
+        set(v) { field = v; v?.level(level.goal); v?.place(lampX.now, lampY.now) }
 
     /** How far the light reaches now, for whoever draws it. */
     val lampLevel: Float get() = level.now
@@ -162,7 +166,7 @@ class SetupStage(context: Context) : View(context) {
         if (k == 0) return old
         if (k == STEPS) return new
         return between[k] ?: k.toFloat().div(STEPS).let { f ->
-            StagePaint.Tones(SetupLight(SetupLight.mix(old.light.a, new.light.a, f), SetupLight.mix(old.light.middle, new.light.middle, f), SetupLight.mix(old.light.b, new.light.b, f)))
+            StagePaint.Tones(SetupLight.between(old.light, new.light, f))
         }.also { between[k] = it }
     }
 
@@ -226,6 +230,8 @@ class SetupStage(context: Context) : View(context) {
         if (s.held != null) lift(s.held, s)
         seek(s.seeks)
         clock.set(level, reach(s))
+        lamp?.level(reach(s))
+        light(s, 0f)
         link(s.linked)
     }
 
@@ -234,7 +240,13 @@ class SetupStage(context: Context) : View(context) {
         val phone = held is Held.Phone
         val gained = s.plates > was.plates
         if (!s.seeks || !was.seeks) seek(s.seeks)
-        clock.to(level, reach(s), 550f, OUT3, if (gained && s.plates == 2 && code) 780f else if (gained && s.plates == 1) 480f else if (s.camera == Camera.END) 760f else 0f)
+        // It reaches further as the plate lands, not before.
+        val lands = if (gained && s.plates == 2 && code) 780f else if (gained && s.plates == 1) 480f else if (s.camera == Camera.END) 760f else 0f
+        val to = reach(s)
+        clock.to(level, to, LEVEL_MS, OUT3, lands)
+        clock.clear(LAMP)
+        clock.after(lands, LAMP) { lamp?.level(to, if (clock.still) 0 else LEVEL_MS.toLong()) }
+        light(s, if (s.camera == Camera.END) 1_000f else 900f)
         for (i in 0..2) name(i, s)
         for (i in 0..2) if (i >= s.plates && plates[i].lit.goal > 0f) { clock.to(plates[i].lit, 0f, 240f, LINEAR); clock.to(plates[i].label, 0f, 200f, LINEAR) }
         when {
@@ -260,6 +272,14 @@ class SetupStage(context: Context) : View(context) {
         s.trouble -> LOW
         s.camera == Camera.END -> 1f
         else -> LEVELS[s.plates.coerceIn(0, 3)]
+    }
+
+    /** The lamp to where [s] has it. */
+    private fun light(s: Scene, ms: Float) {
+        val to = if (s.camera == Camera.END) shape.lampEnd else if (s.held != null) shape.lampHeld else shape.lamp
+        clock.to(lampX, to.x * dp, ms, IN_OUT)
+        clock.to(lampY, to.y * dp, ms, IN_OUT)
+        lamp?.place(lampX.now, lampY.now)
     }
 
     /** The camera to where [s] has it. */
@@ -560,6 +580,7 @@ class SetupStage(context: Context) : View(context) {
     private fun step(ms: Float) {
         clock.advance(ms)
         rings.removeAll { clock.time - it.born > it.ms || clock.time - it.kill > 260f }
+        lamp?.let { if (it.x != lampX.now || it.y != lampY.now) it.place(lampX.now, lampY.now) }
         night?.invoke(1f - smooth((full.now - .45f) / .45f))
         invalidate()
     }
@@ -810,6 +831,7 @@ class SetupStage(context: Context) : View(context) {
         /** How far the light reaches with nothing yet, your home, you, and all of it; and when something is wrong. */
         val LEVELS = floatArrayOf(.2f, .5f, .8f, 1f)
         const val LOW = .09f
+        private const val LEVEL_MS = 550f
 
         /** The home's light comes in over this long, and a moment after your plate begins to land. */
         const val TURN_MS = 1_700f
@@ -827,6 +849,7 @@ class SetupStage(context: Context) : View(context) {
         private const val PLATES = 1
         private const val SEEK = 2
         private const val OPEN = 3
+        private const val LAMP = 4
 
         private const val EDGE = 5f
         private const val SPACE = 4f

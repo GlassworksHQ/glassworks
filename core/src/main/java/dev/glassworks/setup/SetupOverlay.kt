@@ -241,6 +241,7 @@ class SetupOverlay(
     // ---- the pieces
 
     private val sky = SetupSky(g.dp)
+    private val lamp = SetupLamp(sky)
     private val stage = SetupStage(context)
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
@@ -389,7 +390,8 @@ class SetupOverlay(
         addView(more)
         // The app may make this screen again halfway: Android does when Glassworks becomes the home screen. It goes on in the
         // light it had.
-        if (SetupLight.now != SetupLight.BRAND) { sky.turnTo(SetupLight.now); sky.mix = 1f; stage.turnTo(SetupLight.now) }
+        if (SetupLight.now != SetupLight.BRAND) { lamp.lamp(SetupLight.now); stage.turnTo(SetupLight.now) }
+        stage.lamp = lamp
         visibility = View.GONE
     }
 
@@ -770,26 +772,14 @@ class SetupOverlay(
         if (helloing) model?.let { bind(it, false) }
     }
 
-    private var turning: ValueAnimator? = null
-
     private fun turnTo(light: SetupLight) {
-        if (SetupLight.now == light && turning == null) return
+        if (SetupLight.now == light) return
         SetupLight.now = light
-        turning?.cancel()
-        sky.turnTo(light)
         relight(this)
-        // The sky is the whole screen, 1.7 s long: a slow panel turns its light while the plate's landing has the eye.
-        if (slow || !moves()) { stage.turnTo(light); sky.mix = 1f; return }
-        stage.turnTo(light, SetupStage.TURN_MS)
-        turning = ValueAnimator.ofFloat(0f, 1f).apply {
-            startDelay = SetupStage.TURN_AFTER.toLong()
-            duration = SetupStage.TURN_MS.toLong()
-            addUpdateListener { sky.mix = it.animatedFraction }
-            addListener(object : AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: Animator) { if (turning === animation) { turning = null; sky.mix = 1f } }
-            })
-            start()
-        }
+        // The light is the whole screen, 1.7 s long: on a slow panel it changes while the plate's landing has the eye.
+        val moves = !slow && moves()
+        lamp.lamp(light, if (moves) SetupStage.TURN_MS.toLong() else 0, SetupStage.TURN_AFTER.toLong())
+        stage.turnTo(light, if (moves) SetupStage.TURN_MS else 0f)
     }
 
     private fun relight(v: View) {
@@ -838,8 +828,7 @@ class SetupOverlay(
     fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
         shardTiles = addedShards
         SetupLight.now = light
-        sky.turnTo(light)
-        sky.mix = 1f
+        lamp.lamp(light)
         stage.turnTo(light)
         homeSeen = true
         finish(m, holdMs = 0) {}
@@ -959,7 +948,7 @@ class SetupOverlay(
         visibility = View.GONE
         stage.fold()
         SetupLight.now = SetupLight.BRAND
-        sky.rest()
+        lamp.rest()
         stage.turnTo(SetupLight.BRAND)
         relight(this)
     }

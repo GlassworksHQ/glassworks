@@ -128,7 +128,7 @@ class HotspotStepTest {
     @Test
     fun `Android closed it - a line, and the offer again`() {
         val c = HotspotStep.card(off(Stop.ANDROID), ready, null)
-        assertTrue(c.status!!, "Android closed" in c.status!!)
+        assertEquals("No phone connected, so the panel stopped waiting.", c.status)
         assertEquals(Action.OPEN, c.action)
     }
 
