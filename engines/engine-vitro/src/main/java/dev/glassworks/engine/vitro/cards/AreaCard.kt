@@ -331,6 +331,9 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         if (displayType != "compact") {
             showPicture(if (camera == null) area?.picture else null)
             cameraView?.bind(camera)
+            // `.icon-container::before`: the tint is the icon's, and a camera has none behind it (#4466).
+            if (camera != null) header.background = null
+            else if (picture.visibility != VISIBLE) header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             headerIcon.visibility = if (camera == null && icon != null && picture.visibility != VISIBLE) VISIBLE else GONE
         }
         contentDescription = listOf(nameView.text, sensors).filter { it.isNotEmpty() }.joinToString(", ")

@@ -114,6 +114,7 @@ class SignInServerTest {
         assertEquals(200, landing)
         assertTrue(page, page.contains("Sign in to this panel") && page.contains("href=\"${SignInServer.CONTINUE}\""))
         assertTrue(page, page.contains("never sees your password"))
+        assertTrue(page, page.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
         val (code, location, _) = get(SignInServer.CONTINUE)
         assertEquals(302, code)
         assertNotNull(location)
@@ -311,6 +312,7 @@ class SignInServerTest {
             join.arm()
             // The QR code's page says who must sign in and why it's safe, then Continue (#63).
             val (landing, _, page) = get(s, ThreadJoin.PATH)
+            assertTrue(page, page.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
             assertEquals(200, landing)
             assertTrue(page, page.contains("administrator") && page.contains("href=\"${SignInServer.THREAD_CONTINUE}\""))
             val (code, location, _) = get(s, SignInServer.THREAD_CONTINUE)
@@ -365,6 +367,7 @@ class SignInServerTest {
         assertTrue(html.contains("prefers-color-scheme:light")) // dark and light follow the device
         assertTrue(html.contains("<svg")) // the mark is inline
         assertTrue(html.contains("Glassworks Panel"))
+        assertTrue("in Inter", html.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
         for (external in listOf("<script", "<link", "src=", "@import", "url(http")) assertTrue(external, !html.contains(external))
         // ... and the browser enforces it, through the shell every page shares: only the page's own inline
         // style and the panel's font, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.

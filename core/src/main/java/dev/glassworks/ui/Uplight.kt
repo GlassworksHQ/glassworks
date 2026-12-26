@@ -175,6 +175,9 @@ class Uplight(context: Context) : View(context) {
         invalidate()
     }
 
+    /** Each lamp's state, for the tests. */
+    internal val on: List<Boolean> get() = lamps.map { it.on }
+
     /** For a single [lamp], switch index 0 off and on without losing its [level]. */
     fun turn(index: Int, on: Boolean, animate: Boolean = true) {
         val lamp = lamps.getOrNull(index) ?: return

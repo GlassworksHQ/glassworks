@@ -62,6 +62,7 @@ internal class HaAuthForATest(private val app: Context, http: HttpPoster = Nobod
         HaAuth.dashboardClient = dashboards0
         HaAuth.homeFactsClient = facts0
         HaPageData.space = ""
+        app.getSharedPreferences("kiosk", 0).edit().remove("pocket").commit() // the next test's app is a wall panel again, and HaAuth still reads this one
     }
 
     object Nobody : HttpPoster {

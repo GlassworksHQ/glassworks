@@ -1,9 +1,13 @@
 package dev.glassworks.engine.gecko
 
 import dev.glassworks.s1.KioskApp
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.PowerManager
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.MainActivity
 import dev.glassworks.glassworks
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.LocalRelays
@@ -16,7 +20,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.util.ReflectionHelpers.getField
+import org.robolectric.util.ReflectionHelpers.setField
 import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
@@ -47,6 +55,64 @@ class OfflineRelaysWiringTest {
     private fun harness() = GeckoPinHarness(prefs = { it.urlSetting = dash; it.haSetupSkipped = true }).also {
         it.app.glassworks.panes = listOf(pane)
         it.advance(2_100) // the first tick knows the relays
+    }
+
+    /** What MainActivity tells the shards' layer: is something in front of the dashboard, for a shard ("covered") or a screensaver ("idleCovered")? */
+    private fun GeckoPinHarness.inFront(whose: String): Boolean {
+        val power = shadowOf(activity.getSystemService(PowerManager::class.java))
+        power.turnScreenOn(false) // Robolectric's window has no focus, and only that of a dark screen doesn't count
+        return getField<() -> Boolean>(getField<Any>(activity, "extensionLayer"), whose)().also { power.turnScreenOn(true) }
+    }
+
+    /** Without it Wi-Fi setup comes up after half a minute, and the time never covers that. */
+    private fun GeckoPinHarness.hasWifi() {
+        val cm = app.getSystemService(ConnectivityManager::class.java)
+        val caps = ShadowNetworkCapabilities.newInstance()
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+        shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
+    }
+
+    /** Robolectric's clock starts in 1970, which is no time to show. */
+    private fun GeckoPinHarness.knowsTheTime() {
+        val relays = getField<Lazy<Any>>(activity, "offlineRelays\$delegate").value
+        setField(getField<Any>(relays, "trust"), "wall", { 1_798_191_660_000L })
+    }
+
+    private fun GeckoPinHarness.load() {
+        progress.onPageStart(session, dash)
+        assertTrue("no screensaver while it loads", loading.isShowing && inFront("covered") && inFront("idleCovered"))
+        progress.onPageStop(session, true)
+        send(connect(dash), JSONObject().put("type", "ready").put("why", "frontend/loaded"), replies = 0)
+        advance(1_000)
+        assertFalse(loading.isShowing)
+        assertFalse("a dashboard that loaded has nothing in front", inFront("covered") || inFront("idleCovered"))
+    }
+
+    @Test
+    fun `over a dashboard that loaded, the time is in front for a shard, but a screensaver may cover it`() = harness().use { h ->
+        h.app.glassworks.panes = emptyList()
+        h.knowsTheTime()
+        h.hasWifi()
+        h.load()
+        h.until("time", stepMs = 500) { h.covered() }
+        assertFalse(h.loading.isShowing)
+        assertTrue(h.inFront("covered"))
+        assertFalse(h.inFront("idleCovered"))
+    }
+
+    @Test
+    fun `the time is in front of the dashboard for a shard, but a screensaver may cover it`() = harness().use { h ->
+        h.app.glassworks.panes = emptyList()
+        h.knowsTheTime()
+        h.hasWifi()
+        h.fail()
+        h.until("loading screen", stepMs = 20) { h.loading.isShowing }
+        assertTrue(h.inFront("covered") && h.inFront("idleCovered"))
+        h.until("time", stepMs = 500) { h.covered() }
+        assertTrue("the loading screen is still under it", h.loading.isShowing)
+        assertTrue(h.inFront("covered"))
+        assertFalse(h.inFront("idleCovered"))
     }
 
     private fun GeckoPinHarness.screen() = rootChildren().filterIsInstance<OfflineRelayScreen>().singleOrNull()
@@ -80,6 +146,7 @@ class OfflineRelaysWiringTest {
         assertFalse(h.covered())
         h.fail()
         h.until("relays", stepMs = 20) { h.covered() }
+        assertTrue("no screensaver over the relays", h.inFront("covered") && h.inFront("idleCovered"))
         // The loading screen holds "Connecting" for a moment before it says it can try again.
         h.until("Try now", stepMs = 20) { "Try now" in h.texts() }
         assertTrue(h.texts().toString(), h.texts().any { it.startsWith("Offline since ") })
@@ -92,11 +159,7 @@ class OfflineRelaysWiringTest {
 
     @Test
     fun `over a dashboard the button and Back uncover it, and the relays go when Home Assistant answers`() = harness().use { h ->
-        h.progress.onPageStart(h.session, dash)
-        h.progress.onPageStop(h.session, true)
-        h.send(h.connect(dash), JSONObject().put("type", "ready").put("why", "frontend/loaded"), replies = 0)
-        h.advance(1_000)
-        assertFalse(h.loading.isShowing)
+        h.load()
         h.until("relays") { h.covered() }
         h.press("Dashboard")
         assertFalse(h.covered())

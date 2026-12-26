@@ -18,10 +18,13 @@ import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.runningRelayPanes
 import dev.glassworks.ui.CountedWindow
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -83,6 +86,13 @@ class OfflineRelaysTest {
         }
     }, { overSetup }, { clockMayShow }, ClockTrust({ seenAt }, { seenAt = it; saves++ }, { wall }), openSettings = { settings++ },
         answers = { checks++; up }, clock = { now }, checks = { if (!stuck) it.run() }, switching = { it.run() })
+
+    private val bakeOn = Uplight.bakeOn
+
+    /** The lamp's light is painted in place: from another thread it can come in the next test, and draw this one's window there. */
+    @Before fun setUp() { Uplight.bakeOn = { it.run() } }
+
+    @After fun tearDown() { Uplight.bakeOn = bakeOn }
 
     private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true, lay: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
@@ -454,7 +464,7 @@ class OfflineRelaysTest {
         assertTrue(texts().toString(), texts().any { Regex("\\d{1,2}:\\d{2}").matches(it) })
         assertTrue(texts().contains("Your dashboard comes back by itself."))
         assertTrue(relays.showing)
-        assertFalse("a screensaver may cover it", relays.relaysShowing)
+        assertTrue("a screensaver may cover it", relays.clockShowing)
         up = true
         run(8)
         assertNull(screen())
@@ -472,6 +482,18 @@ class OfflineRelaysTest {
         assertFalse(light().drifting || dot().beating)
         run(2)
         assertTrue(light().drifting && dot().beating)
+    }
+
+    @Test fun anAnswerForARelayThatWentLeavesTheTimesLampOn() {
+        up = false
+        run(90)
+        assertFalse("the relays aren't the time", relays.clockShowing)
+        cards().first().performClick() // answers with the next message
+        panes = emptyList()
+        relays.tick(true, true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(relays.clockShowing)
+        assertEquals(listOf(true), views().filterIsInstance<dev.glassworks.ui.Uplight>().single().on)
     }
 
     /** Frames drawn in [seconds]. Each costs the S1 8 to 19 ms, so ten or twenty a second took a quarter of a core. */

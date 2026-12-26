@@ -13,6 +13,7 @@ import android.view.View
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -29,11 +30,13 @@ class UplightViewTest {
     private val bakeOn = Uplight.bakeOn
     private val picture = Uplight.picture
 
+    /** A late light from another thread can draw a frame in the next test. */
+    @Before fun setUp() { Uplight.bakeOn = { it.run() } }
+
     @After fun tearDown() { Uplight.bakeOn = bakeOn; Uplight.picture = picture }
 
     @Test @Config(sdk = [25])
     fun androidSevenSwapsImmediatelyEvenWithMotionOn() {
-        Uplight.bakeOn = { it.run() }
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val view = Uplight(activity)
@@ -76,7 +79,6 @@ class UplightViewTest {
     @Test fun foregroundAndPreparedLightsRetryIndependentlyAndReleaseForgetsBoth() {
         var tries = 0
         var memory = false
-        Uplight.bakeOn = { it.run() }
         Uplight.picture = { w, h, _ ->
             tries++
             if (!memory) throw OutOfMemoryError("test")
@@ -120,7 +122,6 @@ class UplightViewTest {
     @Test fun aLightWithoutMemoryIsTriedAgainOnceWhenThePanelWakes() {
         var tries = 0
         var memory = false
-        Uplight.bakeOn = { it.run() }
         Uplight.picture = { w, h, _ -> tries++; if (memory) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else throw OutOfMemoryError("test") }
         val lamp = Uplight(RuntimeEnvironment.getApplication()).apply {
             lamps(listOf(true))
@@ -163,7 +164,6 @@ class UplightViewTest {
     }
 
     @Test fun switchingToASingleWashStopsTheGlideAndKeepsItStill() {
-        Uplight.bakeOn = { it.run() }
         val window = CountedWindow(Robolectric.buildActivity(Activity::class.java).setup().get())
         val lamp = Uplight(window.context).apply { lamps(listOf(true)); drifting = true }
         window.addView(lamp)
