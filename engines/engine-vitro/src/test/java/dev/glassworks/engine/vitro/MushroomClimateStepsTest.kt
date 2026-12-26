@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -15,7 +16,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -42,17 +43,21 @@ class MushroomClimateStepsTest {
     private fun single(v: Any?, vararg extra: Pair<String, Any?>) = state("temperature" to v, *extra)
     private fun range(low: Double, high: Double) = state("target_temp_low" to low, "target_temp_high" to high, state = "heat_cool")
 
-    private fun card(s: EntityState, more: String = ""): MushroomClimateCardView {
+    private fun card(s: EntityState, more: String = "", vars: Map<String, String> = emptyMap(), scope: Map<String, String> = emptyMap()): MushroomClimateCardView {
         calls.clear()
         store.putLocal(s)
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store,
-            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+            theme = if (vars.isEmpty()) testTheme() else testTheme(
+                catalog = ThemeCatalog(themes = mapOf("Ember" to ThemeCatalog.ThemeDefinition(base = vars))), name = "Ember",
+            ),
+            resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN },
             callService = { domain, service, data, _ -> calls += "$domain.$service $data" },
             navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
             haConfig = { JSONObject().put("unit_system", JSONObject().put("temperature", "°C")) },
         )
+        ctx.cardVars = scope
         val raw = JSONObject("{type: 'custom:mushroom-climate-card', entity: 'climate.hall', show_temperature_control: true$more}")
         return MushroomClimateCardView(ctx, CardConfig(raw.getString("type"), raw)).also {
             activity.setContentView(FrameLayout(activity).apply { addView(it, FrameLayout.LayoutParams(400, ViewGroup.LayoutParams.WRAP_CONTENT)) })
@@ -68,6 +73,43 @@ class MushroomClimateStepsTest {
 
     private fun one(v: String) = """climate.set_temperature {"entity_id":"climate.hall","temperature":$v}"""
     private fun both(low: String, high: String) = """climate.set_temperature {"entity_id":"climate.hall","target_temp_low":$low,"target_temp_high":$high}"""
+
+    @Test
+    fun modeAndActionUseSeparateColorsAndModeOverridesWin() {
+        val vars = mapOf("mush-rgb-state-climate-heat" to "10, 20, 30", "mush-rgb-deep-orange" to "90, 80, 70",
+            "mush-rgb-state-climate-idle" to "40, 50, 60", "mush-rgb-grey" to "70, 80, 90", "mush-rgb-state-climate-off" to "1, 2, 3")
+        val c = card(state("hvac_action" to "idle"), ", hvac_modes: ['heat', 'off']", vars)
+        fun shape() = all(c.iconView).filterIsInstance<MdiIconView>().first().tintColor
+        fun button(mode: String) = all(all(c).single { it.contentDescription == mode }).filterIsInstance<MdiIconView>().single()
+        assertEquals(0xFF0A141E.toInt(), shape())
+        assertEquals(shape(), button("heat").tintColor)
+        val clock = all(c).filterIsInstance<MdiIconView>().single { it.icon == "mdi:clock-outline" }
+        assertEquals(0xFF28323C.toInt(), ((clock.parent as View).background as GradientDrawable).color?.defaultColor)
+        store.putLocal(state(state = "off"))
+        ShadowLooper.idleMainLooper()
+        assertEquals(0xFF010203.toInt(), shape())
+        assertEquals(0xFF46505A.toInt(), button("off").tintColor)
+    }
+
+    @Test
+    fun climateTriplesResolveAliasesInTheCardScopeBeforeTheTheme() {
+        val c = card(range(19.0, 24.0), vars = mapOf("warm" to "40, 50, 60", "mush-rgb-blue" to "1, 2, 3"),
+            scope = mapOf("mush-rgb-state-climate-heat" to "var(--warm)", "warm" to "10, 20, 30",
+                "mush-rgb-blue" to "var(--cold)", "cold" to "70, 80, 90"))
+        val values = all(c).filterIsInstance<TextView>()
+        assertEquals(0xFF0A141E.toInt(), values.single { it.text.toString() == "19.0" }.currentTextColor)
+        assertEquals(0xFF46505A.toInt(), values.single { it.text.toString() == "24.0" }.currentTextColor)
+    }
+
+    @Test
+    fun rangeValuesAndSteppersUseTheHeatAndCoolColors() {
+        val c = card(range(19.0, 24.0), vars = mapOf("mush-rgb-deep-orange" to "251, 122, 60", "mush-rgb-state-climate-cool" to "45, 212, 191"))
+        for ((text, tint) in listOf("19.0" to 0xFFFB7A3C.toInt(), "24.0" to 0xFF2DD4BF.toInt())) {
+            val value = all(c).filterIsInstance<TextView>().single { it.text.toString() == text }
+            assertEquals(tint, value.currentTextColor)
+            assertEquals(listOf(tint, tint), all(value.parent as View).filterIsInstance<MdiIconView>().map { it.tintColor })
+        }
+    }
 
     @Test
     fun fiveQuickPressesAreOneCallTwoSecondsAfterTheLast() {

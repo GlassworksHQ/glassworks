@@ -902,10 +902,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("says that a named theme's other card-mod styles aren't drawn", () => {
-    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "button", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
     expect(warnings({}, {})).toEqual([]);
     expect(warnings({}, { theme: "default" })).toEqual([]);
     expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({}, { type: "tile", theme: "Glass" }), "a tile takes no theme").toEqual([]);
     expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
   });
 
@@ -973,8 +974,13 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(50% + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(25% + 2pt)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", false],
@@ -1131,16 +1137,16 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend(icon({ color: "hsla(0, 100%, 50% / 50%)" }), "elements[0].style.color");
     frontend(icon({ transform: "scale(2, 1) rotate(45deg)" }), "elements[0].style.transform");
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
-    frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
+    frontend({ type: "markdown", content: "<ha-alert><video></video></ha-alert>" }, "`<video>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
     for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
       for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
-        frontend({ type: "markdown", content }, "Markdown alerts");
+        native({ type: "markdown", content });
       }
     }
     for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
-      frontend({ type: "markdown", content }, "Markdown alerts");
+      native({ type: "markdown", content });
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {

@@ -74,7 +74,10 @@ internal class LayoutCardAreaGrid(
     /** The cards given a new fraction without a measure: [onLayout] lays their readers out again. */
     private val layOutAgain = ArrayList<View>(0)
 
-    /** Gives [v] the exact-top fraction [f] and its cell's exact height [tall]. True when it has to be measured again for it. */
+    /**
+     * Gives [v] the exact-top fraction [f] and its cell's exact height [tall]. True when it has to be measured again for it. A card that
+     * reads the fraction as it measures and gets a new height alone waits for its next layout: that's under a px.
+     */
     private fun aim(v: View, f: Float, tall: Float): Boolean {
         val lp = v.layoutParams as CellParams
         val moved = lp.originFractionY != f

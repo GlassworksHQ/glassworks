@@ -79,7 +79,7 @@ class HistoryPanelViewTest {
     private var pickerHeld: ArrayList<() -> Unit>? = null
 
     /** Before the test: another class can have left some that never come, as its main thread is gone. */
-    private val onTheirWay = GraphWork.pending.get()
+    private val onTheirWay = graphWorkLeft()
 
     /** Nothing this test started is left on the graph threads, for the next one to wait for. */
     @After

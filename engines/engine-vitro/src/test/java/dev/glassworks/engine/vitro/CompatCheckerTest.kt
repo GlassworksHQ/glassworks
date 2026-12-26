@@ -214,8 +214,13 @@ class CompatCheckerTest {
             Triple("""{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}""", "--ha-switch-thumb-border-color: red", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false),
-            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", true),
-            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 50%", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20px / 10px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(20px / 2)", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(50% + 4px)", true),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 12px 0 0 12px", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false),
+            Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: calc(25% + 2pt)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-border-radius: 2vw", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-background: url(/local/a.png)", true),
             Triple("""{"type": "tile", "entity": "light.a"}""", "--ha-card-box-shadow: inset 0 0 4px red", false),
@@ -557,7 +562,7 @@ class CompatCheckerTest {
         assertIsland("""{"type": "custom:mushroom-chips-card", "chips": [{"type": "quickbar"}]}""", "`chips[0].type: quickbar`")
         assertIsland("""{"type": "custom:bubble-card", "card_type": "climate"}""", "`card_type: climate`")
         assertIsland("""{"type": "custom:layout-card", "layout_type": "custom:foo-layout", "cards": []}""", "`layout_type: custom:foo-layout`")
-        assertFrontend("""{"type": "markdown", "content": "<ha-alert alert-type=\"warning\">Door open</ha-alert>"}""", "`<ha-alert>`")
+        assertFrontend("""{"type": "markdown", "content": "<ha-alert><video></video></ha-alert>"}""", "`<video>`")
         assertFrontend("""{"type": "markdown", "content": "<details><summary>More</summary>x</details>"}""", "`<details>`")
         // Tags HA's sanitizer escapes show as text there too, so they don't count.
         assertNull(dev.glassworks.engine.vitro.compat.WebFallback.cardReason(card("""{"type": "markdown", "content": "<script>x</script> <iframe src=\"x\"></iframe>"}""")))
@@ -565,17 +570,17 @@ class CompatCheckerTest {
 
     /** The same texts as `vitroCompat.test.ts` and `test_audit_vitro_dashboard.py`. */
     @Test
-    fun gitHubsAlertsAndTaskListsInMarkdownGoToHa() {
+    fun markdownAlertsStayNativeButTaskListsGoToHa() {
         fun reason(content: String) = dev.glassworks.engine.vitro.compat.WebFallback.cardReason(
             dev.glassworks.engine.vitro.model.CardConfig("markdown", JSONObject().put("type", "markdown").put("content", content)))
         for (type in listOf("NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning")) {
             for (text in listOf("> [!$type]\n> Door open", "Hi\n\n>[!$type] Door open", "- a\n    > [!$type]\n    > b", "1. > [!$type]")) {
-                assertTrue(text, reason(text).toString().contains("alerts"))
+                assertNull(text, reason(text))
             }
         }
         // The first line of a quote, wherever it says so. The same texts in vitroCompat.test.ts and test_audit_vitro_dashboard.py.
         for (text in listOf("> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]")) {
-            assertTrue(text, reason(text).toString().contains("alerts"))
+            assertNull(text, reason(text))
         }
         for (text in listOf("- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
             "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b")) {

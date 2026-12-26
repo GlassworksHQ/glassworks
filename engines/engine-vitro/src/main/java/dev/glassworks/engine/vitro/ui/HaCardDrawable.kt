@@ -157,7 +157,24 @@ class HaCardDrawable : GradientDrawable {
     internal var shaped = 0
         private set
 
+    internal var surfaceCorners: SurfaceCorners? = null
+        set(value) {
+            field = value
+            if (value != null && !bounds.isEmpty) resolveCorners(value, bounds)
+        }
+
+    private fun resolveCorners(corners: SurfaceCorners, box: Rect) {
+        val values = corners.radii(box)
+        val even = values.uniformRadius()
+        if (even != null) round(even) else setCornerRadii(values)
+    }
+
     override fun setCornerRadius(radius: Float) {
+        surfaceCorners = null
+        round(radius)
+    }
+
+    private fun round(radius: Float) {
         if (radius != this.radius || radii != null) shaped++
         this.radius = radius
         radii = null
@@ -203,6 +220,7 @@ class HaCardDrawable : GradientDrawable {
     override fun onBoundsChange(r: Rect) {
         pathsDirty = true
         super.onBoundsChange(r)
+        surfaceCorners?.let { resolveCorners(it, r) }
     }
 
     /** The card's `box-shadow`, drawn here while nothing fills the card ([castShadow]). */
@@ -249,12 +267,12 @@ class HaCardDrawable : GradientDrawable {
     /** The card draws its own color over its glass: a neighbor's shadow lies between the two ([CardShadows]). */
     internal var fillsItself = false
 
-    /** The see-through color a piece of glass takes over, or null for a surface that has none or isn't one color with even corners. */
-    internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && radii == null && Color.alpha(it) < 255 }
+    /** The see-through color a piece of glass takes over, or null for a surface that has none or has no known shape. */
+    internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && (radii == null || surfaceCorners != null) && Color.alpha(it) < 255 }
     internal val glassRadius: Float get() = radius
 
     /** Whether this draws [boxShadows], round its box: not where the panel can't show them, which would cost the card its layer for nothing. */
-    internal val drawsShadow: Boolean get() = !shadowElsewhere && canCast && (Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
+    internal val drawsShadow: Boolean get() = !shadowElsewhere && canCast && (surfaceCorners != null || Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
 
     /** Nothing fills the card, so an elevation, which is as strong as the fill, would show nothing. */
     internal val seeThrough: Boolean get() = solidFill && rectangle && Color.alpha(fill) == 0
@@ -263,7 +281,7 @@ class HaCardDrawable : GradientDrawable {
     internal var shadowElsewhere = false
 
     /** Whether [castAt] can draw the card's shadow on this panel. */
-    internal val canCast: Boolean get() = solidFill && rectangle && boxShadows?.shows == true
+    internal val canCast: Boolean get() = (solidFill || surfaceCorners != null) && rectangle && boxShadows?.shows == true
 
     /** Draws the shadow of the card at [box] ([BoxShadows.draw]). */
     internal fun castAt(canvas: Canvas, box: RectF, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, settle: () -> Unit) {
@@ -275,6 +293,15 @@ class HaCardDrawable : GradientDrawable {
 
     /** The radius of all four corners as drawn, px, or null when they differ. */
     internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
+
+    /** The border's inside edge in a child's coordinates, including unequal sides and any padding. */
+    internal fun innerPath(into: Path, left: Int, top: Int): Path {
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        into.rewind()
+        if (!ringInner.isEmpty) into.addRoundRect(ringInner, ringInnerRadii, Path.Direction.CW)
+        into.offset(-left.toFloat(), -top.toFloat())
+        return into
+    }
 
     /** Keeps what [canvas] draws next inside the border box's corners. */
     internal fun clip(canvas: Canvas) {

@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import org.json.JSONArray
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.model.EntityFilterConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -20,9 +19,7 @@ internal object EntityFilterCardSpec : CardSpec(
         // ([EntityFilterConfig.settledCard]); one that never did (inside a container that isn't on the page,
         // or hidden itself) still holds its empty card.
         val inner = if (innerStateless) {
-            JSONObject().put("type", "entities").put("entities", JSONArray()).also { inner ->
-                raw.optJSONObject("card")?.let { c -> c.keys().forEach { k -> inner.put(k, c.get(k)) } }
-            }.let(LovelaceParser::parseCard)
+            LovelaceParser.parseCard(EntityFilterConfig.baseCard(raw))
         } else {
             EntityFilterConfig.settledCard(card) { id -> state(LovelaceParser.parseCard(JSONObject().put("type", "entity").put("entity", id))) }
         }

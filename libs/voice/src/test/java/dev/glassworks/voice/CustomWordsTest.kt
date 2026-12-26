@@ -84,6 +84,13 @@ class CustomManifestTest {
         assertEquals(ManifestProblem.Window, refused(MANIFEST.replace("\"sliding_window_size\": 7", "\"sliding_window_size\": 99")))
     }
 
+    @Test fun versionStepAndWindowMustBeWholeNumbers() {
+        assertEquals(ManifestProblem.Unsupported, refused(MANIFEST.replace("\"version\": 2", "\"version\": 2.5")))
+        assertEquals(ManifestProblem.Unsupported, refused(MANIFEST.replace("\"feature_step_size\": 10", "\"feature_step_size\": 10.5")))
+        assertEquals(ManifestProblem.Window, refused(MANIFEST.replace("\"sliding_window_size\": 7", "\"sliding_window_size\": 7.5")))
+        assertEquals(7, parse(MANIFEST.replace("\"sliding_window_size\": 7", "\"sliding_window_size\": 7.0")).window)
+    }
+
     @Test fun idsAreCustomAndTheLettersOfThePhrase() {
         assertEquals("custom_hey_computer", CustomWords.idFor("Hey Computer"))
         assertEquals("custom_mein_wort_2", CustomWords.idFor("  Mein  Wort!! 2 "))

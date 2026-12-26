@@ -23,6 +23,8 @@ import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.IslandSpill
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import java.util.concurrent.Executor
@@ -68,6 +70,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     /** The see-through cards in [space], as last found ([IslandSpill.epoch]). */
     private val pieces = ArrayList<Piece>()
     private var seen = -1
+
+    /** What scrolls the cards in [space], found with them. */
+    private val scrollers = ArrayList<View>()
 
     /** Pictures made so far (tests). */
     internal var picturesMade = 0
@@ -135,6 +140,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     private fun leave() {
         dropPicture()
         pieces.clear()
+        scrollers.clear()
         seen = -1
         space?.let { if (it.groundBackground === pane) it.groundBackground = null }
         space = null
@@ -153,6 +159,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         waits = false
         make(into)
         if (pane.glass == null) return true
+        // A fling takes its step as the page is drawn, after this: the pieces would be where the cards were a frame ago, hundreds of px off on
+        // a slow panel. Taken now, that one finds nothing left to do: from Android 7.1 on the animation clock stands still during a frame.
+        for (s in scrollers) if (s.isShown) s.computeScroll()
         if (seen != IslandSpill.epoch) find(into)
         var changed = false
         for (p in pieces) if (p.follow(into)) changed = true
@@ -228,7 +237,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         seen = IslandSpill.epoch
         val had = pieces.associateBy { it.card }
         pieces.clear()
+        scrollers.clear()
         fun walk(v: View) {
+            if (v is ScrollView || v is HorizontalScrollView) scrollers += v
             if (v is CardSurface) {
                 // One without a surface has no piece now, but a template can give it one ([Piece.follow]).
                 if (value(v.cardScope.theme) == css) pieces += had[v] ?: Piece(v)
@@ -250,6 +261,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         val box = RectF()
         val clip = RectF()
         var radius = 0f
+        var corners: SurfaceCorners? = null
+        var scale = 1f
         var fill = 0
         var alpha = 1f
         var on = false
@@ -273,6 +286,8 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             before.set(box)
             clipBefore.set(clip)
             val wasRadius = radius
+            val wasCorners = corners
+            val wasScale = scale
             val wasFill = fill
             val wasAlpha = alpha
             val s = card.background as? HaCardDrawable
@@ -284,7 +299,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             if (surface === s) s.fillElsewhere = !s.fillsItself
             val was = on
             on = place == Place.SEEN
-            return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasFill != fill || wasAlpha != alpha)
+            return was != on || on && (before != box || clipBefore != clip || wasRadius != radius || wasCorners !== corners || wasScale != scale || wasFill != fill || wasAlpha != alpha)
         }
 
         /** Works out [box], [clip], [radius] and [alpha]. */
@@ -310,7 +325,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 if (parent !== space && parent.groundBackground.let { it != null && (it as? ColorDrawable)?.color != Color.TRANSPARENT }) return Place.ELSEWHERE
                 v = parent
             }
-            radius = s.glassRadius * (box.width() / card.width)
+            scale = box.width() / card.width
+            radius = s.glassRadius * scale
+            corners = s.surfaceCorners
             return if (alpha > 0f && RectF.intersects(box, clip)) Place.SEEN else Place.UNSEEN
         }
 
@@ -356,7 +373,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
                 if (paint === plain) paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
                 val cut = !p.clip.contains(p.box)
                 if (cut) { canvas.save(); canvas.clipRect(p.clip) }
-                canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
+                p.corners?.let { it.css.draw(canvas, p.box, it.dp * p.scale, paint) } ?: canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
                 if (cut) canvas.restore()
             }
         }

@@ -1051,7 +1051,6 @@ UNDRAWN_MARKDOWN_TAGS = {
     "summary",
     "input",
     "area",
-    "ha-alert",
     "ha-qr-code",
     "ha-svg-icon",
 }
@@ -2242,7 +2241,8 @@ def produced_cards(card: dict, ctype: str, per_entity: bool) -> list[tuple[str, 
     if ctype == "entity-filter":
         inner = dict(card["card"]) if isinstance(card.get("card"), dict) else {}
         inner.setdefault("type", "entities")
-        if isinstance(card.get("entities"), list):
+        # One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+        if isinstance(card.get("entities"), list) and inner["type"] not in NATIVE_OPTIONS.get("filterSingleCards", ()):
             inner["entities"] = [
                 {k: v for k, v in e.items() if k not in ("state_filter", "conditions")}
                 if isinstance(e, dict) and ("state_filter" in e or "conditions" in e) else e
@@ -2830,7 +2830,6 @@ def names_theme(config: dict) -> bool:
     return isinstance(theme, str) and theme.strip() not in ("", "default", "Backend-selected")
 
 
-MD_ALERT = re.compile(r"\[!(?:caution|important|note|tip|warning)\]", re.IGNORECASE)
 MD_QUOTE = re.compile(r" {0,3}> ?")
 MD_ITEM = re.compile(r"( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|\Z)")
 MD_FENCE = re.compile(r" {0,3}(?:(`{3,})[^`]*|(~{3,}).*)\Z")
@@ -2854,11 +2853,11 @@ def _md_spaces(rest):
 
 def _md_enter(boxes, rest):
     """How many of the quotes and list items in `boxes` the line is in, and what's left of it."""
-    for inside, box in enumerate(boxes):
-        quote = MD_QUOTE.match(rest) if box["width"] == 0 else None
-        if quote is None and (box["width"] == 0 or (rest and _md_spaces(rest) < box["width"])):
+    for inside, width in enumerate(boxes):
+        quote = MD_QUOTE.match(rest) if width == 0 else None
+        if quote is None and (width == 0 or (rest and _md_spaces(rest) < width)):
             return inside, rest
-        rest = rest[quote.end() if quote else box["width"]:]
+        rest = rest[quote.end() if quote else width:]
     return len(boxes), rest
 
 
@@ -2870,14 +2869,12 @@ def _md_open(boxes, rest, paragraph):
         item = None if quote or _md_rule(rest) or (paragraph and not _md_starts_block(rest)) else MD_ITEM.match(rest)
         if not quote and not item:
             break
-        for box in boxes:
-            box["first"] = False
         paragraph = False
         width = 0
         if item:
             spacing = len(item.group(2))
             width = len(item.group(1)) + (spacing if 1 <= spacing <= 4 else 1)
-        boxes.append({"width": width, "first": not item})
+        boxes.append(width)
         rest = rest[quote.end() if quote else width:]
         if item and re.match(r" {0,3}\[[ xX]\] +[^ ]", rest):
             task = True
@@ -2885,11 +2882,10 @@ def _md_open(boxes, rest, paragraph):
 
 
 def markdown_form_reasons(content):
-    """GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
-    the site's markdownFormReasons). An alert is a quote whose first line says so."""
-    alert = task = paragraph = False
+    """Task lists outside code blocks, as in MarkdownForms and the site's markdownFormReasons."""
+    task = paragraph = False
     fence = None
-    boxes = []  # the quotes (width 0) and list items the line is in, and whether each still waits for its first line
+    boxes = []  # A quote has width 0, an item its marker and spacing.
     for raw in content.split("\n"):
         inside, rest = _md_enter(boxes, raw.replace("\t", "    ").rstrip())
         if fence and inside < fence["depth"]:
@@ -2898,8 +2894,6 @@ def markdown_form_reasons(content):
             code = rest.lstrip(" ")
             if _md_spaces(rest) < 4 and len(code) >= len(fence["mark"]) and code == fence["mark"][0] * len(code):
                 fence = None
-            elif fence["first"] and MD_ALERT.search(rest):
-                alert = True
             continue
         if inside < len(boxes):
             # A paragraph goes on without its quote's or item's marks.
@@ -2912,17 +2906,11 @@ def markdown_form_reasons(content):
         if not rest:
             paragraph = False
             continue
-        first = bool(boxes) and boxes[-1]["first"]
-        if boxes:
-            boxes[-1]["first"] = False
         opened = MD_FENCE.match(rest)
         if opened:
-            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes), "first": first}
-        elif first and MD_ALERT.search(rest):
-            alert = True
+            fence = {"mark": opened.group(1) or opened.group(2), "depth": len(boxes)}
         paragraph = not opened and not _md_rule(rest) and not MD_HEADING.match(rest) and (paragraph or _md_spaces(rest) < 4)
-    return (["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] if alert else []) + (
-        ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else [])
+    return ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] if task else []
 
 
 def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str], warnings: list[str], explicit: int = -1):
@@ -3026,7 +3014,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     # The engine expands a button-card's templates before it looks.
     if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
-    if names_theme(card):
+    if ctype in NATIVE_OPTIONS["themedCards"] and names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
         warnings += [f"  WARN  {loc}: {note}" for note in grid_notes(_card_layout(card), card.get("cards"))]

@@ -56,7 +56,7 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  * spread makes smaller, inside the box alone.
  */
 internal class BoxShadows(
-    private val layers: List<BoxShadow>, private val dp: Float, private val radiusPx: Float = Float.POSITIVE_INFINITY, private val soft: Boolean = false,
+    private val layers: List<BoxShadow>, private val dp: Float, radiusPx: Float? = Float.POSITIVE_INFINITY, private val soft: Boolean = false,
     private val inside: Boolean = false,
 ) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -71,7 +71,7 @@ internal class BoxShadows(
     private val margin = if (inside) 0 else reach
 
     private val blurred = layers.any { it.blur > 0f }
-    private val kept = blurred && radiusPx < Float.POSITIVE_INFINITY
+    private val kept = blurred && radiusPx != Float.POSITIVE_INFINITY
 
     /**
      * Whether it shows on this panel's screen: Android has no blur of its own there before 9. A copy needs none, but what a wide
@@ -80,7 +80,7 @@ internal class BoxShadows(
     val shows: Boolean get() = Platform.hasHardwareShapeShadows || !blurred || small
 
     /** One whose bitmap takes at most [SMALL_BYTES] with four bytes a px. */
-    private val small = kept && (2L * ceil(radiusPx).toInt() + 2L * reach + 2L * margin + 3).let { side -> side * side * 4 <= SMALL_BYTES }
+    private val small = kept && radiusPx != null && (2L * ceil(radiusPx).toInt() + 2L * reach + 2L * margin + 3).let { side -> side * side * 4 <= SMALL_BYTES }
 
     /**
      * The layers' one color, opaque, which a tile of nothing but alpha is painted in; null when they differ, and for a [small] one,
@@ -548,21 +548,26 @@ internal class BoxShadows(
  * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow. [insets]: its `inset`
  * layers are drawn too, inside the card's border.
  */
-internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false, insets: Boolean = false) {
+internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false, insets: Boolean = false, corners: SurfaceCorners? = null) {
     // What it stands on takes it again before the next frame ([CardShadows]): till then the card keeps its layer.
-    val elsewhere = (background as? HaCardDrawable)?.shadowElsewhere == true
-    (background as? HaCardDrawable)?.shadowElsewhere = false
+    val elsewhere = shadowSurface?.shadowElsewhere == true
+    shadowSurface?.shadowElsewhere = false
     val was = drawsShadow
     val past = elsewhere || was || elevation > 0f
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     val within = if (insets) BoxShadows.parse(css, currentColor, inset = true)?.takeIf { it.isNotEmpty() } else null
     if (background == null && (layers != null || within != null)) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
-    (background as? HaCardDrawable)?.let { surface ->
-        surface.boxShadows = layers?.let { BoxShadows(it, dp, radiusDp * dp) }
+    setCorners(corners)
+    // Keep the surface when a button-card puts its picture over it. The pane and the card share its one shadow.
+    if (corners != null && layers != null) corners.caster = borderSurface ?: HaCardDrawable().apply { surfaceCorners = corners }
+    // Percentage corners need the tile size from layout.
+    val radius = if (corners == null) radiusDp * dp else corners.css.maxFixed()?.times(dp)
+    shadowSurface?.let { surface ->
+        surface.boxShadows = layers?.let { BoxShadows(it, dp, radius) }
         if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
     }
     // Over gradients, too, on the surface that has the border.
-    borderSurface?.insetShadows = within?.let { BoxShadows(it, dp, radiusDp * dp, inside = true) }
+    borderSurface?.insetShadows = within?.let { BoxShadows(it, dp, radius, inside = true) }
     elevation = if (drawsShadow || layers != null && (background as? HaCardDrawable)?.seeThrough == true) 0f else elevationDp * dp
     val now = drawsShadow || elevation > 0f
     if (past != now) {
@@ -588,7 +593,9 @@ internal fun CardSurface.drawOpaqueBoxShadow() {
 }
 
 /** Whether the card draws its shadow itself, past its edges ([BoxShadows]). */
-internal val CardSurface.drawsShadow: Boolean get() = (background as? HaCardDrawable)?.drawsShadow == true
+internal val CardSurface.drawsShadow: Boolean get() = shadowSurface?.drawsShadow == true
+
+internal val CardSurface.shadowSurface: HaCardDrawable? get() = surfaceCorners?.caster ?: background as? HaCardDrawable
 
 /** Whether anything of the card shows past its edges: its content ([CardSurface.contentSpills]) or its shadow. */
 internal val CardSurface.paintsPastEdges: Boolean get() = contentSpills || drawsShadow
@@ -598,10 +605,10 @@ internal val CardSurface.paintsPastEdges: Boolean get() = contentSpills || draws
  * to, so then only the content is clipped to it, where it reaches the corners ([clips]).
  */
 internal inline fun CardSurface.insideShadow(canvas: Canvas, clips: () -> Boolean, draw: () -> Unit) {
-    val surface = (background as? HaCardDrawable)?.takeIf { it.drawsShadow }
-    if (surface == null || !clips()) return draw()
+    val corners = surfaceCorners
+    if (!clipsWithPath || corners != null && contentSpills || !clips()) return draw()
     val saved = canvas.save()
-    surface.clip(canvas)
+    if (corners != null) corners.clip(canvas, this) else (background as? HaCardDrawable)?.clip(canvas)
     draw()
     canvas.restoreToCount(saved)
 }

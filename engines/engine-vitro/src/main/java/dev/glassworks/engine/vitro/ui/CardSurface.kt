@@ -41,6 +41,7 @@ interface SpillsPastEdges
  * (including `ha-card-background`, border radius/width/color, and container `card-mod` properties).
  */
 open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.context) {
+    internal var surfaceCorners: SurfaceCorners? = null
     internal val surfaceContext: VitroCardContext get() = ctx
     internal val cardScope: CardScope get() = ctx.scope
 
@@ -118,7 +119,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /**
      * Whether the card's surface asks to clip its content to its rounded outline (a fill or a border). The view clips
-     * only while some of its content reaches the corners: [updateOutlineClip] decides as the card records
+     * only while some of its content reaches the corners: [applyOutlineClip] decides as the card records
      * ([ScrollPath.contentClip]).
      */
     // Declared before init, which sets it (applyTheme): an initializer after it would reset the field.
@@ -133,8 +134,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * fill, a card_mod gradient's, always clips) and again as the card records, when its content is laid out. Only a
      * real change is passed on: setClipToOutline damages the parent every time.
      */
-    private fun applyOutlineClip() {
-        val clip = wantsClip() && !drawsShadow
+    internal fun applyOutlineClip() {
+        val clip = !clipsWithPath && wantsClip()
         if (clipToOutline != clip) clipToOutline = clip
     }
 
@@ -484,14 +485,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     }
 
     /**
-     * Keeps clipToOutline only while the content reaches the rounded corners ([OutlineClip]): most cards keep theirs
-     * inside the padding, and a card that clips has every draw inside it clipped to an anti-aliased rounded rect, on
-     * every frame it's drawn without a layer. Run as the card records, which every change inside it (a state, a layout,
-     * a background) leads to, so the test sees what draws.
-     */
-    private fun updateOutlineClip() = applyOutlineClip()
-
-    /**
      * What to run when the card records itself again, set by the islands it spills onto ([IslandSpill]): the drawing
      * of it their pages were given is old. Null for nearly every card. Main thread.
      */
@@ -519,7 +512,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         }
         val saved = canvas.saveCount
         try {
-            if (outlineClip && ScrollPath.contentClip) updateOutlineClip()
+            if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
+            surfaceCorners?.drawReplacedShadow(canvas, this)
             super.draw(canvas)
             // Recorded again (anything in the card changed): the islands this card spills onto draw it for their pages again.
             replayWatchers?.let { w -> if (!IslandSpill.replaying) for (i in w.indices) w[i].run() }
@@ -640,6 +634,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** No fill and no border (`background: none; border: none`): the content takes the border's place too. */
     protected fun dropSurface() {
         surfaceDropped = true
+        setCorners(null)
         background = null
         outlineClip = false
         setBorderInset(0)
@@ -734,11 +729,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The card's shadow on the surface it has now ([castShadow]): its card_mod's, else the theme's, or none once a stack took it off. */
     private fun updateShadow(theme: ResolvedTheme, mod: CardModStyle) = castShadow(
-        if (shadowless) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
+        if (shadowless || surfaceDropped && background == null && mod.boxShadow == null) 0f else mod.elevationDp ?: if (theme === ctx.theme) baselineElevationDp else theme.cardElevationDp,
         // An island's page draws its own ([cardModSurfaceOnly]).
         if (cardModSurfaceOnly) null else mod.boxShadow ?: theme.cardShadowCss ?: ctx.styleVars()["ha-card-box-shadow"],
         if (stripRadius) 0f else mod.borderRadiusDp ?: theme.cardBorderRadiusDp,
         mod.textColor ?: theme.primaryTextColor, ctx.dp, own = mod.boxShadow != null, insets = !shadowless,
+        corners = if (stripRadius) null else mod.surfaceCorners(theme, ctx.dp),
     )
 
     /**
@@ -883,7 +879,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         NestedOutline.restyled(this)
         cardTheme = theme
         val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
-            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderSides != null || shaped
+            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderRadiusCss != null || mod.borderSides != null || shaped
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip
