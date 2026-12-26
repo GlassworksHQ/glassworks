@@ -5,8 +5,8 @@
  * A settings page with a lamp (Uplight, #4449): beside the rows on a computer, where it stays while they scroll, and under the page's
  * name on a phone. .steps are ten heights to click on the light, .stp the two buttons beside its number. */
 .set{display:grid;grid-template-columns:minmax(0,860px) minmax(250px,1fr);grid-template-rows:auto 1fr;column-gap:40px}.set>.sb{min-width:0;position:relative;z-index:1}.set>.phr{position:relative;z-index:2}
-.stage{grid-column:2;grid-row:1/3;position:sticky;top:0;align-self:start;z-index:0;height:min(660px,100vh);margin:-34px -44px -64px 0}
-.stage .lamp{inset:0 0 120px;--gw:min(520px,150%);--gh:min(470px,72vh);--u:40px;--sl:170px}
+.stage{grid-column:2;grid-row:1/3;position:sticky;top:0;align-self:start;z-index:0;height:min(660px,100vh);margin:-34px -44px -64px 0;overflow-x:clip}.set .ptl{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+.stage .lamp{inset:0 0 120px;--gw:min(520px,122%);--gh:min(470px,72vh);--u:40px;--sl:170px}
 .stage::after{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:135px;height:1px;background:linear-gradient(90deg,transparent,var(--edge) 30% 70%,transparent)}
 .art{position:absolute;left:0;right:0;top:24%;z-index:1;display:flex;flex-direction:column;align-items:center;text-align:center;pointer-events:none}.art svg{width:132px;height:132px}.art.off{opacity:.4}
 .big{font-size:104px;font-weight:200;line-height:1;letter-spacing:-.05em;font-variant-numeric:tabular-nums}.big.long{font-size:58px;letter-spacing:-.03em}.lb{margin-top:8px;font-size:15px}.art.off .lb{opacity:1}
