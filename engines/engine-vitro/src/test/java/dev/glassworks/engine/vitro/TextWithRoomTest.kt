@@ -90,21 +90,29 @@ class TextWithRoomTest {
         try {
             for (lang in listOf("en", "he")) {
                 HaLocale.set(FrontendLocale(language = lang), notify = false)
-                for (extra in listOf("", ""","icon":"mdi:sofa" """, ""","badges":[{"type":"button","text":"Go"}] """)) {
-                    val card = HeadingCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"heading","heading":"Custom"$extra}""")))
+                for (extra in listOf("{}", """{"icon":"mdi:sofa"}""", """{"badges":[{"type":"button","text":"Go"}]}""")) {
+                    val raw = JSONObject(extra).put("type", "heading").put("heading", "Custom")
+                    val card = HeadingCardView(ctx, LovelaceParser.parseCard(raw))
                     val title = all(card).first { it.text.toString() == "Custom" }
                     assertEquals(22.5f, title.textSize, 0.001f)
                     assertSame(VitroFonts.system(500), title.typeface)
                     assertEquals(0.15f, title.letterSpacing * title.textSize, 0.001f)
-                    // Emulate the panel's rounding on the host. Android now asks for 78 px and Gecko measures 79.3.
+                    // On the host, hinted metrics reproduce the NSPanel's 78 px box. Gecko measures 79.3.
+                    // A slightly narrower advance puts the line just below 77.5 px in the same box.
                     title.paint.isLinearText = false
-                    for (width in listOf(726, 72, 726)) {
+                    fun shown(width: Int): String {
                         card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                         card.layout(0, 0, width, card.measuredHeight)
                         val line = title.layout
                         val seen = if (line.getEllipsisCount(0) > 0) line.text.take(line.getEllipsisStart(0)).toString() + "…" else line.text.toString()
-                        if (width == 72 && extra.isEmpty()) assertTrue("narrow heading: $seen", '…' in seen)
-                        if (width == 726) assertEquals("$lang $extra in ${title.width} px", "Custom", seen.trimStart('\u200e', '\u200f'))
+                        return seen.trimStart('\u200e', '\u200f')
+                    }
+                    for (scale in listOf(1f, 0.999f)) {
+                        title.textScaleX = scale
+                        assertEquals("$lang $extra at $scale", "Custom", shown(726))
+                        if (lang == "en") assertEquals(78, title.width)
+                        if (extra == "{}") assertTrue("narrow heading", '…' in shown(72))
+                        assertEquals("wide again", "Custom", shown(726))
                     }
                 }
             }
