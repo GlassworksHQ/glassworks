@@ -43,7 +43,11 @@ class SetupWaysBackTest {
     @get:Rule val lightInPlace = LightInPlace()
     @get:Rule val tmp = org.junit.rules.TemporaryFolder()
 
-    @Test fun aRadioReopenedFromTheDashboardDoesNotAskAboutPanesAgain() {
+    @Test fun aRadioReopenedFromTheDashboardDoesNotAskAboutPanesAgain() = reopenRadio(askedWithPanes = true)
+
+    @Test fun afterTheRadioAnUnansweredShardQuestionStillComesBeforeTheDashboard() = reopenRadio(askedWithPanes = false)
+
+    private fun reopenRadio(askedWithPanes: Boolean) {
         val a = Mockup.activity()
         val mode = RadioMode.ZIGBEE_TCP
         val init = TestInit(helper = true).apply {
@@ -59,7 +63,11 @@ class SetupWaysBackTest {
             val dashboard = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
             val panes = listOf(SetupPane(PaneChoice("Music", "", on = { true }, apply = { null }), emptyList()),
                 SetupPane(radio.setupChoice, radio.setupSteps, "radio"))
-            val s = SetupOverlay(a, TestFrames.s1(), panes, listOf(dashboard))
+            val shards = ShardsInSetup({ TestShards.BOTH }, { _, _ -> error("nothing picked") })
+            if (askedWithPanes) shards.askedWithPanes()
+            val own = listOf(ShardsStep(shards, { false }, {}), dashboard)
+            val next = if (askedWithPanes) "Familiar or faster?" else "Add a little extra?"
+            val s = SetupOverlay(a, TestFrames.s1(), panes, own, shards = shards)
             a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
             val screens = mutableListOf<String>()
             fun record() {
@@ -70,7 +78,7 @@ class SetupWaysBackTest {
                 val facts = HaOrderCases.all.first { it.first == "both" }.second.copy(
                     panesChosen = s.panesChosen,
                     paneSteps = listOf(s.paneFacts(radio.step)),
-                    ownSteps = listOf(PaneStepFacts(dashboard.id, dashboard.done(), dashboard.reason)))
+                    ownSteps = own.map { PaneStepFacts(it.id, it.done(), it.reason) })
                 s.render(HaOrderCases.model(facts))
                 record()
             }
@@ -90,10 +98,10 @@ class SetupWaysBackTest {
             record()
             refresh() // MainActivity's next setup tick
             refresh()
-            assertEquals(listOf("Familiar or faster? / Continue", "Got smart lights or sensors? / Continue", "Got smart lights or sensors? / Turning it on",
+            assertEquals(listOf("$next / Continue", "Got smart lights or sensors? / Continue", "Got smart lights or sensors? / Turning it on",
                 "Zigbee coordinator is on / Continue", "Zigbee coordinator is on / Continue", "Zigbee coordinator is on / Continue"), screens)
             SetupEyes.go(s)!!.performClick()
-            assertTrue(screens.toString(), screens.last().startsWith("Familiar or faster?"))
+            assertEquals("$next / Continue", screens.last())
             assertTrue("the radio page did not apply Panes", !s.panesChosen)
             prefs.mode = null
             radio.stepDone = false
