@@ -19,12 +19,15 @@ const form = (id = '1') => new URLSearchParams({ csrf, watch: id });
 
 about.setAttribute('role', 'status');
 
-/** One POST to this panel's `/remote/[to]` about the view [id]: its answer, or its picture as `blob`; status 0 when nothing came. */
+/** The only addresses this asks, all this panel's own. */
+const AT = { start: '/remote/start', picture: '/remote/picture', stop: '/remote/stop' };
+
+/** One POST to [AT]'s [to] about the view [id]: its answer, or its picture as `blob`; status 0 when nothing came. */
 async function post(to, id) {
   const c = new AbortController();
   const t = setTimeout(() => c.abort(), 20_000);
   try {
-    const r = await fetch('/remote/' + to, { method: 'POST', body: form(id), redirect: 'error', cache: 'no-store', signal: c.signal });
+    const r = await fetch(AT[to], { method: 'POST', body: form(id), redirect: 'error', cache: 'no-store', signal: c.signal }); // nosemgrep: one of three fixed paths
     if ((r.headers.get('Content-Type') || '').startsWith('image/')) return { status: r.status, blob: await r.blob() };
     const body = await r.json().catch(() => null);
     return { status: r.status, problem: body && body.problem, watch: body && body.watch };
@@ -64,4 +67,4 @@ about.after(button);
 
 document.addEventListener('visibilitychange', () => { if (document.hidden) live.stop(); });
 // Leaving the page: an ordinary request may not get out any more. The panel notices by itself if this one doesn't either.
-addEventListener('pagehide', () => live.stop((id) => navigator.sendBeacon('/remote/stop', form(id))));
+addEventListener('pagehide', () => live.stop((id) => navigator.sendBeacon(AT.stop, form(id))));
