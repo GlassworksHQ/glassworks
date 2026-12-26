@@ -450,7 +450,7 @@ class BoxShadowsTest {
     }
 
     /** Below Android 10 a kept shadow is drawn in one step: to the px as in its copies, for cards of any size, cut by others, and pale. */
-    @Test fun onePatchLooksLikeItsCopies() {
+    @Test @Config(sdk = [27, 34]) fun onePatchLooksLikeItsCopies() {
         val patches = BoxShadows.patches
         try {
             for (css in listOf("0 2px 6px rgba(0,0,0,0.45)", "0 0 8px 1px red, 1px 2px 4px blue", "-3px 4px 5px #0f0")) for (dp in listOf(1f, 1.33f, 1.5f)) {

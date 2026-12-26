@@ -1152,12 +1152,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         IslandSpill.treeChanged()
+        // While what holds it can still be told: taken out of a stack that keeps its size, nothing else gives that its layer back.
+        movesNow = false
         animate().cancel()
         scaleX = 1f
         scaleY = 1f
-        subscriptions.forEach { s -> s.handle?.let { runCatching { it() } }; s.handle = null }
-        subscriptions.removeAll { !it.renewable }
-        subscriptionsDropped = true
+        endSubscriptions()
         // The next attach catches every one of them up.
         synchronized(renderLock) { subscriptions.forEach { it.stale = false } }
     }

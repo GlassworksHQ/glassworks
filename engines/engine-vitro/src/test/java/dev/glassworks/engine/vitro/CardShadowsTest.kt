@@ -777,6 +777,44 @@ class CardShadowsTest {
         }
     }
 
+    /** The same card is taken out while it blinks, or the whole dashboard is, and the stack keeps its size: it has its layer back all the same. */
+    @Test fun aStackHasItsLayerBackOnceItsBlinkingCardIsGone() {
+        for (shadow in listOf("none", "0 0 0 6px rgb(255,0,0)")) for (gone in listOf("the card", "the dashboard")) {
+            val what = "$shadow, $gone"
+            CardShadows.told = { false }
+            show("""{"type":"masonry","cards":[{"type":"horizontal-stack","cards":[$tile,$tile,$tile]}]}""", fill = "rgb(255,255,255)", shadow = shadow)
+            CardShadows.told = told
+            repeat(2) { next() }
+            val card = cards[1]
+            val holder = generateSequence(card.parent as? View) { it.parent as? View }.takeWhile { it !== view }.first { it.layerType == View.LAYER_TYPE_HARDWARE }
+            fun fade() {
+                for (alpha in listOf(0.7f, 0.4f)) { card.alpha = alpha; next() }
+                assertEquals("$what: as it fades", View.LAYER_TYPE_NONE, holder.layerType)
+            }
+            fade()
+            val size = holder.width to holder.height
+            if (gone == "the card") {
+                val row = card.parent as ViewGroup
+                val at = row.indexOfChild(card)
+                row.removeView(card)
+                repeat(2) { frame(); drawn() }
+                assertEquals("$what: as large as before", size, holder.width to holder.height)
+                assertEquals("$what: without it", View.LAYER_TYPE_HARDWARE, holder.layerType)
+                row.addView(card, at)
+            } else {
+                controller.get().setContentView(View(controller.get()))
+                assertEquals("$what: while it's away", View.LAYER_TYPE_HARDWARE, holder.layerType)
+                controller.get().setContentView(view)
+            }
+            repeat(2) { frame(); drawn() }
+            // Back, it goes on fading.
+            fade()
+            ShadowLooper.idleMainLooper(CardShadows.STILL_MS + 10, java.util.concurrent.TimeUnit.MILLISECONDS)
+            repeat(2) { next() }
+            assertEquals("$what: still again", View.LAYER_TYPE_HARDWARE, holder.layerType)
+        }
+    }
+
     /** A card that pulses and wanders off the page: its shadow has another size and place in each frame, is whole in each, and is gone from where it was. */
     @Test fun aPulsesShadowIsWholeWhereverItIs() {
         show("""{"type":"masonry","cards":[{"type":"vertical-stack","cards":[$tile,$tile,$tile]}]}""")
