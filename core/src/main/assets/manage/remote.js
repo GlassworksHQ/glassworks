@@ -19,6 +19,7 @@ let on = false;
 let touchedAt = 0;
 let shown = null;
 let looking = null;
+let starting = false;
 let timer = 0;
 /** Pictures in a row that didn't come. */
 let missed = 0;
@@ -35,11 +36,16 @@ const wake = button(words.wake, () => press('wake'));
 const stop = button(words.stop, () => leave(), 'pill sm primary');
 
 function draw() {
+  const had = document.activeElement;
+  const inStage = stage.contains(had);
+  if (!img.hidden && stage.firstChild !== img) stage.replaceChildren(img);
   stage.classList.toggle('on', on);
   for (const b of [back, home, wake, stop]) b.hidden = !on;
   start.hidden = on || !allowed;
   // Until there's a picture, its button stands where the picture will.
   look.hidden = on || img.hidden;
+  // The button with the keyboard's focus went away: the focus goes to one that works now, not back to the top of the page.
+  if (inStage ? !had.isConnected : root.contains(had) && had.hidden) (on ? wake : inStage || start.hidden ? look : start).focus({ preventScroll: true });
 }
 
 function tell(text, tone = '') {
@@ -80,13 +86,9 @@ function over() {
 /** Asks for the screen once; a second call while one is on its way waits for that one. */
 function picture() {
   looking ??= (async () => {
-    if (!on) {
-      look.disabled = true;
-      tell(words.looking);
-    }
+    if (!on) tell(words.looking);
     const live = on;
     const r = await post({ to: 'picture', ...(live ? { live: '1' } : {}) });
-    look.disabled = false;
     // Control ended or began meanwhile: this answer is about before.
     if (live !== on) return;
     if (r.blob) {
@@ -96,7 +98,6 @@ function picture() {
       if (shown) URL.revokeObjectURL(shown);
       shown = url;
       img.hidden = false;
-      if (stage.firstChild !== img) stage.replaceChildren(img);
       draw();
       if (r.asleep) tell(words.asleep, on ? 'work' : '');
       else tell(on ? words.live + ' ' + words.hint : fill(words.seen, { time: new Date().toLocaleTimeString(document.documentElement.lang) }));
@@ -119,10 +120,12 @@ async function follow() {
 }
 
 async function take() {
-  start.disabled = true;
+  // Not `disabled`: that would take the keyboard's focus off the button.
+  if (starting) return;
+  starting = true;
   tell(words.starting);
   const r = await post({ to: 'start' });
-  start.disabled = false;
+  starting = false;
   if (r.status !== 200) return failed(r);
   on = true;
   missed = 0;

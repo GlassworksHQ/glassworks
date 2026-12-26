@@ -54,5 +54,7 @@ radial-gradient(50% 98% at 54% calc(100% - var(--u)),rgba(var(--b),.38),rgba(var
 .hang{height:var(--lamp-at);padding:14px 0 62px}.scrn{--fit:.76px}.vit{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:10px 16px 0}.vt:nth-last-child(2):nth-child(odd){border-bottom:0}
 .under{flex-direction:column}#gw-live{align-items:flex-start;gap:8px}.pts{grid-template-columns:1fr;gap:0;margin-top:0}
 .pn{min-height:62px;padding:11px 68px 11px 0;border:0;border-bottom:1px solid var(--edge);border-radius:0;background:none;justify-content:center}.pn:hover{background:none}.pn:last-child{border-bottom:0}.pn>svg{display:none}.pn b{margin:0;padding:0;font-size:16px;font-weight:400;letter-spacing:0}.pn .tgf{top:50%;right:0;margin-top:-15px}}
-/* Where the system picks the colors, what is lit, on or picked still shows. */
-@media (forced-colors:active){.lamp,.dot,.pill.danger::before,.err::before{forced-color-adjust:none}.tg i,.sw input::after{background:ButtonText}.tg.on,.sw input:checked,.seg :is([aria-pressed=true],[aria-selected=true],[aria-current]),.pc.on,.ni.on{forced-color-adjust:none;background:Highlight;color:HighlightText}:is(.tg.on,.sw input:checked)>i,.sw input:checked::after{background:HighlightText}}
+/* Where the system picks the colors, what is lit, on or picked still shows. `html` puts these over the dialogs' and All panels' styles, which come after this file. */
+@media (forced-colors:active){.lamp,.dot,.pill.danger::before,.err::before{forced-color-adjust:none}html .tg i,html .tg.mix i,html .sw input::after{background:ButtonText}
+html .tg.on,html .sw input:checked,html .seg [aria-pressed=true],html .seg [aria-selected=true],html .seg [aria-current],html .pc.on,html .ni.on{forced-color-adjust:none;background:Highlight;color:HighlightText}html .tg.on i,html .sw input:checked::after{background:HighlightText}
+html .op input:checked,html .uc.on::before{forced-color-adjust:none;border-color:Highlight}}

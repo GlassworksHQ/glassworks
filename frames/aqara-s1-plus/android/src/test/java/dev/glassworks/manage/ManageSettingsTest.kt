@@ -232,11 +232,13 @@ class ManageSettingsTest {
         assertTrue(page.contains("class=\"dlg\""))
         assertTrue(page.contains("value=\"http://&quot;homeassistant&quot;.local:8123/&lt;x&gt;\""))
         assertFalse(page.contains("<x>"))
-        val list = b.get("/screen?edit=Turn+off+when+idle").text().also { Mockup.page("edit", it) }.substringAfter("class=\"dlg\"")
+        val sheet = b.get("/screen?edit=Turn+off+when+idle").text().also { Mockup.page("edit", it) }
+        val list = sheet.substringAfter("class=\"dlg\"")
         assertEquals("the one it has is marked, and the keyboard starts there", listOf("120"), Regex("type=\"radio\" name=\"value\" value=\"([^\"]*)\" required checked autofocus>").findAll(list).map { it.groupValues[1] }.toList())
         assertEquals("every choice, one under the other", listOf("30", "60", "120", "0"), Regex("type=\"radio\" name=\"value\" value=\"([^\"]*)\"").findAll(list).map { it.groupValues[1] }.toList())
         assertTrue("a mark changes nothing until Save", list.contains("<button class=\"pill primary\" type=\"submit\">Save</button>"))
-        assertFalse("nothing to type, so it stands low on a phone", page.contains("scrim low"))
+        assertTrue("nothing to type, so it stands low on a phone", sheet.contains("class=\"scrim low\""))
+        assertFalse("a field stays clear of the phone's keyboard", page.contains("scrim low"))
         assertFalse("a switch has no sheet", b.get("/screen?edit=Full+screen").text().contains("class=\"dlg\""))
     }
 
