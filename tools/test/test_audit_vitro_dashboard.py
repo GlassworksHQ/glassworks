@@ -428,6 +428,17 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertIn("colors from your theme: check on the panel", out)
         self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
 
+    def test_a_layout_card_grid_names_the_query_that_sends_it_away(self):
+        card = {"type": "custom:layout-card", "layout_type": "grid", "cards": [{"type": "markdown", "content": "Hi", "view_layout": {"grid-area": "b"}}]}
+        for areas, noted in ('"a a"', True), ('"b a"', False):
+            layout = {"grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"',
+                      "mediaquery": {"(max-width: 800px)": {"grid-template-areas": areas}}}
+            for key in "layout", "layout_options":
+                with self.subTest(areas=areas, key=key):
+                    rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "vertical-stack", "cards": [{**card, key: layout}]}]}]})
+                    self.assertEqual((rc, err), (0, ""), out)
+                    self.assertEqual(noted, "while a `mediaquery` of the grid matches" in out)
+
     def test_a_lone_surrogate_does_not_stop_the_audit(self):
         self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))
 

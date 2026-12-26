@@ -55,7 +55,7 @@ internal fun JSONObject.cssBoxText(key: String): String? = when (val v = opt(key
     else -> null
 }
 
-/** The gap [layout] sets, the theme's [vars] in it; a variable that isn't there leaves none, as in the browser. Null: none is set. */
+/** The gap [layout] sets, the variables in force for it ([vars]) in it; a variable that isn't there leaves none, as in the browser. Null: none is set. */
 internal fun gapText(layout: JSONObject, vars: Map<String, String>): String? {
     val raw = layout.cssBoxText("grid-gap") ?: layout.text("gap") ?: layout.text("grid-column-gap") ?: return null
     return if ("var(" in raw) MdCascade.resolveVars(raw, emptyMap(), vars) ?: "0" else raw

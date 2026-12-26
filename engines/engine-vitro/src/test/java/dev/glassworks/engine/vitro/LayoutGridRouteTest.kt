@@ -7,7 +7,10 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.graphics.Color
 import android.os.Looper
+import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.columnGap
 import dev.glassworks.engine.vitro.cards.gapText
 import dev.glassworks.engine.vitro.cards.readsGap
@@ -36,16 +39,29 @@ import org.robolectric.annotation.Config
 class LayoutGridRouteTest {
     private val web = ArrayList<String>()
 
-    private fun view(layout: String, gap: String? = null): VitroView {
+    private val cards = """[{"type": "markdown", "content": "Hi", "view_layout": {"grid-area": "b"}}]"""
+
+    private fun view(layout: String, gap: String? = null): VitroView = show("""{"type": "custom:grid-layout", "layout": $layout, "cards": $cards}""", gap)
+
+    /** A view of one card, in the theme `mine`; a theme `wide` sets `--my-gap: 2vw`, `narrow` 6px. */
+    private fun card(json: String, gap: String? = null): VitroView = show("""{"cards": [$json]}""", gap)
+
+    private fun grid(more: String = "", gap: String = "var(--my-gap)") = """{"type": "custom:layout-card", "layout_type": "custom:grid-layout",
+        "layout": {"grid-template-columns": "1fr", "grid-template-areas": "\"b\" \"c\"", "grid-gap": "$gap"}, "cards": $cards$more}"""
+
+    private fun stack(css: String, inner: String, more: String = "") =
+        """{"type": "vertical-stack", "card_mod": {"style": ${JSONObject.quote(css)}}, "cards": [$inner]$more}"""
+
+    private fun show(view: String, gap: String?): VitroView {
         val vv = VitroView(Robolectric.buildActivity(Activity::class.java).setup().get(), EntityStore(), Color.BLACK)
         vv.holdFirstBuildForStatesMs = 0
         vv.holdFirstBuildForResourcesMs = 0
         vv.onWebView = { _, decision -> web += decision.reason }
         vv.useTestSession(haBase = "http://192.0.2.1:8123", accessToken = { "" })
-        gap?.let { vv.setThemes(ThemeCatalog("mine", themes = mapOf("mine" to ThemeCatalog.ThemeDefinition(mapOf("my-gap" to it))))) }
+        val gaps = listOfNotNull(gap?.let { "mine" to it }, "wide" to "2vw", "narrow" to "6px")
+        vv.setThemes(ThemeCatalog("mine", themes = gaps.associate { (name, value) -> name to ThemeCatalog.ThemeDefinition(mapOf("my-gap" to value)) }))
         size(vv, 1280)
-        val cards = """[{"type": "markdown", "content": "Hi", "view_layout": {"grid-area": "b"}}]"""
-        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"type": "custom:grid-layout", "layout": $layout, "cards": $cards}]}""")), null)
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$view]}""")), null)
         shadowOf(Looper.getMainLooper()).idle()
         return vv
     }
@@ -90,7 +106,45 @@ class LayoutGridRouteTest {
         view(layout)
         assertEquals("a length, or no such variable", emptyList<String>(), web)
         view(layout, "2vw")
-        assertEquals(listOf("the view `layout.grid-gap` isn't drawn natively: a value of the theme's that Vitro doesn't read as a length"), web)
+        assertEquals(listOf("the view `layout.grid-gap` isn't drawn natively: a variable whose value Vitro doesn't read as a length"), web)
+    }
+
+    @Test fun theCardsOwnThemeGivesItsGap() {
+        card(grid(""", "theme": "narrow""""), "2vw")
+        assertEquals("the view's own can't be read, the card's can", emptyList<String>(), web)
+        card(grid(""", "theme": "wide""""), "12px")
+        assertEquals(1, web.size)
+        card(stack(":host { --my-gap: 16px }", grid(""", "theme": "wide"""")), "12px")
+        assertEquals("the theme is set on the card itself, inside the stack", 2, web.size)
+        card(stack(":host { --my-gap: 16px }", grid(), """, "theme": "wide""""), "12px")
+        assertEquals("the stack's card_mod is inside its theme", 2, web.size)
+    }
+
+    @Test fun aStacksCardModGivesTheGapInsideIt() {
+        val vv = card(stack(":host { --my-gap: 16px }", grid()), "2vw")
+        assertEquals("the stack's 16px, not the theme's", emptyList<String>(), web)
+        assertEquals(listOf(16f), drawnGaps(vv))
+        assertEquals("the card's own theme", listOf(6f), drawnGaps(card(stack(":host { --my-gap: 16px }", grid(""", "theme": "narrow"""")))))
+        assertEquals(emptyList<String>(), web)
+        card(stack(":host { --my-gap: 2vw }", grid()), "12px")
+        assertEquals(1, web.size)
+    }
+
+    @Test fun aTemplateThatSetsTheGapSendsTheViewAway() {
+        card(stack(":host { --other: {{ 1 }}px; --my-gap-too: 1px }", grid()), "12px")
+        assertEquals("a template of something else", emptyList<String>(), web)
+        card(stack(":host { {% if true %} --my-gap: 16px; {% endif %} }", grid()), "12px")
+        assertEquals(1, web.size)
+        card(stack(":host { --base: {{ 8 }}px }", stack(":host { --my-gap: var(--base) }", grid())), "12px")
+        assertEquals("through another variable", 2, web.size)
+    }
+
+    private fun drawnGaps(vv: VitroView): List<Float> = ArrayList<Float>().also { out ->
+        fun walk(v: View) {
+            if (v is LayoutCardView) out += v.gridRowGap
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(vv)
     }
 
     private fun gap(value: Any, vararg vars: Pair<String, String>) = gapText(JSONObject().put("grid-gap", value), mapOf(*vars))

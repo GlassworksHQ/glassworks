@@ -986,6 +986,14 @@ def grid_query_note(layout, cards) -> str | None:
     return None
 
 
+def _card_layout(card: dict) -> dict | None:
+    """A layout-card card's `layout || layout_options`."""
+    layout = card.get("layout")
+    if not layout and not isinstance(layout, dict):
+        layout = card.get("layout_options")
+    return layout if isinstance(layout, dict) else None
+
+
 def native_option_reasons(card: dict, ctype: str) -> list[str]:
     """What a native card's config holds that it doesn't draw as HA does (NativeOptions.cardReasons)."""
     spec = NATIVE_OPTIONS["cards"].get(ctype)
@@ -997,9 +1005,7 @@ def native_option_reasons(card: dict, ctype: str) -> list[str]:
     w = _Walk(f"`{ctype}`", set(reads) if reads is not None else None, _ignored_keys(ctype, card))
     w.check(card, spec, "", NATIVE_OPTIONS["common"])
     if not w.reasons and ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
-        raw_l = card.get("layout")
-        l = raw_l if isinstance(raw_l, dict) else (card.get("layout_options") if not raw_l and isinstance(card.get("layout_options"), dict) else None)
-        r = _auto_grid_column_reason(f"`{ctype}`", l, card.get("cards"))
+        r = _auto_grid_column_reason(f"`{ctype}`", _card_layout(card), card.get("cards"))
         if r:
             w.reasons.append(r)
     return w.reasons
@@ -3013,6 +3019,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
     if names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
+    if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES and (note := grid_query_note(_card_layout(card), card.get("cards"))):
+        warnings.append(f"  WARN  {loc}: {note}")
     children = produced_cards(card, ctype, False)
     param = generated_param(card) if ctype == "custom:auto-entities" else None
     if param:
