@@ -140,8 +140,9 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
     private fun walk(v: View, ground: View, into: MutableMap<View, ArrayList<CardSurface>>) {
         if (v is CardSurface && v.background != null) {
-            into.getOrPut(ground) { ArrayList() } += v
-            return // what's on it keeps its own
+            // What's on it keeps its own, and so does a panel view's only card, which is what scrolls itself.
+            if (v !== ground) into.getOrPut(ground) { ArrayList() } += v
+            return
         }
         val scrolls = v is ScrollView || v is HorizontalScrollView || v is SwipeCardView
         // Only the view's own scroller: a shadow in another one ends at its edge. A view's footer is pinned over the cards, shadow and all.
