@@ -546,8 +546,10 @@ internal object EntityRowSupport {
     // ---- state-badge entity_picture ----
 
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
-    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? {
-        if (rowCfg.icon != null || s == null) return null
+    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) badgePictureUrl(s) else null
+
+    fun badgePictureUrl(s: EntityState?): String? {
+        if (s == null) return null
         val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
         // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
         return if (s.domain == "camera") "$url&width=80&height=80" else url
