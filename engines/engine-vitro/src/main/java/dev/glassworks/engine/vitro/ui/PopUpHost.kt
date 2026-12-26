@@ -57,13 +57,17 @@ internal class PopUpHost(private val owner: VitroView) {
     val over: Int? get() = open?.view
 
     /** The hash the address of view [index] keeps while its pop-up is open or about to be. */
-    fun hashOn(index: Int): String = asked?.takeIf { it.first == index }?.second.orEmpty()
+    fun hashOn(index: Int): String = if (asked?.first == index) pageUrl?.let(FrontendLinks::fragmentOf).orEmpty() else ""
 
     /** [url] as Back's history keeps it: a page left with its pop-up open comes back without it. */
     fun plain(url: String): String = if (open == null) url else FrontendLinks.withoutFragment(url)
 
     /** The pop-up of [view] that [url]'s fragment names, or null. */
-    private fun named(view: ViewConfig, url: String?): BubblePopUp? = url?.let(FrontendLinks::fragmentOf)?.let { BubblePopUps.of(view)[it] }
+    private fun named(view: ViewConfig, url: String?): BubblePopUp? {
+        val hash = url?.let(FrontendLinks::fragmentOf) ?: return null
+        val popUps = BubblePopUps.of(view)
+        return popUps[hash] ?: popUps.values.lastOrNull { FrontendLinks.matchesPopUpHash(hash, it.hash) }
+    }
 
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
     fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true

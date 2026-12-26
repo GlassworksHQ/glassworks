@@ -66,6 +66,11 @@ internal object FrontendLinks {
         return sb.toString()
     }
 
+    /** Bubble compares location.hash verbatim. For a native pop-up, also accept the name as typed. */
+    fun matchesPopUpHash(hash: String, configured: String?): Boolean =
+        configured != null && configured.startsWith('#') && configured.length > 1 &&
+            (hash == configured || decodePercentRuns(hash) == decodePercentRuns(configured))
+
     /** [url] without its `#…` fragment. */
     fun withoutFragment(url: String): String = url.substringBefore('#')
 
@@ -126,7 +131,7 @@ internal object FrontendLinks {
     private fun hasPopUp(card: CardConfig, hash: String): Boolean {
         if (card.type == BUBBLE_CARD &&
             (card.raw.opt("card_type") as? String) == POP_UP &&
-            (card.raw.opt("hash") as? String) == hash
+            matchesPopUpHash(hash, card.raw.opt("hash") as? String)
         ) return true
         return CardRouter.producedCards(card).any { hasPopUp(it.value, hash) }
     }
