@@ -462,8 +462,11 @@ internal class BoxShadows(private val layers: List<BoxShadow>, private val dp: F
  * drawn over a fill too where an elevation can't look like it ([BoxShadow.pastElevation]): a ring, a glow.
  */
 internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: Float, currentColor: Int, dp: Float, own: Boolean = false) {
-    (background as? HaCardDrawable)?.shadowElsewhere = false // looked at again before the next frame ([CardShadows])
+    // What it stands on takes it again before the next frame ([CardShadows]): till then the card keeps its layer.
+    val elsewhere = (background as? HaCardDrawable)?.shadowElsewhere == true
+    (background as? HaCardDrawable)?.shadowElsewhere = false
     val was = drawsShadow
+    val past = elsewhere || was || elevation > 0f
     val layers = if (elevationDp > 0f) BoxShadows.parse(css, currentColor)?.takeIf { it.isNotEmpty() } else null
     if (background == null && layers != null) background = HaCardDrawable().apply { setColor(Color.TRANSPARENT); cornerRadius = radiusDp * dp }
     (background as? HaCardDrawable)?.let { surface ->
@@ -471,11 +474,13 @@ internal fun CardSurface.castShadow(elevationDp: Float, css: String?, radiusDp: 
         if (own && layers?.any { it.pastElevation } == true) surface.drawOpaqueBoxShadows = true
     }
     elevation = if (drawsShadow || layers != null && (background as? HaCardDrawable)?.seeThrough == true) 0f else elevationDp * dp
-    if (was == drawsShadow) return
-    // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]).
-    if (layerType == View.LAYER_TYPE_HARDWARE && drawsShadow) setLayerType(View.LAYER_TYPE_NONE, null)
-    layerHostSpillChanged()
-    requestLayout()
+    val now = drawsShadow || elevation > 0f
+    if (past != now) {
+        // What a row or a hardware layer would cut ([LayerPool.spillsPastCard]): Android's own shadow too.
+        if (layerType == View.LAYER_TYPE_HARDWARE && now) setLayerType(View.LAYER_TYPE_NONE, null)
+        layerHostSpillChanged()
+    }
+    if (was != drawsShadow) requestLayout()
 }
 
 /** Draws [HaCardDrawable.boxShadows] directly even on an opaque fill (e.g. a sections view's footer). */

@@ -717,6 +717,7 @@ class VitroEngine(
             islandSurfaces.forget()
             signIn.cancel()
             retireClient()
+            cachedToken = null; cachedSession = null // a picture still in a queue asks for it as it goes out
             registryFeed.clear()
             client?.close()
             client = null

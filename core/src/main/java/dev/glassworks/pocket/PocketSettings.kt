@@ -339,6 +339,7 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
                 BACK -> { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
                 ADD -> { moveTo(12f, 6f); lineTo(12f, 18f); moveTo(6f, 12f); lineTo(18f, 12f) }
                 DOWN -> { moveTo(7f, 10f); lineTo(12f, 15f); lineTo(17f, 10f) }
+                OPEN -> { addRoundRect(5f, 11f, 19f, 20f, 2f, 2f, Path.Direction.CW); moveTo(8f, 11f); lineTo(8f, 7f); arcTo(8f, 3f, 16f, 11f, 180f, 150f, false) }
                 else -> { moveTo(8f, 16f); lineTo(16.5f, 7.5f); moveTo(9.5f, 7.5f); lineTo(16.5f, 7.5f); lineTo(16.5f, 14.5f) }
             }
         }
@@ -358,6 +359,9 @@ internal class PocketSettings(context: Context, private val now: Now, look: Over
             const val DOWN = 1
             const val OUT = 2
             const val ADD = 3
+
+            /** An open lock. */
+            const val OPEN = 4
         }
     }
 }
