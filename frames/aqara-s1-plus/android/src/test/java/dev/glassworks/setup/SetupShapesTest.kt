@@ -7,6 +7,7 @@ import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.EditText
 import android.widget.ImageView
+import android.widget.ScrollView
 import dev.glassworks.frame.Frame
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.ui.LightInPlace
@@ -66,7 +67,31 @@ class SetupShapesTest {
 
     /** Only a list, or tiles, may be longer than the screen; everything else is there at once, at the usual size of letters. */
     private fun nothingCut(at: String, s: View, w: Int, h: Int) {
-        if (s.resources.configuration.fontScale > 1f || at.substringBefore('-') in listOf("02a", "02b", "02d", "02e", "02f", "02g", "02m", "03f", "08", "09", "10", "10b", "10c", "11", "12", "13")) return
+        if (s.resources.configuration.fontScale > 1f) {
+            val controls = SetupEyes.views(s).filter { it !== s && it.isShown && it.isClickable }
+            for (v in (SetupEyes.shown(s) + controls).distinct()) {
+                if (v.layoutParams.height == 0 || SetupEyes.whole(s, v)) continue
+                val scrolls = SetupEyes.up(v).drop(1).filterIsInstance<ScrollView>().toList()
+                val was = scrolls.map { it.scrollY }
+                try {
+                    // A paragraph can be taller than the viewport. Both ends must be reachable.
+                    for (bottom in listOf(false, true)) {
+                        for (scroll in scrolls) {
+                            val r = android.graphics.Rect().also { v.getDrawingRect(it); scroll.offsetDescendantRectToMyCoords(v, it) }
+                            scroll.scrollTo(0, if (bottom) r.bottom - scroll.height else r.top)
+                        }
+                        val box = SetupEyes.box(s, v)
+                        val seen = SetupEyes.seen(s, v)
+                        assertTrue("$at: ${(v as? android.widget.TextView)?.text ?: v.javaClass.simpleName} only $seen of $box",
+                            !seen.isEmpty && seen.width() == box.width() && (if (bottom) seen.bottom == box.bottom else seen.top == box.top))
+                    }
+                } finally {
+                    scrolls.zip(was).forEach { (scroll, y) -> scroll.scrollTo(0, y) }
+                }
+            }
+            return
+        }
+        if (at.substringBefore('-') in listOf("02a", "02b", "02d", "02e", "02f", "02g", "02m", "03f", "08", "09", "10", "10b", "10c", "11", "12", "13")) return
         val scroll = SetupEyes.scroll(s)
         assertTrue("$at: something is cut off", !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1))
     }

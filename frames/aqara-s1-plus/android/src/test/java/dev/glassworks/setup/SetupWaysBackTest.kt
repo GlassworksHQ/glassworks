@@ -86,8 +86,16 @@ class SetupWaysBackTest {
 
         fun back() { assertTrue("\"${title()}\" has a way back", hasBack()); SetupEyes.button(s, "Back").performClick(); settle() }
 
-        /** What Continue started on another thread has come back too. */
-        fun settle() = repeat(12) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200)); Thread.sleep(3) }
+        /** Advancing the animation clock doesn't give pane workers any real time. */
+        fun settle() {
+            pass(2_400)
+            val end = System.nanoTime() + 5_000_000_000L
+            while (SetupEyes.go(s)?.isEnabled == false) {
+                assertTrue("${title()}: still waiting for '${SetupEyes.go(s)?.text}' after 5 seconds", System.nanoTime() < end)
+                Thread.sleep(10)
+                pass(50)
+            }
+        }
     }
 
     /** "Hi" goes on by itself, so it has no arrow. The step after it has: nobody is left without a way back. */
