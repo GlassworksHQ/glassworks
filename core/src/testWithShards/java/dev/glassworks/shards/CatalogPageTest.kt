@@ -217,7 +217,7 @@ class CatalogPageTest {
 
     @Test fun `setup lists compatible new releases and validates every selection before downloading`() {
         val c = page(catalog("1.0.0", gwp("1.0.0")))
-        assertEquals(listOf(Offer("chime", "Chime", "Rings.", listOf("network", "speaker"))), c.offers())
+        assertEquals(listOf(Offer("chime", "Chime", "Rings.", listOf("network", "speaker"), by = "Glassworks")), c.offers())
         assertNotNull(setup(c, "chime", "unknown"))
         assertNotNull(setup(c, "chime", "chime"))
         hardware = emptySet()

@@ -985,7 +985,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             networks = if (preview) null else networksHere.seen,
             androidWifi = wifiSettingsWay() == WifiSettingsWay.DEVICE,
             homes = glassworks.discovery?.homes.orEmpty(),
-            homeChosen = prefs.haUrlChosen || prefs.haUrlSource == HaDiscovery.SOURCE_MANUAL,
+            // An address that somebody set, here, in Settings or in Kiln, is their answer too.
+            homeChosen = prefs.haUrlChosen || prefs.haUrlSource == HaDiscovery.SOURCE_MANUAL || !prefs.isAutoUrl,
             hotspot = if (preview) null else hotspotCard(),
             haChecking = d.haChecking,
             signinChecking = d.signinChecking,
@@ -1436,7 +1437,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** [then] gets null once the panel uses [home], and its code leads there; else why not. */
     private fun onPickHome(home: HaDiscovery.Found, then: (String?) -> Unit) {
         if (setupPreview) return then(null)
-        val d = glassworks.discovery ?: return then(T("panel.find.starting"))
+        // Moments after a start nobody looks yet. The home there is to pick then is the one the panel has.
+        val d = glassworks.discovery ?: run {
+            val saved = home.url == prefs.haUrl && prefs.setHaUrl(home.url, prefs.haUrlSource, prefs.haUrlId, chosen = true)
+            refreshSetup()
+            return then(if (saved) null else T("panel.find.not_saved"))
+        }
         d.use(home) { saved ->
             if (!saved) Log.w(TAG, "Setup: the home that was picked couldn't be saved")
             // After [onHaFound], which the same step has posted.

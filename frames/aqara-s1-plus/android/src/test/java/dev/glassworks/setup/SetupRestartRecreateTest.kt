@@ -66,17 +66,34 @@ class SetupRestartRecreateTest {
         shadowOf(cm).setNetworkCapabilities(cm.activeNetwork, caps)
     }
 
+    /**
+     * The app starts again once it has found a home, before anybody could say whose it is. The tap may come sooner than the
+     * service that looks for homes: it's taken all the same, and nobody is asked twice.
+     */
+    @Test fun aHomePickedRightAfterTheRestartIsKept() = GeckoPinHarness(prefs = {
+        online()
+        it.setHaUrl("http://192.0.2.10:8123", "mdns", "id-home")
+        it.markSetupUpAtRestart(true)
+    }).use { h ->
+        h.advance(2_000)
+        assertTrue(h.setupTexts().toString(), "There it is" in h.setupTexts())
+        h.thatsMyHome()
+        assertTrue("on to the sign-in: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
+        assertTrue(dev.glassworks.KioskPrefs(h.app).haUrlChosen)
+        h.controller.recreate()
+        h.advance(2_000)
+        assertFalse("not again: ${h.setupTexts()}", "There it is" in h.setupTexts())
+    }
+
     @Test fun theSignInCheckCarriesOnWhenTheActivityIsRecreated() = GeckoPinHarness(prefs = {
         online()
         it.urlSetting = "http://192.0.2.10:8123/lovelace/0"
         it.markSetupUpAtRestart(true)
     }).use { h ->
         h.advance(2_000)
-        h.thatsMyHome()
         assertTrue("after the restart: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
         h.controller.recreate()
         h.advance(2_000)
-        h.thatsMyHome()
         assertTrue("recreated: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
     }
 
@@ -86,7 +103,6 @@ class SetupRestartRecreateTest {
         it.markSetupUpAtRestart(true)
     }).use { h ->
         h.advance(2_000)
-        h.thatsMyHome()
         assertTrue("after the restart: ${h.setupTexts()}", "Connecting to Home Assistant" in h.setupTexts())
         val saved = Bundle()
         h.controller.pause().saveInstanceState(saved)

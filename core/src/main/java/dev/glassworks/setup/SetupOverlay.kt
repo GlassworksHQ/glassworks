@@ -568,6 +568,7 @@ class SetupOverlay(
         // Live, only steps that are done and the current one; a preview shows them all.
         if (!m.preview && id != m.step && id !in m.done) return
         if (id !in flow()) return
+        homeAgain = false // whoever leaves the homes without a pick keeps theirs
         viewing = if (id == m.step) null else id
         bind(m, true)
     }
@@ -736,9 +737,12 @@ class SetupOverlay(
         if (why == null) model?.let { bind(it, true) }
     }
 
-    /** Before the code comes the question whose home it is. Not on a panel that only has to sign in again: that knows its home. */
+    /**
+     * Before the code comes the question whose home it is. Not on a panel that only has to sign in again: that knows its home.
+     * Nor where somebody set the address: no pick here would change that.
+     */
     private val homeBack: Boolean get() = model.let { m -> m != null && !m.preview && input == Input.TOUCH && moment == null && !searchDrawn && !m.signedIn && !m.signinMoved &&
-        m.haUrl != null && m.step == SetupFlow.SIGNIN && shown() == SetupFlow.SIGNIN && !homeAgain && setsUp(m) }
+        m.haUrl != null && m.haSource.isNotEmpty() && m.step == SetupFlow.SIGNIN && shown() == SetupFlow.SIGNIN && !homeAgain && setsUp(m) }
 
     /** Something other than the sign-in is still to do: this is no panel that was set up long ago. */
     private fun setsUp(m: Model) = flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done }

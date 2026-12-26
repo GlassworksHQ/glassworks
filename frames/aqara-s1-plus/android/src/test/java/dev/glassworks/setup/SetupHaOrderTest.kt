@@ -68,6 +68,8 @@ class SetupHaOrderTest {
         val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         SetupEyes.tap(s, "That's my home")
+        SetupEyes.tap(s, "Back") // to whose home it is
+        assertEquals(texts(s).toString(), true, "There it is" in texts(s))
         SetupEyes.tap(s, "Back") // to Wi-Fi, which is done, and on again
         assertEquals(texts(s).toString(), true, "You're online" in texts(s))
         SetupEyes.tap(s, "Continue")
