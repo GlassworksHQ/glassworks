@@ -26,6 +26,10 @@ class PanelScreenMockups {
         val a = Mockup.activity()
         Mockup.save("identify", Mockup.show(IdentifyOverlay.build(a, "Kitchen panel", "192.0.2.41") {}))
         // Remote control's banner, over a stand-in for the dashboard; without touch there's no Stop.
+        Mockup.save("watch-banner", Mockup.show(android.widget.FrameLayout(a).apply {
+            setBackgroundColor(0xFF2B3040.toInt())
+            addView(RemoteBanner.build(a, "Alex", {}, watches = true), android.widget.FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL))
+        }))
         for ((name, stop) in listOf("remote-banner" to {}, "remote-banner-no-touch" to null)) {
             Mockup.save(name, Mockup.show(android.widget.FrameLayout(a).apply {
                 setBackgroundColor(0xFF2B3040.toInt())

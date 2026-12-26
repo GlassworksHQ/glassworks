@@ -583,6 +583,17 @@ class ManageServer(
     }
 
     /** This panel's screen, and touching it ([ManageRemote]): a script of its own, which talks to this panel only. */
+    /** The Overview. Its script, for the live screen, is there only for someone who may watch: any other time the page has none. */
+    private fun overviewPage(status: PanelStatus, viewer: ManagePages.Viewer, req: HttpRequest): HttpResponse {
+        val screen = when {
+            !viewer.homeAssistant || host.screen == null -> ManageOverview.Screen.DRAWN
+            host.remoteControl.allowed -> ManageOverview.Screen.LIVE
+            else -> ManageOverview.Screen.NOT_ALLOWED
+        }
+        val body = pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update(), screen)
+        return if (screen == ManageOverview.Screen.LIVE) HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP)) else html(200, body)
+    }
+
     private fun remotePage(status: PanelStatus, viewer: ManagePages.Viewer): HttpResponse {
         val body = pages.remote(status, viewer, shown = host.screen != null, allowed = host.remoteControl.allowed)
         return HttpResponse.html(200, body, PageShell.securityHeaders() + mapOf("Content-Security-Policy" to REMOTE_CSP))
@@ -807,7 +818,7 @@ class ManageServer(
         // Opening Manage checks the links of shards installed from one, in the background and at most hourly.
         if (path == "/" || path == "/$SHARDS_PAGE") shards?.checkUpdates()
         return when {
-            path == "/" -> html(200, pages.overview(status, viewer, host.actions, notice(req.query["done"]), host.update()))
+            path == "/" -> overviewPage(status, viewer, req)
             path == "/log" -> {
                 val level = when (req.query["level"]) { "warning" -> LogEntry.Level.WARNING; "error" -> LogEntry.Level.ERROR; else -> LogEntry.Level.INFO }
                 val q = req.query["q"].orEmpty().take(100)
@@ -1299,7 +1310,7 @@ class ManageServer(
 
         /** All panels' scripts, served from the panel's assets (`manage/`). */
         const val SCRIPTS = "/manage/js/"
-        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "security.js")
+        val SCRIPT_FILES = setOf("panels.js", "panels-core.js", "panels-fleet.js", "panels-bits.js", "panels-cards.js", "panels-settings.js", "panels-scope.js", "panels-shards.js", "panels-boot.js", "remote.js", "remote-core.js", "overview.js", "overview-core.js", "security.js")
 
         /** CSP for Manage → Security when ADB controls are present (permits same-origin [ManagePages.SECURITY_SCRIPT] only). */
         val SECURITY_CSP = scriptCsp("data:", "'none'")
@@ -1308,7 +1319,7 @@ class ManageServer(
         private fun scriptCsp(img: String, connect: String) =
             "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src $img; font-src 'self'; connect-src $connect; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
 
-        /** The page with this panel's screen: its script talks to this panel, and draws the pictures it gets. */
+        /** A page with this panel's screen (Remote, and the Overview for someone who may watch): its script talks to this panel, and draws the pictures it gets. */
         val REMOTE_CSP = scriptCsp("blob:", "'self'")
 
         /** How long Home Assistant's word that someone is an administrator holds for this panel's screen. */

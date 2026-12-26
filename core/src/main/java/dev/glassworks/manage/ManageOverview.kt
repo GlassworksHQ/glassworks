@@ -20,7 +20,17 @@ import kotlin.math.roundToInt
  * The Overview's body (Uplight, #4449): the panel hangs over its lamp, high when everything works and low when something
  * doesn't, and then what to fix comes first. Its panes are below, each with its switch. The markup is overview.html's.
  */
-internal class ManageOverview(private val s: PanelStatus, private val update: PanelUpdate?) {
+internal class ManageOverview(private val s: PanelStatus, private val update: PanelUpdate?, private val screen: Screen = Screen.DRAWN, private val csrf: String = "") {
+
+    /** What hangs over the lamp. It's always the drawing first. */
+    enum class Screen {
+        /** Only the drawing: the Remote page says who may see the screen. */
+        DRAWN,
+        /** The drawing, and where to allow Remote control. */
+        NOT_ALLOWED,
+        /** The drawing, and a tap shows the panel's screen as it changes ([ManageRemote], overview.js). */
+        LIVE,
+    }
 
     /** What needs a look: its page, where that's known, is the page's one white button. */
     private class Trouble(val headline: String, val title: String, val detail: String, val href: String?)
@@ -65,11 +75,19 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
         val wall = OVERVIEW.fill(
             "wall", "lamp_html" to """<div class="lamp" style="--h:$height"></div>""", "width" to w.toString(), "height" to h.toString(),
             "mark_html" to PageShell.mark(if (troubles.isEmpty()) Look.DONE else Look.START, "dm"), "facts_html" to (s.tiles.map(::fact) + listOfNotNull(updateReady())).joinToString(""),
-            "about" to manageText("manage.overview.drawing"), "href" to ManageRemote.PATH, "label" to manageText("manage.overview.seeScreen"),
+            "under_html" to under(),
         )
         // One white button a page: the first problem's that has a page to open.
         val main = troubles.firstOrNull { it.href != null }
         return head + troubles.joinToString("") { alert(it, main = it === main) } + wall + panes(switch)
+    }
+
+    /** The line under the drawing. Without scripts the link to Remote is the way to the screen, as for anyone who may only look once. */
+    private fun under(): String = when (screen) {
+        Screen.DRAWN -> OVERVIEW.fill("under", "about" to manageText("manage.overview.drawing"), "href" to ManageRemote.PATH, "label" to manageText("manage.overview.seeScreen"))
+        Screen.NOT_ALLOWED -> OVERVIEW.fill("under", "about" to manageText("manage.overview.allow"), "href" to "/${ManagePages.SECURITY}", "label" to manageText("manage.overview.allowLink"))
+        Screen.LIVE -> OVERVIEW.fill("live", "about" to manageText("manage.overview.drawing"), "href" to ManageRemote.PATH, "label" to manageText("manage.nav.remote"),
+            "csrf" to csrf, "words" to overviewWords().toString())
     }
 
     private fun alert(t: Trouble, main: Boolean): String {

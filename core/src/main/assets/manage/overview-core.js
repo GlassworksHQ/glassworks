@@ -1,0 +1,94 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+// The Overview's live screen, without the page: when it asks for a picture, and every way it stops. The panel decides who may
+// watch and for how long (ManageRemote); this only makes sure that a page nobody looks at asks for nothing.
+
+/** Between two pictures; and after an answer without one (a dark screen, its settings open), when there's less to miss. */
+export const NEXT_MS = 2_000;
+export const SLOW_MS = 5_000;
+/** This many answers in a row that didn't come, and the panel can't be reached. */
+export const MISSES = 4;
+
+/**
+ * [post] asks the panel (`post('start')`, `'picture'`, `'stop'`): `{ status, blob, problem }`, status 0 when nothing came. [show]
+ * puts a picture over the drawing, null takes it away. [say] is told the state (`off`, `starting`, `on`) and the words for it.
+ * [later] and [cancel] are setTimeout and clearTimeout.
+ */
+export function watch({ post, show, say, words, later = setTimeout, cancel = clearTimeout }) {
+  let state = 'off';
+  /** Each start is a new one: an answer to one that has ended since changes nothing. */
+  let run = 0;
+  let timer = 0;
+  let missed = 0;
+
+  function end(text) {
+    run++;
+    cancel(timer);
+    state = 'off';
+    show(null);
+    say(state, text);
+  }
+
+  /** What an answer without a picture means: [stop] when it's over, and the words either way. */
+  function without(r) {
+    if (r.status === 410) return { stop: true, text: words.ended };
+    if (r.status === 401) return { stop: true, text: words.signedOut };
+    if (r.status === 403) return { stop: true, text: r.problem || words.ended };
+    if (r.status === 0 || r.status === 503) return ++missed >= MISSES ? { stop: true, tell: true, text: words.lost } : { text: r.problem || words.gone };
+    missed = 0;
+    return { text: r.problem || words.gone };
+  }
+
+  async function next(mine) {
+    const r = await post('picture');
+    if (mine !== run) return;
+    if (r.blob) {
+      missed = 0;
+      show(r.blob);
+      say(state, words.live);
+    } else {
+      const w = without(r);
+      if (w.stop) {
+        // Lost, not refused: if the panel can still hear it, its banner goes at once.
+        if (w.tell) post('stop');
+        return end(w.text);
+      }
+      // The drawing stands in: an old picture would look like the screen as it is now.
+      show(null);
+      say(state, w.text);
+    }
+    timer = later(() => next(mine), r.blob ? NEXT_MS : SLOW_MS);
+  }
+
+  return {
+    get state() { return state; },
+
+    /** Only from a tap. */
+    async start() {
+      if (state !== 'off') return;
+      const mine = ++run;
+      missed = 0;
+      state = 'starting';
+      say(state, words.looking);
+      const r = await post('start');
+      if (mine !== run) {
+        // Stopped before the panel answered: it may have begun there all the same.
+        if (r.status === 200 && state === 'off') post('stop');
+        return;
+      }
+      if (r.status !== 200) return end(r.status === 401 ? words.signedOut : r.problem || words.gone);
+      state = 'on';
+      await next(mine);
+    },
+
+    /** The button, a hidden tab, a page left: nothing is asked for after this. [bye] tells the panel; false when it was off. */
+    stop(bye = () => post('stop')) {
+      if (state === 'off') return false;
+      end(words.ended);
+      bye();
+      return true;
+    },
+  };
+}

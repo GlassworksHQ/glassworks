@@ -130,7 +130,7 @@ open class KioskService : Service() {
                 if (shown != null) main.postDelayed({ glassworks.panelCode.expire() }, (shown.untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 500)
             }
         }
-        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::inControl).also { runtime.panelScreen.show = it::show }
+        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::saysWho).also { runtime.panelScreen.show = it::show }
         runtime.panelScreen.banner = dev.glassworks.manage.RemoteBanner(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH, screen = glassworks.screen, before = { identify?.hide() }).also { remoteBanner = it }::show
         val d = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 5_000)) { url, source ->
             // Applied by the activity (dashboard URL "auto", or a .local one reached by address: load it, or restart for
