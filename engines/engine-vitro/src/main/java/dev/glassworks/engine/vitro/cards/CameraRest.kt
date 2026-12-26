@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import android.os.Handler
 import android.view.View
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import kotlin.math.max
 
 /**
@@ -58,8 +59,13 @@ internal class CameraRest(private val main: Handler, private val mayRest: () -> 
     companion object {
         const val AFTER_MS = 30_000L
 
-        /** A camera whose first picture took longer than this stays open. */
+        /** A camera whose first picture took longer than this stays open: its still would show for too long each time. */
         const val SLOW_MS = 3_000L
+
+        /** The same for HLS, which has its first piece of video to wait for: over 2 s with a fast home, on an S1. */
+        const val SLOW_HLS_MS = 6_000L
+
+        fun slow(kind: CameraStreamKind, firstPictureMs: Long) = firstPictureMs > if (kind == CameraStreamKind.HLS) SLOW_HLS_MS else SLOW_MS
 
         /** How far [v], which is out of sight, is above or below its window, px: at least 1, as one scrolled away sideways is. */
         fun awayOf(v: View): Int {

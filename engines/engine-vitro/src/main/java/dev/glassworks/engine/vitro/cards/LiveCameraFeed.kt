@@ -123,11 +123,11 @@ internal class LiveCameraFeed(
     private var parked = false
 
     /** Out of sight for a while, it rests as hidden ([CameraRest]); not More Info's, the only one that's heard, nor one that starts slowly. */
-    private val rest = CameraRest(ctx.main, { running && shown && !foreground && firstPictureMs <= CameraRest.SLOW_MS },
+    private val rest = CameraRest(ctx.main, { running && shown && !foreground && !startsSlowly },
         { CameraVideoBudget.inUse < CameraVideoBudget.max }) { if (running) applyActive() }
 
-    /** How long the last player took to its first picture. */
-    private var firstPictureMs = 0L
+    /** The last player took long to its first picture ([CameraRest.slow]). */
+    private var startsSlowly = false
 
     /** Off screen, its main player's slot went to a camera on screen: it rests, as hidden, until it's on screen again. */
     private var offScreenOut = false
@@ -793,7 +793,7 @@ internal class LiveCameraFeed(
             slot.hasFrame = true
             slot.drawing = true
             streamFrames++
-            firstPictureMs = sinceStartMs
+            startsSlowly = CameraRest.slow(kind, sinceStartMs)
             when (kind) {
                 CameraStreamKind.HLS -> hlsVideo = true
                 CameraStreamKind.WEB_RTC -> {

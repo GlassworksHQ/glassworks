@@ -2010,6 +2010,7 @@ class LiveCameraFeedTest {
         ms(CameraRest.AFTER_MS)
         assertEquals("slow to start", listOf(WEB_RTC), slow.runningKinds)
         slow.stop()
+        assertEquals("HLS has longer", listOf(false, true), listOf(CameraRest.SLOW_HLS_MS, CameraRest.SLOW_HLS_MS + 1).map { CameraRest.slow(HLS, it) })
 
         CameraVideoBudget.max = 1
         val below = playing()
