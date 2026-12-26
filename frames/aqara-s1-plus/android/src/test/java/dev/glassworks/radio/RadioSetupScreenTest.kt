@@ -122,10 +122,47 @@ class RadioSetupScreenTest {
         }
     }
 
+    @Test fun anUnknownAnswerIsAskedAgainOnlyOnEntry() {
+        var calls = 0
+        val d = RadioDefinition(panePrefs.radio, { false }, FixedReadout(null), RunningRadio(), signedIn = { true },
+            askThread = { it(if (++calls == 1) ThreadKnown.UNKNOWN else ThreadKnown.THERE) })
+        val screen = RadioSetupScreen(Mockup.activity(), host(false), d)
+        val card = Card()
+        screen.tick(false)
+        Mockup.idle()
+        repeat(3) { screen.tick(false) }
+        assertEquals(1, calls)
+        screen.bind(card, entered = true)
+        Mockup.idle()
+        screen.bind(card, entered = false)
+        assertEquals("Join the network you have", card.lit())
+        screen.bind(card, entered = true)
+        assertEquals(2, calls)
+    }
+
+    @Test fun aLateOffDoesNotAdvanceADestroyedActivity() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        val d = definition(ThreadKnown.NONE)
+        var next = 0
+        val screen = RadioSetupScreen(activity.get(), host(false) { next++ }, d)
+        val card = Card()
+        screen.bind(card, entered = true)
+        card.primary!!()
+        activity.pause().stop().destroy()
+        val end = System.nanoTime() + 10_000_000_000L
+        while (d.answering && System.nanoTime() < end) {
+            Thread.sleep(10)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+        }
+        assertTrue("the radio still finished", d.step.done())
+        assertEquals(0, next)
+    }
+
     /** "Join the network you have" asks Home Assistant for it by itself only when the radio has said that it has none: one it has is never replaced. */
     @Test
     fun onlyARadioWithoutANetworkJoinsByItself() {
-        for ((stored, asks) in listOf(true to 0, null to 0, false to 1)) {
+        for ((initial, asks) in listOf(true to 0, null to 1, false to 1)) {
+            var stored = initial
             init.props[RadioHelper.PROP_SVC_STATE] = "running"; init.props[RadioHelper.PROP_VERSION] = "4"
             init.props[RadioHelper.PROP_MODE] = RadioMode.THREAD_ROUTER.id
             init.props[RadioHelper.PROP_STATUS] = "ok thread_router: ready to join: waiting for a Thread dataset"
@@ -148,6 +185,14 @@ class RadioSetupScreenTest {
             while (!d.followUpOpen && System.nanoTime() < end) { Thread.sleep(10); org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250)) }
             assertTrue("applied: ${c.statusText()}", d.followUpOpen)
             repeat(3) { screen.bind(card, entered = false) }
+            if (initial == null) {
+                assertEquals("still waiting for the radio", 0, asked)
+                val again = RadioSetupScreen(Mockup.activity(), host(false), d)
+                val fresh = Card()
+                again.bind(fresh, entered = true)
+                stored = false
+                repeat(3) { again.bind(fresh, entered = false) }
+            }
             assertEquals("a network is stored: $stored", asks, asked)
         }
     }
@@ -313,16 +358,20 @@ class RadioSetupScreenTest {
         }
         panePrefs.radio.mode = RadioMode.ZIGBEE_TCP.id
         val c = RadioController(S1Agent(props), load = { panePrefs.radio.mode }, store = { panePrefs.radio.mode = it }, inline = false, log = {}, filesDir = tmp.root)
-        val d = radioDefinition(app, TestReadout(c, prefs))
+        val applying = java.util.concurrent.CountDownLatch(1)
+        val d = RadioDefinition(panePrefs.radio, { false }, TestReadout(c, prefs), RunningRadio(),
+            modes = { applying.countDown(); RadioMode.entries.toSet() })
         hold.set(true)
         c.request(RadioMode.OFF.label, "test")
         assertTrue(c.requestPending)
         val zigbee = Thread { d.setFromSetup(RadioMode.ZIGBEE_TCP) }.apply { start() }
-        Thread.sleep(200)
+        // It must get past the same-mode shortcut and request Zigbee while Off is still pending.
+        val requested = applying.await(3, java.util.concurrent.TimeUnit.SECONDS)
         hold.set(false)
         gate.countDown()
         zigbee.join(20_000)
         c.stop()
+        assertTrue("setup asked for Zigbee before Off completed", requested)
         assertFalse("the queued choice finished", zigbee.isAlive)
         assertEquals("Zigbee ran after the queued Off", RadioMode.ZIGBEE_TCP, c.mode)
         assertEquals(RadioMode.ZIGBEE_TCP.id, base.props[RadioHelper.PROP_MODE])

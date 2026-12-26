@@ -50,7 +50,9 @@ class SetupStage(context: Context) : View(context) {
     /** What the stack holds up. */
     sealed interface Held {
         /** A code to scan. [opened]: a phone has it, and the plate shows that instead. */
-        data class Code(val picture: Bitmap, val opened: Boolean = false) : Held
+        data class Code(val picture: Bitmap, val opened: Boolean = false, val radius: Float = .085f) : Held {
+            constructor(plate: dev.glassworks.ui.QrCode.Plate, opened: Boolean = false) : this(plate.picture, opened, plate.radius)
+        }
 
         /** A phone with [picture] on it. */
         data class Phone(val picture: PhonePicture) : Held
@@ -200,7 +202,7 @@ class SetupStage(context: Context) : View(context) {
 
     /** How large what's held up is, in dp, and how round. */
     private fun sizeOf(what: Held) = when (what) {
-        is Held.Code -> Triple(shape.code, shape.code, shape.code * .085f)
+        is Held.Code -> Triple(shape.code, shape.code, shape.code * what.radius)
         is Held.Phone -> Triple(shape.phone.x, shape.phone.y, shape.phone.x * .15f)
         is Held.Dashboard -> Triple(shape.dashboard.x, shape.dashboard.y, shape.dashboard.x * .04f + 3f)
     }

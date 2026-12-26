@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.RectF
 import android.provider.Settings
+import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -25,6 +26,44 @@ import org.robolectric.shadows.ShadowLooper
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupWordsTest {
     private val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+    @Test fun theSecondTapDoesNotAnswerTheNextQuestionWhileItIsInvisible() {
+        Settings.Global.putFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val button = android.widget.Button(a).apply { text = "Continue" }
+        val words = SetupWords(a, SetupColumn(a, emptyList(), listOf(button)))
+        a.setContentView(words)
+        ShadowLooper.idleMainLooper()
+        val side = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+        words.measure(side, side)
+        words.layout(0, 0, 400, 400)
+        var answers = 0
+        button.setOnClickListener { answers++ }
+        fun tap() {
+            val rect = android.graphics.Rect()
+            button.getDrawingRect(rect)
+            words.offsetDescendantRectToMyCoords(button, rect)
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val e = MotionEvent.obtain(1, 1, action, rect.exactCenterX(), rect.exactCenterY(), 0)
+                words.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            ShadowLooper.idleMainLooper()
+        }
+        tap()
+        assertEquals(1, answers)
+        // A new step reuses the same button in the same place.
+        button.text = "Join"
+        button.setOnClickListener { answers++ }
+        words.comeIn()
+        assertEquals(0f, (button.parent as View).alpha, 0f)
+        tap()
+        assertEquals("another tap", 1, answers)
+        button.performAccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null)
+        assertEquals("TalkBack still works", 2, answers)
+        words.settle()
+        tap()
+        assertEquals(3, answers)
+    }
 
     /** At the end, "Which dashboard opens first?" jumped to where "You're all set" goes, less than half as large, to fade out there (a film of #4484). */
     @Test fun whatGoesFadesWhereItWas() {

@@ -145,9 +145,11 @@ class OwnHomeAssistantTest {
         pick(d.homes[0])
         d.onService(moved)
         assertEquals(HOME, prefs.haUrl)
+        assertEquals(listOf(HOME), d.homes.map { it.url })
         up -= HOME
         d.onService(moved)
         assertEquals(MOVED, prefs.haUrl)
+        assertEquals(listOf(MOVED), d.homes.map { it.url })
         assertTrue(prefs.haUrlChosen)
     }
 

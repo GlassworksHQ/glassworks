@@ -47,9 +47,20 @@ internal class SetupMeasure(private val stage: SetupStage, private val lamp: Set
         private set
 
     private var had: Set<SetupMove>? = null
+    private var starting: Runnable? = null
+    private var run = 0
     private val ends = Runnable { end() }
 
-    private fun end() {
+    private fun cancel() {
+        run++
+        starting?.let(stage::removeCallbacks)
+        starting = null
+        stage.removeCallbacks(ends)
+    }
+
+    fun end() {
+        if (!on) return
+        cancel()
         on = false
         had?.let { screen.can = it }
         had = null
@@ -60,7 +71,7 @@ internal class SetupMeasure(private val stage: SetupStage, private val lamp: Set
 
     /** [level] and [ms] are the light's: how far it reaches, and how long its colors spread. [draws]: one of its layers alone. */
     fun play(what: Play, can: Set<SetupMove>, level: Float, ms: Long, draws: Uplight.Draws = Uplight.Draws.BOTH) {
-        stage.removeCallbacks(ends)
+        cancel()
         on = true
         if (had == null) had = screen.can
         screen.can = can
@@ -78,30 +89,33 @@ internal class SetupMeasure(private val stage: SetupStage, private val lamp: Set
         lamp.lamp(if (spreads) SetupLight.BRAND else home)
         if (spreads) { lamp.level(level); lamp.prepare(home) }
         // The light is baked first, whatever it is, and what stands there has come to rest.
-        stage.postDelayed({ go(what, home, level, ms, code) }, if (spreads) READY_MS else REST_MS)
+        starting = Runnable { starting = null; go(what, home, level, ms, code) }.also {
+            stage.postDelayed(it, if (spreads) READY_MS else REST_MS)
+        }
     }
 
     private fun go(what: Play, home: SetupLight, level: Float, ms: Long, code: SetupStage.Held.Code) {
-        if (!on) return
+        val current = run
         when (what) {
             Play.LIGHT -> lamp.lamp(home, ms)
             Play.LANDS -> { lamp.lamp(home, ms); stage.show(SetupStage.Scene(plates = 2, camera = SetupStage.Camera.BIG)) }
             Play.STANDS -> stage.show(SetupStage.Scene(plates = 1, held = code))
             Play.SPEAKS -> { words.remember(); words.letGo(); words.comeIn(); stage.show(SetupStage.Scene(plates = 1, held = code)) }
             Play.ENDS -> stage.show(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.END))
-            Play.OPENS -> return screen.picture { b -> if (on) { stage.unfold(b, {}, {}); watch(what, home, level, ms) } }
+            Play.OPENS -> return screen.picture { b -> if (current == run) { stage.unfold(b, {}, {}); watch(what, home, level, ms) } }
         }
         watch(what, home, level, ms)
     }
 
     private fun watch(what: Play, home: SetupLight, level: Float, ms: Long) {
+        val current = run
         val to = LampLight(home.a, home.b)
         val spreads = what.ms == 0L
         var asked = 0L
         var began = 0L
         clock.postFrameCallback(object : Choreographer.FrameCallback {
             override fun doFrame(now: Long) {
-                if (!on) return
+                if (current != run) return
                 if (asked == 0L) asked = now
                 val spreading = lamp.colorNow != to && lamp.colorNow != LampLight.GLASSWORKS
                 if (began == 0L && (!spreads || spreading)) began = now

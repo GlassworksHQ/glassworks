@@ -252,7 +252,10 @@ class SetupOverlay(
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
     private val cardLabel = g.text(14f, SetupPieces.SOFT, Inter.MEDIUM).apply { layoutParams = under(0f).apply { bottomMargin = px(8f) } }
-    private val cardTitle = pieces.heading().apply { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val cardTitle = pieces.heading().apply {
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        dev.glassworks.platform.PaneTitle.heading(this)
+    }
     private val cardBody = pieces.body().apply { layoutParams = under(9f) }
 
     /** What somebody should know before they pick, over the tiles: there it's read without a tap, or a scroll to the end of them. */
@@ -722,7 +725,7 @@ class SetupOverlay(
         if (welcomeUp) welcome.gone()
         stage.alpha = seen
         wifiHere.password.forget()
-        words.forget()
+        stopMoves()
         super.onDetachedFromWindow()
     }
 
@@ -1061,7 +1064,14 @@ class SetupOverlay(
         }
     }
 
+    private fun stopMoves() {
+        if (measures.isInitialized()) measures.value.end()
+        words.settle()
+        words.forget()
+    }
+
     fun hide() {
+        stopMoves()
         cancelFinish()
         panes.forgetPreview()
         shards?.forgetPreview()
@@ -1095,7 +1105,7 @@ class SetupOverlay(
     /** Off the screen: the dashboard is there. */
     private fun gone() {
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
-        words.forget()
+        stopMoves()
         code = null
         phone = null
         held = null
@@ -1413,7 +1423,7 @@ class SetupOverlay(
                 hideKeyboard()
                 return
             }
-            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name, again = homeAgain) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
+            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
             null -> {}
         }
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
@@ -1597,11 +1607,11 @@ class SetupOverlay(
     /** The stack holds up a code with [text] in it. [opened]: a phone has it already. */
     private fun showCode(text: String, opened: Boolean = false) {
         val side = (shape.code * g.dp).toInt().coerceAtLeast(px(150f))
-        val made = code?.takeIf { it.first == text && it.second.width >= side * 3 / 4 }?.second ?: QrCode.plate(text, side).also { code = text to it }
+        val made = code?.takeIf { it.first == text && it.second.picture.width >= side * 3 / 4 }?.second ?: QrCode.plate(text, side).also { code = text to it }
         held = SetupStage.Held.Code(made, opened)
     }
 
-    private var code: Pair<String, Bitmap>? = null
+    private var code: Pair<String, QrCode.Plate>? = null
 
     /** The stack holds up a phone, which shows the three taps. */
     private fun showPhone(steps: SetupSteps) {

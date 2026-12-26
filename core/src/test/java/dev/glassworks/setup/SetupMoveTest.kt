@@ -26,9 +26,14 @@ class SetupMoveTest {
         assertEquals(SetupMove.QUIET, SetupMove.of(app))
     }
 
-    /** They're given back in order: nobody gets the glow without the light. */
-    @Test fun whatA32BitPanelHasIsTheBeginningOfTheList() =
-        assertEquals(SetupMove.entries.take(SetupMove.ON_32_BIT.size).toSet(), SetupMove.ON_32_BIT)
+    @Test fun a32BitProcessHasNoOptionalEffectsEvenWithEnoughMemory() {
+        shadowOf(app.getSystemService(ActivityManager::class.java)).setIsLowRamDevice(false)
+        org.robolectric.shadows.ShadowBuild.setSupportedAbis(arrayOf("armeabi-v7a"))
+        org.robolectric.shadows.ShadowBuild.setSupported32BitAbis(arrayOf("armeabi-v7a"))
+        org.robolectric.shadows.ShadowBuild.setSupported64BitAbis(emptyArray())
+        assertEquals("armeabi-v7a", dev.glassworks.platform.Platform.processAbi)
+        assertEquals(emptySet<SetupMove>(), SetupMove.of(app))
+    }
 
     @Test fun theMeasuringNamesThem() {
         assertEquals(setOf(SetupMove.LIGHT, SetupMove.STANDS), SetupMove.named("light, stands"))

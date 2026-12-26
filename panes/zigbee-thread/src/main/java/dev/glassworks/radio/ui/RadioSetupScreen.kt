@@ -41,8 +41,8 @@ class RadioSetupScreen(
     /** Somebody picked an answer: what's learned about Home Assistant's network no longer changes it. */
     private var touched = false
 
-    /** The choice ([RadioDefinition.choice]) that was "Join the network you have", while nobody has asked Home Assistant for it yet. */
-    private var joinDue: Int? = null
+    private val active: Boolean get() = (context as? android.app.Activity)?.let { !it.isDestroyed && !it.isFinishing } != false
+
     /** The follow-up card. In a preview every request is inert: nothing reaches the radio or Home Assistant. */
     val section = RadioSectionView(context, def.supportedModes).apply {
         onRun = { r, done -> if (host.preview) done(PREVIEW_INERT) else def.run(r, SOURCE, done) { host.redraw() } }
@@ -53,7 +53,7 @@ class RadioSetupScreen(
     private val followUp = LinearLayout(context).apply { addView(section.panel, LinearLayout.LayoutParams(-1, -2)) }
 
     override fun bind(card: SetupCard, entered: Boolean) {
-        def.learnThread(host::redraw)
+        def.learnThread(entered) { if (active) host.redraw() }
         val network = def.threadKnown ?: ThreadKnown.UNKNOWN
         val now = def.readout.mode()
         val offered = RadioAnswers.offered(def.supportedModes, network, now)
@@ -99,7 +99,7 @@ class RadioSetupScreen(
                 def.readout.facts()?.let { f -> section.bind(f); joinOnce(f) }
                 card.content(followUp)
                 card.tightButtons()
-                card.primary(radioText("radio.continue")) { if (phase == Phase.FOLLOW_UP) finish() }
+                card.primary(radioText("radio.continue")) { if (phase == Phase.FOLLOW_UP) finish(host.preview) }
                 card.secondary(radioText("radio.change")) {
                     phase = Phase.CHOOSE
                     // Live only: the step stays until a mode is applied and its card closed. A preview's
@@ -117,12 +117,14 @@ class RadioSetupScreen(
      * replaced by itself, and while nobody knows yet, nothing happens. The button is there for whoever wants it.
      */
     private fun joinOnce(f: RadioFollowUp.Facts) {
-        if (joinDue == null || host.preview || !def.followUpOpen) return
-        if (joinDue != def.choice || f.threadStored == true) { joinDue = null; return }
+        if (def.joinDue == null || host.preview || !def.followUpOpen) return
+        if (def.joinDue != def.choice || f.threadStored == true) { def.joinDue = null; return }
         if (f.mode != RadioMode.THREAD_ROUTER || f.threadStored != false) return
         if (RadioFollowUp.Action.THREAD_JOIN_HA !in RadioFollowUp.card(f, RadioFollowUp.Place.SETUP).actions) return
-        joinDue = null
-        def.run(RadioFollowUp.Request.Act(RadioFollowUp.Action.THREAD_JOIN_HA), SOURCE, {}) { host.redraw() }
+        if (def.readout.controller() == null) return
+        def.joinDue = null
+        def.startThreadJoin(SOURCE, automatic = true)
+        main.postDelayed({ if (active) host.redraw() }, 400)
     }
 
     /** What the answers are called elsewhere, with the two that only Settings has. */
@@ -138,7 +140,7 @@ class RadioSetupScreen(
         }
 
     override fun tick(current: Boolean) {
-        def.learnThread(host::redraw)
+        def.learnThread(entered = false) { if (active) host.redraw() }
         if (current && language != radioText.language()) {
             language = radioText.language()
             host.redraw()
@@ -163,22 +165,31 @@ class RadioSetupScreen(
         val worker = Thread({ result.set(def.setFromSetup(mode)) }, "s1-setup-radio").apply { isDaemon = true; start() }
         val started = System.currentTimeMillis()
         fun check() {
-            when {
-                worker.isAlive && System.currentTimeMillis() - started < BUDGET_MS -> main.postDelayed(::check, 250)
-                worker.isAlive -> { problem = DIDNT_ANSWER; touched = true; phase = Phase.CHOOSE; host.redraw() }
-                result.get() != null -> { problem = result.get(); touched = true; phase = Phase.CHOOSE; host.redraw() }
-                mode == RadioMode.OFF -> finish()
-                else -> { joinDue = def.choice.takeIf { mode == RadioMode.THREAD_ROUTER }; def.followUpOpen = true; phase = Phase.FOLLOW_UP; host.redraw() }
+            if (worker.isAlive && System.currentTimeMillis() - started < BUDGET_MS) {
+                main.postDelayed(::check, 250)
+                return
             }
+            // The answer belongs to setup even if this activity was replaced while waiting.
+            problem = if (worker.isAlive) DIDNT_ANSWER else result.get()
+            when {
+                problem != null -> { touched = true; phase = Phase.CHOOSE }
+                mode == RadioMode.OFF -> return finish(preview = false)
+                else -> {
+                    def.joinDue = def.choice.takeIf { mode == RadioMode.THREAD_ROUTER }
+                    def.followUpOpen = true
+                    phase = Phase.FOLLOW_UP
+                }
+            }
+            if (active) host.redraw()
         }
         main.postDelayed(::check, 250)
     }
 
-    /** Continue on the follow-up: the step is answered. */
-    private fun finish() {
-        if (!host.preview) { def.answering = false; def.followUpOpen = false }
+    /** Off or Continue on the follow-up answers the step even if the old window is gone. */
+    private fun finish(preview: Boolean) {
+        if (!preview) { def.answering = false; def.followUpOpen = false }
         phase = Phase.CHOOSE
-        host.next()
+        if (active) host.next()
     }
 
     /** For the mock-ups: a phase without the radio. */

@@ -153,6 +153,13 @@ class RadioDefinition(
      * current until Continue there. In memory only: after a restart there is nothing left to show.
      */
     @Volatile var followUpOpen = false
+        set(value) {
+            field = value
+            if (!value) joinDue = null
+        }
+
+    /** The choice that asked to join, while the open card is waiting for the radio's first answer. */
+    internal var joinDue: Int? = null
 
     /**
      * Settings' switch turned on while the radio is off: the picker shows, and the radio stays off until a
@@ -177,13 +184,14 @@ class RadioDefinition(
     /** Whether Home Assistant has a Thread network, as far as setup knows. Null until it has asked. */
     @Volatile internal var threadKnown: ThreadKnown? = null
         private set
-    private var threadAsked = false
+    private var askingThread = false
 
-    /** Asks once per process, as soon as the panel is signed in: the answer is there before the question is. Main thread. */
-    internal fun learnThread(then: () -> Unit) {
-        if (threadAsked || !hasThread || !signedIn()) return
-        threadAsked = true
-        askThread { k -> main.post { threadKnown = k; then() } }
+    /** Ask ahead after sign-in. Only entering the step retries an inconclusive answer. Main thread. */
+    internal fun learnThread(entered: Boolean, then: () -> Unit) {
+        if (askingThread || threadKnown != null && !(entered && threadKnown == ThreadKnown.UNKNOWN)) return
+        if (!hasThread || !signedIn()) return
+        askingThread = true
+        askThread { k -> main.post { askingThread = false; threadKnown = k; then() } }
     }
 
     val step: SetupStep = object : SetupStep {
@@ -386,12 +394,17 @@ class RadioDefinition(
         return null
     }
 
-    private fun startThreadJoin(source: String) {
+    internal fun startThreadJoin(source: String, automatic: Boolean = false) {
         Log.i(MAIN_TAG, "Join Home Assistant's Thread network ($source)")
         val mine = choice
         // The answer may take a while. By then somebody may have picked another mode, here, in Kiln or in Home Assistant.
-        if (threadJoin().state !is ThreadJoin.State.Working)
-            running.joinWanted = { choice == mine && readout.mode() == RadioMode.THREAD_ROUTER && readout.controller()?.modeChangePending != true }
+        if (threadJoin().state !is ThreadJoin.State.Working) {
+            running.joinWanted = {
+                val radio = readout.controller()
+                choice == mine && readout.mode() == RadioMode.THREAD_ROUTER && radio?.modeChangePending != true &&
+                    (!automatic || radio?.threadStored() == false)
+            }
+        }
         threadJoin().start()
     }
 

@@ -6,7 +6,9 @@ package dev.glassworks.setup
 
 import android.content.Context
 import android.graphics.Picture
+import android.graphics.Rect
 import android.graphics.drawable.PictureDrawable
+import android.view.MotionEvent
 import android.view.View
 import android.view.animation.Interpolator
 import android.widget.FrameLayout
@@ -38,6 +40,20 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
         set(v) { if (field != v) { field = v; if (!v) { settle(); forget() } } }
 
     private val coming = ArrayList<View>()
+    private val bounds = Rect()
+
+    /** A second tap on the old question must not answer the new one. Keyboard and TalkBack clicks still work. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            for (part in coming) {
+                if (part.alpha >= .15f || !part.isShown) continue
+                part.getDrawingRect(bounds)
+                offsetDescendantRectToMyCoords(part, bounds)
+                if (bounds.contains((event.x - part.translationX).toInt(), (event.y - part.translationY).toInt())) return true
+            }
+        }
+        return super.dispatchTouchEvent(event)
+    }
 
     init {
         clipChildren = false
