@@ -224,9 +224,8 @@ ${foot(viewer)}"""
         val overlay = if (dialog != null && sec != null) dialog(v, path, sec, dialog) else ""
         val reload = if (live && !paused && overlay.isEmpty()) """<meta http-equiv="refresh" content="$LIVE_RELOAD_S;url=${esc(path)}">""" else ""
         val body = lines + themes.orEmpty() + lead + card + more + cards
-        // Read in this order on a phone too: the name, the lamp, the rows.
         return if (stage == null) frame(s, path, title, v, head + body, notice, overlay, reload, if (themes == null) "" else ManageAppearance.CSS)
-        else frame(s, path, title, v, """<div class="set">$head$stage<div class="sb">$body</div></div>""", notice, overlay, reload, ManageStage.CSS)
+        else frame(s, path, title, v, ManageStage.page(head, stage, body), notice, overlay, reload, ManageStage.CSS)
     }
 
     /** A question or an item's edit over a settings page, as the panel's sheet ([Dialog]). */

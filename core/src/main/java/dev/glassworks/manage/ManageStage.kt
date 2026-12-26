@@ -26,6 +26,9 @@ internal object ManageStage {
         ManageStage::class.java.getResourceAsStream("/dev/glassworks/manage/stage.css")!!.use { it.readBytes().toString(Charsets.UTF_8) }.substringAfter("*/")
     }
 
+    /** The whole page, in the order it's read on a phone too: its name, the lamp, the rows. */
+    fun page(head: String, stage: String, body: String) = HTML.fill("page", "head_html" to head, "stage_html" to stage, "body_html" to body)
+
     /** A pane's icon. [stopped]: it's on, but something that can be put right keeps it from running. */
     fun icon(pane: String, state: PaneState, stopped: Boolean): String {
         val on = stopped || state.kind != PaneState.Kind.OFF && state.kind != PaneState.Kind.CANT_RUN
