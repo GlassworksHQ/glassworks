@@ -38,6 +38,5 @@
   "wallbase.title": "Wandbasis",
   "wallbase.detail": "Wat erachter bedraad is",
   "wallbase.off_note": "De wandbasis staat uit. Het paneel sluit de poort, en de relais en knoppen van de basis zijn niet beschikbaar in Home Assistant tot je hem aanzet.",
-  "wallbase.none.native": "Wat een wandbasis toevoegt",
-  "wallbase.relay.on": "Relais {ch} aan"
+  "wallbase.none.native": "Wat een wandbasis toevoegt"
 }

@@ -207,6 +207,9 @@ open class PlatformApi(
      */
     val hasTypefaceBuilder: Boolean get() = apiLevel >= 26
 
+    /** A bitmap's pixels lie outside the app's Java heap (API 26); before, they count against its limit. */
+    val hasNativeBitmaps: Boolean get() = apiLevel >= 26
+
     /**
      * A clickable view takes keyboard focus by itself (`View.FOCUSABLE_AUTO`, Android 8), and `View.getFocusable`
      * exists. Below it, a control must be made focusable for keys to reach it.

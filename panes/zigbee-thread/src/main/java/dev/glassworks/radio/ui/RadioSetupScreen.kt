@@ -58,7 +58,7 @@ class RadioSetupScreen(
         val now = def.readout.mode()
         val offered = RadioAnswers.offered(def.supportedModes, network, now)
         val recommended = RadioAnswers.recommended(offered, network)
-        if (entered) {
+        if (entered && phase != Phase.APPLYING) {
             touched = false
             phase = if (def.followUpOpen) Phase.FOLLOW_UP else Phase.CHOOSE
             problem = null
@@ -99,7 +99,7 @@ class RadioSetupScreen(
                 def.readout.facts()?.let { f -> section.bind(f); joinOnce(f) }
                 card.content(followUp)
                 card.tightButtons()
-                card.primary(radioText("radio.continue")) { finish() }
+                card.primary(radioText("radio.continue")) { if (phase == Phase.FOLLOW_UP) finish() }
                 card.secondary(radioText("radio.change")) {
                     phase = Phase.CHOOSE
                     // Live only: the step stays until a mode is applied and its card closed. A preview's
@@ -151,6 +151,8 @@ class RadioSetupScreen(
 
     /** Continue on the mode: off the main thread, within [BUDGET_MS] (the helper can take a while). */
     private fun apply() {
+        // A second tap can already be queued when the button is disabled.
+        if (phase != Phase.CHOOSE) return
         val mode = picker.chosen.mode
         if (host.preview) { if (mode == RadioMode.OFF) host.next() else { phase = Phase.FOLLOW_UP; host.redraw() }; return }
         def.answering = true // held from here until the follow-up's Continue, also through a failure
@@ -158,7 +160,7 @@ class RadioSetupScreen(
         problem = null
         host.redraw()
         val result = AtomicReference<String?>()
-        val worker = Thread({ result.set(def.answerWith(mode)) }, "s1-setup-radio").apply { isDaemon = true; start() }
+        val worker = Thread({ result.set(def.setFromSetup(mode)) }, "s1-setup-radio").apply { isDaemon = true; start() }
         val started = System.currentTimeMillis()
         fun check() {
             when {

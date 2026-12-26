@@ -101,6 +101,35 @@ class Uplight(context: Context) : View(context) {
     var cellsTop = 0
         set(v) { if (field != v) { field = v; invalidate() } }
 
+    /** Text that lies on the light: from [left] to [right] and down to [bottom] in this view, in [ink]. */
+    data class Over(val left: Float, val right: Float, val bottom: Float, val ink: Int)
+
+    /**
+     * What a single one of the [lamps] has to leave readable: its light reaches only as far up as [OVER_CONTRAST] allows
+     * there, so a pale theme's stays lower than a deep one's. Null: all the way up.
+     */
+    var over: Over? = null
+        set(v) { if (field != v) { field = v; invalidate() } }
+
+    private var reach = 1f
+    private var reachIs: List<Any>? = null
+
+    /** The share of its height the light in [color] keeps, for [over]. The picture is only drawn lower, not baked again. */
+    private fun reach(color: LampLight): Float {
+        val text = over
+        if (text == null || lamps.size != 1 || stacked) return 1f
+        val w = lightWidth()
+        val h = lightHeight()
+        val now = listOf(text, color, w, h)
+        if (reachIs != now) {
+            reachIs = now
+            fun share(x: Float) = (x - centre(0)) / w + 0.5f
+            val dark = UplightMath(color).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
+            reach = ((foot(0) - text.bottom) / (h * dark)).coerceIn(LEAST_REACH, 1f)
+        }
+        return reach
+    }
+
     private val drift = SlowBeat(this, GLIDE_MS, GLIDE_STEP_MS)
 
     /** The light may [glide]. */
@@ -169,7 +198,11 @@ class Uplight(context: Context) : View(context) {
 
     /** [on]: a lamp each, as it is now. */
     fun lamps(on: List<Boolean>, stacked: Boolean = false) {
-        if (wash != null) { release(); wash = null }
+        if (wash != null) {
+            release()
+            wash = null
+            color = LampLight.GLASSWORKS
+        }
         lamps.forEach { it.stop() }
         lamps = on.map { Lamp(it) }
         this.stacked = stacked
@@ -526,6 +559,9 @@ class Uplight(context: Context) : View(context) {
                     prepareFailed = bmp == null
                 } else if (baking === key) {
                     if (bmp == null) failed = true else install(key, bmp)
+                } else {
+                    // Only this late picture was never handed to a frame or kept for the next wash.
+                    bmp?.recycle()
                 }
             }
             if (Looper.myLooper() == main.looper) done.run() else main.post(done)
@@ -557,7 +593,7 @@ class Uplight(context: Context) : View(context) {
 
     private fun light(c: Canvas, i: Int, level: Float, bmp: Bitmap, swing: Float) {
         val w = lightWidth()
-        val h = lightHeight() * (0.5f + 0.5f * level) * (1f - 0.02f * abs(swing)) // never taller than in the middle: text lies over it
+        val h = lightHeight() * reach(lightIs?.color ?: color) * (0.5f + 0.5f * level) * (1f - 0.02f * abs(swing)) // never taller than in the middle: text lies over it
         val x = centre(i) + w * DRIFT * swing
         box.set(x - w / 2, foot(i) - h, x + w / 2, foot(i))
         smooth.alpha = (min(1f, level * 1.2f) * 255).toInt()
@@ -696,6 +732,10 @@ class Uplight(context: Context) : View(context) {
         private const val HEIGHT = 0.85f
         private const val STACKED_WIDEST = 2.4f
         private const val STACKED_HEIGHT = 0.96f
+        /** How well text [over] a light reads, to 1: past the 4.5 it needs, which leaves room for the noise in the picture. */
+        private const val OVER_CONTRAST = 6.0
+        /** A light never gets lower than this share of its height. */
+        private const val LEAST_REACH = 0.3f
         /** A larger light is baked at this size and stretched: it has no detail to lose. */
         private const val MOST_PIXELS = 420_000f
         private const val MOST_CAST = 300_000f

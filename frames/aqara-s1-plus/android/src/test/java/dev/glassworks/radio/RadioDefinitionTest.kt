@@ -23,6 +23,7 @@ import dev.glassworks.radio.ui.RadioFollowUp
 internal class TestInit(helper: Boolean = false) : SysProps {
     val props = HashMap<String, String>()
     val restarts = ArrayList<String>()
+    var statusOnRestart: String? = null
 
     init {
         for (s in AqaraRadio.ALL) props["init.svc.$s"] = "running" // stock boot state
@@ -37,7 +38,10 @@ internal class TestInit(helper: Boolean = false) : SysProps {
         when (name) {
             "ctl.start" -> props["init.svc.$value"] = "running"
             "ctl.stop" -> props["init.svc.$value"] = "stopped"
-            "ctl.restart" -> restarts += value
+            "ctl.restart" -> {
+                restarts += value
+                if (value == RadioHelper.SERVICE) statusOnRestart?.let { props[RadioHelper.PROP_STATUS] = it }
+            }
             else -> props[name] = value
         }
     }
@@ -362,10 +366,10 @@ class RadioDefinitionTest {
         val s = Slow()
         val gate = java.util.concurrent.CountDownLatch(1)
         s.stalls = gate
-        assertEquals("The radio didn't answer in time.", s.d.answerWith(RadioMode.ZIGBEE_TCP))
+        assertEquals("The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
         s.d.acceptMs = 10_000
         var second: String? = "not yet"
-        val t = Thread { second = s.d.answerWith(RadioMode.ZIGBEE_TCP) }.apply { start() }
+        val t = Thread { second = s.d.setFromSetup(RadioMode.ZIGBEE_TCP) }.apply { start() }
         Thread.sleep(200)
         s.stalls = null; gate.countDown()
         t.join(20_000)
@@ -374,7 +378,7 @@ class RadioDefinitionTest {
         assertEquals("one request for both: ${s.changes}", 1, s.starts())
         // Back and forth with nothing changed: it stays as it is.
         s.d.stepDone = false
-        assertNull(s.d.answerWith(RadioMode.ZIGBEE_TCP))
+        assertNull(s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
         s.settled()
         assertTrue("answered", s.d.stepDone)
         assertEquals("nothing is started again", 1, s.starts())
@@ -387,14 +391,14 @@ class RadioDefinitionTest {
         val s = Slow()
         val gate = java.util.concurrent.CountDownLatch(1)
         s.stalls = gate
-        assertEquals("The radio didn't answer in time.", s.d.answerWith(RadioMode.ZIGBEE_TCP))
-        assertEquals("nor for this one", "The radio didn't answer in time.", s.d.answerWith(RadioMode.OFF))
+        assertEquals("The radio didn't answer in time.", s.d.setFromSetup(RadioMode.ZIGBEE_TCP))
+        assertEquals("nor for this one", "The radio didn't answer in time.", s.d.setFromSetup(RadioMode.OFF))
         s.stalls = null; gate.countDown()
         s.settled()
         assertEquals("what nobody took was never sent: nothing changes by itself later", RadioMode.ZIGBEE_TCP, s.c.mode)
         s.base.props[RadioHelper.PROP_MODE] = RadioMode.OFF.id
         s.base.props[RadioHelper.PROP_STATUS] = "ok off: radio idle"
-        assertNull(s.d.answerWith(RadioMode.OFF))
+        assertNull(s.d.setFromSetup(RadioMode.OFF))
         s.settled()
         assertEquals(RadioMode.OFF, s.c.mode)
         assertEquals("one after the other: ${s.changes}", 2, s.changes.size)

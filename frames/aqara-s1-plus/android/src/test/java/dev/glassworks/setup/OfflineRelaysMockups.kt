@@ -97,6 +97,7 @@ class OfflineRelaysMockups {
         shot("s1-wifi-off", Under.WIFI_OFF, 3, w = Mockup.W, h = Mockup.H, names = ROOMS)
         shot("s1-clock", Under.JOINING, 0, w = Mockup.W, h = Mockup.H)
         for (t in listOf(Themes.GRAPHITE, Themes.DUNE)) shot("s1-clock-${t.id}", Under.JOINING, 0, w = Mockup.W, h = Mockup.H, theme = t)
+        shot("s1-clock-palest", Under.JOINING, 0, w = Mockup.W, h = Mockup.H, theme = PALEST)
         shot("s1-clock-dashboard", Under.DASHBOARD, 0, w = Mockup.W, h = Mockup.H)
         shot("s1-failed", Under.CONNECTING, 3, failed = true, w = Mockup.W, h = Mockup.H)
         shot("s1-wifi", Under.WIFI, 3, w = Mockup.W, h = Mockup.H)
@@ -149,6 +150,8 @@ class OfflineRelaysMockups {
         /** December 25, 2026, 09:41 UTC. */
         const val NOW = 1_798_191_660_000L
         val ROOMS = listOf("Kitchen", "Hallway", "Porch")
+        /** The palest theme somebody can pick: all white. */
+        val PALEST = Themes.Palette(0xffffffff.toInt(), 0xffffffff.toInt(), 0xff0a0b0f.toInt()).let { Themes.custom(it, it) }
         /** Each frame.json's boot.scaleFloor: how large the connecting screen draws on that panel. */
         const val GEN2_FLOOR = 1.1f
         const val X1I_FLOOR = 1.1f

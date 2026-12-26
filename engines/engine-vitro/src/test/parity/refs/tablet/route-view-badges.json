@@ -2,8 +2,9 @@
  "case": "route-view-badges",
  "frame": "tablet",
  "source": "fakeha",
- "pngSha256": "98d637c07058a3352c1f20f5c78ea45743fd7dfce98d81d52ef69802ee565f18",
- "captureEnv": 3,
+ "pngSha256": "ed8700a14813f2e05a49fbdc1ae009c3673ca87664c25738d1544568120894d8",
+ "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -30,6 +31,45 @@
    "w": 246,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 572.16,
+   "y": 24,
+   "w": 63.84,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 644,
+   "y": 24,
+   "w": 63.84,
+   "h": 36,
+   "type": "hui-entity-filter-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 644,
+   "y": 24,
+   "w": 63.84,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -39,12 +79,13 @@
    "text": "Hallway Ceiling Light Hallway Ceiling Ring",
    "x": 56,
    "y": 12.61,
-   "w": 273.2,
+   "w": 266.11,
    "h": 16,
    "size": 14,
    "weight": 500,
    "color": "rgb(225, 225, 225)",
-   "transform": "none"
+   "transform": "none",
+   "cut": 26
   },
   {
    "slot": 0,
@@ -52,10 +93,49 @@
    "text": "5%",
    "x": 56,
    "y": 32,
-   "w": 16.81,
+   "w": 16.33,
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "5%",
+   "x": 35,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "5%",
+   "x": 35,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "5%",
+   "x": 35,
+   "y": 10.8,
+   "w": 15.84,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

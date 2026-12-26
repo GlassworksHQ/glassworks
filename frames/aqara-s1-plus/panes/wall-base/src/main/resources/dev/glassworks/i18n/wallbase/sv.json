@@ -38,6 +38,5 @@
   "wallbase.title": "Väggbas",
   "wallbase.detail": "Det som är draget bakom",
   "wallbase.off_note": "Väggbasen är av. Panelen stänger sin port, och basens reläer och knappar är otillgängliga i Home Assistant tills du slår på den.",
-  "wallbase.none.native": "Vad en väggbas tillför",
-  "wallbase.relay.on": "Relä {ch} på"
+  "wallbase.none.native": "Vad en väggbas tillför"
 }

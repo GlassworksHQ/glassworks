@@ -515,6 +515,20 @@ class HomesSignInTest {
         y.gotNoSignIn()
     }
 
+    /** The check was on one network, and the phone is on the next one that looks the same as the address is saved. Nobody was asked there. */
+    @Test fun anAddressCheckedOnTheLastNetworkMakesTheNextOneNobodysHome() {
+        val (a, _) = two()
+        token()
+        for ((which, sure) in listOf(home.which to true, 77L to false)) {
+            homes.change(a) { it.copy(sure = null) }
+            net = home
+            assertEquals(HaAuth.Checked.Same(x.base), check(a, x.base))
+            net = home.copy(which = which)
+            HaAuth.addressKept(a, x.base)
+            assertEquals("on $which", which.takeIf { sure }, homes.get(a)!!.sure)
+        }
+    }
+
     /** Anyone can answer "200, welcome" to every request, and send someone on to where the link is taken. */
     @Test fun aStrangerThatTakesEverythingIsNotTheHomes() {
         val (a, _) = two()
@@ -897,6 +911,33 @@ class HomesSignInTest {
         assertEquals("at home the app asks", HomeReach.Way.Nowhere, look())
     }
 
+    /** The phone comes to a network that looks the same right after the app was sure of the last one. */
+    @Test fun aTokenThatWasAllowedOnTheLastNetworkDoesntGoOutOnTheNextOne() {
+        val a = twoWays()
+        net = home
+        look()
+        token()
+        x.asked.clear()
+        val next = home.copy(which = 77)
+        val looks = java.util.concurrent.atomic.AtomicInteger()
+        HomeNetwork.read = { if (Thread.currentThread().name == "ha-auth" && looks.getAndIncrement() == 0) home else next }
+        assertEquals(HaAuth.Access.Failed("not_at_home", signedOut = false), ask(force = true).get())
+        assertTrue("it looked again", looks.get() > 1)
+        assertEquals(emptyList<String>(), x.asked.toList())
+        assertNotEquals("nor is it sure of that one", next.which, homes.get(a)!!.sure)
+    }
+
+    /** Someone removes the home in that moment. Its sign-in is on its way out then, and has nothing more to ask for. */
+    @Test fun aHomeThatIsRemovedBeforeItsTokenGoesOutAsksForNone() {
+        val (a, _) = two()
+        token()
+        x.asked.clear()
+        val looks = java.util.concurrent.atomic.AtomicInteger()
+        HomeNetwork.read = { home.also { if (Thread.currentThread().name == "ha-auth" && looks.getAndIncrement() == 0) homes.remove(a) } }
+        assertEquals(nothing, ask(force = true).get())
+        assertEquals(emptyList<String>(), x.asked.toList())
+    }
+
     @Test fun onANetworkThatIsntTheHomesNoTokenGoesOutOverHttp() {
         val (a, _) = two()
         assertEquals("x for x-one", token())
@@ -1086,6 +1127,19 @@ class HomesSignInTest {
         homes.change(b) { it.copy(networks = listOf("home"), sure = home.which) }
         assertTrue(HaAuth.removeHome(b))
         x.await { it.startsWith("/auth/revoke") }
+    }
+
+    /** And between the two someone else announces themselves at the home's address, which is still there to be read again. */
+    @Test fun aSignOutThatIsOvertakenByAStrangerTellsNobody() {
+        val (a, _) = two()
+        token()
+        x.asked.clear()
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { homes.change(a) { HomeReach.anotherHere(it, net) }; done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        repeat(2) { finished("ha-home") } // the sign-out, and what it leaves to a thread of its own
+        assertEquals(emptyList<String>(), x.asked.toList())
+        assertFalse(HaAuth.signedIn)
     }
 
     @Test fun signingOutElsewhereGoesOverHttps() {

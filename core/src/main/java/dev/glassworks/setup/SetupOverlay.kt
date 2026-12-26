@@ -633,6 +633,7 @@ class SetupOverlay(
         behind = false
         welcomeSince = SystemClock.uptimeMillis()
         stage.alpha = 0f
+        welcome.screen(screenOn)
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
     }
 
@@ -911,6 +912,7 @@ class SetupOverlay(
         urlField.isCursorVisible = on
         wifiHere.password.blinks(on)
         if (!on) { arrowMoves?.end(); fading?.end() }
+        if (welcomeScene.isInitialized()) welcome.screen(on)
         stage.awake = on // at the very end that's the end of setup
     }
 

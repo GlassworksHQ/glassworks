@@ -29,6 +29,8 @@ private val T = Catalog("onboarding")
  * still come: a shard never holds setup up. One that couldn't be added is said in one line, and the next Continue goes
  * on, or tries again where it was picked again. One that fails later is told on the dashboard ([ShardsNote]). Never
  * required; [answered] keeps the answer across restarts. Kiln asks the same on its own screen, and answers this.
+ *
+ * It installs, so it says over the tiles what access a shard has (docs/principles.md, Shards).
  */
 class ShardsStep(
     private val shards: ShardsInSetup,
@@ -55,13 +57,14 @@ class ShardsStep(
         private val goOn = Runnable { if (adding) next() }
 
         override fun bind(card: SetupCard, entered: Boolean) {
-            if (entered) { adding = false; problem = null; main.removeCallbacks(goOn) }
+            if (entered) problem = null
             // What failed after setup had gone on: whoever comes back here reads it here.
             if (!host.preview && !adding && !shards.busy) shards.failures.takeIf { it.isNotEmpty() }?.let { problem = said(it); shards.told(it) }
             fill()
             card.title(T("onboarding.extras.title"))
-            card.body(T("onboarding.extras.body"))
-            (card as? Card)?.fine(settingsText("settings.shards.trust"))
+            val body = T("onboarding.extras.body")
+            val trust = settingsText("settings.shards.trust")
+            if (card is Card) { card.body(body); card.fine(trust) } else card.body(body + "\n" + trust)
             for ((offer, tile) in tiles) {
                 val on = shards.picked(offer.id, host.preview)
                 val uses = T("onboarding.extras.uses", "what" to PanelExtensions.usesInWords(offer.uses))
@@ -90,6 +93,8 @@ class ShardsStep(
         }
 
         private fun apply() {
+            // A queued second tap sees the selected shards as already tried while the first download still runs.
+            if (adding) return
             if (host.preview || shards.nothingToAdd) return next()
             problem = null
             adding = true

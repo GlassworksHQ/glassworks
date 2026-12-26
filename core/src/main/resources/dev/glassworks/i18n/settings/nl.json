@@ -92,7 +92,6 @@
   "settings.manage.scan": "Scan de code met een telefoon op hetzelfde netwerk of open {address} in een browser.",
   "settings.manage.title": "Alleen op de beheerpagina",
   "settings.menu.dimmed": "Gedimd: standaard uit in Home Assistant. Zet ze daar aan om hun geschiedenis te bewaren.",
-  "settings.menu.master": "{title} aan",
   "settings.menu.restart": "Nu herstarten",
   "settings.menu.restartHint": "Dit werkt pas nadat de app herstart. Dat duurt ongeveer 5 seconden.",
   "settings.menu.unavailable": "Deze module kan niet draaien op dit paneel: {it}.",

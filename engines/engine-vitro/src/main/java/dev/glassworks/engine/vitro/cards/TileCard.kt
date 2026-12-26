@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -79,9 +80,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Features that wait while the card does ([paused]: culled, hidden, the screen off): a trend graph's minute redraw. */
     internal val featurePausers = ArrayList<(Boolean) -> Unit>()
     /**
-     * What a feature that measures itself once (the playback feature's `_measureCard`) forgets while HA's not-found
-     * warning stands in for the tile: hui-tile-card renders `hui-warning` alone then and drops its features, so the
-     * feature it renders when the entity comes back is a new one, which measures again. Internal for TileCardFeatures.kt.
+     * What a feature forgets while HA's not-found warning stands in for the tile (a trend graph's or a forecast's
+     * subscription that was refused): hui-tile-card renders `hui-warning` alone then and drops its features, so the
+     * feature it renders when the entity comes back is a new one. Internal for TileCardFeatures.kt.
      */
     internal val featureResets = ArrayList<() -> Unit>()
     /** Mushroom's off color, from the card scope in force while the card is built. */
@@ -138,6 +139,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** `show_entity_picture`: the entity's picture in the icon's place (a 36 px rounded square), once it has loaded. */
     private var pictureView: ImageView? = null
     private var pictureUrl: String? = null
+    private val smallPicture = SmallPicture(ctx, this) { (pictureView?.width ?: 0) to (pictureView?.height ?: 0) }
     /** The picture the card wants, one that failed too: it may still come, once Home Assistant is back. */
     private var pictureWanted: String? = null
 
@@ -212,6 +214,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override val exactHeightPx: Float get() = tileExactHeightPx(ctx, tileContainer, verticalInfo, fixedInfoTitle, titleView, stateView)
 
     private var minContentPx = -1
+    private var minContentExact = Float.NaN
 
     /**
      * The tile's CSS min-content width, what a layout-card grid's `1fr` column never goes below ([CssMinContent]). The
@@ -229,16 +232,16 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             var w = measuredWidth
             val info = titleView.parent as? View
             if (info != null) {
-                val lines = listOf(titleView, stateView).filter { it.visibility != GONE }.maxOfOrNull {
-                    it.measure(unspecified, unspecified)
-                    it.measuredWidth
-                } ?: 0
-                w += (lines - info.measuredWidth).coerceAtLeast(0)
+                val lines = listOf(titleView, stateView).filter { it.visibility != GONE }.onEach { it.measure(unspecified, unspecified) }
+                w += ((lines.maxOfOrNull { it.measuredWidth } ?: 0) - info.measuredWidth).coerceAtLeast(0)
+                minContentExact = tileMinContentExactPx(w, lines)
             }
             minContentPx = w
         }
         return minContentPx
     }
+
+    override fun minContentExactPx(): Float = minContentWidthPx().let { if (it == 0 || minContentExact.isNaN()) it.toFloat() else minContentExact }
 
     override fun requestLayout() {
         minContentPx = -1
@@ -255,6 +258,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     override fun layOutFromOriginY() { if (isTile && mushroom == null) alignTileOriginY(ctx, iconFrame, iconBadge, verticalInfo, fixedInfoTitle, titleView, stateView); readTrendGraphOrigins() }
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
+        // The icon over the lines stands in the middle of the card, the lost px over and under it.
+        if (verticalInfo && kotlin.math.abs(grownPx) > 1) mushroomColumn?.offsetTopAndBottom(grownPx / 2)
         if (!verticalInfo) tileContainer?.let {
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
             dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
@@ -360,6 +365,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 if (!verticalInfo) {
                     val start = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
                     (titleView.parent as TileLabelColumn).startOffsetPx = start
+                    if (minContentPx > 0 && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) giveLinesExactRoom(MeasureSpec.getSize(widthMeasureSpec))
                 }
                 for (i in 1 until column.childCount) {
                     val slider = column.getChildAt(i) as? HaHorizontalSliderView ?: continue
@@ -401,7 +407,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // spec sets [GeckoCutText]'s Gecko state, which the last, exact one uses), so a line measured again by itself at
         // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
         if (exactInfoBoxes(widthSpec)) super.measureCard(widthSpec, heightSpec)
+        // Its views stay as measured: only the card takes the px or two its cut sizes lost.
+        grownPx = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) 0 else mushroomLostPx()
+        if (grownPx != 0) setMeasuredDimension(measuredWidth, measuredHeight + grownPx)
     }
+
+    /** What the last measure made a Mushroom card taller than its views ([mushroomLostPx]). */
+    private var grownPx = 0
 
     /**
      * Whether a Mushroom card rendered by [TileCardView] fills a taller slot (`ha-card { height: 100% }`), matching
@@ -1033,6 +1045,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         } else null
         val url = raw?.let { if (s?.domain == "camera") cameraUrl(it, 80) else it }
         pictureWanted = url
+        if (url == null) smallPicture.clear()
         if (url == pictureUrl) return
         pictureUrl = url
         pictureView?.setImageDrawable(null)
@@ -1040,13 +1053,13 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // The icon stays for a picture not fetched now ([PictureFallback]): one that failed (or an SVG Vitro doesn't
         // draw) within the minute, which a later render asks for again.
         if (url == null) return
-        if (PictureFallback.skip(url)) { pictureUrl = null; return }
+        if (PictureFallback.skip(url)) { pictureUrl = null; return smallPicture.clearUnless(url) }
         val gen = PictureFallback.started()
-        ctx.loadImage(url, this) { bmp ->
+        smallPicture.load(url) { bmp ->
             PictureFallback.ended(url, gen, bmp)
-            if (pictureWanted != url) return@loadImage
+            if (pictureWanted != url) return@load
             // A failed load (HA's image server down) is tried again by a later render, after the backoff.
-            if (bmp == null) { pictureUrl = null; return@loadImage }
+            if (bmp == null) { pictureUrl = null; return@load }
             pictureUrl = url
             val corners: () -> CssCorners = when (s?.domain) {
                 "update" -> ({ CssCorners.SQUARE })

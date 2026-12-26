@@ -38,6 +38,5 @@
   "wallbase.title": "Base murale",
   "wallbase.detail": "Ce qui est câblé derrière",
   "wallbase.off_note": "Le volet Base murale est désactivé. Le panneau ferme son port. Les relais et boutons de la base restent indisponibles dans Home Assistant jusqu’à ce que tu réactives le volet.",
-  "wallbase.none.native": "Ce qu’ajoute une base murale",
-  "wallbase.relay.on": "Relais {ch} activé"
+  "wallbase.none.native": "Ce qu’ajoute une base murale"
 }

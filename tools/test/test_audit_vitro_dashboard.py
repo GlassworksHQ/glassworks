@@ -95,6 +95,24 @@ class AuditVitroDashboardTest(unittest.TestCase):
         _, out, _ = run_audit(view({"opacity": " 0.25 "}))
         self.assertIn("-> NATIVE", out)
 
+    def test_icons_of_other_sets_are_noted_where_the_engine_draws_them(self):
+        def noted(dashboard):
+            out = run_audit(dashboard)[1]
+            return [line.split("WARN  ")[1].split(":")[0] for line in out.splitlines() if "WARN" in line and "icon set" in line]
+        tile = {"type": "tile", "entity": "light.a", "icon": "mdi:lamp"}
+        badge = {"type": "entity", "entity": "light.a", "icon": "phu:ard"}
+        cards = [{**tile, "icon": "MDI:lamp"}, {**tile, "icon": "Hass:lamp"}, {**tile, "icon": " PHU:Ard "}]
+        self.assertEqual(noted({"views": [{"cards": cards}]}), ["view_0/card[2]"])
+        sent = {"action": "perform-action", "perform_action": "script.a", "data": {"variables": {"icon": "phu:ard"}}}
+        self.assertEqual(noted({"views": [{"cards": [{**tile, "tap_action": sent}]}]}), [])
+        self.assertEqual(noted({"views": [{"type": "sections", "badges": ["light.b", badge]}]}), ["view_0/badge[1]"])
+        self.assertEqual(noted({"views": [{"type": "panel", "cards": [tile], "badges": [badge]}]}), [])
+        button = {"type": "custom:button-card", "entity": "light.a", "template": "room"}
+        templates = {"room": {"icon": "phu:ard"}}
+        self.assertEqual(noted({"button_card_templates": templates, "views": [{"cards": [button, {**button, "icon": "mdi:lamp"}]}]}), ["view_0/card[0]"])
+        pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#a", "icon": "phu:ard", "cards": [{**tile, "icon": "phu:ard"}]}
+        self.assertEqual(noted({"views": [{"cards": [pop_up]}]}), [])
+
     def test_plain_native_view_passes(self):
         rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "tile", "entity": "light.lamp"}]}]})
         self.assertEqual(rc, 0)
@@ -409,6 +427,28 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertIn("colors from your theme: check on the panel", out)
         self.assertNotIn("colors from your theme", audit(".bubble-line { background: red }")[1])
+
+    def test_a_layout_card_grid_names_the_query_that_sends_it_away(self):
+        card = {"type": "custom:layout-card", "layout_type": "grid", "cards": [{"type": "markdown", "content": "Hi", "view_layout": {"grid-area": "b"}}]}
+        for areas, noted in ('"a a"', True), ('"b a"', False):
+            layout = {"grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"',
+                      "mediaquery": {"(max-width: 800px)": {"grid-template-areas": areas}}}
+            for key in "layout", "layout_options":
+                with self.subTest(areas=areas, key=key):
+                    rc, out, err = run_audit({"views": [{"path": "home", "cards": [{"type": "vertical-stack", "cards": [{**card, key: layout}]}]}]})
+                    self.assertEqual((rc, err), (0, ""), out)
+                    self.assertEqual(noted, "while a `mediaquery` of the grid matches" in out)
+            generated = {"type": "custom:auto-entities", "card_param": "cards", "card": {"type": "grid"},
+                         "filter": {"include": [{"domain": "light", "options": {**card, "layout": layout}}]}}
+            rc, out, err = run_audit({"views": [{"path": "home", "cards": [generated]}]})
+            self.assertEqual((rc, err), (0, ""), out)
+            self.assertEqual(noted, "card[0].generated: layout-card: while a `mediaquery` of the grid matches" in out)
+
+    def test_a_layout_card_grid_whose_gap_is_a_variable_is_noted(self):
+        for gap, noted in ("var(--g)", True), ("8px", False):
+            rc, out, err = run_audit({"views": [{"path": "home", "type": "custom:grid-layout", "layout": {"grid-gap": gap}, "cards": []}]})
+            self.assertEqual((rc, err), (0, ""), out)
+            self.assertEqual(noted, "if the variable in the grid's `grid-gap`" in out)
 
     def test_a_lone_surrogate_does_not_stop_the_audit(self):
         self.assertEqual(auditor.css_sheet("/*\ud800*/"), ([], None))

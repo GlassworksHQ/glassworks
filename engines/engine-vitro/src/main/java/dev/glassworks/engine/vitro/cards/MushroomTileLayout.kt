@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaWeatherSvg
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.bindHoldAction
@@ -311,6 +312,16 @@ internal fun TileCardView.buildMushroomTemplate() {
         val noText = primary.text.isNullOrBlank() && secondary.text.isNullOrBlank()
         // With an inline feature the row stays: it holds the feature beside the (empty) content.
         mushroom?.row?.visibility = if (noIcon && noText && !inlineFeature) GONE else VISIBLE
+        // template-card.ts renders `ha-tile-info` only for a primary or a secondary: an icon alone has no gap under it either.
+        if (vertical) {
+            labels.visibility = if (noText) GONE else VISIBLE
+            val lp = avatarFrame.layoutParams as LinearLayout.LayoutParams
+            val under = if (noText) -ctx.px(6f) else ctx.px((if (fixedInfo) 2f else 10f) - 6f)
+            if (lp.bottomMargin != under) {
+                lp.bottomMargin = under
+                avatarFrame.layoutParams = lp
+            }
+        }
         // `.container.feature-only`: no content, the features at the bottom with `--ha-space-3` all around.
         if (features != null && !inlineFeature) {
             features.rootCol.gravity = if (noIcon && noText) Gravity.BOTTOM else Gravity.NO_GRAVITY
@@ -401,6 +412,7 @@ internal fun TileCardView.buildMushroomTemplate() {
         // template-card.ts's computeCssColor: a theme color name is the theme's `--<name>-color`, anything else a CSS color.
         iconColor = templateCssColor(v); refreshAvatar()
     }
+    val smallPicture = SmallPicture(ctx, this) { picture.width to picture.height }
     bindTpl("picture", "") { v ->
         if (v == pictureValue) return@bindTpl
         // A new picture: the old one goes at once, and the icon shows until this one loads (or if it fails). It's asked for
@@ -410,11 +422,12 @@ internal fun TileCardView.buildMushroomTemplate() {
         pictureLoaded = false
         picture.setImageDrawable(null)
         refreshAvatar()
+        smallPicture.clear()
         if (v.isBlank()) return@bindTpl
         val gen = PictureFallback.started()
-        ctx.loadImage(v, this) { bmp ->
+        smallPicture.load(v) { bmp ->
             PictureFallback.ended(v, gen, bmp)
-            if (pictureValue != v || bmp == null) return@loadImage
+            if (pictureValue != v || bmp == null) return@load
             picture.setImageDrawable(RoundedCoverDrawable(bmp, ctx.dp, corners))
             pictureLoaded = true
             refreshAvatar()

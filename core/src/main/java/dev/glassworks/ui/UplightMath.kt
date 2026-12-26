@@ -64,6 +64,25 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
     }
 
+    /**
+     * How far over the foot of the light, as a share of its height, text in [ink] reads at [least] to 1 all along [from]..[to]
+     * (shares of its width), on night. The light only gets brighter towards its foot.
+     */
+    fun readsAbove(ink: Int, least: Double, from: Float, to: Float): Float {
+        val most = (Themes.luminance(ink) + 0.05) / least - 0.05
+        val c = FloatArray(4)
+        fun reads(up: Float) = (0..ACROSS).all { i ->
+            val x = ((from + (to - from) * i / ACROSS) * FINE).toInt()
+            colorAt(x, ((1f - up) * FINE).toInt(), FINE, FINE, c)
+            fun channel(n: Int) = linear[(night[n] * (1f - c[3]) + 255f * c[n]).roundToInt().coerceIn(0, 255)]
+            0.2126 * channel(0) + 0.7152 * channel(1) + 0.0722 * channel(2) <= most
+        }
+        var dark = 1f
+        var bright = 0f
+        repeat(10) { ((dark + bright) / 2).let { if (reads(it)) dark = it else bright = it } }
+        return dark
+    }
+
     /** Premultiplied RGBA bytes for `Bitmap.copyPixelsFromBuffer`. A pixel without light is 0, and color never exceeds alpha. */
     fun bake(w: Int, h: Int, d: Dither = Dither()): ByteArray {
         val px = ByteArray(w * h * 4)
@@ -227,6 +246,9 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         private val night = IntArray(3) { Themes.GLASSWORKS.dark.ground shr (16 - it * 8) and 255 }
         private val linear = DoubleArray(256) { Themes.luminance(it * 0x010101) }
         private const val CY = 1.02f
+        /** [readsAbove] looks at this many places along the text, on a grid this fine. */
+        private const val ACROSS = 32
+        private const val FINE = 10_000
         private const val STEPS = 256
 
         /** The film's cubic through the ten stops, with a common slope either side of each and level at both ends. */

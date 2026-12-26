@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Das Dashboard wird neu geladen.",
   "manage.overview.restart": "App neu starten",
   "manage.overview.restartStarted": "Die App startet neu. In wenigen Sekunden zeigt das Panel wieder das Dashboard.",
-  "manage.overview.running": "In Betrieb",
   "manage.overview.summary": "{on} ein · {off} aus",
   "manage.overview.update": "Nach Updates suchen",
   "manage.overview.updateStarted": "Es wird nach Updates gesucht. Das Ergebnis siehst du auf der Update-Karte in Home Assistant.",

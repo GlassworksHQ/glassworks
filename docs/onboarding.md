@@ -615,7 +615,8 @@ address needs waits until it's over. It leaves with **Get started**. By itself i
 nobody can tap, or where Kiln or a phone is setting the panel up already; and after 20 seconds without a touch (a
 minute with TalkBack). `WelcomeSeen` remembers it for the whole install: on the generic app it
 comes before the question whether this is a panel or a phone, and whichever is picked doesn't show it again. A panel
-that was set up before the app had it never sees it, and one that was reset does.
+that was set up before the app had it never sees it, and one that was reset does. While the panel's screen is off it draws
+nothing and goes on from there afterwards; its time to leave runs on in the dark.
 
 With a settings PIN on a panel that was set up before, there is no welcome: Wi-Fi setup stays behind the PIN (#4426), and
 the welcome is no way around it.
@@ -626,8 +627,9 @@ time for (`WelcomeLevel`); it goes down a level if the panel turns out slower. W
 its context and programs (`warmWelcome`). Without OpenGL ES 3, or below 30 frames a second at the lowest level, three
 plain screens fold into the mark instead; with animations off it's a still picture. A graphics driver that takes the app
 down can't keep a new panel from its setup: the first picture is a try (`GlassTry`), and after one that never ended the
-next start shows the plain one. `WelcomeFramesTest` draws its moments on the emulators CI has for main. What it costs on a panel:
-`tools/perf/welcome.py <serial>`, and how long a boot takes to the button: `--boot`.
+next start shows the plain one. `WelcomeFramesTest` draws its moments on the emulators CI has for main. The log says which one ran and why
+(`Glassworks.Welcome`, "ran as"). What it costs on a panel: `tools/perf/welcome.py <serial>`, and how long a boot takes to
+the button: `--boot`.
 
 The order is Wi-Fi → Home Assistant (sign in, add it) → Panes (choose, then each pane's own steps while that pane is
 on) → the device's own steps → Done (`SetupFlow.ids`): nothing a pane asks needs to come before signing in, and the

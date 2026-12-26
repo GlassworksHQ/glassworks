@@ -52,6 +52,7 @@ internal interface GroupedRows {
     fun text(size: Float, color: Int, weight: Int, words: String, cut: Boolean = false, end: Boolean = false, view: GeckoCutText = GeckoCutText(ctx.context)): TextView = cssText(ctx, size, color, weight, exactEllipsis = cut, view = view).apply {
         (this as? GeckoCutText)?.pageParagraph = true
         text = words
+        if (!cut) cssWrap()
         if (cut) { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         gravity = if (pageRtl(this) != end) Gravity.RIGHT else Gravity.LEFT
         lineBox(ctx, this, size, LINE, gecko = true)

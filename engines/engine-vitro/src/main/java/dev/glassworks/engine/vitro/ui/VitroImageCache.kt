@@ -21,6 +21,11 @@ internal object VitroImageCache {
     private const val IMAGE_CACHE_KB = 12 * 1024
     private const val MAX_SVGS = 32
     private const val MAX_SIZES = 64
+    /** In [shapes], for an SVG: no box has it at another size. */
+    private const val DRAWN = 0L
+
+    /** Marks a key as a picture's read for a box. No address has it: the control character would be encoded there ([ImageBody.browserUrl]). */
+    private const val BOX = "\u0000box"
     /**
      * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
      * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
@@ -57,6 +62,17 @@ internal object VitroImageCache {
         (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
     }
 
+    /** The bitmaps drawn from an SVG. */
+    private val drawn = java.util.WeakHashMap<Bitmap, Unit>()
+
+    /**
+     * [bitmap] is an SVG's: drawn at [VitroCardContext.MAX_IMAGE_DIM] for a card of any size, as before #4153. At the card's own size
+     * some come out further from Home Assistant's than stretched (#2207).
+     */
+    fun recordDrawn(bitmap: Bitmap) = synchronized(drawn) { drawn[bitmap] = Unit }
+
+    fun isDrawn(bitmap: Bitmap): Boolean = synchronized(drawn) { bitmap in drawn }
+
     /** The pictures' own longest sides, px, by address, of the last [MAX_SIZES] loaded for a size of their own. */
     private val longest = object : LinkedHashMap<String, Int>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Int>?) = size > MAX_SIZES
@@ -78,6 +94,42 @@ internal object VitroImageCache {
         return if (part == ImageBody.sampleOf(side, usual)) "" else "#1/$part"
     }
 
+    /** Own sizes (`w << 32 | h`), by address, of the last [MAX_SIZES] pictures loaded for a box. */
+    private val shapes = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > MAX_SIZES
+    }
+
+    /**
+     * What a cache key says of the [box] [url]'s picture is read for, nothing for none or where the usual size does. Once the
+     * picture's own size is known (from [loaded] or a load before) it's the long side it's read at, which many boxes share.
+     */
+    fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
+        if (box == null) return ""
+        val shape = synchronized(shapes) {
+            if (loaded != null && isDrawn(loaded)) shapes[url] = DRAWN
+            else loaded?.let(::naturalSize)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
+            shapes[url]
+        } ?: return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
+        if (shape == DRAWN) return ""
+        val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
+        // As [sizeKey] names it: a part of its size, which the shared cache keeps.
+        if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
+        val long = max(w, h)
+        val usual = long / ImageBody.sampleOf(long, VitroCardContext.MAX_IMAGE_DIM)
+        // One there was no memory for at its size came in at the usual one.
+        val side = loaded?.let { max(it.width, it.height) } ?: box.longSide(w, h)
+        return if (side <= usual) "" else "$BOX$side"
+    }
+
+    /** Whether [url]'s own size is known, and with it the size any box needs. */
+    fun knowsShape(url: String): Boolean = synchronized(shapes) { url in shapes }
+
+    /**
+     * The pictures read for a box, as long as a card shows one: they're too large to be kept beside the small ones, whose place three
+     * photos would take, and [BigPictures] says how many a page may hold.
+     */
+    private val large = HashMap<String, java.lang.ref.WeakReference<Bitmap>>()
+
     private val svgs = object : LinkedHashMap<String, MdSvg>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MdSvg>?) = size > MAX_SVGS
     }
@@ -96,11 +148,18 @@ internal object VitroImageCache {
     /** Who the cached images were fetched as: the sign-in of the last token used ([noteToken]). */
     private var signIn: String? = null
 
-    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { bitmaps.get(key)?.takeIf { !it.isRecycled } }
+    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key))?.takeIf { !it.isRecycled } }
 
-    fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch) = synchronized(bitmaps) {
-        if (gen == generation && trim == trimEpoch) bitmaps.put(key, bitmap)
+    fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch): Unit = synchronized(bitmaps) {
+        if (gen != generation || trim != trimEpoch) return@synchronized
+        if (BOX in key) {
+            large.values.removeAll { it.get() == null }
+            large[key] = java.lang.ref.WeakReference(bitmap)
+        } else bitmaps.put(key, bitmap)
     }
+
+    /** [bitmap], read for a box, is about to be freed: no card gets it any more. */
+    fun forgetSharp(bitmap: Bitmap): Unit = synchronized(bitmaps) { large.values.removeAll { it.get().let { b -> b == null || b === bitmap } } }
 
     fun getSvg(url: String): MdSvg? = synchronized(svgs) { svgs[url] }
 
@@ -152,7 +211,9 @@ internal object VitroImageCache {
 
     fun clear() {
         synchronized(longest) { longest.clear() }
+        synchronized(shapes) { shapes.clear() }
         synchronized(bitmaps) {
+            large.clear()
             generation++
             trimEpoch++
             bitmaps.evictAll()

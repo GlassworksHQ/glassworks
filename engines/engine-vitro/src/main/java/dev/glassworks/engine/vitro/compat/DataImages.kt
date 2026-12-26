@@ -88,7 +88,8 @@ internal object DataImages {
 
         val prolog = PROLOG.matcher(xml)
         var pos = if (prolog.lookingAt()) prolog.end() else 0
-        val tag = TAG.matcher(xml)
+        // Resetting the region at every tag is quadratic on Android (#4573). Search forward from the end of the prolog.
+        val tag = TAG.matcher(xml).region(pos, xml.length)
         val stack = ArrayList<Open>()
         var rootDone = false
         while (true) {
@@ -103,12 +104,12 @@ internal object DataImages {
                 }
             }
             if (lt < 0) break
-            tag.region(lt, xml.length)
-            if (!tag.lookingAt()) return "malformed SVG"
+            // A search must never skip a malformed tag to find a later valid one.
+            if (!tag.find() || tag.start() != lt) return "malformed SVG"
             pos = tag.end()
             val closing = tag.group(1) == "/"
-            val name = tag.group(2)
-            val attrs = tag.group(3)
+            val name = tag.group(2).orEmpty()
+            val attrs = tag.group(3).orEmpty()
             val selfClose = tag.group(4) == "/"
             if (closing) {
                 if (attrs.isNotEmpty() || selfClose) return "malformed SVG"

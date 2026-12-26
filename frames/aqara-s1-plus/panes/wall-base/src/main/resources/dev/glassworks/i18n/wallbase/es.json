@@ -38,6 +38,5 @@
   "wallbase.title": "Base de pared",
   "wallbase.detail": "Lo que hay cableado detrás",
   "wallbase.off_note": "La base de pared está apagada. El panel cierra su puerto, y los relés y botones de la base no están disponibles en Home Assistant hasta que la enciendas.",
-  "wallbase.none.native": "¿Qué añade una base de pared?",
-  "wallbase.relay.on": "Relé {ch} encendido"
+  "wallbase.none.native": "¿Qué añade una base de pared?"
 }

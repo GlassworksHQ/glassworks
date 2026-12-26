@@ -323,7 +323,13 @@ class PocketActivity : Activity() {
      * The page is at the home's second address, and that's none of its own any more: Home Assistant named another one, or
      * someone changed it. The page gets no token there now. A home that goes by another one itself opens anew ([changeHome]).
      */
-    private val leftBehind get() = loaded && !pageGone && withHome { homes, home -> home.base == openedFor && openedAt?.let { !HomeReach.isIts(homes, home, it) } == true } == true
+    private val leftBehind get() = loaded && !pageGone && addressGone
+
+    /** As [leftBehind], also once that page is gone, until one opens somewhere else. */
+    private val addressGone get() = withHome { homes, home -> home.base == openedFor && openedAt?.let { !HomeReach.isIts(homes, home, it) } == true } == true
+
+    /** Home Assistant named another address than the page's, and it isn't known yet whether the same one answers there. A wrong one is dropped. */
+    private val awaitsAddress get() = addressGone && prefs.homes?.current?.other?.let { !it.checked && it.source == HomeFacts.SOURCE } == true
 
     private inline fun <R> withHome(ask: (Homes, Home) -> R): R? = prefs.homes?.let { homes -> homes.current?.takeIf { it.base != null }?.let { ask(homes, it) } }
 
@@ -389,6 +395,7 @@ class PocketActivity : Activity() {
 
     /** The home at the address it's reached at now: a page of its own, where the last one was. */
     private fun openThere() {
+        noteReader()
         left = shownPage() ?: left // until a page is there again
         asksHere = false
         failed = false
@@ -432,6 +439,8 @@ class PocketActivity : Activity() {
     /** The page closes, and what opens in its place is found out once the app is in front and on a network. */
     private fun closeForNow() {
         left = shownPage() ?: left
+        if (touched) closedInUse = true
+        noteReader()
         swipe.stop()
         handler.removeCallbacks(retry)
         handler.removeCallbacks(showAnyway)
@@ -440,13 +449,14 @@ class PocketActivity : Activity() {
         showConnecting(prefs.url)
         closePage()
         pageGone = true
-        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came. Not
-        // the way to another home ([mayMove]).
-        closedInUse = closedInUse || touched
+        // The app did that, and nobody else: the way back to the address at home is as open as for someone who just came.
         touched = false
         usedAt = null
         frontSince = SystemClock.elapsedRealtime()
     }
+
+    /** The page goes: someone was at it, or read it for longer than a moment, and the way to another home isn't open then ([mayMove]). */
+    private fun noteReader() { closedInUse = closedInUse || pageShown && !loading.isShowing && !untouched }
 
     /**
      * The phone is on another network, or someone changed the home's addresses. A page that's still good stays: it only goes
@@ -454,6 +464,7 @@ class PocketActivity : Activity() {
      */
     private fun networkChanged() {
         if (!visible) return
+        leaveNetwork() // Android may not have said so yet
         addresses?.changed() // it asks about the Wi-Fi
         if (HomeNetwork.now(this).which != listenedOn) listen()
         if (signsInElsewhere || offer()) return
@@ -471,7 +482,7 @@ class PocketActivity : Activity() {
     private var usedAt: Long? = null
     private val usingIt get() = usedAt?.let { SystemClock.elapsedRealtime() - it < USING_MS } == true
 
-    /** [closeForNow] took a page from someone who was using it, since they came to the app. */
+    /** The app took a page from someone who was using it, since they came to the app ([noteReader]). */
     private var closedInUse = false
 
     private fun used() {
@@ -548,11 +559,12 @@ class PocketActivity : Activity() {
      * Whether the app may go to another home by itself: once for each time the phone comes somewhere, and never away from
      * someone. With a page there, only for someone who just came and hasn't done anything. Over the loading screen until
      * someone uses that: they wait for this home, or are about to do something about it. A page that the app closed under
-     * someone goes on at the home's other address, if there's one to go on at: then they're still at it.
+     * someone goes on at the home's other address, if there's one to go on at: then they're still at it. One that Home
+     * Assistant just named has to prove itself first ([HomeAddress.checked]), and they wait for that.
      */
     private fun mayMove(net: HomeNetwork): Boolean = when {
         finderFrame != null || signsInElsewhere || menu.isOpen || prefs.homes?.movedOn == net.which -> false
-        closedInUse && !failed && withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true -> false
+        closedInUse && !failed && (awaitsAddress || withHome { homes, home -> HomeReach.look(this, homes, home) is HomeReach.Way.At } == true) -> false
         failed || loading.isShowing -> !usingIt
         else -> untouched
     }
@@ -633,7 +645,7 @@ class PocketActivity : Activity() {
                 // The home's own, or someone who says the same: that opens no way for its sign-in ([HomeReach]).
                 id in home.ids || net.stranger -> Unit
                 // Another house's, with the same address.
-                home.ids.isNotEmpty() -> { homes.change(home.id) { HomeReach.anotherHere(it, net) }; if (open) { leaveNetwork(); networkChanged() } }
+                home.ids.isNotEmpty() -> { HomeReach.anotherHere(homes, home, net); if (open) { leaveNetwork(); networkChanged() } }
                 open && pageShown && HomeReach.sure(home, net) -> homes.change(home.id) { it.copy(haId = id) }
                 else -> Unit
             }
@@ -1226,6 +1238,7 @@ class PocketActivity : Activity() {
             Log.w(TAG, "Pocket: the page's process ${if (killed) "was ended" else "crashed"}; starting it over")
             handler.post {
                 pageGone = true
+                noteReader()
                 handler.removeCallbacks(showAnyway) // it's about the page that went
                 showConnecting(prefs.url)
                 if (visible) open() // in the background, Android would only end it again: as it comes back

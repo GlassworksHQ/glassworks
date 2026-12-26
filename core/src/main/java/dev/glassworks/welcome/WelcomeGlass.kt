@@ -50,6 +50,10 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     /** Its surface went while it ran (the window was put away), or takes no more pictures: there's nothing left of it. */
     var onLost: (() -> Unit)? = null
 
+    /** Why there's no picture of it: a token for the log. */
+    @Volatile var why = ""
+        private set
+
     /** What it draws, for the log. */
     @Volatile var level: WelcomeLevel? = null
         private set
@@ -89,10 +93,13 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     private fun density() = resources.displayMetrics.density
 
-    private val late = Runnable { Log.w(TAG, "nothing to draw on after $LATE_MS ms"); answer(false) }
+    private val late = Runnable { why = "no-surface-in-time"; Log.w(TAG, "nothing to draw on after $LATE_MS ms"); answer(false) }
 
     /** The clock runs. */
     fun play() { playing = true; work?.post { frames.start() } }
+
+    /** Holds still and draws nothing, with everything it has kept, until [play]. */
+    fun rest() { playing = false; work?.post { frames.rest() } }
 
     /** A finger leans the panes: -1 to 1 across and down, 0 and 0 once it's lifted. They follow, and swing back. */
     fun lean(x: Float, y: Float) { toX = x.coerceIn(-1f, 1f); toY = y.coerceIn(-1f, 1f) }
@@ -131,6 +138,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         if (width <= 0 || height <= 0) return
         w.post {
             val ok = can && runCatching { egl.onto(surface, width, height) && first().also { GlassTry.end(context) } }.getOrElse { Log.w(TAG, "can't draw it", it); false }
+            if (!ok && why.isEmpty()) why = "chip-cannot-draw-it"
             main.post { answer(ok) }
         }
     }
@@ -142,6 +150,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
         val w = work ?: return true
         val lost = onLost
+        why = "surface-went"
         free()
         // After what [free] has posted, which ends the thread once that's through.
         if (!w.post { surface.release() }) surface.release()
@@ -180,6 +189,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             if (asked != null || ms <= FITS_MS || (l == levels.last() && ms <= LEAST_MS)) { level = l; break }
         }
         Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: "none: too slow"}; context ${egl.tookContext} ms, programs ${egl.tookPrograms} ms, level ${SystemClock.uptimeMillis() - from} ms")
+        if (level == null) why = "too-slow"
         return level != null
     }
 
@@ -205,12 +215,9 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
         fun start() { if (!runs) { runs = true; last = 0L; vsync.postFrameCallback(this) } }
 
-        fun stop() {
-            if (!runs) return
-            runs = false
-            vsync.removeFrameCallback(this)
-            say()
-        }
+        fun rest() { runs = false; vsync.removeFrameCallback(this) }
+
+        fun stop() { rest(); say() }
 
         override fun doFrame(now: Long) {
             if (!runs) return
@@ -230,7 +237,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             motion.at(time, gone)
             egl.renderer.draw(motion, (time * 60).toInt())
             // A surface that takes no more pictures: the plain one, rather than the last of these for good.
-            if (egl.show()) { unshown = 0; shown = time } else if (++unshown == 10) { Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
+            if (egl.show()) { unshown = 0; shown = time } else if (++unshown == 10) { why = "surface-takes-no-pictures"; Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
         }
 
         private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) > 0.004f

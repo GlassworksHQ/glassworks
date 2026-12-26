@@ -374,6 +374,18 @@ class WifiSetupLockTest {
         assertFalse(hotspot.isOn)
     }
 
+    @Test fun aPinAloneKeepsWifiSetupLocked() {
+        offline()
+        // A panel needs a home to set its PIN. Forgetting the address later must not lift it.
+        panel(before = { it.urlSetting = KioskPrefs.AUTO; it.haSeen = false }) { h ->
+            assertEquals(null, KioskPrefs(app).haBase)
+            assertTrue(app.glassworks.pinLock(app).isSet)
+            h.staysLocked()
+            h.opensWithThePin()
+            h.staysLocked()
+        }
+    }
+
     @Test fun setupThatGoesOnAfterARestartIsBehindThePin() {
         offline()
         panel(before = { it.markSetupUpAtRestart(true) }) { h ->
@@ -436,6 +448,22 @@ class WifiSetupLockTest {
         panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
             assertTrue("it is up", h.setup.isShowing && h.setup.welcoming)
             assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.staysLocked()
+        }
+    }
+
+    @Test fun aPinSetDuringTheWelcomeOnlineLeavesTheNextStepInPlace() {
+        online()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            assertTrue(h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.advance(3_000)
+            assertFalse(h.setup.welcoming)
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.SIGNIN, h.setup.model?.step)
+            offline()
             h.staysLocked()
         }
     }

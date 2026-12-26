@@ -223,32 +223,28 @@ class RadioDefinition(
         detail = radioText("radio.devices"),
         on = { readout.mode() != RadioMode.OFF },
         // Off on Panes also lets go of the radio's own step, half answered or not.
-        apply = { on -> if (on) null else { answering = false; followUpOpen = false; leaveOff() } },
+        apply = { on -> if (on) null else { answering = false; followUpOpen = false; setFromSetup(RadioMode.OFF) } },
         icon = "mdi:zigbee",
         asksItself = true,
     )
 
     /**
-     * Setup's "Leave it off": off already, the step is answered without asking the radio again. An Off that failed or was
-     * refused (the controller stores it before applying) asks again.
+     * Continue on setup's radio step with [mode], Off too. The mode the radio is in already only answers the step, so
+     * walking back through setup never takes a network down. One that failed or was refused (the controller stores it
+     * before applying) asks again. Public for tests.
      */
-    internal fun leaveOff(): String? = answerWith(RadioMode.OFF)
-
-    /**
-     * Continue on the panel's own radio step. [mode] is in effect already, or on its way: the radio isn't asked again, and
-     * a Continue that comes while it still takes the last answer waits for that one ([ask]). Public for tests.
-     */
-    fun answerWith(mode: RadioMode): String? = keepOrSet(mode.id, "setup screen", panel = true, inTurn = true)
+    fun setFromSetup(mode: RadioMode): String? = keepOrSet(mode.id, "setup screen", panel = true, inTurn = true)
 
     /**
      * A request for the mode in effect, from any [source], would restart the helper for nothing: it only answers the
      * step. Not while another request is queued: the mode read here isn't the one that will run, so
-     * this one goes after it (as the settings switch's Off does).
+     * this one goes after it (as the settings switch's Off does). Nor for a role whose helper has stopped: its last
+     * status may still say it's fine.
      */
     private fun keepOrSet(id: String, source: String, panel: Boolean, inTurn: Boolean = false): String? {
         val r = readout.controller()
         val mode = readout.mode()
-        if (r != null && !r.modeChangePending && mode.id == id &&
+        if (r != null && !r.modeChangePending && mode.id == id && (mode == RadioMode.OFF || !r.helperStopped()) &&
             RadioStep.classify(mode, true, r.statusText()) in setOf(RadioStep.Result.OK, RadioStep.Result.APPLYING)
         ) { stepDone = true; return null }
         return setModeFrom(id, source, panel, inTurn)
@@ -503,6 +499,8 @@ class RadioDefinition(
             if (on || now == RadioMode.OFF) null
             else SettingsItem.Confirm(radioText("radio.turnOffTitle"), RadioFollowUp.switchConsequence(now, RadioMode.OFF), radioText("radio.turnOff"))
         },
+        // On with no role yet: the radio is still off, and picking one is what's next.
+        see = if (choosing) RadioTwin.ROLE_KEY else null,
     ) { on, done ->
         choosing = on && readout.mode() == RadioMode.OFF
         // A role picked a moment ago may still be queued on the radio thread with the mode still Off:
