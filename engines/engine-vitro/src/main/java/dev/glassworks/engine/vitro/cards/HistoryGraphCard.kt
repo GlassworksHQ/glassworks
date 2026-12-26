@@ -96,7 +96,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     /** Makes the lines each [render] asks for. */
     private val work = HistoryWork(ctx.main)
 
-    /** A render skipped while the card was hidden (a cached view): done when it shows again. */
+    /** A render skipped while the card was hidden (a cached view) or not drawn ([culled]): done when it shows again. */
     private var renderPending = false
 
     /** Each entity's state (and when it was last updated) that the legends were last drawn with. */
@@ -234,7 +234,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                     legendRedrawPending = true
                     ctx.main.post {
                         legendRedrawPending = false
-                        if (history != null && !awaitingStats && failure == null) render()
+                        if (history != null && !awaitingStats && failure == null) refresh()
                     }
                 }
             }
@@ -248,7 +248,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
      */
     private val redraw: PausableTimer = PausableTimer(ctx.main) {
         if (failure == null) {
-            if (history != null && !awaitingStats) render()
+            if (history != null && !awaitingStats) refresh()
             redraw.schedule(60_000L)
         }
     }
@@ -259,6 +259,13 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
     override fun onPausedChanged(paused: Boolean) {
         super.onPausedChanged(paused)
         redraw.setPaused(paused)
+        // Lines on their way see to it themselves ([render]).
+        if (!paused && !work.waiting && (renderPending || old())) catchUp()
+    }
+
+    /** Back in sight: a chart that looks as it should takes its turn. One that's well behind doesn't show like that. */
+    private fun catchUp() {
+        if (waitedOutOfSight && !old()) refresh() else guarded("update") { render() }
     }
 
     override fun onCardFailed() {
@@ -270,10 +277,12 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         stream = null
         generation++
         work.drop()
+        ctx.session.graphTurns.drop(this)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        ctx.session.graphTurns.join(this)
         subscribe()
         if (renderPending && isShown) render()
         redraw.setPaused(paused)
@@ -289,7 +298,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         stream = null
         generation++
         // Lines on their way when it went are made again, for the time and the width it comes back with.
-        if (work.waiting) renderPending = true
+        if (ctx.session.graphTurns.leave(this) || work.waiting) renderPending = true
         work.drop()
         super.onDetachedFromWindow()
     }
@@ -320,7 +329,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                     if (stream !== s) return@run
                     history = merged
                     if (!awaitingStats) {
-                        render()
+                        refresh()
                     } else if (!statsWaitPosted) {
                         statsWaitPosted = true
                         ctx.main.postDelayed(statsWaitOver, STATS_WAIT_MS)
@@ -387,7 +396,7 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         awaitingStats = false
         stopStatsWait()
         // A history that waited for these draws now; one already drawn draws again with them.
-        if (history != null && (waited || merged != null)) render()
+        if (history != null && (waited || merged != null)) refresh()
     }
 
     /** The card's entities as the store has them now, for the graph thread. */
@@ -405,8 +414,28 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
         if (renderPending && isShown) render()
     }
 
-    /** Has the lines made of what the history says now, and then draws them ([place]). */
-    private fun render() {
+    /**
+     * New data for charts that are there already: they take it in when it's this card's turn ([GraphTurns]). While the card
+     * isn't drawn ([culled]) that's only once they'd look different, so a scroll back finds little to do.
+     */
+    private fun refresh() {
+        if (shown == null || streamError != null) return render()
+        if (waits()) return
+        // It may have left the page's visible part since.
+        ctx.session.graphTurns.ask(this) { moves -> guarded("update") { if (!waits()) render(mayWait = !moves) } }
+    }
+
+    /** True when new data can wait until the card shows again, which then draws it ([renderPending]). */
+    private fun waits(): Boolean = (paused && !(culled && old())).also { if (it) renderPending = true }
+
+    /** Whether the charts end so long ago that it shows: two pixels or so of a chart as wide as a phone. */
+    private fun old(): Boolean = content?.let { ctx.now() - it.end > (it.end - it.start) / 200 } == true
+
+    private fun render() = render(mayWait = false)
+
+    /** Has the lines made of what the history says now, and then draws them ([place]). [mayWait]: not if the page scrolls by then. */
+    private fun render(mayWait: Boolean) {
+        ctx.session.graphTurns.drop(this)
         streamError?.let {
             work.drop()
             content = null
@@ -463,7 +492,12 @@ class HistoryGraphCardView(ctx: VitroCardContext, private val config: CardConfig
                 !isShown && isAttachedToWindow -> renderPending = true
                 // Another width meanwhile: these are sampled for the old one, and as high as it asks.
                 chartWidthCss() != width -> render()
-                else -> place(Content(history, lines, names, start, end))
+                mayWait && ctx.session.graphTurns.moving -> refresh()
+                else -> {
+                    place(Content(history, lines, names, start, end))
+                    // A value came while it was out of sight, and it's back since: these lines are without it.
+                    if (renderPending && !paused && !work.waiting) catchUp()
+                }
             }
         }
     }
