@@ -563,7 +563,7 @@ object MarkedLite {
                     val img = resolveBracket(i + 1)
                     if (img != null && takeBudget(img)) {
                         val altHtml = buildString { inlineInto(s, img.labelStart, img.labelEnd, this, depth + 1, defs, true, null, refBudget) }
-                        sb.append("<img src=\"").append(escapeAttr(img.url)).append("\" alt=\"")
+                        sb.append("<img src=\"").append(markdownUrl(img.url)).append("\" alt=\"")
                             .append(escapeAttr(MdHtml.parse(altHtml).altText())).append("\"")
                         img.title?.let { sb.append(" title=\"").append(escapeAttr(it)).append("\"") }
                         sb.append('>')
@@ -702,11 +702,15 @@ object MarkedLite {
     }
 
     private fun appendLink(sb: StringBuilder, href: String, title: String?, body: CharSequence) {
-        sb.append("<a").append(' ').append("href=\"").append(escapeAttr(href)).append('"')
+        sb.append("<a").append(' ').append("href=\"").append(markdownUrl(href)).append('"')
         title?.let { sb.append(' ').append("title=\"").append(escapeAttr(it)).append('"') }
         sb.append('>').append(body).append("</a>")
     }
 
     fun escapeText(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    // Marked cleanUrl uses encodeURI and keeps existing percent escapes. Leave & for the worker's
+    // sanitizer: an encoded slash at the start of a destination can be the / of a local path.
+    private fun markdownUrl(url: String): String = android.net.Uri.encode(url, ";/?:@&=+$,#%")
+
     private fun escapeAttr(s: String): String = escapeText(s).replace("\"", "&quot;")
 }

@@ -68,6 +68,30 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun dashboardMarkdownFiltersImageAndLinkUrlsWithAndWithoutAlerts() {
+        // The three supported workers agree. Dashboard cards never enable the optional URL rewriter.
+        val cases = mapOf(
+            "media-source://image/image.front" to null, "picture.png" to null, "local/photo.jpg" to null,
+            "?v=3" to null, "HTTPS://homeassistant.local/door" to null, "data:text/plain,x" to null,
+            "/local/a.png" to "/local/a.png", "./a.png" to "./a.png", "../a.png" to "../a.png",
+            "&#47;local/a.png" to "/local/a.png", "https&colon;//homeassistant.local/door" to "https://homeassistant.local/door",
+            "/x?a=1&amp;b=2" to "/x?a=1&b=2", "&amp;#47;hidden" to null,
+        )
+        for ((url, expected) in cases) {
+            val html = """<img src="$url"><a href="$url">Go</a>"""
+            for (sample in listOf("![A]($url) [Go]($url)", html, "<ha-alert>$html</ha-alert>")) {
+                val root = MdHtml.fromMarkdown(sample)
+                val nodes = root.elementChildren().single().elementChildren()
+                val pair = if (nodes.first().tag == "ha-alert") nodes.first().elementChildren() else nodes
+                assertEquals(sample, "img", pair.first().tag)
+                assertEquals(sample, "a", pair.last().tag)
+                assertEquals(sample, expected, pair.first().attrs["src"])
+                assertEquals(sample, expected, pair.last().attrs["href"])
+            }
+        }
+    }
+
+    @Test
     fun rejectedAlertUrlsStayEmptyEvenWithDuplicatesAndNamedSpaces() {
         val alert = MdHtml.parse(
             """<ha-alert><a href="javascript:bad()" href="/second">Go</a><img src="" src="/other">""" +
