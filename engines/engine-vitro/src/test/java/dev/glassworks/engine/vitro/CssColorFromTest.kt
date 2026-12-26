@@ -89,6 +89,25 @@ class CssColorFromTest {
         assertEquals(0xFF3C2F5F.toInt(), ThemeResolver.parseCardMod("ha-card { background: var(--mine); }", theme.vars, theme).backgroundColor)
     }
 
+    /** The theme's style for every card, and for some cards, is the theme's own: read, also where a card's own sheet joins it. */
+    @Test fun aThemesCardStyleReadsThem() {
+        val sheet = """
+            /* once: hsl(from var(--base) h s calc(l - */
+            ha-card.type-entity { background: hsl(from var(--base) h s calc(l - 20)); border: 2px solid rgba(from var(--base) r g b / 0.5); }
+            ha-card.type-gauge { background: linear-gradient(90deg, hsl(from var(--base) h s calc(l - 20)), #000000); }
+        """
+        val theme = theme("base" to "#6750a4", "card-mod-theme" to "T", "card-mod-card" to sheet)
+        fun style(card: String) = ThemeResolver.cardStyleForLayout(JSONObject(card), theme.vars, theme)
+        val entity = style("""{"type":"entity"}""")
+        assertEquals(0xFF3C2F5F.toInt(), entity.backgroundColor)
+        assertEquals(0x806750A4.toInt(), entity.borderColor)
+        assertTrue("a gradient's stop", 0xFF3C2F5F.toInt() in style("""{"type":"gauge"}""").backgroundGradient?.colors.orEmpty())
+        assertNull("not a tile's", style("""{"type":"tile"}""").backgroundColor)
+        assertEquals("the card's own over it", 0xFF0000FF.toInt(), style("""{"type":"entity","card_mod":{"style":"ha-card { background: blue !important; }"}}""").backgroundColor)
+        assertEquals("beside one for something else", 0xFF3C2F5F.toInt(), style("""{"type":"entity","card_mod":{"style":"ha-card { border-width: 1px !important; }"}}""").backgroundColor)
+        assertEquals("the whole card's", 0xFF3C2F5F.toInt(), theme("base" to "#6750a4", "card-mod-theme" to "T", "card-mod-card" to "/* rgb(from */ ha-card { background: hsl(from var(--base) h s calc(l - 20)); }").cardBackgroundColor)
+    }
+
     private fun theme(vararg vars: Pair<String, String>) = ThemeResolver.resolve(
         ThemeCatalog.parse(JSONObject().put("default_theme", "T").put("themes", JSONObject().put("T", JSONObject(mapOf(*vars))))), true, "T",
     )

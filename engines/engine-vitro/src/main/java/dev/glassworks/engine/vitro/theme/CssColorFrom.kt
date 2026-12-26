@@ -46,6 +46,9 @@ internal object CssColorFrom {
         return out.append(value, at, value.length).toString()
     }
 
+    /** The same for a theme's style sheet, where a comment can have half a color in it. */
+    fun fillInSheet(css: String): String = if (FROM.containsMatchIn(css)) fillIn(ThemeResolver.stripCssComments(css)) else css
+
     /** Where the bracket [open] in [s] is closed, or -1. */
     private fun closing(s: String, open: Int): Int {
         var depth = 0
@@ -68,9 +71,15 @@ internal object CssColorFrom {
             word == null || word == "none" -> 0.0
             word.endsWith('%') -> (CssColor4.number(word.dropLast(1)) ?: 0.0) / 100
             else -> (CssColor4.number(word) ?: 0.0) / whole
-        }.coerceIn(0.0, 1.0)
-        val space = if (m.groupValues[1] == "hwb") CssColorMix.Space.HWB else CssColorMix.Space.HSL
-        return space.back(doubleArrayOf(CssColor4.parseHue(parts[0], allowNone = true) ?: 0.0, share(parts.getOrNull(1), 100.0), share(parts.getOrNull(2), 100.0)), if (parts.size > 3) share(parts[3], 1.0) else 1.0)
+        }.coerceAtLeast(0.0)
+        val hwb = m.groupValues[1] == "hwb"
+        // White and black over 100% are weighed against each other as they are; nothing else goes past it.
+        val most = if (hwb) Double.MAX_VALUE else 1.0
+        val space = if (hwb) CssColorMix.Space.HWB else CssColorMix.Space.HSL
+        return space.back(
+            doubleArrayOf(CssColor4.parseHue(parts[0], allowNone = true) ?: 0.0, share(parts.getOrNull(1), 100.0).coerceAtMost(most), share(parts.getOrNull(2), 100.0).coerceAtMost(most)),
+            if (parts.size > 3) share(parts[3], 1.0).coerceAtMost(1.0) else 1.0,
+        )
     }
 
     private fun read(fn: String, inner: String): CssColorMix.Mixed? {

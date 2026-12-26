@@ -736,6 +736,18 @@
     {"css": "hsl(from red 30 calc(s * 1e307) calc(l * 1e307))", "black": [0, 0, 0], "white": [0, 0, 0], "vitro": false},
     {"css": "color-mix(in srgb, hsl(from #6750a4 h s calc(l + 80)) 20%, black)", "black": [67, 70, 60], "white": [67, 70, 60]},
     {"css": "color-mix(in oklab, hsl(from #6750a4 h s calc(l + 80)), black)", "black": [97, 102, 83], "white": [97, 102, 83]},
-    {"css": "color-mix(in hsl, rgb(from #6750a4 calc(r + 200) g b), black 30%)", "black": [255, 0, 97], "white": [255, 0, 97]}
+    {"css": "color-mix(in hsl, rgb(from #6750a4 calc(r + 200) g b), black 30%)", "black": [255, 0, 97], "white": [255, 0, 97]},
+    {"css": "rgb(from hwb(0 150% 50%) r g b)", "black": [191, 191, 191], "white": [191, 191, 191]},
+    {"css": "rgb(from hwb(0 50% 150%) r g b)", "black": [64, 64, 64], "white": [64, 64, 64]},
+    {"css": "rgb(from hwb(200 120% 120%) r g b)", "black": [128, 128, 128], "white": [128, 128, 128]},
+    {"css": "rgb(from hwb(200 90% 30%) r g b)", "black": [191, 191, 191], "white": [191, 191, 191]},
+    {"css": "rgb(from hwb(200 150% 0%) r g b)", "black": [255, 255, 255], "white": [255, 255, 255]},
+    {"css": "rgb(from hwb(200 -20% 30%) r g b)", "black": [0, 102, 179], "white": [0, 102, 179]},
+    {"css": "rgb(from hsl(200 150% 40%) r g b)", "black": [0, 136, 204], "white": [0, 136, 204]},
+    {"css": "rgb(from hsl(200 80% 130%) r g b)", "black": [255, 255, 255], "white": [255, 255, 255]},
+    {"css": "rgb(from hsl(200 80% -30%) r g b)", "black": [0, 0, 0], "white": [0, 0, 0]},
+    {"css": "rgb(from hsl(200 -20% 40%) r g b)", "black": [102, 102, 102], "white": [102, 102, 102]},
+    {"css": "hsl(from hsl(200 150% 40%) h s l)", "black": [0, 136, 204], "white": [0, 136, 204]},
+    {"css": "rgb(from hwb(0 100% 50%) r g b)", "black": [170, 170, 170], "white": [170, 170, 170]}
   ]
 }
