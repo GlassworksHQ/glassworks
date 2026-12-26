@@ -61,7 +61,6 @@ import dev.glassworks.PaneOverlay
 import dev.glassworks.TimerOverlay
 import dev.glassworks.EdgeGlowOverlay
 import dev.glassworks.VoiceOverlay
-import dev.glassworks.glassworks
 import sh.edm.s1kiosk.AdminReceiver
 import sh.edm.s1kiosk.MainActivity
 

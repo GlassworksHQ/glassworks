@@ -41,7 +41,6 @@ import dev.glassworks.edge.Rank
 import dev.glassworks.edge.Side
 import dev.glassworks.edge.Stretch
 import dev.glassworks.timers.TimerLook
-import dev.glassworks.timers.TimerTexts
 import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Inter
 import java.util.Locale

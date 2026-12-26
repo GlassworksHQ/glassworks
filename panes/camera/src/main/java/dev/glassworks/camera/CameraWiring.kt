@@ -12,14 +12,6 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import dev.glassworks.camera.CameraDefinition
-import dev.glassworks.camera.CameraHub
-import dev.glassworks.camera.CameraIdentity
-import dev.glassworks.camera.CameraPane
-import dev.glassworks.camera.CameraStream
-import dev.glassworks.camera.CameraUsePickers
-import dev.glassworks.camera.FrameEgress
-import dev.glassworks.camera.stillGate
 import dev.glassworks.esphome.EspHomeLog
 import dev.glassworks.frame.Input
 import dev.glassworks.Glassworks
