@@ -1,6 +1,5 @@
 """Unit tests for tools/check-repo-rules.py."""
 import importlib.util
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -22,26 +21,24 @@ class CheckRepoRulesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
 
-            def git(*args):
-                subprocess.run(['git', *args], cwd=root, check=True, capture_output=True)
-
-            git('init', '-q')
+            MOD.git(root, 'init', '-q')
             (root / 'core').mkdir()
             (root / 'core/Test.kt').write_text(MOD.MPL_HEADER)
             (root / 'old.img').touch()
             (root / 'unchanged.img').touch()
             (root / 'docs').mkdir()
             (root / 'docs/manage.md').write_text('See #1234')
-            git('add', '.')
-            git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'base')
-            git('mv', 'old.img', 'new name.img')
+            MOD.git(root, 'add', '.')
+            MOD.git(root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+                    '-c', 'commit.gpgsign=false', 'commit', '-qm', 'base')
+            MOD.git(root, 'mv', 'old.img', 'new name.img')
             (root / 'core/Test.kt').write_text('class Test')
             self.assertEqual(MOD.changed_files(root, 'HEAD'), ['core/Test.kt', 'new name.img'])
             hits = MOD.run_all(root, changed_since='HEAD')
             self.assertEqual({h.split(':')[0] for h in hits}, {'binaries', 'license', 'user-docs'})
             self.assertEqual(len(hits), 3)
             self.assertEqual(len(MOD.run_all(root)), 4)
-            with self.assertRaises(subprocess.CalledProcessError):
+            with self.assertRaisesRegex(MOD.GitError, 'missing-revision'):
                 MOD.changed_files(root, 'missing-revision')
 
     def test_repo_passes_all_rules(self):

@@ -81,9 +81,19 @@ HARDCODED_TEST_PATH_RE = re.compile(
 KILN_BINARY_PROXY_RE = re.compile(r'application/(?:vnd\.android\.package-archive|octet-stream|zip)', re.I)
 
 
+class GitError(RuntimeError):
+    """Git couldn't list the files to check."""
+
+
+def git(root: Path, *args: str) -> bytes:
+    try:
+        return subprocess.check_output(['git', *args], cwd=root, stderr=subprocess.PIPE)
+    except subprocess.CalledProcessError as error:
+        raise GitError(os.fsdecode(error.stderr).strip()) from error
+
+
 def tracked_files(root: Path) -> list[str]:
-    out = subprocess.check_output(['git', 'ls-files'], cwd=root, text=True)
-    return [line for line in out.splitlines() if line]
+    return [os.fsdecode(path) for path in git(root, 'ls-files', '-z').split(b'\0') if path]
 
 
 def check_no_vendor_binaries(files: list[str]) -> list[str]:
@@ -268,10 +278,8 @@ def check_core_license_headers(root: Path, files: list[str]) -> list[str]:
 
 def changed_files(root: Path, revision: str) -> list[str]:
     # Include staged and unstaged edits. Treat a rename as a deletion plus a new path.
-    out = subprocess.check_output(
-        ['git', 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d',
-         '--end-of-options', revision, '--'], cwd=root,
-    )
+    out = git(root, 'diff', '--name-only', '-z', '--no-renames', '--diff-filter=d',
+              '--end-of-options', revision, '--')
     return [os.fsdecode(path) for path in out.split(b'\0') if path]
 
 
@@ -294,7 +302,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--changed-since', metavar='REV', help='limit file checks to tracked changes since REV')
     args = parser.parse_args()
-    violations = run_all(ROOT, changed_since=args.changed_since)
+    try:
+        violations = run_all(ROOT, changed_since=args.changed_since)
+    except GitError as error:
+        parser.error(str(error))
     for v in violations:
         print(v)
     scope = f' (changes since {args.changed_since})' if args.changed_since is not None else ''
