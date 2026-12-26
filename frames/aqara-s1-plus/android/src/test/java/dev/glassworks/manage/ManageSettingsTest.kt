@@ -8,6 +8,7 @@ import dev.glassworks.pane.PaneState
 import dev.glassworks.pane.SettingsChange
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.ui.Mockup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -148,7 +149,7 @@ class ManageSettingsTest {
         val b = signedIn()
         val r = b.post("/settings", form(b, "dashboard", "Zoom", "value" to "1,25"))
         assertEquals(422, r.status)
-        val page = r.text()
+        val page = r.text().also { Mockup.page("edit-problem", it) }
         assertTrue("what was typed, not the stored value", page.contains("name=\"value\" value=\"1,25\""))
         assertTrue(page.contains("role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"dlg-t\""))
         assertTrue(page.contains("<aside class=\"side\" inert>") && page.contains("<main class=\"main\" inert>"))
@@ -231,9 +232,20 @@ class ManageSettingsTest {
         assertTrue(page.contains("class=\"dlg\""))
         assertTrue(page.contains("value=\"http://&quot;homeassistant&quot;.local:8123/&lt;x&gt;\""))
         assertFalse(page.contains("<x>"))
-        val chips = b.get("/screen?edit=Turn+off+when+idle").text()
-        assertTrue("the picked one is lit", chips.contains("class=\"pc on\" type=\"submit\" name=\"value\" value=\"120\""))
+        val list = b.get("/screen?edit=Turn+off+when+idle").text().also { Mockup.page("edit", it) }.substringAfter("class=\"dlg\"")
+        assertEquals("the one it has is marked, and the keyboard starts there", listOf("120"), Regex("type=\"radio\" name=\"value\" value=\"([^\"]*)\" required checked autofocus>").findAll(list).map { it.groupValues[1] }.toList())
+        assertEquals("every choice, one under the other", listOf("30", "60", "120", "0"), Regex("type=\"radio\" name=\"value\" value=\"([^\"]*)\"").findAll(list).map { it.groupValues[1] }.toList())
+        assertTrue("a mark changes nothing until Save", list.contains("<button class=\"pill primary\" type=\"submit\">Save</button>"))
+        assertFalse("nothing to type, so it stands low on a phone", page.contains("scrim low"))
         assertFalse("a switch has no sheet", b.get("/screen?edit=Full+screen").text().contains("class=\"dlg\""))
+    }
+
+    /** The page has no scripts, so a change loads it again: it opens where the slider is, and the next Tab is there. */
+    @Test fun aSliderComesBackToItsPlace() {
+        val b = signedIn()
+        assertTrue(b.get("/screen").text().contains("<form class=\"row sl\" id=\"i-presence-range\""))
+        assertEquals("/screen#i-presence-range", b.post("/settings", form(b, "screen", "Presence range", "value" to "1.5")).headers["Location"])
+        assertEquals(1.5f, range, 0f)
     }
 
     @Test fun theFootEscapesAQuoteInTheName() {

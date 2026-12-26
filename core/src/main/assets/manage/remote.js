@@ -32,18 +32,19 @@ const start = button(words.start, () => take(), 'pill sm primary');
 const back = button(words.back, () => press('back'));
 const home = button(words.home, () => press('home'));
 const wake = button(words.wake, () => press('wake'));
-const stop = button(words.stop, () => leave(), 'pill sm danger');
+const stop = button(words.stop, () => leave(), 'pill sm primary');
 
 function draw() {
   stage.classList.toggle('on', on);
   for (const b of [back, home, wake, stop]) b.hidden = !on;
   start.hidden = on || !allowed;
-  look.hidden = on;
+  // Until there's a picture, its button stands where the picture will.
+  look.hidden = on || img.hidden;
 }
 
 function tell(text, tone = '') {
   say.className = tone === 'bad' ? 'bad' : '';
-  say.replaceChildren(...(on ? [h('i', { class: 'dot ' + (tone || 'ok') })] : []), text);
+  say.replaceChildren(...(on || tone ? [h('i', { class: 'dot ' + (tone || 'ok') })] : []), text);
 }
 
 /**
@@ -96,6 +97,7 @@ function picture() {
       shown = url;
       img.hidden = false;
       if (stage.firstChild !== img) stage.replaceChildren(img);
+      draw();
       if (r.asleep) tell(words.asleep, on ? 'work' : '');
       else tell(on ? words.live + ' ' + words.hint : fill(words.seen, { time: new Date().toLocaleTimeString(document.documentElement.lang) }));
       return;

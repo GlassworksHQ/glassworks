@@ -19,3 +19,6 @@
 @media (max-width:900px){.set{display:block}.set>.phr{margin-bottom:0}.stage{position:relative;height:262px;margin:-46px -16px 6px}.stage .lamp{inset:0;--gw:min(640px,170vw);--gh:215px;--u:28px;--sl:180px}.stage::after{bottom:15px;background:var(--edge)}
 .art{top:78px}.art svg{width:104px;height:104px}.stage.dial{height:286px}.stage.dial .art{top:70px;flex-direction:column-reverse}.big{font-size:92px}.lb{margin:0 0 4px}.stage.dial .lamp{--gh:128px;--gw:min(500px,130vw)}.steps{display:none}.stp{left:16px;right:16px;top:118px}.stp button{width:52px;height:52px}}
 @media (max-height:620px) and (min-width:901px){.art svg{width:96px;height:96px}.stage .lamp{inset:0 0 60px}.stage::after{bottom:75px}.steps{bottom:80px}}
+/* The page opens at the two buttons after one was pressed, so the next Tab is there again; it stays at its top. */
+.stage .stp{scroll-margin-top:100vh}
+@media (forced-colors:active){.steps button{border-bottom:1px solid ButtonBorder;border-radius:0}.steps button::after{opacity:1;border-bottom:0}}

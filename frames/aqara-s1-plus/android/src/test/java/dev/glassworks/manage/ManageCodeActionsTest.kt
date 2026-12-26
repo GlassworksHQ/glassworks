@@ -88,7 +88,8 @@ class ManageCodeActionsTest {
 
         val asked = b.post("/settings", form(reset, mapOf("answer" to question.answer()!!)))
         assertTrue("then the code", asked.text().contains("Enter the code shown on the panel"))
-        assertTrue("its button is the reset's, in rose", asked.text().contains("""class="pill danger" type="submit">Reset the panel<"""))
+        assertTrue("its button is the reset's, with a rose dot", asked.text().contains("""class="pill primary danger" type="submit">Reset the panel<"""))
+        assertTrue("the page behind it can't be reached", asked.text().contains("<div class=\"dim\" inert>"))
         assertEquals(emptyList<String>(), runs)
 
         assertEquals(303, b.post("/settings", form(reset, mapOf("answer" to asked.answer()!!, "code" to f.shown.last()!!.code))).status)

@@ -429,6 +429,22 @@ class ManageServerTest {
         assertTrue(a.get("/").text().contains("Everything's working"))
     }
 
+    /** A warning has a dot and its word for a screen reader, not a color alone; the picked level says it's the one. */
+    @Test fun theLogSaysWhichLinesAreWarnings() {
+        val b = f.Browser()
+        b.signInWithHa()
+        f.log.append(LogEntry(f.now, LogEntry.Level.WARNING, "Radio", "ZHA <disconnected>"))
+        f.log.append(LogEntry(f.now, LogEntry.Level.ERROR, "my.Thing", "gone"))
+        val all = b.get("/log").text()
+        assertTrue(all.contains("""<b><i class="dot work" role="img" aria-label="Warning"></i>Radio</b><span lang="en">ZHA &lt;disconnected&gt;</span>"""))
+        assertTrue("an unknown source is a name, in English", all.contains("""<b lang="en"><i class="dot bad" role="img" aria-label="Error"></i>my.Thing</b>"""))
+        assertTrue(all.contains("""<a href="/log" aria-current="true">All</a><a href="/log?level=warning">Warnings</a>"""))
+        val errors = b.get("/log?level=error&q=gone").text()
+        assertTrue("a search keeps the level", errors.contains("""<input type="hidden" name="level" value="error">"""))
+        assertTrue("a level keeps the search", errors.contains("""<a href="/log?level=error&amp;q=gone" aria-current="true">Errors</a>"""))
+        assertFalse(errors.contains("disconnected"))
+    }
+
     @Test fun theDiagnosticsFileHasNoTokensOrKeys() {
         val b = f.Browser()
         b.signInWithHa()
