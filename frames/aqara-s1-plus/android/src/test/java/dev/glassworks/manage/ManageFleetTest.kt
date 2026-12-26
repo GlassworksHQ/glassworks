@@ -67,7 +67,7 @@ class ManageFleetTest {
             assertEquals(Tile.Tone.PROBLEM, lost.tone)
             assertEquals("the way to the sign-in", if (missing) "/signin" else null, lost.href)
             f.status = f.status.copy(tiles = listOf(lost))
-            assertEquals("the panel's own headline", manageText("manage.overview.reconnecting"), PanelHealth(f.status).headline)
+            assertEquals("the panel's own headline", dev.glassworks.i18n.Catalog("manage")("manage.overview.reconnecting"), PanelHealth(f.status).headline)
             val sent = get(ManageFleet.HEALTH).json().getJSONArray("tiles").getJSONObject(0)
             assertEquals("bad", sent.getString("tone"))
             assertEquals(if (missing) "Dashboard not signed in" else "homeassistant.local", sent.getString("detail"))
