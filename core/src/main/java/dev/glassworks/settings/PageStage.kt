@@ -42,6 +42,10 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     var shape = Shape.of(480f, 20f, narrow = false)
         set(v) { if (field != v) { field = v; requestLayout() } }
 
+    /** From this view's sides to the page's, in dp: the light of a lamp near one has that room too. */
+    var side = 0f
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
     /** A new number from the finger, now and when it lets go or a button sets it. */
     var onMove: ((Float) -> Unit)? = null
     var onSet: ((Float) -> Unit)? = null
@@ -247,18 +251,24 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         row.grid = shape.narrow || !row.fitsRow(w)
         row.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         number.visibility = if (row.grid) VISIBLE else GONE
+        var foot = high
         fit(beside, 1, big)
         if (row.grid) {
             word(THEME, w)
             artTop = (g.px(shape.height * AT_NARROW - shape.above) - number.measuredHeight / 2).coerceAtLeast(title.measuredHeight)
             lampsTop = high
         } else {
+            // As wide as the first and the last one's light can be without reaching the page's edge, and the same for all of
+            // them: picking another moves it and changes nothing about it. Much higher than wide, it would be a flame.
+            val wide = 2 * (side + w / g.dp / row.count.coerceAtLeast(1) / 2)
+            light = LitPage.Light(row.slit, wide, wide * 0.95f, 20f)
+            // On a tall page the lamps come up under the name, as far as their light needs.
+            foot = minOf(high, title.measuredHeight + g.px(OVER_LIGHT + wide * 0.95f + LitPage.FOOT_DP))
             // Its slits stand on the page's hairline.
-            lampsTop = high - g.px(LitPage.FOOT_DP) - row.slitY
+            lampsTop = foot - g.px(LitPage.FOOT_DP) - row.slitY
             centre = row.centre
-            light = LitPage.Light(row.slit, 640f, 236f + (shape.height - 246f) * 0.6f, 20f)
         }
-        below = lampsTop + row.measuredHeight - high
+        below = lampsTop + row.measuredHeight - foot
         setMeasuredDimension(w, lampsTop + row.measuredHeight)
     }
 
@@ -379,6 +389,8 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         /** Digits this large stand closer than a word's letters. */
         const val NUMBER_SPACING = -0.05f
         const val WORD_SPACING = -0.03f
+        /** Between the page's name and the light of the themes in a row, at most. */
+        const val OVER_LIGHT = 40f
         /** The picked theme's name over a narrow page's lamp. */
         const val THEME = 38f
         /** An icon this large has a finer line. */

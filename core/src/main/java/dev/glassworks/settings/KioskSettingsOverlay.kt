@@ -531,6 +531,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             val tall = c.screenHeightDp >= 600
             val (h, top) = when { n -> NARROW_PADDING_DP to 8f; tall -> 36f to 28f; else -> 28f to 20f }
             sectionPage.setPadding(px(h), px(top), px(h), px(20f))
+            stage.side = h
             stage.shape = PageStage.Shape.of(c.screenHeightDp.toFloat(), top, narrow = n)
             sectionLit.size = lampLight()
             overviewPage.shape = OverviewPage.Shape.of(if (n) c.screenWidthDp.toFloat() else c.screenWidthDp - side - 1, c.screenHeightDp.toFloat(), narrow = n)
