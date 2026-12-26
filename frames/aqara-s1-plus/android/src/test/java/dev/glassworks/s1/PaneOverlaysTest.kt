@@ -21,6 +21,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowBuild
+import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.camera.CameraDot
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
@@ -54,6 +56,7 @@ class PaneOverlaysTest {
 
     /** #4655: a new panel has voice on with the edge glow. Its start prepares no orb for voice or timers, only the critical alert's. */
     @Test fun theStartPreparesOnlyWhatThisPanelCanShow() {
+        ShadowBuild.setHardware(AqaraS1Plus.HARDWARE) // Robolectric's generic frame has no microphone.
         fun baked(v: View) = v.javaClass.getDeclaredField("baked").apply { isAccessible = true }.getBoolean(v)
         for (look in listOf(KioskPrefs.ASSIST_GLOW, KioskPrefs.ASSIST_ORB)) GeckoPinHarness(prefs = { it.assistLook = look }).use { h ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
