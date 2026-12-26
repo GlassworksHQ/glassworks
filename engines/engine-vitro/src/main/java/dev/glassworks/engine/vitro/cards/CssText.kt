@@ -90,17 +90,25 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
  * baseline and 7 under it, not 22 and 6.
  */
 internal fun normalLineBox(tv: TextView, exact: Boolean = false) {
-    val fm = tv.paint.fontMetrics
-    val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
-    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text), if (exact) otherFontsLine(tv) else null)
-    val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
-    val line = (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt()
+    val (line, above) = normalLineOf(tv, exact)
     if (tv.minHeight != line) tv.minHeight = line
     // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
     tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
     if (tv !is GeckoCutText) return
     tv.pageParagraph = true
     tv.setNormalLineBox(line, above.roundToInt())
+}
+
+/**
+ * The `line-height: normal` line of what [tv] says, px, every font it draws with counted, and how much of it is over the
+ * baseline. [exact]: as [normalLineBox]'s.
+ */
+internal fun normalLineOf(tv: TextView, exact: Boolean = false): Pair<Int, Float> {
+    val fm = tv.paint.fontMetrics
+    val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+    val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text), if (exact) otherFontsLine(tv) else null)
+    val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
+    return (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt() to above
 }
 
 /** How far the fonts of [tv]'s text reach over and under its baseline, px, when one of them isn't its own; else null. */

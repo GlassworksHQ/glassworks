@@ -292,6 +292,11 @@ data class ParityCase(
      */
     val themeVars: JSONObject? = null,
 ) {
+    /** This case with its own fixture's states and display data to draw from, for a render without a reference ([frontendFixture]). */
+    fun withFixture(root: File): ParityCase = if (frontendFixture != null) this else copy(
+        frontendFixture = File(root, "corpus/$id.json").takeIf(File::isFile)?.let { JSONObject(it.readText()).optJSONObject("fixture") },
+    )
+
     /** The theme the case's view names: its own when it has [themeVars] (lib/batches.mjs viewThemeOf), else [theme]. */
     val viewTheme: String? get() = if (themeVars != null) "$CASE_THEME_PREFIX$id" else theme
 
