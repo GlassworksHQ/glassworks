@@ -365,7 +365,7 @@ async function proxy(req: Request, env: Env, asset: Streamed, headers: Headers):
   let consistent = contentRange === null;
   if (up.status === 206) {
     consistent = ask.has('Range') && first <= last && Number(interval?.[1]) === first
-      && Number(interval?.[2]) === last && length === last - first + 1;
+      && Number(interval?.[2]) === last && (rawLength === null || length === last - first + 1);
   } else if (up.status === 416) {
     consistent = ask.has('Range') && first >= total;
   }

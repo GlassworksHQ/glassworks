@@ -255,6 +255,16 @@ describe('ranges, If-Range and HEAD', () => {
     },
   );
 
+  it('streams a matching range even if the upstream omits Content-Length', async () => {
+    releases = (req) => new URL(req.url).host === 'release-assets.githubusercontent.com'
+      ? new MfResponse(stream(sums, 100, 107), { status: 206, headers: { 'Content-Range': 'bytes 100-107/159' } })
+      : undefined;
+    const res = await get(SUMS, { headers: { Range: 'bytes=100-107' } });
+    expect(res.status).toBe(206);
+    expect(res.headers.get('Content-Range')).toBe('bytes 100-107/159');
+    expect(await res.text()).toBe(SUMS_TEXT.slice(100, 108));
+  });
+
   it('answers a range past the end with 416 and a plain reason, not a file', async () => {
     const res = await get(IMG, { headers: { Range: 'bytes=900000000-' } });
     expect(res.status).toBe(416);
