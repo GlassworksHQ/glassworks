@@ -67,7 +67,7 @@ class PictureElementsTouchTest {
     private fun floor(card: View) = all(card).first { it.javaClass.simpleName == "FloorplanLayout" } as ViewGroup
 
     /** A finger down at one place and up at another (CSS px of the floorplan), [holdMs] later; what opened. */
-    private fun touch(card: View, x: Float, y: Float, toX: Float = x, toY: Float = y, holdMs: Long = 40): List<String> {
+    private fun touch(card: View, x: Float, y: Float, toX: Float = x, toY: Float = y, holdMs: Long = 40, after: Long = 400): List<String> {
         opened.clear()
         val floor = floor(card)
         val at = IntArray(2).also { floor.getLocationInWindow(it) }
@@ -81,7 +81,7 @@ class PictureElementsTouchTest {
         idleMainLooper(holdMs, TimeUnit.MILLISECONDS)
         if (toX != x || toY != y) send(MotionEvent.ACTION_MOVE, toX, toY)
         send(MotionEvent.ACTION_UP, toX, toY)
-        idleMainLooper(400, TimeUnit.MILLISECONDS)
+        idleMainLooper(after, TimeUnit.MILLISECONDS)
         return opened.toList()
     }
 
@@ -162,6 +162,32 @@ class PictureElementsTouchTest {
         val card = card("""{"type": "state-icon", "entity": "light.a", "tap_action": {"action": "none"}, "style": {"left": "100px", "top": "60px"}}""")
         assertEquals(emptyList<String>(), touch(card, 100f, 82f))
         assertEquals(listOf("light.a"), touch(card, 100f, 82f, holdMs = 600))
+    }
+
+    /** hui-icon-element (the same file in 2026.10, 2026.11 and 2026.12) has its `entity` for the actions, and `more-info` for a tap and a hold. */
+    @Test
+    fun anIconsEntityIsWhatItsActionsAreFor() {
+        fun icon(more: String, type: String = "icon") = card("""{"type": "$type", "icon": "mdi:lamp", "entity": "light.a", "style": {"left": "100px", "top": "60px"}$more}""")
+        assertEquals("a tap", listOf("light.a"), touch(icon(""), 100f, 60f))
+        assertEquals("a hold", listOf("light.a"), touch(icon(""), 100f, 60f, holdMs = 600))
+        val none = icon(""", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}""")
+        assertEquals("neither", emptyList<String>(), touch(none, 100f, 60f) + touch(none, 100f, 60f, holdMs = 600))
+        // The same service as a state icon's, which was native before.
+        fun called(type: String, action: String, taps: Int = 1, holdMs: Long = 40): List<String> {
+            // A toggle asks for the other state, and shows it at once.
+            store.putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "A")))
+            val card = icon(""", "$action": {"action": "toggle"}""", type)
+            calls.clear()
+            repeat(taps) { touch(card, 100f, 60f, holdMs = holdMs, after = if (it < taps - 1) 40 else 400) }
+            return calls.toList()
+        }
+        for ((action, taps, holdMs) in listOf(Triple("tap_action", 1, 40L), Triple("hold_action", 1, 600L), Triple("double_tap_action", 2, 40L))) {
+            val calls = called("icon", action, taps, holdMs)
+            assertEquals("$action: one call", 1, calls.size)
+            assertEquals(action, called("state-icon", action, taps, holdMs), calls)
+        }
+        assertEquals("one that doesn't exist is no warning, and still opens", listOf("light.gone"),
+            touch(card("""{"type": "icon", "icon": "mdi:lamp", "entity": "light.gone", "style": {"left": "100px", "top": "60px"}}"""), 100f, 60f))
     }
 
     @Test

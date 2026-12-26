@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * HA's `computeTooltip` (`panels/lovelace/common/compute-tooltip.ts`, frontend 20261125.5) for a picture element with
- * no `title` and no entity, such as an `icon` element. This is the `title` HA's element carries, and what TalkBack reads.
+ * no `title`: an `icon` element, and an `image` without an entity. This is the `title` HA's element carries, and what TalkBack reads.
  *
  * HA builds it from the tap and hold actions: "Tap:" or "Hold:", then a phrase for the action, joined by a newline.
  * The element's `setConfig` makes both default to `more-info`, so an element without actions still gets one.

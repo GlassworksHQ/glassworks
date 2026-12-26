@@ -4748,13 +4748,24 @@
           "icon": {
             "keys": {
               "type": "any",
-              "icon": "any",
+              "entity": {
+                "entity": [
+                  "*"
+                ]
+              },
+              "icon": {
+                "pattern": "[\\s\\S]",
+                "why": "Home Assistant refuses an icon element without an icon"
+              },
               "title": "text",
               "style": "@iconElementStyle",
               "tap_action": "@haAction",
               "hold_action": "@haAction",
               "double_tap_action": "@haAction"
-            }
+            },
+            "required": [
+              "icon"
+            ]
           },
           "state-badge": {
             "keys": {
