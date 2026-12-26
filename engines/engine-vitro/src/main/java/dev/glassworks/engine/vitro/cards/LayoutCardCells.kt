@@ -71,3 +71,43 @@ internal data class LayoutCells(val hostPx: Double, val left: Double, val right:
         }
     }
 }
+
+/** A card of a plain grid: its first track when `grid-column` names one, how many it spans, and whether it had a cell when last dealt. */
+internal class GridCard(val view: View, val start: Int?, val span: Int, var dealt: Boolean = true)
+
+/** What a row of a plain grid holds: a [card], or a filler for tracks left free (null), in [span] tracks from [first]. */
+internal class DealtCell(val card: GridCard?, val first: Int, val span: Int)
+
+/**
+ * Deals [cards] into rows of [cols] tracks as CSS places them (css-grid-1 §8.5, sparse): one after the other, in its own
+ * column when it names one, in the next row where it doesn't fit. A hidden card (`display: none`, not [GridCard.dealt])
+ * takes no cell and the next one moves up; it's kept in the row it comes in, where it's looked at again when it shows.
+ */
+internal fun dealRows(cards: List<GridCard>, cols: Int): List<List<DealtCell>> {
+    val rows = ArrayList<ArrayList<DealtCell>>()
+    var used = 0
+    fun close() {
+        if (used in 1 until cols) rows.last() += DealtCell(null, used, cols - used)
+    }
+    for (c in cards) {
+        val full = used + c.span > cols || (c.start != null && c.start < used)
+        if (rows.isEmpty() || c.dealt && full) {
+            close()
+            rows += ArrayList<DealtCell>()
+            used = 0
+        }
+        val row = rows.last()
+        if (!c.dealt) {
+            row += DealtCell(c, minOf(used, cols - c.span), c.span)
+            continue
+        }
+        if (c.start != null && c.start > used) {
+            row += DealtCell(null, used, c.start - used)
+            used = c.start
+        }
+        row += DealtCell(c, used, c.span)
+        used += c.span
+    }
+    close()
+    return rows
+}

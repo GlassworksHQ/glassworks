@@ -127,6 +127,8 @@ class LayoutCardView(
     private var gridGap = 0f
     private var gridRowGap = 0f
     private var gridCols = 0
+    private var gridTracks: List<Track> = emptyList()
+    private var gridCards: List<GridCard> = emptyList()
     private val placed = ArrayList<Triple<View, Int, Int>>()
     /** The box and the cards' min-content widths the cells were last placed for; for the column layouts, just the box. */
     private var placedFor: Pair<LayoutCells, List<Float>>? = null
@@ -511,7 +513,7 @@ class LayoutCardView(
         if (w <= 0f || spec.size != gridCols) return
         // The cards' min-content (px, with the frames round them), for the tracks whose minimum is `auto`.
         val autoMin = spec.any { it.autoMin }
-        val mins = placed.map { (v, _, _) -> if (autoMin && v !is Space) CssMinContent.exactWidthPx(v) else 0f }
+        val mins = placed.map { (v, _, _) -> if (autoMin && v !is Space && v.visibility != View.GONE) CssMinContent.exactWidthPx(v) else 0f }
         if (placedFor == box to mins) return
         // A card's contribution to its tracks is its min-content plus its margins in them (CSS's outer size).
         val items = placed.indices.filter { mins[it] > 0 }
@@ -520,7 +522,7 @@ class LayoutCardView(
         val dp = ctx.dp.toDouble()
         val starts = DoubleArray(sizes.size)
         for (i in 1 until sizes.size) starts[i] = starts[i - 1] + (sizes[i - 1] + gridGap) * dp
-        for ((row, cells) in placed.groupBy { it.first.parent as? GridRow }) if (row != null) box.place(this, widthPx, row, cells.map { (v, first, span) ->
+        for ((row, cells) in placed.filter { it.first.visibility != View.GONE }.groupBy { it.first.parent as? GridRow }) if (row != null) box.place(this, widthPx, row, cells.map { (v, first, span) ->
             val last = first + span - 1
             LayoutCells.Cell(v, starts[first], starts[last] + sizes[last] * dp, cardMargin[3] * dp, cardMargin[1] * dp)
         })
@@ -596,57 +598,54 @@ class LayoutCardView(
         percentTemplate = template.ifEmpty { "1fr" }
         gridGap = gap
         gridCols = cols
-        var row: LinearLayout? = null
-        var used = 0
-        fun closeRow() {
-            val r = row ?: return
-            if (used < cols) {
-                val rest = tracksSpec.subList(used, cols)
-                // The rest's own gutters too, so the weighted columns keep their widths on a short row.
-                val filler = Space(ctx.context)
-                r.addView(filler, cellParams(rest.sumOf { it.fixedDp.toDouble() }.toFloat() + gap * (rest.size - 1), rest.sumOf { it.fr.toDouble() }.toFloat(), 1, false, gap))
-                placed += Triple(filler, used, cols - used)
-            }
-            row = null
-        }
-        for (child in cards) if (!isBreak(child)) {
+        gridTracks = tracksSpec
+        gridCards = cards.filter { !isBreak(it) }.map { child ->
             val span = spanOf(child, cols)
-            // An explicit start line (`grid-column: 3 / 4`, `3 / span 2`, `3`) puts the card in that column.
-            val start = startOf(child, cols)?.coerceAtMost(cols - span)
-            if (row == null || used + span > cols || (start != null && start < used)) {
-                closeRow()
-                row = GridRow(ctx.context, (cardMargin[0] + cardMargin[2]) * ctx.dp, ::reportsExactHeight, cardMargin[0] * ctx.dp - ctx.px(cardMargin[0]))
-                addView(row, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    if (tracks.isNotEmpty()) {
+            GridCard(viewOf(child), startOf(child, cols)?.coerceAtMost(cols - span), span)
+        }
+        dealGrid()
+    }
+
+    /**
+     * Deals the grid's cards into its rows ([dealRows]). Again when one hides or shows, and only then: a card whose row
+     * doesn't change stays in it, so what it's doing (a fade, a stream) goes on.
+     */
+    private fun dealGrid() {
+        for (c in gridCards) c.dealt = c.view.visibility != View.GONE
+        placedFor = null
+        placed.clear()
+        val rows = dealRows(gridCards, gridCols)
+        // First out what isn't in its row any more, the free tracks' fillers too: what's left is in its order.
+        for ((r, t) in tracks.withIndex()) for (i in t.childCount - 1 downTo 0) {
+            val v = t.getChildAt(i)
+            if (rows.getOrNull(r)?.none { it.card?.view === v } != false) t.removeViewAt(i)
+        }
+        while (tracks.size > rows.size) removeView(tracks.removeAt(tracks.lastIndex))
+        for ((r, cells) in rows.withIndex()) {
+            val row = tracks.getOrNull(r) ?: GridRow(ctx.context, (cardMargin[0] + cardMargin[2]) * ctx.dp, ::reportsExactHeight, cardMargin[0] * ctx.dp - ctx.px(cardMargin[0])).also {
+                addView(it, ExactStackColumn.CardParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    if (r > 0) {
                         topMargin = ctx.px(gridRowGap)
                         exactTopMarginPx = gridRowGap * ctx.dp
                     }
                 })
-                tracks += row!!
-                used = 0
+                tracks += it
             }
-            if (start != null && start > used) {
-                val skipped = tracksSpec.subList(used, start)
-                val filler = Space(ctx.context)
-                placed += Triple(filler, used, start - used)
-                row!!.addView(filler, cellParams(
-                    skipped.sumOf { it.fixedDp.toDouble() }.toFloat() + gap * (skipped.size - 1),
-                    skipped.sumOf { it.fr.toDouble() }.toFloat(), 1, used == 0, gap,
+            for ((at, cell) in cells.withIndex()) {
+                val view = cell.card?.view ?: Space(ctx.context)
+                placed += Triple(view, cell.first, cell.span)
+                val spanned = gridTracks.subList(cell.first, cell.first + cell.span)
+                // A track whose minimum is `auto` is as wide as its cards' min-content at least: a card that can tell asks
+                // for it now ([CssMinContent]).
+                if (cell.card != null && spanned.any { it.autoMin }) CssMinContent.find(view)?.wantMinContent()
+                if (view.parent === row) continue
+                (view.parent as? ViewGroup)?.removeView(view)
+                row.addView(view, at, cellParams(
+                    spanned.sumOf { it.fixedDp.toDouble() }.toFloat() + gridGap * (cell.span - 1), spanned.sumOf { it.fr.toDouble() }.toFloat(),
+                    if (cell.card == null) 1 else WRAP_CONTENT, cell.first == 0, gridGap,
                 ))
-                used = start
             }
-            val spanned = tracksSpec.subList(used, used + span)
-            val fixed = spanned.sumOf { it.fixedDp.toDouble() }.toFloat() + gap * (span - 1)
-            val weight = spanned.sumOf { it.fr.toDouble() }.toFloat()
-            val view = viewOf(child).also { (it.parent as? ViewGroup)?.removeView(it) }
-            // A track whose minimum is `auto` is as wide as its cards' min-content at least: a card that can tell asks
-            // for it now ([CssMinContent]).
-            if (spanned.any { it.autoMin }) CssMinContent.find(view)?.wantMinContent()
-            placed += Triple(view, used, span)
-            row!!.addView(view, cellParams(fixed, weight, WRAP_CONTENT, used == 0, gap))
-            used += span
         }
-        closeRow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -661,6 +660,8 @@ class LayoutCardView(
         if (columnMode != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             placeColumns(MeasureSpec.getSize(widthMeasureSpec))
         }
+        // A card that hid or showed: by CSS it takes no cell while hidden, and the ones after it move.
+        if (percentTemplate != null && gridCards.any { it.dealt != (it.view.visibility != View.GONE) }) dealGrid()
         val template = percentTemplate
         if (template != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
             val width = MeasureSpec.getSize(widthMeasureSpec)
