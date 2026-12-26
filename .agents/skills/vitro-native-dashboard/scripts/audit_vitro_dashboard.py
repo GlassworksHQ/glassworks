@@ -3029,7 +3029,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
     # The engine expands a button-card's templates before it looks.
     if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
         warnings.append(f"  WARN  {loc}: {NAMED_ICON_NOTE}")
-    if names_theme(card):
+    if ctype in NATIVE_OPTIONS["themedCards"] and names_theme(card):
         warnings.append(f"  WARN  {loc}: {THEME_CARD_MOD_NOTE}")
     if ctype == "custom:layout-card" and card.get("layout_type") in _GRID_LAYOUT_TYPES:
         warnings += [f"  WARN  {loc}: {note}" for note in grid_notes(_card_layout(card), card.get("cards"))]

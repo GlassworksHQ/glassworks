@@ -902,10 +902,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("says that a named theme's other card-mod styles aren't drawn", () => {
-    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "button", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
     expect(warnings({}, {})).toEqual([]);
     expect(warnings({}, { theme: "default" })).toEqual([]);
     expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({}, { type: "tile", theme: "Glass" }), "a tile takes no theme").toEqual([]);
     expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
   });
 

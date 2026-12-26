@@ -63,6 +63,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 
 | What | Home Assistant | Vitro | Why | Issue and test |
 |---|---|---|---|---|
+| The palette sub-button on a Bubble Card slider | Gecko reports no fill color on the first render, so Bubble Card adjusts the contrast on the first state update | Uses the settled color immediately | The button keeps its color through the first update | #4590, `bubble-card-sliders-light` |
 | A tap on a task checkbox (`- [ ]` / `- [x]`) in a to-do item's description | The disabled `<input type="checkbox">` swallows the click, while clicking next to it opens the item editor (tried on its page, 2026.12) | Opens the item editor like the rest of the description | A dead spot inside a tappable row feels broken | #3773, `TodoDescriptionTest` |
 | Reordering a to-do list, once nobody looks at it any more | The mode never ends by itself (read in `hui-todo-list-card.ts`) | It ends when another view, the screensaver or Home Assistant's own page takes its place, or the screen goes dark | On a wall panel the next person would find drag handles there | #3587, `TodoReorderTest` |
 | A new place for a to-do item that Home Assistant refuses | The item stays where it was dropped until the list's next update, and nothing is said (read in the source, not tried) | It goes back, and a message says why | Nobody should think it worked | #3587, `TodoReorderTest` |
