@@ -16,11 +16,12 @@ import dev.glassworks.relays.OfflineRelayScreen
 import dev.glassworks.relays.OfflineStatus
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LampLight
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.ui.Uplight
-import dev.glassworks.ui.uplightInPlace
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,9 +34,10 @@ import org.robolectric.util.ReflectionHelpers
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflineClockContrastTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun setUp() {
         Mockup.interFromSources()
-        uplightInPlace()
     }
 
     /** The app's themes, and the palest one somebody can pick. */

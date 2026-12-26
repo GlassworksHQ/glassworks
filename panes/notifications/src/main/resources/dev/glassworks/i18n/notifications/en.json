@@ -11,7 +11,7 @@
   "notifications.critical": "Critical",
   "notifications.criticalSound": "On · critical ones still ring",
   "notifications.criticalTag": "Critical · {tag}",
-  "notifications.detail": "On-screen alerts",
+  "notifications.detail": "Alerts from your home",
   "notifications.dismiss": "Dismiss",
   "notifications.dnd": "Do not disturb",
   "notifications.empty": "Ready · nothing on the panel",

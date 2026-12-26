@@ -7,6 +7,8 @@ package dev.glassworks.setup
 import android.view.View
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
+import dev.glassworks.update.SilentUpdates
+import dev.glassworks.update.SilentUpdatesStep
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -33,6 +35,8 @@ class ThisDeviceStepTest {
         override fun content(view: View?) { content = view }
         override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) { primaryText = text; primary = onClick }
         override fun secondary(text: String?, onClick: () -> Unit) { secondaryText = text; secondary = onClick }
+        var more = emptyList<Pair<String, String>>()
+        override fun more(title: String, items: List<Pair<String, String>>) { more = items }
         override fun tightButtons() {}
     }
 
@@ -53,9 +57,11 @@ class ThisDeviceStepTest {
 
     private fun bound(r: Rig) = Card().also { r.screen.bind(it, entered = true) }
 
-    private fun details(card: Card): List<String> = ((card.content as android.widget.ScrollView).getChildAt(0) as android.view.ViewGroup).let { rows ->
+    private fun row(card: Card, i: Int) = (card.content as android.view.ViewGroup).getChildAt(i)
+
+    private fun details(card: Card): List<String> = (card.content as android.view.ViewGroup).let { rows ->
         (0 until rows.childCount).map { i ->
-            fun texts(v: View): List<String> = if (v is android.widget.TextView) listOf(v.text.toString())
+            fun texts(v: View): List<String> = if (v.visibility != View.VISIBLE) emptyList() else if (v is android.widget.TextView) listOf(v.text.toString())
                 else if (v is android.view.ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
             texts(rows.getChildAt(i)).joinToString(" | ")
         }
@@ -68,72 +74,84 @@ class ThisDeviceStepTest {
         assertFalse(Rig(ThisDeviceStep.Grants(home = true, admin = false)).step.done())
     }
 
-    @Test fun theButtonDoesTheNextMissingOneThenContinue() {
+    @Test fun eachRowAsksForItsOwnAndContinueAnswersTheStep() {
         val r = Rig(ThisDeviceStep.Grants(home = false, admin = false))
         var card = bound(r)
         assertNull("no QR code: everything here is a tap on the tablet", card.qr)
-        assertEquals(ThisDeviceStep.MAKE_HOME, card.primaryText)
-        card.primary!!()
-        assertEquals(1, r.home)
-        r.grants = ThisDeviceStep.Grants(home = true, admin = false)
-        card = bound(r)
-        assertEquals(ThisDeviceStep.ALLOW_SCREEN_OFF, card.primaryText)
-        assertEquals("Not now", card.secondaryText)
-        card.primary!!()
-        assertEquals(1, r.admin)
+        assertTrue(details(card).toString(), details(card)[0].endsWith("Turn on") && details(card)[1].endsWith("Turn on"))
+        row(card, 1).performClick()
+        assertEquals(0 to 1, r.home to r.admin)
+        row(card, 0).performClick()
+        assertEquals(1 to 1, r.home to r.admin)
         r.grants = ThisDeviceStep.Grants(home = true, admin = true)
         assertFalse("drawn, so it stays until answered", r.step.done())
         card = bound(r)
+        assertTrue(details(card).toString(), details(card)[0].endsWith("On") && details(card)[1].endsWith("On"))
+        row(card, 0).performClick()
+        assertEquals("allowed already: nothing to ask", 1, r.home)
         assertEquals("Continue", card.primaryText)
-        assertNull(card.secondaryText)
         card.primary!!()
         assertTrue(r.step.done())
         assertEquals(1, r.next)
     }
 
+    /** Silent updates is a row here where one switch of Android's allows them, and no step of its own after that. */
+    @Test fun silentUpdatesIsARowWhereOneSwitchAllowsThem() {
+        var answer: SilentUpdates = SilentUpdates.UnknownAppsOff
+        var answered = false
+        var updates = false
+        val silent = SilentUpdatesStep({ answer }, { updates }, { updates = true })
+        val step = ThisDeviceStep({ ThisDeviceStep.Grants(home = false, admin = false) }, { answered }, { answered = true }, { true }, { true }, silent)
+        val card = Card()
+        val screen = step.screen(RuntimeEnvironment.getApplication(), Rig(null).host)
+        screen.bind(card, entered = true)
+        assertEquals(3, details(card).count { it.isNotEmpty() })
+        assertTrue(details(card)[2], details(card)[2].startsWith("Stay up to date") && details(card)[2].endsWith("Turn on"))
+        card.primary!!()
+        assertTrue("both are answered", answered && silent.done())
+        // One that needs Kiln keeps its own step, with its code.
+        answer = SilentUpdates.OldAndroid("9")
+        updates = false
+        screen.bind(card, entered = true)
+        assertEquals(2, details(card).count { it.isNotEmpty() })
+        card.primary!!()
+        assertFalse(silent.done())
+    }
+
     @Test fun theScreenRowSaysWhatTheDialogIsForAndHowToUndoIt() {
         val card = bound(Rig(ThisDeviceStep.Grants(home = true, admin = false)))
-        val row = details(card)[1]
-        assertTrue(row, "device admin" in row && "turn the screen off when idle" in row && "uninstall" in row)
+        assertTrue(details(card)[1], "Turns the screen off when nobody's using it." in details(card)[1])
+        // Android's own name for it, and the way back, are under More.
+        val more = card.more.single { it.first == ThisDeviceStep.SCREEN }.second
+        assertTrue(more, "device admin" in more && "uninstall" in more)
         assertTrue(ThisDeviceStep.ADMIN_EXPLANATION.contains("turns the screen off") && ThisDeviceStep.ADMIN_EXPLANATION.contains("uninstall"))
     }
 
-    @Test fun aDoneStepOpenedFromTheRailStaysDone() {
+    @Test fun aDoneStepOpenedAgainStaysDone() {
         val r = Rig(ThisDeviceStep.Grants(home = true, admin = true))
         bound(r)
         assertTrue(r.step.done())
     }
 
-    @Test fun continueReadsTheGrantsAgain() {
+    @Test fun continueAnswersItWithNothingAllowed() {
         val r = Rig(ThisDeviceStep.Grants(home = false, admin = false))
-        bound(r)
-        r.grants = ThisDeviceStep.Grants(home = true, admin = true)
-        val card = bound(r)
-        r.grants = ThisDeviceStep.Grants(home = true, admin = false) // Android took the admin back before the tap
-        card.primary!!()
-        assertFalse("not answered: it asks again", r.answered)
-        assertEquals(0, r.next)
-    }
-
-    @Test fun notNowAnswersIt() {
-        val r = Rig(ThisDeviceStep.Grants(home = false, admin = false))
-        bound(r).secondary!!()
+        bound(r).primary!!()
         assertTrue(r.answered)
         assertEquals(1, r.next)
     }
 
     @Test fun whenAndroidHasNothingToOpenTheRowSaysWhereToGoByHand() {
         val r = Rig(ThisDeviceStep.Grants(home = false, admin = false), opens = false)
-        bound(r).primary!!()
-        assertEquals(ThisDeviceStep.NO_HOME, details(bound(r))[0].substringAfter(" | "))
+        row(bound(r), 0).performClick()
+        assertTrue(ThisDeviceStep.NO_HOME in details(bound(r))[0])
     }
 
-    @Test fun aButtonReadsTheGrantsAgainOnItsTap() {
+    @Test fun aRowReadsTheGrantsAgainOnItsTap() {
         val r = Rig(ThisDeviceStep.Grants(home = true, admin = false))
         val card = bound(r)
-        r.grants = ThisDeviceStep.Grants(home = false, admin = false) // the Home app changed since this draw
+        r.grants = ThisDeviceStep.Grants(home = true, admin = true) // allowed since this draw
         val before = r.redraws
-        card.primary!!()
+        row(card, 1).performClick()
         assertEquals("no device admin dialog", 0, r.admin)
         assertEquals("redrawn instead", before + 1, r.redraws)
     }

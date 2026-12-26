@@ -127,6 +127,17 @@ class AlarmPanelRowsTest {
         assertEquals(0xFF384966.toInt(), fill?.color)
     }
 
+    /** The field for a code that isn't digits showed the code itself. */
+    @Test
+    fun aTextCodeStandsAsDots() {
+        val card = card(2)
+        for (state in listOf("armed_away", "disarmed", "armed_home")) {
+            store.putLocal(EntityState("alarm_control_panel.house_alarm", state, mapOf("code_format" to "text", "supported_features" to 3)))
+            idle()
+            dev.glassworks.testing.PasswordDots.check(state, all(card).filterIsInstance<EditText>().single { it.isShown })
+        }
+    }
+
     @Test
     fun defaultFieldFillStaysTheSameInBothModes() {
         for (dark in listOf(true, false)) {

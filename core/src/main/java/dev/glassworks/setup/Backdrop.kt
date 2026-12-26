@@ -45,13 +45,15 @@ object BackdropMath {
     fun falloff(t: Float): Float = 1f - Soft.smoothstep(t)
 
     /** Float colour (0..255 per channel) at the centre of pixel ([x], [y]) of a [w]×[h] backdrop. */
-    fun colorAt(x: Int, y: Int, w: Int, h: Int, out: FloatArray) {
+    fun colorAt(x: Int, y: Int, w: Int, h: Int, out: FloatArray, glows: List<Glow> = GLOWS) {
         var r = BG_R; var g = BG_G; var b = BG_B
         val px = x + 0.5f; val py = y + 0.5f
-        for (gl in GLOWS) {
+        for (i in glows.indices) {
+            val gl = glows[i]
             val dx = px - gl.cx * w
             val dy = py - gl.cy * h
-            val k = gl.alpha * falloff(sqrt(dx * dx + dy * dy) / (gl.radius * w))
+            val t = sqrt(dx * dx + dy * dy) / (gl.radius * w)
+            val k = gl.alpha * falloff(t)
             if (k <= 0f) continue
             r += (gl.r - r) * k
             g += (gl.g - g) * k
@@ -74,10 +76,10 @@ object BackdropMath {
     val FALLBACK_STOPS = FloatArray(17) { it / 16f }
 
     /** Row [y] as opaque ARGB ints, dithered. */
-    fun row(y: Int, w: Int, h: Int, d: Dither, out: IntArray) {
+    fun row(y: Int, w: Int, h: Int, d: Dither, out: IntArray, glows: List<Glow> = GLOWS) {
         val c = FloatArray(3)
         for (x in 0 until w) {
-            colorAt(x, y, w, h, c)
+            colorAt(x, y, w, h, c, glows)
             out[x] = (0xFF shl 24) or (d.quantize(c[0]) shl 16) or (d.quantize(c[1]) shl 8) or d.quantize(c[2])
         }
     }

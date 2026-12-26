@@ -36,7 +36,7 @@
   "wallbase.none.title": "Montera panelen på en väggbas",
   "wallbase.none.text": "En Aqara-brytarbas lägger till reläer och knappar. De visas här, och i Home Assistant som Base relay och Base button. En Ethernet-bas visas bara med sin typ.",
   "wallbase.title": "Väggbas",
-  "wallbase.detail": "S1:ns kabelanslutna bas",
+  "wallbase.detail": "Det som är draget bakom",
   "wallbase.off_note": "Väggbasen är av. Panelen stänger sin port, och basens reläer och knappar är otillgängliga i Home Assistant tills du slår på den.",
   "wallbase.none.native": "Vad en väggbas tillför"
 }

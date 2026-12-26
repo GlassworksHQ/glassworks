@@ -29,7 +29,16 @@ object DashboardCompatibility {
     fun results(dashboards: List<Dashboard>): Map<String, Int> =
         if (planner == null) emptyMap() else checks.results(dashboards)
 
-    internal fun clear() = checks.clear()
+    /** What each dashboard's opening view looks like, by its path: it comes with the check, from the same configuration. */
+    private val outlines = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+
+    internal fun looks(path: String, outline: List<String>?) { if (outline != null) outlines[path] = outline else outlines.remove(path) }
+
+    /** By picker label, for those that were read. */
+    fun outlines(dashboards: List<Dashboard>): Map<String, List<String>> =
+        buildMap { for ((label, d) in DashboardOptions.labels(dashboards)) outlines[d.urlPath]?.let { put(label, it) } }
+
+    internal fun clear() { checks.clear(); outlines.clear() }
 }
 
 internal data class DashboardSession(val auth: StoredAuth, val epoch: Long)

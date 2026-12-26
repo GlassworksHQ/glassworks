@@ -137,6 +137,7 @@ open class KioskService : Service() {
             // secure-context hosts).
             main.post { glassworks.commandSink?.invoke(Intent().putExtra("ha_discovered", url).putExtra("ha_source", source)) }
         }
+        d.onHomes = { dev.glassworks.setup.SetupSignals.changed() }
         discovery = d
         glassworks.discovery = d
         // The mDNS browse, and the ESPHome device with its panes (the wake word and microphone, Sendspin, the wall
@@ -176,7 +177,7 @@ open class KioskService : Service() {
         val scanFirst = dev.glassworks.setup.HotspotScanStep(
             scan = { done ->
                 ImprovController.scanFromInstaller { nets ->
-                    done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
+                    done(nets.map(dev.glassworks.setup.WifiNetwork::of))
                 }
             },
             store = { glassworks.hotspotScan = it },

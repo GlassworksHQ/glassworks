@@ -35,7 +35,7 @@ class UpdateLanguageTest {
         assertSame(UpdateChannelRow.TO_BETA, UpdateChannelRow.TO_BETA)
         assertNotSame(english, UpdateChannelRow.TO_BETA)
         assertEquals("Beta-Versionen erhalten?", UpdateChannelRow.TO_BETA.title)
-        assertEquals("Automatische Updates erlauben?", SilentUpdatesStep.ALLOW_TITLE)
+        assertEquals("Immer aktuell bleiben?", SilentUpdatesStep.ALLOW_TITLE)
 
         Language.setProfile(null)
         assertSame(english, UpdateChannelRow.TO_BETA)

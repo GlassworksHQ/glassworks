@@ -616,7 +616,6 @@ function reads(sf, fields) {
     if (ts.isPropertyAccessExpression(init) && isConfigExpr(init.expression) && fields.has(init.name.text)) return init.name.text;
     if (ts.isCallExpression(init) && init.arguments.length === 1 && ts.isStringLiteral(init.arguments[0]) && fields.has(init.arguments[0].text)
       && /get|value|template/i.test(init.expression.getText())) return init.arguments[0].text;
-    if (ts.isBinaryExpression(init) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(init.operatorToken.kind)) return null;
     return null;
   };
   walk(sf, (n) => {

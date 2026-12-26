@@ -9,7 +9,7 @@
   "bluetooth-proxy.connect": "Listen and connect",
   "bluetooth-proxy.connectDetail": "Also locks and devices Home Assistant has to connect to. Up to {slots} at once.",
   "bluetooth-proxy.connections": "Connections",
-  "bluetooth-proxy.detail": "For BLE sensors",
+  "bluetooth-proxy.detail": "Pick up nearby sensors",
   "bluetooth-proxy.devices": "Devices and Allow",
   "bluetooth-proxy.enable": "Turn Bluetooth on to listen",
   "bluetooth-proxy.enableDetail": "The proxy uses the panel's own Bluetooth. Turning it on doesn't pair anything.",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "No Bluetooth LE",
   "bluetooth-proxy.unused": "None in use",
   "bluetooth-proxy.waiting": "Waiting for Home Assistant",
-  "bluetooth-proxy.waitingDetail": "Waiting for Home Assistant. The radio stays quiet until it listens."
+  "bluetooth-proxy.waitingDetail": "Waiting for Home Assistant. The radio stays quiet until it listens.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

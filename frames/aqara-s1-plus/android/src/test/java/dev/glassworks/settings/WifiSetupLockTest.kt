@@ -24,9 +24,12 @@ import dev.glassworks.provisioning.ImprovController
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.setup.HotspotStep
 import dev.glassworks.setup.InstallerWifi
+import dev.glassworks.setup.OfflineText
+import dev.glassworks.setup.SetupEyes
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupHotspot
 import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.WifiStep
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -77,12 +80,13 @@ class WifiSetupLockTest {
         app.glassworks.setupHotspot = null
     }
 
-    private fun panel(pin: String? = "2580", f: (GeckoPinHarness) -> Unit) = GeckoPinHarness(prefs = { p: KioskPrefs ->
+    private fun panel(pin: String? = "2580", before: (KioskPrefs) -> Unit = {}, f: (GeckoPinHarness) -> Unit) = GeckoPinHarness(prefs = { p: KioskPrefs ->
         p.urlSetting = "http://homeassistant.local:8123/lovelace/0"
         p.haSeen = true
         app.glassworks.pinLock(app).let { if (pin == null) it.clear() else assertEquals(null, it.set(pin)) }
         app.glassworks.setupHotspot = hotspot
         ImprovController.init(app)
+        before(p)
     }).use(f)
 
     private fun offline() = shadowOf(cm).run { clearAllNetworks(); setActiveNetworkInfo(null) }
@@ -307,6 +311,181 @@ class WifiSetupLockTest {
             assertFalse("$stays", "setup-hotspot" in stays)
             h.advance(KioskSettingsOverlay.IDLE_MS)
             assertFalse(h.setup.isShowing)
+        }
+    }
+
+    /** While it asks for Wi-Fi the panel listens for a phone by itself. Nobody uses it for that, so its five minutes go on. */
+    @Test fun listeningForAPhoneDoesntKeepItOpen() {
+        offline()
+        panel { h ->
+            h.unlock()
+            h.advance(3_000)
+            assertTrue("it listens, and nobody asked it to", ImprovController.active && ImprovController.onlyListens)
+            h.advance(KioskSettingsOverlay.IDLE_MS + 3_000)
+            assertFalse("closed again", h.setup.isShowing)
+            assertFalse("and it no longer listens", ImprovController.active)
+        }
+    }
+
+    /** Whoever started Bluetooth setup here waits for their phone: that does keep it open. */
+    @Test fun bluetoothSetupSomebodyStartedKeepsItOpen() {
+        offline()
+        panel { h ->
+            h.unlock()
+            h.startBluetooth()
+            assertFalse(ImprovController.onlyListens)
+            h.advance(KioskSettingsOverlay.IDLE_MS + 3_000)
+            assertTrue(h.setup.isShowing)
+        }
+    }
+
+    // ---- the panel's own setup and its welcome (#1878)
+
+    /** Everything the setup screen could start or show without the PIN, a minute and more after it was locked. */
+    private fun GeckoPinHarness.staysLocked() {
+        for (ms in listOf(3_000L, 60_000L, 5 * 60_000L)) {
+            advance(ms)
+            assertFalse("no setup screen", setup.isShowing)
+            assertFalse("no welcome", setup.welcoming)
+        }
+        setup.onHotspotAction!!(HotspotStep.Action.OPEN)
+        setup.onImprovAction!!(WifiStep.Action.START)
+        setup.onChooseNetwork!!()
+        setup.onJoinNetwork!!("Garden Shed", "example-pass")
+        setup.onTurnOnWifi!!()
+        assertEquals("no join", null, ImprovController.installerWifi)
+        advance(500)
+        assertFalse("no hotspot", hotspot.isOn)
+        assertFalse("no Bluetooth setup", ImprovController.active)
+        assertTrue("it asks for the PIN", menu.isShowing)
+        menu.hide()
+    }
+
+    /** The PIN opens it, and its Close locks it again. */
+    private fun GeckoPinHarness.opensWithThePin() {
+        unlock()
+        assertTrue(SetupEyes.texts(setup).toString(), SetupEyes.sees(setup, "Let's get you online"))
+        setup.onHotspotAction!!(HotspotStep.Action.OPEN)
+        hotspot.ask()
+        assertTrue("the phone's way", hotspot.isOn)
+        SetupEyes.button(setup, "Close").performClick()
+        advance(1_000)
+        assertFalse(setup.isShowing)
+        assertFalse(hotspot.isOn)
+    }
+
+    @Test fun aPinAloneKeepsWifiSetupLocked() {
+        offline()
+        // A panel needs a home to set its PIN. Forgetting the address later must not lift it.
+        panel(before = { it.urlSetting = KioskPrefs.AUTO; it.haSeen = false }) { h ->
+            assertEquals(null, KioskPrefs(app).haBase)
+            assertTrue(app.glassworks.pinLock(app).isSet)
+            h.staysLocked()
+            h.opensWithThePin()
+            h.staysLocked()
+        }
+    }
+
+    @Test fun setupThatGoesOnAfterARestartIsBehindThePin() {
+        offline()
+        panel(before = { it.markSetupUpAtRestart(true) }) { h ->
+            h.staysLocked()
+            h.opensWithThePin()
+            h.staysLocked()
+        }
+    }
+
+    /** The arrow back leads to the Wi-Fi page while online: another network is behind the PIN all the same. */
+    @Test fun theWayBackToTheWifiPageAsksForThePin() {
+        online()
+        panel { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            assertEquals(SetupFlow.SIGNIN, h.setup.model?.step)
+            SetupEyes.button(h.setup, "Back").performClick()
+            h.advance(1_000)
+            SetupEyes.button(h.setup, "Use another network").performClick()
+            h.advance(500)
+            assertTrue("it asks for the PIN", h.menu.isShowing)
+            h.menu.hide()
+            offline()
+            h.staysLocked()
+        }
+    }
+
+    /** Not for a moment either, before the lock's next look puts it away. */
+    private fun GeckoPinHarness.neverWelcomed() = assertFalse("a welcome came up", logs("Glassworks").any { "Welcome to Glassworks" in it })
+
+    /** Setup's first scene is due (its answers were forgotten), on a panel that was set up and has a PIN. */
+    @Test fun theWelcomeIsNoWayAroundThePin() {
+        offline()
+        panel(before = { SetupPrefs(app).reset() }) { h ->
+            h.neverWelcomed()
+            h.staysLocked()
+            h.neverWelcomed()
+            val texts = h.loadingTexts()
+            assertTrue("the connecting screen isn't held for it: $texts", texts.any { it.startsWith(OfflineText.CONNECTING_TITLE) })
+            h.opensWithThePin()
+            assertFalse(h.setup.welcoming)
+            h.staysLocked()
+        }
+    }
+
+    @Test fun onlineAWelcomeThatIsDueStaysAwayBehindThePinToo() {
+        online()
+        panel(before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            h.neverWelcomed()
+            offline()
+            h.staysLocked()
+        }
+    }
+
+    /** A PIN set from the Manage page in the middle of it: the welcome goes, and leads to no Wi-Fi page. */
+    @Test fun aWelcomeThatIsUpGoesOnceThereIsAPin() {
+        offline()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            assertTrue("it is up", h.setup.isShowing && h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.staysLocked()
+        }
+    }
+
+    @Test fun aPinSetDuringTheWelcomeOnlineLeavesTheNextStepInPlace() {
+        online()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            assertTrue(h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.advance(3_000)
+            assertFalse(h.setup.welcoming)
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.SIGNIN, h.setup.model?.step)
+            offline()
+            h.staysLocked()
+        }
+    }
+
+    @Test fun norDoesItComeBackInTheNextActivity() {
+        offline()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            assertTrue("it is up", h.setup.isShowing && h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.controller.recreate()
+            h.staysLocked()
+        }
+    }
+
+    /** Half a minute after the start Bluetooth setup begins by itself if there's no network. Setup is listening by then: that stays quiet. */
+    @Test fun theCheckAfterTheStartDoesntMakeListeningLoud() {
+        offline()
+        panel(pin = null, before = { it.haSeen = false; it.urlSetting = KioskPrefs.AUTO }) { h ->
+            h.advance(3_000)
+            assertTrue("it listens, and nobody asked it to", ImprovController.active && ImprovController.onlyListens)
+            (ImprovController::class.java.getDeclaredField("bootCheck").apply { isAccessible = true }.get(ImprovController) as Runnable).run()
+            assertTrue(ImprovController.active && ImprovController.onlyListens)
         }
     }
 }
