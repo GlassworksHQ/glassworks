@@ -87,7 +87,9 @@ internal class FloorplanLayout(
         val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             MeasureSpec.getSize(heightMeasureSpec)
         } else {
-            (w * ratio).roundToInt()
+            // HA applies the ratio before rounding the column width to device pixels (#4482).
+            val across = ExactOrigin.exactWidthOf(this, w) ?: w.toFloat()
+            (across * ratio).roundToInt().coerceAtLeast(0)
         }
         val dp = context.resources.displayMetrics.density
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)

@@ -16,8 +16,10 @@ import dev.glassworks.engine.vitro.cards.PictureElementsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
@@ -98,6 +100,23 @@ class PictureElementsLookTest {
         for (e in listOf("", ", \"state_color\": false")) assertEquals("unavailable$e", hex(HaStateColor.of(ctx, gone)!!), hex(tint(gone, "\"type\": \"state-icon\"$e")))
         assertEquals("state_color: false", hex(plain), hex(tint(lamp, "\"type\": \"state-icon\", \"state_color\": false")))
         assertEquals("an icon has the text's color, whatever its entity's state", hex(ctx.theme.primaryTextColor), hex(tint(lamp, "\"type\": \"icon\", \"icon\": \"mdi:lamp\"")))
+    }
+
+    /** The device run's `s-picture-elements-aspect_ratio-2-1` at 498 CSS px (#4482): a column of 746.7 px, laid out at 747. */
+    @Test
+    fun aFloorplanIsAsTallAsItsExactWidthMakesIt() {
+        for (title in listOf(null, "Plan")) {
+            val config = JSONObject("""{"type":"picture-elements","image":"/x.png","aspect_ratio":"2:1","elements":[]}""")
+            if (title != null) config.put("title", title)
+            for (exact in listOf(746.7f, 747f, 747.4f)) {
+                val card = PictureElementsCardView(testContext(activity), LovelaceParser.parseCard(config))
+                card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = exact / activity.resources.displayMetrics.density }
+                card.measure(MeasureSpec.makeMeasureSpec(747, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                val plan = ParityViews.all(card).filterIsInstance<FloorplanLayout>().single()
+                val inner = exact - card.paddingLeft - card.paddingRight
+                assertEquals("title=$title, width=$exact", Math.round(inner / 2f), plan.measuredHeight)
+            }
+        }
     }
 
     @Test
