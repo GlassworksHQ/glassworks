@@ -410,7 +410,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Orientation.ANY -> real.x to real.y
             }
         }
-        Backdrop.prewarm(wide, high)
+        val opening = lastNonConfigurationInstance as? SetupPrefs.Opening ?: SetupPrefs(this).takeOpening()
+        if (opening == null) Backdrop.prewarm(wide, high)
+        else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
         // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
@@ -490,18 +492,20 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
         window.decorView.post { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt())) }
-        // Visible from the first frame: the page saying it is drawn ("ready", content.js) or the setup screen replaces it.
-        showLoadingScreen(
-            if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
-            else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
-        )
-        if (welcomeDue) loadingOverlay.hold()
+        if (opening == null) {
+            showLoadingScreen(
+                if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
+                else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
+            )
+            if (welcomeDue) loadingOverlay.hold()
+        }
         glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
-        // The app restarted at setup's very end: on with the dashboard opening, over the connecting screen.
-        SetupPrefs(this).takeOpening()?.let { o ->
+        if (opening != null) {
             Log.i(TAG, "Setup screen: opening the dashboard after the app's restart")
-            openingAfterRestart = true
-            setupOverlay.resume(setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false), o.light, o.shards)
+            openingAfterRestart = opening
+            val model = setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false)
+            setupOverlay.resume(model, opening.light, opening.shards, opening.name)
+            if (screenLit()) setupOverlay.warmPlate(wide, high)
         }
         (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)
@@ -542,7 +546,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 root.viewTreeObserver.removeOnPreDrawListener(this)
-                OpeningTime.mark(if (openingAfterRestart) "plate" else "firstFrame")
+                OpeningTime.mark(if (openingAfterRestart != null) "plate" else "firstFrame")
                 return true
             }
         })
@@ -909,11 +913,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             lastSetupStep = stepNow
         }
         // The end of setup, after the restart it made: the sign-in it just had isn't asked about again while the page loads.
-        if (openingAfterRestart && setupOverlay.isShowing && setupOverlay.model?.step == SetupFlow.DONE && (!d.show || d.signinChecking)) {
+        if (openingAfterRestart != null && setupOverlay.isShowing && setupOverlay.model?.step == SetupFlow.DONE && (!d.show || d.signinChecking)) {
             syncSetupScreenStay()
             return
         }
-        openingAfterRestart = false
+        openingAfterRestart = null
         // Up again (the screen's own latch takes over) or nothing left: the login page's pause is over.
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
@@ -954,13 +958,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** This process goes on with the end of setup, after the restart that end needed. */
-    private var openingAfterRestart = false
+    private var openingAfterRestart: SetupPrefs.Opening? = null
+    private var restartingFromPlate = false
 
     /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
     private fun restartIntoDashboard() {
         glassworks.restartAfterSetup = false // only now: setup may come back first (Wi-Fi went), and end again
         // A download it cuts off is taken up again by the next start ([ShardsInSetup.start]).
-        SetupPrefs(this).markOpening(SetupLight.now, glassworks.setupShards(this)?.added ?: 0)
+        SetupPrefs(this).markOpening(SetupLight.now, glassworks.setupShards(this)?.added ?: 0, setupOverlay.opens)
+        restartingFromPlate = true
         restartProcess()
     }
 
@@ -1173,6 +1179,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.afterFirstFrame.reached("connecting screen hidden: $reason")
         hideLoadingBar(reason)
         dropHold(fade = true)
+        if (openingAfterRestart != null) setupOverlay.dashboardReady()
         if (!loadingOverlay.isShowing) return
         val since = if (pageStartedAt > 0) " (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)" else ""
         Log.i(TAG, "Connecting screen hidden: $reason$since")
@@ -1200,7 +1207,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun showLoadingScreen(s: LoadingOverlay.State) {
         pageShown = false
         hideLoadingBar(null)
-        loadingOverlay.show(s)
+        // Page start also asks for Connecting. A failed connection still needs its own screen.
+        if (openingAfterRestart == null || !setupOverlay.isShowing || s !is LoadingOverlay.State.Connecting) loadingOverlay.show(s)
         dropHold(fade = false) // under the screen now
     }
 
@@ -1744,7 +1752,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Only for the activity that takes this one's place right away. What was typed goes into no saved state: Android keeps that outside the app. */
     @Deprecated("Deprecated in Java")
-    override fun onRetainNonConfigurationInstance(): Any? = if (::setupOverlay.isInitialized) setupOverlay.typed() else null
+    override fun onRetainNonConfigurationInstance(): Any? = if (::setupOverlay.isInitialized && setupOverlay.isShowing) {
+        openingAfterRestart ?: setupOverlay.typed()
+    } else null
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -2120,7 +2130,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview && setupOverlay.model?.step != SetupFlow.DONE)
         val main = PocketMode.activity(this, runtime)
-        val onScreen = resumed && RestartActivity.start(this, main)
+        val plate = if (restartingFromPlate && resumed && screenLit()) setupOverlay.lastPlate() else null
+        val onScreen = resumed && RestartActivity.start(this, main, restartingFromPlate, plate)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
         if (!onScreen) {
             val pi = PendingIntent.getActivity(
@@ -2132,8 +2143,24 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             (getSystemService(ALARM_SERVICE) as AlarmManager)
                 .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
         }
+        // Let Android put the handoff window on screen before taking ours away. Its own bounded
+        // wait still covers a process that never gets onStop.
+        if (onScreen && restartingFromPlate) {
+            exitWhenCovered = true
+            return
+        }
         finishAffinity()
         exitProcess(0)
+    }
+
+    private var exitWhenCovered = false
+
+    override fun onStop() {
+        super.onStop()
+        if (exitWhenCovered) {
+            finishAffinity()
+            exitProcess(0)
+        }
     }
 
     // ---- back: navigate back inside the page; never leave the kiosk

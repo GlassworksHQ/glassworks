@@ -541,6 +541,7 @@ class SetupOverlay(
 
     /** Shows (or updates) the screen for [m]. */
     fun render(m: Model) {
+        cardTitle.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         cancelFinish()
         val before = model
         val shownBefore = shown()
@@ -953,15 +954,51 @@ class SetupOverlay(
     private var shardTiles = 0
 
     /** The app started again for setup's end: the stack is there with all it has, in the [light] it had, and then opens. */
-    fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
+    fun resume(m: Model, light: SetupLight, addedShards: Int = 0, name: String? = null) {
+        opens = name
         shardTiles = addedShards
         SetupLight.now = light
         lamp.lamp(light)
         stage.turnTo(light)
         homeSeen = true
+        // The heading was already announced in the previous window.
+        cardTitle.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
         finish(m, holdMs = 0) {}
         fading?.cancel()
         see(1f)
+    }
+
+    /** Give the lamp the time the engine takes to open, before the first layout. */
+    internal fun warmPlate(width: Int, height: Int) {
+        lamp.glass(width.toFloat(), height.toFloat(), StageShape.of(width / g.dp, height / g.dp, resources.configuration.fontScale))
+    }
+
+    /** Only this overlay's settled Done scene, never the window or the page under it. Kept in memory
+     * for the short handoff. Bound both the temporary picture (1 MiB) and the activity extra (64 KiB). */
+    internal fun lastPlate(): ByteArray? {
+        if (!screenOn || !isShown || shown() != SetupFlow.DONE || moment != null || unfolding || width <= 0 || height <= 0) return null
+        words.forget()
+        words.settle()
+        val scale = minOf(1f, kotlin.math.sqrt(262_144f / width / height))
+        return try {
+            val still = Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
+            try {
+                draw(android.graphics.Canvas(still).apply { scale(scale, scale) })
+                val bytes = java.io.ByteArrayOutputStream()
+                if (still.compress(Bitmap.CompressFormat.JPEG, 94, bytes) && bytes.size() <= 65_536) bytes.toByteArray() else null
+            } finally {
+                still.recycle()
+            }
+        } catch (_: OutOfMemoryError) {
+            null
+        }
+    }
+
+    /** The page just settled. A resumed plate has already stood for its whole hold before the restart. */
+    internal fun dashboardReady() {
+        if (!isShowing || model?.step != SetupFlow.DONE || unfolding || page() != PageState.READY) return
+        removeCallbacks(opener)
+        unfold()
     }
 
     private fun opening(m: Model, holdMs: Long) {
@@ -1264,7 +1301,8 @@ class SetupOverlay(
     // ---- what the stack does at this step
 
     /** The dashboard that was picked last, by its name. */
-    private var opens: String? = null
+    internal var opens: String? = null
+        private set
 
     /** What the last draw has the stack hold up, and how it's going: it looks for something ([seeks]), it went wrong ([trouble]), the light goes low ([low]). */
     private var held: SetupStage.Held? = null

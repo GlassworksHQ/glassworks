@@ -5,6 +5,7 @@
 package dev.glassworks
 
 import android.app.Activity
+import android.app.ActivityOptions
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,8 @@ import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
+import android.widget.ImageView
+import dev.glassworks.engine.hideBars
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -32,14 +35,13 @@ import kotlin.system.exitProcess
  * The app's own `Application` is made in this process too. None of them does anything until the runtime is first
  * used, and this activity never uses it: it gets the app's activity by name ([EXTRA_ACTIVITY]).
  */
-class RestartActivity : Activity() {
+open class RestartActivity : Activity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // It wears the app's theme (Theme.Kiosk), so its launch backdrop is what shows between the two processes, the
-        // way the app stood: no turn on a frame held to one orientation (the Mirror's portrait).
+        // Keep the frame's orientation through both kinds of restart.
         requestedOrientation = intent.getIntExtra(EXTRA_ORIENTATION, ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
         val activity = intent.getStringExtra(EXTRA_ACTIVITY)
         val pid = intent.getIntExtra(EXTRA_PID, 0)
@@ -75,14 +77,27 @@ class RestartActivity : Activity() {
     private fun reopen(activity: String) {
         try {
             // CLEAR_TASK: this activity was the app's task's last one, and the app starts there clean.
-            startActivity(
-                Intent().setClassName(this, activity)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
-            )
+            val next = Intent().setClassName(this, activity)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+            if (this is OpeningActivity) {
+                // Android 10 omits the cold starting window for a scene transition. Keep this window
+                // until its replacement has drawn. The scene itself has no animation.
+                startActivity(next, ActivityOptions.makeSceneTransitionAnimation(this).toBundle())
+                launched = true
+                return
+            }
+            startActivity(next)
         } catch (e: ActivityNotFoundException) {
             Log.w(TAG, "restart: can't start $activity", e)
         }
         finishAndExit()
+    }
+
+    private var launched = false
+
+    override fun onStop() {
+        super.onStop()
+        if (launched) exit()
     }
 
     @Suppress("DEPRECATION")
@@ -117,8 +132,10 @@ class RestartActivity : Activity() {
          * Starts this activity from [from], which must be on screen, to start [activity] again once this process ends.
          * False when it can't be started, such as in an app whose manifest lacks it.
          */
-        fun start(from: Activity, activity: Class<out Activity>): Boolean = try {
-            from.startActivity(intent(from, activity.name, Process.myPid(), from.requestedOrientation))
+        fun start(from: Activity, activity: Class<out Activity>, opening: Boolean = false, plate: ByteArray? = null): Boolean = try {
+            val next = intent(from, activity.name, Process.myPid(), from.requestedOrientation)
+            if (opening) next.setClass(from, OpeningActivity::class.java).putExtra(OpeningActivity.PLATE, plate)
+            from.startActivity(next)
             @Suppress("DEPRECATION")
             from.overridePendingTransition(0, 0)
             true
@@ -133,5 +150,27 @@ class RestartActivity : Activity() {
                 .putExtra(EXTRA_PID, pid)
                 .putExtra(EXTRA_ORIENTATION, orientation)
                 .addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
+    }
+}
+
+/** Only the handoff from setup. This process never opens the engine or reads the panel's preferences. */
+class OpeningActivity : RestartActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (isFinishing) return
+        window.hideBars()
+        if (!(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) return
+        val bytes = intent.getByteArrayExtra(PLATE) ?: return
+        intent.removeExtra(PLATE)
+        val picture = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+        setContentView(ImageView(this).apply {
+            importantForAccessibility = ImageView.IMPORTANT_FOR_ACCESSIBILITY_NO
+            scaleType = ImageView.ScaleType.FIT_XY
+            setImageBitmap(picture)
+        })
+    }
+
+    companion object {
+        internal const val PLATE = "dev.glassworks.restart.PLATE"
     }
 }
