@@ -13,6 +13,8 @@ import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
+import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.StateLabelView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -135,6 +137,103 @@ class CardTextColorsTest {
         answer("shade", "")
         assertEquals(ctx.theme.primaryTextColor, tile.titleView.currentTextColor)
         assertEquals(ctx.theme.stateInactiveColor, tile.tileColor(store["switch.a"]))
+    }
+
+    private fun stack(children: String) = card("""{"type":"vertical-stack",
+        "card_mod":{"style":":host { --brand: {{ shade }}; }"},"cards":[$children]}""")
+
+    @Test fun anAliasIsComputedWhereDeclaredWithTheCurrentParentAnswer() {
+        val root = stack("""{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --primary-text-color: var(--brand, blue); }"}},
+            {"type":"grid","cards":[{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --brand: lime; }"}}],
+            "card_mod":{"style":":host { --primary-text-color: var(--brand, blue); }"}}""")
+        val titles = root.all<TileCardView>().map { it.titleView }
+        fun check(color: Int) = assertEquals(listOf(color, color), titles.map { it.currentTextColor })
+        check(Color.BLUE)
+        answer("shade", ":host { --brand: red; }")
+        check(Color.RED)
+        answer("shade", ":host { --brand: cyan; }")
+        check(Color.CYAN)
+        answer("shade", "")
+        check(Color.BLUE)
+    }
+
+    @Test fun aChildAnswerSeesAnEarlierAnswerAndACycleUsesItsFallback() {
+        val root = stack("""{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --primary-text-color: {{ child }}; }"}}""")
+        val title = root.all<TileCardView>().single().titleView
+        answer("shade", ":host { --brand: cyan; }")
+        answer("child", "ha-card { --primary-text-color: var(--brand, red); }")
+        assertEquals(Color.CYAN, title.currentTextColor)
+        answer("child", "ha-card { --brand: var(--x); --x: var(--brand); --primary-text-color: var(--brand, red); }")
+        assertEquals(Color.RED, title.currentTextColor)
+    }
+
+    @Test fun unsetAndInheritKeepTheStacksCustomProperty() {
+        for (keyword in listOf("unset", "inherit")) {
+            val root = card("""{"type":"vertical-stack","card_mod":{"style":":host { --primary-text-color:red; }"},
+                "cards":[{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --primary-text-color: $keyword; }"}}]}""")
+            assertEquals(keyword, Color.RED, root.all<TileCardView>().single().titleView.currentTextColor)
+        }
+    }
+
+    @Test fun aHeadingAndItsSubtitleFollowTheStack() {
+        val root = stack("""{"type":"heading","heading":"Kitchen","icon":"mdi:lamp"},
+            {"type":"heading","heading":"Lights","heading_style":"subtitle"}""")
+        answer("shade", ":host { --primary-text-color: cyan; --secondary-text-color: red; }")
+        assertEquals(Color.CYAN, root.text("Kitchen"))
+        assertEquals(Color.CYAN, root.all<MdiIconView>().first().tintColor)
+        assertEquals(Color.RED, root.text("Lights"))
+        answer("shade", "")
+        assertEquals(ctx.theme.primaryTextColor, root.text("Kitchen"))
+    }
+
+    @Test fun aPictureBadgeTitleUsesTheElementsAndThenTheStacksColor() {
+        val root = stack("""{"type":"picture-elements","image":"/local/example.png","elements":[
+            {"type":"state-badge","entity":"switch.a","style":{"--primary-text-color":"blue"}},
+            {"type":"state-badge","entity":"switch.a","style":{}}]}""")
+        answer("shade", ":host { --primary-text-color: cyan; }")
+        assertEquals(listOf(Color.BLUE, Color.CYAN), root.all<PictureStateBadge>().map { it.textPaints.first().color })
+    }
+
+    @Test fun attributeValuesKeepTheirColorAcrossUpdatesAndLinksKeepTheirOwnColor() {
+        fun put(value: String) = store.putLocal(EntityState("sensor.a", "12", mapOf("source" to value)))
+        put("First")
+        val root = stack("""{"type":"entities","entities":[{"type":"attribute","entity":"sensor.a","attribute":"source","name":"Source"}]}""")
+        activity.setContentView(root)
+        answer("shade", ":host { --primary-text-color: red; }")
+        assertEquals(Color.RED, root.text("First"))
+        put("Second")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Color.RED, root.text("Second"))
+        val address = "https://example.org"
+        put(address)
+        shadowOf(Looper.getMainLooper()).idle()
+        val link = root.text(address)
+        assertTrue(link != Color.RED)
+        answer("shade", ":host { --primary-text-color: cyan; }")
+        assertEquals(link, root.text(address))
+    }
+
+    @Test fun aCoverAndSelectRepaintWithoutWaitingForAStateChange() {
+        store.putLocal(EntityState("cover.blind", "closed", mapOf("supported_features" to 3)))
+        store.putLocal(EntityState("input_select.mode", "Eco", mapOf("options" to listOf("Eco", "Boost"))))
+        val root = stack("""{"type":"tile","entity":"cover.blind","features":[{"type":"cover-open-close"}]},
+            {"type":"tile","entity":"input_select.mode","features":[{"type":"select-options"}]}""")
+        val (blind, mode) = root.all<TileCardView>()
+        answer("shade", ":host { --primary-text-color: red; }")
+        assertTrue(blind.all<MdiIconView>().any { it.tintColor == Color.RED })
+        assertTrue(mode.all<TextView>().filter { it.text.toString() == "Eco" }.let { it.size >= 2 && it.all { v -> v.currentTextColor == Color.RED } })
+    }
+
+    @Test fun aBrightnessFeatureFollowsTheAnswerWithoutAStateChange() {
+        store.putLocal(EntityState("light.desk", "on", mapOf("brightness" to 200, "supported_color_modes" to listOf("brightness"))))
+        val root = stack("""{"type":"tile","entity":"light.desk","features":[{"type":"light-brightness"}]}""")
+        val slider = root.all<HaHorizontalSliderView>().single()
+        answer("shade", ":host { --state-light-active-color: red; }")
+        slider.measure(View.MeasureSpec.makeMeasureSpec(280, View.MeasureSpec.EXACTLY), 0)
+        slider.layout(0, 0, 280, slider.measuredHeight)
+        val bitmap = Bitmap.createBitmap(280, slider.height, Bitmap.Config.ARGB_8888)
+        slider.draw(Canvas(bitmap))
+        assertEquals(Color.RED, bitmap.getPixel(80, slider.height / 2))
     }
 
     @Test fun anElementsVariablesAreLocalAndExplicitTextWins() {
