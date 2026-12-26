@@ -53,7 +53,7 @@ describe('inspectUbootFit', () => {
     const { fit } = await buildUbootFit();
     const field = parseFdt(fit).props.find((p) => p.name === name)!;
     new DataView(fit.buffer, fit.byteOffset, fit.byteLength).setUint32(field.dataOffset - 8, 3);
-    await expect(inspectUbootFit(fit)).rejects.toThrow(new RegExp(name + '.*4'));
+    await expect(inspectUbootFit(fit)).rejects.toThrow(`${name} is 3 bytes, expected 4`);
   });
 
   it('verifies a sha256 FIT and returns the payload location and digest', async () => {
