@@ -33,8 +33,11 @@ internal class SetupPieces(val context: Context) {
     val dp get() = g.dp
     fun px(v: Float) = g.px(v)
 
-    fun heading() = g.text(30f, Glass.TX, 650).apply { letterSpacing = -0.028f; setLineSpacing(0f, 1.04f) }
-    fun body() = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.18f) }
+    fun heading() = g.text(30f, Glass.TX, 650).apply { letterSpacing = -0.028f; setLineSpacing(0f, 1.04f); evenLines() }
+    fun body() = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.18f); evenLines() }
+
+    /** Lines about as long as each other: no single word is left for the last one. */
+    private fun TextView.evenLines() { breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED }
 
     /** The step's one white button. */
     fun go() = g.primary("").apply {
@@ -152,7 +155,7 @@ internal class SetupCode(context: Context) : FrameLayout(context) {
     }
 }
 
-/** A list on glass, a line between its rows: the ways to a network, or the one the panel joins (#1878). */
+/** A list on glass, a line between its rows: the networks there are, or the ways to one (#1878). */
 internal class SetupList(context: Context) : LinearLayout(context) {
     private val pieces = SetupPieces(context)
 
@@ -171,6 +174,11 @@ internal class SetupList(context: Context) : LinearLayout(context) {
         val word: String? = null,
         val tone: Int? = null,
         val busy: Boolean = false,
+        /** A sign at its end, and what TalkBack says for it. */
+        val sign: LineIcon? = null,
+        val signSays: String? = null,
+        /** Not there yet: a bar this wide, in dp, where its name will be. */
+        val bar: Float? = null,
         val tap: (() -> Unit)? = null,
     )
 
@@ -188,6 +196,9 @@ internal class SetupList(context: Context) : LinearLayout(context) {
         private val word = pieces.g.text(14f, Glass.TX, 600)
         private val dot = SetupSpinner(context)
         private val tone = View(context)
+        private val sign = ImageView(context)
+        private val bar = View(context).apply { background = GradientDrawable().apply { cornerRadius = pieces.px(5f).toFloat(); setColor(0x14FFFFFF) } }
+        private var shownSign: LineIcon? = null
         private var clickable = false
         private var shownIcon: LineIcon? = null
 
@@ -199,12 +210,14 @@ internal class SetupList(context: Context) : LinearLayout(context) {
             addView(image, LayoutParams(pieces.px(22f), pieces.px(22f)).apply { marginEnd = pieces.px(12f) })
             addView(LinearLayout(context).apply {
                 orientation = VERTICAL
+                addView(bar, LayoutParams(0, pieces.px(10f)))
                 addView(name)
                 addView(line, LayoutParams(-1, -2).apply { topMargin = pieces.px(2f) })
             }, LayoutParams(0, -2, 1f))
             addView(word, LayoutParams(-2, -2).apply { marginStart = pieces.px(12f) })
             addView(tone, LayoutParams(pieces.px(10f), pieces.px(10f)).apply { marginStart = pieces.px(12f) })
             addView(dot, LayoutParams(pieces.px(18f), pieces.px(18f)).apply { marginStart = pieces.px(12f) })
+            addView(sign, LayoutParams(pieces.px(18f), pieces.px(18f)).apply { marginStart = pieces.px(12f) })
         }
 
         private fun TextView.say(s: String?) {
@@ -218,6 +231,11 @@ internal class SetupList(context: Context) : LinearLayout(context) {
             dot.visibility = if (r.busy) VISIBLE else GONE
             tone.visibility = if (r.tone == null || r.busy) GONE else VISIBLE
             r.tone?.let { tone.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(it) } }
+            if (shownSign != r.sign) { shownSign = r.sign; sign.setImageDrawable(r.sign?.drawable(Glass.FA)) }
+            sign.visibility = if (r.sign == null) GONE else VISIBLE
+            if (sign.contentDescription?.toString() != r.signSays) sign.contentDescription = r.signSays
+            bar.visibility = if (r.bar == null) GONE else VISIBLE
+            r.bar?.let { w -> if (bar.layoutParams.width != pieces.px(w)) { bar.layoutParams.width = pieces.px(w); bar.requestLayout() } }
             clickable = r.tap != null
             setOnClickListener(r.tap?.let { t -> View.OnClickListener { t() } })
             isClickable = clickable
