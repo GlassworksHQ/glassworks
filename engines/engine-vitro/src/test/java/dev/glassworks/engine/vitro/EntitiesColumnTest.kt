@@ -173,6 +173,57 @@ class EntitiesColumnTest {
         assertTrue(layouts > 0)
     }
 
+    /** A prepared card can receive states between its trial measure and its first layout. */
+    private fun changeBeforeFirstLayout(row: String, change: () -> Unit) {
+        put("sensor.below", "OK")
+        val json = """{"type":"entities","entities":[$row,$row,$row,"sensor.below"]}"""
+        val c = card(json)
+        val w = View.MeasureSpec.makeMeasureSpec((150 * activity.resources.displayMetrics.density).toInt(), View.MeasureSpec.EXACTLY)
+        val h = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+        c.measure(w, h)
+        val col = column(c)
+        assertTrue((0..2).any { col.getChildAt(it).layoutParams.height > 0 })
+        val before = c.measuredHeight
+        change()
+        ShadowLooper.idleMainLooper()
+        assertTrue(!col.isLaidOut)
+        c.measure(w, h)
+        c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+        val fresh = card(json)
+        layout(fresh, 150)
+        assertTrue(before != fresh.height)
+        assertEquals(stack(fresh), stack(c))
+        assertEquals(fresh.height, c.height)
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun stateGrowsBeforeFirstLayout() {
+        put("sensor.alarm", "Disarmed")
+        changeBeforeFirstLayout("""{"entity":"sensor.alarm","secondary_info":"last-changed"}""") {
+            put("sensor.alarm", "Armed Armed Armed")
+        }
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun stateShrinksBeforeFirstLayout() {
+        put("sensor.alarm", "Armed Armed Armed")
+        changeBeforeFirstLayout("""{"entity":"sensor.alarm","secondary_info":"last-changed"}""") {
+            put("sensor.alarm", "Disarmed")
+        }
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun flatStateShrinksBeforeFirstLayout() {
+        put("sensor.alarm", "Armed Armed Armed")
+        changeBeforeFirstLayout(""""sensor.alarm"""") { put("sensor.alarm", "Disarmed") }
+    }
+
+    @Test @Config(qualifiers = "384dpi")
+    fun boxTurnsIntoSliderBeforeFirstLayout() {
+        put("number.speed", "5", "mode" to "box")
+        changeBeforeFirstLayout(""""number.speed"""") { put("number.speed", "5", "mode" to "slider") }
+    }
+
     @Test fun climateEndShrinksWhenTheCurrentReadingGoesAway() {
         put("climate.study", "heat", "temperature" to 22, "current_temperature" to 19)
         val col = liveRows(""""climate.study"""")

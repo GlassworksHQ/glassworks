@@ -60,11 +60,28 @@ class FractionalColumnMeasureTest {
         val rest = rows.drop(1).sumOf { it.measures }
         assertEquals(3120, column.measuredHeight)
         assertEquals(202, rows.first().measuredHeight)
-        assertTrue("first build: $first", first <= 40)
+        // All 20 at their own height, then only the 12 whose 153 px became 154.
+        assertEquals(32, first)
         assertTrue("repeated before layout: $second, $third", second <= 20 && third <= 20)
         assertEquals(0, rest)
         assertTrue(changed <= 2)
         assertTrue(count() <= 1)
+    }
+
+    @Test fun onlyOneRowMeasuresFreelyAgainBetweenPasses() {
+        val column = FractionalColumn(context)
+        val rows = List(20) { Row(context).also { column.addView(it, MATCH_PARENT, WRAP_CONTENT) } }
+        column.pass()
+        rows.first().text = "Hall\nLight"
+        column.contentChanged(rows.first())
+        repeat(2) { pass ->
+            rows.forEach { it.measures = 0 }
+            column.pass()
+            assertEquals(202, rows.first().measuredHeight)
+            assertEquals(3120, column.measuredHeight)
+            assertEquals(if (pass == 0) 2 else 1, rows.first().measures)
+            assertTrue(rows.drop(1).all { it.measures <= 1 })
+        }
     }
 
     @Test fun aRowTakesItsOwnHeightToTheNextColumn() {

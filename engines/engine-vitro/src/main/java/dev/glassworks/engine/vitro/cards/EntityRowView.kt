@@ -252,6 +252,7 @@ internal class EntityRowView(
      * for the name and the state, never for the row), else asks its parent.
      */
     fun commit() {
+        (parent as? FractionalColumn)?.contentChanged(this)
         val labels = describe()
         if (!TextUtils.equals(contentDescription, labels)) contentDescription = labels
         if (!isLaidOut || isLayoutRequested || width == 0) {

@@ -620,6 +620,7 @@ class EntitiesCardView(
             }
 
             fun renderRow(s: EntityState?) {
+                col.contentChanged(shell)
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                 // The icon is set with a picture too; the row shows it while no picture is loading or shown (setPicture).
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
