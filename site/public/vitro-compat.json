@@ -4253,8 +4253,8 @@
         "why": "Vitro reads an element's font size in px or % only"
       },
       "elementFontFamily": {
-        "pattern": "^[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])')([ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(([rR][oO][bB][oO][tT][oO]|[sS][aA][nN][sS]-[sS][eE][rR][iI][fF]|[sS][eE][rR][iI][fF]|[mM][oO][nN][oO][sS][pP][aA][cC][eE]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])|\"([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])\"|'([rR][oO][bB][oO][tT][oO]|[aA][rR][iI][aA][lL]|[cC][aA][lL][iI][bB][rR][iI]|[cC][aA][nN][dD][aA][rR][aA]|[cC][oO][mM][iI][cC] [sS][aA][nN][sS] [mM][sS]|[cC][oO][uU][rR][iI][eE][rR] [nN][eE][wW]|[cC][oO][uU][rR][iI][eE][rR]|[gG][eE][oO][rR][gG][iI][aA]|[hH][eE][lL][vV][eE][tT][iI][cC][aA] [nN][eE][uU][eE]|[hH][eE][lL][vV][eE][tT][iI][cC][aA]|[lL][uU][cC][iI][dD][aA] [cC][oO][nN][sS][oO][lL][eE]|[sS][eE][gG][oO][eE] [uU][iI]|[tT][aA][hH][oO][mM][aA]|[tT][iI][mM][eE][sS] [nN][eE][wW] [rR][oO][mM][aA][nN]|[tT][iI][mM][eE][sS]|[tT][rR][eE][bB][uU][cC][hH][eE][tT] [mM][sS]|[vV][eE][rR][dD][aA][nN][aA])'))*[ \\t\\n\\r\\f]*$",
-        "why": "Vitro draws Roboto, the generic families, and desktop fonts no Android has, which GeckoView draws in the page's own font (checked in the system images of Android 6, 10 and 14, and on an Android 10 emulator)"
+        "pattern": "^[ \\t\\n\\r\\f]*(?:[iI][nN][hH][eE][rR][iI][tT]|(?:\"[^\"\\\\\\n\\r\\f]+\"|'[^'\\\\\\n\\r\\f]+'|(?!(?:[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT](?:-[lL][aA][yY][eE][rR])?|[dD][eE][fF][aA][uU][lL][tT])(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z_-][a-zA-Z0-9_-]*(?:[ \\t\\n\\r\\f]+[a-zA-Z_-][a-zA-Z0-9_-]*)*)(?:[ \\t\\n\\r\\f]*,[ \\t\\n\\r\\f]*(?:\"[^\"\\\\\\n\\r\\f]+\"|'[^'\\\\\\n\\r\\f]+'|(?!(?:[iI][nN][hH][eE][rR][iI][tT]|[iI][nN][iI][tT][iI][aA][lL]|[uU][nN][sS][eE][tT]|[rR][eE][vV][eE][rR][tT](?:-[lL][aA][yY][eE][rR])?|[dD][eE][fF][aA][uU][lL][tT])(?:[ \\t\\n\\r\\f,]|$))[a-zA-Z_-][a-zA-Z0-9_-]*(?:[ \\t\\n\\r\\f]+[a-zA-Z_-][a-zA-Z0-9_-]*)*))*)[ \\t\\n\\r\\f]*$",
+        "why": "Vitro resolves CSS font-family lists through VitroFonts (bundled Inter, Android system/generic families, dashboard @font-face web fonts, and HA's fallback for unknown names); var() and CSS-wide keywords other than inherit stay on HA's page"
       },
       "elementFontWeight": {
         "values": [
@@ -4304,11 +4304,19 @@
             ]
           },
           "filter": "@elementFilter",
+          "font-family": "@elementFontFamily",
+          "font-style": "@elementFontStyle",
+          "font-smoothing": "@elementFontSmoothing",
+          "-webkit-font-smoothing": "@elementWebkitFontSmoothing",
+          "-moz-osx-font-smoothing": "@elementMozFontSmoothing",
+          "text-rendering": "@elementTextRendering",
+          "background": "@elementBackgroundColor",
+          "background-color": "@elementBackgroundColor",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer and 2D transform"
+        "why": "Vitro reads only the element's left, right, top, bottom, width, height, opacity, layer, font-family, font-style, plain-color background and 2D transform"
       },
       "stateIconStyle": {
         "keys": {
@@ -4330,6 +4338,10 @@
             ]
           },
           "filter": "@elementFilter",
+          "font-family": "@elementFontFamily",
+          "font-style": "@elementFontStyle",
+          "background": "@elementBackgroundColor",
+          "background-color": "@elementBackgroundColor",
           "--mdc-icon-size": "@cssPx",
           "color": "text",
           "--iron-icon-width": "text",
@@ -4338,7 +4350,7 @@
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, transform and (ignored) color",
+        "why": "Vitro reads only a state icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, plain-color background, transform and (ignored) color/font-family",
         "note": "`--iron-icon-*`: ha-icon.ts (frontend 20261125.5) makes an `iron-icon`, which its frontend doesn't define, for an icon of an old-style icon set only; nothing else reads them. HA's state-badge sets `:host { color: var(--state-icon-color); }` directly, so inline `style.color` on hui-state-icon-element has no effect (verified in HA source and picture-elements-transform-sizing s1 capture)."
       },
       "iconElementStyle": {
@@ -4361,13 +4373,17 @@
             ]
           },
           "filter": "@elementFilter",
+          "font-family": "@elementFontFamily",
+          "font-style": "@elementFontStyle",
+          "background": "@elementBackgroundColor",
+          "background-color": "@elementBackgroundColor",
           "--mdc-icon-size": "@cssPx",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform"
         },
-        "why": "Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color and 2D transform"
+        "why": "Vitro reads only an icon's left, right, top, bottom, width, height, opacity, --mdc-icon-size, color, plain-color background and 2D transform"
       },
       "elementBorderWidthSide": {
         "anyOf": [
@@ -4492,6 +4508,11 @@
             ]
           },
           "filter": "@elementFilter",
+          "font-family": "@elementFontFamily",
+          "font-style": "@elementFontStyle",
+          "background": "@elementBackgroundColor",
+          "background-color": "@elementBackgroundColor",
+          "image-rendering": "@elementImageRendering",
           "width": "@elementSize",
           "height": "@elementSize",
           "transform": "@elementTransform",
@@ -4501,7 +4522,7 @@
           "padding-bottom": "@elementPaddingSide",
           "padding-left": "@elementPaddingSide"
         },
-        "why": "Vitro reads only an image element's left, right, top, bottom, width, height, padding, opacity, layer and 2D transform"
+        "why": "Vitro reads only an image element's left, right, top, bottom, width, height, padding, plain-color background, image-rendering, opacity, layer and 2D transform"
       },
       "stateLabelStyle": {
         "keys": {
@@ -4525,14 +4546,20 @@
           "filter": "@elementFilter",
           "font-size": "@elementFontSize",
           "font-family": "@elementFontFamily",
+          "font-style": "@elementFontStyle",
           "font-weight": "@elementFontWeight",
+          "font-smoothing": "@elementFontSmoothing",
+          "-webkit-font-smoothing": "@elementWebkitFontSmoothing",
+          "-moz-osx-font-smoothing": "@elementMozFontSmoothing",
+          "text-rendering": "@elementTextRendering",
           "direction": {
             "values": [
               "ltr",
               "rtl"
             ]
           },
-          "background-color": "@cssColorLiteral",
+          "background": "@elementBackgroundColor",
+          "background-color": "@elementBackgroundColor",
           "text-shadow": "@elementTextShadow",
           "color": "@cssColorLiteral",
           "width": "@elementSize",
@@ -4585,7 +4612,7 @@
             ]
           }
         },
-        "why": "Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip)"
+        "why": "Vitro reads only a state label's position, size, opacity, layer, 2D transform, text styles, plain-color background, solid borders, border-radius, outer box-shadow, text-align, display (block/inline/none) and overflow (visible/hidden/clip)"
       },
       "pictureGlanceEntity": {
         "anyOf": [
@@ -7712,6 +7739,69 @@
           }
         ],
         "why": "a second line that is a template"
+      },
+      "elementImageRendering": {
+        "values": [
+          "auto",
+          "smooth",
+          "crisp-edges",
+          "pixelated"
+        ],
+        "why": "Vitro draws CSS image-rendering auto, smooth, crisp-edges, and pixelated only"
+      },
+      "elementFontStyle": {
+        "values": [
+          "normal",
+          "italic",
+          "oblique",
+          "inherit"
+        ],
+        "why": "Vitro draws CSS font-style normal, italic, oblique (without an angle), and inherit only"
+      },
+      "elementBackgroundColor": {
+        "anyOf": [
+          "@cssColorLiteral",
+          {
+            "pattern": "^[ \\t\\n\\r\\f]*[cC][uU][rR][rR][eE][nN][tT][cC][oO][lL][oO][rR][ \\t\\n\\r\\f]*$"
+          }
+        ],
+        "why": "Vitro reads a plain CSS color literal or currentcolor for background (images, gradients, and shorthands stay on HA's page)"
+      },
+      "elementFontSmoothing": {
+        "values": [
+          "auto",
+          "none",
+          "never",
+          "always",
+          "antialiased",
+          "subpixel-antialiased",
+          "grayscale"
+        ],
+        "why": "Vitro accepts non-standard CSS font-smoothing values that Android GeckoView ignores"
+      },
+      "elementWebkitFontSmoothing": {
+        "values": [
+          "auto",
+          "none",
+          "antialiased",
+          "subpixel-antialiased"
+        ],
+        "why": "Vitro accepts -webkit-font-smoothing values that are macOS-only no-ops in Android GeckoView"
+      },
+      "elementMozFontSmoothing": {
+        "values": [
+          "auto",
+          "grayscale"
+        ],
+        "why": "Vitro accepts -moz-osx-font-smoothing values that are macOS-only no-ops in Android GeckoView"
+      },
+      "elementTextRendering": {
+        "values": [
+          "auto",
+          "optimizeLegibility",
+          "geometricPrecision"
+        ],
+        "why": "Vitro accepts text-rendering auto, optimizeLegibility, and geometricPrecision (verified identical in Android 10 GeckoView); optimizeSpeed stays on HA's page"
       }
     },
     "common": {
@@ -9163,6 +9253,7 @@
       },
       "picture-elements": {
         "keys": {
+          "title": "text",
           "image": "@mediaImageUrl",
           "aspect_ratio": "@aspectRatio",
           "elements": {
