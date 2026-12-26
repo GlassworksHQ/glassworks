@@ -144,7 +144,8 @@ internal class CssFilteredImage(private val view: ImageView) {
     }
 
     private fun render() {
-        val src = source
+        // Freed since, once the card went back to a small copy ([SharpPictures]): nothing to filter.
+        val src = source?.takeUnless { it.isRecycled }
         val old = filtered
         filtered = if (src != null && steps.size > 1) CssFilter.applySteps(src, steps, reuse = old) else null
         view.colorFilter = steps.singleOrNull()?.let { ColorMatrixColorFilter(it) }

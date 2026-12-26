@@ -596,3 +596,9 @@ internal class BuildScheduler(private val view: VitroView) {
             CardSpecs[card.type]?.heavy?.invoke(card) ?: card.childCards.any(::isHeavyCard)
     }
 }
+
+/** Runs [task] once a frame has been drawn: the first callback comes before the next one is, the second after it. */
+internal fun afterAFrame(task: () -> Unit) {
+    val frames = android.view.Choreographer.getInstance()
+    frames.postFrameCallback { frames.postFrameCallback { task() } }
+}
