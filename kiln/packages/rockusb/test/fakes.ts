@@ -36,7 +36,8 @@ export interface FakeFaults {
   cswStatus?: number;
   /** Make every CSW (or only this opcode's) report this non-zero residue. */
   cswResidue?: number;
-  /** Which opcode `cswStatus` / `cswResidue` applies to; omit for all. */
+  badCswSignature?: boolean;
+  /** Which opcode the CSW faults apply to; omit for all. */
   failOpcode?: number;
   /** Store the bit-complement of written bytes, so a read-back verify catches the mismatch. */
   corruptWrite?: boolean;
@@ -172,7 +173,7 @@ export class FakeRockUsbDevice implements RockUsbTransport {
     const residue = this.faults.cswResidue && match ? this.faults.cswResidue : 0;
     const b = new Uint8Array(CSW_LENGTH);
     const v = new DataView(b.buffer);
-    v.setUint32(0, 0x53425355, true); // "USBS"
+    v.setUint32(0, this.faults.badCswSignature && match ? 0 : 0x53425355, true); // "USBS"
     v.setUint32(4, cmd.tag >>> 0, true);
     v.setUint32(8, residue >>> 0, true);
     b[12] = status;

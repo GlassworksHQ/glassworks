@@ -127,8 +127,7 @@ describe('reset', () => {
   });
 
   it('rejects a malformed status received during reset', async () => {
-    const { d, fake } = dev();
-    fake.bulkIn = async (length) => new Uint8Array(length);
+    const { d } = dev({ faults: { badCswSignature: true } });
     await expect(d.reset(0)).rejects.toThrow(/signature/);
   });
 
