@@ -179,6 +179,8 @@ class DeviceParityReportTest {
         val viewport: String? = null,
         /** Set when all it fails is a part of it drawn one device px from HA's place ([PixelShift]). */
         val shift: PixelShift.Accepted? = null,
+        /** Whether another run would meet every reason of [unsettled] again, so it only warns, also on a pull request's own case. */
+        val onlyWarns: Boolean = false,
     ) {
         /** Where it was drawn, as reports and device-known.json key it: `phone`/`narrow`/`compact`/`wide`, `w320`, `view`, or `dialog`. */
         val unit: String get() = viewport ?: if (dialog) DIALOG else widthKey(width)
@@ -337,8 +339,8 @@ class DeviceParityReportTest {
             for ((id, width, si) in units) {
                 // This unit's row: at its width, a More Info case's dialog, or a viewport profile (`phone`/`narrow`/`compact`/`wide`).
                 var islandFrames: String? = null
-                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0, shift: PixelShift.Accepted? = null) =
-                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport, shift)
+                fun card(gates: Gates?, image: String?, notes: List<String>, error: String? = null, finding: String? = null, unsettled: String? = null, covered: Double = 0.0, shift: PixelShift.Accepted? = null, onlyWarns: Boolean = false) =
+                    Card(id, width, b.name, gates, image, notes, error, finding, unsettled, dialog, covered, islandFrames, viewport, shift, onlyWarns)
                 val notes = ArrayList<String>()
                 if (!web.optBoolean("stable")) notes += "the web render was still moving"
                 if (!vit.optBoolean("stable")) notes += "Vitro's render was still moving"
@@ -625,27 +627,34 @@ class DeviceParityReportTest {
                 // A card still changing between the last two screenshots on either side (DeviceParityRun's `moving`, slot
                 // indices), or an island of it that draws nothing: its capture is a moment, not its look.
                 fun flagged(r: JSONObject, key: String, idx: List<Int>) = r.optJSONArray(key)?.let { a -> (0 until a.length()).any { a.getInt(it) in idx } } == true
-                val unsettled = listOfNotNull(
+                // What lies in HA's picture alone can't fail a pull request that read it from the stored set (device.mjs's
+                // `cachedWeb`): every run of it reads the same one, until a full run draws HA's side again.
+                val stored = web.optBoolean("cachedWeb")
+                val ofHa = listOfNotNull(
                     "it moved on the web side".takeIf { flagged(web, "moving", wIdx) },
-                    "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
-                    "its island drew nothing where HA's card shows more".takeIf { islands == IslandMiss.Outcome.UNSETTLED },
-                    // Most of its crop another card's content: what's left can't stand for the card ([NeighbourSpill.MAX_COVERED]).
-                    NeighbourSpill.unjudged(covered),
-                    // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
-                    // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
-                    "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
                     // HA's masonry view kept a card where a size that answered past HA's 500 ms put it, even after the
                     // probe had it lay the view out again (lib/devicepage.mjs, masonrySettle): the web capture is a layout
                     // of that timeout, not of the cards.
                     masonryOff(wd).takeIf { si == null && it > 0 }?.let { "HA's masonry view never placed $it card(s) where their settled sizes put them (${wd.optInt("masonryRelayouts")} re-layouts)" },
-                ).joinToString("; ").ifEmpty { null }
+                ).map { if (stored) "$it, in its stored picture" else it }
+                // Most of its crop another card's content: what's left can't stand for the card ([NeighbourSpill.MAX_COVERED]).
+                val spill = listOfNotNull(NeighbourSpill.unjudged(covered))
+                val ofVitro = listOfNotNull(
+                    "it moved in Vitro".takeIf { flagged(vit, "moving", vIdx) },
+                    "its island drew nothing where HA's card shows more".takeIf { islands == IslandMiss.Outcome.UNSETTLED },
+                    // Vitro's window drew no frame after the layout its dump holds (DeviceParityRun's `framed`): the
+                    // screenshot shows an older layout, so every crop may be another card's (CI: five cards a card off).
+                    "Vitro's screen never drew the layout its dump holds, so its crop can't be trusted".takeIf { !vit.optBoolean("framed", true) },
+                )
+                val unsettled = (ofHa + ofVitro + spill).joinToString("; ").ifEmpty { null }
+                val onlyWarns = unsettled != null && ofVitro.isEmpty() && (stored || ofHa.isEmpty())
                 if (columnFinding != null && slotFinding == null) {
                     notes += "the gates aren't scored: slots pair up in order, and the columns differ"
-                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled, covered = covered)
+                    cards += card(null, image, notes, finding = columnFinding, unsettled = unsettled, covered = covered, onlyWarns = onlyWarns)
                     continue
                 }
                 val shift = unshifted?.takeIf { slotFinding == null && moves.isNotEmpty() && it.checks().isEmpty() }?.let { PixelShift.Accepted(it, moves) }
-                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered, shift = shift)
+                cards += card(gates, image, notes, finding = slotFinding, unsettled = unsettled, covered = covered, shift = shift, onlyWarns = onlyWarns)
             }
         }
         cards += unsettled
@@ -686,17 +695,21 @@ class DeviceParityReportTest {
         if (shifted.isNotEmpty()) println("Vitro device parity: accepted, a part one device px from HA's place (PixelShift.MAX_PX): " + shifted.joinToString("; ") { "${it.key}: ${it.shift}" })
         // Loud, not judged: a Vitro screen that drew no frame after its layout is a capture problem the gate can't see
         // through, and hiding it as "unsettled" alone would let a card go unjudged run after run. A pull request's own
-        // case fails below, with every other reason but a neighbour's spill (DeviceKnown.unjudgedFailing).
+        // case fails below, with every other reason another run could clear (DeviceKnown.unjudgedFailing).
         val unframed = cards.filter { it.unsettled?.contains("never drew the layout") == true }
         if (unframed.isNotEmpty()) println("::warning title=Vitro device parity::${unframed.size} card-width(s) not judged: Vitro's screen " +
             "drew no frame after its layout: " + unframed.joinToString { it.key })
         // Not judged either: cards another card's content mostly covers on this run's screens ([NeighbourSpill.unjudged]).
         val covered = cards.filter { it.unsettled?.contains(NeighbourSpill.UNJUDGED) == true }
-        // A warning, never a failure, even for a pull request's own case (DeviceKnown.unjudgedFailing).
-        val ownCovered = covered.filter { affected != null && it.case in affected }
+        // A warning, not a failure, even for a pull request's own case, when it's the only reason (DeviceKnown.unjudgedFailing).
+        val ownCovered = covered.filter { affected != null && it.case in affected && it.onlyWarns }
         if (covered.isNotEmpty()) println("::warning title=Vitro device parity::${covered.size} card-width(s) not judged: another card's content " +
             "covers most of their crop on this run's screens: " + covered.joinToString { "${it.key} (${pct(it.covered)})" } +
             (if (ownCovered.isNotEmpty()) "; ${ownCovered.size} of them this pull request's own case(s), reported, not failed: " + ownCovered.joinToString { it.key } else ""))
+        // Nor what HA's stored picture shows moving or unsettled: only a full run draws that picture again.
+        val stored = cards.filter { it.onlyWarns && it !in covered }
+        if (stored.isNotEmpty()) println("::warning title=Vitro device parity::${stored.size} card-width(s) not judged: HA's stored picture can't be " +
+            "compared, and the next full run draws it again: " + stored.joinToString { "${it.key} (${it.unsettled})" })
         val stale = verdicts.filter { it.value.stale.isNotEmpty() }
         if (stale.isNotEmpty()) {
             val checks = stale.values.sumOf { it.stale.size }
@@ -1136,16 +1149,16 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
              * fails on none of this) fails on among the [unjudged] cards: a case of its own, whatever the reason, so a
              * regression can't hide in the very cases it can change. Its screen spent its halvings (#1447), was never drawn
              * or was still changing, its island was blank, or HA's masonry didn't settle (#1612): often one bad capture,
-             * so the message says to run it again and names no difference. Not one another case's
-             * spill covers past half ([NeighbourSpill.unjudged]): such a card had only ever been scored with that card's
-             * pixels in it, so not judging it loses nothing a run could see, and any run's packing puts the same spill
-             * there. The run warns about it instead, with its covered share.
+             * so the message says to run it again and names no difference.
+             *
+             * Not a card another run would leave unjudged for the same reasons ([Card.onlyWarns]): the run warns about it
+             * instead. That is another case's spill past half ([NeighbourSpill.unjudged]), since any run's packing puts it
+             * there and the card had only ever been scored with those pixels in it, and what moved or didn't settle in HA's
+             * stored picture, since every run of the pull request reads that one until a full run draws it again.
              */
             fun unjudgedFailing(unjudged: List<Card>, affected: Set<String>?): List<String> {
                 if (affected == null) return emptyList()
-                fun spill(c: Card) = c.unsettled?.contains(NeighbourSpill.UNJUDGED) == true
-                return unjudged.filter { it.case in affected && !spill(it) }
-                    .map { "${it.key}: not judged, run it again (${it.unsettled}). It's a case this pull request can affect, so it has to be compared" }
+                return unjudged.filter { it.case in affected && !it.onlyWarns }.map { "${it.key}: not judged, run it again (${it.unsettled}). It's a case this pull request can affect, so it has to be compared" }
             }
 
             const val COMMENT = "The device parity run's known differences: real Vitro bugs only, each check of each card at each width with the " +

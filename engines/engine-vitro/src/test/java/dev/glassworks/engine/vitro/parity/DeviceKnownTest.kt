@@ -266,14 +266,11 @@ class DeviceKnownTest {
         // neighbour's spill covers past half (only ever scored with the neighbour's pixels in it).
         val halved = Card("tile-a", 150, "b000", null, null, emptyList(), unsettled = "its screen spent its halvings")
         val covered = Card("tile-b", 150, "b001", null, null, emptyList(),
-            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89)
+            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89, onlyWarns = true)
         val affected = setOf("tile-a", "tile-b")
         val errors = DeviceKnown.unjudgedFailing(listOf(halved, covered), affected)
         assertEquals(listOf("w150/tile-a: not judged, run it again (its screen spent its halvings). It's a case this pull request can affect, so it has to be compared"), errors)
         assertTrue("the covered case only warns", errors.none { "tile-b" in it })
-        // A blank island fails its own pull request too (#1612; the other reasons: DeviceUnjudgedReportTest).
-        val blank = halved.copy(unsettled = "its island drew nothing where HA's card shows more")
-        assertEquals(1, DeviceKnown.unjudgedFailing(listOf(blank), affected).size)
         // A push fails on neither.
         assertEquals(emptyList<String>(), DeviceKnown.unjudgedFailing(listOf(halved, covered), null))
     }

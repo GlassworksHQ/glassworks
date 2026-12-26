@@ -13,11 +13,15 @@ import java.nio.file.Files
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+
+/** What a test changes in one side's result and dump. */
+private typealias Change = (result: JSONObject, dump: JSONObject) -> Unit
 
 /**
  * A card whose capture can't be judged (#1612): red in the run of a pull request that can change it, or a regression
@@ -27,24 +31,25 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DeviceUnjudgedReportTest {
-    /** One side of a made-up screen of one card, the same on both, its result and dump changed by [change]. */
-    private fun side(dir: File, name: String, change: (result: JSONObject, dump: JSONObject) -> Unit) {
-        val bmp = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
-        Canvas(bmp).apply { drawColor(0xff111111.toInt()) }.drawRect(20f, 100f, 260f, 156f, Paint().apply { color = 0xff1c1c1c.toInt() })
-        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    /** One side of a made-up screen of one card, the same on both, its result and dump changed by [change]; black where an island wasn't drawn. */
+    private fun side(dir: File, name: String, change: Change) {
         val slot = JSONObject().put("x", 20).put("y", 100).put("w", 240).put("h", 56).put("type", "card").put("section", 0).put("island", false).put("islandIds", JSONArray())
         val dump = JSONObject().put("dpr", 1f).put("slots", JSONArray().put(slot)).put("texts", JSONArray()).put("described", JSONArray()).put("regions", JSONArray())
         val result = JSONObject().put("ready", true).put("stable", true).put("framed", true).put("ms", 100)
             .put("screen", JSONObject().put("w", 400).put("h", 200).put("density", 1f)).put("dump", dump)
         change(result, dump)
+        val bmp = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        val card = Paint().apply { color = if (result.has("undrawnIslands")) 0xff000000.toInt() else 0xff1c1c1c.toInt() }
+        Canvas(bmp).apply { drawColor(0xff111111.toInt()) }.drawRect(20f, 100f, 260f, 156f, card)
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         File(dir, "$name.json").writeText(result.toString())
     }
 
     /** The card's status in a run whose pull request can change the cases [own] (null: a push or the nightly), and what failed the run. */
-    private fun run(own: List<String>?, web: (JSONObject, JSONObject) -> Unit = { _, _ -> }, vitro: (JSONObject, JSONObject) -> Unit = { _, _ -> }): Pair<String, List<String>> {
+    private fun run(own: List<String>?, web: Change = { _, _ -> }, vitro: Change = { _, _ -> }, packed: Boolean = false): Pair<String, List<String>> {
         val tmp = Files.createTempDirectory("vitro-unjudged-report").toFile()
         val screen = File(tmp, "b000").apply { mkdirs() }
-        File(screen, "batch.json").writeText(JSONObject().put("id", "b000").put("cases", JSONArray().put(CASE)).toString())
+        File(screen, "batch.json").writeText(JSONObject().put("id", "b000").put("cases", JSONArray().put(CASE)).apply { if (packed) put("sections", PACKED) }.toString())
         side(screen, "web", web)
         side(screen, "vitro", vitro)
         File(tmp, "run-0-of-1.json").writeText(JSONObject().put("screenMs", JSONObject().put("b000", 200)).toString())
@@ -55,7 +60,7 @@ class DeviceUnjudgedReportTest {
         try {
             set.forEach { (k, v) -> System.setProperty(k, v) }
             val failed = try { DeviceParityReportTest().report(); emptyList() } catch (e: AssertionError) { e.message.orEmpty().lines().drop(1) }
-            val row = JSONObject(File(tmp, "report/report.json").readText()).getJSONArray("results").getJSONObject(0)
+            val row = JSONObject(File(tmp, "report/report.json").readText()).getJSONArray("results").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.first { it.getString("case") == CASE }
             return row.getString("status") to failed
         } finally {
             before.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
@@ -65,7 +70,22 @@ class DeviceUnjudgedReportTest {
 
     private val neverDrawn = { result: JSONObject, _: JSONObject -> result.put("framed", false); Unit }
     private val moved = { result: JSONObject, _: JSONObject -> result.put("moving", JSONArray().put(0)); Unit }
+    private val blankIsland = { result: JSONObject, _: JSONObject -> result.put("undrawnIslands", JSONArray().put(0)); Unit }
+
+    /** The card packed to its right writes over most of it. */
+    private val spilled = { _: JSONObject, dump: JSONObject ->
+        val slot = JSONObject().put("x", 268).put("y", 100).put("w", 120).put("h", 56).put("type", "card").put("section", 1).put("island", false).put("islandIds", JSONArray())
+        dump.getJSONArray("slots").put(slot)
+        val box = JSONObject().put("x", 60).put("y", 110).put("w", 300).put("h", 20)
+        dump.getJSONArray("texts").put(JSONObject().put("slot", 1).put("text", "A long name").put("visible", "A long name").put("box", box).put("size", 14))
+        Unit
+    }
     private val masonryOff = { _: JSONObject, dump: JSONObject -> dump.put("masonry", JSONArray().put(JSONObject().put("differs", 1))).put("masonryRelayouts", 3); Unit }
+
+    /** [change], in a picture read from the stored set (device.mjs). */
+    private fun stored(change: Change): Change = { result, dump -> change(result, dump); result.put("cachedWeb", true); Unit }
+
+    private operator fun Change.plus(other: Change): Change = { result, dump -> this(result, dump); other(result, dump) }
 
     private fun red(why: String) = "unsettled" to listOf("view/$CASE: not judged, run it again ($why). It's a case this pull request can affect, so it has to be compared")
 
@@ -93,9 +113,32 @@ class DeviceUnjudgedReportTest {
     }
 
     @Test
+    fun soIsOneWhoseIslandDrewNothing() {
+        assertEquals(red("its island drew nothing where HA's card shows more"), run(listOf(CASE), vitro = blankIsland))
+        assertEquals("unsettled" to emptyList<String>(), run(null, vitro = blankIsland))
+    }
+
+    /** Every run of the pull request reads the same stored picture, so running it again could never clear it. */
+    @Test
+    fun whatLiesInHasStoredPictureAloneOnlyWarns() {
+        assertEquals("unsettled" to emptyList<String>(), run(listOf(CASE), web = stored(moved)))
+        assertEquals("unsettled" to emptyList<String>(), run(listOf(CASE), web = stored(masonryOff)))
+        assertEquals("a reason of Vitro's own still counts", red("it moved on the web side, in its stored picture; it moved in Vitro"), run(listOf(CASE), web = stored(moved), vitro = moved))
+    }
+
+    @Test
+    fun aNeighboursSpillOnlyWarnsWhenItIsTheOnlyReason() {
+        assertEquals("unsettled" to emptyList<String>(), run(listOf(CASE), web = spilled, vitro = spilled, packed = true))
+        val both = run(listOf(CASE), web = spilled, vitro = spilled + moved, packed = true)
+        assertEquals("unsettled", both.first)
+        assertTrue(both.toString(), both.second.single().startsWith("w240/$CASE: not judged, run it again (it moved in Vitro; ${NeighbourSpill.UNJUDGED} "))
+    }
+
+    @Test
     fun aCardThatCanBeJudgedStillMatches() = assertEquals("match" to emptyList<String>(), run(listOf(CASE)))
 
     private companion object {
         const val CASE = "view-badges-domains"
+        val PACKED: JSONArray get() = JSONArray().put(JSONObject().put("case", CASE).put("width", 240)).put(JSONObject().put("case", "tile-light").put("width", 120))
     }
 }
