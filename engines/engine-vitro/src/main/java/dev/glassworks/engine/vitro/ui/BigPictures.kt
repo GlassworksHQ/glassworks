@@ -29,8 +29,9 @@ internal class BigPictures(private val limit: Long) {
     private val holds = LinkedHashMap<SizedPicture, Hold>()
     private val waiting = LinkedHashSet<SizedPicture>()
 
-    /** Till when no photo is read sharp that shows as a small one: there was no memory for a copy just now ([keep]). */
+    /** Till when no photo that shows as a small one gets a sharp one, not even one on its way: there was no memory for a copy just now ([keep]). */
     private var tightUntil = 0L
+    val tight: Boolean get() = SystemClock.uptimeMillis() < tightUntil
     private var observer: ViewTreeObserver? = null
     private var look: Runnable? = null
     private val scrolled = ViewTreeObserver.OnScrollChangedListener { soon() }
@@ -88,7 +89,7 @@ internal class BigPictures(private val limit: Long) {
      * way. Asked before one is read, so none is read again and again only to be refused.
      */
     fun fits(owner: SizedPicture, bytes: Long): Boolean {
-        if (SystemClock.uptimeMillis() < tightUntil) return false
+        if (tight) return false
         val away = owner.away()
         return holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values.map { it.bitmap }.distinct()
             .sumOf { cost(it.allocationByteCount.toLong()) } + cost(bytes) <= limit
@@ -237,6 +238,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         natural = VitroImageCache.naturalSize(bitmap)?.takeUnless { VitroImageCache.isDrawn(bitmap) } ?: (bitmap.width to bitmap.height)
         val long = max(bitmap.width, bitmap.height)
         val big = long > VitroCardContext.MAX_IMAGE_DIM
+        if (big && shown > 0 && pictures.tight) return pictures.await(this)
         if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)
         put(bitmap)
         held = bitmap.takeIf { big }
