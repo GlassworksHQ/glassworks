@@ -390,6 +390,15 @@ export function gridQueryNote(schema: NativeOptionsSchema, layout: unknown, card
   return sends ? GRID_QUERY_NOTE : null;
 }
 
+/** A layout-card card's `layout || layout_options`. */
+const cardLayout = (card: Obj): Obj | null => (isObj(card.layout) ? card.layout : !card.layout && isObj(card.layout_options) ? card.layout_options : null);
+
+/** gridQueryNote for a layout-card card that lays its cards out as a grid. */
+export function cardGridQueryNote(schema: NativeOptionsSchema, type: string, card: Obj): string | null {
+  const grid = type === "custom:layout-card" && typeof card.layout_type === "string" && GRID_LAYOUT_TYPES.has(card.layout_type);
+  return grid ? gridQueryNote(schema, cardLayout(card), card.cards) : null;
+}
+
 /** Why a `type` card's config isn't drawn exactly natively (NativeOptions.cardReasons): empty when it is, or undeclared. */
 export function cardOptionReasons(schema: NativeOptionsSchema, type: string, card: Obj, reads?: HaReads): string[] {
   if (!has(schema.cards, type)) return [];
@@ -397,9 +406,7 @@ export function cardOptionReasons(schema: NativeOptionsSchema, type: string, car
   const w = new Walk(schema, `\`${type}\``, read, ignoredKeys(schema.ignored, type, card));
   w.check(card, schema.cards[type], "", schema.common as Obj);
   if (!w.reasons.size && type === "custom:layout-card" && typeof card.layout_type === "string" && GRID_LAYOUT_TYPES.has(card.layout_type)) {
-    const rawL = card.layout;
-    const l = isObj(rawL) ? rawL : (!rawL && isObj(card.layout_options) ? card.layout_options : null);
-    const r = autoGridColumnReason(schema, `\`${type}\``, l, card.cards);
+    const r = autoGridColumnReason(schema, `\`${type}\``, cardLayout(card), card.cards);
     if (r) w.reasons.add(r);
   }
   return [...w.reasons];

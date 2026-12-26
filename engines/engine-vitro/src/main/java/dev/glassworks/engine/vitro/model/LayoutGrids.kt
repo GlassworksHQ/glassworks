@@ -30,8 +30,8 @@ internal object LayoutGrids {
     }
 }
 
-/** A layout-card grid whose route its config alone doesn't settle: the view's own for a null [card]. */
-internal class LayoutGrid(val card: CardConfig?, val layout: JSONObject, val cards: JSONArray?) {
+/** A layout-card grid whose route its config alone doesn't settle: the view's own for a null [card], else the card inside [around], outermost first. */
+internal class LayoutGrid(val card: CardConfig?, val layout: JSONObject, val cards: JSONArray?, val around: List<CardConfig> = emptyList()) {
     val type: String? get() = card?.type
 }
 
@@ -41,12 +41,12 @@ internal fun layoutGridsOf(view: ViewConfig): List<LayoutGrid> {
     if (view.layoutCardType == "grid-layout") {
         view.raw.optJSONObject("layout")?.let { grids += LayoutGrid(null, it, view.raw.optJSONArray("cards")) }
     }
-    fun walk(card: CardConfig) {
+    fun walk(card: CardConfig, around: List<CardConfig>) {
         if (card.type == "custom:layout-card" && card.raw.text("layout_type") in LayoutGrids.TYPES) {
-            grids += LayoutGrid(card, LayoutGrids.layoutOf(card.raw), card.raw.optJSONArray("cards"))
+            grids += LayoutGrid(card, LayoutGrids.layoutOf(card.raw), card.raw.optJSONArray("cards"), around)
         }
-        CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value) }
+        CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, around + card) }
     }
-    CardRouter.viewRoots(view).forEach { walk(it.card) }
+    CardRouter.viewRoots(view).forEach { walk(it.card, emptyList()) }
     return grids.filter { it.layout.optJSONObject("mediaquery") != null || it.layout.text("grid-gap")?.contains('(') == true }
 }

@@ -126,7 +126,8 @@ class LayoutCardView(
      */
     private var percentTemplate: String? = null
     private var gridGap = 0f
-    private var gridRowGap = 0f
+    internal var gridRowGap = 0f
+        private set
     private var gridCols = 0
     private var gridTracks: List<Track> = emptyList()
     private var gridCards: List<GridCard> = emptyList()
@@ -255,7 +256,7 @@ class LayoutCardView(
         clipToPadding = false
         val layoutType = config.raw.optString("layout_type", "custom:masonry-layout").removePrefix("custom:")
         val layout = LayoutGrids.layoutOf(config.raw)
-        val gap = rowGap(gapText(layout, ctx.theme.vars)) ?: ctx.theme.cardGapDp
+        val gap = rowGap(gapText(layout, ctx.styleVars())) ?: ctx.theme.cardGapDp
         val mod = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme)
         if (hasFixedHeight(config) || mod.positionFixed || mod.fixedHeight != null || mod.minHeight != null || mod.maxHeight != null ||
             UNMODELLED_LAYOUT_KEYS.any { layout.text(it) != null } ||
@@ -289,7 +290,7 @@ class LayoutCardView(
                 grid = layout
                 place = {
                     val now = layoutCardGridNow(ctx, layout).also { gridPlaced = it }
-                    val gapNow = gapText(now, ctx.theme.vars)
+                    val gapNow = gapText(now, ctx.styleVars())
                     gridRowGap = rowGap(gapNow, emFontDp) ?: 0f
                     val rowsNow = now.text("grid-template-rows")
                     if (gapNow != null && !PX_GAPS.matches(gapNow) ||

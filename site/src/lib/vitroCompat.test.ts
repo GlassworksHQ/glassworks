@@ -701,11 +701,16 @@ describe("auditDashboard and the cards built from a configuration", () => {
   });
 
   it("notes a layout-card grid that one of its queries sends to Home Assistant", () => {
-    const grid = (columns: string) => auditDashboard(JSON.stringify({ views: [{
-      type: "custom:grid-layout",
+    const audit = (view: object) => auditDashboard(JSON.stringify({ views: [view] }));
+    const config = (columns: string) => ({
       layout: { "grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"', mediaquery: { "(max-width: 800px)": { "grid-template-areas": columns } } },
       cards: [{ type: "markdown", content: "Hi", view_layout: { "grid-area": "b" } }],
-    }] }));
+    });
+    const grid = (columns: string) => audit({ type: "custom:grid-layout", ...config(columns) });
+    const card = (columns: string) => audit({ cards: [{ type: "vertical-stack", cards: [{ type: "custom:layout-card", layout_type: "grid", ...config(columns) }] }] });
+    expect(card('"a a"').triggers).toEqual([]);
+    expect(card('"a a"').warnings).toEqual([`view_0/card[0].vertical-stack[0]: ${GRID_QUERY_NOTE}`]);
+    expect(card('"b a"').warnings).toEqual([]);
     expect(grid('"a a"').triggers).toEqual([]);
     expect(grid('"a a"').warnings).toContain(`view_0: ${GRID_QUERY_NOTE}`);
     expect(grid('"b a"').warnings.join()).not.toContain(GRID_QUERY_NOTE);

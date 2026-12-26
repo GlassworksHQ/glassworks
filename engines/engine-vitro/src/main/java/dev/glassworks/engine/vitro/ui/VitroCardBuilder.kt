@@ -198,12 +198,14 @@ private fun ResolvedTheme.panelRadius(): String {
 
 private val FIXED_PANEL_TERMS = Regex("""(?:[0-9.()\s+*/-]|px|em|rem|pt)++""", RegexOption.IGNORE_CASE)
 
-/** Keep the shape the cards around it give a card that picks a theme of its own, but for what that theme sets. */
+/** Keep what the cards around it hand down (the shape among it) to a card that picks a theme of its own, but for what that theme sets. */
 private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
-    if (theme.cardShape.isEmpty() && cardVars.keys.none { it in CardShape.NAMES }) return withTheme(override)
-    fun stays(name: String) = name !in CardShape.NAMES || name !in override.themeDeclared
-    return forChild(cardVars.filterKeys(::stays), cardLayout).withTheme(override.withCardShape(theme.cardShape.filterKeys(::stays)))
+    if (theme.cardShape.isEmpty() && cardVars.isEmpty()) return withTheme(override)
+    return forChild(cardVars.under(override), cardLayout).withTheme(override.withCardShape(theme.cardShape.under(override)))
 }
+
+/** These variables from outside a card with the theme [own]: the theme is set on the card itself, so what it sets wins. */
+internal fun Map<String, String>.under(own: ResolvedTheme) = filterKeys { it !in own.themeDeclared }
 
 private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
     if (card.theme != null && card.theme != ctx.theme.name) {

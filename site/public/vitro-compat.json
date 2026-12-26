@@ -7307,7 +7307,7 @@
         "gap": "an `auto` column with a card whose width Vitro doesn't measure"
       },
       "layoutCardGapValue": {
-        "gap": "a value of the theme's that Vitro doesn't read as a length"
+        "gap": "a variable whose value Vitro doesn't read as a length"
       },
       "layoutCardUnknownAreaCard": {
         "gap": "an unknown `grid-area` with a card whose width Vitro doesn't measure"

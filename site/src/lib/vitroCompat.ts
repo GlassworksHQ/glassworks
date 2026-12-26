@@ -10,7 +10,7 @@ import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
 import { stripCssComments } from "./vitroCss";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
-import { type HaReads, type NativeOptionsSchema, cardOptionReasons, confirmationNotes, gapReason, gridQueryNote, viewOptionReasons } from "./vitroNativeOptions";
+import { type HaReads, type NativeOptionsSchema, cardGridQueryNote, cardOptionReasons, confirmationNotes, gapReason, gridQueryNote, viewOptionReasons } from "./vitroNativeOptions";
 
 export { stripCssComments };
 
@@ -2616,6 +2616,8 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
   if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
   if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
+  const query = cardGridQueryNote(NATIVE_OPTIONS, type, card);
+  if (query) view.warnings.push(`${loc}: ${query}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
     view.tier2++;
