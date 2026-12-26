@@ -63,6 +63,11 @@ def port():
         return s.getsockname()[1]
 
 
+def visible(view_class, dump):
+    """Whether Android's dump of an activity's views has one of [view_class] that is VISIBLE (`Name{id V.E...`)."""
+    return any(re.search(re.escape(view_class) + r"\{\w+ V", line) for line in dump.splitlines())
+
+
 class Emulator:
     def __init__(self, package, out):
         self.serial, self.package, self.out = os.environ.get("ANDROID_SERIAL", ""), package, out
@@ -109,8 +114,9 @@ class Emulator:
         return out
 
     def shows(self, view_class):
-        """Whether a view of [view_class] (a part of its name) is on the app's screen and visible."""
-        return any(view_class in line and re.search(r"\{\w+ V", line) for line in self.sh(f"dumpsys activity {self.package}/{MAIN}").splitlines())
+        """Whether a view of [view_class] (a part of its name) is on the app's screen and visible. By the package: opened from
+        its icon, the activity goes by the launcher entry's name."""
+        return visible(view_class, self.sh(f"dumpsys activity {self.package}"))
 
 
 def set_up(emu):

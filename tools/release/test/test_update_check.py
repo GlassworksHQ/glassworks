@@ -70,6 +70,14 @@ class Comparison(unittest.TestCase):
         self.assertNotIn("secret", "".join(bad) + said)
 
 
+class OnTheScreen(unittest.TestCase):
+    def test_a_view_counts_only_while_it_is_visible(self):
+        dump = "    View Hierarchy:\n      android.widget.FrameLayout{9a1 V.E...... ........ 0,0-800,1280}\n        dev.x.photos.PhotoView{1f2e3d %s.E...... ........ 0,0-800,1280}\n"
+        self.assertTrue(U.visible(".photos.PhotoView", dump % "V"))
+        self.assertFalse(U.visible(".photos.PhotoView", dump % "G"))
+        self.assertFalse(U.visible(".photos.PhotoView", "    View Hierarchy:\n"))
+
+
 class OnlyAnEmulator(unittest.TestCase):
     def test_a_panel_is_refused_before_anything_is_done_to_it(self):
         """By its serial, and by its properties when something else calls itself an emulator."""
