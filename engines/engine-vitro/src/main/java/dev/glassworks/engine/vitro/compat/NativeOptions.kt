@@ -98,6 +98,9 @@ object NativeOptions {
     private val defs: JSONObject get() = schema.getJSONObject("defs")
     private val common: JSONObject get() = schema.getJSONObject("common")
 
+    /** The cards an entity-filter card may hold that never read the `entities` it gives them (`filterSingleCards`). */
+    val filterSingleCards: Set<String> by lazy { keySet(schema.optJSONArray("filterSingleCards")).orEmpty() }
+
     private val autoGridWidthCards: Set<String> by lazy { keySet(schema.optJSONArray("autoGridWidthCards")).orEmpty() }
 
     /** The card types with a declaration. */

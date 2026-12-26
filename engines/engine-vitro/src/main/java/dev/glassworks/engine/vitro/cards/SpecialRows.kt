@@ -374,7 +374,7 @@ internal object SpecialRows {
         layout.strut = name
         // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
         val label = row.raw?.truthyText("action_name") ?: haUi("ui.card.service.run", "Run")
-        val button = text(ctx, 14f, onPrimary(ctx), Inter.MEDIUM).apply {
+        val button = text(ctx, 14f, onPrimary(ctx), ctx.pageWeight(PageWeight.MEDIUM)).apply {
             text = label
             gravity = Gravity.CENTER
             // Web Awesome's `.button` (frontend 20261125.1, hui-button-row.ts:77-90, ha-button.ts:98-105): 12 px in
