@@ -70,7 +70,9 @@ internal open class BadgeWrapRow(
             val free = room - rowWidth(row)
             // From the row's start: its left, or its right right to left (START and END follow the direction).
             var x = when (horizontal) {
-                Gravity.CENTER_HORIZONTAL -> free / 2
+                // Empty-state buttons have whole-pixel widths. Leave an odd spare pixel at the end
+                // as before the badges began carrying fractional widths across the row.
+                Gravity.CENTER_HORIZONTAL -> if (boundChildren) (free / 2).toInt().toFloat() else free / 2
                 Gravity.END, Gravity.RIGHT -> free
                 else -> 0f
             }
