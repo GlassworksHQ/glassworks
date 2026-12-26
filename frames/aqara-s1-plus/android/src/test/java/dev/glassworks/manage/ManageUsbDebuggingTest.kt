@@ -60,6 +60,22 @@ class ManageUsbDebuggingTest {
         assertFalse("never the key", page.contains(a.base64.take(40)))
     }
 
+    /** Access is what counts: a computer whose name can't be shown is listed by its fingerprint, and can be removed. */
+    @Test fun `computers without a name we can show are listed with their fingerprint and Remove`() {
+        val unnamed = listOf(key(3, "José@PC"), key(4, "a".repeat(65)))
+        val br = ha()
+        for (k in unnamed) { computers.asked(k); br.allow(k.fingerprint) }
+        val page = br.get("/security").text()
+        for (k in unnamed) {
+            assertEquals(null, k.name)
+            assertTrue(page.contains("Fingerprint ${k.fingerprint.replace(":", ":<wbr>")}"))
+            assertTrue(page.contains("""name="fingerprint" value="${k.fingerprint}""""))
+        }
+        assertEquals("both titled so", 3, page.split(">A computer<").size)
+        br.remove(unnamed[0].fingerprint)
+        assertEquals(listOf(unnamed[1]), computers.list().map { it.key })
+    }
+
     @Test fun `an administrator signed in with Home Assistant allows it, and the Log says so with the fingerprint`() {
         computers.asked(a)
         val br = ha()

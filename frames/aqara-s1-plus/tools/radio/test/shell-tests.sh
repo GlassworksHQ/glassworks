@@ -1305,6 +1305,12 @@ check "...cmd stopped, said why" grep -q "a newer update was requested while com
 check "...the new update compiled again" test "$(grep -c '^package compile -m speed-profile -f sh.edm.s1kiosk$' "$T/cmd.log")" = 2
 check "...its job owns the status" has "$(cstat)" "ok: speed-profile, versionCode 30400"
 check "...the replaced update reported no result" test -z "$(grep 'compile.status=ok: speed-profile, versionCode 30300' "$T/setprop.log")"
+# The newer update is refused before it installs (#1201): nothing compiles any more, and the status says why.
+cbg GWU_COMPILE_DELAY=4; until_ in_stat "waiting: versionCode 30300"
+rm -f "$APP/files/update/pending.apk"; mkfifo "$APP/files/update/pending.apk"; chown 10050 "$APP/files/update/pending.apk"
+printf requested > "$T/props/sys.glassworks.update.status"; cend
+check "an update requested during the compile's wait and refused: an error" has "$(prop sys.glassworks.update.status)" "error"
+check "...the compile it stopped doesn't go on waiting for it" test "$(cstat)" = "skipped: the newer update was refused" -a ! -e "$T/cmd.log"
 printf off > "$T/props/persist.glassworks.compile_after_update"
 cbg; until_ is_ok; request 30400; cend
 check "compile off, an update requested just after the ok: not lost, installed" has "$(prop sys.glassworks.update.status)" "ok: sh.edm.s1kiosk 30300 -> 30400"
@@ -1698,6 +1704,11 @@ check "...the others kept, owner and mode too" test "$(grep -c . "$AK")/$(stat -
 check "...and off the list" sh -c "! grep -q '$F3' '$AP/adb-keys'"
 adbreq "r8 remove $F3"; adbrun 1
 check "remove one that isn't there: says so" test "$(result)" = "r8 error not-listed"
+# A computer whose name Manage can't show has access all the same: on the list, and removable.
+KU=$(mkkey "José@PC"); FU=$(kfp "$KU"); echo "$KU" >> "$AK"; adbrun 1
+check "a key whose computer has an accent in its name: listed, without the name" grep -qxF "added $FU ${KU%% *}" "$AP/adb-keys"
+adbreq "r8u remove $FU"; adbrun 1
+check "...and removed, the others kept" test "$(result)/$(grep -cF "${KU%% *}" "$AK")/$(grep -c . "$AK")" = "r8u ok removed/0/2"
 for bad in "R9 allow $F5" "r9; allow $F5" "r10 allow ${F5%:*}" "r11 allow $(echo "$F5" | tr A-F a-f)" "r12 open $F5"; do
   adbreq "$bad"; adbrun 1
   check "a bad request '${bad%% *} ...': nothing done" sh -c "test \"\$(cut -d' ' -f1-2 '$AP/adb-result')\" != 'r9 ok' && test \$(grep -c . '$AK') = 2"
@@ -2109,10 +2120,34 @@ check "the patched adbd mounted but not running: the module goes" test ! -e "$AM
 check "...remembered, root 0600" test "$(stat -c %a:%u /data/s1kiosk/radio/adbd-auth-failed)" = 600:0
 check "...and said" has "$(prop sys.glassworks.adb.auth)" "error: the patched adbd didn't run"
 check "...adbd stopped, then started again from the panel's own file" sh -c "grep -E '^ctl\.(stop|start)=adbd\$' /t/setprop.log | tail -2 | tr '\n' ' ' | grep -q 'ctl.stop=adbd ctl.start=adbd'"
+AF_MARK=/data/s1kiosk/radio/adbd-auth-failed
 st=$(aa GWA_AA_LIVE="$AA/adbd")
 check "...not made again at the next start" test ! -e "$AM" -a "$st" = "off: the patched adbd didn't run, so it was taken out"
 rm -f /data/s1kiosk/radio/adbd-auth-failed; echo running > "$T/props/init.svc.adbd"
 aa GWA_AA_LIVE="$AA/adbd" >/dev/null
+# adb off when the agent starts (#1098): the watch waits for it, instead of leaving for good.
+aa GWA_AA_LIVE="$AA/adbd" >/dev/null; echo none > "$T/props/sys.usb.config"; echo stopped > "$T/props/init.svc.adbd"
+aabg() { LOOPS=40 helper GWA_SLEEP=1 GWA_MODULES="$AA/modules" GWA_MAGISK_BB="$AA/magisk/busybox" GWA_AA_STOCK="$AS" GWA_AA_FIXED="$AF" \
+  GWA_AA_LSTOCK="$LS" GWA_AA_LFIXED="$LF" GWA_AA_LIVE="$AA/adbd.fixed" GWA_AA_LLIVE="$AA/lib.fixed" GWA_AA_WAIT=3 GWA_AA_EVERY=1 GWA_AA_STEADY=2 GWA_AA_SETTLE=0 & AAP=$!; }
+no_agent() { ! pgrep -f "$TB/glassworks_agent.sh" >/dev/null; }
+aastop() { pkill -f "$TB/glassworks_agent.sh"; wait "$AAP" 2>/dev/null; until_ no_agent; }
+until_ no_agent; rm -f /data/s1kiosk/radio/adbd-auth-watch; aabg; until_ test -s /data/s1kiosk/radio/adbd-auth-watch; sleep 6
+check "adb off at the start, for longer than the watch's time: adbd isn't meant to run, the module stays" test -e "$AM" -a ! -e "$AF_MARK"
+echo adb > "$T/props/sys.usb.config"; until_ aa_failed
+check "...adb turned on later and the patched adbd doesn't run: Aqara's is put back" aa_failed
+aastop; rm -f "$AF_MARK"; aa GWA_AA_LIVE="$AA/adbd" >/dev/null
+echo none > "$T/props/sys.usb.config"; echo stopped > "$T/props/init.svc.adbd"; rm -f /data/s1kiosk/radio/adbd-auth-watch
+aabg; until_ test -s /data/s1kiosk/radio/adbd-auth-watch; echo running > "$T/props/init.svc.adbd"; echo adb > "$T/props/sys.usb.config"; sleep 6
+check "adb turned on later and the patched adbd runs: the module stays" test -e "$AM" -a ! -e "$AF_MARK"
+aastop
+# The agent can run again in the same process (after a radio flash): a watch still waiting leaves to the newer one.
+echo none > "$T/props/sys.usb.config"; echo stopped > "$T/props/init.svc.adbd"; rm -f /data/s1kiosk/radio/adbd-auth-watch
+aabg; until_ test -s /data/s1kiosk/radio/adbd-auth-watch; echo newer > /data/s1kiosk/radio/adbd-auth-watch; sleep 3
+echo adb > "$T/props/sys.usb.config"; sleep 6
+check "a watch waiting for adb leaves when a newer one took over" test -e "$AM" -a ! -e "$AF_MARK"
+aastop; echo none > "$T/props/sys.usb.config"; aa GWA_AA_LIVE="$AA/adbd.fixed" GWA_AA_LLIVE="$AA/lib.fixed" >/dev/null; until_ no_agent
+check "...and when the agent is gone" no_agent
+echo adb > "$T/props/sys.usb.config"; echo running > "$T/props/init.svc.adbd"
 echo off > "$T/props/persist.glassworks.adb_auth"; st=$(aa GWA_AA_LIVE="$AA/adbd.fixed")
 check "the undo (persist.glassworks.adb_auth=off): the module goes, from the next restart" test ! -e "$AM" -a "$st" = "off after a restart"
 st=$(aa GWA_AA_LIVE="$AA/adbd"); check "...then off" test "$st" = off

@@ -188,6 +188,15 @@ GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_BOOT="$T/bo
 eq "update: installs using boot glassworks_frame.sh" "$?" 0
 eq "update: status reports updated versionCode" "$(prop sys.glassworks.update.status)" "ok: com.example.panel 100 -> 101"
 
+# A newer update that stopped the last one's compile and is refused itself (#1201): no compile follows, so its status says so.
+upd_refused() { rm -f "$T/data/files/update/pending.apk"; ln -s /etc/hosts "$T/data/files/update/pending.apk"; setp sys.glassworks.compile.status "$1"
+  GWU_DATA="$T/data" GWU_STAGE="$T/stage/update" GWU_RESTART_WAIT=0 GW_BOOT="$T/boot" "$SH" "$FA_DIR/glassworks_update.sh" >/dev/null 2>&1
+  prop sys.glassworks.compile.status; }
+eq "update refused after it stopped a compile: the compile's status says so" "$(upd_refused "skipped: a newer update was requested")" "skipped: the newer update was refused"
+has "update refused after it stopped a compile: the update's own status is the error" "$(prop sys.glassworks.update.status)" "error: files/update/pending.apk is a symlink"
+eq "update refused otherwise: a finished compile's result stays" "$(upd_refused "ok: speed-profile, versionCode 101, 70 s")" "ok: speed-profile, versionCode 101, 70 s"
+rm -f "$T/data/files/update/pending.apk"; printf 'apk-payload' > "$T/data/files/update/pending.apk"
+
 # Works from signed bundle's services/frame.sh even when boot dir lacks glassworks_frame.sh (existing boot images)
 mkdir -p "$T/signed-bundle/services"
 cp "$T/boot/glassworks_frame.sh" "$T/signed-bundle/services/frame.sh"
@@ -723,6 +732,72 @@ mock chown 'printf "%s\n" "$*" >> "$T/chown.log"; case "$1" in system:shell) exi
   adb_build "" "QAAAAnewkey host@test"
 '
 has "adb folder: adb_build falls back to 1000:2000 for key folder" "$(grep -x "1000:2000 $T/adb" "$T/chown.log" 2>/dev/null)" "1000:2000 $T/adb"
+rm -rf "$T"
+
+# 4e4. Every key that has access is on Manage's list, whatever its computer is called. adbd cuts a key line at a space or
+# a tab and ignores a carriage return, so those are keys too; a name the app can't show is left out, not the key.
+fresh
+mkey() { python3 -c 'import base64, sys; s=int(sys.argv[1]); print(base64.b64encode(b"\x40\x00\x00\x00" + bytes((s * 7 + i) % 256 for i in range(520))).decode())' "$1"; }
+KA=$(mkey 1); KL=$(mkey 2); KT=$(mkey 3); KC=$(mkey 4); KX=$(mkey 5); KP=$(mkey 6); KN=$(mkey 7); KE=$(mkey 8)
+N64=$(printf 'a%.0s' $(seq 64)); export KA KL KT KC KX KP KN KE N64
+mkdir -p "$T/adb"
+{ printf '%s José@PC\n' "$KA"; printf '%s %sb\n' "$KL" "$N64"; printf '%s\ttab@pc\n' "$KT"; printf '%s\r\n' "$KC"
+  printf '%s \033[31mred@pc\n' "$KX"; printf '%s ana@laptop\n' "$KP"; printf '%s %s\n' "$KN" "$N64"; printf '%s\n' "$KE"; echo "not-a-key me@laptop"; } > "$T/adb/adb_keys"
+adblib() { "$SH" -c 'DIR="$T/agent"; BOOT="$T/boot"; PUB_DIR="$T/pub"; GWA_ADB_KEYS="$T/adb/adb_keys"; GWA_ADB_SETTLE=0
+  . "'"$FA_DIR"'/glassworks_agent_lib.sh"; '"$1"; }
+listed() { grep -c "^added [0-9A-F:]* $1\$" "$T/pub/adb-keys"; }
+adblib 'adb_list force'
+eq "adb names: all 8 keys are listed, and nothing else" "$(wc -l < "$T/pub/adb-keys" | tr -d ' ')" 8
+eq "adb names: a name with an accent: listed, without the name" "$(listed "$KA")" 1
+eq "adb names: a 65 letter name: listed, without the name" "$(listed "$KL")" 1
+eq "adb names: a tab before the name: listed with it" "$(listed "$KT tab@pc")" 1
+eq "adb names: a carriage return at the end: listed" "$(listed "$KC")" 1
+eq "adb names: control characters in the name: listed, without the name" "$(listed "$KX")" 1
+eq "adb names: a plain name is kept" "$(listed "$KP ana@laptop")" 1
+eq "adb names: a 64 letter name is kept" "$(listed "$KN $N64")" 1
+eq "adb names: a key without a name is listed" "$(listed "$KE")" 1
+cp "$T/adb/adb_keys" "$T/before"
+adblib 'adb_remove 1 "$(adb_fp "$KP ana@laptop")"'
+eq "adb names: removing one key leaves every other line as it was" "$(cat "$T/adb/adb_keys")" "$(grep -v ana@laptop "$T/before")"
+adblib 'for k in "$KA" "$KL" "$KT" "$KC" "$KX"; do adb_remove 2 "$(adb_fp "$k")"; cat "$PUB_DIR/adb-result"; done > "$T/removed"'
+eq "adb names: each of them can be removed" "$(sort -u "$T/removed")/$(wc -l < "$T/removed" | tr -d ' ')" "2 ok removed/5"
+eq "adb names: ...and is gone, the others as they were" "$(cat "$T/adb/adb_keys")" "$(tail -n 3 "$T/before")"
+adblib 'adb_heard "$(date +%s).100  100  900 D AdbDebuggingManager: Received public key: $KA José@PC"; cut -d" " -f3- "$PUB_DIR/adb-asking" > "$T/asked"'
+eq "adb names: a computer with an accent in its name can ask" "$(cat "$T/asked")" "$KA"
+adblib 'adb_heard "$(date +%s).200  100  900 D AdbDebuggingManager: Received public key: $KL ${N64}b"; cut -d" " -f3- "$PUB_DIR/adb-asking" > "$T/asked"'
+eq "adb names: ...so can one with 65 letters" "$(cat "$T/asked")" "$KL"
+mkdir -p "$T/boot"; printf '%s José@PC\n' "$KA" > "$T/boot/glassworks_adb_keys"
+adblib adb_restore
+eq "adb names: the installer's key goes back in whatever its name" "$(tail -n 1 "$T/adb/adb_keys")" "$KA"
+rm -rf "$T"
+
+# 4e5. A question that arrives while an Allow is being answered isn't lost, and Android's dialog for it isn't closed.
+fresh
+mkdir -p "$T/adb"; : > "$T/adb/adb_keys"
+# Android's answer to one computer; meanwhile the follower hears another one, as it does in its own process.
+mock service '[ -f "$T/late" ] || exit 0; read -r f k < "$T/late"; rm -f "$T/late"; n=$(date +%s)
+printf "%s.500 %s %s\n" "$n" "$f" "$k" > "$T/agent/adb-asking"; printf "%s %s %s\n" "$n" "$f" "$k" > "$T/pub/adb-asking"'
+mock dumpsys 'case "$1" in power) echo "  mWakefulness=Awake" ;; window) echo "  mCurrentFocus=Window{1 u0 com.android.systemui/com.android.systemui.usb.UsbDebuggingActivity}" ;; esac'
+mock input 'echo "$*" >> "$T/input.log"'
+FA=$(adblib 'adb_fp "$KA"'); FB=$(adblib 'adb_fp "$KP"'); export FA FB
+for how in allow once; do
+  : > "$T/adb/adb_keys"; rm -f "$T/agent/adb-dialog" "$T/input.log"; echo "$FB $KP ana@laptop" > "$T/late"
+  once=""; [ $how = allow ] || once=once
+  adblib 'printf "%s.100 %s %s\n" "$(date +%s)" "$FA" "$KA" > "$ADB_ASK"; adb_allow 7 "$FA" '"$once"'; adb_dialog_close'
+  has "adb question during '$how': the first computer is answered" "$(cat "$T/pub/adb-result")" "7 ok "
+  eq "adb question during '$how': the new one is still asking" "$(cut -d' ' -f2- "$T/agent/adb-asking" 2>/dev/null)" "$FB $KP ana@laptop"
+  eq "adb question during '$how': ...and on the page" "$(cut -d' ' -f2- "$T/pub/adb-asking")" "$FB $KP ana@laptop"
+  eq "adb question during '$how': its dialog is left open" "$(cat "$T/input.log" 2>/dev/null)" ""
+  eq "adb question during '$how': nothing left behind" "$(ls "$T/agent" | grep -c 'adb-asking\.')" 0
+done
+# One that arrives after the answered record is gone, before the page's copy is emptied: published again.
+adblib 'printf "%s.100 %s %s\n" "$(date +%s)" "$FA" "$KA" > "$ADB_ASK"
+  adb_put() { cat > "$PUB_DIR/$1"; [ -f "$T/once" ] && return 0; : > "$T/once"; echo "1800000000.250 $FB $KP ana@laptop" > "$ADB_ASK"; }
+  adb_answered "$FA"'
+eq "adb question while the page is emptied: published again, in whole seconds" "$(cat "$T/pub/adb-asking")" "1800000000 $FB $KP ana@laptop"
+adblib 'printf "%s.100 %s %s\n" "$(date +%s)" "$FA" "$KA" > "$ADB_ASK"; adb_allow 8 "$FA"; adb_dialog_close'
+eq "adb Allow with nobody else asking: no longer asking" "$(ls "$T/agent" | grep -c '^adb-asking')/$(wc -c < "$T/pub/adb-asking" | tr -d ' ')" 0/0
+eq "adb Allow with nobody else asking: Android's dialog is closed" "$(cat "$T/input.log" 2>/dev/null)" "keyevent 4"
 rm -rf "$T"
 
 # 4f. SELinux labeling of $PUB_DIR (Android 10+ Enforcing: untrusted_app can open system_file, not system_data_file)
