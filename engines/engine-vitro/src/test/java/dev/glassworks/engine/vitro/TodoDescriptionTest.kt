@@ -255,7 +255,7 @@ class TodoDescriptionTest {
 
     @Test
     fun aLinkOutOfHomeAssistantIsTextThatLooksLikeOne() {
-        for (href in listOf("https://example.com/filters", "//example.com/filters", "javascript:alert(1)", "mailto:a@example.com", "filters")) {
+        for (href in listOf("https://example.com/Upper%20floor", "https://example.com/?a=1&b=2", "#other", "//example.com/filters", "javascript:alert(1)", "mailto:a@example.com", "filters")) {
             // Raw HTML too: Markdown drops some of these by itself.
             for (md in listOf("See the [spec sheet]($href) first", "See the <a href=\"$href\">spec sheet</a> first")) {
                 val card = card(md)

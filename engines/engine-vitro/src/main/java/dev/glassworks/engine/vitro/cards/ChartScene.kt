@@ -49,7 +49,7 @@ class ChartScene {
         val border: Float = 0f,
     ) {
         /** What's drawn: [text], led by a right-to-left mark when [rtl], which sets the paragraph's direction. */
-        val drawn: String get() = if (rtl) "\u200F$text" else text
+        val drawn: String = if (rtl) "\u200F$text" else text
     }
 
     /** Where its series are drawn, for a touch on it. */

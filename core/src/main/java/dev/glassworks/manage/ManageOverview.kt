@@ -117,16 +117,20 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
 
         /** [theme]'s two lights as the lamp and the switches draw them (lamp.css): bright on night, its deeper ones by day. */
         fun lights(theme: Themes.Theme): String {
+            return ":root{${night(theme.dark.a, theme.dark.b)}}@media (prefers-color-scheme:light){:root{${day(theme.light.a, theme.light.b)}}}\n"
+        }
+
+        /** Two lights as variables, `--a` and on, each name with [prefix] in front. A theme's own ground is for the panel: the page's is night. */
+        fun night(a: Int, b: Int, prefix: String = "") = vars(Themes.Palette(a, b, Themes.GLASSWORKS.dark.ground), prefix)
+
+        /** The same by day. */
+        fun day(a: Int, b: Int, prefix: String = "") = vars(Themes.Palette(a, b, Themes.GLASSWORKS.light.ground), prefix)
+
+        private fun vars(p: Themes.Palette, x: String): String {
             fun rgb(c: Int) = "${c shr 16 and 255},${c shr 8 and 255},${c and 255}"
-            fun vars(p: Themes.Palette): String {
-                val a = p.readable(p.a)
-                val b = p.readable(p.b)
-                return "--a:${rgb(a)};--b:${rgb(b)};--pa:${rgb(Themes.mix(a, WHITE, PALE))};--pb:${rgb(Themes.mix(b, WHITE, PALE))}"
-            }
-            // A theme's own ground is for the panel: the page's is night or day.
-            val night = Themes.Palette(theme.dark.a, theme.dark.b, Themes.GLASSWORKS.dark.ground)
-            val day = Themes.Palette(theme.light.a, theme.light.b, Themes.GLASSWORKS.light.ground)
-            return ":root{${vars(night)}}@media (prefers-color-scheme:light){:root{${vars(day)}}}\n"
+            val a = p.readable(p.a)
+            val b = p.readable(p.b)
+            return "--${x}a:${rgb(a)};--${x}b:${rgb(b)};--${x}pa:${rgb(Themes.mix(a, WHITE, PALE))};--${x}pb:${rgb(Themes.mix(b, WHITE, PALE))}"
         }
 
         private const val WHITE = 0xffffffff.toInt()

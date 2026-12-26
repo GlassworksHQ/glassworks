@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.FlexMinWidth
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
@@ -157,6 +158,9 @@ internal class FloorplanLayout(
             val cx = FloorplanGeom.placeX(w, dp, c.measuredWidth, p.offsets.left, p.offsets.right, p.widthSize, rtl)
             val cy = FloorplanGeom.placeY(h, dp, c.measuredHeight, p.offsets.top, p.offsets.bottom)
             val tr = p.transform
+            if (tr?.none == true && p.heightSize == null && p.offsets.bottom == null && p.offsets.top != null &&
+                placeLabel(c, cx, p.offsets.top, originY, dp)
+            ) continue
             if (tr == null) {
                 val l = (cx - c.measuredWidth / 2f).roundToInt()
                 val t = ExactOrigin.snap(originY, (cy - c.measuredHeight / 2f).toDouble())
@@ -173,6 +177,27 @@ internal class FloorplanLayout(
                 c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
             }
         }
+    }
+
+    /** A label with transform:none has independently snapped edges, not a fixed whole-pixel height (#4605). */
+    private fun placeLabel(child: View, x: Float, offset: ElementOffset, origin: Float, dp: Float): Boolean {
+        val content = (child as? ElementBox)?.content ?: child
+        val label = (content as? StateLabelView)?.label as? ElementLabel ?: return false
+        if (label.visibility != VISIBLE || label.measuredHeight != label.naturalHeightPx.roundToInt()) return false
+        val exact = exactHeightPx.takeIf { kotlin.math.abs(it - height) < 1f } ?: height.toFloat()
+        val y = when (offset) {
+            is ElementOffset.Px -> offset.css * dp.toDouble()
+            is ElementOffset.Percent -> {
+                val units = GeckoTextCut.appUnitsPerDevPx(dp)
+                kotlin.math.floor(exact.toDouble() * units * offset.frac) / units
+            }
+        }
+        val l = x.roundToInt()
+        val t = ExactOrigin.snap(origin, y)
+        val b = ExactOrigin.snap(origin, y + label.naturalHeightPx + (child.measuredHeight - label.measuredHeight))
+        child.layout(l, t, l + child.measuredWidth, b)
+        label.alignLine(ExactOrigin.fraction(origin + y))
+        return true
     }
 
     /** Whose touch it is, for the elements HA routes ([PictureElementsTouch]). */

@@ -26,6 +26,19 @@ describe('run-node.ts --dry-run', () => {
     expect((await run([])).code).toBe(2);
   });
 
+  it.each([
+    ['--undo', '--install'],
+    ['--install', '--undo'],
+    ['--plan', '--install'],
+    ['--undo', '--plan'],
+  ])('rejects %s with %s before contacting the device', async (first, second) => {
+    const tablet = new FakeAndroid({});
+    const output: string[] = [];
+    expect(await cli([first, second, '--dry-run'], (line) => output.push(line), tablet)).toBe(2);
+    expect(output.join('\n')).toMatch(/^usage:/);
+    expect(tablet.cmds).toEqual([]);
+  });
+
   const plan = async (p: PanelShell) => { const out: string[] = []; await cli(['--plan', '--dry-run'], (l) => out.push(l), p); return JSON.parse(out.join('\n')) as { home: string }; };
 
   it('--plan on Android 6 reads HOME from the "Always" pick, without `cmd`', async () => {

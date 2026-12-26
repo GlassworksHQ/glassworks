@@ -143,11 +143,18 @@ object MdHtml {
                 continue
             }
             val attrs = LinkedHashMap<String, String>()
+            // The browser keeps the first attribute, even if xss reduced it to a bare href or src.
+            var rejectedUrl: String? = null
             ATTR.findAll(m.groupValues[3]).forEach { a ->
                 val key = a.groupValues[1].lowercase(Locale.ROOT)
-                if (key in allowed && key !in attrs) {
+                if (key in allowed && key !in attrs && key != rejectedUrl) {
                     val v = a.groupValues[2].ifEmpty { a.groupValues[3].ifEmpty { a.groupValues[4] } }
-                    attrs[key] = decodeEntities(v)
+                    if (key == "src" || key == "href") {
+                        val url = safeUrl(v)
+                        if (url == null) rejectedUrl = key else attrs[key] = url
+                    } else {
+                        attrs[key] = decodeEntities(v)
+                    }
                 }
             }
             // Implied end tags and table structure, as the HTML parser builds them.
@@ -179,6 +186,26 @@ object MdHtml {
         }
         flushText()
         return root
+    }
+
+    private val URL_PREFIXES = listOf("http://", "https://", "mailto:", "tel:", "data:image/", "ftp://", "./", "../", "#", "/")
+
+    private val URL_NUMBER = Regex("""&#([a-zA-Z0-9]*);?""")
+    private val URL_COLON = Regex("&colon;?", RegexOption.IGNORE_CASE)
+    private val URL_SPACE = Regex("""&newline;?|[\x00-\x1F]""", RegexOption.IGNORE_CASE)
+
+    /** xss safeAttrValue checks the prefix before the browser decodes named entities such as &nbsp;. */
+    private fun safeUrl(value: String): String? {
+        val numeric = URL_NUMBER.replace(value) { match ->
+            val code = match.groupValues[1]
+            val hex = code.startsWith("x", ignoreCase = true)
+            val radix = if (hex) 16 else 10
+            val digits = if (hex) code.drop(1) else code
+            val number = digits.takeWhile { it.digitToIntOrNull(radix) != null }.toIntOrNull(radix)
+            number?.toChar()?.toString() ?: match.value
+        }
+        val url = URL_SPACE.replace(URL_COLON.replace(numeric, ":"), " ").trim()
+        return if (URL_PREFIXES.any { url.startsWith(it) }) decodeEntities(url) else null
     }
 
     private val NAMED_ENTITIES = mapOf(
