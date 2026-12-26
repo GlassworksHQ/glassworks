@@ -4,6 +4,7 @@
 
 package dev.glassworks.settings
 
+import android.app.Activity
 import android.app.Application
 import android.graphics.Rect
 import android.view.KeyEvent
@@ -20,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -44,19 +46,24 @@ class PinSquareTest {
     private fun lock() = PinLock(app.getSharedPreferences("pin-square", 0), elapsed = { uptime }).apply { set("2580") }
     private val dp get() = app.resources.displayMetrics.density
 
+    /** On a window, as its answers come through it. */
+    private fun pad() = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> PinPad(a).also(a::setContentView) }
+
     private fun PinPad.kids() = List(childCount) { getChildAt(it) }.filter { it !== light && it.visibility == View.VISIBLE }
     private fun PinPad.texts() = kids().filterIsInstance<TextView>().filter { it.text.isNotBlank() }
     private fun PinPad.says(words: String) = texts().any { it.text.toString() == words }
     private fun PinPad.name() = texts().filter { it.text.length > 1 && !it.isClickable }.maxBy { it.textSize }
     private fun PinPad.line() = texts().filter { it.text.length > 1 && !it.isClickable }.firstOrNull { it !== name() }
     private fun PinPad.dots() = kids().firstOrNull { it !is TextView }
-    private fun PinPad.keys() = kids().filterIsInstance<TextView>().filter { it.isClickable && it.accessibilityClassName == android.widget.Button::class.java.name && it.width == it.height }
+    private fun PinPad.round() = kids().filterIsInstance<TextView>().filter { it.isClickable && it.accessibilityClassName == android.widget.Button::class.java.name && it.text.length <= 1 }
+    /** The way back comes first, then the twelve keys. */
+    private fun PinPad.keys() = round().drop(1)
     private fun PinPad.type(digits: String) = digits.forEach { key(KeyEvent.KEYCODE_0 + (it - '0')) }
 
     private fun PinPad.settle(px: Int) {
         val until = System.currentTimeMillis() + 10_000
         do {
-            ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS)
             Thread.sleep(3)
         } while (busy && System.currentTimeMillis() < until)
         val exactly = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
@@ -85,7 +92,8 @@ class PinSquareTest {
         val first = pad.keys().minOf { it.top }
         // Beside the keys, on the smallest, nothing stands over them.
         for (v in listOfNotNull(pad.line(), pad.dots())) if (v.right > pad.keys().minOf { it.left }) assertTrue("$state: ${(first - v.bottom) / dp} dp over the keys", first - v.bottom >= 12 * dp - 1)
-        for (k in pad.keys()) assertTrue("$state: a key or the way back is ${k.width / dp} dp", k.width >= 48 * dp - 1)
+        assertEquals("$state: the keys", 12, pad.keys().size)
+        for (k in pad.round()) assertTrue("$state: a key or the way back is ${k.width / dp} dp", k.width >= 48 * dp - 1)
     }
 
     private fun words(v: View) = (v as? TextView)?.text?.ifBlank { null } ?: v.contentDescription ?: v.javaClass.simpleName
@@ -95,7 +103,7 @@ class PinSquareTest {
             Language.setProfile(tag)
             for ((address, home) in listOf(null to true, "homeassistant.local:8099" to true, null to false)) {
                 val lock = lock()
-                val pad = PinPad(app)
+                val pad = pad()
                 pad.ask(lock, address, home, opened = {}, canceled = {})
                 pad.settle(px)
                 check(pad, px, "$tag, asked")
@@ -118,7 +126,7 @@ class PinSquareTest {
                 lock.clear()
             }
             for (set in listOf(false, true)) {
-                val pad = PinPad(app)
+                val pad = pad()
                 var refuse: String? = settingsText("settings.pin.noWayBack")
                 pad.choose(SettingsItem.SignIn("PIN", { set }, { "" }, digits = PinLock.LENGTH) { _, done -> done(refuse) }) {}
                 pad.settle(px)
@@ -145,7 +153,7 @@ class PinSquareTest {
 
     /** The wait is said once as it starts, not every second; the way back says where it goes. */
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun aReaderHearsTheWaitOnceAndTheArrowSaysWhereItGoes() {
-        val pad = PinPad(app)
+        val pad = pad()
         pad.ask(lock(), null, home = true, opened = {}, canceled = {})
         pad.settle(480)
         assertTrue(pad.kids().any { it.isClickable && it.contentDescription == settingsText("settings.nav.dashboardLabel") })
