@@ -257,12 +257,27 @@ class AutoBrightnessTest {
         val screen = start()
         light.room(200f)
         val there = screen.brightness
-        repeat(50) { light.room(if (it % 2 == 0) 206f else 194f); advance(200) }
+        repeat(50) { light.room(if (it % 2 == 0) 224f else 176f); advance(200) }
         assertEquals("one value: $sent", 1, sent.size)
         assertEquals(there, screen.brightness, 0f)
         light.room(400f)
         advance(5_000)
         assertTrue(screen.brightness > there + 0.05f)
+    }
+
+    /** A slow dusk comes in steps too small to follow one by one, and still ends at the darkest. */
+    @Test fun aSlowDuskEndsAtTheDarkest() {
+        val screen = start()
+        light.room(0.3f)
+        assertTrue(screen.brightness > 0.13f)
+        light.room(0.15f)
+        assertStill("too little to follow")
+        light.room(0f)
+        advance(5_000)
+        assertEquals(0.1f, screen.brightness, 0f)
+        repeat(20) { light.room(if (it % 2 == 0) 0.2f else 0f); advance(200) }
+        assertEquals("and a flicker near the dark doesn't move it", 0.1f, screen.brightness, 0f)
+        assertStill("dark")
     }
 
     @Test fun stoppingMidwayLeavesNothingBehind() {

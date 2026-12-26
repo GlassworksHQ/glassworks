@@ -361,7 +361,7 @@ class ScreenBehaviourPinTest {
         h.setClock(12, 0)
         h.start()
         h.light(0f)
-        h.light(0.05f)
+        h.light(0.2f)
         h.advance(5_000)
         assertEquals(1, h.brightnessCalls.size)
         assertEquals(0.1f, h.brightness, 1e-6f)

@@ -118,8 +118,10 @@ class ScreenPolicy(
          */
         const val EASE_MS = 400L
         private const val EASE_SHARE = 0.3f
-        /** A target this close to the brightness isn't worth a change: a flickering reading would keep it moving. */
+        /** This close to the target, the next step is the last and goes all the way. */
         private const val EASE_MIN = 0.01f
+        /** Once there, a target this close isn't worth leaving for: a flickering reading would keep it moving. */
+        private const val EASE_START = 0.033f
 
         /** The most automatic brightness may reach: [max], or full while something [held] the screen. */
         fun brightnessCap(held: Boolean, max: Float): Float = if (held) 1f else max
@@ -1039,17 +1041,14 @@ class ScreenPolicy(
 
     /** On the way to the room's level: [ease] is due. Main thread. */
     private var easing = false
-    private val ease = Runnable {
-        easing = false
-        updateBrightness()
-    }
+    private val ease = Runnable { updateBrightness(stepping = true) }
 
     private fun stopEasing() {
         easing = false
         handler.removeCallbacks(ease)
     }
 
-    private fun updateBrightness(immediate: Boolean = false) {
+    private fun updateBrightness(immediate: Boolean = false, stepping: Boolean = false) {
         if (!prefs.autoBrightness || lux.isNaN()) {
             stopEasing()
             val manual = if (prefs.autoBrightness) -1f else prefs.manualBrightness.let { if (it > 0f) it else -1f }
@@ -1065,11 +1064,15 @@ class ScreenPolicy(
         // 0 lux -> min, ~1000 lux -> max, logarithmic in between.
         val t = (log10(lux.coerceAtLeast(0f) + 1f) / 3f).coerceIn(0f, 1f)
         val target = min + (max - min) * t
-        val jump = immediate || brightness < 0f || !screenOn
-        if (easing && !jump) return // the next step goes toward the new target
-        stopEasing()
         val left = target - brightness
-        if (brightness >= 0f && abs(left) <= EASE_MIN) return
+        val jump = immediate || brightness < 0f || !screenOn
+        if (!jump && !stepping) {
+            if (easing) return // the next step goes toward the new target
+            // The darkest and the brightest are always reached, also from close by and bit by bit.
+            if (abs(left) <= EASE_START && t > 0f && t < 1f) return
+        }
+        stopEasing()
+        if (left == 0f) return
         // The last step goes all the way: a share of what's left never gets there.
         val arrives = jump || abs(left) * (1f - EASE_SHARE) <= EASE_MIN
         brightness = if (arrives) target else brightness + left * EASE_SHARE
