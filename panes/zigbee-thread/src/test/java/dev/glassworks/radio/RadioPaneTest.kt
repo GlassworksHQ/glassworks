@@ -9,6 +9,8 @@ import android.content.Context
 import dev.glassworks.platform.AppBuild
 import android.app.Application
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.SetupCard
+import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.PanelEvent
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -241,12 +243,57 @@ class RadioPaneTest {
     private fun definition() = RadioDefinition(RadioPrefs(app.getSharedPreferences("radio-test", Context.MODE_PRIVATE)), { false }, object : RadioReadout {
         override fun controller() = pane.radio
         override fun mode() = pane.radio.mode
-        override fun facts(): RadioFollowUp.Facts? = null
+        override fun facts() = RadioFollowUp.Facts(pane.radio.mode, "ok thread_router: ready to join", HelperFacts(true, 4),
+            ZigbeeStack.AQARA, pane.radio.threadStored(), null, haBase(), panelIp())
         override fun haBase() = "http://homeassistant.local:8123"
         override fun panelIp() = "192.0.2.10"
     }, running, threadJoin = { join }, signedIn = { true })
 
     private val dataset get() = java.io.File(tmp.root, RadioHelper.DATASET_FILE)
+
+    @Test fun aNetworkStoredDuringAnAutomaticJoinIsLeftAlone() {
+        props.props[RadioHelper.PROP_THREAD_STORED] = "no"
+        props.props[RadioHelper.PROP_MODE] = RadioMode.THREAD_ROUTER.id
+        props.props[RadioHelper.PROP_STATUS] = "ok thread_router: ready to join: waiting for a Thread dataset"
+        pane.start()
+        join.deliver = HaAuth.threadJoin.deliver
+        val d = definition()
+        val card = object : SetupCard, SetupHost {
+            lateinit var go: () -> Unit
+            override val preview = false
+            override fun redraw() {}
+            override fun next() = error("the follow-up stays")
+            override fun title(text: String) {}
+            override fun body(text: String?) {}
+            override fun status(text: String?, tone: SetupCard.Tone) {}
+            override fun qr(url: String?) {}
+            override fun content(view: android.view.View?) {}
+            override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) { go = onClick }
+            override fun secondary(text: String?, onClick: () -> Unit) {}
+            override fun tightButtons() {}
+        }
+        val screen = d.step.screen(app, card)
+        screen.bind(card, true)
+        card.go()
+        val until = System.nanoTime() + 10_000_000_000L
+        while (!d.followUpOpen && System.nanoTime() < until) {
+            Thread.sleep(10)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
+        }
+        assertTrue(d.followUpOpen)
+        screen.bind(card, false)
+        assertEquals(1, queued.size)
+        props.props[RadioHelper.PROP_THREAD_STORED] = "yes"
+        pane.radio.refresh()
+        assertEquals(true, pane.radio.threadStored())
+        queued.single().run()
+        assertFalse("the late answer must not be handed to the helper", dataset.exists())
+        assertTrue(join.state is ThreadJoin.State.Idle)
+        queued.clear()
+        d.run(RadioFollowUp.Request.Act(RadioFollowUp.Action.THREAD_JOIN_HA), "settings", {}, {})
+        queued.single().run()
+        assertTrue("an explicit join is still allowed", dataset.exists())
+    }
 
     @Test fun aJoinThatIsStillWantedReachesTheRadio() {
         pane.start()
