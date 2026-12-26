@@ -6,13 +6,13 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
+import dev.glassworks.ui.Mockup
 import org.robolectric.RuntimeEnvironment
 import dev.glassworks.s1.frame.TestFrames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -38,7 +38,7 @@ class SetupNoTouchTest {
         step: String, frame: Frame, wifi: WifiSetupStatus.Snapshot = online, panelIp: String? = ip, done: Set<String> = emptySet(),
         signedIn: Boolean = false, setUp: (SetupOverlay) -> Unit = {},
     ): SetupOverlay {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = SetupOverlay(a, frame).also(setUp)
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(model(step, wifi, panelIp, done, signedIn))
@@ -172,7 +172,7 @@ class SetupNoTouchTest {
         val tethering = HotspotStep.card(
             SetupHotspot.View.Off(null, dev.glassworks.platform.HotspotFailure.TETHERING_ON), HotspotPermission.Step.Ready, null,
         )
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = SetupOverlay(a, theMirror())
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = offline, haUrl = null, haSource = "",

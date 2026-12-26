@@ -41,6 +41,9 @@ class GeckoPinHarness(
     val controller: ActivityController<out MainActivity>
 
     init {
+        // Robolectric's native code looks up Java's buffers once, for the first bitmap filled from one. When that is the light's
+        // own thread (Uplight), it now and then doesn't find them and ends the whole test run.
+        android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).copyPixelsFromBuffer(java.nio.ByteBuffer.allocate(4))
         GeckoShadows.reset()
         shadows()
         Dashboards::class.java.getDeclaredField("latest").apply { isAccessible = true }.set(null, null)

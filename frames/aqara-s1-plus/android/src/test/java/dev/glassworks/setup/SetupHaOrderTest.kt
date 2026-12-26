@@ -5,7 +5,6 @@ import dev.glassworks.frame.Frame
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -44,7 +43,7 @@ class SetupHaOrderTest {
     private fun check(frame: (android.content.Context) -> Frame, expected: Map<String, Pair<String, String>>) {
         for ((name, i) in HaOrderCases.all) {
             val (step, title) = expected.getValue(name)
-            val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val a = Mockup.activity()
             val f = frame(a)
             val s = HaOrderCases.screen(a, f, i)
             assertEquals(name, step, SetupState.decide(HaOrderCases.inputs(i, f.input)).step)
@@ -56,7 +55,7 @@ class SetupHaOrderTest {
 
     /** "There it is" comes once, before the first sign-in: one tap, and the code is there. */
     @Test fun thatsMyHomeLeadsToTheCode() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
         SetupEyes.tap(s, "That's my home")
         assertEquals(texts(s).toString(), true, "Scan to sign in" in texts(s))
@@ -66,7 +65,7 @@ class SetupHaOrderTest {
 
     @Test fun continueOnAnAddItDoneBeforeTheSignInGoesBackToSignIn() {
         // Home Assistant added the panel first: Add it is done but Panes isn't open yet, so Continue returns to Sign in.
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         SetupEyes.tap(s, "That's my home")
         SetupEyes.tap(s, "Back") // to Wi-Fi, which is done, and on again
@@ -77,7 +76,7 @@ class SetupHaOrderTest {
 
     /** The page shows its login behind "There it is", so Sign in comes first after all: the scene stays as it is. */
     @Test fun aStepThatChangesUnderAMomentDoesntDrawItAnew() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
         a.setContentView(s, android.view.ViewGroup.LayoutParams(-1, -1))
         s.page = { SetupOverlay.PageState.LOADING }
@@ -94,10 +93,10 @@ class SetupHaOrderTest {
     /** Android makes the screen again when Glassworks becomes the home screen: it's in the home's light, not the brand's. */
     @Test fun aScreenMadeAgainKeepsTheLight() {
         try {
-            val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val a = Mockup.activity()
             HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
                 .greet("Alex Rivera", dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"))
-            val b = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val b = Mockup.activity()
             val again = HaOrderCases.screen(b, TestFrames.s1(), HaOrderCases.all.toMap().getValue("both"))
             assertEquals(dev.glassworks.ui.SetupLight.of("#fbbf6b", "#2dd4bf"), again.lampColors)
         } finally { dev.glassworks.ui.SetupLight.now = dev.glassworks.ui.SetupLight.BRAND }
@@ -108,7 +107,7 @@ class SetupHaOrderTest {
      * login page: "Add it in Home Assistant" doesn't flash by before the code. A page that did have a session goes on to it.
      */
     @Test fun addItDoesntFlashByWhileThePageSettles() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("neither"))
         s.page = { SetupOverlay.PageState.LOADING }
         val m = s.model!!
@@ -126,7 +125,7 @@ class SetupHaOrderTest {
 
     /** A page with a session of its own goes on, and stays there when the page loads again. */
     @Test fun aPageThatLoadsAgainTakesNothingBack() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         val m = s.model!!.let { it.copy(step = SetupFlow.PANES, done = it.done + SetupFlow.SIGNIN) }
         s.render(m) // drawn, and it asked for nothing
@@ -141,7 +140,7 @@ class SetupHaOrderTest {
      * starts as the first time, and goes from Hi to the next step that asks, with Add it never on screen.
      */
     @Test fun afterAResetItStartsOverAndAddItNeverShows() {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = HaOrderCases.screen(a, TestFrames.s1(), HaOrderCases.all.toMap().getValue("added-not-signed-in"))
         assertEquals(texts(s).toString(), true, "There it is" in texts(s))
         val m = s.model!!

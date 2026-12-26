@@ -37,7 +37,7 @@ class SetupWaysBackTest {
     private val on = mutableMapOf("Voice" to true, "Music" to false, "Bluetooth proxy" to true)
 
     /** Every step setup can have, over a screen that draws them as the app does. */
-    private inner class Setup(offers: List<dev.glassworks.PanelExtensions.Offer> = TestShards.BOTH) {
+    private inner class Setup(offers: List<dev.glassworks.PanelExtensions.Offer> = TestShards.BOTH + TestShards.ELSES) {
         private val a = Mockup.activity()
         private val camera = CameraDefinition(PanePrefs(a).paneFile("camera"), granted = { true }).apply { switch.on = true }
         val radio = radioDefinition(a, FixedReadout(null, mode = RadioMode.ZIGBEE_TCP, haBase = "http://homeassistant.local:8123", panelIp = "192.0.2.10"))
@@ -199,6 +199,21 @@ class SetupWaysBackTest {
         Mockup.idle()
         assertTrue("it applies", s.holdsPanes && !back())
         release.countDown()
+    }
+
+    /** The panel's own shards were asked about with the panes. With no other there's nothing left to ask, so the arrow goes past it. */
+    @Test
+    fun whatWasAskedWithThePanesIsNotAskedAgain() {
+        val x = Setup(offers = TestShards.BOTH)
+        x.go(x.at(SetupFlow.PANES))
+        x.go().performClick()
+        x.settle()
+        assertTrue("answered", x.shards.left.isEmpty())
+        assertTrue("the rules never choose it then", ShardsStep(x.shards, { false }, {}).done())
+        x.go(x.at(ThisDeviceStep.ID))
+        x.back()
+        assertTrue(x.title(), x.title() != "Add a little extra?")
+        assertTrue("\"${x.title()}\" has a way back", x.hasBack())
     }
 
     /** Nothing to add: the arrow after it leads past it, not to an empty scene. */

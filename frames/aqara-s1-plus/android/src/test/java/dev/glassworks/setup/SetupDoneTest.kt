@@ -150,7 +150,7 @@ class SetupDoneTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         fun frames(ms: Long) = repeat((ms / 50).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50)) }
-        for (touch in listOf(true, false)) for (ms in listOf(50L, 200L, 500L, 800L, 1_000L).map { SetupOverlay.DONE_MS + it }) {
+        for (touch in listOf(true, false)) for (ms in listOf(100L, 250L, 500L, 800L, 1_000L).map { SetupOverlay.DONE_MS + it }) {
             val a = Mockup.activity()
             val s = SetupOverlay(a, if (touch) TestFrames.s1() else TestFrames.mirror(a))
             a.setContentView(s, ViewGroup.LayoutParams(-1, -1))

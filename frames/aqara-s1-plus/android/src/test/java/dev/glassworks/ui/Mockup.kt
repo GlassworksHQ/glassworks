@@ -44,7 +44,13 @@ object Mockup {
         fontScale?.let { org.robolectric.RuntimeEnvironment.setFontScale(it) }
     }
 
-    fun activity(): Activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    fun activity(): Activity { buffersReady(); return Robolectric.buildActivity(Activity::class.java).setup().get() }
+
+    /**
+     * Robolectric's native code looks up Java's buffers once, for the first bitmap filled from one. When that is Uplight's
+     * own thread, it now and then doesn't find them and ends the whole test run ("Class not found: java/nio/IntBuffer").
+     */
+    fun buffersReady() = android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888).copyPixelsFromBuffer(java.nio.ByteBuffer.allocate(4))
 
     fun <V : View> show(v: V): V {
         activity().setContentView(v, ViewGroup.LayoutParams(-1, -1))
