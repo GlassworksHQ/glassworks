@@ -237,6 +237,20 @@ class MushroomShellHeightTest {
                 assertEquals("$dpi dpi, in a slot, layout $layout", slot, baselines(filled))
             }
         }
+        // `layout: horizontal` keeps its own 10 px over and under, and stands in the middle of the whole slot.
+        for ((dpi, own, slot) in listOf(Triple(160, listOf(30, 48), listOf(68, 86)), Triple(213, listOf(39, 62), listOf(90, 113)), Triple(420, listOf(78, 123), listOf(179, 224)))) {
+            val ctx = at(dpi)
+            val beside = """$pad, "layout": "horizontal""""
+            val card = build(ctx, beside)
+            card.lay((324 * ctx.dp).toInt())
+            assertEquals("$dpi dpi, horizontal", (64 * ctx.dp + border(ctx.dp)).toDouble(), ExactHeight.of(card, card.measuredHeight), 0.02)
+            assertEquals("$dpi dpi, horizontal", own, baselines(card))
+            val filled = build(ctx, """$beside, "fill_container": true""")
+            val h = Math.round(140 * ctx.dp)
+            filled.measure(MeasureSpec.makeMeasureSpec((324 * ctx.dp).toInt(), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+            filled.layout(0, 0, filled.measuredWidth, h)
+            assertEquals("$dpi dpi, horizontal, in a slot", slot, baselines(filled))
+        }
         // `layout: vertical`: the 24 px icon in its 36, under 5 and 10 px.
         val ctx = at(160)
         val card = build(ctx, """$pad, "layout": "vertical"""")

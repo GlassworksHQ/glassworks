@@ -344,6 +344,9 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
             ctx.cardLayout == "grid" ||
             activeCardMod.fixedHeight.let { it != null && it != "auto" }
 
+    /** The padding in its column is mushroom-state-item's, which card_mod's comes on top of. */
+    override fun clearDefaultInnerPadding() = Unit
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // mushroom-card's `:host { margin: calc(-1 * var(--ha-card-border-width, 1px)) }` takes the variable, while
         // GeckoView draws the card's border floored to whole device px (1.5 -> 1 at density 1.5). The host then runs
