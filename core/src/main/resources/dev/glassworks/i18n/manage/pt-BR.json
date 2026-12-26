@@ -199,7 +199,6 @@
   "manage.overview.reloadStarted": "Recarregando o dashboard.",
   "manage.overview.restart": "Reiniciar o app",
   "manage.overview.restartStarted": "O app está reiniciando. O painel voltará a exibir o dashboard em alguns segundos.",
-  "manage.overview.running": "Em execução",
   "manage.overview.summary": "Ativos: {on} · Inativos: {off}",
   "manage.overview.update": "Verificar atualizações",
   "manage.overview.updateStarted": "Verificando atualizações. Veja o resultado no cartão de atualização do Home Assistant.",
