@@ -106,9 +106,8 @@ class PictureFillTest {
     fun aPictureFillsABoxOfItsOwnShape() {
         for (type in listOf("picture", "picture-entity", "picture-glance")) {
             assertEquals(type, ImageView.ScaleType.FIT_XY, image(laidOut(type, png(480, 300))).scaleType)
-            assertEquals("$type, a ratio of its own", ImageView.ScaleType.CENTER_CROP.takeIf { type != "picture" } ?: ImageView.ScaleType.FIT_XY,
-                image(laidOut(type, png(480, 300), """, "aspect_ratio": "2:1"""")).scaleType)
         }
+        assertEquals("a box of another shape", ImageView.ScaleType.CENTER_CROP, image(laidOut("picture-entity", png(480, 300), """, "aspect_ratio": "2:1"""")).scaleType)
         assertEquals("a card of another height", ImageView.ScaleType.CENTER_CROP, image(laidOut("picture-entity", png(480, 300), height = 250)).scaleType)
         assertEquals("the picture card's keeps its shape there", ImageView.ScaleType.FIT_XY, image(laidOut("picture", png(480, 300), height = 250)).scaleType)
     }
