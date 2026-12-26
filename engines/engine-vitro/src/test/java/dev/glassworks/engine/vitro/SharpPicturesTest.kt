@@ -333,15 +333,19 @@ class SharpPicturesTest {
         until("room for the next one without another scroll") { rows[2].sharp }
     }
 
-    @Test fun afterAFailedCopyThePageRecoversWithoutAnotherScroll() = page(5, room = 1) { scroll, rows ->
+    @Test fun afterAFailedCopyThePageRecoversWithoutAnotherScroll() = recoverAfter(OutOfMemoryError("test"))
+
+    @Test fun aRejectedResizeDoesNotBlockPrefetch() = recoverAfter(IllegalArgumentException("test"))
+
+    private fun recoverAfter(failure: Throwable) = page(5, room = 1) { scroll, rows ->
         start(rows)
         val pictures = rows[0].sized.picturesForTests
         val first = rows[0].now!!
         val make = SizedPicture.shrink
         try {
-            SizedPicture.shrink = { from, w, h -> if (from === first) throw OutOfMemoryError("test") else make(from, w, h) }
+            SizedPicture.shrink = { from, w, h -> if (from === first) throw failure else make(from, w, h) }
             scroll.to(2)
-            until("failed") { pictures.tight }
+            until("the failed copy released its source") { pictures.tight && !pictures.releasing }
             scroll.to(4)
             ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
             assertFalse(rows[4].sharp)
@@ -351,6 +355,8 @@ class SharpPicturesTest {
         ShadowLooper.idleMainLooper(BigPictures.TIGHT_MS, TimeUnit.MILLISECONDS)
         until("last alone, no new scroll") { rows[4].sharp && rows.count { it.sharp } == 1 }
         draws(scroll, rows)
+        rows[4].sized.clear()
+        until("prefetch resumed") { rows[3].sharp }
     }
 
     @Test fun aFastScrollUpAndDownNeverShowsAFreedOne() = page(12, room = 2) { scroll, rows ->
