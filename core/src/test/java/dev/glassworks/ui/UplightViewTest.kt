@@ -142,6 +142,33 @@ class UplightViewTest {
         assertEquals(full.alpha, back.alpha)
     }
 
+    @Test fun textOverASingleLampLowersItsLightAsFarAsTheColorNeedsWithoutANewPicture() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 1440, 720)
+        var count = 0
+        Uplight.bakeOn = { count++; it.run() }
+        view.lamps(listOf(true))
+        val full = view.frame()!!
+        val text = Uplight.Over(460f, 980f, 535f, 0xffe4e4e7.toInt())
+        view.over = text
+        val ours = view.frame()!!
+        assertSame(full.bitmap, ours.bitmap)
+        assertEquals(1, count)
+        assertEquals("it stands on the same foot", full.box.bottom, ours.box.bottom, 0f)
+        assertEquals(full.box.width(), ours.box.width(), 0f)
+        assertTrue("${ours.box}", ours.box.height() / full.box.height() in 0.8f..0.97f)
+        view.over = text.copy(bottom = 400f)
+        assertEquals("text far enough up changes nothing", full, view.frame())
+        view.over = text
+        view.color = LampLight(0xffffffff.toInt(), 0xffffffff.toInt())
+        assertTrue("white is brighter, so it stays lower", view.frame()!!.box.height() < ours.box.height() * 0.85f)
+
+        view.lamps(listOf(true, false))
+        val two = view.frame()!!
+        view.over = null
+        assertEquals("a row of lamps keeps its light", view.frame(), two)
+    }
+
     @Test fun turningTheLampOffAndOnKeepsItsLevel() {
         val view = Uplight(RuntimeEnvironment.getApplication())
         view.layout(0, 0, 200, 100)

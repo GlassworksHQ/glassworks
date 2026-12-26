@@ -239,9 +239,10 @@ internal fun parseElementTransform(raw: String?): ElementTransform? {
 }
 
 /**
- * Explicit-size host around a `picture-elements` element whose `style` sets `width` and/or `height` (#3468): sizes
- * the host box to the explicit dimensions while anchoring [content] at `TOP | START` unclipped (`overflow: visible`),
- * matching HA's shadow-DOM elements (`state-label`, `state-icon`, `icon`, `state-badge`, `service-button`).
+ * Host around a `picture-elements` element with explicit/stretched size or `state-label` box styling (#3468, #3994):
+ * sizes the host box under CSS `content-box` (adding border widths to outer dimensions), aligns [content] by
+ * `text-align` / `direction`, draws borders + `border-radius` + `box-shadow` via [HaCardDrawable], and clips
+ * `overflow: hidden | clip` to the padding box without new `clipPath` calls.
  */
 internal class ElementBox(
     context: Context,
@@ -249,38 +250,97 @@ internal class ElementBox(
     internal val spillTouch: Boolean = false,
     /** The element's own `direction`; null: the page's. Its content starts at that side. */
     private val rtl: Boolean? = null,
-) : FrameLayout(context), FlexMinWidth {
+    private val boxStyle: ElementBoxStyle? = null,
+) : FrameLayout(context), FlexMinWidth, ContentBoxInsets {
+    private val dp = context.resources.displayMetrics.density
+    private val clipBox: OverflowClipBox? =
+        if (boxStyle != null && boxStyle.clipsOverflow) {
+            OverflowClipBox(context, content, boxStyle.corners, boxStyle.borderWidths, dp)
+        } else null
+
+    val boxShadowReachPx: Float get() = boxStyle?.boxShadowReachPx ?: 0f
+
     init {
         clipChildren = false
         clipToPadding = false
-        addView(content)
+        boxStyle?.applySurface(this, dp)
+        addView(clipBox ?: content)
     }
+
+    override fun horizontalInsetPx(parentW: Int, dp: Float): Int =
+        (boxStyle?.borderWidths?.get(0) ?: 0) + (boxStyle?.borderWidths?.get(2) ?: 0)
+
+    override fun verticalInsetPx(parentW: Int, dp: Float): Int =
+        (boxStyle?.borderWidths?.get(1) ?: 0) + (boxStyle?.borderWidths?.get(3) ?: 0)
 
     override fun minContentWidth(): Int = (content as? FlexMinWidth)?.minContentWidth() ?: content.measuredWidth
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wExact = MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY
         val hExact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+        val bL = boxStyle?.borderWidths?.get(0) ?: 0
+        val bT = boxStyle?.borderWidths?.get(1) ?: 0
+        val bR = boxStyle?.borderWidths?.get(2) ?: 0
+        val bB = boxStyle?.borderWidths?.get(3) ?: 0
+        val insetH = bL + bR
+        val insetV = bT + bB
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         if (wExact && content is FlexMinWidth) {
-            // ha-progress-button is inline-block: shrink-to-fit inside the explicit width (keeps natural pill width
-            // when wider than the pill, wraps down to minContentWidth and overflows when narrower).
+            val contentAvail = (MeasureSpec.getSize(widthMeasureSpec) - insetH).coerceAtLeast(0)
             content.measure(free, free)
             val maxW = content.measuredWidth
             val minW = content.minContentWidth()
-            val used = minOf(maxOf(minW, MeasureSpec.getSize(widthMeasureSpec)), maxW)
+            val used = minOf(maxOf(minW, contentAvail), maxW)
             if (used != maxW) content.measure(MeasureSpec.makeMeasureSpec(used, MeasureSpec.EXACTLY), free)
+        } else if (clipBox != null) {
+            val lp = content.layoutParams
+            val cw = if (lp != null && lp.width >= 0) MeasureSpec.makeMeasureSpec(lp.width, MeasureSpec.EXACTLY) else free
+            val ch = if (lp != null && lp.height >= 0) MeasureSpec.makeMeasureSpec(lp.height, MeasureSpec.EXACTLY) else free
+            content.measure(cw, ch)
         } else {
             // measureChild honours content.layoutParams (e.g. state-icon's 40x40 badge box and icon's line box).
             measureChild(content, free, free)
         }
-        val w = if (wExact) MeasureSpec.getSize(widthMeasureSpec) else content.measuredWidth
-        val h = if (hExact) MeasureSpec.getSize(heightMeasureSpec) else content.measuredHeight
+        val w = if (wExact) MeasureSpec.getSize(widthMeasureSpec) else content.measuredWidth + insetH
+        val h = if (hExact) MeasureSpec.getSize(heightMeasureSpec) else content.measuredHeight + insetV
+        clipBox?.measure(
+            MeasureSpec.makeMeasureSpec((w - insetH).coerceAtLeast(0), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec((h - insetV).coerceAtLeast(0), MeasureSpec.EXACTLY),
+        )
         setMeasuredDimension(w, h)
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        boxStyle?.updateSurfaceCorners(this, w, h, dp)
+    }
+
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
-        val x = inlineLeft(rtl ?: pageRtl(this), right - left, 0, content.measuredWidth)
-        content.layout(x, 0, x + content.measuredWidth, content.measuredHeight)
+        val bL = boxStyle?.borderWidths?.get(0) ?: 0
+        val bT = boxStyle?.borderWidths?.get(1) ?: 0
+        val bR = boxStyle?.borderWidths?.get(2) ?: 0
+        val bB = boxStyle?.borderWidths?.get(3) ?: 0
+        val boxW = right - left
+        val boxH = bottom - top
+        val contentBoxW = (boxW - bL - bR).coerceAtLeast(0)
+        val effectiveRtl = rtl ?: pageRtl(this)
+        val xInContent = if (content.measuredWidth >= contentBoxW) {
+            inlineLeft(effectiveRtl, contentBoxW, 0, content.measuredWidth)
+        } else {
+            when (boxStyle?.textAlign) {
+                ElementTextAlign.LEFT -> 0
+                ElementTextAlign.RIGHT -> contentBoxW - content.measuredWidth
+                ElementTextAlign.CENTER -> ((contentBoxW - content.measuredWidth) / 2f).roundToInt()
+                ElementTextAlign.END -> inlineLeft(!effectiveRtl, contentBoxW, 0, content.measuredWidth)
+                ElementTextAlign.START, null -> inlineLeft(effectiveRtl, contentBoxW, 0, content.measuredWidth)
+            }
+        }
+        if (clipBox != null) {
+            clipBox.setOuterSize(boxW, boxH)
+            clipBox.setContentOffset(xInContent)
+            clipBox.layout(bL, bT, (boxW - bR).coerceAtLeast(bL), (boxH - bB).coerceAtLeast(bT))
+        } else {
+            content.layout(bL + xInContent, bT, bL + xInContent + content.measuredWidth, bT + content.measuredHeight)
+        }
     }
 }

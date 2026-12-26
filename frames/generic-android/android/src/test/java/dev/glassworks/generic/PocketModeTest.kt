@@ -87,11 +87,32 @@ class PocketModeTest {
         HaAuth.init(app)
         // HaAuth keeps the first test's prefs for the process.
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, KioskPrefs(app))
+        nobodyAnswers()
         KioskPrefs(app).auth = null
         on("home")
         exit.set(null, { throw AssertionError("the app ended itself: that's for countingEnds") })
         listen.set(null, { _: android.content.Context, heard: (HaService) -> Unit -> listens++; announced = heard; { announced = null } })
     }
+
+    /**
+     * No test here asks a real address. Tokens come one after the other, each try may wait ten seconds for an answer, and so
+     * does a test: on a network where these addresses say nothing, not even no, the next token came too late. So whoever is
+     * asked anywhere else than on this machine isn't there, at once. A test that needs a Home Assistant brings its own.
+     */
+    private fun nobodyAnswers() {
+        val real = dev.glassworks.auth.UrlConnectionPoster()
+        fun here(url: String) = java.net.URI(url).host.let { it == "127.0.0.1" || it == "localhost" }
+        haAuth("http").set(null, object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = if (here(url)) real.postForm(url, body) else -1 to ""
+            override fun get(url: String, maxBytes: Int) = if (here(url)) real.get(url, maxBytes) else -1 to ""
+        })
+        for (ask in asks) haAuth(ask).set(null, { _: String, _: String -> null })
+        // Another class's request may still be waiting on the thread that tokens come from.
+        haAuth("exec").set(HaAuth, HaAuth::class.java.getDeclaredMethod("authThread").apply { isAccessible = true }.invoke(HaAuth))
+    }
+    private fun haAuth(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
+    private val asks = listOf("dashboardClient", "homeFactsClient", "homeProofClient")
+    private val realHaAuth = (asks + "http").associateWith { haAuth(it).get(null) }
 
     /** The app starts again in a new process. Here that would end the tests, and Gradle calls it a success. */
     private val exit = PocketActivity::class.java.getDeclaredField("exit").apply { isAccessible = true }
@@ -123,6 +144,7 @@ class PocketModeTest {
         Thread.setDefaultUncaughtExceptionHandler(handler)
         CameraStreamFactories.unregister(CameraStreamKind.WEB_RTC)
         dev.glassworks.testing.FakeAndroidKeyStore.uninstall() // only one test has it, and signs in with it
+        for ((name, real) in realHaAuth) haAuth(name).set(null, real)
     }
 
     /** Frame by frame: the loading screen draws for as long as a page takes, which Robolectric's own clock would never get past. */
@@ -973,11 +995,10 @@ class PocketModeTest {
         val asked = java.util.concurrent.CopyOnWriteArrayList<String>()
         /** Where a sign-in went. */
         val sent = java.util.concurrent.CopyOnWriteArrayList<String>()
-        private fun field(name: String) = HaAuth::class.java.getDeclaredField(name).apply { isAccessible = true }
-        private val before = listOf("http", "homeProofClient", "homeFactsClient").associateWith { field(it).get(null) }
+        private val before = listOf("http", "homeProofClient", "homeFactsClient").associateWith { haAuth(it).get(null) }
 
         init {
-            field("http").set(null, object : dev.glassworks.auth.HttpPoster {
+            haAuth("http").set(null, object : dev.glassworks.auth.HttpPoster {
                 override fun postForm(url: String, body: String): Pair<Int, String> {
                     sent += url
                     return (if (up) 200 else -1) to """{"access_token":"made-up","refresh_token":"made-up-there","expires_in":1800,"token_type":"Bearer"}"""
@@ -988,11 +1009,11 @@ class PocketModeTest {
                     return 200 to if (url.endsWith("/manifest.json")) """{"name":"Home Assistant"}""" else words
                 }
             })
-            field("homeProofClient").set(null, { _: String, _: String -> if (up) HomeProof(HomeProof.mark(words)!!, "/api/config?authSig=made-up", localOnly = false) else null })
-            field("homeFactsClient").set(null, { _: String, _: String -> facts })
+            haAuth("homeProofClient").set(null, { _: String, _: String -> if (up) HomeProof(HomeProof.mark(words)!!, "/api/config?authSig=made-up", localOnly = false) else null })
+            haAuth("homeFactsClient").set(null, { _: String, _: String -> facts })
         }
 
-        fun end() = before.forEach { (name, was) -> field(name).set(null, was) }
+        fun end() = before.forEach { (name, was) -> haAuth(name).set(null, was) }
     }
     /** One that says itself what [atHome]'s address for outside is. Else it's dropped, as one it no longer has. */
     private fun withBothAddresses(test: (HomeAssistant) -> Unit) = withHomeAssistant { ha -> ha.facts = HomeFacts(null, remote, null, null); test(ha) }
