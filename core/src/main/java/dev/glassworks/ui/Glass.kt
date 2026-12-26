@@ -91,22 +91,6 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
     /** A dot in a status colour. */
     fun dot(color: Int) = View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } }
 
-    /**
-     * A pane's status chip, as on the Manage page (#243): a pill with a hairline edge on glass, a dot in the
-     * status colour [color], the [word] in the muted colour.
-     */
-    fun statusChip(word: String, color: Int) = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = surface(999f)
-        val k = Tokens.Chip
-        setPadding(px(k.PAD_START.toFloat()), px(k.PAD_V.toFloat()), px(k.PAD_END.toFloat()), px(k.PAD_V.toFloat()))
-        addView(dot(color), LinearLayout.LayoutParams(px(k.DOT.toFloat()), px(k.DOT.toFloat())).apply { marginEnd = px(k.GAP.toFloat()) })
-        // A backstop: a word longer than any of today's shortens, so the name beside it keeps its room.
-        addView(text(k.TEXT.toFloat(), colors.mu).apply { text = word; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = px(CHIP_WORD_MAX_DP) })
-        contentDescription = "status $word"
-    }
-
     /** A sky-to-violet pill switch. [onChange] runs when it is tapped. */
     fun toggle(on: Boolean, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, colors, onChange)
 
@@ -144,7 +128,7 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
                 c.drawRoundRect(r, h / 2, h / 2, paint)
             }
             paint.style = Paint.Style.FILL
-            paint.color = if (checked) Color.WHITE else colors.mu
+            paint.color = if (checked) colors.knob else colors.mu
             val knob = h / 2 - Tokens.Toggle.KNOB_INSET * dp
             c.drawCircle(if (checked) w - h / 2 else h / 2, h / 2, knob, paint)
         }
@@ -189,6 +173,8 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
         val bg: Int, val s1: Int, val s2: Int, val bd: Int,
         val tx: Int, val mu: Int, val fa: Int,
         val primary: Int, val a: Int, val b: Int,
+        /** The switch's knob while it's on. */
+        val knob: Int = Color.WHITE,
     ) {
         companion object {
             /** The panel's own screens: always night. */
@@ -198,12 +184,6 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
 
     companion object {
         internal const val BUTTON_SP = 16f
-
-        /**
-         * The widest a chip's word gets (#249): "Can't run", the longest today, is about 53 dp at 12 sp; a
-         * longer word shortens with an ellipsis.
-         */
-        const val CHIP_WORD_MAX_DP = 64f
 
         // The brand's screen ink and glass, from the one source the Manage page reads too ([Tokens], #243).
         val BG = Tokens.Screen.bg.argb

@@ -430,8 +430,8 @@ class SettingsOverlayTest {
     @Test
     fun itOpensOnTheOverviewAndItsPanesOpenTheirPages() {
         val o = withOverview()
-        for (t in listOf("Running", "Home Assistant", "Wi-Fi", "Engine", "Memory", "Glassworks 0.9.2 · up 3 days, 4 h")) assertTrue(t, shown(o, t))
-        row(o, "Music").performClick() // the Panes card's row
+        for (t in listOf("Everything's working", "Home Assistant", "Wi-Fi", "Engine", "Memory", "Glassworks 0.9.2 · up 3 days, 4 h")) assertTrue(t, shown(o, t))
+        row(o, "Music").performClick() // the pane's card
         Mockup.idle()
         assertFalse(shown(o, "Wi-Fi"))
         o.previewSection("about")
@@ -484,6 +484,9 @@ class SettingsOverlayTest {
     fun theOverviewsButtonsRunTheManagePagesActions() {
         val f = dev.glassworks.manage.ManageFixture()
         val o = withOverview(f)
+        assertFalse("under More", shown(o, "Check for updates"))
+        Mockup.label(o, "More").performClick()
+        Mockup.idle()
         Mockup.label(o, "Check for updates").performClick()
         Mockup.idle()
         assertEquals(listOf("update"), f.ran.toList())
@@ -491,6 +494,85 @@ class SettingsOverlayTest {
         Mockup.label(o, "Reload dashboard").performClick()
         Mockup.idle()
         assertEquals(listOf("update", "reload"), f.ran.toList())
+    }
+
+    /** The Overview with the pane [id] as [state], its switch asking first when [ask]. */
+    private fun overviewWith(id: String, state: dev.glassworks.pane.PaneState, refuse: String? = null, ask: Boolean = false, haDown: Boolean = false): Pair<KioskSettingsOverlay, MutableList<Boolean>> {
+        val f = dev.glassworks.manage.ManageFixture()
+        val saved = mutableListOf<Boolean>()
+        var on = state.kind != dev.glassworks.pane.PaneState.Kind.OFF
+        val a = Mockup.activity()
+        val master = SettingsItem.Switch("Voice", "", { on }, confirm = { if (ask) SettingsItem.Confirm("Turn it off?", "It stops listening.", "Turn off") else null }) { v, d -> saved += v; if (refuse == null) on = v; d(refuse) }
+        val sec = SettingsSection(id, "Voice", listOf(SettingsItem.Note { "voice's own page" }), master = master, status = { state })
+        val m = KioskSettingsOverlay.Model(listOf(sec), "0.4.3", setOf(id))
+        val o = KioskSettingsOverlay(a).apply {
+            overview = KioskSettingsOverlay.Overview({ f.status.copy(panes = listOf(dev.glassworks.manage.paneRow(id, sec)), sections = listOf(sec),
+                tiles = f.status.tiles.map { if (haDown && it.label == "Home Assistant") it.copy(value = "Not connected", tone = dev.glassworks.manage.Tile.Tone.PROBLEM) else it }) }, f.actions)
+            reload = { m }
+        }
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(m)
+        Mockup.idle()
+        return o to saved
+    }
+
+    private val runs = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.RUNNING, "Listening")
+    private fun switch(o: View) = views(o).filterIsInstance<dev.glassworks.ui.Glass.Toggle>().single { it.isShown }
+
+    @Test
+    fun aPanesCardHasItsSwitch() {
+        val (o, saved) = overviewWith("assist", runs)
+        assertEquals("Voice on", switch(o).contentDescription)
+        switch(o).performClick()
+        settle()
+        assertEquals(listOf(false), saved)
+        assertTrue("still the Overview, its card changed", shown(o, "Everything's working") && shown(o, "Off") && !switch(o).checked)
+    }
+
+    @Test
+    fun aCardsSwitchThatIsRefusedGoesBackAndSaysWhy() {
+        val (o, saved) = overviewWith("assist", runs, refuse = "The microphone is busy.")
+        switch(o).performClick()
+        settle()
+        assertEquals(listOf(false), saved)
+        assertTrue(shown(o, "The microphone is busy."))
+        assertTrue(switch(o).checked)
+    }
+
+    @Test
+    fun aCardsSwitchAsksFirstWhenItsPaneDoes() {
+        val (o, saved) = overviewWith("assist", runs, ask = true)
+        switch(o).performClick()
+        Mockup.idle()
+        assertTrue(shown(o, "Turn it off?"))
+        assertTrue("nothing yet", saved.isEmpty() && switch(o).checked)
+        Mockup.label(o, "Turn off").performClick()
+        settle()
+        assertEquals(listOf(false), saved)
+    }
+
+    @Test
+    fun whatNeedsALookComesFirstWithTheWayToIt() {
+        val (o, _) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "No microphone"))
+        assertTrue(shown(o, "Voice needs a look"))
+        Mockup.label(o, "Open settings").performClick()
+        Mockup.idle()
+        assertTrue(shown(o, "voice's own page"))
+    }
+
+    /** One white button a page: Done, until a problem has a page to open; one that has none leaves it to the next. */
+    @Test
+    fun theWhiteButtonIsTheFirstProblemsThatHasAPage() {
+        fun white(o: View, text: String) = Mockup.label(o, text).currentTextColor == dev.glassworks.ui.Glass.BG
+        val (fine, _) = overviewWith("assist", runs)
+        assertTrue(white(fine, "Done"))
+        val (o, _) = overviewWith("assist", dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "No microphone"), haDown = true)
+        assertTrue(shown(o, "2 need a look"))
+        assertTrue("the pane's, though Home Assistant comes first", white(o, "Open settings"))
+        assertFalse(white(o, "Done"))
+        val (none, _) = overviewWith("assist", runs, haDown = true)
+        assertFalse(shown(none, "Open settings"))
+        assertTrue("nothing to open: Done", white(none, "Done"))
     }
 
     @Test
