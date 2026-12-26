@@ -2214,7 +2214,7 @@ class PocketModeTest {
         val (house, cabin) = twoPlaces()
         settings("$local/lovelace/0")
         tap(a, "Harbour House")
-        KioskPrefs(app).homes!!.remove(cabin) // gone as it's tapped
+        assertTrue(HaAuth.removeHome(cabin)) // gone as it's tapped
         tap(a, "Cabin")
         assertEquals(house, open)
         assertNull(KioskPrefs(app).homes!!.picked)
