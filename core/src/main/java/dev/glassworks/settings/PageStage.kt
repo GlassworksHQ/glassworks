@@ -26,10 +26,11 @@ import kotlin.math.roundToInt
 
 /**
  * The top of a settings page (Uplight, #4449): its name ([title]) at the left, the pane's switch ([corner]) at the right, and over
- * the lamp what the page is about: a pane's icon ([icon]) or a number to set ([dial]). With neither it's only as high as the
- * name. The lamp itself is [LitPage]'s, at this view's foot. Main thread.
+ * the lamp what the page is about: a pane's icon ([icon]), a number to set ([dial]), a word ([say]), or the themes with a lamp each
+ * ([themes]). With none of them it's only as high as the name. The lamp itself is [LitPage]'s, at this view's foot or, with the
+ * themes' names under it, a little above ([below]). Main thread.
  */
-internal class PageStage(context: Context, private val g: Glass, private val title: TextView, private val corner: View) : ViewGroup(context) {
+internal class PageStage(context: Context, private val g: Glass, private val title: TextView, private val corner: View) : ViewGroup(context), LitPage.Stand {
     /** How high the page is down to the lamp, from the screen's top or the bar's, and how much of that is [above] this view, in dp. */
     data class Shape(val height: Float, val above: Float, val narrow: Boolean) {
         companion object {
@@ -45,6 +46,9 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     var onMove: ((Float) -> Unit)? = null
     var onSet: ((Float) -> Unit)? = null
 
+    /** Another theme's lamp was tapped: the option to pick. */
+    var onTheme: ((String) -> Unit)? = null
+
     private val label = g.text(15f, Glass.TX).apply { gravity = Gravity.CENTER; setSingleLine(); ellipsize = TextUtils.TruncateAt.END }
     private val number = g.heading(90f).apply { gravity = Gravity.CENTER; setSingleLine(); letterSpacing = -0.05f }
     private val lower = round("−", settingsText("settings.stage.lower")) { handle?.nudge(-BY) }
@@ -53,9 +57,19 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     private var picture: PaneIcon.IconView? = null
     private var pictured: PaneIcon? = null
     private var set: LampDial? = null
+    private var said: LampSays.Said? = null
+    private var lamps: ThemeLamps? = null
+    private var shown: LampThemes.Shown? = null
 
-    /** The lamp stands at this view's foot. */
-    val lit: Boolean get() = set != null || picture != null
+    /** The page has a lamp. */
+    val lit: Boolean get() = set != null || picture != null || said != null || lamps != null
+
+    override var below = 0
+        private set
+    override var centre = 0.5f
+        private set
+    override var light: LitPage.Light? = null
+        private set
 
     init {
         clipChildren = false
@@ -72,8 +86,9 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     }
 
     fun clear() {
-        listOfNotNull(handle, picture, label, number, lower, higher).forEach { if (it.parent === this) removeView(it) }
-        handle = null; picture = null; pictured = null; set = null
+        listOfNotNull(handle, picture, label, number, lower, higher, lamps).forEach { if (it.parent === this) removeView(it) }
+        handle = null; picture = null; pictured = null; set = null; said = null; lamps = null; shown = null
+        number.visibility = VISIBLE
     }
 
     /** A pane's icon, bright while it's [on]. */
@@ -84,6 +99,38 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             picture = PaneIcon.IconView(context, icon, Glass.TX, STROKE).also { addView(it, 0) }
         }
         picture?.alpha = if (on) 1f else OFF
+    }
+
+    /** How things stand, in a word. */
+    fun say(s: LampSays.Said) {
+        if (said == s) return
+        if (said == null) {
+            clear()
+            for (v in listOf(label, number)) { v.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_AUTO; addView(v) }
+        }
+        said = s
+        label.text = s.label
+        number.text = s.word
+        number.setTextColor(if (s.lit) Glass.TX else Glass.MU)
+        requestLayout()
+    }
+
+    /** A lamp for each theme. On a narrow page they stand under the page's own, which has the picked one's name over it. */
+    fun themes(s: LampThemes.Shown) {
+        if (shown == s) return
+        val row = lamps ?: ThemeLamps(context, g) { t -> shown?.let { onTheme?.invoke(it.id(t)) } }.also {
+            clear()
+            lamps = it
+            // Heard once: the picked lamp says its name.
+            number.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+            number.setTextColor(Glass.TX)
+            addView(number)
+            addView(it)
+        }
+        shown = s
+        number.text = s.picked?.name.orEmpty()
+        row.show(s)
+        requestLayout()
     }
 
     /** [d]'s number, set by a finger, the two buttons, keys or a screen reader. */
@@ -136,11 +183,15 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         val beside = w - corner.measuredWidth - if (corner.measuredWidth > 0) g.px(16f) else 0
         val high = g.px(shape.height - shape.above)
         val big = if (shape.narrow) 30f else 35f
+        below = 0
+        centre = 0.5f
+        light = null
         if (!lit) {
             fit(beside, 2, big)
             setMeasuredDimension(w, maxOf(title.measuredHeight, corner.measuredHeight, g.px(48f)))
             return
         }
+        lamps?.let { return measureThemes(it, w, beside, high, big) }
         val middle: Int
         val top: Int
         val h = handle
@@ -152,6 +203,12 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
             top = (g.px(shape.height * AT_DIAL - shape.above) - (label.measuredHeight + number.measuredHeight) / 2).coerceAtLeast(0)
             exactly(h, g.px(HANDLE), high - top)
             middle = maxOf(label.measuredWidth, number.measuredWidth)
+        } else if (said != null) {
+            label.measure(MeasureSpec.makeMeasureSpec(w * 3 / 5, MeasureSpec.AT_MOST), free)
+            word(if (shape.narrow) 64f else (shape.height * 0.3f).coerceIn(60f, 100f), w)
+            top = (g.px(shape.height * AT_DIAL - shape.above) - (label.measuredHeight + number.measuredHeight) / 2).coerceAtLeast(0)
+            // A word this large can reach further than what's over it, but not up to the name.
+            middle = if (top + label.measuredHeight < title.lineHeight) maxOf(label.measuredWidth, number.measuredWidth) else label.measuredWidth
         } else {
             val size = g.px((shape.height * 0.43f).coerceIn(80f, 190f))
             exactly(picture!!, size, size)
@@ -166,6 +223,37 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
     }
 
     private var artTop = 0
+
+    /** The word over the lamp, [size] dp large or as large as [room] px allows. */
+    private fun word(size: Float, room: Int) {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        number.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * g.dp)
+        number.measure(free, free)
+        if (number.measuredWidth <= room) return
+        number.setTextSize(TypedValue.COMPLEX_UNIT_PX, size * g.dp * room / number.measuredWidth * 0.98f)
+        number.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), free)
+    }
+
+    private fun measureThemes(row: ThemeLamps, w: Int, beside: Int, high: Int, big: Float) {
+        row.grid = shape.narrow || w < row.count * g.px(ThemeLamps.LEAST_ROW)
+        row.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        number.visibility = if (row.grid) VISIBLE else GONE
+        fit(beside, 1, big)
+        if (row.grid) {
+            word(THEME, w)
+            artTop = (g.px(shape.height * AT_NARROW - shape.above) - number.measuredHeight / 2).coerceAtLeast(title.measuredHeight)
+            lampsTop = high
+        } else {
+            // Its slits stand on the page's hairline.
+            lampsTop = high - g.px(LitPage.FOOT_DP) - row.slitY
+            centre = row.centre
+            light = LitPage.Light(row.slit, 640f, 236f + (shape.height - 246f) * 0.6f, 20f)
+        }
+        below = lampsTop + row.measuredHeight - high
+        setMeasuredDimension(w, lampsTop + row.measuredHeight)
+    }
+
+    private var lampsTop = 0
 
     private fun exactly(v: View, w: Int, h: Int) = v.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
 
@@ -195,6 +283,11 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         put(title, if (rtl) w - title.measuredWidth else 0, ((row - title.lineHeight) / 2).coerceAtLeast(0))
         put(corner, if (rtl) 0 else w - corner.measuredWidth, (row - corner.measuredHeight) / 2)
         picture?.let { put(it, (w - it.measuredWidth) / 2, artTop) }
+        lamps?.let { put(it, 0, lampsTop); if (it.grid) put(number, (w - number.measuredWidth) / 2, artTop) }
+        if (said != null) {
+            put(label, (w - label.measuredWidth) / 2, artTop)
+            put(number, (w - number.measuredWidth) / 2, artTop + label.measuredHeight)
+        }
         val h = handle ?: return
         put(h, (w - h.measuredWidth) / 2, artTop)
         put(label, (w - label.measuredWidth) / 2, artTop)
@@ -273,6 +366,8 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         const val AT_ICON = 0.42f
         const val AT_NARROW = 0.5f
         const val AT_DIAL = 0.43f
+        /** The picked theme's name over a narrow page's lamp. */
+        const val THEME = 38f
         /** An icon this large has a finer line. */
         const val STROKE = 0.9f
         const val OFF = 0.4f

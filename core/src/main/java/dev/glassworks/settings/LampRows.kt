@@ -5,18 +5,62 @@
 package dev.glassworks.settings
 
 import dev.glassworks.pane.SettingsItem
+import dev.glassworks.ui.LampLight
+
+/** What stands over a settings page's lamp (Uplight, #4449), when it's more than a pane's icon. */
+internal sealed interface OverLamp
 
 /**
- * The number over a settings page's lamp (Uplight, #4449): what [slider] sets, from 0 to its top, the lamp as high as it says and
- * out while it isn't [lit]. [label]: what it is, or who set it.
+ * A number: what [slider] sets, from 0 to its top, the lamp as high as it says and out while it isn't [lit]. [label]: what it is,
+ * or who set it.
  */
-internal class LampDial(val slider: SettingsItem.Slider, val label: () -> String, val lit: () -> Boolean = { true })
+internal class LampDial(val slider: SettingsItem.Slider, val label: () -> String, val lit: () -> Boolean = { true }) : OverLamp
+
+/** A word about how things stand [now], the lamp as high as it means. */
+internal class LampSays(val now: () -> Said) : OverLamp {
+    /** [word] under its [label], the lamp [level] high, or out while it isn't [lit]. */
+    data class Said(val label: String, val word: String, val level: Float = 1f, val lit: Boolean = true)
+}
 
 /**
- * A page's [items] with [dial] over its lamp. The dial's slider is one of the items too while it can be set there, so what lists
+ * The themes, a lamp each: [choice] is the picker's, whose options a group's light and dark variant are. While something else
+ * decides between light and dark ([decided]), only the theme is there to pick.
+ */
+internal class LampThemes(val choice: SettingsItem.Choice, private val decided: () -> Boolean = { false }) : OverLamp {
+    /** One theme: its [name], what a screen reader says for it ([said]), its lights as they glow at night, and its options' ids. Home Assistant's has one for both. */
+    data class Theme(val name: String, val said: String, val light: LampLight, val darkId: String, val lightId: String)
+
+    /** Every theme, and the picked one's place among them ([at], or -1), in its [dark] variant or its light one. */
+    data class Shown(val themes: List<Theme>, val at: Int, val dark: Boolean, val fixed: Boolean) {
+        val picked: Theme? get() = themes.getOrNull(at)
+
+        /** What picking [t] saves: the variant stays. */
+        fun id(t: Theme) = if (dark) t.darkId else t.lightId
+    }
+
+    private fun said(s: SettingsItem.Swatch) =
+        if (s.auto) settingsText("settings.appearance.autoName", "name" to s.group) else listOf(s.group, s.note).filter { it.isNotEmpty() }.joinToString(", ")
+
+    fun now(): Shown {
+        val swatch = checkNotNull(choice.swatch)
+        val value = choice.value()
+        val all = choice.options().map { (id, _) -> id to swatch(id) }
+        val themes = all.groupBy { it.second.group }.map { (name, variants) ->
+            // The panel's screens are always night: the dark one's lights, whichever variant is picked.
+            val dark = variants.firstOrNull { it.second.dark } ?: variants.first()
+            val pale = variants.firstOrNull { !it.second.dark } ?: dark
+            Theme(name, said(dark.second), LampLight.of(dark.second.a, dark.second.b), dark.first, pale.first)
+        }
+        val picked = all.firstOrNull { it.first == value }?.second
+        return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, picked?.auto == true || decided())
+    }
+}
+
+/**
+ * A page's [items] with [over] over its lamp. What's over it is made from one of the items, which stays among them, so what lists
  * or copies settings sees the page as it always was; a surface that draws the lamp leaves that row out.
  */
-internal class LampRows(val dial: LampDial, private val items: List<SettingsItem>) : AbstractList<SettingsItem>() {
+internal class LampRows(val over: OverLamp, private val items: List<SettingsItem>) : AbstractList<SettingsItem>() {
     override val size get() = items.size
     override fun get(index: Int) = items[index]
 }

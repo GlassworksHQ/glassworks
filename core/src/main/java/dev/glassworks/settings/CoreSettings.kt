@@ -143,12 +143,7 @@ class CoreSettings(
         SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), screen()),
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
         // The panel's own screens over the dashboard (#691): voice, timers, notifications and setup.
-        SettingsPlace.APPEARANCE to SettingsSection(APPEARANCE, APPEARANCE_TITLE, listOf(
-            SettingsItem.Group(THEME_TITLE, listOf(SettingsItem.Note { THEME_NOTE }, theme(), followHaDark())),
-            SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),
-            SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
-            assistLook(),
-        )),
+        SettingsPlace.APPEARANCE to SettingsSection(APPEARANCE, APPEARANCE_TITLE, appearance()),
         // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
         SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, wifi),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
@@ -184,6 +179,18 @@ class CoreSettings(
             link != null -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle ?: settingsText("settings.device.title"), listOf(link))
             else -> null
         }
+    }
+
+    /** The Appearance page's rows, the themes over their lamps. */
+    private fun appearance(): List<SettingsItem> {
+        val theme = theme()
+        // Following Home Assistant, light or dark is its answer once it has given one.
+        return LampRows(LampThemes(theme) { prefs.followHaDark && prefs.haDark != null }, listOf(
+            SettingsItem.Group(THEME_TITLE, listOf(SettingsItem.Note { THEME_NOTE }, theme, followHaDark())),
+            assistLook(),
+            SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),
+            SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
+        ))
     }
 
     /** The Screen page's rows, its brightness over the lamp. */
@@ -593,8 +600,8 @@ class CoreSettings(
     ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
-     * The theme picker (#691): one card per theme with its light and its dark orb; a tap on an orb picks that theme in
-     * that variant. Glassworks, dark is the default, today's look.
+     * The theme picker (#691): on the panel a lamp per theme ([LampThemes]), on the Manage page a card with its light and its
+     * dark orb. Glassworks, dark is the default.
      */
     private fun theme() = SettingsItem.Choice(
         THEME_TITLE,

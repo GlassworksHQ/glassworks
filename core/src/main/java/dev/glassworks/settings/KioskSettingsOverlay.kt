@@ -173,6 +173,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private val stage = PageStage(context, g, title, masterSlot).apply {
         onMove = { v -> level(v).let { high -> sectionLit.atOnce { level = high } } }
         onSet = ::setDial
+        onTheme = ::setTheme
     }
     /** A section's page: its stage, what stands in its way, then its rows. */
     private val sectionPage = LinearLayout(context).apply {
@@ -646,7 +647,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     private fun lampLight(): LitPage.Light {
         val s = stage.shape
         val more = s.height - 246f
-        val dial = (model?.let { section(it, current) }?.items as? LampRows)?.dial != null
+        // Something to read stands over it: a number, a word, a narrow page's theme.
+        val dial = model?.let { section(it, current) }?.items is LampRows
         return when {
             s.narrow -> if (dial) LitPage.Light(170f, 500f, 128f, 30f) else LitPage.Light(170f, 640f, 205f, 30f)
             dial -> LitPage.Light(210f, 900f, 218f + more * 0.8f, 42f)
@@ -662,11 +664,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val m = model ?: return
         val s = section(m, current) ?: return
         sectionLit.colors = themeLight()
-        val dial = (s.items as? LampRows)?.dial
-        if (dial != null) {
-            stage.dial(dial)
-            sectionLit.lit = dial.lit()
+        val over = (s.items as? LampRows)?.over
+        if (over is LampDial) {
+            stage.dial(over)
+            sectionLit.lit = over.lit()
             sectionLit.level = stage.level(stage.value)
+        } else if (over is LampSays) {
+            val said = over.now()
+            stage.say(said)
+            sectionLit.lit = said.lit
+            sectionLit.level = said.level
+        } else if (over is LampThemes) {
+            val shown = over.now()
+            stage.themes(shown)
+            // Its lamp stands somewhere else now, without crossing the page to get there.
+            sectionLit.atOnce { colors = shown.picked?.light ?: themeLight(); lit = true; level = 1f }
         } else if (s.id in m.panes) {
             val kind = paneRow(s.id, s).state.kind
             // On, but stopped by something that can be put right ([PanelHealth.stopped]).
@@ -682,9 +694,21 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     /** The number over the lamp, set to [v]: refused, it goes back and says why. */
     private fun setDial(v: Float) {
-        val i = (model?.let { section(it, current) }?.items as? LampRows)?.dial?.slider ?: return
+        val i = (over() as? LampDial)?.slider ?: return
         // Also when the room has just made it the same: setting it takes it over.
         save({ done -> i.save(v, done) }) { why ->
+            if (why != null) showProblem(why) else problem.visibility = View.GONE
+            refresh()
+        }
+    }
+
+    /** What stands over the open page's lamp, other than a pane's icon. */
+    private fun over(): OverLamp? = (model?.let { section(it, current) }?.items as? LampRows)?.over
+
+    /** The theme [id] picked, over the lamps or between light and dark. What's drawn in its colors is drawn again. */
+    private fun setTheme(id: String) {
+        val i = (over() as? LampThemes)?.choice ?: return
+        save({ done -> i.save(id, done) }) { why ->
             if (why != null) showProblem(why) else problem.visibility = View.GONE
             refresh()
         }
@@ -833,12 +857,18 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
             return
         }
         // The number over the lamp isn't a row under it too.
-        val dial = (items as? LampRows)?.dial?.slider
+        val over = (items as? LampRows)?.over
+        val dial = (over as? LampDial)?.slider
         var loose: Columns? = null
         var groups: Columns? = null
         for (i in items) if (i !== dial) when (i) {
             is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native -> { addBlock(between(i)); loose = null; groups = null }
-            is SettingsItem.States, is SettingsItem.Blueprints, is SettingsItem.Group -> {
+            is SettingsItem.States, is SettingsItem.Blueprints, is SettingsItem.Group -> if (over is LampThemes && i is SettingsItem.Group && over.choice in i.items) {
+                // The themes' lamps are this group's name: what's left of it leads the page's rows.
+                groups = null
+                val c = Columns(context, lines = true).also { addBlock(it); loose = it }
+                i.items.forEach { addRow(c, it, i.title + "/") }
+            } else {
                 loose = null
                 (groups ?: Columns(context, lines = false).also { addBlock(it); groups = it }).add(group(i), wide = wide(i))
             }
@@ -861,7 +891,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** What half a page is too narrow for. */
     private fun wide(i: SettingsItem): Boolean = when (i) {
         is SettingsItem.Status, is SettingsItem.Tiles, is SettingsItem.Native, is SettingsItem.Blueprints -> true
-        is SettingsItem.Choice -> i.swatch != null
+        is SettingsItem.Choice -> isSegment(i)
         is SettingsItem.Group -> i.items.any(::wide)
         else -> false
     }
@@ -919,7 +949,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         }
         is SettingsItem.Note -> g.text(14.5f, MU).apply { text = i.text(); setLineSpacing(0f, 1.25f); setPadding(0, px(14f), 0, px(14f)) }
         is SettingsItem.Info -> infoRow(i)
-        is SettingsItem.Choice -> if (i.swatch != null) themes(i) else follow(row(i.title, choiceName(i), chevron = true, dim = false) { sheet.choice(i) { build() } }) { choiceName(i) }
+        is SettingsItem.Choice -> if (i === (over() as? LampThemes)?.choice) variants() else if (isSegment(i)) segment(i) else follow(row(i.title, choiceName(i), chevron = true, dim = false) { sheet.choice(i) { build() } }) { choiceName(i) }
         is SettingsItem.SignIn -> follow(row(i.title, i.shown(i.isSet()), chevron = true, dim = false) { if (i.digits != null) choosePin(i) else sheet.signIn(i) { build() } }) { i.shown(i.isSet()) }
         is SettingsItem.Action -> actionRow(i, prefix)
         is SettingsItem.Wifi -> wifiRow(i)
@@ -978,23 +1008,42 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
 
     private fun choiceName(i: SettingsItem.Choice): String = SettingsChange.shown(i)
 
-    /**
-     * A choice with swatches as the theme picker (#691): a tap on an orb picks it at once. A pick made elsewhere (the
-     * Manage page) while the page is open draws the page again, and so does a change to the colors the orbs were drawn
-     * in (a Custom color changed there keeps the same pick).
-     */
-    private fun themes(i: SettingsItem.Choice): View {
-        fun look(): List<Any?> = runCatching {
-            listOf<Any?>(i.value()) + i.options().flatMap { (id, _) -> i.swatch?.invoke(id)?.let { listOf(it.a, it.b, it.ground) }.orEmpty() }
-        }.getOrDefault(emptyList())
-        val shown = look()
-        live += {
-            // Drawn again where the person had scrolled it, as refresh does for a page whose shape changed.
-            if (look() != shown) { val y = scroll.scrollY; build(); if (y > 0) scroll.post { scroll.scrollTo(0, y) } }
+    /** The picked theme's light or dark variant; its themes are the lamps over the page. */
+    private fun variants(): View {
+        fun shown() = (over() as? LampThemes)?.now()
+        val pill = Segment(context, g, listOf(LIGHT to settingsText("settings.appearance.variantLight"), DARK to settingsText("settings.appearance.variantDark"))) { v ->
+            shown()?.let { s -> s.picked?.let { t -> setTheme(s.copy(dark = v == DARK).id(t)) } }
         }
-        return ThemePicker(context, i) { id ->
-            save({ done -> i.save(id, done) }) { why -> if (why != null) showProblem(why) else { problem.visibility = View.GONE; build() } }
-        }.apply { setPadding(0, px(6f), 0, px(8f)) }
+        fun bind() { shown()?.let { pill.picked = if (it.dark) DARK else LIGHT; pill.fixed = it.fixed } }
+        bind()
+        live += { bind() }
+        return WordsBeside(context, texts(settingsText("settings.appearance.variant"), "", TX), pill, px(16f), px(ROW_DP))
+    }
+
+    /** Two short words with a line about each: there's room for both on the row. */
+    private fun isSegment(i: SettingsItem.Choice) = i.cards != null && i.swatch == null &&
+        runCatching { i.options() }.getOrNull()?.let { all -> all.size == 2 && all.all { it.second.length <= 14 } } == true
+
+    /** Such a choice, with the picked one's line under its name. */
+    private fun segment(i: SettingsItem.Choice): View {
+        fun line() = i.cards?.invoke(i.value()).orEmpty()
+        val words = texts(i.title, line(), TX)
+        lateinit var pill: Segment
+        fun bind() {
+            pill.picked = i.value()
+            words.findViewWithTag<TextView>(VALUE).let { v -> line().let { if (v.text.toString() != it) v.text = it } }
+        }
+        fun apply(id: String) = save({ done -> i.save(id, done) }) { why ->
+            if (why != null) showProblem(why) else problem.visibility = View.GONE
+            bind()
+        }
+        pill = Segment(context, g, i.options()) { id ->
+            val ask = i.confirm(id)
+            if (ask == null) apply(id) else { bind(); sheet.confirm(ask) { apply(id) } }
+        }
+        bind()
+        live += { if (!sheet.isOpen) bind() }
+        return WordsBeside(context, words, pill, px(16f), px(ROW_DP))
     }
 
     /**
@@ -1799,5 +1848,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         private const val ROW_DP = 60f
         /** The tag of a row's value (what [follow] updates). */
         private const val VALUE = "value"
+        /** The two variants of a theme, for the pill that picks one. */
+        private const val LIGHT = "light"
+        private const val DARK = "dark"
     }
 }

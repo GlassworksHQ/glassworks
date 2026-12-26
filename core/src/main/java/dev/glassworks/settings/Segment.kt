@@ -1,0 +1,116 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.settings
+
+import android.content.Context
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.TextView
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Inter
+
+/** Two or three short words side by side in a pill, one of them picked (Uplight, #4449). A tap picks another at once. */
+internal class Segment(context: Context, private val g: Glass, options: List<Pair<String, String>>, private val onPick: (String) -> Unit) : LinearLayout(context) {
+    /** The picked option's id. */
+    var picked: String? = null
+        set(v) { if (field != v) { field = v; parts.forEach { it.restyle() } } }
+
+    /** Decided elsewhere for now: it shows, and can't be changed here. */
+    var fixed = false
+        set(v) { if (field != v) { field = v; alpha = if (v) 0.45f else 1f; parts.forEach { it.isEnabled = !v } } }
+
+    private val parts = options.map { (id, name) -> Part(id, name) }
+
+    init {
+        gravity = Gravity.CENTER_VERTICAL
+        background = g.surface(999f, g.colors.s2)
+        val p = g.px(3f)
+        setPadding(p, p, p, p)
+        parts.forEach { addView(it, LayoutParams(-2, -2)) }
+    }
+
+    private inner class Part(private val id: String, name: String) : TextView(context) {
+        init {
+            text = name
+            textSize = 14.5f
+            typeface = Inter.typeface(context, Inter.MEDIUM, 14.5f)
+            includeFontPadding = false
+            setSingleLine()
+            gravity = Gravity.CENTER
+            minHeight = g.px(44f)
+            setPadding(g.px(16f), 0, g.px(16f), 0)
+            setOnClickListener { if (this@Segment.picked != id) { this@Segment.picked = id; onPick(id) } }
+            isFocusable = true
+            restyle()
+        }
+
+        fun restyle() {
+            val on = this@Segment.picked == id
+            setTextColor(if (on) Glass.TX else Glass.MU)
+            background = GradientDrawable().apply {
+                cornerRadius = 999f
+                setColor(if (on) Color.argb(33, 255, 255, 255) else Color.TRANSPARENT)
+                if (isFocused && !isInTouchMode) setStroke(g.px(2f), Glass.TX)
+            }
+        }
+
+        override fun onFocusChanged(focused: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+            super.onFocusChanged(focused, direction, previouslyFocusedRect)
+            restyle()
+        }
+
+        override fun getAccessibilityClassName(): CharSequence = RadioButton::class.java.name
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.isCheckable = true
+            @Suppress("DEPRECATION") info.isChecked = this@Segment.picked == id
+        }
+    }
+}
+
+/** [words] with [control] at their end, or under them where it would leave them less than half the row. */
+internal class WordsBeside(context: Context, private val words: View, private val control: View, private val gap: Int, private val least: Int) : ViewGroup(context) {
+    private var under = false
+    private val pad = gap * 5 / 8
+
+    init { addView(words); addView(control) }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        control.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), free)
+        val left = w - control.measuredWidth - gap
+        under = left < w / 2
+        words.measure(MeasureSpec.makeMeasureSpec(if (under) w else left, MeasureSpec.EXACTLY), free)
+        val content = if (under) words.measuredHeight + pad + control.measuredHeight else maxOf(words.measuredHeight, control.measuredHeight)
+        val high = maxOf(content + 2 * pad, least)
+        // As high as the row beside it, when it's told so.
+        setMeasuredDimension(w, if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else high)
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        fun put(v: View, start: Int, y: Int) {
+            val x = if (rtl) width - start - v.measuredWidth else start
+            v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        }
+        if (under) {
+            val top = (height - words.measuredHeight - pad - control.measuredHeight) / 2
+            put(words, 0, top)
+            put(control, 0, top + words.measuredHeight + pad)
+        } else {
+            put(words, 0, (height - words.measuredHeight) / 2)
+            put(control, width - control.measuredWidth, (height - control.measuredHeight) / 2)
+        }
+    }
+}

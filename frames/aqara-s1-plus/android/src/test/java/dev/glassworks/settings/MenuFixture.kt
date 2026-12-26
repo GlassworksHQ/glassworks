@@ -39,6 +39,16 @@ object MenuFixture {
         },
     ) { _, _ -> }
 
+    /** The Network page on a made-up network. */
+    fun network(rssi: Int? = -52, connected: Boolean = true): List<SettingsItem> = LampRows(
+        LampSays { NetworkLamp.say(wired = false, link = dev.glassworks.platform.WifiLink("Example Wi-Fi", rssi, null, "192.0.2.40").takeIf { connected }, up = connected) },
+        listOf(
+            SettingsItem.Wifi(WifiSettings.TITLE, { if (connected) "Example Wi-Fi" else "Not connected" }, WifiSettings.HINT, "Change",
+                nearby = { listOf("Example Wi-Fi", "Example Guest") }) { _, _, done -> done(null) },
+            SettingsItem.Group("Other saved networks", listOf(SettingsItem.Action("Example Guest", { "" }, "Forget") { done -> done(null) })),
+        ),
+    )
+
     /** The S1: its own ranged presence sensor, a light sensor and touch. */
     val S1_HARDWARE = ScreenHardware(ScreenHardware.Presence.Sensor(ranged = true), light = true, touch = true)
 

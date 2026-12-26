@@ -186,4 +186,48 @@ class PageStageTest {
         assertTrue(o.height < high / 2)
         assertTrue(views(o).none { it is GlassSlider })
     }
+
+    private val themes = LampThemes.Shown(List(7) { i ->
+        LampThemes.Theme(listOf("Home Assistant", "Glassworks", "Aurora", "Dusk", "Dune", "Graphite", "Custom")[i], "", dev.glassworks.ui.LampLight.GLASSWORKS, "$i/dark", "$i/light")
+    }, at = 4, dark = true, fixed = false)
+
+    @Test fun theThemesStandOnTheLampsLineAndTheLampInThePickedOnesPlace() {
+        val o = stage("Appearance").apply { themes(themes) }.lay()
+        val row = views(o).filterIsInstance<ThemeLamps>().single()
+        assertFalse(row.grid)
+        assertEquals("their slits are on the lamp's own line", o.height - o.below - g.px(LitPage.FOOT_DP), row.top + row.slitY)
+        val dune = row.getChildAt(4)
+        assertEquals((dune.left + dune.right) / 2f / o.width, o.centre, 0.01f)
+        assertTrue("the names are under it", o.below > 0)
+        val picked = ArrayList<String>()
+        o.onTheme = { picked += it }
+        dune.performClick()
+        row.getChildAt(0).performClick()
+        assertEquals("the picked one is picked already", listOf("0/dark"), picked)
+    }
+
+    @Test fun aNarrowPageHasTheThemesUnderItsLamp() {
+        val o = stage("Appearance", narrow = true).apply { themes(themes) }.lay(440)
+        val row = views(o).filterIsInstance<ThemeLamps>().single()
+        assertTrue(row.grid)
+        assertEquals(0.5f, o.centre, 0f)
+        assertEquals("under the lamp", o.height - o.below, row.top)
+        val name = views(o).filterIsInstance<TextView>().single { it.parent === o && it.text.toString() == "Dune" }
+        assertTrue("over the lamp", name.isShown && name.bottom < row.top)
+        for (i in 0 until row.childCount) assertTrue(row.getChildAt(i).let { it.height >= g.px(60f) && it.width >= g.px(80f) })
+    }
+
+    @Test fun aWordStandsOverTheLampAsLargeAsItFits() {
+        val o = stage("Netzwerk", narrow = true).apply { say(LampSays.Said("Example Wi-Fi · −52 dBm", "Stark", 0.9f)) }.lay(328)
+        val size = label(o, "Stark").textSize
+        o.say(LampSays.Said("", "Nicht verbunden", lit = false))
+        o.lay(328)
+        val word = label(o, "Nicht verbunden")
+        assertTrue(word.textSize < size)
+        assertTrue("on one line, on the page", word.left >= 0 && word.right <= o.width && word.lineCount == 1)
+        assertTrue("under the name", word.top >= title.bottom || word.left >= title.right)
+        o.dial(dial)
+        assertTrue("a number takes its place", views(o).any { it is GlassSlider })
+        assertTrue(views(o).filterIsInstance<TextView>().none { it.text.toString() == "Nicht verbunden" })
+    }
 }
