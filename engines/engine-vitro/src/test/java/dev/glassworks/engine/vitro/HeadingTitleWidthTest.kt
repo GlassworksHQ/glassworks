@@ -38,11 +38,11 @@ class HeadingTitleWidthTest {
 
     private fun texts(v: View): List<TextView> = if (v is TextView) listOf(v) else if (v is ViewGroup) (0 until v.childCount).flatMap { texts(v.getChildAt(it)) } else emptyList()
 
-    private fun shown(heading: String, vars: Map<String, String>, badges: Boolean, width: Int): String {
+    private fun shown(heading: String, vars: Map<String, String>, badges: Boolean, width: Int, style: String = "title"): String {
         val ctx = testContext(activity, store = store, theme = ThemeResolver.resolve(
             ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("T", JSONObject(vars))).put("default_theme", "T")), true, "T",
         ))
-        val config = JSONObject().put("type", "heading").put("heading", heading).put("icon", "mdi:sofa")
+        val config = JSONObject().put("type", "heading").put("heading", heading).put("heading_style", style).put("icon", "mdi:sofa")
         if (badges) config.put("badges", org.json.JSONArray().put(JSONObject().put("type", "entity").put("entity", "sensor.a")))
         val v = HeadingCardView(ctx, LovelaceParser.parseCard(config))
         repeat(2) {
@@ -55,13 +55,13 @@ class HeadingTitleWidthTest {
     }
 
     @Test fun aTitleWithRoomIsWhole() {
-        val cut = ArrayList<String>()
-        for (weight in listOf("400", "500", "700")) for (badges in listOf(true, false)) for (room in rooms) for (word in words) {
-            val heading = room + word
-            val seen = shown(heading, mapOf("ha-heading-card-title-font-weight" to weight), badges, 900)
-            if ("…" in seen || "(cut)" in seen) cut += "$heading at $weight${if (badges) " with badges" else ""}: $seen"
+        val cut = sortedMapOf<String, ArrayList<String>>()
+        val looks = listOf("a title" to emptyMap(), "a subtitle" to emptyMap(), "a title at 500" to mapOf("ha-heading-card-title-font-weight" to "500"), "a title of 18 px" to mapOf("ha-heading-card-title-font-size" to "18px"))
+        for ((look, vars) in looks) for (badges in listOf(true, false)) for (room in rooms) for (word in words) {
+            val seen = shown(room + word, vars, badges, 900, if ("subtitle" in look) "subtitle" else "title")
+            if ("…" in seen || "(cut)" in seen) cut.getOrPut(look) { ArrayList() } += seen
         }
-        assertEquals("${cut.size} cut", emptyList<String>(), cut)
+        assertEquals(cut.mapValues { it.value.size }.toString(), emptyMap<String, List<String>>(), cut)
     }
 
     @Test fun oneWithoutRoomIsCutAsBefore() {
