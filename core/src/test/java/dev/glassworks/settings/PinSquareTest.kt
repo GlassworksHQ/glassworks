@@ -93,6 +93,13 @@ class PinSquareTest {
         for ((i, a) in kids.withIndex()) for (b in kids.drop(i + 1)) assertFalse("$state: ${words(a)} ${box(a)} over ${words(b)} ${box(b)}", Rect.intersects(box(a), box(b)))
         val under = pad.line() ?: pad.dots()!!
         assertTrue("$state: ${(under.top - pad.name().bottom) / dp} dp under the name", under.top - pad.name().bottom >= 12 * dp - 1)
+        // The buttons in the name's row keep 20 dp from its words, not only from its view.
+        val name = pad.name()
+        val words = checkNotNull(name.layout).let { l -> (0 until l.lineCount).minOf { l.getLineLeft(it) } + name.left..(0 until l.lineCount).maxOf { l.getLineRight(it) } + name.left }
+        for (b in kids) if (b.isClickable && b.top < name.bottom && b.bottom > name.top && b !in pad.keys()) {
+            val air = maxOf(words.start - b.right, b.left - words.endInclusive) / dp
+            assertTrue("$state: $air dp between “${name.text}” and ${words(b)}", air >= 20 - 1 / dp)
+        }
         val first = pad.keys().minOf { it.top }
         // Beside the keys, on the smallest, nothing stands over them.
         for (v in listOfNotNull(pad.line(), pad.dots())) if (v.right > pad.keys().minOf { it.left }) assertTrue("$state: ${(first - v.bottom) / dp} dp over the keys", first - v.bottom >= 12 * dp - 1)

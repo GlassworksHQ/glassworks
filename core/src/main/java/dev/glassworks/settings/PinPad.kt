@@ -408,8 +408,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         } else {
             room = minOf(px(440f), w - 2 * margin)
             // In the middle of the glass, or of what the two buttons leave.
-            val left = margin + back.measuredWidth + px(10f)
-            val right = if (off.visibility == VISIBLE) margin + off.measuredWidth + px(10f) else left
+            val left = margin + back.measuredWidth + px(BESIDE_DP)
+            val right = if (off.visibility == VISIBLE) margin + off.measuredWidth + px(BESIDE_DP) else left
             fun name() = heading.paint.measureText(heading.text.toString())
             // Rather a little smaller than beside the middle the dots stand in.
             fit(heading, 27f) { it.textSize < 23.5f * resources.displayMetrics.scaledDensity || name() <= w - 2 * maxOf(left, right) }
@@ -643,6 +643,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         /** On a square screen: the round way back, the least air between two things, and the line's size. */
         const val BACK_DP = 48f
         const val AIR_DP = 12f
+        /** Between the name and a button beside it. */
+        const val BESIDE_DP = 20f
         const val WORDS = 14.5f
         val QUIET = Color.rgb(29, 30, 35)
         const val CLIMB_MS = 350L
