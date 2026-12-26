@@ -105,6 +105,20 @@ class MarkdownInPlaceTest {
     }
 
     @Test
+    fun alertsUpdateTextAndReplaceATitleOrTypeFromTheTemplate() {
+        val (view, push) = card()
+        push("""<ha-alert title="Door">Open</ha-alert>""")
+        val body = view.texts().last()
+        assertEquals(listOf("Door", "Open"), view.texts().map { it.text.toString() })
+        push("""<ha-alert title="Door">Closed</ha-alert>""")
+        assertSame(body, view.texts().last())
+        assertEquals("Closed", body.text.toString())
+        push("""<ha-alert title="Window" alert-type="warning">Open</ha-alert>""")
+        assertEquals(listOf("Window", "Open"), view.texts().map { it.text.toString() })
+        assertNotSame(body, view.texts().last())
+    }
+
+    @Test
     fun aJinjaCommentAloneSubscribesAndOnlyTheRenderedTextIsShown() {
         val source = "Light {# note #}on"
         val sent = mutableListOf<String>()

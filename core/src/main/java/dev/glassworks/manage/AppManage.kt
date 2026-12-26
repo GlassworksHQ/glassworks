@@ -378,16 +378,7 @@ open class AppManage(
     private fun haTile(): Tile {
         val base = prefs.haBase
         val host = base?.substringAfter("://")?.substringBefore('/')?.substringBefore(':') ?: manageText("manage.ha.noAddress")
-        val connected = runtime.homeAssistantConnected()
-        val value = when {
-            connected -> manageText("manage.connected")
-            prefs.haSeen -> manageText("manage.disconnected")
-            else -> manageText("manage.ha.notAdded")
-        }
-        // The dashboard's own sign-in is the QR flow: offer it here while the panel has none.
-        return if (!HaAuth.signedIn && base != null) Tile("Home Assistant", value, manageText("manage.ha.dashboard"), if (connected) Tile.Tone.WORKING else Tile.Tone.OFF, href = "/signin")
-        else Tile("Home Assistant", value, host, if (connected) Tile.Tone.OK else if (prefs.haSeen) Tile.Tone.PROBLEM else Tile.Tone.OFF,
-            trouble = manageText("manage.overview.reconnecting"))
+        return haTile(host, connected = runtime.homeAssistantConnected(), seen = prefs.haSeen, signInMissing = !HaAuth.signedIn && base != null)
     }
 
     private fun wifiTile(): Tile {
@@ -507,9 +498,31 @@ open class AppManage(
         /** A tile's line in the diagnostics file, which people post: never the Wi-Fi network's name. */
         fun tileLine(t: Tile) = "${t.label}: ${t.inFile ?: t.value} (${t.detail})"
 
+        /**
+         * Home Assistant at [host]: a connection that was there and is lost is a problem, whether or not the dashboard has its sign-in
+         * ([signInMissing]). One that never was isn't. [seen]: Home Assistant has added the panel before.
+         */
+        fun haTile(host: String, connected: Boolean, seen: Boolean, signInMissing: Boolean): Tile {
+            val value = when {
+                connected -> manageText("manage.connected")
+                seen -> manageText("manage.disconnected")
+                else -> manageText("manage.ha.notAdded")
+            }
+            val tone = when {
+                connected -> if (signInMissing) Tile.Tone.WORKING else Tile.Tone.OK
+                seen -> Tile.Tone.PROBLEM
+                else -> Tile.Tone.OFF
+            }
+            val trouble = manageText("manage.overview.reconnecting")
+            if (!signInMissing) return Tile("Home Assistant", value, host, tone, trouble = trouble)
+            // The dashboard's own sign-in is the QR flow: offer it here while the panel has none. Elsewhere, only that it's missing.
+            val signIn = manageText("manage.ha.dashboard")
+            return Tile("Home Assistant", value, signIn, tone, href = "/signin", trouble = trouble, note = signIn.substringBeforeLast(" · "))
+        }
+
         fun wifiTile(link: WifiLink) = Tile(
             manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
-            listOfNotNull(link.rssi?.let { "$it dBm".replace('-', '−') }, link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let(dev.glassworks.settings.NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
         )
 
         internal fun memoryTile(total: Long, available: Long): Tile {

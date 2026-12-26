@@ -15,7 +15,6 @@ import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.pageRtl
-import dev.glassworks.ui.Inter
 
 /**
  * `ha-button` (webawesome's, 40 px): a pill with 16 px inside a 1 px border, a 14 px medium label. Supports all four
@@ -43,7 +42,7 @@ internal class HaButton(
         private set
     // One line cut as HA's `white-space: nowrap` text is (GeckoCutText), or lines broken between words as CSS breaks
     // them (CssBlockText) for a button whose text wraps.
-    private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, Inter.MEDIUM) else cssText(ctx, 14f, Color.WHITE, Inter.MEDIUM)).apply {
+    private val label: android.widget.TextView = (if (wraps) cssBlockText(ctx, 14f, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM)) else cssText(ctx, 14f, Color.WHITE, ctx.pageWeight(PageWeight.MEDIUM))).apply {
         maxLines = if (wraps) Int.MAX_VALUE else 1
         gravity = Gravity.CENTER
     }

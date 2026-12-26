@@ -202,7 +202,9 @@ class LovelaceModelTest {
         assertEquals("Lamp", c.name(null))
         assertEquals("T", c.title)
         assertEquals("mdi:lamp", c.icon)
-        assertEquals("glass_night", c.theme)
+        assertEquals("glass_night", c.raw.getString("theme"))
+        assertNull(c.theme)
+        assertEquals("glass_night", card("""{"type": "button", "theme": "glass_night"}""").theme)
         val bare = card("""{"type": "tile"}""")
         assertNull(bare.entity)
         assertNull(bare.name(null))
@@ -1525,6 +1527,11 @@ class LovelaceModelTest {
         ends.clear()
         MdiIcons.parseSvgPathInto("M0 0 L10 10 L20", endSink)
         assertEquals(listOf(0f to 0f, 10f to 10f), ends.toList())
+        for (arc in listOf("A2 2", "a2 2 0 1", "A2 2 0 0 1 4", "a2 2 0 014", "A2 2 0 0 1 L4 5", "A2 2 0 2 0 4 5", "A2 2 0 01 4 -")) {
+            ends.clear()
+            MdiIcons.parseSvgPathInto("M1 1 L3 3 $arc", endSink)
+            assertEquals(arc, listOf(1f to 1f, 3f to 3f), ends.toList())
+        }
         assertEquals("mdi:alert-circle-outline", MdiIcons.weatherIcon("exceptional"))
 
         // S and T reflect the previous control point; lower-case forms are relative.

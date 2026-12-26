@@ -59,6 +59,8 @@ internal data class ResolvedTransform(
  * translation `(dx, dy)` + Android View `rotation`, `scaleX`, `scaleY`.
  */
 internal class ElementTransform(private val ops: List<Op>) {
+    val none: Boolean get() = ops.isEmpty()
+
     internal sealed interface Op {
         data class Translate(val x: Float, val xPct: Boolean, val y: Float, val yPct: Boolean) : Op
         data class Rotate(val deg: Float) : Op

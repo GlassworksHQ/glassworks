@@ -132,7 +132,7 @@ class Reader {
       .toLowerCase()
       .split(/[ \t\n\r\f]+/)
       .filter(Boolean);
-    if (how[0] !== "in" || !(how[1] in MIX_SPACES)) return false;
+    if (how[0] !== "in" || !Object.hasOwn(MIX_SPACES, how[1])) return false;
     const plain = how.length === 2;
     if (!plain && !(how.length === 4 && MIX_SPACES[how[1]] && ["shorter", "longer", "increasing", "decreasing"].includes(how[2]!) && how[3] === "hue")) return false;
     let none = 0;

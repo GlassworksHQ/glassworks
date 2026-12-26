@@ -135,7 +135,7 @@ class SectionsViewChromeTest {
         val texts = all(door).filterIsInstance<android.widget.TextView>()
         fun baseline(word: String): Int {
             val line = texts.first { it.text.toString() == word }
-            return GeckoSnap.topIn(line, door) + line.baseline
+            return GeckoSnap.topIn(line, door) + line.baseline + line.translationY.toInt()
         }
         // At y=36 GeckoView paints Front Door at baseline 82 and Locked at 108.
         val locked = texts.first { it.text.toString() == "Locked" } as GeckoCutText

@@ -53,8 +53,11 @@ data class LampLight(val a: Int, val b: Int) {
          * A picked theme's lights. The panel's own screens are always night, so a light variant gives its dark one's, and a
          * color too dark to glow there (Home Assistant's or a custom one) is lifted until it does.
          */
-        fun of(theme: Themes.Theme): LampLight {
-            val night = Themes.Palette(theme.dark.a, theme.dark.b, NIGHT)
+        fun of(theme: Themes.Theme): LampLight = of(theme.dark.a, theme.dark.b)
+
+        /** Two colors as lights that glow at night. */
+        fun of(a: Int, b: Int): LampLight {
+            val night = Themes.Palette(a, b, NIGHT)
             return LampLight(night.readable(night.a), night.readable(night.b))
         }
     }
@@ -269,6 +272,9 @@ class Uplight(context: Context) : View(context) {
     fun level(value: Float, durationMs: Long = 0) {
         if (wash != null) washLevel.move(value.coerceIn(0f, 1f), if (lamps.single().on) durationMs else 0L)
     }
+
+    /** How high the lamp stands now, 0 to 1. */
+    internal val levelNow: Float get() = washLevel.level
 
     /** The colors for rings and rims, including while the home's colors spread across the glass. */
     val colorNow: LampLight get() = front?.let {

@@ -140,26 +140,10 @@ class CoreSettings(
                 value = { prefs.extraSecureHosts }, restartsApp = true,
             ) { prefs.extraSecureHosts = it },
         )),
-        SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
-            idle(),
-            switch(RETURN_TO_DASHBOARD, settingsText("settings.screen.returnToDashboardHint"), { prefs.returnToDashboardOnIdle }) {
-                prefs.returnToDashboardOnIdle = it
-            },
-            lock(),
-        ) + idleScreens() + brightness() + listOfNotNull(
-            rotation(),
-            SettingsItem.Info(title = { settingsText("settings.screen.now") }, detail = status),
-            // Night is Home Assistant's to decide (#473): the blueprint turns the screen off sooner and dims it.
-            screenBlueprints,
-        )),
+        SettingsPlace.SCREEN to SettingsSection(SCREEN, settingsText("settings.screen.title"), screen()),
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
         // The panel's own screens over the dashboard (#691): voice, timers, notifications and setup.
-        SettingsPlace.APPEARANCE to SettingsSection(APPEARANCE, APPEARANCE_TITLE, listOf(
-            SettingsItem.Group(THEME_TITLE, listOf(SettingsItem.Note { THEME_NOTE }, theme(), followHaDark())),
-            SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),
-            SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
-            assistLook(),
-        )),
+        SettingsPlace.APPEARANCE to SettingsSection(APPEARANCE, APPEARANCE_TITLE, appearance()),
         // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
         SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, wifi),
         // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
@@ -195,6 +179,40 @@ class CoreSettings(
             link != null -> SettingsSection(dev.glassworks.frame.GenericAndroid.DEVICE, deviceTitle ?: settingsText("settings.device.title"), listOf(link))
             else -> null
         }
+    }
+
+    /** The Appearance page's rows, the themes over their lamps. */
+    private fun appearance(): List<SettingsItem> {
+        val theme = theme()
+        // Following Home Assistant, light or dark is its answer once it has given one.
+        return LampRows(LampThemes(theme, chosen = { prefs.overlayDark }) { prefs.followHaDark && prefs.haDark != null }, listOf(
+            SettingsItem.Group(THEME_TITLE, listOf(SettingsItem.Note { THEME_NOTE }, theme, followHaDark())),
+            assistLook(),
+            SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),
+            SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
+        ))
+    }
+
+    /** The Screen page's rows, its brightness over the lamp. */
+    private fun screen(): List<SettingsItem> {
+        val level = brightness()
+        // While the panel follows the room, the number is what the room made it; set there, it's by hand again.
+        val dial = LampDial(level, label = { if (byHand()) BRIGHTNESS_TITLE else settingsText("settings.screen.byRoom") })
+        val rows = listOfNotNull(wakeBlockedNote()) + presence() + listOfNotNull(
+            idle(),
+            switch(RETURN_TO_DASHBOARD, settingsText("settings.screen.returnToDashboardHint"), { prefs.returnToDashboardOnIdle }) {
+                prefs.returnToDashboardOnIdle = it
+            },
+            lock(),
+        ) + idleScreens() + listOfNotNull(
+            if (hardware.light) autoBrightness() else null,
+            level.takeIf { byHand() },
+            rotation(),
+            SettingsItem.Info(title = { settingsText("settings.screen.now") }, detail = status),
+            // Night is Home Assistant's to decide (#473): the blueprint turns the screen off sooner and dims it.
+            screenBlueprints,
+        )
+        return LampRows(dial, rows)
     }
 
     /**
@@ -296,14 +314,14 @@ class CoreSettings(
      * The master volume: everything the panel plays, whichever panes are on. Music Assistant's player volume (the Music
      * page) sits under it. The panel's switch is Home Assistant's *Speaker* mute.
      */
-    private fun sound(v: MasterVolume): List<SettingsItem> = listOf(
-        SettingsItem.Note { SOUND_NOTE },
-        SettingsItem.Slider(VOLUME_TITLE, { (v.level * 100).roundToInt().toFloat() }, 0f, 100f, 1f, { "${it.roundToInt()} %" }) { x, done ->
+    private fun sound(v: MasterVolume): List<SettingsItem> {
+        val level = SettingsItem.Slider(VOLUME_TITLE, { (v.level * 100).roundToInt().toFloat() }, 0f, 100f, 1f, { "${it.roundToInt()} %" }) { x, done ->
             v.set(x / 100f)
             done(null)
-        },
-        switch(MUTE_TITLE, MUTE_DETAIL, { v.muted }) { v.mute(it) },
-    )
+        }
+        val dial = LampDial(level, label = { if (v.muted) settingsText("settings.sound.muted") else VOLUME_TITLE }, lit = { !v.muted })
+        return LampRows(dial, listOf(level, switch(MUTE_TITLE, MUTE_DETAIL, { v.muted }) { v.mute(it) }, SettingsItem.Note { SOUND_NOTE }))
+    }
 
     /**
      * "Turn off when idle", the same on every frame: Home Assistant's `Screen mode` "always" (the default since #522, and
@@ -319,28 +337,28 @@ class CoreSettings(
         done(null)
     }
 
-    /**
-     * Brightness controls on the Screen page: Auto brightness switch on frames with a light sensor, and a manual
-     * Brightness slider whenever auto brightness is off (or the device has no light sensor).
-     */
-    private fun brightness(): List<SettingsItem> = listOfNotNull(
-        if (hardware.light) switch(AUTO_BRIGHTNESS_TITLE, "", { prefs.autoBrightness }) {
-            prefs.autoBrightness = it
-            live.brightness()
-        } else null,
-        if (!hardware.light || !prefs.autoBrightness) SettingsItem.Slider(
-            BRIGHTNESS_TITLE,
-            value = { (brightnessLevel() * 100f).roundToInt().coerceIn(1, 100).toFloat() },
-            min = 1f, max = 100f, step = 1f,
-            shown = { "${it.roundToInt()} %" },
-        ) { x, done ->
-            val level = (x / 100f).coerceIn(0.01f, 1f)
-            prefs.manualBrightness = level
-            prefs.autoBrightness = false
-            live.manualBrightness(level)
-            done(null)
-        } else null,
-    )
+    /** The brightness follows the light sensor, on frames that have one. */
+    private fun autoBrightness() = switch(AUTO_BRIGHTNESS_TITLE, "", { prefs.autoBrightness }) {
+        prefs.autoBrightness = it
+        live.brightness()
+    }
+
+    /** Nothing but a person sets the brightness: there's no light sensor, or it isn't followed. */
+    private fun byHand() = !hardware.light || !prefs.autoBrightness
+
+    /** The brightness set by hand: a row while it is ([byHand]), and the number over the Screen page's lamp. */
+    private fun brightness() = SettingsItem.Slider(
+        BRIGHTNESS_TITLE,
+        value = { (brightnessLevel() * 100f).roundToInt().coerceIn(1, 100).toFloat() },
+        min = 1f, max = 100f, step = 1f,
+        shown = { "${it.roundToInt()} %" },
+    ) { x, done ->
+        val level = (x / 100f).coerceIn(0.01f, 1f)
+        prefs.manualBrightness = level
+        prefs.autoBrightness = false
+        live.manualBrightness(level)
+        done(null)
+    }
 
     /** Screen orientation override (#1420): per-panel so copying settings never rotates other rooms. */
     private fun rotation() = SettingsItem.Choice(
@@ -582,14 +600,13 @@ class CoreSettings(
     ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
-     * The theme picker (#691): one card per theme with its light and its dark orb; a tap on an orb picks that theme in
-     * that variant. Glassworks, dark is the default, today's look.
+     * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Glassworks, dark is the default.
      */
     private fun theme() = SettingsItem.Choice(
         THEME_TITLE,
-        // A saved custom theme (#691's Custom themes) is one more card, and shows as picked when it is.
+        // A saved custom theme (#691's Custom themes) is one more lamp, and shows as picked when it is.
         value = { prefs.overlayPick.id },
-        // Custom is always a card: Glassworks' colors until some are picked below. Home Assistant's is one once the
+        // Custom is always a lamp: Glassworks' colors until some are picked below. Home Assistant's is one once the
         // dashboard has shown its colors: one orb, light or dark as HA is.
         options = {
             val custom = custom()
@@ -618,7 +635,7 @@ class CoreSettings(
         done(null)
     }
 
-    /** How a voice run shows (#691): the orb, or Spark's edge glow. Two cards on the Manage page, a choice on the panel. */
+    /** How a voice run shows (#691): the orb, or Spark's edge glow. Both on its row, on the panel and on the Manage page. */
     private fun assistLook() = SettingsItem.Choice(
         ASSIST_TITLE,
         value = { prefs.assistLook },

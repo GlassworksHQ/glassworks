@@ -4,11 +4,7 @@
 
 package dev.glassworks.engine.vitro.compat
 
-/**
- * What HA draws from Markdown that isn't a tag, outside code blocks: GitHub's alerts (`> [!NOTE]`, an `ha-alert` in
- * `ha-markdown-element.ts`, for a quote whose first line says so) and task lists (`- [ ]`, a checkbox). Vitro draws neither, so a card with one goes to HA's
- * frontend. The site's checker (`vitroCompat.ts`) and the audit script say the same.
- */
+/** Task lists outside code blocks need HA’s checkboxes. Mirrored in the site checker and the Python audit. */
 internal object MarkdownForms {
     private val QUOTE = Regex("""^ {0,3}> ?""")
     private val ITEM = Regex("""^( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|$)""")
@@ -17,25 +13,18 @@ internal object MarkdownForms {
     private val STARTS = Regex("""^ {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])""")
     private val RULE_MARK = Regex("""^ {0,3}[-*_]""")
     private val TASK = Regex("""^ {0,3}\[[ xX]] +[^ ]""")
-    private val ALERT = Regex("""\[!(?:caution|important|note|tip|warning)]""", RegexOption.IGNORE_CASE)
 
-    /** A quote ([width] 0) or a list item the line is in, and whether it still waits for its first line. */
-    private class Box(val width: Int, var first: Boolean)
-
-    /** An open code block: its marks, how many boxes it's in, and whether it's the first thing in a quote. */
-    private class Fence(val mark: String, val depth: Int, val first: Boolean)
+    private class Fence(val mark: String, val depth: Int)
 
     fun reasons(content: String): List<String> = Reader().apply { content.split('\n').forEach { line(it.replace("\t", "    ").trimEnd()) } }.reasons()
 
     private class Reader {
-        private var alert = false
         private var task = false
         private var paragraph = false
         private var fence: Fence? = null
-        private val boxes = ArrayList<Box>()
+        private val boxes = ArrayList<Int>() // A quote has width 0, an item its marker and spacing.
 
         fun reasons() = listOfNotNull(
-            "Markdown alerts (`> [!NOTE]`) aren't drawn natively".takeIf { alert },
             "Markdown checkboxes (`- [ ]`) aren't drawn natively".takeIf { task },
         )
 
@@ -55,29 +44,23 @@ internal object MarkdownForms {
             }
             rest = open(rest)
             if (rest.isEmpty()) { paragraph = false; return }
-            val box = boxes.lastOrNull()
-            val first = box?.first == true
-            box?.first = false
             val mark = FENCE.find(rest)
             if (mark != null) {
-                fence = Fence(mark.groupValues[1].ifEmpty { mark.groupValues[2] }, boxes.size, first)
-            } else if (first && ALERT.containsMatchIn(rest)) {
-                alert = true
+                fence = Fence(mark.groupValues[1].ifEmpty { mark.groupValues[2] }, boxes.size)
             }
             paragraph = mark == null && !isRule(rest) && !HEADING.containsMatchIn(rest) && (paragraph || spaces(rest) < 4)
         }
 
-        /** What's left of [rest] inside [box], or null when it isn't in it. */
-        private fun enter(box: Box, rest: String): String? = when {
-            box.width == 0 -> QUOTE.find(rest)?.let { rest.drop(it.value.length) }
-            rest.isEmpty() || spaces(rest) >= box.width -> rest.drop(box.width)
+        /** What's left of [rest] inside the quote or item, or null when it isn't in it. */
+        private fun enter(width: Int, rest: String): String? = when {
+            width == 0 -> QUOTE.find(rest)?.let { rest.drop(it.value.length) }
+            rest.isEmpty() || spaces(rest) >= width -> rest.drop(width)
             else -> null
         }
 
         private fun code(open: Fence, rest: String) {
             val code = rest.trimStart(' ')
             if (spaces(rest) < 4 && code.length >= open.mark.length && code.all { it == open.mark[0] }) fence = null
-            else if (open.first && ALERT.containsMatchIn(rest)) alert = true
         }
 
         /** Opens the quotes and list items that [line] starts; what's left of it. */
@@ -87,11 +70,10 @@ internal object MarkdownForms {
                 val quote = QUOTE.find(rest)
                 val item = if (quote != null || isRule(rest) || paragraph && !startsBlock(rest)) null else ITEM.find(rest)
                 if (quote == null && item == null) break
-                boxes.forEach { it.first = false }
                 paragraph = false
                 val spacing = item?.groupValues?.get(2)?.length ?: 0
                 val width = if (item == null) 0 else item.groupValues[1].length + if (spacing in 1..4) spacing else 1
-                boxes += Box(width, first = item == null)
+                boxes += width
                 rest = rest.drop(quote?.value?.length ?: width)
                 if (item != null && TASK.containsMatchIn(rest)) task = true
             }

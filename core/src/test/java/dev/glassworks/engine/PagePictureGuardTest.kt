@@ -19,6 +19,7 @@ class PagePictureGuardTest {
         "MushroomTitleCard.kt" to "one text of a title", "DataImageLoader.kt" to "an SVG picture",
         "StudioScreen.kt" to "a shard's screen in the author's preview, not on a panel",
         "BoxShadows.kt" to "a card's shadow, not the card or a text on it",
+        "CssBackgroundDrawable.kt" to "a background's colors, gradients and corners, without cards or text",
         "GlassPicture.kt" to "a dashboard's background alone, without cards or text; in memory only",
         "CardGlass.kt" to "a card's color on that blurred background; in memory only",
     )
