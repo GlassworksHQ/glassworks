@@ -54,11 +54,13 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
             "mark_html" to PageShell.mark(if (troubles.isEmpty()) Look.DONE else Look.START, "dm"), "facts_html" to (s.tiles.map(::fact) + listOfNotNull(updateReady())).joinToString(""),
             "about" to manageText("manage.overview.drawing"), "href" to ManageRemote.PATH, "label" to manageText("manage.overview.seeScreen"),
         )
-        return head + troubles.withIndex().joinToString("") { (i, t) -> alert(t, first = i == 0) } + wall + panes(switch)
+        // One white button a page: the first problem's that has a page to open.
+        val main = troubles.firstOrNull { it.href != null }
+        return head + troubles.joinToString("") { alert(it, main = it === main) } + wall + panes(switch)
     }
 
-    private fun alert(t: Trouble, first: Boolean): String {
-        val open = t.href?.let { OVERVIEW.fill("link", "style" to if (first) " primary" else "", "href" to it, "label" to manageText("manage.overview.openSettings")) }.orEmpty()
+    private fun alert(t: Trouble, main: Boolean): String {
+        val open = t.href?.let { OVERVIEW.fill("link", "style" to if (main) " primary" else "", "href" to it, "label" to manageText("manage.overview.openSettings")) }.orEmpty()
         return OVERVIEW.fill(
             "alert", "title" to t.title, "detail_html" to if (t.detail.isEmpty()) "" else OVERVIEW.fill("line", "text" to t.detail),
             "buttons_html" to OVERVIEW.fill("link", "style" to "", "href" to "/log?level=warning", "label" to manageText("manage.overview.seeLog")) + open,

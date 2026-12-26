@@ -58,7 +58,37 @@ class ManageOverviewPageTest {
         val html = page()
         assertTrue(html, html.contains("<h1>2 need a look</h1>"))
         assertEquals(2, count(html, "class=\"alert\""))
-        assertTrue(count(html, "pill primary") <= 1)
+        // Home Assistant comes first and has nothing to open: the white button is the radio's.
+        assertEquals(1, count(html, "pill primary"))
+        assertTrue(html.contains("""<a class="pill primary" href="/radio">"""))
+    }
+
+    @Test fun theFirstProblemWithAPageHasTheWhiteButtonAndNoOther() {
+        pane("radio", PaneState(PaneState.Kind.PROBLEM, "ZHA disconnected"))
+        pane("assist", PaneState(PaneState.Kind.PROBLEM, "No microphone"))
+        val both = page()
+        assertEquals(1, count(both, "pill primary"))
+        assertTrue(both.contains("""<a class="pill primary" href="/assist">""") && both.contains("""<a class="pill" href="/radio">"""))
+    }
+
+    @Test fun problemsWithNothingToOpenHaveNoWhiteButton() {
+        f.status = f.status.copy(tiles = listOf(down, Tile("Wi-Fi", "Not connected", "", Tile.Tone.PROBLEM)) + f.status.tiles.drop(2))
+        val html = page()
+        assertEquals(2, count(html, "class=\"alert\""))
+        assertEquals(0, count(html, "pill primary"))
+    }
+
+    @Test fun aSwitchThatAsksFirstAsksFromHereToo() {
+        val saved = ArrayList<Boolean>()
+        val radio = SettingsItem.Switch("Radio", "", { saved.lastOrNull() ?: true }, confirm = { on -> if (on) null else SettingsItem.Confirm("Turn the radio off?", "Zigbee devices stop responding.", "Turn off") }) { v, done -> saved += v; done(null) }
+        f.status = f.status.copy(sections = f.status.sections.map { if (it.id == "radio") SettingsSection("radio", "Radio", it.items, master = radio) else it })
+        val form = mapOf("csrf" to b.csrf(), "section" to "radio", "key" to dev.glassworks.pane.SettingsChange.MASTER, "value" to "off")
+        val asked = b.post("/settings", form + ("from" to "overview"))
+        assertEquals(200, asked.status)
+        assertTrue(asked.text().contains("Turn the radio off?"))
+        assertTrue("nothing changed yet", saved.isEmpty())
+        b.post("/settings", form + ("answer" to asked.answer()!!))
+        assertEquals(listOf(false), saved)
     }
 
     @Test fun aPaneCarriesItsSwitchWhichComesBackHere() {
