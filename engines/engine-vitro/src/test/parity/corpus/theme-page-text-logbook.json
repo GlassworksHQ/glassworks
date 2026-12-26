@@ -1,0 +1,96 @@
+{
+ "title": "Names in a logbook in the weight a theme sets for the whole page",
+ "frames": [],
+ "theme_vars": {
+  "ha-font-size-l": "20px",
+  "ha-font-weight-medium": "600",
+  "ha-font-weight-bold": "500"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "logbook",
+      "target": {
+       "entity_id": [
+        "automation.good_night"
+       ]
+      },
+      "hours_to_show": 24
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "automation.good_night": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Good night"
+    }
+   },
+   "light.sofa": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Sofa",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "supported_features": 0
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "automation.good_night",
+    "en": "Good night",
+    "ai": "bedroom"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall",
+    "floor_id": null
+   },
+   {
+    "area_id": "bedroom",
+    "name": "Bedroom",
+    "floor_id": null
+   },
+   {
+    "area_id": "lounge",
+    "name": "Lounge",
+    "floor_id": null
+   }
+  ],
+  "logbook": [
+   {
+    "when": "-7h",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by time",
+    "source": "time"
+   },
+   {
+    "when": "-25m",
+    "entity_id": "automation.good_night",
+    "domain": "automation",
+    "name": "Good night",
+    "message": "triggered by state of light.lounge",
+    "source": "state of light.lounge"
+   }
+  ]
+ }
+}

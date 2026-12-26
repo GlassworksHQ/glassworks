@@ -3,7 +3,9 @@ package dev.glassworks.settings
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
 import android.widget.EditText
+import android.widget.TextView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,6 +20,8 @@ import org.robolectric.annotation.Config
 import dev.glassworks.KioskPrefs
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Mockup
 
 /** The menu applies each change on its own (#63): no Save & restart, a restart only offered. */
@@ -106,6 +110,63 @@ class SettingsOverlayTest {
         assertFalse("slider hides again when auto brightness turns back on", shown(o, CoreSettings.BRIGHTNESS_TITLE))
     }
 
+    /** #4449: the brightness over the Screen page's lamp. While it follows the room it says so, and set there it's by hand again. */
+    @Test
+    fun theNumberOverTheLampSetsTheBrightness() {
+        prefs.autoBrightness = false
+        prefs.manualBrightness = 0.5f
+        val o = open()
+        o.reload = { MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true))) }
+        o.previewSection("screen")
+        Mockup.idle()
+        assertTrue(shown(o, "50") && shown(o, CoreSettings.BRIGHTNESS_TITLE))
+        assertTrue("its slider isn't a row under it too", views(o).filterIsInstance<dev.glassworks.ui.GlassSlider>().filter { it.isShown }.count { it.contentDescription == CoreSettings.BRIGHTNESS_TITLE } == 1)
+        Mockup.label(o, "+").performClick()
+        settle()
+        assertEquals(0.55f, prefs.manualBrightness, 0.001f)
+        assertTrue(shown(o, "55"))
+
+        prefs.autoBrightness = true
+        o.refresh(); Mockup.idle()
+        assertTrue(shown(o, "Set by the room"))
+        Mockup.label(o, "−").performClick()
+        settle()
+        assertFalse("taken over", prefs.autoBrightness)
+        assertEquals(0.5f, prefs.manualBrightness, 0.001f)
+        assertTrue(shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        // The room has just made it what the button sets, and the number didn't show it yet: it's taken over all the same.
+        prefs.autoBrightness = true
+        o.refresh(); Mockup.idle()
+        prefs.manualBrightness = 0.55f
+        Mockup.label(o, "+").performClick()
+        settle()
+        assertFalse("taken over", prefs.autoBrightness)
+        assertEquals(0.55f, prefs.manualBrightness, 0.001f)
+    }
+
+    /** #4449: another theme picked on the Manage page while a page is open: its switches and sliders follow, as its lamp does. */
+    @Test
+    fun switchesAndSlidersFollowTheTheme() {
+        var theme = Themes.GLASSWORKS
+        val a = Mockup.activity()
+        fun page() = KioskSettingsOverlay.Model(listOf(SettingsSection("p", "P", listOf(
+            SettingsItem.Slider("How much", { 1f }, 0f, 2f, 1f, { "$it" }) { _, d -> d(null) },
+        ), master = SettingsItem.Switch("P", "", { true }) { _, d -> d(null) })), "0.4.3", setOf("p"))
+        val o = KioskSettingsOverlay(a).also { it.theme = { theme }; it.reload = ::page } // no Overview: Manage can be off
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(page())
+        o.previewSection("p"); Mockup.idle()
+        fun slider() = views(o).filterIsInstance<dev.glassworks.ui.GlassSlider>().single { it.contentDescription == "How much" }
+        assertEquals(LampLight.of(theme), slider().light)
+        val before = slider()
+        o.refresh(); Mockup.idle()
+        assertTrue("the same page otherwise", slider() === before)
+        theme = Themes.ALL.first { LampLight.of(it) != LampLight.of(Themes.GLASSWORKS) }
+        o.refresh(); Mockup.idle()
+        assertEquals(LampLight.of(theme), slider().light)
+    }
+
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */
     @Test
     fun aSignInsPasswordNeverShows() {
@@ -156,6 +217,19 @@ class SettingsOverlayTest {
         Mockup.label(o, "Save").performClick()
         settle()
         assertEquals("" to "made-up-key-9", stored)
+    }
+
+    /** As it opens, and as it opens again: closing it sets the password's type once more. */
+    @Test
+    fun aSignInsPasswordStandsAsDots() {
+        val o = one(listOf(SettingsItem.SignIn("Sign-in", { false }, { null }) { _, d -> d(null) }))
+        repeat(2) {
+            row(o, "Sign-in").performClick()
+            Mockup.idle()
+            dev.glassworks.testing.PasswordDots.check("time ${it + 1}", views(o).filterIsInstance<EditText>().filter { f -> f.isShown }.last())
+            Mockup.label(o, "Cancel").performClick()
+            Mockup.idle()
+        }
     }
 
     /** A row whose value and hint are empty still follows: its value view is there, gone until it has words. */
@@ -248,17 +322,118 @@ class SettingsOverlayTest {
     }
 
     @Test
-    fun aDurationAppliesWhenPicked() {
+    fun aDurationAppliesWhenSaved() {
         val o = open()
         prefs.screenMode = "presence"; prefs.idleOffSec = 120
         o.previewSection("screen")
         Mockup.idle()
         row(o, "Turn off when idle").performClick()
         Mockup.idle()
-        Mockup.label(o, "5 minutes").performClick()
+        fun picked() = views(o.previewSheet()!!).filterIsInstance<TextView>().filter { android.view.accessibility.AccessibilityNodeInfo.obtain().also(it::onInitializeAccessibilityNodeInfo).isChecked }.map { it.text.toString() }.toList()
+        assertEquals(listOf("After 2 minutes"), picked())
+        views(o.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "After 5 minutes" }.performClick()
+        settle()
+        assertEquals("a tap marks it, and a reader hears which", listOf("After 5 minutes"), picked())
+        assertEquals("nothing until Save", 120, prefs.idleOffSec)
+        Mockup.label(o, "Save").performClick()
         settle()
         assertEquals(300, prefs.idleOffSec)
         assertTrue(shown(o, "After 5 minutes"))
+    }
+
+    /** Marked and then canceled, or asked about and canceled there: the setting stays what it was. */
+    @Test
+    fun cancelingAChoiceKeepsWhatWasSet() {
+        val o = open()
+        prefs.screenMode = "presence"; prefs.idleOffSec = 120
+        o.previewSection("screen")
+        Mockup.idle()
+        row(o, "Turn off when idle").performClick()
+        Mockup.idle()
+        views(o.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "After 5 minutes" }.performClick()
+        Mockup.label(o.previewSheet()!!, "Cancel").performClick()
+        settle()
+        assertTrue("closed", o.previewSheet() == null)
+        assertEquals(120, prefs.idleOffSec)
+
+        var channel = dev.glassworks.update.UpdateChannel.STABLE
+        val c = one(listOf(dev.glassworks.update.UpdateChannelRow.item({ channel }, { channel = it }) {}))
+        row(c, "Update channel").performClick()
+        Mockup.idle()
+        views(c.previewSheet()!!).filterIsInstance<TextView>().first { it.text.toString() == "Beta" }.performClick()
+        Mockup.label(c.previewSheet()!!, "Save").performClick()
+        settle()
+        assertTrue("it asks first", shown(c, dev.glassworks.update.UpdateChannelRow.TO_BETA.title))
+        assertEquals("nothing until that's answered", dev.glassworks.update.UpdateChannel.STABLE, channel)
+        Mockup.label(c.previewSheet()!!, "Cancel").performClick()
+        settle()
+        assertEquals(dev.glassworks.update.UpdateChannel.STABLE, channel)
+    }
+
+    /** A save that's refused leaves the sheet open with the reason and what was marked, and the next try can work. */
+    @Test
+    fun aRefusedChoiceKeepsTheSheetOpenAndSaysWhy() {
+        var word = "okay_nabu"
+        var refuse: String? = "The microphone is busy."
+        val o = one(listOf(SettingsItem.Choice("Wake word", { word }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis") }) { v, done -> if (refuse == null) word = v; done(refuse) }))
+        row(o, "Wake word").performClick()
+        Mockup.idle()
+        Mockup.label(o.previewSheet()!!, "Hey Jarvis").performClick()
+        Mockup.label(o.previewSheet()!!, "Save").performClick()
+        settle()
+        assertTrue("the reason, on the sheet", shown(o.previewSheet()!!, "The microphone is busy."))
+        assertEquals("okay_nabu", word)
+        refuse = null
+        Mockup.label(o.previewSheet()!!, "Save").performClick()
+        settle()
+        assertEquals("hey_jarvis", word)
+        assertTrue(o.previewSheet() == null)
+    }
+
+    /** A tap tells a screen reader at once which one is marked now, and that the other no longer is, from Android 6 on. */
+    @Test @Config(sdk = [23, 34])
+    fun aReaderHearsWhichOptionIsMarked() {
+        val o = one(listOf(SettingsItem.Choice("Wake word", { "okay_nabu" }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis", "alexa" to "Alexa") }) { _, done -> done(null) }))
+        row(o, "Wake word").performClick()
+        Mockup.idle()
+        val heard = ArrayList<Pair<String, Boolean>>()
+        for (v in views(o.previewSheet()!!).filterIsInstance<TextView>().filter { it.accessibilityClassName == android.widget.RadioButton::class.java.name }) {
+            v.accessibilityDelegate = object : View.AccessibilityDelegate() {
+                override fun sendAccessibilityEvent(host: View, eventType: Int) {
+                    if (eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                        val e = AccessibilityEvent.obtain(eventType)
+                        host.onInitializeAccessibilityEvent(e)
+                        heard += (host as TextView).text.toString() to e.isChecked
+                    }
+                    super.sendAccessibilityEvent(host, eventType)
+                }
+            }
+        }
+        Mockup.label(o.previewSheet()!!, "Hey Jarvis").performClick()
+        assertEquals(setOf("Okay Nabu" to false, "Hey Jarvis" to true), heard.toSet())
+    }
+
+    /** More options than the screen is high (the time zones): the list scrolls to the one that's picked, and the buttons stay. */
+    @Test
+    fun aLongListScrollsAndItsButtonsStay() {
+        var zone = "40"
+        val saved = ArrayList<String>()
+        val o = one(listOf(SettingsItem.Choice("Zone", { zone }, { List(60) { "$it" to "Zone $it" } }) { id, done -> zone = id; saved += id; done(null) }))
+        row(o, "Zone").performClick()
+        Mockup.idle()
+        val sheet = o.previewSheet()!!
+        val at = { v: View -> android.graphics.Rect(0, 0, v.width, v.height).also { (o as ViewGroup).offsetDescendantRectToMyCoords(v, it) } }
+        val save = Mockup.label(o, "Save")
+        assertTrue("the sheet ${at(sheet)} in ${o.height}", at(sheet).top >= 0 && at(sheet).bottom <= o.height)
+        assertTrue("Save ${at(save)}", save.height > 0 && at(save).bottom <= at(sheet).bottom)
+        val list = views(sheet).filterIsInstance<android.widget.ScrollView>().single()
+        assertTrue("it scrolls", list.canScrollVertically(1) && list.canScrollVertically(-1))
+        val picked = views(list).filterIsInstance<TextView>().first { it.text.toString() == "Zone 40" }
+        val seen = at(list).apply { offset(0, list.scrollY) } // a view's own scrolling counts in its place
+        assertTrue("the picked one shows: ${at(picked)} in $seen", at(picked).top >= seen.top && at(picked).bottom <= seen.bottom)
+        save.performClick()
+        settle()
+        assertTrue("the same one again saves nothing", saved.isEmpty() && o.previewSheet() == null)
     }
 
     private fun View.findViewsWithText(desc: String): List<View> {
@@ -796,13 +971,16 @@ class SettingsOverlayTest {
     }
 
     @Test
-    fun aChoiceAppliesWhenPicked() {
+    fun aChoiceAppliesWhenSaved() {
         var word = "okay_nabu"
         val o = one(listOf(SettingsItem.Choice("Wake word", { word }, { listOf("okay_nabu" to "Okay Nabu", "hey_jarvis" to "Hey Jarvis") }) { v, done -> word = v; done(null) }))
         assertTrue(shown(o, "Okay Nabu"))
         row(o, "Wake word").performClick()
         Mockup.idle()
         Mockup.label(o, "Hey Jarvis").performClick()
+        settle()
+        assertEquals("only marked", "okay_nabu", word)
+        Mockup.label(o, "Save").performClick()
         settle()
         assertEquals("hey_jarvis", word)
         assertTrue(shown(o, "Hey Jarvis"))

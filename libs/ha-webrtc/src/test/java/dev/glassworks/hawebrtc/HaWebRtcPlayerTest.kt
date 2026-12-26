@@ -347,11 +347,17 @@ class HaWebRtcPlayerTest {
 
     @Test
     fun `close before start, twice, and calls after close do nothing`() {
-        val player = HaWebRtcPlayer(context, FakeChannel(), "camera.front_door")
+        val channel = FakeChannel()
+        val player = HaWebRtcPlayer(context, channel, "camera.front_door")
         player.close()
         player.close()
         player.start()
         player.setActive(false)
+        var stops = 0
+        player.stopMicrophone { stops++ }
+        assertEquals("no worker to queue the stop on", 1, stops)
+        assertTrue(channel.calls.isEmpty())
+        assertTrue(channel.subs.isEmpty())
     }
 }
 

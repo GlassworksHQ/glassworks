@@ -137,9 +137,9 @@ internal class Studio(private val config: StudioConfig) {
                 onMain {
                     building = false
                     // A build that failed leaves the last good shard running behind the message.
-                    if (problem != null || ready == null) {
+                    if (problem != null) {
                         trouble = problem
-                    } else {
+                    } else if (ready != null) {
                         reload(ready, began)
                         compiler.forget(ready)
                     }

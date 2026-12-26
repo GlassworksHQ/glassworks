@@ -433,4 +433,21 @@ class RadioSetupScreenTest {
         Mockup.idle()
         assertTrue(shownTexts(inSettings.panel).any { it.startsWith("Silicon Labs") })
     }
+
+    /** The field for a pasted Thread dataset showed it, its network key too. Emptied and typed in again, it's hidden too. */
+    @Test
+    fun aPastedThreadDatasetStandsAsDots() {
+        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) } ?: emptyList())
+        val a = Mockup.activity()
+        val section = RadioSectionView(a)
+        a.setContentView(section.panel, ViewGroup.LayoutParams(-1, -1))
+        section.bind(RadioFollowUp.Facts(
+            RadioMode.THREAD_ROUTER, "ok Thread router (repeater): no dataset yet", HelperFacts(true, 4), ZigbeeStack.AQARA,
+            true, ThreadRouterState(false, null, null), "http://homeassistant.local:8123", "192.0.2.10",
+        ))
+        section.previewOpen(dataset = true)
+        Mockup.idle()
+        val field = all(section.panel).filterIsInstance<android.widget.EditText>().single { it.isShown }
+        repeat(2) { dev.glassworks.testing.PasswordDots.check("time ${it + 1}", field) }
+    }
 }

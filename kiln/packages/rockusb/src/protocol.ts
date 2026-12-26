@@ -103,8 +103,8 @@ export const cdbResetDevice = (subcode = 0): Uint8Array => cdb6(Opcode.ResetDevi
  * bytes 7..8 sector count (big-endian u16), byte 9 reserved.
  */
 export function cdbLba(opcode: number, startLba: number, sectorCount: number): Uint8Array {
-  if (startLba < 0 || startLba > 0xffffffff) throw new Error(`start LBA out of range: ${startLba}`);
-  if (sectorCount < 0 || sectorCount > 0xffff) throw new Error(`sector count out of range: ${sectorCount}`);
+  if (!Number.isInteger(startLba) || startLba < 0 || startLba > 0xffffffff) throw new Error(`start LBA out of range: ${startLba}`);
+  if (!Number.isInteger(sectorCount) || sectorCount < 0 || sectorCount > 0xffff) throw new Error(`sector count out of range: ${sectorCount}`);
   const b = new Uint8Array(10);
   const v = new DataView(b.buffer);
   b[0] = opcode;

@@ -42,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.io.ByteArrayOutputStream
 import java.time.Duration
 import java.util.concurrent.Executor
@@ -102,6 +103,18 @@ class CardGlassTest {
     }
 
     private fun picture() = Bitmap.createBitmap(vv.width, vv.height, Bitmap.Config.ARGB_8888).also { vv.draw(Canvas(it)) }
+
+    @Test fun theGlassFollowsTheCardsEllipticalCorners() {
+        show("""{"type": "markdown", "content": " ", "card_mod": {"style": "ha-card { height: 100px; border-radius: 25% 0 / 40% 0; }"}}""", view = """"type": "panel", """)
+        frame()
+        val card = cards.single()
+        assertTrue(card.surface.fillElsewhere)
+        val seen = picture()
+        val b = on(card)
+        val x = b.left.toInt() + 3
+        assertEquals("outside the curve", 0, Color.red(seen.getPixel(x, b.top.toInt() + 3)))
+        assertTrue("inside the square corner", Color.red(seen.getPixel(x, b.bottom.toInt() - 4)) in 126..129)
+    }
 
     @Test fun theBackgroundIsSoftBehindACardAndSharpBeside() {
         show("""{"type": "markdown", "content": " ", "card_mod": {"style": "ha-card { height: 100px; }"}}""", view = """"type": "panel", """)
@@ -168,6 +181,24 @@ class CardGlassTest {
         idle(1000); frame()
         assertEquals("another view, without cards", emptyList<RectF>(), glass.shownPieces)
         assertEquals("the same background needs one picture", 1, glass.picturesMade)
+    }
+
+    /** A fling moves the page while it's drawn, after the frame's look: the glass is under its cards in that same frame. */
+    @Test fun aFlingLeavesNoPieceBehind() {
+        show(tiles)
+        frame()
+        val scroll = vv.viewCache[0] as android.widget.ScrollView
+        val page = RectF(0f, 0f, vv.width.toFloat(), vv.height.toFloat())
+        fun seen(at: Collection<RectF>) = at.filter { RectF.intersects(it, page) && it.height() > 0 }.toSet()
+        scroll.fling(4000)
+        val tops = (1..5).map {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(50)) // a slow frame
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            picture()
+            assertEquals("frame $it, at ${scroll.scrollY}", seen(cards.map(::on)), seen(glass.shownPieces))
+            scroll.scrollY
+        }
+        assertTrue("it scrolls in every frame: $tops", tops.zipWithNext().all { (a, b) -> b > a } && tops[0] > 0)
     }
 
     @Test fun aPieceFadesWithItsCard() {

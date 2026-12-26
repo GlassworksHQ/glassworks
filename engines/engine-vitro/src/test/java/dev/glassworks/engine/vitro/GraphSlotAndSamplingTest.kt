@@ -179,6 +179,7 @@ class GraphSlotAndSamplingTest {
         val inp = input(statistics())
         val sync = StatisticsChartData.prepare(inp, 466f, 1.5f)
         var async: StatisticsChartData.Prepared? = null
+        val before = GraphWork.pending.get()
         GraphWork.run(Handler(Looper.getMainLooper()), { StatisticsChartData.prepare(inp, 466f, 1.5f) }) { async = it }
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20)
         while (async == null && System.nanoTime() < deadline) {
@@ -186,7 +187,7 @@ class GraphSlotAndSamplingTest {
             Thread.sleep(10)
         }
         val a = async!!
-        assertEquals(0, GraphWork.pending.get())
+        assertEquals(before, GraphWork.pending.get())
         assertEquals(sync.lines.size, a.lines.size)
         for ((s, b) in sync.lines.zip(a.lines)) {
             assertArrayEquals(s.xs, b.xs, 0.0)
