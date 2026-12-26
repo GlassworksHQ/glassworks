@@ -15,6 +15,9 @@ interface HttpPoster {
 
     /** GET; returns (status, body), body capped at [maxBytes]. */
     fun get(url: String, maxBytes: Int = 64 * 1024): Pair<Int, String>
+
+    /** [get] that's over after [withinMs], whatever has come by then. */
+    fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> = get(url, maxBytes)
 }
 
 /**
@@ -31,6 +34,9 @@ class UrlConnectionPoster(timeoutMs: Int = 10_000, connector: HappyEyeballs = Ha
     }
 
     override fun get(url: String, maxBytes: Int): Pair<Int, String> = call { http.request("GET", url, maxBytes = maxBytes) }
+
+    override fun getWithin(url: String, maxBytes: Int, withinMs: Int): Pair<Int, String> =
+        if (withinMs <= 0) -1 to "too_late" else call { http.request("GET", url, maxBytes = maxBytes, withinMs = withinMs) }
 
     private fun call(request: () -> HttpClient.Response): Pair<Int, String> = try {
         request().let { it.status to it.body.toString(Charsets.UTF_8) }

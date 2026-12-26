@@ -35,6 +35,9 @@ object WifiSettings {
      */
     const val SAVED = "saved-networks"
 
+    /** The offline Wi-Fi setup action's key on the panel's Network page. */
+    const val SETUP = "wifi-setup"
+
     /** A network's number for as long as the app runs, so a page made before the list changed never names another one. */
     private val numbers = HashMap<String, Int>()
     private fun number(name: String) = synchronized(numbers) { numbers.getOrPut(name) { numbers.size + 1 } }
@@ -47,7 +50,24 @@ object WifiSettings {
     val FORGETTING: String get() = settingsText("settings.wifi.forgetting")
 
     /** The Network page: [item], and the other saved networks under it when there are any. */
-    fun items(change: WifiChange?, connected: () -> Boolean): List<SettingsItem> = listOfNotNull(item(change, connected), change?.let(::saved))
+    fun items(change: WifiChange?, connected: () -> Boolean): List<SettingsItem> = items(change, connected, setup = null)
+
+    /** The Network page: [item], [setupRow] while offline on the panel, and the other saved networks under it when there are any. */
+    fun items(change: WifiChange?, connected: () -> Boolean, setup: (() -> Unit)?): List<SettingsItem> =
+        listOfNotNull(item(change, connected, hideOfflineAction = setup != null), setupRow(connected, setup), change?.let(::saved))
+
+    /** While offline on the panel itself: opens the Wi-Fi setup screen (behind the settings PIN when one is set). */
+    private fun setupRow(connected: () -> Boolean, setup: (() -> Unit)?): SettingsItem.Action? {
+        if (setup == null || connected()) return null
+        return SettingsItem.Action(
+            title = settingsText("settings.wifi.setup"),
+            detail = { settingsText("settings.wifi.setupDetail") },
+            label = settingsText("settings.wifi.setupAction"),
+        ) { done ->
+            setup()
+            done(null)
+        }.keyed(SETUP)
+    }
 
     /** The saved networks the panel isn't on, each with Forget, which asks first; the Manage page also asks for the panel's code. */
     private fun saved(change: WifiChange): SettingsItem? {
@@ -74,7 +94,7 @@ object WifiSettings {
     }
 
     /** The row for [change], or the line that says why the device can't change Wi-Fi here. Null without one at all. */
-    fun item(change: WifiChange?, connected: () -> Boolean): SettingsItem? {
+    fun item(change: WifiChange?, connected: () -> Boolean, hideOfflineAction: Boolean = false): SettingsItem? {
         change ?: return null
         val block = runCatching { change.block() }.getOrNull()
         if (block != null && block != Block.NOT_READY) {
@@ -87,7 +107,7 @@ object WifiSettings {
             label = settingsText("settings.wifi.change"),
             problem = { val s = change.state; s is State.Idle && s.last.let { it != null && !(it is Last.Joined && it.saved) } },
             nearby = { change.nearby() },
-            open = { change.state is State.Idle },
+            open = { change.state is State.Idle && (!hideOfflineAction || connected()) },
         ) { network, password, done ->
             done(change.start(network, password)?.let(::refusal))
         }

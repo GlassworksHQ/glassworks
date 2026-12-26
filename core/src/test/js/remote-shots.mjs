@@ -38,6 +38,7 @@ const server = http.createServer(async (req, res) => {
   const path = new URL(req.url, 'http://x').pathname;
   const send = (status, body, type = 'application/json', more = {}) => { res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...more }); res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
   if (path === '/remote' && req.method === 'GET') return send(200, page, 'text/html; charset=utf-8', { 'Content-Security-Policy': csp });
+  if (path.startsWith('/manage/font/')) return send(200, readFileSync(join(assets, 'inter.woff2')), 'font/woff2');
   if (path.startsWith('/manage/js/')) return send(200, readFileSync(join(assets, path.slice(11))), 'text/javascript');
   if (req.method !== 'POST') return send(404, 'no', 'text/plain');
   let body = '';

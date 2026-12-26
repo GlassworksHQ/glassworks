@@ -10,7 +10,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** [GenericAndroid.KNOWN] holds Kiln's models that have a frame, each standing as its frame.json's `display` and docking as its `dock`. */
+/** [GenericAndroid.KNOWN] holds Kiln's models that have a frame, each standing as its frame.json's `display`, or freely, and docking as its `dock`. */
 class GenericAndroidKnownTest {
     private val kilnModels: Map<String, String> = Regex("""code: /\^([^/$]+)\$/,[^\n]*\bframe: '([a-z0-9-]+)'""")
         .findAll(RepoFiles.file("frames/generic-android/installer/src/devices.ts").readText())
@@ -21,8 +21,24 @@ class GenericAndroidKnownTest {
         assertEquals(kilnModels.keys, GenericAndroid.KNOWN.keys)
     }
 
-    @Test fun eachStandsAsItsFrameJsonsDisplay() {
-        for ((model, frame) in kilnModels) {
+    /**
+     * What each stood as in 1.2.0, by default. Every other model was an ordinary device there, which turns freely, and it
+     * goes on doing so with a frame: an update mustn't turn a panel that hangs on a wall. Nothing is added here.
+     */
+    private val in120 = mapOf("Pixel Tablet" to Orientation.LANDSCAPE, "SM-T580" to Orientation.LANDSCAPE)
+
+    @Test fun anUpdateTurnsNoPanel() {
+        for ((model, known) in GenericAndroid.KNOWN) assertEquals(model, in120[model] ?: Orientation.ANY, known.orientation)
+        for (frame in DeviceFrame.ALL - setOf(DeviceFrame.LULULEMON_MIRROR, DeviceFrame.LULULEMON_MIRROR_1_1)) {
+            assertEquals(frame.id, null, frame.orientation)
+            assertEquals(frame.id, true, frame.mayAutoRotate)
+            assertEquals(frame.id, SleepMode.LOCK, frame.sleepMode)
+            assertEquals("${frame.id}: nor renames it in Home Assistant", NamedBy.MODEL, frame.namedBy)
+        }
+    }
+
+    @Test fun eachThatHasAWayUpStandsAsItsFrameJsonsDisplay() {
+        for ((model, frame) in kilnModels.filterKeys { GenericAndroid.KNOWN[it]?.orientation != Orientation.ANY }) {
             val d = JSONObject(RepoFiles.file("frames/$frame/design/frame.json").readText()).getJSONObject("display")
             val stands = if (d.getInt("height") > d.getInt("width")) Orientation.PORTRAIT else Orientation.LANDSCAPE
             assertEquals("$model ($frame)", stands, GenericAndroid.KNOWN[model]?.orientation)
