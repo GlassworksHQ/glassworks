@@ -840,8 +840,8 @@ def cases_for_types(cases, types, *, routing=False, kotlin_routes=()):
 
 # ---------------------------------------------------------------------------------------------------------------- git
 
-def git(*args, root=ROOT):
-    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, check=True).stdout
+def git(*args, root=ROOT, text=True):
+    return subprocess.run(["git", "-C", root, *args], capture_output=True, text=text, check=True).stdout
 
 
 def changed_files(base, head, root=ROOT):
@@ -897,7 +897,7 @@ def read_blobs(specs, root):
 
 def module_at(rev, root=ROOT):
     # Use object IDs so even unusual filenames stay out of the line-based batch protocol.
-    listing = subprocess.check_output(["git", "-C", root, "ls-tree", "-rz", rev, "--", VITRO_SRC])
+    listing = git("ls-tree", "-rz", "--end-of-options", rev, "--", VITRO_SRC, root=root, text=False)
     sources = {}
     for entry in listing.split(b"\0"):
         if entry.endswith(b".kt"):
