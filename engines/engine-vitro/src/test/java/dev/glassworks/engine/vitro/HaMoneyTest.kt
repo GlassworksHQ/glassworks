@@ -158,13 +158,12 @@ class HaMoneyTest {
         val s = EntityState("media_player.tv", "playing", emptyMap())
         fun shown(seconds: Number) = HaStateDisplay.attributeValue(s, "media_duration", seconds, JSONObject())
         assertEquals(listOf("02:03", "1:02:03", "00:45"), listOf(shown(123), shown(3723), shown(45)))
-        assertEquals("00:59.9", shown(59.9))
-        assertEquals("01:03.5", shown(63.5))
-        assertEquals("01:00", shown(59.9999))
+        assertEquals("00:59", shown(59.49))
+        assertEquals("01:00", shown(59.9))
+        assertEquals("01:03", shown(63.217829))
+        assertEquals("01:04", shown(63.5))
         assertEquals("1:00:00", shown(3599.9999))
-        assertEquals("-01:03.5", shown(-63.5))
-        locale("de")
-        assertEquals("00:09,125", shown(9.125))
+        assertEquals("-01:04", shown(-63.5))
     }
 
     @Test
