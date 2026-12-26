@@ -422,6 +422,22 @@ class WifiSetupLockTest {
         }
     }
 
+    @Test fun aPinSetDuringTheWelcomeOnlineLeavesTheNextStepInPlace() {
+        online()
+        panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->
+            set("signedOutHere", true, h.activity)
+            h.advance(3_000)
+            assertTrue(h.setup.welcoming)
+            assertEquals(null, app.glassworks.pinLock(app).set("2580"))
+            h.advance(3_000)
+            assertFalse(h.setup.welcoming)
+            assertTrue(h.setup.isShowing)
+            assertEquals(SetupFlow.SIGNIN, h.setup.model?.step)
+            offline()
+            h.staysLocked()
+        }
+    }
+
     @Test fun norDoesItComeBackInTheNextActivity() {
         offline()
         panel(pin = null, before = { SetupPrefs(app).reset() }) { h ->

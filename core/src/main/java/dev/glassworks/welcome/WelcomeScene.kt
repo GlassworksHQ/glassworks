@@ -197,6 +197,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (rests == !on) return
         rests = !on
         when (stage) {
+            Stage.WAITING -> if (on && visibility == VISIBLE) requestLayout()
             Stage.LEAVING -> if (rests) finish()
             Stage.GLASS -> if (rests) { vsync.removeFrameCallback(frames); glass?.rest() } else glassGoesOn()
             Stage.COMING -> if (rests) clock.pause() else { last = SystemClock.uptimeMillis(); clock.resume() }
@@ -476,7 +477,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         put(bar, y + tall / 2f - bar.measuredHeight / 2f)
         poses(w)
         when (stage) {
-            Stage.WAITING -> if (visibility == VISIBLE && w > 0) begin()
+            Stage.WAITING -> if (!rests && visibility == VISIBLE && w > 0) begin()
             Stage.COMING -> at(time)
             Stage.THERE -> at(IN_MS)
             Stage.PREPARING, Stage.GLASS -> glass?.moved(space()) // another size, or larger letters
