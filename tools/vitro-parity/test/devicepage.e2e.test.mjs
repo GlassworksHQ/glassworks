@@ -2012,3 +2012,35 @@ test('align: a cell aligned on an earlier probe that now holds a tile gets its e
     await browser.close();
   }
 });
+
+test('visible text: a nested ha-card is clipped by an outer ha-card with overflow hidden', { skip: !run && 'GW_VITRO_DEVICEPAGE_E2E=1 runs it' }, async () => {
+  const { launch } = await import('../lib/browser.mjs');
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 400 } });
+    // Mimics hui-picture-elements-card (<ha-card overflow:hidden>) containing a hui-error-card
+    // (<ha-card>) placed half past the outer card's left edge, plus a second card whose outer
+    // <ha-card> does not clip (`overflow: visible`), and a position:fixed element inside a clipping card.
+    await page.setContent(`<style>
+      body{margin:0;font:16px/20px sans-serif}
+      ha-card{display:block;position:relative}
+      .outer-clip{width:120px;height:60px;margin-left:100px;overflow:hidden}
+      .outer-open{width:120px;height:60px;margin-left:100px;margin-top:20px;overflow:visible}
+      .inner{position:absolute;left:-60px;top:10px;width:160px;white-space:nowrap}
+      .pinned{position:fixed;left:10px;top:200px;white-space:nowrap}
+    </style>
+    <masonry-layout>
+      <hui-card id="clipped"><ha-card class="outer-clip"><div class="inner"><ha-card>Configuration error</ha-card></div><div class="pinned"><ha-card>Pinned label</ha-card></div></ha-card></hui-card>
+      <hui-card id="open"><ha-card class="outer-open"><div class="inner"><ha-card>Unclipped label</ha-card></div></ha-card></hui-card>
+    </masonry-layout>`);
+    const r = await page.evaluate(`(${probeSource(topLevelViewCards)})({})`);
+    const byRaw = new Map(r.texts.map((t) => [t.text, t.visible]));
+    const clippedVis = byRaw.get('Configuration error');
+    assert.ok(clippedVis && clippedVis.endsWith('error'), `expected clipped error text in ${JSON.stringify(r.texts)}`);
+    assert.notEqual(clippedVis, 'Configuration error', 'outer ha-card overflow:hidden clips text hanging past its left edge');
+    assert.equal(byRaw.get('Pinned label'), 'Pinned label', 'position:fixed inside outer ha-card is not clipped by it');
+    assert.equal(byRaw.get('Unclipped label'), 'Unclipped label', 'outer ha-card overflow:visible leaves nested ha-card text whole');
+  } finally {
+    await browser.close();
+  }
+});
