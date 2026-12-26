@@ -42,7 +42,7 @@ class PageStageTest {
 
     private val dial = LampDial(SettingsItem.Slider("Volume", { level }, 0f, 100f, 1f, { "${it.toInt()} %" }) { v, done -> level = v; done(null) }, { if (lit) "Volume" else "Muted" }, { lit })
 
-    private fun stage(name: String = "Sound", narrow: Boolean = false) = PageStage(context, g, title, FrameLayout(context)).apply {
+    private fun stage(name: String = "Sound", narrow: Boolean = false) = PageStage(context, g, title.also { (it.parent as? ViewGroup)?.removeView(it) }, FrameLayout(context)).apply {
         title.text = name
         shape = PageStage.Shape.of(480f, if (narrow) 8f else 20f, narrow)
         onSet = { set += it }
@@ -99,7 +99,8 @@ class PageStageTest {
         val o = stage().apply { dial(dial) }.lay()
         val info = AccessibilityNodeInfo.obtain().also { handle(o).onInitializeAccessibilityNodeInfo(it) }
         assertEquals(SeekBar::class.java.name, info.className)
-        assertEquals("Volume", info.contentDescription)
+        // From the view: a node only gets it on a screen.
+        assertEquals("Volume", handle(o).contentDescription)
         assertEquals(40f, info.rangeInfo.current, 0f)
         assertEquals(listOf("Lower", "Higher"), listOf("−", "+").map { label(o, it).contentDescription })
         // The number is the slider's to say, once.
