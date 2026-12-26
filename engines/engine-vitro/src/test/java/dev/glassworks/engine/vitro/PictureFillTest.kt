@@ -101,6 +101,14 @@ class PictureFillTest {
         }
     }
 
+    /** hui-picture-card never reads `aspect_ratio` (#4503); the other two do. */
+    @Test
+    fun aPictureCardHasNoAspectRatio() {
+        val ratio = """, "aspect_ratio": "4:1""""
+        assertEquals(laidOut("picture", png(300, 150)).height, laidOut("picture", png(300, 150), ratio).height)
+        assertTrue(laidOut("picture-glance", png(300, 150)).height > laidOut("picture-glance", png(300, 150), ratio).height)
+    }
+
     /** Its box's whole px, not cropped to them: GeckoView draws a 480 by 300 one 1006 px wide into 629 px, not 628.75 (#2207). */
     @Test
     fun aPictureFillsABoxOfItsOwnShape() {

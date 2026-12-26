@@ -48,6 +48,7 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import kotlin.math.abs
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -115,7 +116,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val sized = SizedPicture(ctx, img) {
         // Without a ratio of its own, the picture's shape makes the height, until it's known.
         val height = if (naturalAspect && imageAspect == null && !fixedRowsSlot) 0 else img.height
-        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx)
+        val across = ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight }?.takeIf { abs(it - img.width) < 1f } ?: img.width.toFloat()
+        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx, across = across)
     }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
@@ -125,7 +127,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             stream = stream,
             host = streamHost,
             fitMode = fitMode,
-            onVideoSize = { w, h -> takeAspect(w, h) },
+            onVideoSize = { w, h -> takeAspect(w.toFloat() / h) },
             cardType = config.type,
             still = img,
         ) { bmp -> showBitmap(bmp) }
@@ -171,8 +173,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (unavailable) feed?.stop() else followShown()
     }
 
-    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. */
-    private val configuredAspect: Float? = PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
+    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. A picture card has no such option (#4503). */
+    private val configuredAspect: Float? = if (config.type == "picture") null else PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
     private val aspect: Float = configuredAspect ?: PictureAspect.DEFAULT
     /** `state_filter`: a CSS filter per state. */
@@ -238,13 +240,12 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (!cameraUnavailable) placeholder?.visibility = GONE
         broken?.hide()
         filtered.show(bmp)
-        takeAspect(bmp.width, bmp.height)
+        takeAspect(VitroImageCache.ratioOf(bmp))
     }
 
     /** Without `aspect_ratio` the card takes the picture's shape: the still's, then the live video's. */
-    private fun takeAspect(width: Int, height: Int) {
-        if (!naturalAspect || width <= 0 || height <= 0) return
-        val a = width.toFloat() / height
+    private fun takeAspect(a: Float) {
+        if (!naturalAspect || !(a > 0f) || a.isInfinite()) return
         if (imageAspect == null || kotlin.math.abs(imageAspect!! - a) > 0.01f) {
             imageAspect = a
             requestLayout()

@@ -39,6 +39,19 @@ class SvgPictureTest {
         assertEquals("near its edge, inside the circle", "#FFD54F", rgb(bmp.getPixel(100, 12)))
     }
 
+    /** In a card's box: its px, stretched to them as a browser does, so an edge on a px stays sharp (#2207). */
+    @Test fun itIsDrawnAtTheSizeItIsShownAt() {
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="100" height="50"><rect width="100" height="50" fill="#ffffff"/><rect y="25" width="50" height="25" fill="#000000"/></svg>""".toByteArray()
+        val b = SvgPicture.render(svg, svg.size, 720, rootWidth = true, rootHeight = true, box = dev.glassworks.engine.vitro.ui.PictureBox(300, 150, true, 1440))!!
+        assertEquals(300 to 150, b.width to b.height)
+        assertEquals(listOf(-1, 0xFF000000.toInt()), listOf(b.getPixel(10, 74), b.getPixel(10, 75)))
+        assertEquals(listOf(0xFF000000.toInt(), -1), listOf(b.getPixel(149, 100), b.getPixel(150, 100)))
+        val taller = SvgPicture.render(svg, svg.size, 720, rootWidth = true, rootHeight = true, box = dev.glassworks.engine.vitro.ui.PictureBox(299, 150, true, 1440))!!
+        assertEquals(299 to 150, taller.width to taller.height)
+        assertEquals("to the last px", 0xFF000000.toInt(), taller.getPixel(10, 149))
+        assertEquals("by its own shape", 2f, dev.glassworks.engine.vitro.ui.VitroImageCache.ratioOf(taller), 0f)
+    }
+
     @Test fun aPictureTakesItsOwnShapeAsTheImgDoes() {
         // Its width and height; else its viewBox's; else the replaced element's 2:1.
         assertEquals(100, draw("""<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="red"/></svg>""").height)

@@ -38,6 +38,19 @@ class PictureBoxTest {
     private fun cover(w: Int, h: Int) = PictureBox(w, h, fills = true, most = most)
     private fun whole(w: Int, h: Int) = PictureBox(w, h, fills = false, most = most)
 
+    @Test fun anSvgIsDrawnAtTheBoxesPx() {
+        fun box(w: Int, h: Int, fills: Boolean = true, across: Float = w.toFloat()) = PictureBox(w, h, fills, 1440, across)
+        assertEquals("its height from the exact width", 747 to 466, box(747, 0, across = 746.2f).drawn(1.6f))
+        assertEquals("a box of its shape, whole", 747 to 467, box(747, 467, across = 746.2f).drawn(1.6f))
+        assertEquals("covered by its width", 400 to 250, box(400, 200).drawn(1.6f))
+        assertEquals("covered by its height", 480 to 300, box(400, 300).drawn(1.6f))
+        assertEquals("whole in a low box", 320 to 200, box(400, 200, fills = false).drawn(1.6f))
+        assertEquals("whole in a high box", 400 to 250, box(400, 300, fills = false).drawn(1.6f))
+        assertEquals("never past the screen's long side", 1440 to 900, box(2880, 0).drawn(1.6f))
+        assertEquals(null, box(0, 100).drawn(1.6f))
+        assertEquals("very flat", 400 to 1, box(400, 0).drawn(5000f))
+    }
+
     @Test fun theSizeFollowsTheBoxAndHowThePictureLiesInIt() {
         assertEquals("a full-width photo in its own shape", 1440, whole(1440, 0).longSide(1920, 1080))
         assertEquals("a quarter of the screen", 384, whole(348, 0).longSide(1920, 1080))
