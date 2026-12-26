@@ -219,6 +219,12 @@ class PanelDevice(
 
     /** The node name it announces, or null before it has started. The Manage page allows it as a Host header (`<name>.local`). */
     val nodeName: String? get() = if (::identity.isInitialized) identity.name else null
+
+    /** Exactly the identity and port of the API server being advertised. */
+    internal fun advertised(address: String): dev.glassworks.auth.PanelFlow.Panel? = synchronized(lifecycle) {
+        val live = server?.takeUnless { stopped } ?: return null
+        dev.glassworks.auth.PanelFlow.Panel(address, live.localPort, identity.macAddress, identity.friendlyName)
+    }
     private lateinit var entities: List<ApiEntity>
     private lateinit var coreEntities: List<ApiEntity>
     private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)

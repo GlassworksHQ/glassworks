@@ -4,12 +4,15 @@
 
 package dev.glassworks.setup
 
+import android.app.Activity
 import android.app.Application
+import android.os.Looper
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import dev.glassworks.auth.SignInServer.Phone
+import dev.glassworks.frame.GenericAndroid
 import java.time.Duration
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -18,7 +21,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 
@@ -26,6 +31,55 @@ import org.robolectric.shadows.ShadowSystemClock
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SetupSignalsTest {
+    @Test fun theOfferWaitsForTheStepsAndEndsWithTheScreen() {
+        val marker = Any()
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val screen = SetupOverlay(activity, GenericAndroid(activity))
+        activity.setContentView(screen)
+        screen.onApprovalStep = { SetupSignals.screen(marker, it) }
+        val start = SetupOverlay.Model(SetupFlow.SIGNIN, setOf(SetupFlow.WIFI),
+            WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"),
+            "http://homeassistant.local:8123", "mdns", "192.0.2.10", false, homeChosen = true, signinCode = SetupSignals.code)
+        try {
+            screen.render(start.copy(preview = true))
+            assertEquals(null, SetupSignals.invitation)
+            screen.render(start)
+            val qr = requireNotNull(SetupSignals.invitation)
+            screen.render(start.copy(phone = SetupSignals.PhoneSignIn(Phone.OPENED, android.os.SystemClock.elapsedRealtime())))
+            screen.render(start.copy(step = SetupFlow.HA, signedIn = true, done = start.done + SetupFlow.SIGNIN))
+            screen.greet("Casey", null)
+            assertTrue(!qr.atSteps && SetupSignals.invitation === qr)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SetupOverlay.HELLO_MS))
+            assertTrue(qr.atSteps && SetupSignals.invitation === qr)
+            activity.setContentView(android.view.View(activity))
+            assertEquals(null, SetupSignals.invitation)
+        } finally {
+            SetupSignals.screen(marker, null)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun onlyTheScreenThatShowedTheCodeCanReachTheInvitation() {
+        val first = Any()
+        val next = Any()
+        try {
+            SetupSignals.screen(first, SetupFlow.SIGNIN)
+            val qr = requireNotNull(SetupSignals.invitation)
+            SetupSignals.screen(first, SetupFlow.HA)
+            assertTrue(qr.atSteps && SetupSignals.invitation === qr)
+            SetupSignals.screen(first, null)
+            SetupSignals.screen(next, SetupFlow.HA)
+            assertEquals(null, SetupSignals.invitation)
+            SetupSignals.screen(next, SetupFlow.SIGNIN)
+            SetupSignals.screen(first, null)
+            assertTrue(requireNotNull(SetupSignals.invitation) !== qr)
+        } finally {
+            SetupSignals.screen(first, null)
+            SetupSignals.screen(next, null)
+        }
+    }
+
     @Before @After fun nobody() = SetupSignals.onPhone(null)
 
     @Test fun aNewEndComesOnlyWithANewCode() {

@@ -44,6 +44,10 @@ class SetupScenesMockups {
 
     private fun shape(w: Int, h: Int, prefix: String, frame: (Context) -> Frame) = SetupScenes(w, h, frame) { name, s -> Mockup.save("$prefix-$name", s, w, h) }
 
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun addS1() = shape(1440, 720, "s1") { TestFrames.s1() }.approval()
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") fun addSquare() = shape(480, 480, "480x480") { TestFrames.tablet(it) }.approval()
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") fun addUpright() = shape(800, 1280, "800x1280") { TestFrames.tablet(it) }.approval()
+
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") fun s1() = shape(1440, 720, "s1") { TestFrames.s1() }.all()
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun tablet() = shape(1280, 800, "1280x800") { TestFrames.tablet(it) }.all()
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") fun small() = shape(1024, 600, "1024x600") { TestFrames.tablet(it) }.all()

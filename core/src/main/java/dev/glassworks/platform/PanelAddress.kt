@@ -20,6 +20,18 @@ import java.net.Inet4Address
  * hotspot ([HotspotAddress]) and Android's tethering are the same case: Android lists no network for either.
  */
 object PanelAddress {
+    /** The active LAN only. A replacement network can give the panel the same IPv4 address. */
+    internal fun active(context: Context): Pair<Long, String>? = runCatching {
+        val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return null
+        val n = cm.activeNetwork ?: return null
+        val caps = cm.getNetworkCapabilities(n) ?: return null
+        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            !(caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET))) return null
+        val address = cm.getLinkProperties(n)?.linkAddresses?.mapNotNull { (it.address as? Inet4Address)?.hostAddress }
+            ?.firstOrNull(::usable) ?: return null
+        n.networkHandle to address
+    }.getOrNull()
+
     /**
      * One network Android lists: whether it is the panel on a LAN ([lan]: Wi-Fi or Ethernet, not a VPN or mobile
      * data), whether it is Android's default network ([active]), the IPv4 addresses of its link, and whether it is

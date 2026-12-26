@@ -425,7 +425,11 @@ class HttpServer(
                 if (i > 0) {
                     val name = l.substring(0, i)
                     if (name.any { it == ' ' || it == '\t' }) throw BadRequest("whitespace in a header name")
-                    headers[name.lowercase()] = l.substring(i + 1).trim()
+                    val key = name.lowercase()
+                    if (key in headers && (key == "host" || key == "origin" || key == "cookie")) {
+                        throw BadRequest("ambiguous request header")
+                    }
+                    headers[key] = l.substring(i + 1).trim()
                 }
             }
             val declared = headers["content-length"]?.toLongOrNull() ?: 0L
