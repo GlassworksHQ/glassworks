@@ -48,6 +48,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.isBigCard
+import dev.glassworks.engine.vitro.ui.LayerPool.Companion.movesInside
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.spillsPastCard
 import dev.glassworks.engine.vitro.ui.LayerPool.LayerCheck
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.DEFAULT_FADE_MS
@@ -81,7 +82,7 @@ internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: V
         when {
             !scrolls() || islandsIn(v).isNotEmpty() -> LAYER_TYPE_NONE
             // Content that spills past the card, found as it laid out ([CardSurface.spillContent]).
-            spillsPastCard(v) -> LAYER_TYPE_NONE
+            spillsPastCard(v) || movesInside(v) -> LAYER_TYPE_NONE
             (layerPool.cardLayers == CardLayers.ALL || isBigCard(w, h, width, height)) && budget.claim(v, w, h, rank) -> LAYER_TYPE_HARDWARE
             else -> LAYER_TYPE_NONE
         }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
