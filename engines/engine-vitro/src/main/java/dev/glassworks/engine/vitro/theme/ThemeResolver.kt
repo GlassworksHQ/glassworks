@@ -969,7 +969,8 @@ object ThemeResolver {
             }
             if (stops.size >= 2) return ThemeBackground.RadialGradient(stops.toIntArray())
         }
-        parseColor(spec)?.let { return ThemeBackground.Solid(it) }
+        // No layer Vitro draws, or none at all: the last one's color is the page's.
+        (parseColor(spec) ?: CssBackground.lastColor(spec))?.let { return ThemeBackground.Solid(it) }
         return ThemeBackground.Solid(fallbackColor)
     }
 

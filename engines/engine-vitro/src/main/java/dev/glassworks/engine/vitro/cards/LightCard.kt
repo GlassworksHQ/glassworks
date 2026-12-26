@@ -34,6 +34,7 @@ import dev.glassworks.engine.vitro.model.actionOr
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -196,7 +197,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     }
 
     private fun render(s: EntityState?) {
-        val name = config.name(s) ?: s?.displayName ?: config.entity.orEmpty()
+        val name = (config.name(s) ?: s?.displayName ?: config.entity.orEmpty()).orNoLine()
         if (nameText.toString() != name) {
             nameView.text = name
             // Every line of a wrapped name on HA's 1.6 line height.
@@ -204,7 +205,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
             nameText = nameView.text
             nameBox = -1
         }
-        // `name: ""`: #info holds the brightness alone, no line for the name.
+        // `name: ""` (or `" "`): #info holds the brightness alone, no line for the name.
         val nameShown = if (name.isEmpty()) GONE else VISIBLE
         if (nameView.visibility != nameShown) nameView.visibility = nameShown
         val on = s?.state == "on"
@@ -350,7 +351,14 @@ internal class BrightnessDialView(
     internal val trackColor: Int,
     private val offIconColor: Int,
     private val handleRingColor: Int,
-) : View(context) {
+) : View(context), DragControl {
+    /** The button in the middle turns the light on and off ([onTouchEvent]). */
+    override fun fingerAt(x: Float, y: Float) = when {
+        !enabled -> null
+        hypot(x - width / 2f, y - height / 2f) <= 0.3f * size -> DragControl.Finger.TAPS
+        else -> DragControl.Finger.SLIDES
+    }
+
     private val dp = resources.displayMetrics.density
     private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE

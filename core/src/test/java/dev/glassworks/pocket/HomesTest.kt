@@ -9,8 +9,8 @@ import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.os.Looper
 import dev.glassworks.KioskPrefs
+import dev.glassworks.pocket.setup.HaAuthForATest
 import dev.glassworks.pocket.setup.SetupHome
-import dev.glassworks.auth.HaAuth
 import dev.glassworks.SignInNotStored
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.discovery.HaChoice
@@ -239,6 +239,31 @@ class HomesTest {
         assertEquals(signIn("two-again"), prefs().auth)
         assertEquals(signIn("one"), prefs().homes!!.signIn(one))
         assertEquals(2, prefs().homes!!.all.size)
+    }
+
+    @Test fun aSecondAddressOutlastsARestartAndTheWayThroughAWallPanel() {
+        setUp()
+        HomesMove.toPocket(prefs())
+        val id = prefs().homeId!!
+        val other = HomeAddress("https://harbour.example", "manual", checked = true)
+        assertTrue(prefs().homes!!.change(id) { it.copy(other = other) })
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+        assertEquals(Where.AT_HOME, prefs().homes!!.get(id)!!.baseAt)
+        HomesMove.toPanel(prefs())
+        assertFalse("nothing of it is the panel's", app.getSharedPreferences("kiosk", 0).all.toString().contains("harbour.example"))
+        HomesMove.toPocket(prefs())
+        assertEquals(other, prefs().homes!!.get(id)!!.other)
+
+        HomesMove.toPanel(prefs())
+        prefs().auth = signIn("another")
+        HomesMove.toPocket(prefs())
+        assertTrue("whether someone typed its http:// goes along", prefs().homes!!.move(id, local, "manual", plain = true))
+        HomesMove.toPanel(prefs())
+        HomesMove.toPocket(prefs())
+        assertEquals(HomeAddress(local, "manual", checked = true, plain = true), prefs().homes!!.get(id)!!.address)
+        assertEquals("signed in anew there: to be checked again", other.copy(checked = false), prefs().homes!!.get(id)!!.other)
+        assertTrue(prefs().homes!!.clear())
+        assertFalse(app.getSharedPreferences("homes", 0).all.toString().contains("harbour.example"))
     }
 
     /**
@@ -478,7 +503,7 @@ class HomesTest {
             assertTrue(SetupHome.save(c, SetupHome(base, "manual", auth = signIn(who, base), dashboard = "garden")))
             assertTrue(HomesMove.toPocket(KioskPrefs(c)))
         }
-        HaAuth.init(app)
+        val haAuth = HaAuthForATest(app)
         val real = SetupHome.revoke
         SetupHome.revoke = {}
         try {
@@ -495,7 +520,7 @@ class HomesTest {
             throw AssertionError("never got through")
         } finally {
             SetupHome.revoke = real
-            HaAuth.init(app)
+            haAuth.end()
         }
     }
 

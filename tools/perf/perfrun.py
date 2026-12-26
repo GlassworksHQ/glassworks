@@ -784,8 +784,8 @@ def cmd_engine(dev, a):
     switch. The setting restarts the app (MainActivity: `--ez vitro` restarts it), so the runner waits --settle s."""
     now = engine_state(dev, a.timeout)
     if now is None:
-        print(f"{dev.package} doesn't say which engine draws its page (install an app built after Clarity's Vitro check)",
-              file=sys.stderr)
+        print(f"{dev.package} didn't say within {a.timeout:g} s which engine draws its page (one from before Clarity's Vitro "
+              "check never does)", file=sys.stderr)
         sys.exit(1)
     out = dict(now, was=now["vitro_setting"], changed=False)
     if a.want:
@@ -803,7 +803,9 @@ def cmd_engine(dev, a):
                 if C.now() > end:
                     out.update(got or {})
                     print(json.dumps(out))
-                    print(f"the kiosk didn't switch to {a.want} (it says {got and got['name']})", file=sys.stderr)
+                    says = (f"it says {got['name']}, Vitro setting {'on' if got['vitro_setting'] else 'off'}" if got
+                            else f"it gave no answer within {a.timeout:g} s")
+                    print(f"the kiosk didn't switch to {a.want} ({says})", file=sys.stderr)
                     sys.exit(2)
                 C.sleep(2)
     print(json.dumps(out))

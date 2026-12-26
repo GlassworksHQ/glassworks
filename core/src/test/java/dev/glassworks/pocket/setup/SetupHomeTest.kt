@@ -34,18 +34,18 @@ class SetupHomeTest {
     private val other = "http://192.0.2.11:8123"
     private val ended = LinkedBlockingQueue<StoredAuth>()
     private val real = SetupHome.revoke
+    private lateinit var haAuth: HaAuthForATest
 
     private fun auth(at: String) = StoredAuth(at, "$at/glassworks/", "made-up-$at")
 
     @Before fun setUp() {
-        HaAuth.init(app)
-        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        haAuth = HaAuthForATest(app)
         SetupHome.revoke = { ended += it }
     }
 
     @After fun tearDown() {
         SetupHome.revoke = real
-        prefs.auth = null
+        haAuth.end()
     }
 
     @Test fun eachStepIsThereAfterTheAppWasLeft() {
@@ -148,6 +148,17 @@ class SetupHomeTest {
         assertTrue("nothing to drop, and nothing went wrong", SetupHome.drop(app, added))
         assertEquals(2, prefs.homes!!.all.size)
         assertEquals(auth(other), prefs.auth)
+    }
+
+    @Test fun whetherSomeoneTypedHttpOutlastsAnAppThatWasEnded() {
+        pocket()
+        for (plain in listOf(true, false)) {
+            val added = SetupHome.add(app, SetupHome(other, HaDiscovery.SOURCE_MANUAL, auth = auth(other), plain = plain), null)!!
+            assertEquals(plain, added.with(name = "Cabin").plain)
+            assertEquals(plain, prefs.homes!!.get(added.id!!)!!.address!!.plain)
+            assertEquals(plain, SetupHome.unfinished(app)!!.plain)
+            assertTrue(SetupHome.drop(app, added))
+        }
     }
 
     @Test fun aHomeThatIsGoneIsntOpened() {

@@ -5,12 +5,13 @@
 package dev.glassworks.engine
 
 import android.app.Activity
+import android.content.Context
 import android.view.View
 import org.json.JSONObject
 
 /**
  * The web engine that shows the dashboard. One per process: it reads its [EngineSettings] once, at
- * the first [open], so the process must restart to change them.
+ * the first [open], so the process must restart to change them, but for the dashboard's address ([readdress]).
  *
  * It is a kiosk engine, with no prompts. A page the app trusts ([PageHost.trusts]: Home Assistant and the
  * secure-context hosts) gets every permission it asks for and the microphone and the camera for
@@ -19,7 +20,7 @@ import org.json.JSONObject
  * for them.
  */
 interface Engine {
-    /** What the engine started with, or null before the first [open]. */
+    /** What the engine started with, and the address it took on since ([readdress]); null before the first [open]. */
     val started: EngineSettings?
 
     /**
@@ -69,6 +70,20 @@ interface Engine {
      * saves some of its profile a moment after a change, and a kill before then leaves it broken for good (#1890).
      */
     fun beforeRestart(done: () -> Unit) = done()
+
+    /**
+     * The dashboard moved, and the app's settings have its new address: the engine takes on what they say now of
+     * [EngineSettings.secureHosts] and [EngineSettings.dashboard], without a restart. [done] runs on the main thread: true
+     * once a page loaded from then on is what it would be after one, false where only a restart can do it, as in most
+     * engines, or where it failed. A call before the last one's answer takes its place, and only its [done] runs.
+     */
+    fun readdress(context: Context, done: (Boolean) -> Unit) = done(false)
+
+    /**
+     * An address was asked for ([readdress]) and the engine hasn't confirmed it, or couldn't. [started] may not be what it
+     * goes by then, so also a dashboard back at the address [started] has needs a [readdress].
+     */
+    val addressOpen: Boolean get() = false
 }
 
 /** What an engine starts with. */
@@ -285,6 +300,12 @@ interface PageHost {
      * the dashboard (a Vitro island) says no to everything but its own address, so a link can't replace the card.
      */
     fun allowsLoad(url: String): Boolean = true
+
+    /**
+     * The page wants [url] in a window of its own (a link's `target`, `window.open`). True when the host opened it
+     * somewhere else, and the page stays where it is. False, as a panel has it: it loads in this page ([allowsLoad]).
+     */
+    fun opensWindow(url: String): Boolean = false
 
     /**
      * Whether the page stays clear of the on-screen keyboard: what it shows ends above it (#4204). A page that hosts a card in

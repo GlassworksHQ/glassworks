@@ -6,6 +6,7 @@ package dev.glassworks.screen
 
 import android.content.Context
 import android.os.SystemClock
+import dev.glassworks.platform.Platform
 import java.io.File
 
 /** Where [ScreenPolicy.testHold] keeps itself, and what reads it without a policy. */
@@ -15,10 +16,13 @@ object TestHold {
      * policy starts: what the web engine starts with (the legacy engine holds pages to its origin, #198).
      */
     fun dashboard(context: Context): String? =
-        file(context).read(SystemClock.elapsedRealtime(), boot(context), ScreenPolicy.TEST_HOLD_MAX_S * 1000L)?.dashboard
+        file(context).read(SystemClock.elapsedRealtime(), boot(context), ScreenPolicy.TEST_HOLD_MAX_S * 1000L, Platform.hasBootCount)?.dashboard
 
     internal fun file(context: Context) = TestHoldFile(File(context.applicationContext.noBackupFilesDir, "test_hold"))
 
-    /** Which boot this is: a hold saved in another boot is not this one's. Android 7 added the count (-1 before). */
-    internal fun boot(c: Context): Long = android.provider.Settings.Global.getInt(c.contentResolver, "boot_count", -1).toLong()
+    /**
+     * Which boot this is: a hold saved in another boot is not this one's. Android 7 added the count
+     * ([TestHoldFile.NO_BOOT] before, and whenever the settings can't be read, as while their provider is starting).
+     */
+    internal fun boot(c: Context): Long = Platform.bootCount(c)?.toLong() ?: TestHoldFile.NO_BOOT
 }

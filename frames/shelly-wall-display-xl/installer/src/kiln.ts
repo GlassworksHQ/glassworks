@@ -30,7 +30,10 @@ export const code = {
     return { state: u.state, log: u.state === 'unknown' ? `silent updates: not read back (${u.detail})` : `silent updates: update service ${u.state === 'on' ? 'in place' : 'missing'}` };
   },
   updateStates: Object.keys(UPDATE_STATES),
-  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) => unprovision(p, on),
+  // Queue `svc power reboot loader` atomically with `pm enable cloud.shelly.stargate` so (1) it survives Stargate
+  // turning USB debugging off on 2.8.5/2.8.6+ and (2) ShutdownThread flushes package-restrictions.xml before Loader.
+  giveBack: (p: PanelShell, on: (step: string, detail?: string) => void) =>
+    unprovision(p, on, undefined, undefined, { rebootToLoader: true }),
 };
 
 export const kilnFrame: KilnFrame = {

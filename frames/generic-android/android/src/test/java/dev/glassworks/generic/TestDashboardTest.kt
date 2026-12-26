@@ -47,6 +47,11 @@ import java.io.File
 class TestDashboardTest {
     private val app = RuntimeEnvironment.getApplication()
 
+    /** Android counts its boots, and a test hold is only taken up in its own. */
+    @org.junit.Before fun aBootThatCounts() {
+        android.provider.Settings.Global.putInt(app.contentResolver, "boot_count", 7)
+    }
+
     @After fun noHoldLeft() {
         File(app.noBackupFilesDir, "test_hold").delete()
     }

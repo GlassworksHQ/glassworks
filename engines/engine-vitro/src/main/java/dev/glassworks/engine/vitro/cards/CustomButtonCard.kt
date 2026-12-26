@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ActionGestures
@@ -1039,7 +1040,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     // The lock (`#overlay`, `#lock`)
     // -------------------------------------------------------------------------------------------------------------
 
-    private inner class LockOverlay : FrameLayout(ctx.context) {
+    private inner class LockOverlay : FrameLayout(ctx.context), DragControl {
         private val lock = raw.optJSONObject("lock") ?: JSONObject()
         private val lockIcon = lock.optString("lock_icon", "mdi:lock-outline").ifEmpty { "mdi:lock-outline" }
         private val unlockIcon = lock.optString("unlock_icon", "mdi:lock-open-outline").ifEmpty { "mdi:lock-open-outline" }
@@ -1113,7 +1114,10 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             (iconView.layoutParams as LayoutParams).gravity = h or v
         }
 
+        override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { locked } // not for a tap over the screensaver
+
         private fun tryUnlock() {
+            if (ctx.scope.lookOnly) return ctx.scope.taps?.wake() ?: Unit
             val exemptions = lock.optJSONArray("exemptions")
             if (exemptions != null) {
                 val user = ctx.haUser()
