@@ -23,6 +23,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.theme.Themes
 import java.nio.ByteBuffer
 import kotlin.math.PI
@@ -153,9 +155,9 @@ class Uplight(context: Context) : View(context) {
     fun turn(index: Int, on: Boolean, animate: Boolean = true) { lamps.getOrNull(index)?.turn(on, animate) }
 
     /** One lamp on a view as large as the glass. All distances in px. A zero [slitWidth] leaves the slit to the caller. */
-    fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, reveal: Boolean = false) {
+    fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, revealMs: Long = 0) {
         if (this.wash == null) {
-            release()
+            if (lamps.isNotEmpty()) release()
             lamps = listOf(Lamp(true))
             stacked = false
         }
@@ -163,16 +165,19 @@ class Uplight(context: Context) : View(context) {
             finishReveal()
             baking = null
             this.wash = wash
-            revealNext = reveal
-        } else if (!reveal) {
-            revealNext = false
-            finishReveal()
+            revealNext = revealMs
         }
+        heightLimit = maxHeight
+        if (light == null) color = wash.color
+        place(x, y, slitWidth)
+        if (prepared?.wash == wash) light()
+    }
+
+    /** Move the slit and any reveal in progress without changing the picture. */
+    fun place(x: Float, y: Float, slitWidth: Float) {
         lampX = x
         lampY = y
         this.slitWidth = slitWidth
-        heightLimit = maxHeight
-        if (light == null) color = wash.color
         invalidate()
     }
 
@@ -191,40 +196,47 @@ class Uplight(context: Context) : View(context) {
     private var lampY = 0f
     private var slitWidth = 0f
     private var heightLimit = 0f
-    private var revealNext = false
+    private var revealNext = 0L
     private var front: Front? = null
 
     /** Only the new picture goes through the soft round mask. The old one stays put until it is covered. */
-    private inner class Front(val old: Bitmap, val from: LampLight, next: Bitmap) {
+    private inner class Front(val old: Bitmap, val from: LampLight, next: Bitmap, ms: Long) {
         private val image = BitmapShader(next, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        private val mask = RadialGradient(0f, 0f, 1f, intArrayOf(Color.WHITE, Color.WHITE, Color.TRANSPARENT),
-            floatArrayOf(0f, .62f, 1f), Shader.TileMode.CLAMP)
-        private val brush = Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = ComposeShader(image, mask, PorterDuff.Mode.DST_IN) }
+        private val colors = IntArray(9) { ((1f - Soft.smoothstep(it / 8f)) * 255).roundToInt() shl 24 }
+        private val stops = FloatArray(colors.size)
+        private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
         var progress = 0f
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1700L
+            duration = ms
+            interpolator = LinearInterpolator()
             addUpdateListener {
-                progress = it.animatedValue as Float
-                if (progress >= 1f) front = null
+                val t = it.animatedFraction
+                progress = Soft.smoothstep(t)
+                brush.alpha = (255 * Soft.smoothstep(t * 3.2f)).roundToInt()
+                val radius = .34f + (1.80f - .34f) * progress
+                // The soft edge stays .62 wide, even as the ellipse grows.
+                for (i in stops.indices) stops[i] = (radius + .62f * (i / 8f - .5f)) / 2.2f
+                val mask = RadialGradient(0f, 0f, 2.2f, colors, stops, Shader.TileMode.CLAMP)
+                place.setScale(.80f * width, 1.15f * height)
+                place.postTranslate(0f, .04f * height)
+                mask.setLocalMatrix(place)
+                brush.shader = ComposeShader(image, mask, PorterDuff.Mode.DST_IN)
+                if (t >= 1f) front = null
                 invalidate()
             }
         }
 
         fun draw(c: Canvas, alpha: Int) {
-            val dx = maxOf(lampX, width - lampX)
-            val dy = maxOf(lampY, height - lampY)
-            val r = sqrt(dx * dx + dy * dy) * progress / .62f
             // Fade the two pictures together, so the level never rises where they overlap.
             val save = if (alpha < 255) c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), alpha) else c.save()
             smooth.alpha = 255
             c.drawBitmap(old, null, box, smooth)
-            if (r > 0f) {
+            if (progress > 0f) {
+                c.translate(lampX, lampY)
+                box.offset(-lampX, -lampY)
                 place.setScale(box.width() / old.width, box.height() / old.height)
                 place.postTranslate(box.left, box.top)
                 image.setLocalMatrix(place)
-                place.setScale(r, r)
-                place.postTranslate(lampX, lampY)
-                mask.setLocalMatrix(place)
                 c.drawRect(box, brush)
             }
             c.restoreToCount(save)
@@ -244,12 +256,12 @@ class Uplight(context: Context) : View(context) {
         baking = null
         if (key.wash != null) {
             color = key.color
-            if (revealNext && before != null && before.limit != null && key.wash.limit != null &&
+            if (revealNext > 0 && AppWindow.movingShaders && before != null && before.limit != null && key.wash.limit != null &&
                 old != null && old.width == bmp.width && old.height == bmp.height && isAttachedToWindow && Motion.animatorsOn(context)) {
-                front = Front(old, before.color, bmp)
+                front = Front(old, before.color, bmp, revealNext)
                 front?.animator?.start()
             }
-            revealNext = false
+            revealNext = 0L
         }
         invalidate()
     }
@@ -270,11 +282,13 @@ class Uplight(context: Context) : View(context) {
     /** Lets go of the picture: nothing shows it for now. */
     fun release() {
         finishReveal()
-        revealNext = false
+        revealNext = 0L
         lamps.forEach { it.stop() }
         light = null
         lightIs = null
         baking = null
+        prepared = null
+        ready = null
     }
 
     // ------------------------------------------------------------------ the picture
@@ -284,20 +298,50 @@ class Uplight(context: Context) : View(context) {
     private fun lightWidth() = min(cellWidth() * SPILL, cellHeight() * (if (stacked) STACKED_WIDEST else WIDEST))
     private fun lightHeight() = if (stacked) cellHeight() * STACKED_HEIGHT else min(height * HEIGHT, lightWidth() * TALLEST)
 
-    /** The light for the cells' size and the color now. While that is baked, the one before if it fits, or null. */
-    private fun light(): Bitmap? {
-        val wash = wash
+    private var prepared: Key? = null
+    private var ready: Bitmap? = null
+
+    /** Keep one next picture off screen. If asked for while still baking, that same job finishes the change. */
+    fun prepare(wash: UplightMath.Wash) {
+        val key = key(wash) ?: return
+        if (key == prepared || key == baking || key == lightIs) return
+        prepared = key
+        ready = null
+        bake(key)
+    }
+
+    private fun key(wash: UplightMath.Wash?): Key? {
         val fullW = wash?.width ?: lightWidth()
         val fullH = wash?.height ?: lightHeight()
         val scale = min(1f, sqrt(MOST_PIXELS / (fullW * fullH)))
         val w = (fullW * scale).toInt()
         val h = (fullH * scale).toInt()
         if (w < 2 || h < 2) return null
-        val key = Key(w, h, wash?.color ?: color, wash)
+        return Key(w, h, wash?.color ?: color, wash)
+    }
+
+    /** While a new picture is baking, keep the old one if it fits. */
+    private fun light(): Bitmap? {
+        val key = key(wash) ?: return null
         if (lightIs == key) return light
+        val w = key.w
+        val h = key.h
         val before = light?.takeIf { it.width == w && it.height == h }
         if (baking == key) return before
-        baking = key
+        if (prepared == key) {
+            baking = prepared
+            prepared = null
+            ready?.let { install(key, it) }
+            ready = null
+        } else {
+            baking = key
+            bake(key)
+        }
+        return if (lightIs == key) light else before
+    }
+
+    private fun bake(key: Key) {
+        val (w, h, _, wash) = key
         bakeOn(Runnable {
             val bmp = try {
                 picture(w, h, wash?.bake(w, h) ?: UplightMath(key.color).bake(w, h))
@@ -305,10 +349,14 @@ class Uplight(context: Context) : View(context) {
                 Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then
                 null
             }
-            val done = Runnable { if (baking === key && bmp != null) install(key, bmp) }
+            val done = Runnable {
+                if (prepared === key) {
+                    ready = bmp
+                    if (bmp == null) prepared = null
+                } else if (baking === key && bmp != null) install(key, bmp)
+            }
             if (Looper.myLooper() == main.looper) done.run() else main.post(done)
         })
-        return if (lightIs == key) light else before // the first: baked in place
     }
 
     // ------------------------------------------------------------------ drawing

@@ -110,7 +110,7 @@ class UplightTest {
     @Test fun deepeningPreservesTheStrongestChannelAndTheAccentCanMoveAway() {
         assertEquals(0xffc83200.toInt(), UplightMath.deepened(0xffc86400.toInt(), 2.0))
         assertEquals(0xff000000.toInt(), UplightMath.deepened(0xff000000.toInt(), 1.7))
-        fun layers(colors: LampLight?) = UplightMath.setup(1f, 1f, 1f, .165, colors, middle, UplightMath.Shape.WIDE).layers
+        fun layers(colors: LampLight?) = UplightMath.setup(1f, 1f, .165, colors, middle, UplightMath.Shape.WIDE).layers
         val ours = layers(null)
         assertEquals(0xff88ceff.toInt(), ours.first().color)
         assertEquals(.6f, ours[2].cx, 0f)
@@ -121,7 +121,7 @@ class UplightTest {
     }
 
     @Test fun aWhiteHomeGetsOurLightAndGrayAccentsTakeThePrimary() {
-        fun wash(home: LampLight?, mid: Int) = UplightMath.setup(480f, 480f, 282f, .09, home, mid)
+        fun wash(home: LampLight?, mid: Int) = UplightMath.setup(480f, 480f, .09, home, mid)
         assertEquals(wash(null, 0), wash(LampLight(-1, pale.b), middle))
         val primary = 0xff3399ff.toInt()
         assertEquals(wash(LampLight(primary, primary), primary), wash(LampLight(primary, -1), 0xff888888.toInt()))
@@ -134,7 +134,7 @@ class UplightTest {
     }
 
     @Test fun theLimitHoldsEvenAfterRoundingAndNoise() {
-        val wash = UplightMath.setup(480f, 480f, 282f, .09, pale, middle)
+        val wash = UplightMath.setup(480f, 480f, .09, pale, middle)
         val px = wash.bake(320, 208)
         var peak = 0.0
         for (i in px.indices step 4) {
@@ -144,8 +144,16 @@ class UplightTest {
         assertTrue("peak $peak", peak in 0.083..0.09)
     }
 
+    @Test fun aNarrowPeakBetweenGridPointsCannotEscapeTheLimit() {
+        val wash = UplightMath.setup(480f, 480f, .09).copy(width = 100f, above = 60f, below = 40f,
+            layers = listOf(UplightMath.Layer(11.5f, -20.5f, .7f, .7f, 1f, -1)))
+        val px = wash.bake(100, 100)
+        val i = (39 * 100 + 61) * 4
+        for (c in 0..2) assertTrue((px[i + c].toInt() and 255) in 70..95)
+    }
+
     @Test fun theLevelGrowsBothWaysAndFades() {
-        val setup = UplightMath.setup(1440f, 720f, 720f, .165).level
+        val setup = UplightMath.setup(1440f, 720f, .165).level
         assertEquals(.93f, setup.scale(.5f), .0001f)
         assertEquals(.91f, setup.opacity(.5f), .0001f)
         val settings = UplightMath.Level(.36f, .3f)
@@ -162,7 +170,7 @@ class UplightTest {
             val height = if (square) 480f else 720f
             val x = if (square) 240f else 354f
             val y = if (square) 282f else 720f
-            val wash = UplightMath.setup(width, height, y, if (square) .09 else .165, home, middle)
+            val wash = UplightMath.setup(width, height, if (square) .09 else .165, home, middle)
             val scale = minOf(1f, kotlin.math.sqrt(420000f / (wash.width * wash.height)))
             val gain = wash.gain((wash.width * scale).toInt(), (wash.height * scale).toInt())
             val c = FloatArray(4)

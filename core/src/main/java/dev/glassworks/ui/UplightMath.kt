@@ -98,12 +98,19 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         val height get() = above + below
 
         /** Premultiplied RGBA in 0..255, before the common gain and noise. */
-        internal fun sample(x: Float, y: Float, out: FloatArray) {
+        internal fun sample(x: Float, y: Float, out: FloatArray, right: Float = x, bottom: Float = y) {
             out.fill(0f)
             for (i in layers.indices) {
                 val l = layers[i]
-                val dx = (x - l.cx) / l.rx
-                val dy = (y - l.cy) / (if (y > 0f) l.tail ?: l.ry else l.ry)
+                // For a tile, take each layer at its closest point. Their sum bounds every pixel inside.
+                val dx = (l.cx.coerceIn(x, right) - l.cx) / l.rx
+                val py = l.cy.coerceIn(y, bottom)
+                val ry = when {
+                    l.tail == null || bottom <= 0f -> l.ry
+                    y > 0f -> l.tail
+                    else -> maxOf(l.ry, l.tail)
+                }
+                val dy = (py - l.cy) / ry
                 val at = sqrt(dx * dx + dy * dy) * STEPS
                 if (at >= STEPS) continue
                 val j = at.toInt()
@@ -128,7 +135,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         private fun sample(x: Int, y: Int, w: Int, h: Int, out: FloatArray) =
             sample(((x + .5f) / w - .5f) * width, (y + .5f) / h * height - above, out)
 
-        /** One gain for the whole picture. Scan twice to avoid holding a second, float-sized picture on the S1. */
+        /** A coarse grid rules out all but the brightest tiles. Only those need a pixel-by-pixel check. */
         internal fun gain(w: Int, h: Int): Float {
             val top = limit ?: return 1f
             val pixel = FloatArray(4)
@@ -136,9 +143,9 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             fun channel(c: Int, k: Float) = linear[(night[c] + pixel[c] * k + 2f).toInt().coerceAtMost(255)]
             fun bright(k: Float) = .2126 * channel(0, k) + .7152 * channel(1, k) + .0722 * channel(2, k) > top
             var gain = 1f
-            for (y in 0 until h) for (x in 0 until w) {
+            fun check(x: Int, y: Int) {
                 sample(x, y, w, h, pixel)
-                if (!bright(gain)) continue
+                if (!bright(gain)) return
                 var lo = 0f
                 var hi = gain
                 repeat(16) {
@@ -146,6 +153,15 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                     if (bright(mid)) hi = mid else lo = mid
                 }
                 gain = lo
+            }
+            check(w / 2, (above / height * h).toInt().coerceAtMost(h - 1))
+            val step = 8
+            for (y in 0 until h step step) for (x in 0 until w step step) {
+                val right = min(w, x + step)
+                val bottom = min(h, y + step)
+                sample((x.toFloat() / w - .5f) * width, y.toFloat() / h * height - above, pixel,
+                    (right.toFloat() / w - .5f) * width, bottom.toFloat() / h * height - above)
+                if (bright(gain)) for (j in y until bottom) for (i in x until right) check(i, j)
             }
             return gain
         }
@@ -258,7 +274,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
         }
 
         /** [width] and [height] are the glass, in px. Upright (including square) the lamp stands under the stack. */
-        fun setup(width: Float, height: Float, lampY: Float, limit: Double, home: LampLight? = null,
+        fun setup(width: Float, height: Float, limit: Double, home: LampLight? = null,
                   middle: Int = home?.let { Themes.mix(it.a, it.b, .5f) } ?: 0, shape: Shape = when {
                       height > width -> Shape.UPRIGHT
                       height == width -> Shape.SQUARE
@@ -273,7 +289,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 l.copy(cx = l.cx * width * (if (atFoot) 1f else .9f), cy = if (atFoot) l.cy * height else 0f,
                     rx = l.rx * wide * width, ry = l.ry * shape.climb * height, tail = if (atFoot) null else tails[i] * height)
             }
-            return Wash(width * 2, lampY * 1.3f, (height - lampY) * 1.3f, layers, colors ?: LampLight.GLASSWORKS,
+            return Wash(width * 2.1f, height * 1.3f, if (atFoot) 0f else height * .9f, layers, colors ?: LampLight.GLASSWORKS,
                 Level(.86f, .82f), limit)
         }
     }
