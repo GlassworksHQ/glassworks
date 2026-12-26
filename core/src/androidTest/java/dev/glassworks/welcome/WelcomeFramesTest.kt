@@ -12,6 +12,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -53,10 +54,10 @@ class WelcomeFramesTest {
             val m = WelcomeMotion().apply { layout = WelcomeShow.Layout.about(W.toFloat(), H.toFloat()); level = WelcomeLevel.BARE }
             assertTrue(r.use(m.level, W / 2, H / 2))
             m.at(WelcomeMotion.BURST)
-            r.draw(m, 0)
+            assertTrue(r.draw(m, 0))
             val viewport = IntArray(4)
             GLES30.glGetIntegerv(GLES30.GL_VIEWPORT, viewport, 0)
-            org.junit.Assert.assertArrayEquals(intArrayOf(0, 0, W, H), viewport)
+            assertArrayEquals(intArrayOf(0, 0, W, H), viewport)
         } finally {
             r.free()
         }
@@ -74,7 +75,7 @@ class WelcomeFramesTest {
             for ((t, gone, least) in listOf(Triple(m.start, -1f, 8f), Triple(1.9f, -1f, 9f), Triple(WelcomeMotion.BURST, -1f, 60f), Triple(2.3f, -1f, 60f), Triple(3.2f, -1f, 16f),
                 Triple(4.5f, -1f, 12f), Triple(WelcomeMotion.LOCK, -1f, 20f), Triple(4.9f, -1f, 14f), Triple(7f, -1f, 12f), Triple(7.4f, 0.4f, 12f))) {
                 m.at(t, gone)
-                r.draw(m, 0)
+                assertTrue(r.draw(m, 0))
                 dots.clear()
                 GLES30.glReadPixels(0, 0, W, H, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, dots)
                 var sum = 0L; var black = 0; var invalid = 0

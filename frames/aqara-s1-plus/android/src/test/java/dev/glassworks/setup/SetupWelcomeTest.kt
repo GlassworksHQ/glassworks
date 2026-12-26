@@ -251,13 +251,17 @@ class SetupWelcomeTest {
         for (ms in listOf(0L, 300L, 800L, 1_200L, 1_500L)) {
             val a = Mockup.activity()
             val s = SetupOverlay(a, TestFrames.s1())
-            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            val c = Counter(a).apply { addView(s, ViewGroup.LayoutParams(-1, -1)) }
+            a.setContentView(c, ViewGroup.LayoutParams(-1, -1))
             s.welcome()
             s.render(offline)
             after(ms)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms % 16))
             s.screenChanged(false)
-            after(10_000)
+            c.frames(80)
+            c.draws = 0
+            c.frames(9_920)
+            assertEquals("no drawing in the dark at $ms", 0, c.draws)
             assertFalse("still dark at $ms", SetupEyes.sees(s, "Get started"))
             s.screenChanged(true)
             after(16)
