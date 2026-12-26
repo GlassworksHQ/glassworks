@@ -437,9 +437,9 @@ class SignInServerTest {
         assertTrue(html.contains("Glassworks Panel"))
         for (external in listOf("<script", "<link", "src=", "@import", "url(http")) assertTrue(external, !html.contains(external))
         // ... and the browser enforces it, through the shell every page shares: only the page's own inline
-        // style, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.
+        // style and the panel's font, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.
         val shell = dev.glassworks.web.PageShell.securityHeaders(formAction = "'none'")
-        assertEquals("default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        assertEquals("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             r.headers["Content-Security-Policy"])
         for ((h, v) in shell) assertEquals(h, v, r.headers[h])
         // same-origin, not no-referrer: with no-referrer Chromium sends "Origin: null" on the Manage page's own forms.

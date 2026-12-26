@@ -283,5 +283,6 @@
   "onboarding.phone.assistants": "Assistenti vocali",
   "onboarding.phone.discovered": "Rilevati",
   "onboarding.phone.add": "Aggiungi",
-  "onboarding.phone.integration": "ESPHome"
+  "onboarding.phone.integration": "ESPHome",
+  "onboarding.wifi.close": "Chiudi"
 }

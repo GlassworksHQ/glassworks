@@ -135,6 +135,8 @@ class SetupOverlay(
         val phone: SetupSignals.PhoneSignIn? = null,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
+        /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
+        val closable: Boolean = false,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
@@ -153,6 +155,10 @@ class SetupOverlay(
     /** One of several homes was picked. */
     var onPickHome: ((HaDiscovery.Found) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** Somebody wants another network while the panel is online. False: it's behind the settings PIN, which is asked for now. */
+    var mayChangeWifi: () -> Boolean = { true }
+    /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
+    var onClose: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
@@ -283,7 +289,7 @@ class SetupOverlay(
     } }
     private val welcome by welcomeScene
     private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
-    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() }; visibility = View.GONE }
+    private val previewChip = g.plain("").apply { textSize = 14f; setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
 
@@ -348,7 +354,7 @@ class SetupOverlay(
     private val search: HomeSearch = HomeSearch(context, urlField, scenes).apply {
         onAddress = { onManualUrl?.invoke(it) }
         onLookAgain = { onLookForHome?.invoke() }
-        onChangeWifi = { open(SetupFlow.WIFI); if (model?.networks != null && model?.preview != true) wifiHere.change() }
+        onChangeWifi = { if (mayChangeWifi()) { open(SetupFlow.WIFI); if (model?.networks != null && model?.preview != true) wifiHere.change() } }
         onPick = { h -> homeSeen = true; if (h.url != model?.haUrl) onPickHome?.invoke(h); model?.let { bind(it, true) } }
     }
     private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
@@ -958,6 +964,14 @@ class SetupOverlay(
         relight(this)
     }
 
+    /** Hides at once without a fade (screen off while Wi-Fi setup was unlocked behind the settings PIN). */
+    fun hideNow() {
+        hide()
+        fading?.cancel()
+        see(0f)
+        gone()
+    }
+
     private fun cancelFinish() {
         removeCallbacks(opener)
         if (model?.step == SetupFlow.DONE) afterWelcome = null // the end that waited for it is called off
@@ -1045,8 +1059,8 @@ class SetupOverlay(
         }
         scene = now
         sceneTitle = title
-        previewChip.put(T("onboarding.preview.close"))
-        previewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
+        previewChip.put(if (m.closable && !m.preview) T("onboarding.wifi.close") else T("onboarding.preview.close"))
+        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
         back.contentDescription = T("onboarding.back")
         // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
         val works = primary in used && !primary.isEnabled
@@ -1362,7 +1376,7 @@ class SetupOverlay(
         status.visibility = View.GONE
         // Already there: on to the next step, or change the network.
         continueButton()
-        ghost.shows(T("onboarding.wifi.use_another")) { if (m.networks != null && !m.preview) { changedFrom = inst; wifiHere.change() } else onChooseNetwork?.invoke() }
+        ghost.shows(T("onboarding.wifi.use_another")) { if (!mayChangeWifi()) return@shows; if (m.networks != null && !m.preview) { changedFrom = inst; wifiHere.change() } else onChooseNetwork?.invoke() }
         return null
     }
 

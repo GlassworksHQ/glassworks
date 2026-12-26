@@ -204,6 +204,8 @@ open class KioskService : Service() {
             // Rule 1's own start finds Wi-Fi off (the Mirror's driver failed at boot): on first, and the saved network
             // gets its minutes before the hotspot takes the radio.
             switchRadioOn = { WifiRadio.switchedOff(this) && WifiRadio.ensureOn(this) },
+            // With a settings PIN on a touch panel, the hotspot opens only after the PIN (Settings → Network → Set up Wi-Fi).
+            autoStart = { !glassworks.pinLock(this).locksWifiSetup(glassworks.frame.input) },
         )
         glassworks.setupHotspot = hs
         val cb = object : ConnectivityManager.NetworkCallback() {

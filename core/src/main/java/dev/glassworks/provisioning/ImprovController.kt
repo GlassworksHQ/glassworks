@@ -71,6 +71,8 @@ object ImprovController {
     /** The log's name for [ImprovSelfAuth]'s authorization. */
     private const val NO_TOUCH_WINDOW = "no-touch window (5 min)"
     private const val WINDOW_EXPIRED = "window expired"
+    /** The log's name for a start from the setup screen, which [lockSetup] goes by. */
+    private const val SETUP_SCREEN = "setup screen"
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -245,6 +247,20 @@ object ImprovController {
     fun refuse(why: String) {
         listening.refused(SystemClock.elapsedRealtime())
         stop(why)
+    }
+
+    /** Started by a tap on the setup screen. */
+    fun startFromSetup() = startOnDemand(SETUP_SCREEN)
+
+    /**
+     * Wi-Fi setup is behind the settings PIN: ends a session that the setup screen started, or that started by itself.
+     * One that Home Assistant or adb started goes on, and so do a join under way (this is called again when it ends) and
+     * the word that it worked.
+     */
+    fun lockSetup() {
+        val state = session?.state ?: return
+        if (!auto && reason != SETUP_SCREEN) return
+        if (state == ImprovState.AUTHORIZATION_REQUIRED || state == ImprovState.AUTHORIZED) stop("setup-closed")
     }
 
     fun start(why: String, isAuto: Boolean, quietly: Boolean = false) {
@@ -621,6 +637,10 @@ object ImprovController {
 
     private val bootCheck = Runnable {
         if (!hasNetwork() && prefs.improvAuto) {
+            if (app.glassworks.pinLock(app).locksWifiSetup(input)) {
+                Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start, but a settings PIN is set: not starting Improv automatically")
+                return@Runnable
+            }
             Log.i(TAG, "no network ${BOOT_GRACE_MS / 1000}s after start: starting Improv")
             start("no network after boot", isAuto = true)
         } else {
