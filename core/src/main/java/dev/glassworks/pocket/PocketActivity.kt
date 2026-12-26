@@ -31,6 +31,7 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
@@ -166,6 +167,8 @@ class PocketActivity : Activity() {
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
+        Homes.addListener(homesChanged)
+        HaAuth.addAskedListener(homesChanged)
         // Android keeps the first start's intent: restored later, it has been applied and may be out of date.
         if (savedInstanceState != null || !applyIntent(intent)) open()
     }
@@ -244,7 +247,7 @@ class PocketActivity : Activity() {
         val p = page ?: return
         handler.removeCallbacks(retry)
         failed = false
-        val login = if (HaAuth.signedIn) null else auth.loginPage()
+        val login = if (HaAuth.signedIn && auth.loginBase == prefs.haBase) null else auth.loginPage()
         if (login != null) {
             VitroSentinel.setupShown() // no dashboard on this start
             p.load(login)
@@ -316,6 +319,8 @@ class PocketActivity : Activity() {
         if (up?.get() === this) up = null
         HaAuth.removeListener(authListener)
         HaAuth.removeRefusedListener(refusedListener)
+        Homes.removeListener(homesChanged)
+        HaAuth.removeAskedListener(homesChanged)
         handler.removeCallbacksAndMessages(null)
         hush?.end()
         hush = null
@@ -340,7 +345,9 @@ class PocketActivity : Activity() {
             moveTaskToBack(true)
             return
         }
+        addresses?.let { if (!it.back()) closeFinder(); return }
         if (menu.back() || leaveLogin()) return
+        if (HaAuth.signedIn && auth.loginBase != prefs.haBase) return changeHome {} // nobody signed in there: back to the home as it is
         val p = page
         if (HaAuth.signedIn && p?.canGoBack == true) p.goBack() else moveTaskToBack(true)
     }
@@ -399,6 +406,7 @@ class PocketActivity : Activity() {
         override fun signOut() = HaAuth.signOut("pocket-settings")
         override fun openHome(id: String) = changeHome { HaAuth.openHome(id) }
         override fun addHome() = this@PocketActivity.addHome()
+        override fun addresses() = showAddresses()
         override fun removeHome() = changeHome { if (prefs.homeId?.let(HaAuth::removeHome) == false) toast(T("pocket.homes.notRemoved")) }
     }
 
@@ -433,13 +441,56 @@ class PocketActivity : Activity() {
             override fun back() { @Suppress("DEPRECATION") onBackPressed() }
             override fun add() = addHome()
         })
-        val frame = InsetFrame(this).apply { setBackgroundColor(look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
         finder = view
+        showOver(view, look)
+    }
+
+    /** [view] over everything ([finderFrame]), until [closeFinder]. */
+    private fun showOver(view: View, look: OverlayLook) {
+        val frame = InsetFrame(this).apply { setBackgroundColor(look.colors.bg); addView(view, FrameLayout.LayoutParams(-1, -1)) }
         finderFrame = frame
         addContentView(frame, FrameLayout.LayoutParams(-1, -1))
         frame.requestApplyInsets()
         hush = Hush.behind(frame)
         showWayOut()
+    }
+
+    /** The open home's [HomeAddresses], in the same place as [finder]. */
+    private var addresses: HomeAddresses? = null
+    private val homesChanged: () -> Unit = { addresses?.changed() }
+
+    /** The open home's Home Assistant is somewhere else now, at [url]: its login page there. The home stays as it is until someone signs in. */
+    private fun signInThere(url: String, plain: Boolean) {
+        closeFinder()
+        newPage()
+        failed = false
+        handler.removeCallbacks(retry)
+        showConnecting(url)
+        page?.load(auth.loginPageAt(url, plain))
+    }
+
+    private fun showAddresses() {
+        val id = prefs.homeId ?: return
+        swipe.stop()
+        closeFinder()
+        menu.finish()
+        HaAuth.askAgain(id) // someone may have just set one there
+        val look = OverlayLook(NIGHT)
+        val view = HomeAddresses(this, look, { prefs.homes?.get(id) }, object : HomeAddresses.Actions {
+            override fun check(where: Where, urls: List<String>, done: (HaAuth.Checked) -> Unit) = HaAuth.checkAddress(id, where, urls, done)
+            override fun signInThere(url: String, plain: Boolean) = this@PocketActivity.signInThere(url, plain)
+            override fun heard() = HaAuth.heardFrom(id)
+            override fun set(where: Where, url: String, plain: Boolean) {
+                val home = prefs.homes?.get(id) ?: return
+                if (where != home.where) save { it.copy(other = HomeAddress(url, HaDiscovery.SOURCE_MANUAL, checked = true, plain = plain)) }
+                else changeHome { if (!HaAuth.moveHome(id, url, plain = plain)) toast(T("pocket.homes.notSaved")) } // the page is at the old one
+            }
+            override fun forget() { save { it.copy(other = null) }; HaAuth.askAgain(id) }
+            override fun back() { @Suppress("DEPRECATION") onBackPressed() }
+            private fun save(edit: (Home) -> Home) { if (prefs.homes?.change(id, edit) != true) toast(T("pocket.homes.notSaved")) }
+        })
+        addresses = view
+        showOver(view, look)
     }
 
     private fun closeFinder() {
@@ -448,6 +499,7 @@ class PocketActivity : Activity() {
         finderFrame?.let { (it.parent as? ViewGroup)?.removeView(it) }
         finderFrame = null
         finder = null
+        addresses = null
         showWayOut()
     }
 
@@ -511,9 +563,9 @@ class PocketActivity : Activity() {
             several -> T("pocket.homes.others")
             else -> T("pocket.homes.otherAddress")
         }
-        loading.elsewhere(words, offered = finder == null && (refused || unreached || several && loading.saysWhy))
+        loading.elsewhere(words, offered = finderFrame == null && (refused || unreached || several && loading.saysWhy))
         backToQuestion.text = words
-        backToQuestion.visibility = if (finder == null && refused && !loading.isShowing) View.VISIBLE else View.GONE
+        backToQuestion.visibility = if (finderFrame == null && refused && !loading.isShowing) View.VISIBLE else View.GONE
     }
 
     /** Once ever, on the first dashboard Vitro draws with a menu button: with a wider screen the sidebar already shows. */
@@ -578,7 +630,7 @@ class PocketActivity : Activity() {
             val left = MainActivity.LAUNCH_FALLBACK_MS - (SystemClock.uptimeMillis() - loadedAt)
             if (frontendLoading && left > 0) { handler.postDelayed(this, left); return }
             page?.post(JSONObject().put("type", "revealLaunch"))
-            reveal("timeout", shown = !FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase))
+            reveal("timeout", shown = !FrontendUrls.isAuthorizePage(currentUrl, auth.loginBase))
         }
     }
     private var currentUrl: String? = null
@@ -696,7 +748,7 @@ class PocketActivity : Activity() {
             failed = false
             frontendLoading = false
             if (!url.startsWith("http")) return
-            if (auth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, prefs.haBase)) return
+            if (auth.redirectGuard.loopBroken && FrontendUrls.isAuthorizePage(url, auth.loginBase)) return
             if (pageShown && !loading.isShowing) {
                 handler.removeCallbacks(showBar)
                 handler.postDelayed(showBar, MainActivity.LOADING_BAR_DELAY_MS)
@@ -764,6 +816,7 @@ class PocketActivity : Activity() {
                 reveal("ready, ${why.ifEmpty { "page" }}", shown = !signInPage)
                 VitroSentinel.pageDrawn()
                 if (!signInPage) loading.afterwards { if (!isDestroyed) showTip() } // a tap meant for this screen would dismiss it
+                if (!signInPage) HaAuth.ensureHomeName() // and where else it answers: for the day someone is out
             }
             drawn = show
             handler.postDelayed(show, settleMs.coerceIn(0L, SETTLE_MAX_MS))

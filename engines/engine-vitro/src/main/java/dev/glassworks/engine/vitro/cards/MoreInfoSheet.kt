@@ -1139,7 +1139,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         releasers += { pulse.cancel() }
         // `ha-control-button.disarm`: 60 px tall, 130 to 200 px wide, `--ha-border-radius-3xl`.
-        val disarm = text(14f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        // Its fill, a positioned `::before`, paints over the bare text too (#4408).
+        val disarm = text(14f, ButtonCardColors.mixColors(theme.primaryTextColor, disabledColor(), 20f), Inter.MEDIUM).apply {
             this.text = HaText.ui("ui.card.alarm_control_panel.disarm")
             gravity = Gravity.CENTER
             minWidth = ctx.px(130f)

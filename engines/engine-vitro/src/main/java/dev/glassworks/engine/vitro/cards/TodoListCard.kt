@@ -562,7 +562,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
     private fun snapList() {
         val d = ctx.dp
         // The title's 28.8 px line box and 20 + 24 px around it, the add row's 16 + 56 + 8, the list's top padding.
-        var y = ((if (titleView.visibility == VISIBLE) 44f + 28.8f * (if (modern) ctx.theme.fontScale else 1f) else 0f) +
+        var y = ((if (titleView.visibility == VISIBLE) 44f + (if (config.title.orEmpty().collapses()) 0f else 28.8f * (if (modern) ctx.theme.fontScale else 1f)) else 0f) +
             (if (addRow.visibility == VISIBLE) 80f else 0f) + (if (modern) TODO_LIST_TOP else 16f)) * d
         fun box(v: View, hPx: Float) {
             if (v is TodoRow) v.snap(y, hPx)
