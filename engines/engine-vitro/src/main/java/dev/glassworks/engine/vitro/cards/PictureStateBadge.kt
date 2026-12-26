@@ -80,10 +80,12 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         textAlign = Paint.Align.CENTER
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, VALUE_FONT)
     }
+    /** Asked once: the label picks its font each time it's drawn. */
+    private val labelWeight = ctx.pageWeight(PageWeight.MEDIUM)
     private val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         color = Color.WHITE
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, LABEL_FONT)
+        cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, LABEL_FONT)
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TITLE_FONT * dp
@@ -336,7 +338,7 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         val side = OUTER * (if (big) 0.12f else 0.16f)
         val bottom = OUTER * (if (big) 0.07f else 0.08f)
         labelPaint.textSize = size * dp
-        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, size)
+        labelPaint.cssTypeface = VitroFonts.typeface(ctx.context, labelWeight, size)
         val words = if (upper) raw.uppercase(Locale.ROOT) else raw
         val shown = TextUtils.ellipsize(words, labelPaint, (OUTER - 2 * side) * dp, TextUtils.TruncateAt.END).toString()
         val w = min(labelPaint.measureText(shown) + 2 * side * dp, OUTER * dp)

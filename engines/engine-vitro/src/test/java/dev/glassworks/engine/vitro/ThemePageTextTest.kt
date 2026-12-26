@@ -6,11 +6,15 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.text.Spanned
+import android.text.TextPaint
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityCardView
 import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.MdTypefaceSpan
 import dev.glassworks.engine.vitro.cards.PageWeight
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PlantStatusCardView
@@ -41,6 +45,7 @@ class ThemePageTextTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore().apply {
         putLocal(EntityState("sensor.a", "21.5", mapOf("friendly_name" to "Attic", "unit_of_measurement" to "\u00b0C", "state_class" to "measurement")))
+        putLocal(EntityState("climate.a", "heat", mapOf("friendly_name" to "Hall", "temperature" to 21, "current_temperature" to 19.5, "hvac_modes" to listOf("off", "heat"))))
         putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Attic")))
         putLocal(EntityState("plant.a", "problem", mapOf("friendly_name" to "Fern", "problem" to "moisture low", "moisture" to 4, "unit_of_measurement_dict" to JSONObject("""{"moisture":"%"}"""))))
     }
@@ -62,6 +67,8 @@ class ThemePageTextTest {
         Place("Attic", 500, """{"type":"entity","entity":"sensor.a"}""") { c, config -> EntityCardView(c, config) },
         Place("Attic", 500, """{"type":"statistic","entity":"sensor.a","stat_type":"mean","period":{"calendar":{"period":"day"}}}""") { c, config -> StatisticCardView(c, config) },
         Place("Attic", 500, """{"type":"picture-glance","title":"Attic","image":"/local/a.png","entities":[]}""") { c, config -> PictureCardView(c, config) },
+        Place("Open", 500, """{"type":"entities","entities":[{"type":"button","name":"Attic","action_name":"Open","tap_action":{"action":"toggle"}}]}""") { c, config -> EntitiesCardView(c, config) },
+        Place("Upstairs", 500, """{"type":"entities","entities":["sensor.a",{"type":"section","label":"Upstairs"},"light.a"]}""") { c, config -> EntitiesCardView(c, config) },
         Place("4 %", 700, """{"type":"plant-status","entity":"plant.a"}""") { c, config -> PlantStatusCardView(c, config) },
     )
 
@@ -79,6 +86,16 @@ class ThemePageTextTest {
     @Test fun aThemesWeightsAreTaken() {
         check(mapOf("ha-font-weight-medium" to "600", "ha-font-weight-bold" to "900")) { mapOf(500 to 700, 700 to 900)[it] ?: it }
         check(mapOf("token" to "400", "ha-font-weight-medium" to "var(--token)", "ha-font-weight-bold" to "var(--none, 500)")) { mapOf(500 to 400, 700 to 500)[it] ?: it }
+    }
+
+    /** Its state, a run in the row's line: "Heat 21 °C". */
+    @Test fun aClimateRowsStateToo() {
+        for ((vars, want) in listOf(emptyMap<String, String>() to 700, mapOf("ha-font-weight-bold" to "500") to 500)) {
+            val card = EntitiesCardView(ctx(vars), LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":["climate.a"]}""")))
+            val runs = texts(card).mapNotNull { it.text as? Spanned }.flatMap { it.getSpans(0, it.length, MdTypefaceSpan::class.java).toList() }
+            val paint = TextPaint().also(runs.single()::updateMeasureState)
+            assertSame("$vars", VitroFonts.system(want), paint.typeface)
+        }
     }
 
     @Test fun theCardsOwnComesFirstAndNonsenseIsNone() {

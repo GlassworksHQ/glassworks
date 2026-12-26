@@ -190,7 +190,7 @@ internal object EntityRowControls {
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, view = RowButtonLabel(ctx.context)).apply {
+    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), ctx.pageWeight(PageWeight.MEDIUM), view = RowButtonLabel(ctx.context)).apply {
         gravity = Gravity.CENTER
         // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
         // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
