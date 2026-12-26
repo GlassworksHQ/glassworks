@@ -319,15 +319,18 @@ class SharpPicturesTest {
         until("room after detach") { rows[1].sharp }
     }
 
-    @Test fun onlyThePhotoOffScreenWaitsForTheCopy() = page(5, room = 2) { scroll, rows ->
+    @Test fun onlyThePhotoOffScreenWaitsForTheCopy() = page(4, room = 2) { scroll, rows ->
         start(rows)
+        // One space is free before the visible request starts. The prefetch must leave it for that request.
+        rows[1].sized.clear()
+        rows[1].view.setImageDrawable(null)
         whileCopying(rows[0].now!!) {
-            scroll.to(4)
-            until("the last is sharp while the first is still held") { rows[4].sharp && !rows[1].sharp }
+            scroll.to(3)
+            until("the last is sharp while the first is still held") { rows[3].sharp }
             turn(10)
-            assertFalse(rows[3].sharp)
+            assertFalse(rows[2].sharp)
         }
-        until("room for the next one without another scroll") { rows[3].sharp }
+        until("room for the next one without another scroll") { rows[2].sharp }
     }
 
     @Test fun afterAFailedCopyThePageRecoversWithoutAnotherScroll() = page(5, room = 1) { scroll, rows ->

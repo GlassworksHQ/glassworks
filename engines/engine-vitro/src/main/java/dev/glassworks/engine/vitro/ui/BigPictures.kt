@@ -122,8 +122,8 @@ internal class BigPictures(private val limit: Long) {
     fun fits(owner: SizedPicture, bytes: Long, reusing: Bitmap? = null): Boolean {
         if (tight) return false
         val away = owner.away()
-        // Prefetch uses spare room only. It shouldn't displace a photo just as the one on screen needs its place.
-        if (away > 0 && reusing == null) return used + cost(bytes) <= limit
+        // Until the copies finish, even an empty place may be needed by a visible photo still loading.
+        if (away > 0 && reusing == null) return !releasing && used + cost(bytes) <= limit
         val nearer = holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values
         return if (reusing != null) total(nearer, listOf(reusing)) <= limit else total(nearer) + cost(bytes) <= limit
     }
