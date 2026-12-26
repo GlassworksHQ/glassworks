@@ -56,7 +56,6 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
         last = if (!lines || !moves()) null else Picture().apply { column.draw(beginRecording(column.width, column.height)); endRecording() }
     }
 
-    /** It's something else now: what [remember] saw fades. */
     /** Nothing of it is kept: what was drawn may hold more than is on the screen now. */
     fun forget() {
         last = null
@@ -68,6 +67,7 @@ internal class SetupWords(context: Context, val column: SetupColumn) : FrameLayo
     /** The one that [remember] saw is still there. */
     fun stays() { last = null }
 
+    /** It's something else now: what [remember] saw fades. */
     fun letGo() {
         val p = last ?: return
         last = null

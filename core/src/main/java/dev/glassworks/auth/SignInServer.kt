@@ -510,10 +510,10 @@ class SignInServer(
         /** How often [exchangeBase] looks for a `.local` Home Assistant's address while it waits. */
         private const val ADDRESS_POLL_MS = 200L
 
-        /** The sign-in and Thread pages' "Continue to Home Assistant": the redirect to HA's sign-in. */
         /** On [CONTINUE]: [onScreen] of the code it was scanned from. */
         private const val SHOWN = "c"
 
+        /** The sign-in and Thread pages' "Continue to Home Assistant": the redirect to HA's sign-in. */
         const val CONTINUE = "/signin/continue"
         const val THREAD_CONTINUE = "/thread/continue"
 
