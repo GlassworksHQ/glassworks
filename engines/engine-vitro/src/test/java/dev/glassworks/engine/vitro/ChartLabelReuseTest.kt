@@ -305,6 +305,58 @@ class ChartLabelReuseTest {
     }
 
     @Test
+    fun aMovingTimeWindowKeepsItsFinishedTicksUntilTheNewOnesAreReady() {
+        fun ticks(shift: Float) = listOf("8:00 PM", "12:00 AM", "4:00 AM").mapIndexed { i, text ->
+            ChartScene.Text(text, 96f + i * 210f + shift, 45f, Paint.Align.CENTER, Color.WHITE, false)
+        }
+        val v = chart(958, 61f, ticks(0f))
+        var settled = drawn(v)
+        var previous = 0f
+        for (shift in listOf(-0.15f, -1.6f, -3.8f, -5.2f)) {
+            val next = ticks(shift)
+            val waiting = whileBusy {
+                v.setSizedScene { _, _ -> scene(next) }
+                frame(v)
+            }
+            val dx = Math.round((shift - previous) * density * ECharts.canvasStretch(639f, density))
+            val stride = v.width + 2
+            // Below the stroke every pixel must be the finished bitmap moved by whole pixels.
+            for (i in 50 * stride until waiting.size) {
+                val source = if (i % stride - dx in 0 until stride) settled[i - dx] else 0
+                assertEquals("moving by $dx at pixel $i", source, waiting[i])
+            }
+            settled = drawn(v)
+            assertSame("settled $shift", expected(v, next), settled)
+            for (tick in next) {
+                fun center(pixels: IntArray): Double {
+                    var mass = 0.0
+                    var moment = 0.0
+                    val start = Math.round(tick.x * density) - 90
+                    for (y in 50 until v.height) for (x in start until start + 180) {
+                        val alpha = pixels[y * stride + x] ushr 24
+                        mass += alpha
+                        moment += x * alpha
+                    }
+                    assertTrue(mass > 0)
+                    return moment / mass
+                }
+                assertEquals(tick.text, center(settled), center(waiting), 1.0)
+            }
+            previous = shift
+        }
+    }
+
+    @Test
+    fun aBlockedLabelWorkerDoesNotDelaySampling() {
+        val sampled = CountDownLatch(1)
+        whileBusy {
+            GraphWork.run(Handler(Looper.getMainLooper()), { sampled.countDown() }) {}
+            assertTrue("sampling has its own thread", sampled.await(3, TimeUnit.SECONDS))
+        }
+        settleChartLabels()
+    }
+
+    @Test
     fun eachLetterStaysWithinOnePixelWhenItsBitmapArrives() {
         // Isolate each letter so that the ink of its neighbors cannot hide a shift.
         for ((i, ch) in "8:00PM°C".withIndex()) {
