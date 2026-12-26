@@ -17,11 +17,14 @@ import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.addPeriodicCheck
 import dev.glassworks.engine.vitro.ui.guardedRunnable
+import dev.glassworks.engine.vitro.ui.removePeriodicCheck
 import dev.glassworks.engine.vitro.ui.runGuarded
 import dev.glassworks.engine.vitro.ui.scheduleTick
 import org.json.JSONArray
@@ -39,6 +42,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLooper
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 /**
@@ -223,6 +227,73 @@ class GuardedCardCallbacksTest {
         assertNull("the frame reached the main looper", runFor(1))
         assertEquals(listOf("frame"), contained.map { it.first }.distinct())
         assertNotNull(surface.failure)
+    }
+
+    @Test fun aNewCheckDuringTheMinuteBoundaryDoesNotDelayThePendingTick() =
+        assertPendingTick(60_000L, emptyList())
+
+    @Test fun aNewCheckDuringASecondBoundaryDoesNotDelayThePendingTick() =
+        assertPendingTick(30_000L, listOf(30))
+
+    @Test fun anOverdueTickRunsOnceAfterTheMainThreadFinishesRegisteringCards() {
+        val vv = oneView(JSONObject().put("type", "markdown").put("content", "a"))
+        var ticks = 0
+        try {
+            VitroClock.freeze(59_900L)
+            vv.addPeriodicCheck({ ticks++ })
+            org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(500))
+            VitroClock.freeze(60_400L)
+            assertEquals(0, ticks)
+            vv.addPeriodicCheck({})
+            ShadowLooper.idleMainLooper()
+            assertEquals(1, ticks)
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            assertEquals(1, ticks)
+        } finally {
+            VitroClock.reset()
+        }
+    }
+
+    @Test fun removingTheLastCheckAllowsALaterOneToScheduleItsOwnTick() {
+        val vv = oneView(JSONObject().put("type", "markdown").put("content", "a"))
+        val old: (Boolean) -> Unit = { throw AssertionError("removed check ran") }
+        var ticks = 0
+        try {
+            VitroClock.freeze(59_900L)
+            vv.addPeriodicCheck(old)
+            vv.removePeriodicCheck(old)
+            VitroClock.freeze(60_400L)
+            vv.addPeriodicCheck({ ticks++ })
+            ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+            assertEquals(0, ticks)
+            ShadowLooper.idleMainLooper(59, TimeUnit.SECONDS)
+            assertEquals(1, ticks)
+        } finally {
+            VitroClock.reset()
+        }
+    }
+
+    private fun assertPendingTick(offset: Long, existing: List<Int>) {
+        val vv = oneView(JSONObject().put("type", "markdown").put("content", "a"))
+        val boundary = Calendar.getInstance(HaLocale.timeZone()).apply {
+            clear()
+            set(2025, Calendar.JANUARY, 14)
+        }.timeInMillis + offset
+        var ticks = 0
+        try {
+            VitroClock.freeze(boundary - 100L)
+            vv.addPeriodicCheck({ ticks++ }, existing)
+            ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
+            VitroClock.freeze(boundary + 100L)
+            vv.addPeriodicCheck({}, listOf(45))
+            ShadowLooper.idleMainLooper(149, TimeUnit.MILLISECONDS)
+            assertEquals(0, ticks)
+            VitroClock.freeze(boundary + 250L)
+            ShadowLooper.idleMainLooper(1, TimeUnit.MILLISECONDS)
+            assertEquals(1, ticks)
+        } finally {
+            VitroClock.reset()
+        }
     }
 
     /** The view's own minute re-checks of `time` and `user` conditions: one that throws stops neither the rest nor the app. */

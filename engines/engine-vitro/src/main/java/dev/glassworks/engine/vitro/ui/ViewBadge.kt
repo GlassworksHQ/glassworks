@@ -17,6 +17,8 @@ import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HaStateActive
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.cards.applyCardRipple
 import dev.glassworks.engine.vitro.cards.cardRipple
 import dev.glassworks.engine.vitro.cards.cssText
@@ -29,7 +31,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
@@ -62,7 +63,9 @@ internal object ViewBadge {
  * HA's `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into them and 8 px before the text,
  * which is the [name] (10 px on a 10 px line) over the [state] (12 px on 14.4), either alone, or neither.
  */
-internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
+internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth {
+    final override var widthRest = 0f
+        private set
     private val theme = ctx.theme
     private val dp = ctx.dp
     val icon = MdiIconView(context)
@@ -74,7 +77,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     private val half = (ctx.px(36f) - ctx.px(18f)) % 2
 
     // The badge sets no `direction`: its text takes the page's.
-    private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
+    private fun line(size: Float, color: Int) = cssText(ctx, size, color, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = 1
         setCssLetterSpacing(0.1f / size)
         transformationMethod = PageParagraph
@@ -85,8 +88,11 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         /** As wide as its longer line to the nearest px, as GeckoView draws the badge around it: a text view's own width is the next one. */
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            widthRest = 0f
             val exact = listOf(name, state).filter { it.visibility != GONE }.maxOfOrNull { CssFlex.width(it) } ?: return
-            if (measuredWidth - exact in 0f..1f) setMeasuredDimension(exact.roundToInt(), measuredHeight)
+            if (measuredWidth - exact !in 0f..1f) return
+            setMeasuredDimension(exact.roundToInt(), measuredHeight)
+            widthRest = exact - measuredWidth
         }
     }.apply {
         orientation = VERTICAL
@@ -143,6 +149,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
  */
 internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
     EnergyBadge.of(badge, ctx)?.let { return it }
+    if (badge.type == "entity-filter") return EntityFilterBadge(ctx, badge) { b -> buildBadge(b, ctx)?.let { wrapVisibility(b, it, ctx) } }
     val eid = badge.entity ?: return null
     val theme = ctx.theme
     val showIcon = badge.raw.defaultOn("show_icon")

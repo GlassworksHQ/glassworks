@@ -59,7 +59,7 @@ Optional panes like the Bluetooth proxy and camera stay off until you turn them 
 
 **Supported devices ("frames") at 1.0**:
 
-- **[Aqara Panel Hub S1 Plus](../../../frames/aqara-s1-plus/README.md)** — the reference device where Glassworks started. Clarity grade **D**.
+- **[Aqara Panel Hub S1 Plus](../../../frames/aqara-s1-plus/README.md)** — the wall panel where Glassworks started. Clarity grade **D**.
 - **[lululemon Studio Mirror](../../../frames/lululemon-mirror/README.md)** — a 40-inch display behind a full-length mirror (original Qualcomm MSM8916 units running stock 1.x; later NXP i.MX8 revisions are not supported), installed via the community Glass Panes image or Kiln's stock-in-place patcher (with a byte-exact restore point back to stock firmware). Clarity grade **E**.
 - **[Generic Android](../../../frames/generic-android/README.md)** — a no-root app for Android 6+ tablets (Android 8+ standard build, Android 6–7 legacy build), tested on the [Google Pixel Tablet](../../../frames/google-pixel-tablet/README.md) (Clarity grade **B**) and a 2016 [Samsung Galaxy Tab A 10.1](../../../frames/samsung-galaxy-tab-a-10-1-2016/README.md). It should work on any Android 6+ tablet, give it a shot and report back if you run into any issues!
 

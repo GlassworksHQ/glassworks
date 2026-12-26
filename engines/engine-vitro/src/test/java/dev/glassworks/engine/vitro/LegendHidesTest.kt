@@ -50,13 +50,10 @@ class LegendHidesTest {
     }
 
     /** Jobs an earlier test in this process never let finish: they stay counted. */
-    private val left = GraphWork.pending.get()
+    private val left = graphWorkLeft()
 
     /** Nor does this one leave any, however it ends. */
-    @After fun close() {
-        idle()
-        ChartTips.close()
-    }
+    @After fun close() = try { idle() } finally { ChartTips.close() }
 
     private fun idle() {
         repeat(1_000) {

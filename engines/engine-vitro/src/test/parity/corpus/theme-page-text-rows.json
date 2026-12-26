@@ -1,0 +1,80 @@
+{
+ "title": "A dial, rows and a clock in the size and weights a theme sets for the whole page",
+ "frames": [],
+ "theme_vars": {
+  "ha-font-size-l": "20px",
+  "ha-font-weight-medium": "600",
+  "ha-font-weight-bold": "500"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 3,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "thermostat",
+      "entity": "climate.hall"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "entities",
+      "entities": [
+       "climate.hall",
+       {
+        "type": "section",
+        "label": "Upstairs"
+       },
+       {
+        "type": "button",
+        "name": "Good night",
+        "action_name": "Start",
+        "tap_action": {
+         "action": "none"
+        }
+       }
+      ]
+     },
+     {
+      "type": "heading",
+      "heading": "Hall"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Hall",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "min_temp": 7,
+     "max_temp": 30,
+     "target_temp_step": 0.5,
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "supported_features": 385
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "climate.hall"
+   }
+  ],
+  "devices": [],
+  "areas": []
+ }
+}

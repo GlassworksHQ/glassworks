@@ -63,8 +63,8 @@ class PaneIcon private constructor(private vararg val parts: Part) {
         }
     }
 
-    /** [icon] in [color], as large as the view. */
-    class IconView(context: Context, private val icon: PaneIcon, color: Int) : View(context) {
+    /** [icon] in [color], as large as the view, its line [stroke] units wide. */
+    class IconView(context: Context, private val icon: PaneIcon, color: Int, private val stroke: Float = STROKE) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
@@ -77,7 +77,7 @@ class PaneIcon private constructor(private vararg val parts: Part) {
 
         override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
             val u = min(w, h) / UNITS
-            paint.strokeWidth = STROKE * u
+            paint.strokeWidth = stroke * u
             path = icon.path(u)
         }
 

@@ -1,0 +1,183 @@
+{
+ "title": "A sections view's badges on one row that scrolls, with entity filters: an empty one, and one wider than the page",
+ "view_config": {
+  "type": "sections",
+  "max_columns": 1,
+  "header": {
+   "badges_wrap": "scroll"
+  },
+  "badges": [
+   {
+    "type": "entity",
+    "entity": "climate.hall"
+   },
+   {
+    "type": "entity-filter",
+    "entities": [
+     "climate.hall"
+    ],
+    "state_filter": [
+     "never"
+    ]
+   },
+   {
+    "type": "entity-filter",
+    "entities": [
+     "climate.hall",
+     "humidifier.nursery",
+     "valve.garden",
+     "timer.laundry",
+     "light.desk",
+     "sensor.outdoor",
+     "lock.front",
+     "switch.fan",
+     "climate.hall",
+     "humidifier.nursery",
+     "valve.garden",
+     "timer.laundry",
+     "light.desk",
+     "sensor.outdoor",
+     "lock.front",
+     "switch.fan",
+     "climate.hall",
+     "humidifier.nursery",
+     "valve.garden",
+     "timer.laundry",
+     "light.desk",
+     "sensor.outdoor",
+     "lock.front",
+     "switch.fan"
+    ],
+    "state_filter": [
+     {
+      "operator": "!=",
+      "value": "never"
+     }
+    ]
+   }
+  ],
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "switch.fan"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "climate.hall": {
+    "state": "heat",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_temperature": 19.5,
+     "temperature": 21,
+     "hvac_action": "heating",
+     "hvac_modes": [
+      "off",
+      "heat"
+     ],
+     "supported_features": 1,
+     "friendly_name": "Hall"
+    }
+   },
+   "humidifier.nursery": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "humidity": 50,
+     "current_humidity": 42,
+     "device_class": "humidifier",
+     "friendly_name": "Nursery"
+    }
+   },
+   "valve.garden": {
+    "state": "open",
+    "last_changed": "-5m",
+    "attributes": {
+     "current_position": 40,
+     "device_class": "water",
+     "supported_features": 15,
+     "friendly_name": "Garden"
+    }
+   },
+   "timer.laundry": {
+    "state": "paused",
+    "last_changed": "-5m",
+    "attributes": {
+     "duration": "0:30:00",
+     "remaining": "0:12:30",
+     "editable": true,
+     "friendly_name": "Laundry"
+    }
+   },
+   "update.router": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "installed_version": "1.0",
+     "latest_version": "1.1",
+     "in_progress": false,
+     "supported_features": 1,
+     "friendly_name": "Router"
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-5m",
+    "attributes": {
+     "brightness": 128,
+     "rgb_color": [
+      255,
+      152,
+      9
+     ],
+     "color_mode": "rgb",
+     "supported_color_modes": [
+      "rgb"
+     ],
+     "friendly_name": "Desk"
+    }
+   },
+   "sensor.outdoor": {
+    "state": "7.4",
+    "last_changed": "-5m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Outdoor"
+    }
+   },
+   "lock.front": {
+    "state": "unlocked",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Front door"
+    }
+   },
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-5m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "event.doorbell": {
+    "state": "2026-11-12T15:28:00+00:00",
+    "last_changed": "-5m",
+    "attributes": {
+     "event_types": [
+      "ring"
+     ],
+     "event_type": "ring",
+     "friendly_name": "Doorbell"
+    }
+   }
+  }
+ }
+}

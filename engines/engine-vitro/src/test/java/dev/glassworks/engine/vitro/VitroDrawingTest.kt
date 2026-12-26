@@ -291,6 +291,31 @@ class VitroDrawingTest {
         }
     }
 
+    @Test fun aRefusedInlineDrawingSendsOnlyViewsThatUseItToHa() {
+        val uri = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Crect width='10' height='10'/%3E%3C/svg%3E"
+        val plan = """{"title":"Plan","path":"plan","cards":[{"type":"picture","image":"$uri"}]}"""
+        val backdrop = """{"title":"Wall","path":"wall","background":{"image":"$uri"},"cards":[]}"""
+        server.dashboardConfig = views(living, plan, backdrop)
+        val engine = engine()
+        val page = open(engine)
+        ready(page, "$base/wall-test/plan")
+        try {
+            assertNull(engine.drawing()!!.views[1].frontend)
+            assertNull(engine.drawing()!!.views[2].frontend)
+            val key = dev.glassworks.engine.vitro.ui.SvgFallback.inlineKey(uri)
+            dev.glassworks.engine.vitro.ui.SvgFallback.record(key, "a slow draw")
+            vitroView(page).session!!.svgNeedsFrontend(key, "a slow draw")
+            awaitMain("the plan went to HA's frontend") { engine.drawing()?.shown?.frontend != null }
+            val views = engine.drawing()!!.views
+            assertNull(views[0].frontend)
+            assertTrue(views[1].frontend.orEmpty().contains("a slow draw"))
+            assertTrue(views[2].frontend.orEmpty().contains("a slow draw"))
+            assertTrue(views.none { it.frontend.orEmpty().contains("data:") })
+        } finally {
+            dev.glassworks.engine.vitro.ui.SvgFallback.clear()
+        }
+    }
+
     @Test fun theEnginesSvgHookSendsTheViewOnScreenToHomeAssistantsFrontend() {
         // The loader's report goes through the engine's session (VitroEngine's svgNeedsFrontend), which leaves the view
         // on screen at once: no other view is opened to get there.

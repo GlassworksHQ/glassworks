@@ -59,6 +59,8 @@ class SettingsLayoutMockups {
         override fun set(name: String, value: String) {}
     }
 
+    private val volume = MenuFixture.volume()
+
     /** The menu on [frame] with [running] panes, [off] turned off, on its Overview. */
     private fun menu(frame: Frame, frameName: String, running: List<Pane>, off: Set<String>, memory: String): KioskSettingsOverlay {
         val radio = radioDefinition(app, FixedReadout(null, running = true))
@@ -73,7 +75,7 @@ class SettingsLayoutMockups {
                 record = { dev.glassworks.s1.frame.BootWriter.Record("checking", 1_800_000_000, "patching a copy of boot") })
                 .section(app, frame.frameRelease) { byId[it] }
                 else frame.deviceSection(app) { byId[it] }
-            val m = MenuFixture.model(app, radio, status = "screen on · presence near · voice=idle", panes = defs, running = { byId[it] }, device = device)
+            val m = MenuFixture.model(app, radio, volume = volume, status = "screen on · presence near · voice=idle", wifi = MenuFixture.network(), panes = defs, running = { byId[it] }, device = device)
                 .copy(frame = frameName)
             m.sections.firstOrNull { it.id == "device" }?.let { lastDevice = it; lastFrame = frameName }
             return m
@@ -127,7 +129,7 @@ class SettingsLayoutMockups {
             val o = menu(AqaraS1Plus(), "S1 Plus", panes.all(), setOf("diagnostics"), "1.1 of 2 GB")
             if (bad) o.overview = o.overview!!.let { v ->
                 KioskSettingsOverlay.Overview({
-                    v.status().let { s -> s.copy(panes = s.panes.map { if (it.id == "radio") it.copy(state = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected")) else it }) }
+                    v.status().let { s -> s.copy(sections = s.sections.map { if (it.id == "radio") on(it) else it }, panes = s.panes.map { if (it.id == "radio") it.copy(state = dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected")) else it }) }
                 }, v.actions)
             }
             o.refresh()
@@ -158,7 +160,87 @@ class SettingsLayoutMockups {
             }
             if (Mockup.dir != null) Mockup.save("$shot-tall", o, w, h * 2)
         }
+        // The pages under their lamps: numbers to set, a pane that's on, one that's off, one that can't run, and one with no lamp.
+        val o = menu(AqaraS1Plus(), "S1 Plus", panes.all(), setOf("diagnostics"), "1.1 of 2 GB")
+        for (id in listOf("screen", "sound", "assist", "diagnostics", "bluetooth-proxy", "about", CoreSettings.APPEARANCE, CoreSettings.NETWORK)) {
+            o.previewSection(id)
+            Mockup.idle()
+            Mockup.layout(o, w, h)
+            if (Mockup.dir != null) { Mockup.save("page-$name-$id", o, w, h); Mockup.save("page-$name-$id-tall", o, w, h * 2) }
+        }
+        // Another theme picked, with Home Assistant's own among them.
+        KioskPrefs(app).apply { haColors = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt()); overlayTheme = "dune/dark" }
+        o.previewSection(CoreSettings.APPEARANCE)
+        Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) { Mockup.save("page-$name-appearance-dune", o, w, h); Mockup.save("page-$name-appearance-dune-tall", o, w, h * 2) }
+        // The last in the row, at the page's other edge.
+        KioskPrefs(app).apply {
+            customTheme = dev.glassworks.theme.Themes.custom(dev.glassworks.theme.Themes.Palette(0xffe0608e.toInt(), 0xfff2b632.toInt(), 0xff0a0b0f.toInt()), dev.glassworks.theme.Themes.GLASSWORKS.light)
+            overlayTheme = "custom/dark"
+        }
+        o.previewSection(CoreSettings.APPEARANCE)
+        Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) Mockup.save("page-$name-appearance-custom", o, w, h)
+        KioskPrefs(app).apply { haColors = null; customTheme = null; overlayTheme = "glassworks/dark" }
+        // And a pane that's on with something wrong: its lamp stands low.
+        val fine = o.reload!!
+        o.reload = { fine().let { m -> m.copy(sections = m.sections.map { if (it.id == "radio") on(it) { dev.glassworks.pane.PaneState(dev.glassworks.pane.PaneState.Kind.PROBLEM, "ZHA disconnected") } else it }) } }
+        o.refresh()
+        o.previewSection("radio")
+        Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) Mockup.save("page-$name-problem", o, w, h)
+        // The panel off its network: the lamp is out.
+        o.reload = { fine().let { m -> m.copy(sections = m.sections.map { if (it.id == CoreSettings.NETWORK) dev.glassworks.pane.SettingsSection(it.id, it.title, MenuFixture.network(connected = false)) else it }) } }
+        o.refresh()
+        o.previewSection(CoreSettings.NETWORK)
+        Mockup.idle()
+        Mockup.layout(o, w, h)
+        if (Mockup.dir != null) Mockup.save("page-$name-offline", o, w, h)
+        if (Mockup.dir == null) return
+        // The sheets: options, a typed value and a question; then the PIN.
+        val words = dev.glassworks.i18n.Catalog("settings")
+        fun sheet(shot: String, id: String, open: () -> Unit) {
+            o.previewSection(id); open(); Mockup.idle(); Mockup.layout(o, w, h)
+            Mockup.save("sheet-$name-$shot", o, w, h)
+            o.back(); Mockup.idle()
+        }
+        fun title(id: String, of: (dev.glassworks.pane.SettingsItem) -> String?) = fine().sections.first { it.id == id }.items.firstNotNullOf(of)
+        sheet("options", "screen") { o.previewEdit(title("screen") { (it as? dev.glassworks.pane.SettingsItem.Duration)?.title }) }
+        sheet("field", "dashboard") { o.previewEdit(title("dashboard") { (it as? dev.glassworks.pane.SettingsItem.Text)?.title }) }
+        val lock = PinLock(app.getSharedPreferences("kiosk", android.content.Context.MODE_PRIVATE))
+        // The update channel asks before Beta: the question takes the list's place.
+        sheet("question", "device") {
+            o.previewEdit(dev.glassworks.update.UpdateChannelRow.TITLE)
+            all(o.previewSheet()!!).last { it.accessibilityClassName == android.widget.RadioButton::class.java.name }.performClick()
+            all(o.previewSheet()!!).first { (it as? android.widget.TextView)?.text?.toString() == words("settings.edit.save") }.performClick()
+        }
+        fun type(digits: String) { for (d in digits) all(o.previewPad()!!).filterIsInstance<android.widget.TextView>().first { it.text.toString() == "$d" }.performClick() }
+        fun pin(shot: String) { Mockup.idle(); Mockup.layout(o, w, h); Mockup.save("pin-uplight-$name-$shot", o, w, h) }
+        lock.set("2580")
+        o.hide(); Mockup.idle()
+        o.lock = lock
+        o.reload = fine
+        o.show(fine())
+        pin("empty")
+        type("1234"); pin("four")
+        type("5678"); pin("eight")
+        all(o.previewPad()!!).first { it.contentDescription == words("settings.nav.done") }.performClick()
+        val until = System.currentTimeMillis() + 10_000
+        do { Mockup.idle(); Thread.sleep(5) } while (all(o).any { it.isShown && (it as? android.widget.TextView)?.text?.toString() == words("settings.pin.checking") } && System.currentTimeMillis() < until)
+        pin("wrong")
+        lock.clear()
+        o.hide(); Mockup.idle()
+        o.show(fine())
     }
+
+    private fun all(v: android.view.View): List<android.view.View> = listOf(v) + ((v as? android.view.ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) }.flatMap(::all) }.orEmpty())
+
+    /** [s] turned on: a pane that's off has no problem. */
+    private fun on(s: dev.glassworks.pane.SettingsSection, status: () -> dev.glassworks.pane.PaneState? = s.status) = dev.glassworks.pane.SettingsSection(s.id, s.title, s.items, s.heading,
+        dev.glassworks.pane.SettingsItem.Switch(s.title, "", { true }) { _, done -> done(null) }, status, s.unavailable, s.source, s.covers)
 
     private var lastDevice: dev.glassworks.pane.SettingsSection? = null
     private var lastFrame = ""

@@ -55,10 +55,11 @@ class PictureElementsTouchTest {
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
-    private fun card(elements: String): PictureElementsCardView {
+    private fun card(elements: String, extra: String = "", rtl: Boolean = false): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store, openMoreInfo = { opened += it },
             callService = { d, s, _, _ -> calls += "$d.$s" }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", $extra"elements": [$elements]}""")))
+        if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(card)
         idleMainLooper()
         return card
@@ -305,5 +306,76 @@ class PictureElementsTouchTest {
         idleMainLooper(100, TimeUnit.MILLISECONDS) // the frame that lays the text out
         assertEquals("back, with its tap", listOf("sensor.t"), touch(card, 100f, 60f))
         assertEquals(listOf("found"), all(card).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() })
+    }
+
+    @Test
+    fun elementHangingOverCardTitleTakesTapInUpperHalfLtrAndRtlWithoutTakingHeaderRoom() {
+        for (rtl in listOf(false, true)) {
+            val tag = if (rtl) "RTL" else "LTR"
+            calls.clear()
+            // `state-icon` at top: 0% hangs -20..+20 px across the header/floorplan boundary; `service-button` at
+            // top: 0% hangs over the header too; `light.b` at top: 22px sits inside the floorplan (top=+2px) yet
+            // within NEAREST_HIT_REACH (24px) of y=-1px on the header. Use `right` in RTL to exercise RTL placement.
+            val iconPos = if (rtl) """"right": "20px"""" else """"left": "60px""""
+            val bLeft = if (rtl) "60px" else "260px"
+            val card = card(
+                """
+                {"type": "state-icon", "entity": "light.a", "style": {$iconPos, "top": "0%"}},
+                {"type": "service-button", "title": "Off", "action": "light.turn_off", "style": {"left": "160px", "top": "0%"}},
+                {"type": "state-icon", "entity": "light.b", "style": {"left": "$bLeft", "top": "22px"}}
+                """,
+                extra = """"title": "Floor", """,
+                rtl = rtl,
+            )
+            val floor = floor(card)
+            assertTrue("$tag floorplan sits below card title (top=${floor.top})", floor.top > 20 * dp)
+            val iconView = floor.getChildAt(1)
+            val iconX = (iconView.left + iconView.width / 2f) / dp
+            val besideIconX = if (rtl) iconX - 28f else iconX + 28f
+            val bX = if (rtl) 60f else 260f
+            // 1. Upper half of routed state-icon over the title (y = -10 CSS px in floorplan coords -> inside header).
+            assertEquals("$tag upper half of top:0% state-icon", listOf("light.a"), touch(card, iconX, -10f))
+            // 2. Upper half of non-routed service-button over the title.
+            assertEquals("$tag upper half of top:0% service-button does not open more-info", emptyList<String>(), touch(card, 160f, -10f))
+            assertEquals("$tag upper half of top:0% service-button fires action", listOf("light.turn_off"), calls)
+            calls.clear()
+            // 3. Header beside the hanging icon (8 px past its edge, within 24 px nearest-hit reach):
+            // must NOT fire light.a and must NOT consume the touch.
+            val at = IntArray(2).also { floor.getLocationInWindow(it) }
+            fun headerDownTaken(x: Float, y: Float): Boolean {
+                val t = SystemClock.uptimeMillis()
+                val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, at[0] + x * dp, at[1] + y * dp, 0)
+                val cancel = MotionEvent.obtain(t, t, MotionEvent.ACTION_CANCEL, at[0] + x * dp, at[1] + y * dp, 0)
+                return card.rootView.dispatchTouchEvent(down).also { card.rootView.dispatchTouchEvent(cancel); down.recycle(); cancel.recycle() }
+            }
+            assertEquals("$tag header beside top:0% icon fires nothing", emptyList<String>(), touch(card, besideIconX, -10f))
+            assertFalse("$tag header beside top:0% icon does not consume touch", headerDownTaken(besideIconX, -10f))
+            // 4. Header above light.b (whose box starts at y=+2px, center at y=+22px -> y=-1px is 23px away, inside
+            // 24px reach): must NOT fire light.b or consume header room.
+            assertEquals("$tag header above non-hanging icon fires nothing", emptyList<String>(), touch(card, bX, -1f))
+            assertFalse("$tag header above non-hanging icon does not consume touch", headerDownTaken(bX, -1f))
+            // Sanity: lower half of light.a and light.b inside the floorplan still work normally.
+            assertEquals("$tag lower half of top:0% state-icon", listOf("light.a"), touch(card, iconX, 10f))
+            assertEquals("$tag light.b inside floorplan", listOf("light.b"), touch(card, bX, 22f))
+        }
+    }
+
+    @Test
+    fun iconElementWithEntityUsesTextColorOpensMoreInfoAndNeverWarnsWhenMissing() {
+        store.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Fan")))
+        val card = card(
+            """
+            {"type": "icon", "icon": "mdi:fan", "entity": "switch.fan", "style": {"left": "80px", "top": "60px"}},
+            {"type": "icon", "icon": "mdi:fan", "entity": "switch.missing", "style": {"left": "180px", "top": "60px"}}
+            """,
+        )
+        val icons = all(card).filterIsInstance<MdiIconView>()
+        assertEquals(2, icons.size)
+        val expectedTextColor = testTheme().primaryTextColor
+        assertEquals("icon element keeps primaryTextColor even when entity is on", expectedTextColor, icons[0].tintColor)
+        assertEquals("icon element with missing entity keeps primaryTextColor (no warning)", expectedTextColor, icons[1].tintColor)
+        assertEquals("tap on icon with entity opens more-info", listOf("switch.fan"), touch(card, 80f, 60f))
+        assertEquals("hold on icon with entity opens more-info", listOf("switch.fan"), touch(card, 80f, 60f, holdMs = 600))
+        assertEquals("tap on icon with missing entity still dispatches more-info", listOf("switch.missing"), touch(card, 180f, 60f))
     }
 }

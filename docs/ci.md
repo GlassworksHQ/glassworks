@@ -128,7 +128,30 @@ cases its change can affect and a smoke set, in as few shards as they need,
 or none when nothing drawn changed (`vitro-parity-select`, [On a pull
 request](../tools/vitro-parity/README.md#on-a-pull-request)). A shared change on a PR also runs its directly
 affected cases and the smoke set unless the PR carries the `device-full` label, which draws the whole corpus (the
-nightly run always covers the whole corpus). When the web render cache for the branch's global hash is warm, pull
+nightly run always covers the whole corpus). Use the label only when nothing cheaper can trace the change: a full draw is
+about nine hours of runner time with stored pictures and nineteen without.
+
+Two ways to need it less often were tried on 2026-12-26 and dropped. A label that draws every case a change reaches could
+have traced 1 of 45 merges, since almost every change to Vitro's code touches something that reaches every card, and ending the
+trace at classes the device run never shows (`PageClarity`, `HandoffLook`, `IdleBlock`) still left 39 untraceable.
+
+Several PRs that each need the whole corpus can share one draw, on a pull request that is never merged and says so in its
+title:
+
+- Three, four at most. Each is reviewed and ready, and its own run is green. Leave `device-full` off from the start: the PR then
+  draws its small selection, and nothing has to be canceled.
+- No two change the same file of Vitro's code, and none changes the harness, the reader or the key of the stored pictures.
+- The trial branch is `main` with the PRs merged in one after the other, in the order they'll merge.
+- The draw counts only when, after the last merge, `main` and the branch that was drawn have the same files wherever the draw
+  reads them: `engines`, `core`, `pane-api`, `libs`, `tools/vitro-parity`, `tools/perf`, `pr.yml` and the build files. Until
+  then nothing else that changes one of them merges. If something did, the PRs draw again.
+- When the draw is red, the PR that caused it goes out, and the others draw again without it.
+- Each PR gets a note that names the shared run and its own run.
+- A PR whose own run was canceled before a full draw has a red `app` check. It may merge past that only when every job of its
+  run that wasn't canceled is green (all app tests, scripts, sizes, API 23), and the trial PR's run is green, with all app
+  tests run on the merged state.
+
+When the web render cache for the branch's global hash is warm, pull
 requests cap the matrix at 16 shards to reduce startup and boot overhead.
 
 A run that reuses pictures of Home Assistant's page also draws a few of those screens afresh, picked at random (2%, at
@@ -351,7 +374,25 @@ task, and the message names the test that was running. A task that passes prints
 
 In a test, replace what ends the process (`RestartActivity.exit` is a function for this).
 
+### A test process that hangs
+
+A test job that stopped printing used to sit there until the job's time limit, and its log didn't say which test it was
+(#4577). So on CI every test task names each class as it starts, and watches its processes (`TestHangWatch`, the root
+`build.gradle.kts`). When no test of a process has started or ended for 5 minutes and the process hardly computes, the
+task fails, and the log has the test that ran and all the process's threads. Search it for `has been silent for`. A test that
+computes goes on for up to 20 minutes: the corpus comparison is one test of about 7. A process that has done all its tests
+and doesn't end is caught the same way.
+
+If a silent job has no such message, Gradle stood still too, and it was the runner. On your own computer nothing is
+watched, since a debugger's breakpoint is silent as well. `CI=1 ./gradlew … -PtestSilenceSeconds=20 -PtestLimitSeconds=70`
+tries it out.
+
 ## Reruns
+
+A checkout can hang: GitHub takes the request and never answers. On 2026-12-26 that was 5 of 693 within two hours, in four different jobs,
+where the slowest other one took 39 seconds. Git waits without a limit, so `pr.yml` and `size-comment.yml` set one
+(`GIT_HTTP_LOW_SPEED_TIME`): after a minute with next to no data it fails, and `actions/checkout` tries again, three times in
+all. When the third fails too, the job is red.
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
 Maven Central both answered "not found" (HTTP 404) for files they have, three times in a row, 45 seconds apart, so a
