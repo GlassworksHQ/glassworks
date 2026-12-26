@@ -402,7 +402,8 @@ class RadioDefinition(
             running.joinWanted = {
                 val radio = readout.controller()
                 choice == mine && readout.mode() == RadioMode.THREAD_ROUTER && radio?.modeChangePending != true &&
-                    (!automatic || radio?.threadStored() == false)
+                    // A dataset entered meanwhile is only a file until the helper takes it, and doesn't count as stored yet.
+                    (!automatic || radio?.threadStored() == false && radio.threadHandOff() == RadioController.ThreadHandOff.ANSWERED)
             }
         }
         threadJoin().start()
