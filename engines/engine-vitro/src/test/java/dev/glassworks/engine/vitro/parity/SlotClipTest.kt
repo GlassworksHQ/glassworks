@@ -63,14 +63,14 @@ class SlotClipTest {
     @Test
     fun aBadgeScrolledOutOfItsRowIsntRead() {
         val badges = List(3) { i -> BadgePill(testContext(context)).apply { state.text = "Badge $i" } }
-        val row = LinearLayout(context).apply { badges.forEach { addView(it, LinearLayout.LayoutParams(150, 54)) } }
+        val row = LinearLayout(context).apply { badges.forEach { addView(it, LinearLayout.LayoutParams(100, 54)) } }
         val scroller = HorizontalScrollView(context).apply { addView(row) }
-        val page = FrameLayout(context).apply { addView(scroller, FrameLayout.LayoutParams(200, 54)) }
+        val page = FrameLayout(context).apply { addView(scroller, FrameLayout.LayoutParams(190, 54)) }
         page.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
         page.layout(0, 0, 300, 100)
         fun shown() = badges.map { SlotClip.visibleRect(it.state, it) != null }
         assertEquals(listOf(true, true, false), shown())
-        scroller.scrollTo(200, 0)
+        scroller.scrollTo(110, 0)
         assertEquals("scrolled on", listOf(false, true, true), shown())
     }
 
