@@ -124,6 +124,13 @@ class PanelCardShapeTest {
         assertShape(cards("""{"type":"custom:mod-card","card":$framed}""").single(), 6f, 3)
     }
 
+    @Test fun theStacksRadiusVariableReachesItsCards() {
+        val root = """{"type":"vertical-stack","card_mod":{"style":":host { --ha-card-border-radius: 20px 4px; }"},"cards":[$entity]}"""
+        val child = cards(root, "masonry").single()
+        assertArrayEquals(floatArrayOf(20f, 20f, 4f, 4f, 20f, 20f, 4f, 4f),
+            child.surfaceCorners!!.css.radii(200f, 100f, 1f), 0.01f)
+    }
+
     @Test fun nearerCardModPropertiesWinOverThePanelDefaults() {
         val wrapper = """{"type":"custom:mod-card","card":$entity,
             "card_mod":{"style":"ha-card { --ha-card-border-radius: 6px; --ha-card-border-width: 2px; }"}}"""

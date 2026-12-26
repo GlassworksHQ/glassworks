@@ -23,6 +23,8 @@ import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
@@ -143,6 +145,39 @@ class BoxShadowsTest {
         assertTrue("the shadow shows", dark(bmp, 160, 175) > 0.2)
         assertEquals("the picture is there", Color.GREEN, bmp.getPixel(160, 110))
         for ((x, y) in listOf(62 to 62, 257 to 62, 62 to 170, 257 to 170)) assertTrue("not past its corner at $x, $y", bmp.getPixel(x, y).let { abs(Color.green(it) - Color.red(it)) < 8 })
+    }
+
+    private fun paintedRadius(declaration: String): Bitmap {
+        val card = CardSurface(ctx)
+        card.applyStyleCss("ha-card { background: red; border: none; box-shadow: none; $declaration }")
+        return drawn(card)
+    }
+
+    @Test fun aCardRadiusVariableKeepsItsPhysicalCornersOnARightToLeftPage() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val b = paintedRadius("--ha-card-border-radius: 25% 0 / 40% 0")
+            assertEquals(listOf(Color.WHITE, Color.RED, Color.RED, Color.WHITE),
+                listOf(63 to 63, 256 to 63, 63 to 156, 256 to 156).map { (x, y) -> b.getPixel(x, y) })
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    @Test fun aCalculatedRadiusUsesTheResultOnEveryCorner() {
+        val ten = paintedRadius("border-radius: 10px")
+        for (value in listOf("calc(20px / 2)", "calc(6px + 4px)")) {
+            assertTrue(value, ten.sameAs(paintedRadius("border-radius: $value")))
+        }
+    }
+
+    @Test fun anInvalidSlashLeavesThePreviousRadiusOrTheTheme() {
+        val theme = paintedRadius("")
+        val large = paintedRadius("border-radius: 28px")
+        for (value in listOf("4px /", "4px / / 4px", "4px / 5px / 6px")) {
+            assertTrue(value, large.sameAs(paintedRadius("border-radius: 28px; border-radius: $value !important")))
+            assertTrue(value, theme.sameAs(paintedRadius("border-radius: $value")))
+        }
     }
 
     @Test fun aCardModClipsTheGradientAndItsChildAgainWhenTheCornersChange() {

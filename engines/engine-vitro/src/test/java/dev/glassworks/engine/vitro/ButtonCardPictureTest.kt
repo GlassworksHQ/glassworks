@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.Looper
@@ -124,6 +125,16 @@ class ButtonCardPictureTest {
         val spots = listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96)
         assertEquals(listOf("none", "green", "blue", "none"), shot(card(picture)).at(spots))
         assertEquals(listOf("none", "red", "red", "none"), shot(card(picture + ("border" to "6px solid red"))).at(spots))
+    }
+
+    @Test @Config(sdk = [27])
+    fun theBorderlessPicturesElevationFollowsItsUnevenCorners() {
+        val v = card("background" to quarters, "border-radius" to "40px 0 / 35% 0")
+        val surface = v.getChildAt(0) as CardSurface
+        shot(v)
+        val outline = Outline()
+        surface.background.getOutline(outline)
+        assertTrue(!outline.isEmpty && outline.radius < 0f)
     }
 
     @Test
