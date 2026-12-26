@@ -19,13 +19,20 @@ import dev.glassworks.engine.vitro.cards.MushroomChipsCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFontContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -72,6 +79,58 @@ class TextWithRoomTest {
     @Test @Config(qualifiers = "213dpi") fun aTextWithRoomIsWholeAt1331() = everyTextIsWhole(1.33125f)
     @Test fun aTextWithRoomIsWholeAt15() = everyTextIsWhole(1.5f)
     @Test @Config(qualifiers = "420dpi") fun aTextWithRoomIsWholeAt2625() = everyTextIsWhole(2.625f)
+
+    @Test @Config(sdk = [27, 34]) fun frostedGlassKeepsTheCustomHeadingWhole() {
+        val vars = JSONObject()
+            .put("ha-font-family-body", """-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif""")
+            .put("ha-font-size-l", "15px")
+            .put("ha-heading-card-title-font-size", "var(--ha-font-size-l)")
+            .put("ha-heading-card-title-font-weight", "500")
+        val theme = ThemeResolver.resolve(ThemeCatalog.parse(JSONObject().put("themes", JSONObject().put("Frosted Glass Dark", vars))), true, "Frosted Glass Dark")
+        val ctx = testContext(VitroFontContext(activity, VitroFonts.familyFor(theme)), theme = theme, cardLayout = "grid")
+        try {
+            for (lang in listOf("en", "he")) {
+                HaLocale.set(FrontendLocale(language = lang), notify = false)
+                for (extra in listOf("{}", """{"icon":"mdi:sofa"}""", """{"badges":[{"type":"button","text":"Go"}]}""")) {
+                    val raw = JSONObject(extra).put("type", "heading").put("heading", "Custom")
+                    val card = HeadingCardView(ctx, LovelaceParser.parseCard(raw))
+                    val title = all(card).first { it.text.toString() == "Custom" }
+                    assertEquals(22.5f, title.textSize, 0.001f)
+                    assertSame(VitroFonts.system(500), title.typeface)
+                    assertEquals(0.15f, title.letterSpacing * title.textSize, 0.001f)
+                    // On the host, hinted metrics reproduce the NSPanel's 78 px box. Gecko measures 79.3.
+                    // A slightly narrower advance puts the line just below 77.5 px in the same box.
+                    title.paint.isLinearText = false
+                    fun shown(width: Int): String {
+                        card.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                        card.layout(0, 0, width, card.measuredHeight)
+                        val line = title.layout
+                        val seen = if (line.getEllipsisCount(0) > 0) line.text.take(line.getEllipsisStart(0)).toString() + "…" else line.text.toString()
+                        return seen.trimStart('\u200e', '\u200f')
+                    }
+                    for (scale in listOf(1f, 0.999f)) {
+                        title.textScaleX = scale
+                        if (lang == "en" && extra == "{}") {
+                            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                            title.measure(free, free)
+                            val android = title.layout.getLineWidth(0)
+                            val au = GeckoTextCut.appUnitsPerDevPx(activity.resources.displayMetrics.density)
+                            val gecko = GeckoTextCut.cachedAdvances(title.text, title.paint, au).sum() / au.toFloat()
+                            assertEquals(0, title.layout.getEllipsisCount(0))
+                            assertTrue("Android measured $android px at $scale", android < if (scale == 1f) 78f else 77.5f)
+                            assertTrue("Gecko measured $gecko px at $scale", gecko >= 79f)
+                        }
+                        assertEquals("$lang $extra at $scale", "Custom", shown(726))
+                        if (lang == "en") assertEquals(78, title.width)
+                        if (extra == "{}") assertTrue("narrow heading", '…' in shown(72))
+                        assertEquals("wide again", "Custom", shown(726))
+                    }
+                }
+            }
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
 
     private fun everyTextIsWhole(density: Float) {
         assertEquals(density, activity.resources.displayMetrics.density, 0.001f)
