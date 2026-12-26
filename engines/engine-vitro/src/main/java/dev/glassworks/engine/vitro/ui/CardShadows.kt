@@ -334,33 +334,37 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         }
 
         fun follow() {
-            var most = Change.NONE
             holders.next()
             came.setEmpty()
             var placed = fresh
             var now = false
+            var moved = false
             for (p in pieces) {
-                val moved = p.moves
+                val before = p.moves
                 val change = p.follow(view, holders)
-                most = maxOf(most, change)
-                if (change != Change.PLACE) { if (change == Change.LOOK) now = true; continue }
+                if (change == Change.LOOK) now = true
+                if (change == Change.MOVE) moved = true
+                if (change != Change.PLACE) continue
                 placed = true
-                if (p.onlyPlaced(moved)) { p.touched(came); p.waits = true } else now = true
+                if (p.onlyPlaced(before)) { p.touched(came); p.waits = true } else now = true
             }
             if (placed) order()
-            if (now) draw() else if (placed || !waiting.isEmpty) defer() else if (most == Change.MOVE) moving.renew()
+            if (now) draw() else if (placed || !waiting.isEmpty) now = defer()
+            // Also while others wait out of sight: that can take as long as the page is being built.
+            if (moved && !now) moving.renew()
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (pieces.any { it.moves }) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
         }
 
-        /** Has the sheets drawn again if any of what they're without can be seen, else once no more has come for a while. */
-        private fun defer() {
+        /** Has the sheets drawn again if any of what they're without can be seen (true), else once no more has come for a while. */
+        private fun defer(): Boolean {
             waiting.union(came)
-            if (waiting.isEmpty) return
-            if (view.getLocalVisibleRect(sight) && waiting.intersects(sight.left.toFloat(), sight.top.toFloat(), sight.right.toFloat(), sight.bottom.toFloat())) return draw()
-            if (came.isEmpty) return
+            if (waiting.isEmpty) return false
+            if (view.getLocalVisibleRect(sight) && waiting.intersects(sight.left.toFloat(), sight.top.toFloat(), sight.right.toFloat(), sight.bottom.toFloat())) return true.also { draw() }
+            if (came.isEmpty) return false
             view.removeCallbacks(rested)
             view.postDelayed(rested, WAIT_MS)
+            return false
         }
 
         private fun order() {
@@ -377,8 +381,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
                 if (!p.shown) continue
                 // Most cards are nowhere near: only the few a shadow gets to are worth asking how strong it is there.
                 val at = p.seenAt
-                val near = RectF(at).apply { inset(-shadows.reach.toFloat(), -shadows.reach.toFloat()) }
-                fun reached(o: Piece) = o.shown && o.seenAt.let { RectF.intersects(near, it) && shadows.strength(at, it).also { weighed++ } >= FAINTEST }
+                val by = shadows.reach.toFloat()
+                // Scaled or turned with the card, where how strong it is isn't worked out.
+                val near = p.matrix?.let { m -> RectF(-by, -by, p.box.width() + by, p.box.height() + by).also(m::mapRect) } ?: RectF(at).apply { inset(-by, -by) }
+                fun reached(o: Piece) = o.shown && o.seenAt.let { RectF.intersects(near, it) && (p.matrix != null || shadows.strength(at, it).also { weighed++ } >= FAINTEST) }
                 earlier[i] = (0 until i).filter { reached(pieces[it]) }.toIntArray()
                 for (k in i + 1 until pieces.size) if (pieces[k].tinted && reached(pieces[k])) colored += pieces[k]
             }
@@ -495,6 +501,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** The shadows changed. */
         fun renew() {
+            renewed++
             stale = true
             invalidateSelf()
         }
@@ -552,6 +559,10 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
 
         /** How often one asked for its shadows to be drawn again (tests). */
         var recorded = 0
+            private set
+
+        /** How often one of a ground's sheets was asked to draw its shadows again (tests). */
+        var renewed = 0
             private set
 
         /** Cards whose shadow a sheet drew so far (tests). */
