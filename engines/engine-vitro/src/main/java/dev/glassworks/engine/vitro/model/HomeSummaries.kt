@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.model
 
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import org.json.JSONArray
 
 /**
@@ -255,14 +256,6 @@ object HomeSummaries {
         }
     }
 
-    private val FLOAT_PREFIX = Regex("""^[+-]?(Infinity|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)""")
-
     /** JavaScript's `parseFloat`: the longest number at the start of [s] (after white space), else NaN. */
-    fun jsParseFloat(s: String): Double {
-        val m = FLOAT_PREFIX.find(s.trimStart()) ?: return Double.NaN
-        return when (m.groupValues[1]) {
-            "Infinity" -> if (m.value.startsWith("-")) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
-            else -> m.value.toDouble()
-        }
-    }
+    fun jsParseFloat(s: String): Double = HaFormat.jsParseFloat(s)
 }

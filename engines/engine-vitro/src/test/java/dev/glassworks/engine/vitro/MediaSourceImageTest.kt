@@ -465,6 +465,21 @@ class MediaSourceImageTest {
         // 6. Signed URL never enters cache keys or diagnostic logs.
         assertFalse(sigSecret in ImageLoads.describe())
         assertNull(VitroImageCache.getBitmap("$base/media/floor.png?authSig=${sigSecret}_1"))
+
+        // A thumbnail and a full-size request for the same media ID must work in either order.
+        fun picture(ctx: VitroCardContext, cap: Int): Bitmap {
+            var got: Bitmap? = null
+            ctx.loadImage(mediaId, maxDim = cap) { got = it }
+            drainMain { got != null }
+            return requireNotNull(got)
+        }
+        val small = picture(ctx2, 3)
+        assertEquals(3, small.width)
+        assertTrue(small === picture(ctx2, 3))
+        assertTrue(bOtherSession === picture(ctx2, VitroCardContext.MAX_IMAGE_DIM))
+        val ctx3 = makeCtx()
+        assertEquals(3, picture(ctx3, 3).width)
+        assertEquals(12, picture(ctx3, VitroCardContext.MAX_IMAGE_DIM).width)
     }
 
     @Test

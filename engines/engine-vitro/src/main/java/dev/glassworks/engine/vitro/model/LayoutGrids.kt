@@ -30,16 +30,6 @@ internal object LayoutGrids {
     }
 }
 
-/**
- * Cards that hold others and never read their `theme:`: only the cards that call `applyThemesOnElement` themselves have one
- * (Home Assistant 20260930.5 to 20261125.6). None of these custom cards' scripts does: layout-card 2.4.7, auto-entities 1.16.1,
- * card-mod 4.2.1, stack-in-card 0.2.0, vertical-stack-in-card 1.1.4 and swipe-card 5.0.0.
- */
-internal val THEMELESS = setOf(
-    "vertical-stack", "horizontal-stack", "grid", "conditional", "entity-filter", "custom:layout-card", "custom:auto-entities", "custom:mod-card",
-    "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:swipe-card",
-)
-
 /** A layout-card grid whose route its config alone doesn't settle: the view's own for a null [card], else the card inside [around], outermost first. */
 internal class LayoutGrid(val card: CardConfig?, val layout: JSONObject, val cards: JSONArray?, val around: List<CardConfig> = emptyList()) {
     val type: String? get() = card?.type

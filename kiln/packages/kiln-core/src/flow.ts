@@ -6,6 +6,7 @@ import type { AdbKey, PanelShell } from '@glassworks/adb';
 import type { FelDevice } from '@glassworks/fel';
 import { backupFile, backupId, type BackupFile, type BackupMeta, type BackupStore } from './backup';
 import type { BackupPlan, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe } from './recipe';
+import { restartAfterVerification } from './rockusb';
 import { WipeFailed, checkWipe, queueWipe } from './wipe';
 
 /** How long one adb check may take before the connection counts as gone (adbd restarted under it). */
@@ -297,14 +298,15 @@ export class InstallFlow<A extends string, O, R, D extends LoaderDevice = FelDev
         this.log(`${s.part} flashed and verified`);
       }
       ph('verify', 0.98, 1, 'Restarting the panel', 'First start takes a minute or two');
-      await fb.reboot();
       this.log('rebooting into Android');
+      await restartAfterVerification(fb.reboot(), (s) => { this.log(s); });
       return { meta, files, bootSha256: patchedSha };
     } catch (err) {
       if (!wroteMain && this.recipe.restoreLoader) {
         this.log('install stopped before writing boot; restoring the original loader');
         try {
-          await this.recipe.restoreLoader(fb, (l) => this.log(l));
+          const log = (s: string) => { this.log(s); };
+          await restartAfterVerification(this.recipe.restoreLoader(fb, log), log);
         } catch (restoreErr) {
           const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
           this.log(`could not restore the original loader automatically: ${why}`);
@@ -389,7 +391,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
     if (restoreLoader) {
       log('undo refused before writing boot; restoring the original loader');
       try {
-        await restoreLoader(fb, log);
+        await restartAfterVerification(restoreLoader(fb, log), log);
       } catch (restoreErr) {
         const why = restoreErr instanceof Error ? restoreErr.message : String(restoreErr);
         log(`could not restore the original loader automatically: ${why}`);
@@ -412,7 +414,7 @@ export async function restoreFromBackup(plan: BackupPlan, fb: InstallerLink, fil
       throw new WipeFailed(`Your original software was restored, but Kiln couldn't schedule the factory reset (${(e as Error).message}). Try again to finish resetting the panel.`);
     }
   }
-  await fb.reboot();
+  await restartAfterVerification(fb.reboot(), log);
 }
 
 /** Throws unless the plan reads and restores boot, reads every part undo writes, can tell a patched boot, and checks only parts undo writes. */

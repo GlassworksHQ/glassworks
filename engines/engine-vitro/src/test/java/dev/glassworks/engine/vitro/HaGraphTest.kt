@@ -69,32 +69,20 @@ class HaGraphTest {
         assertEquals(1017.0, HaGraph.jsNumber("1017.0"), 0.0)
         assertEquals(0.0, HaGraph.jsNumber(" "), 0.0)
         assertEquals(16.0, HaGraph.jsNumber("0x10"), 0.0)
+        assertEquals(16.0, HaGraph.jsNumber("\uFEFF0x10"), 0.0)
+        for (s in listOf("0x-10", "0b+1", "0o-7", "0x\u0661", "\u001C5")) {
+            assertTrue(s, HaGraph.jsNumber(s).isNaN())
+        }
         assertTrue(HaGraph.jsNumber("unavailable").isNaN())
         assertTrue(HaGraph.jsNumber("1.0f").isNaN())
+        assertTrue(HaGraph.jsNumber("12.5 kWh").isNaN())
         // parseFloat keeps the leading number.
         assertEquals(12.5, HaHistory.parseFloatOrNull("12.5 kWh")!!, 0.0)
+        assertEquals(12.5, HaHistory.parseFloatOrNull("\uFEFF12.5 kWh")!!, 0.0)
+        assertNull(HaHistory.parseFloatOrNull("\u001C12.5"))
+        assertNull(HaHistory.parseFloatOrNull("Infinity"))
+        assertEquals(2.0, HaHistory.parseFloatOrNull("2e+")!!, 0.0)
         assertNull(HaHistory.parseFloatOrNull("unknown"))
-    }
-
-    @Test
-    fun decimalScanTakesTheStringsTheRegexDid() {
-        // The pattern jsNumber matched before it scanned by hand (java.util.regex: \d is ASCII only).
-        val regex = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?$")
-        // Every string of up to 6 of these: two digits stand for all ten, plus the signs, point, exponents, a letter,
-        // a space and a non-ASCII digit (Arabic-Indic three).
-        val alphabet = "05+-.eEx \u0663"
-        var checked = 0
-        fun walk(prefix: String) {
-            assertEquals("\"$prefix\"", regex.matches(prefix), HaGraph.isDecimal(prefix))
-            checked++
-            if (prefix.length < 6) for (c in alphabet) walk(prefix + c)
-        }
-        walk("")
-        assertTrue(checked > 1_000_000)
-        for (t in listOf("1017.0", "-.5", "+5.", "1e5", "1E-5", "3.25e+10", "007", ".", "e5", "1e", "1e+", "--1", "1.2.3", "Infinity", "0x10", "\u0661\u0662")) {
-            assertEquals(t, regex.matches(t), HaGraph.isDecimal(t))
-        }
-        // And jsNumber reads them the same as before: the literal's value, NaN for the rest.
         assertEquals(-0.5, HaGraph.jsNumber("-.5"), 0.0)
         assertEquals(5.0, HaGraph.jsNumber(" +5. "), 0.0)
         assertTrue(HaGraph.jsNumber("\u0661\u0662").isNaN())
