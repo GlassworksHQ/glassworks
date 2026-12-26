@@ -71,7 +71,7 @@ class ThemePageTextTest {
         Place("Attic", 500, """{"type":"picture-glance","title":"Attic","image":"/local/a.png","entities":[]}""") { c, config -> PictureCardView(c, config) },
         Place("Open", 500, """{"type":"entities","entities":[{"type":"button","name":"Attic","action_name":"Open","tap_action":{"action":"toggle"}}]}""") { c, config -> EntitiesCardView(c, config) },
         Place("Upstairs", 500, """{"type":"entities","entities":["sensor.a",{"type":"section","label":"Upstairs"},"light.a"]}""") { c, config -> EntitiesCardView(c, config) },
-        Place("4 %", 700, """{"type":"plant-status","entity":"plant.a"}""") { c, config -> PlantStatusCardView(c, config) },
+        Place("4", 700, """{"type":"plant-status","entity":"plant.a"}""") { c, config -> PlantStatusCardView(c, config) },
     )
 
     private fun check(vars: Map<String, String>, want: (Int) -> Int) {

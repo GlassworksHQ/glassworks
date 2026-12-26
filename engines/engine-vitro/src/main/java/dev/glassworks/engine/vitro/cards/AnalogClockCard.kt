@@ -228,9 +228,7 @@ class AnalogClockCardView(ctx: VitroCardContext, private val config: CardConfig)
             ctx.context,
             AnalogDialSpec(
                 dp = dp,
-                fontScale = ctx.theme.fontScale,
-                weight = ctx.pageWeight(PageWeight.MEDIUM),
-                largeCss = ctx.pageSize(PageSize.L),
+                numerals = AnalogNumerals(ctx.theme.fontScale, ctx.pageWeight(PageWeight.MEDIUM), ctx.pageSize(PageSize.L)),
                 clockSizePx = clockSizePx,
                 padPx = padPx,
                 borderPx = borderPx,

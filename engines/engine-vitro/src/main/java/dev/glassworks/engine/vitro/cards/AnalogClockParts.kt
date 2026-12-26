@@ -35,13 +35,12 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+/** The numerals' text: the dashboard's font [scale], `--ha-font-weight-medium` and `--ha-font-size-l`. */
+internal data class AnalogNumerals(val scale: Float, val weight: Int, val largeCss: Float)
+
 internal data class AnalogDialSpec(
     val dp: Float,
-    val fontScale: Float,
-    /** `--ha-font-weight-medium`. */
-    val weight: Int,
-    /** `--ha-font-size-l`. */
-    val largeCss: Float,
+    val numerals: AnalogNumerals,
     val clockSizePx: Float,
     val padPx: Float,
     val borderPx: Int,
@@ -110,10 +109,10 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         val numFontCss = when (spec.sizeKey) {
             "small" -> 12f
-            "large" -> spec.largeCss
+            "large" -> spec.numerals.largeCss
             else -> 14f
         }
-        numLinePx = numFontCss * spec.fontScale * 1.2f * spec.dp
+        numLinePx = numFontCss * spec.numerals.scale * 1.2f * spec.dp
 
         if ((spec.isNumbers || spec.isRoman) && spec.ticksMode != "none") {
             val entries: List<Pair<Float, Int>> = when (spec.ticksMode) {
@@ -126,8 +125,8 @@ internal class AnalogDialView(context: Context, private val spec: AnalogDialSpec
                     text = label
                     setTextColor(spec.primaryTextColor)
                     alpha = 0.8f
-                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, numFontCss * spec.fontScale * spec.dp)
-                    cssTypeface = VitroFonts.typeface(context, spec.weight, numFontCss)
+                    setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, numFontCss * spec.numerals.scale * spec.dp)
+                    cssTypeface = VitroFonts.typeface(context, spec.numerals.weight, numFontCss)
                     includeFontPadding = false
                     gravity = Gravity.CENTER
                     maxLines = 1
