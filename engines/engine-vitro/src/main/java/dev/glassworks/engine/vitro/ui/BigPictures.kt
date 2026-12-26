@@ -22,7 +22,8 @@ import kotlin.math.min
  * The card layers have a limit of their own ([LayerPool.budgetBytes], 16 MB on a 2 GB panel), in GPU memory: both can be full at once.
  */
 internal class BigPictures(private val limit: Long) {
-    private class Hold(val bitmap: Bitmap, val letGo: () -> Unit)
+    /** [stuck]: there was no memory for its small copy, so it gives no way to another ([keep]). */
+    private class Hold(val bitmap: Bitmap, val stuck: Boolean = false, val letGo: () -> Unit)
 
     private val holds = LinkedHashMap<SizedPicture, Hold>()
     private val waiting = LinkedHashSet<SizedPicture>()
@@ -50,7 +51,7 @@ internal class BigPictures(private val limit: Long) {
         VitroThreads.assertMain("BigPictures.hold")
         holds.keys.filter { !it.view.isAttachedToWindow && it !== owner }.forEach(holds::remove)
         holds.remove(owner)
-        holds[owner] = Hold(bitmap, letGo)
+        holds[owner] = Hold(bitmap, letGo = letGo)
         while (used > limit) {
             // The last to ask gives way among those as near.
             val far = holds.keys.reversed().maxByOrNull { it.away() } ?: break
@@ -62,10 +63,10 @@ internal class BigPictures(private val limit: Long) {
         return true
     }
 
-    /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy: it counts, and is asked again in its turn. */
+    /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy: it counts, no other is read sharp in its place ([fits]), and it's asked again in its turn. */
     fun keep(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit) {
         waiting -= owner
-        holds[owner] = Hold(bitmap, letGo)
+        holds[owner] = Hold(bitmap, stuck = true, letGo = letGo)
         listen()
     }
 
@@ -83,7 +84,7 @@ internal class BigPictures(private val limit: Long) {
      */
     fun fits(owner: SizedPicture, bytes: Long): Boolean {
         val away = owner.away()
-        return holds.filter { (it, _) -> it !== owner && it.view.isAttachedToWindow && it.away() <= away }.values.map { it.bitmap }.distinct()
+        return holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values.map { it.bitmap }.distinct()
             .sumOf { cost(it.allocationByteCount.toLong()) } + cost(bytes) <= limit
     }
 
