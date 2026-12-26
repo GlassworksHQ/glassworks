@@ -12,6 +12,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import dev.glassworks.pane.SettingsItem
@@ -55,10 +57,10 @@ class PageStageTest {
     private fun at(v: View) = Rect(v.left, v.top, v.right, v.bottom)
 
     /** A finger down in the light, along [path], and up. */
-    private fun drag(o: View, vararg path: Pair<Float, Float>) {
+    private fun drag(o: View, vararg path: Pair<Float, Float>, y: Float = o.height * 0.6f) {
         val t = SystemClock.uptimeMillis()
         fun send(action: Int, x: Float, y: Float) = MotionEvent.obtain(t, t, action, x, y, 0).let { o.dispatchTouchEvent(it); it.recycle() }
-        val x = o.width / 2f; val y = o.height * 0.6f
+        val x = o.width / 2f
         send(MotionEvent.ACTION_DOWN, x, y)
         path.forEach { (dx, dy) -> send(MotionEvent.ACTION_MOVE, x + dx, y + dy) }
         path.last().let { (dx, dy) -> send(MotionEvent.ACTION_UP, x + dx, y + dy) }
@@ -93,6 +95,43 @@ class PageStageTest {
         assertEquals("while it's held", 60f, moves.last(), 0f)
         assertEquals("saved when it's let go", listOf(60f), set)
         assertFalse(handle(o).dragging)
+    }
+
+    /** On a page that scrolls: a slanted drag is the number's when it's more sideways, and the page's when it isn't. */
+    @Test fun aSlantedDragGoesWhereItGoesMost() {
+        val o = stage().apply { dial(dial) }
+        val page = ScrollView(context).apply {
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(o, LinearLayout.LayoutParams(-1, -2))
+                addView(View(context), LinearLayout.LayoutParams(-1, 2000))
+            })
+            measure(View.MeasureSpec.makeMeasureSpec(692, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 692, 400)
+        }
+        fun slide(vararg path: Pair<Float, Float>) = drag(page, y = o.height * 0.6f, path = path)
+        slide(32f to -16f, 92f to -40f)
+        assertEquals(listOf(60f), set)
+        assertEquals(0, page.scrollY)
+        slide(8f to -20f, 16f to -60f, 60f to -100f)
+        assertEquals("the page's", listOf(60f), set)
+        assertTrue("${page.scrollY}", page.scrollY > 0)
+    }
+
+    /** The room can change the number between the finger coming down and its first step sideways. */
+    @Test fun aDragStartsFromTheNumberShown() {
+        val o = stage().apply { dial(dial) }.lay()
+        val h = handle(o)
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float) = MotionEvent.obtain(t, t, action, x, 20f, 0).let { h.dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, 50f)
+        level = 60f
+        o.follow()
+        send(MotionEvent.ACTION_MOVE, 80f)
+        assertEquals(60f, o.value, 0f)
+        send(MotionEvent.ACTION_MOVE, 95f)
+        send(MotionEvent.ACTION_UP, 95f)
+        assertEquals(listOf(65f), set)
     }
 
     @Test fun aScreenReaderHearsASliderWithItsNameAndNamedButtons() {

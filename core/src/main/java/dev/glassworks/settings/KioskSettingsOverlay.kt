@@ -429,7 +429,8 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
                 else -> listOf("${i::class.simpleName} ${titleOf(i).orEmpty()}")
             }
         }
-        return listOf(s.source, s.master?.value(), s.unavailable() != null) + of(s.items)
+        // Switches and sliders are drawn in the theme's colors.
+        return listOf(s.source, s.master?.value(), s.unavailable() != null, themeLight()) + of(s.items)
     }
 
     /** The page's read-only rows ([SettingsItem.States]) that read their values again on [refresh]. */
@@ -682,7 +683,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** The number over the lamp, set to [v]: refused, it goes back and says why. */
     private fun setDial(v: Float) {
         val i = (model?.let { section(it, current) }?.items as? LampRows)?.dial?.slider ?: return
-        if (v == i.value()) return
+        // Also when the room has just made it the same: setting it takes it over.
         save({ done -> i.save(v, done) }) { why ->
             if (why != null) showProblem(why) else problem.visibility = View.GONE
             refresh()
@@ -740,6 +741,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     private var masterToggle: Glass.Toggle? = null
+    private var masterLight: LampLight? = null
     private var masterBusy = false
 
     /** The pane's on/off at top right. Asks first when the pane says so; locked while it applies. */
@@ -747,12 +749,14 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         val s = model?.let { section(it, current) }
         val m = s?.master
         if (m == null || s.unavailable() != null) { masterSlot.removeAllViews(); masterToggle = null; return }
-        val t = masterToggle?.takeIf { it.tag === m } ?: lit().toggle(m.value(), s.title) { on -> masterChanged(m, on) }.also {
+        val light = themeLight()
+        val t = masterToggle?.takeIf { it.tag === m && masterLight == light } ?: lit().toggle(m.value(), s.title) { on -> masterChanged(m, on) }.also {
             it.tag = m
             it.reach(stage)
             masterSlot.removeAllViews()
             masterSlot.addView(it)
             masterToggle = it
+            masterLight = light
         }
         t.contentDescription = s.title // a kept switch follows the language
         if (!masterBusy) t.checked = m.value()

@@ -14,7 +14,7 @@ import kotlin.math.roundToInt
 
 /**
  * A settings page's rows, two side by side where there's room and one under the other where there isn't (#4449). A wide one, and
- * one that is alone, takes the whole width. With [lines], rows side by side are as high as each other, with a hairline between
+ * one that is the only one here, takes the whole width; the last of an odd number keeps to its column. With [lines], rows side by side are as high as each other, with a hairline between
  * each row and the next. They are read in the order they were added. Main thread.
  */
 internal class Columns(context: Context, private val lines: Boolean) : ViewGroup(context) {

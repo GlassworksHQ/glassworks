@@ -67,10 +67,11 @@ internal class LitPage(context: Context, val content: View) : FrameLayout(contex
     /** Whether [level] and [lit] change at once now: a finger holds the light, or another page takes this one's place. */
     private var held = false
 
-    /** What [change] does to the light shows at once. */
+    /** What [change] does to the light shows at once, and so does what it was still on its way to. */
     fun atOnce(change: LitPage.() -> Unit) {
         held = true
         try { change() } finally { held = false }
+        if (laid) { light.level(level); light.turn(0, lit, animate = false) }
     }
 
     /** The light has been laid out once: from then on it keeps being on or out itself. */

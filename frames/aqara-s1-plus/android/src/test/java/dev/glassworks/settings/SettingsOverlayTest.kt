@@ -18,6 +18,8 @@ import org.robolectric.annotation.Config
 import dev.glassworks.KioskPrefs
 import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.radioDefinition
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Mockup
 
 /** The menu applies each change on its own (#63): no Save & restart, a restart only offered. */
@@ -130,6 +132,38 @@ class SettingsOverlayTest {
         assertFalse("taken over", prefs.autoBrightness)
         assertEquals(0.5f, prefs.manualBrightness, 0.001f)
         assertTrue(shown(o, CoreSettings.BRIGHTNESS_TITLE))
+
+        // The room has just made it what the button sets, and the number didn't show it yet: it's taken over all the same.
+        prefs.autoBrightness = true
+        o.refresh(); Mockup.idle()
+        prefs.manualBrightness = 0.55f
+        Mockup.label(o, "+").performClick()
+        settle()
+        assertFalse("taken over", prefs.autoBrightness)
+        assertEquals(0.55f, prefs.manualBrightness, 0.001f)
+    }
+
+    /** #4449: another theme picked on the Manage page while a page is open: its switches and sliders follow, as its lamp does. */
+    @Test
+    fun switchesAndSlidersFollowTheTheme() {
+        var theme = Themes.GLASSWORKS
+        val a = Mockup.activity()
+        val f = dev.glassworks.manage.ManageFixture()
+        fun page() = KioskSettingsOverlay.Model(listOf(SettingsSection("p", "P", listOf(
+            SettingsItem.Slider("How much", { 1f }, 0f, 2f, 1f, { "$it" }) { _, d -> d(null) },
+        ), master = SettingsItem.Switch("P", "", { true }) { _, d -> d(null) })), "0.4.3", setOf("p"))
+        val o = KioskSettingsOverlay(a).apply { overview = KioskSettingsOverlay.Overview({ f.status }, f.actions, theme = { theme }); reload = ::page }
+        a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
+        o.show(page())
+        o.previewSection("p"); Mockup.idle()
+        fun slider() = views(o).filterIsInstance<dev.glassworks.ui.GlassSlider>().single { it.contentDescription == "How much" }
+        assertEquals(LampLight.of(theme), slider().light)
+        val before = slider()
+        o.refresh(); Mockup.idle()
+        assertTrue("the same page otherwise", slider() === before)
+        theme = Themes.ALL.first { LampLight.of(it) != LampLight.of(Themes.GLASSWORKS) }
+        o.refresh(); Mockup.idle()
+        assertEquals(LampLight.of(theme), slider().light)
     }
 
     /** #252: a sign-in on the panel. Its password is write-only: never shown, an empty field keeps it, Clear removes it. */

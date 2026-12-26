@@ -217,6 +217,8 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         private var downX = 0f
         private var downY = 0f
         private var from = 0f
+        /** Which way the finger went: true sideways, false up or down, null while it's too early to say. */
+        private var sideways: Boolean? = null
 
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(MeasureSpec.getSize(w), MeasureSpec.getSize(h))
 
@@ -233,13 +235,18 @@ internal class PageStage(context: Context, private val g: Glass, private val tit
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(e: MotionEvent): Boolean {
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; from = value }
+                // The page would scroll from the first few dp up or down, however far sideways the finger went: it waits until that's clear.
+                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y; sideways = null; parent?.requestDisallowInterceptTouchEvent(true) }
                 MotionEvent.ACTION_MOVE -> {
-                    val dx = e.x - downX
-                    if (!dragging && abs(dx) > slop && abs(dx) > abs(e.y - downY)) {
-                        dragging = true
-                        downX = e.x
-                        parent?.requestDisallowInterceptTouchEvent(true)
+                    val dx = abs(e.x - downX)
+                    val dy = abs(e.y - downY)
+                    if (sideways == null && maxOf(dx, dy) > slop) {
+                        sideways = dx > dy
+                        if (dx > dy) {
+                            dragging = true
+                            downX = e.x
+                            from = value // as it's shown now: the room can have changed it since the finger came down
+                        } else parent?.requestDisallowInterceptTouchEvent(false)
                     }
                     if (dragging) moveTo(from + (e.x - downX) / (SIDEWAYS_DP * dp) * (max - min) / 100f)
                 }
