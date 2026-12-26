@@ -612,9 +612,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
-        // In a box of its own shape the picture fills its whole px, as GeckoView has it: cropped to them, its far edges were up to half a px off.
-        val fit = if (loaded && slotAspect == null && (height == naturalHeight || box == content)) ImageView.ScaleType.FIT_XY else scaleTypeFor(fitMode)
-        if (img.scaleType != fit) img.scaleType = fit
+        img.fitBox(ownShape = loaded && slotAspect == null && (height == naturalHeight || box == content), fitMode)
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
         // Before any picture has loaded, hui-image's `.ratio` box, in a slot of any height too.
@@ -731,13 +729,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     internal companion object {
         private const val GLANCE_INACTIVE = 0xFFA9A9A9.toInt()
         private const val GLANCE_ACTIVE = Color.WHITE
-
-        /** hui-image's `fit_mode` (`hui-image.ts:294-339`, `485-516`): `cover` (default), `contain`, or `fill`. */
-        internal fun scaleTypeFor(fitMode: String?): ImageView.ScaleType = when (fitMode) {
-            "contain" -> ImageView.ScaleType.FIT_CENTER
-            "fill" -> ImageView.ScaleType.FIT_XY
-            else -> ImageView.ScaleType.CENTER_CROP
-        }
 
         /**
          * picture-glance's per-icon `tap_action`: the configured one, else what its row does, `more-info` in the
