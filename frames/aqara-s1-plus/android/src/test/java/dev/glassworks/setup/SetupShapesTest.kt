@@ -39,7 +39,7 @@ class SetupShapesTest {
         val wrong = ArrayList<String>()
         SetupScenes(w, h, frame) { name, s ->
             seen += name
-            for (check in listOf(::whole, ::wayOn, ::spoken, ::nothingCut)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
+            for (check in listOf(::whole, ::wayOn, ::spoken, ::nothingCut, ::wrongIsSeen, ::arrowIsFree)) try { check(name, s, w, h) } catch (e: AssertionError) { wrong += e.message.orEmpty() }
         }.all()
         assertEquals(emptyList<String>(), wrong)
         assertEquals("every scene: $seen", SetupScenes.COUNT, seen.size)
@@ -63,6 +63,25 @@ class SetupShapesTest {
         if (s.resources.configuration.fontScale > 1f || at.substringBefore('-') in listOf("02a", "02b", "02d", "02e", "02f", "02g", "02m", "03f", "08", "09", "10", "10b", "10c", "11", "12", "13")) return
         val scroll = SetupEyes.scroll(s)
         assertTrue("$at: something is cut off", !scroll.canScrollVertically(1) && !scroll.canScrollVertically(-1))
+    }
+
+    /** What went wrong stands under the list or the field, and is in view as it comes: else nobody knows why nothing happened. */
+    private fun wrongIsSeen(at: String, s: View, w: Int, h: Int) {
+        val wrong = SetupEyes.shown(s).filter { t -> t.textSize < 24 * s.resources.displayMetrics.density * s.resources.configuration.fontScale && (t.text as? android.text.Spanned)?.getSpans(0, t.text.length, Any::class.java).orEmpty().any { it.javaClass.simpleName == "RoseDot" } }.toList()
+        if (at.substringBefore('-') in listOf("02g", "02j", "03e")) assertEquals("$at says what went wrong", 1, wrong.size)
+        for (t in wrong) assertTrue("$at: '${t.text}' is in view (${SetupEyes.seen(s, t)} of ${SetupEyes.box(s, t)})", SetupEyes.whole(s, t))
+    }
+
+    /** What the radio reaches stands beside the back arrow, not where a finger goes for it. */
+    private fun arrowIsFree(at: String, s: View, w: Int, h: Int) {
+        val arrow = SetupEyes.views(s).firstOrNull { it.isShown && it is ImageView && it.isClickable } ?: return
+        val r = android.graphics.RectF(SetupEyes.box(s, arrow))
+        val tiles = SetupEyes.stage(s).around
+        if (at.startsWith("10-")) assertEquals("$at: what the radio reaches", 5, tiles.size)
+        for ((i, t) in tiles.withIndex()) {
+            assertTrue("$at: a tile ($t) is on the back arrow ($r)", !android.graphics.RectF.intersects(t, r))
+            for (o in tiles.drop(i + 1)) assertTrue("$at: two tiles lie over each other", !android.graphics.RectF.intersects(t, o))
+        }
     }
 
     private fun spoken(at: String, s: View, w: Int, h: Int) {

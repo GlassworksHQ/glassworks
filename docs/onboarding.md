@@ -736,7 +736,7 @@ one small interface (`SetupScene`); how those look is `SetupOverlay`'s. All wait
    this corner. Tap it five times, quickly, to open them." with **Got it**. Only Got it takes a tap, so the corner
    still counts taps under it. Got it or the gesture itself ends it for good (`corner_hint_done`). A panel that
    was set up before this build gets it marked done at the first start, so a setup it shows again later (Wi-Fi lost
-   for a while) never arms it. It waits while setup, the loading screen or the menu covers the dashboard. A screen
+   for a while) never arms it. It waits while setup, the loading screen or the menu covers the dashboard, and 2.5 s more after setup, so that the dashboard is seen first. A screen
    without touch never shows it.
 
 **When it shows** (`SetupState.decide`). Only strong evidence counts, so it never covers a panel

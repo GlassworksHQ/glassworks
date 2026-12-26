@@ -42,7 +42,7 @@ internal class StageClock {
     val idle: Boolean get() = moving.isEmpty() && later.isEmpty()
 
     /** What's still to come: how many numbers move, the last of them until when, and how many things wait. */
-    fun left() = "${moving.size} move until ${moving.maxOfOrNull { it.begins + it.ms }}, ${later.size} wait"
+    fun left() = listOf(moving.size, moving.maxOfOrNull { it.begins + it.ms }, later.size)
 
     fun to(n: Num, target: Float, ms: Float, ease: (Float) -> Float = OUT, delay: Float = 0f, end: (() -> Unit)? = null) {
         if (still || ms <= 0f && delay <= 0f) { set(n, target); end?.invoke(); return }

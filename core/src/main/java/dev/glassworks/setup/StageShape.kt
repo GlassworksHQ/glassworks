@@ -71,6 +71,11 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
         /** From this size of letters on, the words come first. */
         const val LARGE_LETTERS = 1.6f
 
+        /** The back arrow's own corner: so far from the edges, as large as a finger needs it, and where that ends. */
+        const val BACK_EDGE = 8f
+        const val BACK_SIZE = 52f
+        const val BACK_ENDS = BACK_EDGE + BACK_SIZE
+
         fun of(width: Float, height: Float, letters: Float = 1f): StageShape {
             val large = letters >= LARGE_LETTERS
             val on = when {

@@ -20,6 +20,7 @@ import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.Motion
 
 /**
  * Teaches the settings gesture once. After setup finishes on a screen that takes a tap, a ring pulses over the
@@ -105,8 +106,8 @@ class CornerHint(context: Context) : FrameLayout(context) {
     /** How many of its dots are full (tests). */
     val filled: Int get() = dots.filled
 
-    /** Shows it (the ring pulses a few times, then rests), or hides it. */
-    fun show(on: Boolean) {
+    /** Shows it (the ring pulses a few times, then rests), or hides it. [softly]: it fades in. */
+    fun show(on: Boolean, softly: Boolean = false) {
         if (on) {
             heading.text = TITLE
             detail.text = DETAIL
@@ -116,6 +117,9 @@ class CornerHint(context: Context) : FrameLayout(context) {
         visibility = if (on) View.VISIBLE else View.GONE
         removeCallbacks(startOver)
         dots.filled = 0
+        animate().cancel()
+        alpha = 1f
+        if (on && softly && Motion.animatorsOn(context)) { alpha = 0f; animate().alpha(1f).setDuration(COMES_MS).start() }
         if (on) ring.pulse() else ring.stop()
     }
 
@@ -220,5 +224,12 @@ class CornerHint(context: Context) : FrameLayout(context) {
          * screen, the menu, a test's dashboard), so it waits until that is gone.
          */
         fun due(touch: Boolean, armed: Boolean, covered: Boolean): Boolean = touch && armed && !covered
+
+        /** Setup's last plate has just become the dashboard: for so long nothing comes over it. */
+        const val DASHBOARD_ALONE_MS = 2_500L
+        private const val COMES_MS = 300L
+
+        /** What's left of that, [ms] after setup went (null: it wasn't there). */
+        fun waits(ms: Long?): Long = if (ms == null) 0L else (DASHBOARD_ALONE_MS - ms).coerceAtLeast(0L)
     }
 }

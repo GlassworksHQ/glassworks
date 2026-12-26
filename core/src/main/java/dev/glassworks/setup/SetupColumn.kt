@@ -100,7 +100,23 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         addView(foot)
     }
 
-    fun toTop() = scroll.scrollTo(0, 0)
+    fun toTop() { reveals = null; scroll.scrollTo(0, 0) }
+
+    /** What the next layout brings into view. */
+    private var reveals: View? = null
+
+    /** What went wrong is said under the list or the field, which a small screen may end before: it scrolls there. */
+    fun reveal(v: View) { reveals = v; requestLayout() }
+
+    private fun reveal() {
+        val v = reveals ?: return
+        reveals = null
+        if (!v.isShown || !scrolls) return
+        val at = android.graphics.Rect(0, 0, v.width, v.height).also { scroll.offsetDescendantRectToMyCoords(v, it) }
+        // Above what the edge fades. At the very end nothing does.
+        val y = (at.bottom + scroll.verticalFadingEdgeLength - scroll.height).coerceAtMost(words.measuredHeight - scroll.height)
+        if (y > scroll.scrollY) scroll.scrollTo(0, y)
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -132,6 +148,7 @@ internal class SetupColumn(context: Context, rows: List<View>, buttons: List<Vie
         // What scrolls ends at the buttons. What doesn't may go past its edges on its way in.
         clipChildren = words.measuredHeight > scroll.measuredHeight
         if (!footScrolls) (top + scroll.measuredHeight + gap).let { y -> foot.layout(0, y, r - l, y + foot.measuredHeight) }
+        reveal()
     }
 
     /** What scrolls: the rows, and the buttons where there's no room for them to stay. */

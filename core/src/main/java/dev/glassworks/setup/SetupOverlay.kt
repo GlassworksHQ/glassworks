@@ -446,7 +446,7 @@ class SetupOverlay(
         for (v in lamp.views() + stage) v.measure(exact(w), exact(maxOf(h, shapedFor[1].toInt())))
         words.measure(exact((at.width * dp / words.size).toInt()), exact((at.height * dp / words.size).toInt()))
         if (welcomeUp) welcome.measure(exact(w), exact(h))
-        back.measure(exact(px(52f)), exact(px(52f)))
+        back.measure(exact(px(StageShape.BACK_SIZE)), exact(px(StageShape.BACK_SIZE)))
         previewChip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
         if (more.visibility != View.GONE) {
             // Over the words, not over what the stack holds up.
@@ -493,7 +493,7 @@ class SetupOverlay(
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
         if (welcomeUp) welcome.layout(0, 0, right - left, bottom - top)
         if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
-        val edge = px(8f)
+        val edge = px(StageShape.BACK_EDGE)
         back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
         val w = right - left
         previewChip.layout(w - edge - previewChip.measuredWidth, edge, w - edge, edge + previewChip.measuredHeight)
@@ -972,8 +972,13 @@ class SetupOverlay(
         fade(0f, 300) { if (!isShowing) gone() }
     }
 
+    /** When the dashboard last had the screen back from setup (uptimeMillis), or null. */
+    var goneAt: Long? = null
+        private set
+
     /** Off the screen: the dashboard is there. */
     private fun gone() {
+        if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
         unfolding = false
         isShowing = false
         model = null
@@ -1636,6 +1641,7 @@ class SetupOverlay(
     private fun showStatus(text: String, color: Int) {
         // What went wrong has a rose dot before it, and the same quiet letters as the rest.
         val dot = color == ROSE
+        if (dot && (status.visibility != View.VISIBLE || status.text.toString() != text)) column.reveal(status)
         if (status.text.toString() != text || dotted(status) != dot) status.text = if (dot) RoseDot.before(text, g.dp, hangs = true) else text
         status.setTextColor(if (dot) SetupPieces.SOFT else color)
         status.visibility = View.VISIBLE

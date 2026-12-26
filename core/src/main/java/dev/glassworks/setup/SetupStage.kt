@@ -532,13 +532,25 @@ class SetupStage(context: Context) : View(context) {
             // Around the stack: as far from it as the screen is wide, where they're over the words.
             val k = if (max(shape.width, shape.height) > 1_000f) 1.48f else if (shape.over) .86f * min(1f, shape.width / 390f) else min(shape.rest.unit / 1.9f, 1.48f)
             val least = (if (shape.scale > 1f) 29f else 21f) + 6f // never past the edge
-            devices = DEVICES.map { (icon, wide, tall) -> (if (shape.over) tall else wide).let { (x, y) -> Device(icon, (shape.rest.x + x * k) * dp, max(least, shape.rest.y + y * k) * dp) } }
+            devices = DEVICES.map { (icon, wide, tall) ->
+                val (x, y) = (if (shape.over) tall else wide).let { (x, y) -> besideBack(shape.rest.x + x * k, max(least, shape.rest.y + y * k), least - 6f) }
+                Device(icon, x * dp, y * dp)
+            }
             devices.forEachIndexed { j, d -> clock.to(d.t, 1f, 520f, LINEAR, 300f + 70f * j) }
         }
         devices.forEachIndexed { j, d ->
             clock.to(d.line, if (on) 1f else 0f, if (on) 520f else 220f, OUT, if (on) 60f * j else 0f)
             if (on && !clock.still) { clock.set(d.spark, 0f); clock.to(d.spark, 1f, 800f, SMOOTH, 380f + 60f * j) }
         }
+    }
+
+    /** Where those are (tests). */
+    val around: List<android.graphics.RectF> get() = ((if (shape.scale > 1f) 29f else 21f) * dp).let { r -> devices.map { android.graphics.RectF(it.x - r, it.y - r, it.x + r, it.y + r) } }
+
+    /** Where a tile goes that is [half] of its width to each side: beside the back arrow or under it, whichever is closer, never in a finger's way. */
+    private fun besideBack(x: Float, y: Float, half: Float): Pair<Float, Float> {
+        val free = StageShape.BACK_ENDS + 6f + half
+        return if (x >= free || y >= free) x to y else if (free - x <= free - y) free to y else x to free
     }
 
     // ---- the last plate becomes the dashboard
@@ -606,7 +618,7 @@ class SetupStage(context: Context) : View(context) {
     private val busy: Boolean get() = !clock.idle || rings.isNotEmpty() || seeking.now > 0f || floats.now > 0f || sparks.now > 0f || held is Held.Phone
 
     /** What keeps it drawing, in words, for a test that says why it still does. */
-    internal fun busyWith(): String = "at ${clock.time}: ${clock.left()}, ${rings.size} rings, seeking ${seeking.now}, floats ${floats.now}, sparks ${sparks.now}, held $held"
+    internal fun busyWith(): String = listOf(clock.time, clock.left(), rings.size, seeking.now, floats.now, sparks.now, held).toString()
 
     /** Whether it's drawing frames now (tests). */
     val running: Boolean get() = frames.isStarted

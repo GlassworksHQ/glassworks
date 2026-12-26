@@ -1903,16 +1903,22 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * steps aside while something does and comes back after. Every setup tick, so it follows those within 2 s.
      */
     private fun syncCornerHint() {
-        syncShardsNote()
+        // Setup's last plate has just opened into the dashboard: that has the screen to itself for a moment.
+        val alone = CornerHint.waits(setupOverlay.goneAt?.let { SystemClock.uptimeMillis() - it })
+        handler.removeCallbacks(dashboardSeen)
+        if (alone > 0L && !setupOverlay.isShowing) handler.postDelayed(dashboardSeen, alone)
+        syncShardsNote(alone > 0L)
         val armed = touchScreen && prefs.cornerHintArmed
         if (!armed && !cornerHintAdded) return
-        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
+        val covered = alone > 0L || setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
             threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null || shardsNoteUp
         val due = CornerHint.due(touch = touchScreen, armed = armed, covered = covered)
         if (due && !cornerHintAdded) { root.addView(cornerHint, android.widget.FrameLayout.LayoutParams(-1, -1)); cornerHintAdded = true }
         if (due != cornerHint.isShowing) Log.i(TAG, "Corner hint: ${if (due) "shown" else "hidden"}")
-        cornerHint.show(due)
+        cornerHint.show(due, softly = true)
     }
+
+    private val dashboardSeen = Runnable { syncCornerHint() }
 
     private var cornerHintAdded = false
 
@@ -1928,10 +1934,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var shardsNoteUp = false
 
     /** What became of a shard picked in setup, on the dashboard once nothing covers it. Every setup tick, as the hint. */
-    private fun syncShardsNote() {
+    private fun syncShardsNote(alone: Boolean) {
         val says = if (touchScreen) glassworks.setupShards(this)?.let(ShardsNote::of) else null
         if (says == null && !shardsNoteUp) return
-        val covered = setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
+        val covered = alone || setupOverlay.isShowing || loadingOverlay.isShowing || settingsOverlay.isShowing ||
             threadJoinOverlay.isShowing || offlineRelays.showing || glassworks.screen.testDashboard != null
         val now = says?.takeIf { !covered }
         if ((now != null) != shardsNoteUp) Log.i(TAG, "Shards note: ${if (now != null) "shown" else "hidden"}")
