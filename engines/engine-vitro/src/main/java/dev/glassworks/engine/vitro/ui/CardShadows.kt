@@ -58,15 +58,23 @@ import java.util.WeakHashMap
  *
  * Main thread.
  */
-internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnGlobalLayoutListener {
+internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnDrawListener, ViewTreeObserver.OnGlobalLayoutListener {
     /** The grounds of each built view, a kept one's too: it's left as it is while another view shows. */
     private val views = HashMap<View, List<Ground>>()
     private var seen = -1
     private var laidOut = true
 
     /** The views that changed since the last frame, those that aren't a card's content: cards, what holds them, a scroller. */
-    private var changed = HashSet<View>()
-    private var spare = HashSet<View>()
+    private val changed = HashSet<View>()
+
+    /**
+     * Those that were looked at and not drawn since, as something kept the frame back or nobody sees the window. Android tells of a view once,
+     * till it's drawn: whatever else it does meanwhile isn't told, so they're looked at again.
+     */
+    private val undrawn = HashSet<View>()
+
+    /** The same for all of them. */
+    private var all = true
 
     /** The built views that were followed in the last frame. */
     private val followed = HashSet<View>()
@@ -77,42 +85,57 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
         if (!attached || view !is ViewGroup || !changed.add(view) || changed.size <= MOST) return
         // Behind another page for days, cards come and go: none is held for that, and all are looked at once it's back.
         changed.clear()
-        laidOut = true
+        all = true
     }
 
     fun attach() {
         attached = true
         host.viewTreeObserver.addOnPreDrawListener(this)
         host.viewTreeObserver.addOnGlobalLayoutListener(this)
+        host.viewTreeObserver.addOnDrawListener(this)
         laidOut = true
     }
 
     fun detach() {
         host.viewTreeObserver.removeOnPreDrawListener(this)
         host.viewTreeObserver.removeOnGlobalLayoutListener(this)
+        host.viewTreeObserver.removeOnDrawListener(this)
         attached = false
         changed.clear()
+        undrawn.clear()
         followed.clear()
     }
 
     override fun onGlobalLayout() { laidOut = true }
 
+    private val shows: Boolean get() = host.isShown && host.windowVisibility == View.VISIBLE
+
+    /** The frame that was looked at is drawn now, with none to keep it back. */
+    override fun onDraw() {
+        if (!shows) return
+        undrawn.clear()
+        all = false
+    }
+
     override fun onPreDraw(): Boolean {
         // Behind something else nothing in here is drawn, and a card says only once that it changed till it is: that's kept.
-        if (!host.isShown) return true
+        if (!shows) return true
         val content = host.contentHost
         val again = laidOut || seen != IslandSpill.epoch
         if (again) {
             laidOut = false
+            all = true
             seen = IslandSpill.epoch
             views.keys.retainAll { it.parent === content }
             followed.retainAll { it.parent === content }
         }
-        val all = again || !told(host)
         // What this frame's look changes itself is for the next one.
-        val now = changed
-        changed = spare
-        spare = now
+        undrawn += changed
+        changed.clear()
+        if (undrawn.size > MOST) {
+            undrawn.clear()
+            all = true
+        }
         for (i in 0 until content.childCount) {
             val view = content.getChildAt(i)
             if (view.visibility != View.VISIBLE) {
@@ -121,11 +144,11 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             }
             if (again || view !in views) find(view)
             val grounds = views[view] ?: continue
-            val only = if (all || view !in followed) null else now
-            grounds.forEach { it.follow(only) }
-            followed += view
+            if (followed.add(view)) all = true // shown again
+            for (ground in grounds) {
+                if (all || !told(host)) ground.follow(null) else for (p in ground.follow(undrawn)) undrawn += p.card
+            }
         }
-        now.clear()
         return true
     }
 
@@ -400,6 +423,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             val had = pieces.associateBy { it.card }
             pieces = cards.map { had[it] ?: Piece(it) }
             byCard = pieces.associateBy { it.card }
+            within = null
             fresh = true
             val kept = cards.toHashSet()
             val gone = had.values.filter { it.card !in kept }
@@ -441,8 +465,8 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             within = map
         }
 
-        /** Looks at the cards [changed] may be about, or at all when it's null. */
-        fun follow(changed: Set<View>?) {
+        /** Looks at the cards [changed] may be about, or at all when it's null. Those it looked at. */
+        fun follow(changed: Set<View>?): List<Piece> {
             holders.next()
             if (changed == null) within = null
             val these = if (changed == null || fresh || redo) pieces else among(changed)
@@ -467,6 +491,7 @@ internal class CardShadows(private val host: VitroView) : ViewTreeObserver.OnPre
             // One that has stopped is looked at once more, also when nothing else asks for a frame.
             if (these.isNotEmpty()) move = pieces.any { it.moves }
             if (move) { view.removeCallbacks(stopped); view.postDelayed(stopped, STILL_MS + 1) }
+            return these
         }
 
         /** Has the sheets drawn again if any of what they're without can be seen (true), else once no more has come for a while. */

@@ -589,6 +589,7 @@ class CardShadowsTest {
 
     private fun next() {
         view.viewTreeObserver.dispatchOnPreDraw()
+        view.viewTreeObserver.dispatchOnDraw()
         drawn()
     }
 
@@ -700,6 +701,46 @@ class CardShadowsTest {
         val recorded = CardShadows.recorded
         view.viewTreeObserver.dispatchOnPreDraw()
         assertEquals("nothing left to draw again", recorded, CardShadows.recorded)
+    }
+
+    /**
+     * A frame that's looked at and then not drawn, as something keeps it back, or the window isn't seen (an app in front, the screen off):
+     * what a card does till it's drawn isn't told, and counts all the same.
+     */
+    @Test fun aChangeAfterAFrameThatWasntDrawnIsSeen() {
+        for (seen in listOf(true, false)) for (first in listOf("one card", "a layout", "its stack", "the page shown again")) {
+            CardShadows.told = { false }
+            show(long, fill = "rgb(255,255,255)")
+            CardShadows.told = told
+            repeat(2) { next() }
+            val card = cards[1]
+            if (!seen) view.dispatchWindowVisibilityChanged(View.GONE)
+            // All of it is to be drawn again. Then the look, and no draw.
+            card.invalidate()
+            when (first) {
+                "a layout" -> view.viewTreeObserver.dispatchOnGlobalLayout()
+                "its stack" -> { (card.parent as View).alpha = 0.99f }
+                "the page shown again" -> view.contentHost.getChildAt(0).let { page ->
+                    page.visibility = View.INVISIBLE
+                    next()
+                    card.invalidate()
+                    page.visibility = View.VISIBLE
+                }
+            }
+            view.viewTreeObserver.dispatchOnPreDraw()
+            (card.background as HaCardDrawable).cornerRadius = 28f
+            if (!seen) { view.viewTreeObserver.dispatchOnPreDraw(); view.dispatchWindowVisibilityChanged(View.VISIBLE) }
+            next()
+            CardShadows.told = { false }
+            val recorded = CardShadows.recorded
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals("$first, in a window that's seen $seen: nothing left to draw again", recorded, CardShadows.recorded)
+            CardShadows.told = told
+            repeat(2) { next() }
+            val looked = CardShadows.looked
+            next()
+            assertEquals("and once it's drawn, none is looked at", looked, CardShadows.looked)
+        }
     }
 
     /** A card too far off screen isn't drawn, so Android doesn't tell all it does. It's looked at as it comes back. */
