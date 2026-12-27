@@ -52,7 +52,6 @@ class ScreenPolicyTest {
         override val presenceRangeM = 0f
         override val minBrightness = 0.1f
         override var maxBrightness = 1f
-        override var manualBrightnessRange: IntRange? = null
         override var approachKeepsSaver = false
     }
 
@@ -1707,8 +1706,7 @@ class ScreenPolicyTest {
         assertTrue(screen.screenOn)
         assertFalse(screen.blackout)
         assertEquals(listOf(true, false), h.blackout)
-        assertEquals(0.6f, screen.currentBrightness(), 0f)
-        assertEquals("the scaled brightness comes back", 0.636364f, h.brightness.last(), 0.00001f)
+        assertEquals("the saved brightness comes back", listOf(0f, 0.6f), h.brightness)
         assertTrue("the Screen entity heard of the wake", h.changes > before)
         assertEquals(emptyList<Boolean>(), h.keepOn.filter { !it })
         screen.stop()
@@ -1974,50 +1972,63 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
-    @Test fun backlightOffScalesEveryManualStepByDefault() {
-        val screen = policy(settings = Settings(autoBrightness = false), sleepMode = SleepMode.BACKLIGHT_OFF)
+    @Config(sdk = [23, 34])
+    @Test fun everyManualStepReachesTheWindowSubjectToAndroidsMinimum() {
+        val least = WindowBrightness.least(context)
+        for (mode in listOf(SleepMode.BACKLIGHT_OFF, SleepMode.LOCK)) {
+            val screen = policy(settings = Settings(autoBrightness = false), sleepMode = mode)
+            screen.start(context)
+            var window = -1f
+            screen.onBrightness = { window = it }
+            for (step in 1..100) {
+                val level = step / 100f
+                screen.setManualBrightness(level)
+                assertEquals("$mode at $step%", maxOf(least, level), window, 0f)
+                assertEquals(level, screen.currentBrightness(), 0f)
+            }
+            screen.stop()
+        }
+    }
+
+    @Config(sdk = [23])
+    @Test fun setupAndManageCodesTemporarilyLiftASavedDimLevel() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.01f), sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
         var window = -1f
         screen.onBrightness = { window = it }
-        for (step in 1..100) {
-            screen.setManualBrightness(step / 100f)
-            assertEquals(step / 100f, screen.currentBrightness(), 0f)
-            assertEquals(0.1f + (step - 1) * 0.9f / 99f, window, 0.00001f)
-        }
+        assertEquals(0.01f, window, 0f)
+        screen.sleep("home assistant")
+        screen.setManualBrightness(0.05f)
+        screen.stayReadable("setup", true)
+        assertEquals(0f, window, 0f)
+        screen.wake("setup")
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+        screen.stayReadable("code", true)
+        screen.stayReadable("setup", false)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+        assertEquals(0.05f, screen.currentBrightness(), 0f)
+        screen.stayReadable("code", false)
+        assertEquals(0.05f, window, 0f)
+        screen.sleep("home assistant")
+        screen.wake("home assistant")
+        assertEquals(0.05f, window, 0f)
         screen.stop()
     }
 
-    @Config(sdk = [23, 34])
-    @Test fun manualRangeScalesOnlyTheWindowAndKeepsBlackoutOff() {
-        val settings = Settings(autoBrightness = false, manualBrightness = 0.01f)
-        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+    @Test fun onlyAutomaticBrightnessKeepsTheFloorAtTheSameLevel() {
+        val light = FakeSource()
+        val settings = Settings().apply { maxBrightness = 0.05f }
+        val screen = policy(light = light, settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
         screen.start(context)
-        val brightness = mutableListOf<Float>()
-        screen.onBrightness = { brightness += it }
-        assertEquals(ScreenPolicy.VISIBLE_FLOOR, brightness.last(), 0f)
-
-        settings.manualBrightnessRange = 1..30
+        var window = -1f
+        screen.onBrightness = { window = it }
+        light.lux!!(0f)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
+        screen.setManualBrightness(0.05f)
+        assertEquals(0.05f, window, 0f)
+        settings.autoBrightness = true
         screen.refreshBrightness()
-        // Android 6 accepts 1%. On newer devices the window must also respect Android's minimum.
-        val least = WindowBrightness.least(context)
-        assertEquals(maxOf(0.01f, least), brightness.last(), 0f)
-        assertEquals(0.01f, screen.currentBrightness(), 0f)
-        for (step in 1..100) {
-            screen.setManualBrightness(step / 100f)
-            assertEquals(step / 100f, screen.currentBrightness(), 0f)
-            assertEquals(maxOf(least, 0.01f + (step - 1) * 0.29f / 99f), brightness.last(), 0.00001f)
-        }
-
-        screen.sleep("home assistant")
-        settings.manualBrightnessRange = 5..50
-        screen.refreshBrightness()
-        assertEquals(ScreenPolicy.BLACKOUT_BRIGHTNESS, brightness.last(), 0f)
-        screen.wake("home assistant")
-        assertEquals(0.5f, brightness.last(), 0f)
-        screen.setManualBrightness(0.1f)
-        settings.manualBrightnessRange = null
-        screen.refreshBrightness()
-        assertEquals(0.181818f, brightness.last(), 0.00001f)
+        assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
         screen.stop()
     }
 
@@ -2179,7 +2190,7 @@ class ScreenPolicyTest {
         val mirror = policy(settings = Settings(autoBrightness = false, manualBrightness = -1f), sleepMode = SleepMode.BACKLIGHT_OFF)
         mirror.start(context)
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, mirror.currentBrightness(), 0.0001f)
-        // The slider keeps its position even at the minimum.
+        // A manual value below the system floor keeps its slider position.
         mirror.setManualBrightness(0.01f)
         assertEquals(0.01f, mirror.currentBrightness(), 0.0001f)
         mirror.stop()

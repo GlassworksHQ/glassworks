@@ -112,9 +112,6 @@ To enable any disabled entity in Home Assistant: open **Settings → Devices & s
 | Screen mode | `screen_mode` | Core | Config | Yes | Switch between `presence` and `always` |
 | Idle timeout | `idle_timeout` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
 | Max auto brightness | `max_brightness` | Core | Config | Yes | Used by [Panel night mode](blueprints.md) |
-| Custom brightness range | `custom_brightness_range` | Core | Config | No | Backlight-off frames only |
-| Minimum manual brightness | `min_manual_brightness` | Core | Config | No | Backlight-off frames only |
-| Maximum manual brightness | `max_manual_brightness` | Core | Config | No | Backlight-off frames only |
 | App update | `app_update` | Core | Config | Yes | Surfaces Glassworks releases in HA Updates |
 | {Shard} update | `update_shard_<id>` | Core | Config | Yes | One for each installed shard from Glassworks ([Shard updates](#shard-updates)) |
 | Frame update | `frame_update` | Core | Config | Yes | S1 Plus and Mirror only ([Frame updates](#frame-updates)) |
@@ -182,7 +179,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 
 | Entity | `object_id` | Behavior |
 |---|---|---|
-| `light` **Screen** | `screen` | Turns the screen on or off (`ScreenPolicy.wake/sleep`). Setting brightness applies a fixed brightness level and turns **Auto brightness** off. |
+| `light` **Screen** | `screen` | Turns the screen on or off (`ScreenPolicy.wake/sleep`). Setting brightness applies a fixed brightness level and turns **Auto brightness** off. On the lululemon Mirror, saved manual levels below 10% now request the selected brightness. Visibility below 10% is unverified on a physical Mirror. If the display is too dim, raise brightness here or in Manage → Screen. Setup and Manage codes keep a 10% minimum. |
 | `switch` **Auto brightness** | `auto_brightness` | Adjusts screen brightness automatically using the ambient light sensor (listed only on frames with a light sensor). |
 | `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor (VI5300 ToF on S1 Plus). Camera-based presence uses `camera_presence` instead. |
 | `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux (MK6212 on S1 Plus). |
@@ -190,9 +187,6 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 | `select` **Screen mode** | `screen_mode` | `presence` wakes on approach and sleeps after the idle timeout. Switching to `always` wakes the panel and keeps it awake. Turning the screen off explicitly keeps it off even if someone approaches or Home Assistant sends `always` again. Presence still reports in both modes. |
 | `number` **Idle timeout** (`s`) | `idle_timeout` | Seconds of inactivity before turning the screen off (`0` = never). Setting a value above 0 switches **Screen mode** to `presence`. By default, the panel returns to its saved dashboard when the timeout expires. To keep the last view, turn off **Screen → Return to dashboard when idle** on the panel or in Manage. Automated by [Panel night mode](blueprints.md). |
 | `number` **Max auto brightness** (`%`, 5–100, step 5) | `max_brightness` | Caps the maximum brightness that **Auto brightness** can reach (default 100%). Manual brightness and high/critical notifications are not capped. |
-| `switch` **Custom brightness range** | `custom_brightness_range` | On frames that turn off the backlight to sleep, the full manual Screen slider (1–100%) spans 10–100% window brightness by default. Turn this on to use the two limits below instead. Changing the switch or either limit from Home Assistant requires a connection authenticated with the panel's ESPHome key. Android's own brightness and auto brightness keep their usual behavior. |
-| `number` **Minimum manual brightness** | `min_manual_brightness` | Window brightness at 1% (default 10%). Very low values may leave the screen dark. If the display is too dim to read, open Manage → Screen from another device and turn off Custom brightness range to restore the usual floor. |
-| `number` **Maximum manual brightness** | `max_manual_brightness` | Window brightness at 100% (default 100%). The limits stay at least one percentage point apart. |
 | `number` **Presence range** (`m`, 0–2.5, step 0.1) | `presence_range` | Adjusts VI5300 detection distance on the S1 Plus (`0` = firmware default; requires `WRITE_SECURE_SETTINGS`). |
 | `select` **Screen rotation** | `screen_rotation` | Overrides the frame's orientation live (`Default`, `Landscape`, `Landscape (flipped)`, `Portrait`, `Portrait (flipped)`, plus `Auto` on devices with a working accelerometer). |
 | `text` **Dashboard URL** | `dashboard_url` | Loads a specific dashboard URL (`auto` loads your default Home Assistant dashboard). Encrypted connection only ([why](#what-works-without-encryption)). |

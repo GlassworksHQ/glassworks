@@ -207,7 +207,6 @@ class CoreSettings(
         ) + idleScreens() + listOfNotNull(
             if (hardware.light) autoBrightness() else null,
             level.takeIf { byHand() },
-        ) + brightnessRange() + listOfNotNull(
             rotation(),
             SettingsItem.Info(title = { settingsText("settings.screen.now") }, detail = status),
             // Night is Home Assistant's to decide (#473): the blueprint turns the screen off sooner and dims it.
@@ -360,33 +359,6 @@ class CoreSettings(
         live.manualBrightness(level)
         done(null)
     }
-
-    private fun brightnessRange(): List<SettingsItem> {
-        if (!hardware.backlightOff || !byHand()) return emptyList()
-        val toggle = switch(
-            settingsText("settings.screen.customRange"), settingsText("settings.screen.customRangeHint"), { prefs.customBrightnessRange },
-        ) {
-            prefs.useBrightnessRange(it, hardware.light, brightnessLevel)
-            live.brightness()
-        }.keyed("custom_brightness_range")
-        if (!prefs.customBrightnessRange) return listOf(toggle)
-        return listOf(
-            toggle,
-            brightnessLimit(settingsText("settings.screen.minManual"), { prefs.minManualBrightness }, 1f, 99f) { prefs.minManualBrightness = it }
-                .keyed("min_manual_brightness"),
-            brightnessLimit(settingsText("settings.screen.maxManual"), { prefs.maxManualBrightness }, 2f, 100f) { prefs.maxManualBrightness = it }
-                .keyed("max_manual_brightness"),
-        )
-    }
-
-    private fun brightnessLimit(title: String, value: () -> Int, min: Float, max: Float, save: (Int) -> Unit) =
-        SettingsItem.Slider(
-            title, value = { value().toFloat() }, min = min, max = max, step = 1f, shown = { "${it.roundToInt()} %" },
-        ) { x, done ->
-            save(x.roundToInt())
-            live.brightness()
-            done(null)
-        }
 
     /** Screen orientation override (#1420): per-panel so copying settings never rotates other rooms. */
     private fun rotation() = SettingsItem.Choice(

@@ -123,7 +123,7 @@ open class KioskService : Service() {
         glassworks.panelCode.display = { shown ->
             main.post {
                 if (codeOverlay == null) return@post
-                glassworks.screen.stayOn(PANEL_CODE_STAY_ON, shown != null)
+                glassworks.screen.stayReadable(PANEL_CODE_STAY_ON, shown != null)
                 if (shown != null) glassworks.screen.wake("panel code")
                 codeOverlay?.show(shown)
                 // Off the screen when it runs out (expire() leaves a newer code alone), so it doesn't keep the screen on.
@@ -297,7 +297,7 @@ open class KioskService : Service() {
         glassworks.lanSetup = null
         glassworks.panelCode.display = {}
         glassworks.panelCode.canDisplay = { false }
-        glassworks.screen.stayOn(PANEL_CODE_STAY_ON, false)
+        glassworks.screen.stayReadable(PANEL_CODE_STAY_ON, false)
         codeOverlay?.show(null)
         codeOverlay = null
         runtime.panelScreen.show = null
