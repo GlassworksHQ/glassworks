@@ -126,6 +126,9 @@ data class CardModStyle(
     /** The complete shorthand where one fixed radius cannot describe the card. */
     val borderRadiusCss: String? = null,
 ) {
+    /** External lookups made when parsing, including implicit currentColor. Cached with the style. */
+    internal var inputs: Map<String, String?> = emptyMap()
+
     /** A failed reference has no value, but still blocks an earlier declaration on the way to a child. */
     internal val declarations: Map<String, String>
         get() = if (rawCustomProperties.size == customProperties.size) customProperties
@@ -858,10 +861,6 @@ object ThemeResolver {
         return missing
     }
 
-    /** Only the variables this stylesheet can read, including names inside fallbacks. */
-    internal fun styleInputs(css: String, vars: CssVariables): Map<String, String?>? =
-        if ("var(" !in css) null else VAR_NAME.findAll(css).associate { it.groupValues[1].let { key -> key to vars[key] } }
-
     /** How much a value may grow in one substitution pass. */
     private const val MAX_VAR_EXPANSION = 16 * 1024
 
@@ -1138,7 +1137,8 @@ object ThemeResolver {
     fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle =
         CardModCache.getOrParse(css, vars, theme) {
             val scope = if ("var(" in css) CssVariables.page(vars, theme) else vars
-            parseCardModUncached(css, scope, theme != null, theme?.fontScale ?: 1f)
+            val reads = CssVariables.Reads(scope)
+            parseCardModUncached(css, reads, theme != null, theme?.fontScale ?: 1f).also { it.inputs = reads.inputs }
         }
 
     /**
@@ -1201,9 +1201,10 @@ object ThemeResolver {
             // A border's sides see to a missing variable themselves ([parseBorderSides]).
             if (name.startsWith("border")) return name to resolveValue(value, scope, 0)
             val result = computed(name, value) ?: return null
-            // A var() that supplies an invalid color resets the fill. Leave functions we cannot read alone.
+            // If substitution invalidates the winner, its color resets. A gradient still has its own layers.
             if ((name == "background" || name == "background-color") && "var(" in value &&
-                IDENT.matches(result.lowercase(Locale.ROOT)) && !result.equals("currentcolor", true) && CssColors.parse(result) == null
+                !result.equals("currentcolor", true) && CssColors.parse(result) == null &&
+                (name == "background-color" || CssBackground.parse(result) == null)
             ) return name to "none"
             return name to result
         }
@@ -1342,7 +1343,7 @@ object ThemeResolver {
                 declList,
                 resolve = { resolveValue(it, scope, 0) },
                 exists = { "var(" !in it || !needsMissing(it) { key -> key in scope } },
-                currentColor = prop("color")?.let(CssColors::parse) ?: parseColor(resolveValue("var(--primary-text-color)", scope, 0)),
+                currentInk = { prop("color")?.let(CssColors::parse) ?: parseColor(scope["primary-text-color"]) },
             ),
         )
     }
@@ -1392,7 +1393,7 @@ object ThemeResolver {
      * `medium`, a missing color `currentcolor`, the card's text color [currentColor]). Declarations CSS would drop as
      * invalid are left out ([borderDeclValid]); one that names a variable that doesn't exist ([exists]) isn't.
      */
-    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, exists: (String) -> Boolean, currentColor: Int?): CardModBorderSides? {
+    private fun parseBorderSides(decls: List<Pair<String, String>>, resolve: (String) -> String, exists: (String) -> Boolean, currentInk: () -> Int?): CardModBorderSides? {
         fun valueOf(raw: String) = resolve(raw.replace(IMPORTANT, "").trim())
         fun tokens(v: String) = splitTopLevelSpaces(v.lowercase(Locale.ROOT))
         val engaged = decls.any { (name, raw) ->
@@ -1400,6 +1401,7 @@ object ThemeResolver {
                 (name == "border" || name == "border-width" || name == "border-color") && "var(" in raw && !exists(raw)
         }
         if (!engaged) return null
+        val currentColor = currentInk()
         // Per part (0 width, 1 style, 2 color) and side (CSS order): the winning value and its cascade key.
         val win = Array(3) { arrayOfNulls<Any>(4) }
         val key = Array(3) { arrayOfNulls<Pair<Boolean, Int>>(4) }

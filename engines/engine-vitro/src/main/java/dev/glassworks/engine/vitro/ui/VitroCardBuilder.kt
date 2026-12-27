@@ -213,7 +213,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
     }
-    colors?.let { result.colors = it.themed(local, theme) }
+    colors?.let { result.colors = it.themed(local) }
     return result
 }
 
@@ -223,8 +223,10 @@ private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
 
-internal fun VitroCardContext.styleVars() =
-    if (cardVars.isEmpty()) theme.vars else CssVariables(theme.elementInputs, cardVars)
+internal fun ResolvedTheme.styleVars(around: Map<String, String>) =
+    if (around.isEmpty()) vars else CssVariables(elementInputs, around)
+
+internal fun VitroCardContext.styleVars() = theme.styleVars(cardVars)
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
     if (cardModStyles(card)) effectiveTheme(card, ctx).let {
@@ -272,7 +274,8 @@ internal fun VitroView.makeCard(
     val scope = if (own.isEmpty()) outerVars else outerVars + own
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
-    val ctx = if (template == null && !waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+    val wrapper = card.type == "custom:stack-in-card" || card.type == "custom:vertical-stack-in-card" || card.type == "custom:mod-card"
+    val ctx = if (!wrapper && template == null && !waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout).let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
@@ -289,13 +292,12 @@ internal fun VitroView.makeCard(
     }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
     // Unlike a plain stack, these wrappers put an ha-card between the view and the child.
-    val insideCard = when (card.type) {
-        "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:mod-card" -> {
-            val text = ctx.primaryInk
-            if (ctx.theme.hostText == text) ctx else VitroCardContext(ctx.session, ctx.scope.withTheme(ctx.theme.copy(hostText = text)))
-        }
-        else -> ctx
-    }
+    val insideCard = if (wrapper) {
+        ctx.scope.surfaceColor = stackMod.textColor
+        val child = ctx.scope.withTheme(ctx.theme)
+        child.hostInk = { ctx.scope.surfaceColor ?: ctx.primaryInk }
+        VitroCardContext(ctx.session, child)
+    } else ctx
     val childBuilder: CardBuilder = { child ->
         wrapVisibility(child, buildCard(child, insideCard, false, ignoreStackCardMod = card.type == "custom:mod-card"), insideCard)
     }
@@ -353,7 +355,7 @@ internal fun VitroView.stackHost(card: CardConfig, ctx: VitroCardContext, pad: (
  * words, and a word wider than the stack runs on past it ([dev.glassworks.engine.vitro.cards.CssBlockText]).
  */
 internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextView {
-    val vars = ctx.theme.vars + ctx.cardVars
+    val vars = ctx.styleVars()
     fun v(name: String) = vars[name]?.let { ThemeResolver.resolveValue(it, vars, 0).trim() }?.takeIf { it.isNotEmpty() }
     val size = ctx.titleSize()
     return cssBlockText(ctx.headerText(), size, ctx.titleColor()).apply {
@@ -409,9 +411,10 @@ internal fun VitroView.cardGap(ctx: VitroCardContext, vararg names: String): Int
 
 /** [cardGap] in CSS px. */
 private fun cardGapCss(ctx: VitroCardContext, names: List<String>): Float {
+    val vars = ctx.styleVars()
     for (n in names) {
-        val v = ctx.cardVars[n] ?: ctx.theme.vars[n] ?: continue
-        return ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, ctx.theme.vars, 0), 8f)
+        val v = vars[n] ?: continue
+        return ThemeResolver.parseDimensionDp(ThemeResolver.resolveValue(v, vars, 0), 8f)
     }
     return 8f
 }

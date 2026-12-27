@@ -835,9 +835,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
         fun apply(css: String?, answered: Boolean = false) {
+            val before = activeCardMod.textColor
             val live = if (answered) ctx.scope.colors?.surrounding() else null
             withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let { applyStyleCss(it, live) }
-            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties)
+            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != activeCardMod.textColor)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
@@ -851,8 +852,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
 
     /** The card's own `card_mod` CSS as last applied (templates rendered), for cards that read more of it. */
     var activeCardCss: String? = null
-        private set
-    internal var styleInputs: Map<String, String?>? = null
         private set
 
     /** The surface as it was before `card_mod` first restyled it, to go back to when a template drops the rule. */
@@ -870,8 +869,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val mod = ThemeResolver.parseCardMod(css, live ?: ctx.styleVars(), ctx.theme)
         val previous = activeCardMod
         activeCardMod = mod
+        ctx.scope.surfaceColor = mod.textColor
         activeCardCss = css
-        styleInputs = live?.let { ThemeResolver.styleInputs(css, it) }
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
         val theme = CardShape.styled(ctx.theme, mod.declarations, live)

@@ -20,6 +20,13 @@ internal class CssVariables(
     fun shape(name: String, base: ResolvedTheme): String? =
         local(name)?.takeUnless { it == base.vars[name] && name !in base.cardShape }
 
+    /** Only reads of outer values reach this map. A local declaration can hide an outer name completely. */
+    class Reads(private val source: Map<String, String>) : Map<String, String> by source {
+        val inputs = mutableMapOf<String, String?>()
+        override fun get(key: String): String? = source[key].also { inputs[key] = it }
+        override fun containsKey(key: String) = get(key) != null
+    }
+
     companion object {
         fun declared(name: String, declarations: Map<String, String>) =
             name !in ThemeDefaults.ownNames || name in declarations

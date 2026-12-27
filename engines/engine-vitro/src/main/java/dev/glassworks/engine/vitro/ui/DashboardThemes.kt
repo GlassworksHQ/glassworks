@@ -16,8 +16,8 @@ import org.json.JSONObject
 
 /** Main-thread cache owned by one dashboard. A new profile, mode or catalog replaces the whole cache. */
 internal class DashboardThemes(private val catalog: ThemeCatalog, private val dark: Boolean, private val user: String?) {
-    private class Recent<K>(private val limit: Int) : LinkedHashMap<K, ResolvedTheme>(limit, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, ResolvedTheme>?) = size > limit
+    private class Recent<K, V>(private val limit: Int) : LinkedHashMap<K, V>(limit, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?) = size > limit
     }
 
     private data class ViewKey(val name: String?, val background: String?, val image: String?)
@@ -36,10 +36,14 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
 
     // A cached routing decision can remember this identity without retaining the dashboard.
     val identity = Any()
-    private val views = Recent<ViewKey>(8)
-    private val cards = Recent<CardKey>(32)
-    private val rules = mutableMapOf<String, Map<String, String>>()
-    private fun declarations(name: String) = rules.getOrPut(name) { ElementThemes.rules(catalog, dark, name) }
+    private val views = Recent<ViewKey, ResolvedTheme>(8)
+    private val cards = Recent<CardKey, ResolvedTheme>(32)
+    private val rules = Recent<String, Map<String, String>>(8)
+    private fun declarations(name: String): Map<String, String> {
+        if (name.isEmpty()) return emptyMap()
+        val key = if (name in catalog.themes) name else "default"
+        return rules.getOrPut(key) { ElementThemes.rules(catalog, dark, key) }
+    }
     val profile by lazy { ThemeResolver.resolve(catalog, dark, user) }
 
     fun matches(input: ThemeCatalog, mode: Boolean, profileName: String?) =

@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssColorFrom
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -38,16 +39,19 @@ internal class LiveColors(
         val outer = parent?.values() ?: theme?.elementInputs.orEmpty()
         if (inherited !== outer) {
             inherited = outer
-            resolved = CssVariables(outer, CssVariables.cascade(outer, own))
+            resolved = CssVariables(outer, CssVariables.cascade(outer, own).mapValues { CssColorFrom.fillIn(it.value) })
         }
         return resolved
     }
 
     // Repeated children commonly use the same theme. Only this read-only layer is shared.
     // The templates on the children still own separate answers.
-    private var last: LiveColors? = null
-    fun themed(rules: Map<String, String>, base: ResolvedTheme): LiveColors =
-        last?.takeIf { it.own === rules && it.theme === base } ?: LiveColors(this, rules, base).also { last = it }
+    private val themes by lazy(LazyThreadSafetyMode.NONE) { java.util.IdentityHashMap<Map<String, String>, LiveColors>() }
+    fun themed(rules: Map<String, String>): LiveColors {
+        themes[rules]?.let { return it }
+        if (themes.size >= 8) themes.clear()
+        return LiveColors(this, rules).also { themes[rules] = it }
+    }
 
     operator fun get(name: String): String? = values().local(name)
 
@@ -57,17 +61,18 @@ internal class LiveColors(
     /** A child built after an answer starts with that same radius. Withdrawal restores the built surface. */
     fun refreshSurface(view: CardSurface) {
         val css = view.activeCardCss.orEmpty()
-        val live = values()
+        val mod = view.activeCardMod
+        val live = if (mod.rawCustomProperties.isEmpty()) values() else surrounding() ?: values()
         val applied = view.cardTheme.cardShape
         val base = view.cardScope.theme
-        val changed = view.styleInputs?.any { (key, before) -> live[key] != before } ?: ("var(" in css)
-        if (changed || CardShape.NAMES.any { applied[it] != (live.shape(it, base) ?: base.cardShape[it]) }) {
+        val changed = mod.inputs.any { (key, before) -> live[key] != before }
+        if (changed || CardShape.NAMES.any { applied[it] != (mod.declarations[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
 
-    fun answer(view: View, vars: Map<String, String>) {
-        if (own == vars) return
+    fun answer(view: View, vars: Map<String, String>, inkChanged: Boolean = false) {
+        if (own == vars && !inkChanged) return
         own = vars
         inherited = null
         fun visit(v: View) {
@@ -85,7 +90,7 @@ private fun VitroCardContext.localColor(name: String): String? =
 
 internal fun VitroCardContext.colorOverride(name: String): Int? {
     val value = localColor(name) ?: return null
-    return cssVarColor(name, value) ?: if (name == "primary-text-color") theme.hostText else primaryInk
+    return cssVarColor(name, value) ?: if (name == "primary-text-color") scope.hostInk?.invoke() ?: theme.hostText else primaryInk
 }
 
 /** Missing component colors take the component's fallback. An invalid color inherits the surrounding text. */
@@ -95,7 +100,10 @@ internal fun VitroCardContext.componentInk(name: String): Int? {
     return CssColors.parse(computed) ?: primaryInk
 }
 
-internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color") ?: theme.primaryTextColor
+internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color")
+    ?: if (scope.hostInk != null && "primary-text-color" in theme.themeDeclared && CssColors.parse(theme.vars["primary-text-color"].orEmpty()) == null) {
+        scope.hostInk?.invoke() ?: theme.hostText
+    } else theme.primaryTextColor
 internal val VitroCardContext.secondaryInk: Int get() = colorOverride("secondary-text-color") ?: theme.secondaryTextColor
 internal val VitroCardContext.iconInk: Int get() = colorOverride("state-icon-color") ?: theme.stateIconColor
 

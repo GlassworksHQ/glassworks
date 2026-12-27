@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -160,9 +161,7 @@ internal object HaStateColor {
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (v.startsWith("var(", ignoreCase = true)) {
-            val base = HaRootVars.of(ctx.theme.dark)
-            val scope = if (ctx.theme.themeDeclared.isEmpty()) base + ctx.theme.vars + ctx.cardVars
-            else (base - ctx.theme.themeDeclared.keys) + ctx.theme.vars + ctx.cardVars
+            val scope = CssVariables(ctx.theme.elementInputs, ctx.cardVars)
             val resolved = ThemeResolver.resolveValue(v, scope, 0)
             if (resolved.isNotEmpty() && !resolved.startsWith("var(", ignoreCase = true)) {
                 CssColors.parse(resolved)?.let { return it }

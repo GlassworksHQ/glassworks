@@ -146,8 +146,12 @@ data class CardScope(
 
     internal var colors: LiveColors? = null
 
+    /** A wrapper supplies its computed text color to descendants, including after a template answer. */
+    internal var hostInk: (() -> Int)? = null
+    internal var surfaceColor: Int? = null
+
     /** What a copy for the same card, or for one in it, takes along. */
-    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors }
+    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors; it.hostInk = this@CardScope.hostInk }
 
     /** This scope for a card with a height given to it. */
     fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.fixedSlot = true }

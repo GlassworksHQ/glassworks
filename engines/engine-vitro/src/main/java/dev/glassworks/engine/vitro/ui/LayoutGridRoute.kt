@@ -49,12 +49,12 @@ private fun VitroView.varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String
     val sheets = ArrayList<String>()
     var inModCard = false
     for (card in grid.around + listOfNotNull(grid.card)) {
-        val vars = theme.vars + handed
+        val vars = theme.styleVars(handed)
         if (cardModReaches(card, inModCard)) ThemeResolver.cardStyle(card.raw, vars)?.let(sheets::add)
         handed = handed + cardModAround(card, theme, vars, inModCard).declarations
         inModCard = card.type == "custom:mod-card"
     }
-    return if (templated(gap, sheets)) null else theme.vars + handed
+    return if (templated(gap, sheets)) null else theme.styleVars(handed)
 }
 
 private val VAR_NAME = Regex("""var\(\s*--([\w-]+)""")
