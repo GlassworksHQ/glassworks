@@ -281,9 +281,10 @@ internal object HaStateColor {
     fun badgeColor(theme: ResolvedTheme, value: String, around: Map<String, String> = emptyMap()): Int? {
         val name = badgeThemeName(value) ?: return CssColors.parse(value)
         val key = "$name-color"
-        if (around.isNotEmpty() && key in around) {
-            val scope = CssVariables.page(theme.styleVars(around), theme)
-            return CssColors.parse(ThemeResolver.resolveValue(around.getValue(key), scope, 0))
+        val local = if (around is CssVariables) around.local(key) else around[key]
+        if (local != null) {
+            val scope = if (around is CssVariables) around else CssVariables.page(theme.styleVars(around), theme)
+            return CssColors.parse(ThemeResolver.resolveValue(local, scope, 0))
         }
         theme.vars[key]?.let { return CssColors.parse(it) }
         if (key in theme.themeDeclared) return null
@@ -330,7 +331,7 @@ internal object HaStateColor {
             RowStateColor.STATE -> stateTint()
             RowStateColor.UNSET -> if (s?.domain == "light") stateTint() else normal
             RowStateColor.NONE -> normal
-            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) badgeColor(ctx.theme, color.value, ctx.cardVars) ?: normal else normal
+            is RowStateColor.Custom -> if (s != null && HaStateActive.of(s)) badgeColor(ctx.theme, color.value, ctx.scope.colors?.current() ?: ctx.cardVars) ?: normal else normal
         }
     }
 

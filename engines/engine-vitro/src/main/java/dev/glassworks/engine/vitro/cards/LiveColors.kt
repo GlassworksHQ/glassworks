@@ -35,6 +35,7 @@ internal class LiveColors(
     private var inherited: Map<String, String>? = null
     private lateinit var resolved: CssVariables
     internal var subscribed = false
+    internal var hasHaCard = false
     private var followStop: (() -> Unit)? = null
 
     /** Claims the card's template subscription for its own surface, ending any wrapper fallback subscription. */
@@ -151,7 +152,7 @@ internal fun VitroCardContext.followStack(root: View, card: CardConfig, template
     if (colors.subscribed) return
     colors.subscribed = true
     fun subscribe() = subscribeCardModTemplate(template, card.source) { css ->
-        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, colors.surrounding() ?: styleVars(), theme, css, hasHaCard = false).rawCustomProperties)
+        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, colors.surrounding() ?: styleVars(), theme, css, hasHaCard = colors.hasHaCard).rawCustomProperties)
     }
     var end: (() -> Unit)? = subscribe()
     var active = true

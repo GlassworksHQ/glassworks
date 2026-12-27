@@ -694,6 +694,15 @@ class CardTextColorsTest {
         answer("swipe_flag", "")
         assertEquals("swipe child after withdrawal", 0xff445566.toInt(), swipeTile.titleView.currentTextColor)
 
+        // A heading card has an ha-card in HA, so ha-card { ... } in its own template applies.
+        val heading = card("""{"type":"heading","heading":"Room",
+            "card_mod":{"style":"ha-card { {% if heading_flag %} --primary-text-color: cyan; {% endif %} }"}}""")
+        assertEquals("heading before answer", ctx.theme.primaryTextColor, heading.text("Room"))
+        answer("heading_flag", "ha-card { --primary-text-color: cyan; }")
+        assertEquals("heading after ha-card template answer", Color.CYAN, heading.text("Room"))
+        answer("heading_flag", "")
+        assertEquals("heading after withdrawal", ctx.theme.primaryTextColor, heading.text("Room"))
+
         // A wrapper whose inner surface builds late (shopping-list) claims the subscription once, not twice.
         val countBefore = answers.size
         dev.glassworks.engine.vitro.data.HaDisplay.reset()
@@ -742,10 +751,25 @@ class CardTextColorsTest {
             decision(""""card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},""")?.cardType)
         assertEquals("direct valid stack icon var stays native", null,
             decision(""""card_mod":{"style":":host { --amber-color: #00ff00; }"},"""))
-        // Drawing uses the same outer variables as iconThemeDecision.
+        // Drawing uses the same outer variables as iconThemeDecision, and updates when a live stack template answers.
         val drawn = card("""{"type":"vertical-stack","card_mod":{"style":":host { --amber-color: #00ff00; }"},
             "cards":[{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}]}""")
         assertEquals("entities row draws stack's --amber-color", Color.GREEN, drawn.all<EntityRowView>().single().iconColor)
+
+        val liveIcons = card("""{"type":"vertical-stack","card_mod":{"style":":host { {% if icon_flag %} --amber-color: cyan; {% endif %} }"},
+            "cards":[
+                {"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]},
+                {"type":"glance","entities":[{"entity":"switch.a","color":"amber"}]}]}""")
+        val liveRow = liveIcons.all<EntityRowView>().single()
+        val liveGlanceIcon = liveIcons.all<dev.glassworks.engine.vitro.cards.GlanceCardView>().single().all<MdiIconView>().single()
+        assertEquals("entities amber before answer", 0xFFFFC107.toInt(), liveRow.iconColor)
+        assertEquals("glance amber before answer", 0xFFFFC107.toInt(), liveGlanceIcon.tintColor)
+        answer("icon_flag", ":host { --amber-color: cyan; }")
+        assertEquals("entities amber after live stack answer", Color.CYAN, liveRow.iconColor)
+        assertEquals("glance amber after live stack answer", Color.CYAN, liveGlanceIcon.tintColor)
+        answer("icon_flag", "")
+        assertEquals("entities amber after withdrawal", 0xFFFFC107.toInt(), liveRow.iconColor)
+        assertEquals("glance amber after withdrawal", 0xFFFFC107.toInt(), liveGlanceIcon.tintColor)
 
         view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{
             "Card":{"amber-color":"var(--brand, red)","modes":{"light":{},"dark":{}}},
