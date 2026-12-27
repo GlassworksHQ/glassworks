@@ -1270,7 +1270,7 @@
   "connect.found.lede": "Er wordt nog niets geschreven.",
   "connect.found.copying": "Originele software kopiëren en controleren…",
   "connect.found.auto": "Gaat vanzelf verder zodra de kopie is gecontroleerd.",
-  "wrongFrame.heading": "Dit is {name}.",
+  "wrongFrame.heading": "Dit is de {name}.",
   "wrongFrame.lede": "Je koos {expected}, dus Kiln stopte voordat er iets veranderde. Er is niets geschreven.",
   "wrongFrame.detectedOverUsb": "Gedetecteerd via USB",
   "wrongFrame.hasInstaller": "heeft een eigen installatieprogramma",
@@ -1290,7 +1290,6 @@
   "done.backup.inBrowser": "In deze browser",
   "failure.eyebrow.stopped": "De installatie is gestopt",
   "failure.eyebrow.notPicked": "Niets gekozen",
-  "failure.usbGuide": "USB-installatiegids",
   "stage.yourOriginal": "Jouw origineel",
   "stage.noCopyYet": "Nog geen kopie",
   "stage.newSoftware": "Nieuwe software",
@@ -1310,5 +1309,9 @@
   "landing.android.browseAll": "Alle apparaten bekijken",
   "landing.android.brandPrefix": "Glassworks",
   "landing.android.brandName": "Kiln",
-  "firing.keepPluggedIn": "Laat hem aangesloten"
+  "firing.keepPluggedIn": "Laat hem aangesloten",
+  "failure.whatToDo": "Wat te doen",
+  "failure.notPicked.step1": "Haal de kabel eruit en sluit hem rechtstreeks op deze computer aan, niet via een hub.",
+  "failure.notPicked.step2": "Herhaal de herstelstappen op het paneel en laat na 2 seconden los.",
+  "failure.notPicked.step3": "Controleer op Windows of Linux de eenmalige USB-driverinstelling als hij nog niet verschijnt."
 }

@@ -285,7 +285,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
               <NavContext.Provider value={{ ...nav, report: reportUnder }}>{children}</NavContext.Provider>
               <div className={u.utilityFoot}>
                 {locked && lock && <span className={u.lockLine}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</span>}
-                {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => a.run()}>{tx(a.label)}</FlowAction>)}
+                {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}
                 {report}
                 <AdbKeyControl />
               </div>

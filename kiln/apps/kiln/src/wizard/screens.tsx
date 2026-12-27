@@ -27,6 +27,7 @@ import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, W
 import { rich as frameRich } from '../device/rich';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
+import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
 
@@ -185,11 +186,11 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
 
       <div className={x.connectActs}>
         {needsAdbRestart ? (
-          <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => void session.click('restart-loader', () => session.restartToLoader())}>
+          <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
             {t('connect.adbLoader.button')}
           </button>
         ) : (
-          <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => void session.click('connect', () => session.connectFel())}>
+          <button type="button" className="btn ember" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('connect', () => session.connectFel()); }}>
             {t('common.connect')}
           </button>
         )}
@@ -203,17 +204,17 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       {(needsAdbRestart || (adbLoader && restarted) || (!undo && s.changed && s.changed !== 'unknown')) && (
         <div className="row">
           {needsAdbRestart && (
-            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('connect', () => session.connectFel())}>
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('connect', () => session.connectFel()); }}>
               {t('connect.adbLoader.already')}
             </button>
           )}
           {adbLoader && restarted && (
-            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('restart-loader', () => session.restartToLoader())}>
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('restart-loader', () => session.restartToLoader()); }}>
               {t('connect.adbLoader.button')}
             </button>
           )}
           {!undo && s.changed && s.changed !== 'unknown' && (
-            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => void session.click('undo', () => session.openUndo())}>
+            <button type="button" className="btn ghost" disabled={!!s.busy || restartBusy} onClick={() => { void session.click('undo', () => session.openUndo()); }}>
               {t('common.undoWithBackup')}
             </button>
           )}
@@ -221,27 +222,31 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       )}
 
       <LastRun />
-      <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
 
-      <Foot back={undo && s.undo.appsBack ? { run: () => void session.click('undo', () => session.openUndo()) } : undefined} busy={!!s.busy || restartBusy}>
-        {!undo ? <Usually time={frame.time?.total} /> : <span />}
-        <Dialog.Root>
-          <Dialog.Trigger className="btn ghost">{t('connect.photo')}</Dialog.Trigger>
-          <Dialog.Portal>
-            <Dialog.Overlay className="overlay" />
-            <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
-              <Dialog.Title asChild><h3>{uart ? t('connect.photo.uart', { label: uart.label }) : pads ? t('connect.photo.pads') : t('connect.photo.title')}</h3></Dialog.Title>
-              <img className="photo" src={frame.photo.src} width={frame.photo.width} height={frame.photo.height} alt={frame.photoAlt} />
-              <Dialog.Description>{uart
-                ? uart.what
-                : pads
-                  ? t('connect.photo.padsLook')
-                  : frame.recovery.cover ? t('connect.photo.lookCover', { what: frame.recovery.button?.what ?? '' }) : t('connect.photo.look', { what: frame.recovery.button?.what ?? '' })}</Dialog.Description>
-              <Dialog.Close className="btn ghost">{t('common.close')}</Dialog.Close>
-            </Dialog.Content>
-          </Dialog.Portal>
-        </Dialog.Root>
-      </Foot>
+      <div className={x.connectFoot}>
+        <Foot back={undo && s.undo.appsBack ? { run: () => { void session.click('undo', () => session.openUndo()); } } : undefined} busy={!!s.busy || restartBusy}>
+          {!undo ? <Usually time={frame.time?.total} /> : <span />}
+          <Dialog.Root>
+            <Dialog.Trigger className={`btn ghost ${x.quietPhoto}`}>{t('connect.photo')}</Dialog.Trigger>
+            <Dialog.Portal>
+              <Dialog.Overlay className="overlay" />
+              <Dialog.Content className="sheet" style={{ width: 'min(640px, calc(100vw - 32px))' }}>
+                <Dialog.Title asChild><h3>{uart ? t('connect.photo.uart', { label: uart.label }) : pads ? t('connect.photo.pads') : t('connect.photo.title')}</h3></Dialog.Title>
+                <img className="photo" src={frame.photo.src} width={frame.photo.width} height={frame.photo.height} alt={frame.photoAlt} />
+                <Dialog.Description>{uart
+                  ? uart.what
+                  : pads
+                    ? t('connect.photo.padsLook')
+                    : frame.recovery.cover ? t('connect.photo.lookCover', { what: frame.recovery.button?.what ?? '' }) : t('connect.photo.look', { what: frame.recovery.button?.what ?? '' })}</Dialog.Description>
+                <Dialog.Close className="btn ghost">{t('common.close')}</Dialog.Close>
+              </Dialog.Content>
+            </Dialog.Portal>
+          </Dialog.Root>
+        </Foot>
+        <div className={x.connectCredits}>
+          <BuiltOn credits={stepCredits(frame.id, frame.credits, undo ? ['boot'] : undefined)} />
+        </div>
+      </div>
     </section>
   );
 }
@@ -810,6 +815,7 @@ export function UndoRemove({ s, session, frame }: P) {
 /** 9 · When something fails: state first, lamp off, rose 8 px status dot, fix, safe way back, details one click away. */
 export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Pick<KilnFrame, 'drivers' | 'help' | 'recoveryHelp'> }) {
   const t = useKilnT();
+  const st = useSetupT();
   const tx = useText();
   const f = s.failure!;
   const [open, setOpen] = useState(false);
@@ -822,7 +828,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
   };
-  const connectNotPicked = f.connectHelp && f.at === 1 && !f.wrote;
+  const connectNotPicked = Boolean(f.connectHelp && f.at === 1 && !f.wrote);
+  const driverGuide = frame?.help.drivers ?? help?.drivers;
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
@@ -830,18 +837,53 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         {connectNotPicked ? t('failure.eyebrow.notPicked') : t('failure.eyebrow.stopped')}
       </p>
       <h2 id="h">{tx(f.title)}</h2>
-      {f.happened && f.fix ? <>
-        {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-        <Note tone={f.wrote ? 'info' : 'ok'} role="status">{tx(f.happened)}</Note>
-        <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
-          <b id="fix-h">{t('failure.fix')}</b>
-          <span>{tx(f.fix)}</span>
-        </div>
-      </> : <p className="lede">{tx(f.body)}</p>}
+      {connectNotPicked && f.happened ? (
+        <>
+          <Note tone="ok" role="status">{tx(f.happened)}</Note>
+          <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
+            <b id="fix-h">{t('failure.whatToDo')}</b>
+            <ol className={x.stepList}>
+              <li>
+                <span className={x.stepNum} aria-hidden="true">1</span>
+                <span>{t('failure.notPicked.step1')}</span>
+              </li>
+              <li>
+                <span className={x.stepNum} aria-hidden="true">2</span>
+                <span>{t('failure.notPicked.step2')}</span>
+              </li>
+              <li>
+                <span className={x.stepNum} aria-hidden="true">3</span>
+                <span>
+                  {driver ?? t('failure.notPicked.step3')}
+                  {driverGuide && (
+                    <>
+                      {' '}
+                      <a className="link" href={driverGuide} target="_blank" rel="noopener">
+                        {st('kit.driver.guide')}
+                      </a>
+                    </>
+                  )}
+                </span>
+              </li>
+            </ol>
+          </div>
+        </>
+      ) : f.happened && f.fix ? (
+        <>
+          {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
+          <Note tone={f.wrote ? 'info' : 'ok'} role="status">{tx(f.happened)}</Note>
+          <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
+            <b id="fix-h">{t('failure.fix')}</b>
+            <span>{tx(f.fix)}</span>
+          </div>
+        </>
+      ) : (
+        <p className="lede">{tx(f.body)}</p>
+      )}
       {recoveryHelp && (
         <Note tone="info" title={recoveryHelp.title}>{recoveryHelp.body}</Note>
       )}
-      <DriverNote os={os} line={driver} guide={frame?.help.drivers ?? help?.drivers} />
+      {!connectNotPicked && <DriverNote os={os} line={driver} guide={driverGuide} />}
       {f.backup && (
         <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
           <BackupDownload backup={f.backup} session={session} stopped />
@@ -851,17 +893,11 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Foot back={null}>
           <span className={x.helpActions}>
             <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
-            {connectNotPicked && (frame?.help.drivers ?? help?.drivers) && (
-              <a className="link" href={frame?.help.drivers ?? help?.drivers} target="_blank" rel="noopener">
-                {t('failure.usbGuide')}
-              </a>
-            )}
-            <TroubleReport />
           </span>
           <span className={x.recoveryActions}>
             {f.wrote && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
             {f.wrote
-              ? <button type="button" className="btn ember" onClick={() => void session.undo()}>{t('common.undoWithBackup')}</button>
+              ? <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
               : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
           </span>
         </Foot>
@@ -869,17 +905,16 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           <ol className="tips">{f.tips.map(([b, tip]) => <li key={b}><b>{tx(b)}</b> {tx(tip)}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && session.canUndo && (
-            <button type="button" className="link" onClick={() => void session.undo()}>{t('common.undoWithBackup')}</button>
+            <button type="button" className="link" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
           {help && <p className="small">{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>
-      {!f.wrote && (
-        <div className={x.footRow}>
-          <Link className={x.quietLink} href="/">{t('wrongFrame.chooseAnother')}</Link>
-        </div>
-      )}
+      <div className={`${x.footRow} ${x.failureFootRow}`}>
+        {!f.wrote && <Link className={x.quietLink} href="/">{t('wrongFrame.chooseAnother')}</Link>}
+        <TroubleReport />
+      </div>
     </section>
   );
 }

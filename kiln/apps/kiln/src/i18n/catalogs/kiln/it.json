@@ -1270,7 +1270,7 @@
   "connect.found.lede": "Non è stato ancora scritto nulla.",
   "connect.found.copying": "Copia e verifica del software originale…",
   "connect.found.auto": "Procede da solo una volta verificata la copia.",
-  "wrongFrame.heading": "Questo è {name}.",
+  "wrongFrame.heading": "Questo è il {name}.",
   "wrongFrame.lede": "Avevi scelto {expected}, quindi Kiln si è fermato prima di modificare nulla. Non è stato scritto nulla.",
   "wrongFrame.detectedOverUsb": "Rilevato via USB",
   "wrongFrame.hasInstaller": "ha il proprio programma di installazione",
@@ -1290,7 +1290,6 @@
   "done.backup.inBrowser": "In questo browser",
   "failure.eyebrow.stopped": "Installazione interrotta",
   "failure.eyebrow.notPicked": "Nessun dispositivo scelto",
-  "failure.usbGuide": "Guida alla configurazione USB",
   "stage.yourOriginal": "Il tuo originale",
   "stage.noCopyYet": "Nessuna copia ancora",
   "stage.newSoftware": "Nuovo software",
@@ -1310,5 +1309,9 @@
   "landing.android.browseAll": "Mostra tutti i dispositivi",
   "landing.android.brandPrefix": "Glassworks",
   "landing.android.brandName": "Kiln",
-  "firing.keepPluggedIn": "Lascialo collegato"
+  "firing.keepPluggedIn": "Lascialo collegato",
+  "failure.whatToDo": "Cosa fare",
+  "failure.notPicked.step1": "Scollega il cavo e collegalo direttamente a questo computer, non tramite un hub.",
+  "failure.notPicked.step2": "Ripeti i passaggi di ripristino sul pannello, poi lascia andare dopo 2 secondi.",
+  "failure.notPicked.step3": "Su Windows o Linux, controlla la configurazione del driver USB se continua a non comparire."
 }

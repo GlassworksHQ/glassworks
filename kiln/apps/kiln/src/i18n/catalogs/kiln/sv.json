@@ -1290,7 +1290,6 @@
   "done.backup.inBrowser": "I den här webbläsaren",
   "failure.eyebrow.stopped": "Installationen stannade",
   "failure.eyebrow.notPicked": "Inget valdes",
-  "failure.usbGuide": "USB-installationsguide",
   "stage.yourOriginal": "Ditt original",
   "stage.noCopyYet": "Ingen kopia ännu",
   "stage.newSoftware": "Ny programvara",
@@ -1310,5 +1309,9 @@
   "landing.android.browseAll": "Visa alla enheter",
   "landing.android.brandPrefix": "Glassworks",
   "landing.android.brandName": "Kiln",
-  "firing.keepPluggedIn": "Låt den vara inkopplad"
+  "firing.keepPluggedIn": "Låt den vara inkopplad",
+  "failure.whatToDo": "Vad du ska göra",
+  "failure.notPicked.step1": "Dra ur kabeln och koppla den direkt till den här datorn, inte via en hubb.",
+  "failure.notPicked.step2": "Upprepa återställningsstegen på panelen och släpp efter 2 sekunder.",
+  "failure.notPicked.step3": "På Windows eller Linux, kontrollera engångsinstallationen av USB-drivrutinen om den fortfarande saknas."
 }

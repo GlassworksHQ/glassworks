@@ -53,7 +53,7 @@ export function AndroidLanding({
     }
     if (await copy(url)) {
       setSent('copied');
-      setTimeout(() => setSent('idle'), 2400);
+      setTimeout(() => { setSent('idle'); }, 2400);
     }
   }
 
@@ -101,7 +101,7 @@ export function AndroidLanding({
               className={`btn ember ${s.ctaBtn}`}
               href={file.href}
               download={file.name}
-              onClick={() => setGot(true)}
+              onClick={() => { setGot(true); }}
             >
               {t('landing.android.get')}
             </a>
@@ -118,7 +118,7 @@ export function AndroidLanding({
               type="button"
               className={`btn ember ${s.ctaBtn}`}
               disabled={!release}
-              onClick={() => setGot(true)}
+              onClick={() => { setGot(true); }}
             >
               {t('landing.android.get')}
             </button>
@@ -146,7 +146,7 @@ export function AndroidLanding({
             <b id="wall-panel-h">{t('landing.android.panelTitle')}</b>
             <p>{t('landing.android.panelBody')}</p>
             <div className={s.panelActions}>
-              <button type="button" className={`btn ghost ${s.panelBtn}`} onClick={() => void sendLink()}>
+              <button type="button" className={`btn ghost ${s.panelBtn}`} onClick={() => { void sendLink(); }}>
                 {sent === 'copied' ? t('landing.android.linkCopied') : t('landing.android.sendLink')}
               </button>
               <button type="button" className={s.quietLink} onClick={onBrowseAll}>

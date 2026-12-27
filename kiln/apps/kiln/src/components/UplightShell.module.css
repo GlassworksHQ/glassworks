@@ -9,29 +9,30 @@
   flex-direction: column;
 }
 
-/* ---- Top header + horizontal step rail (matches Picker.module.css) ----
+/* ---- Top header + horizontal step rail (centered on the page via 3-column grid) ----
    Scoped under .page .top so specificity cleanly beats global .rail / .steps / .sub rules in globals.css. */
 .page .top {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   min-height: 68px;
   padding: 12px 0;
 }
 
 .page .top .topBrand {
-  flex: 1;
+  justify-self: start;
   min-width: 0;
 }
 
 .page .top .topRailNav {
+  justify-self: center;
   position: static;
   top: auto;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 0;
   min-width: 0;
 }
 
@@ -48,8 +49,9 @@
   color: var(--muted);
 }
 
+/* Sub-steps hang beneath the main rail without shifting the main rail vertically */
 .page .top .topRail.hasSub {
-  padding-bottom: 24px;
+  padding-bottom: 0;
 }
 
 .page .top .topRail > li {
@@ -98,7 +100,7 @@
   flex: none;
   background: none;
   border: 0;
-  padding: 2px 0;
+  padding: 0;
   color: var(--muted);
   text-decoration: none;
   cursor: pointer;
@@ -115,11 +117,11 @@
   text-underline-offset: 4px;
 }
 
-/* Sub-steps breadcrumb when inside Set up (App · Wi-Fi · Home Assistant · Shards · Panes · Radio) */
+/* Sub-steps breadcrumb hanging cleanly beneath Set up (App · Wi-Fi · Home Assistant · Shards · Panes · Radio) */
 .page .top .topRail .subTrail {
   position: absolute;
   left: 50%;
-  bottom: 0;
+  top: calc(100% + 10px);
   transform: translateX(-50%);
   display: flex;
   flex-direction: row;
@@ -192,7 +194,7 @@
 }
 
 .page .top .topEnd {
-  flex: 1;
+  justify-self: end;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -221,6 +223,11 @@
 }
 
 @media (max-width: 1180px) {
+  .page .top {
+    display: flex;
+    justify-content: space-between;
+  }
+
   .page .top .topRailNav {
     display: none;
   }
@@ -237,7 +244,7 @@
   grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
   column-gap: clamp(32px, 4.8vw, 68px);
   align-items: start;
-  padding-top: clamp(12px, 2.2vh, 28px);
+  padding-top: 28px;
   padding-bottom: 24px;
 }
 
@@ -268,7 +275,7 @@
 /* ---- Uplight ground styling for screens mounted inside the Uplight shell ----
    Outer section.card dissolves onto the ground (no box wrapping the whole screen);
    inner interactive boxes (forms, status wells, backups, radio lists) wear the 1px glass edge. */
-.col > :global(.card) {
+.page .col > :global(.card) {
   background: none;
   border: 0;
   border-radius: 0;
@@ -277,6 +284,78 @@
   -webkit-backdrop-filter: none;
   gap: 18px;
   flex: 1;
+  --line: color-mix(in srgb, var(--fg) 56%, transparent);
+}
+
+/* One neutral selected language across wizard screens (picker, radio, dashboard cards, pane switches).
+   Blue stays reserved for Glassworks' own screen and Done light; LAN setup page is outside .page so untouched. */
+.page .col > :global(.card) button[role="radio"]:not(:global(.opt))[aria-checked="true"] {
+  background: color-mix(in srgb, var(--fg) 6%, var(--glass));
+  border-color: color-mix(in srgb, var(--fg) 52%, transparent);
+  box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--fg) 32%, transparent);
+}
+
+.page .col > :global(.card) button[role="radio"]:not(:global(.opt))[aria-checked="true"] > span[aria-hidden="true"] {
+  background: var(--fg);
+  border-color: transparent;
+  color: var(--bg);
+}
+
+.page .col > :global(.card) em {
+  color: var(--muted);
+  background: var(--well);
+  border: 1px solid var(--edge);
+}
+
+.page .col :global(.sw:checked) {
+  background: var(--fg);
+}
+
+.page .col :global(.sw:checked::after) {
+  background: var(--bg);
+}
+
+.page .col :global(.pn.on) {
+  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  background: color-mix(in srgb, var(--fg) 4%, var(--glass));
+}
+
+.page .col :global(.wait:not(.bar)),
+.page .col :global(.wait:not(.long):not(.bar)),
+.page .col :global(.hands) {
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+/* Calm scanning hairline on Wi-Fi load (override .wait's card padding/border) */
+.page .col :global(.bar.wait) {
+  display: block;
+  padding: 0;
+  border: 0;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--track);
+  margin-top: -4px;
+}
+
+.page .col :global(.bar.wait > i) {
+  background: var(--muted);
+}
+
+/* Keep primary action visible without scrolling on tall Set up screens like Dashboard */
+.page .col > :global(.card) > :global(.foot) {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  margin-top: auto;
+  padding: 16px 0 12px;
+  border-top: 0;
+  background: linear-gradient(to top, var(--bg) calc(100% - 14px), transparent);
+}
+
+/* Hide the shell's utility Report a problem when Failure renders its own Report a problem in the foot */
+.page:has(:global(.trouble-report)) .utilityFoot :global(.report-problem) {
+  display: none;
 }
 
 .col > :global(.card.err) {
@@ -486,6 +565,7 @@
   }
 
   /* On Uplight phones, let the page scroll calmly instead of squeezing behind a sticky footer bar */
+  .page .col > :global(.card) > :global(.foot),
   .page .col :global(.foot) {
     position: static;
     margin: 12px 0 0;

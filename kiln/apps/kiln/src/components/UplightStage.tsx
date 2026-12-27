@@ -7,7 +7,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
 import { Recovery } from '../recovery/Recovery';
-import type { RecoveryData } from '../recovery/player';
+import type { RecoveryData, RecoveryPose } from '../recovery/player';
 import { DeviceMorphStage } from './DeviceMorphStage';
 import { GlassworksMark } from './Mark';
 import { usePhone } from './Shell';
@@ -128,17 +128,33 @@ export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalI
   );
 }
 
-export function RecoveryStage({ data, lamp, dim = false }: {
+export function RecoveryStage({ data, lamp = {}, dim = false, pose = 'play' }: {
   data: RecoveryData;
   lamp?: LampSpec;
   dim?: boolean;
+  pose?: RecoveryPose;
 }) {
+  const h = Math.max(0, Math.min(1, lamp.height ?? 0.6));
+  const style = { '--h': h.toFixed(3) } as CSSProperties;
   return (
-    <UplightStageFrame lamp={lamp} compact={false}>
+    <div className={`${s.stage} ${s.stageRecovery}`}>
       <div className={`${s.recoveryWrap} ${dim ? s.dim : ''} howto-art`}>
-        <Recovery data={data} />
+        <Recovery
+          data={data}
+          uplight
+          pose={pose}
+          lamp={
+            <div className={s.recoveryLampAnchor} aria-hidden="true">
+              <div className={s.recoveryHairline} />
+              <div
+                className={`uplight-lamp ${s.recoveryLampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
+                style={style}
+              />
+            </div>
+          }
+        />
       </div>
-    </UplightStageFrame>
+    </div>
   );
 }
 
@@ -200,7 +216,7 @@ export function DevicePreviewStage({ frameId, dim = false, off = false, label }:
     const frameCls = `${s.panelFrame} ${aspect === 'square' ? s.square : aspect === 'portrait' ? s.portrait : ''}`;
     return (
       <UplightStageFrame lamp={{ off: true }}>
-        <div className={`${s.panelArea} ${dim ? s.deviceDim : ''}`} role="img" aria-label={label ?? design.name}>
+        <div className={`${s.panelArea} ${s.panelAreaGrounded} ${dim ? s.deviceDim : ''}`} role="img" aria-label={label ?? design.name}>
           <div className={frameCls}>
             <div className={s.panelScreen}>
               {renderSrc && <img className={s.panelRender} src={renderSrc} alt="" />}

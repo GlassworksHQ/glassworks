@@ -1290,7 +1290,6 @@
   "done.backup.inBrowser": "W tej przeglądarce",
   "failure.eyebrow.stopped": "Instalacja zatrzymana",
   "failure.eyebrow.notPicked": "Nic nie wybrano",
-  "failure.usbGuide": "Poradnik konfiguracji USB",
   "stage.yourOriginal": "Twój oryginał",
   "stage.noCopyYet": "Brak kopii",
   "stage.newSoftware": "Nowe oprogramowanie",
@@ -1310,5 +1309,9 @@
   "landing.android.browseAll": "Zobacz wszystkie urządzenia",
   "landing.android.brandPrefix": "Glassworks",
   "landing.android.brandName": "Kiln",
-  "firing.keepPluggedIn": "Zostaw podłączony"
+  "firing.keepPluggedIn": "Zostaw podłączony",
+  "failure.whatToDo": "Co zrobić",
+  "failure.notPicked.step1": "Odłącz kabel i podłącz go bezpośrednio do tego komputera, nie przez hub.",
+  "failure.notPicked.step2": "Powtórz kroki trybu odzyskiwania na panelu i puść po 2 sekundach.",
+  "failure.notPicked.step3": "W systemie Windows lub Linux sprawdź jednorazową konfigurację sterownika USB, jeśli nadal nie widać urządzenia."
 }

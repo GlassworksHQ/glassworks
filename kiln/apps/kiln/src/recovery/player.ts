@@ -148,17 +148,46 @@ export function timeline(f: RecoveryData): Timeline {
 
 export interface Player { draw(t: number): void; play(): void; seek(index: number): void; stop(): void; duration: number; beat(t: number): number }
 
+export type RecoveryPose = 'play' | 'waiting' | 'found' | 'stopped';
+export interface MountOptions {
+  /** Transparent Uplight ground, bottom-aligned to sit directly above the lit line, full-device framing. */
+  uplight?: boolean;
+  /** Static pose matching Connect's non-playing states (Waiting, Found, Nothing found). */
+  pose?: RecoveryPose;
+}
+
 /** Where the camera looks: `f` (pre-zoom) shows at `a` on screen, zoomed `z`; a spotlight of radius `r`, dimming `dim`. */
 interface Cam { f: Mm; a: Mm; z: number; r: number; dim: number }
 
 /** Draws `f` into `svg`. `onBeat` hears which step is playing (for the step chips). */
-export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) => void, words: PlayerWords = PLAYER_WORDS): Player {
+export function mount(
+  svg: SVGSVGElement,
+  f: RecoveryData,
+  onBeat?: (i: number) => void,
+  words: PlayerWords = PLAYER_WORDS,
+  options?: MountOptions,
+): Player {
+  const uplight = Boolean(options?.uplight);
+  const pose: RecoveryPose = options?.pose ?? 'play';
   const W = f.body.w, H = f.body.h;
-  const { k, g } = fit(f);
+  const st = f.stand;
+  const baseFit = fit(f);
   const s = S;
+  let k = baseFit.k;
+  let g = baseFit.g;
+  if (uplight) {
+    const outMm = st ? Math.max(st.depth ?? 0, st.tube?.reach ?? 0) : 0;
+    const wTot = W + (st?.edge === 'right' ? outMm : 0);
+    const hTot = H + (st?.edge === 'bottom' ? outMm : 0);
+    const rawW = C * s * (wTot + hTot);
+    const rawH = SN * s * (wTot + hTot) + f.body.thickness * s * 0.4;
+    // Leave generous vertical clearance above for cover lift / callouts and margin for bottom plugs.
+    const bottomReserve = f.port?.edge === 'bottom' ? 36 : 0;
+    k = Math.min(520 / rawW, (282 - bottomReserve) / rawH);
+    g = Math.min(1, (k * s) / FULL);
+  }
   const u = (mm: number) => mm * k;
   const Wu = u(W), Hu = u(H);
-  const st = f.stand;
   const Du = st ? u(st.depth ?? 0) : 0;
   const Ou = st ? u(Math.max(st.depth ?? 0, st.tube?.reach ?? 0)) : 0;
   const Wx = Wu + (st?.edge === 'right' ? Ou : 0), Hx = Hu + (st?.edge === 'bottom' ? Ou : 0);
@@ -167,7 +196,9 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   const cs = [proj0(0, 0), proj0(Wx, 0), proj0(Wx, Hx), proj0(0, Hx)];
   const xs = cs.map((c) => c[0]), ys = cs.map((c) => c[1]);
   const OX = VB.w / 2 - (Math.min(...xs) + Math.max(...xs)) / 2;
-  const OY = VB.h / 2 + 14 - (Math.min(...ys) + Math.max(...ys) + depth) / 2;
+  const OY = uplight
+    ? VB.h - (f.port?.edge === 'bottom' ? 28 : 16) - (Math.max(...ys) + depth)
+    : VB.h / 2 + 14 - (Math.min(...ys) + Math.max(...ys) + depth) / 2;
   const P = (x: number, y: number): Mm => [OX + C * s * (x - y), OY + SN * s * (x + y)];
   const MX = `matrix(${C * s} ${SN * s} ${-C * s} ${SN * s} ${OX} ${OY})`;
   const R = u(f.body.radius ?? 3);
@@ -363,12 +394,12 @@ export function mount(svg: SVGSVGElement, f: RecoveryData, onBeat?: (i: number) 
   <pattern id="kr-grille" width="${u(7)}" height="${u(7)}" patternUnits="userSpaceOnUse"><rect width="${u(7)}" height="${u(7)}" fill="${M.plate}"/><circle cx="${u(3.5)}" cy="${u(3.5)}" r="${u(2)}" fill="${M.dark}"/></pattern>` : ''}
   <linearGradient id="kr-plugG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${M.plugA}"/><stop offset=".5" stop-color="${M.plugB}"/><stop offset="1" stop-color="${M.plugC}"/></linearGradient>
   <linearGradient id="kr-sweepG" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="${M.sweep}" stop-opacity="0"/><stop offset=".5" stop-color="${M.sweep}" stop-opacity=".09"/><stop offset="1" stop-color="${M.sweep}" stop-opacity="0"/></linearGradient>
-  <radialGradient id="kr-spot" gradientUnits="userSpaceOnUse" cx="${bx}" cy="${by}" r="80"><stop offset=".45" style="stop-color:var(--night)" stop-opacity="0"/><stop offset="1" style="stop-color:var(--night)" stop-opacity=".78"/></radialGradient>
+  <radialGradient id="kr-spot" gradientUnits="userSpaceOnUse" cx="${bx}" cy="${by}" r="80"><stop offset=".45" style="stop-color:var(--${uplight ? 'bg' : 'night'})" stop-opacity="0"/><stop offset="1" style="stop-color:var(--${uplight ? 'bg' : 'night'})" stop-opacity="${uplight ? '.62' : '.78'}"/></radialGradient>
   <radialGradient id="kr-warm" cx=".5" cy=".5" r=".5"><stop offset="0" style="stop-color:var(--ember-b)" stop-opacity=".14"/><stop offset="1" style="stop-color:var(--ember-b)" stop-opacity="0"/></radialGradient>
   <clipPath id="kr-board"><rect x="${u(3)}" y="${u(3)}" width="${Wu - u(6)}" height="${Hu - u(6)}" rx="${R * 0.6}"/></clipPath>
 </defs>
-<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night)"/>
-<ellipse cx="${VB.w / 2}" cy="${VB.h * 0.58}" rx="300" ry="170" fill="url(#kr-warm)"/>
+${uplight ? '' : `<rect width="${VB.w}" height="${VB.h}" style="fill:var(--night)"/>
+<ellipse cx="${VB.w / 2}" cy="${VB.h * 0.58}" rx="300" ry="170" fill="url(#kr-warm)"/>`}
 <g id="kr-all"><g id="kr-zoom">
   ${PORT && !PORT.visible ? plug : ''}
   <g transform="translate(0 ${depth})"><g transform="${MX}"><rect width="${Wu}" height="${Hu}" rx="${R}" fill="${M.caseSide}" style="stroke:var(--s-fg)" stroke-opacity=".16"/></g></g>
@@ -417,33 +448,36 @@ ${uartNote}
 
   // The camera: where it starts, then each move to a close-up, in order. Full-size parts zoom a little
   // around what they look at (a panel); small ones zoom in to full size and put it in the middle.
+  // In Uplight mode on wall panels, keep the entire device framed on the lit line without cropping edges.
   const CEN: Mm = [VB.w / 2, VB.h / 2];
   const zoom = 1 / g;
   const closeUp = (p: Mm, z: number, r: number): Cam => (g < 1 ? { f: p, a: CEN, z: z * zoom, r: r * g, dim: 1 } : { f: p, a: p, z, r, dim: 1 });
   const cam0: Cam = { f: [bx, by], a: [bx, by], z: 1, r: 700, dim: 0 };
   const moves: { span: Span; to: Cam }[] = [];
   if (tl.toUart && header) moves.push({ span: tl.toUart, to: { f: header, a: [320, 185], z: 16 / (k * s), r: 20 * k * s, dim: 1 } });
-  if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
-  if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
-  if (tl.toPort && PORT) {
-    if (pads) {
-      // Frame both the bridged pins and the incoming USB plug/cable with comfortable margin inside 640×400.
-      const rad = (PORT.angle * Math.PI) / 180;
-      const plugTip: Mm = [PORT.at[0] + Math.cos(rad) * 125, PORT.at[1] + Math.sin(rad) * 125];
-      const minX = Math.min(bx, PORT.top[0], plugTip[0]) - 110;
-      const maxX = Math.max(bx, PORT.top[0], plugTip[0]) + 35;
-      const minY = Math.min(by, PORT.top[1], plugTip[1]) - 75;
-      const maxY = Math.max(by, PORT.top[1], plugTip[1]) + 35;
-      const fitZoom = Math.min(1.5, Math.max(0.82, Math.min(VB.w / (maxX - minX), VB.h / (maxY - minY))));
-      const center: Mm = [(minX + maxX) / 2, (minY + maxY) / 2];
-      moves.push({ span: tl.toPort, to: { f: center, a: CEN, z: fitZoom, r: 700, dim: 0 } });
-    } else {
-      const center = BTN && g === 1 ? midpoint([bx, by], PORT.top) : PORT.top;
-      moves.push({ span: tl.toPort, to: closeUp(center, 1.1, 190) });
+  if (!uplight) {
+    if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
+    if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
+    if (tl.toPort && PORT) {
+      if (pads) {
+        // Frame both the bridged pins and the incoming USB plug/cable with comfortable margin inside 640×400.
+        const rad = (PORT.angle * Math.PI) / 180;
+        const plugTip: Mm = [PORT.at[0] + Math.cos(rad) * 125, PORT.at[1] + Math.sin(rad) * 125];
+        const minX = Math.min(bx, PORT.top[0], plugTip[0]) - 110;
+        const maxX = Math.max(bx, PORT.top[0], plugTip[0]) + 35;
+        const minY = Math.min(by, PORT.top[1], plugTip[1]) - 75;
+        const maxY = Math.max(by, PORT.top[1], plugTip[1]) + 35;
+        const fitZoom = Math.min(1.5, Math.max(0.82, Math.min(VB.w / (maxX - minX), VB.h / (maxY - minY))));
+        const center: Mm = [(minX + maxX) / 2, (minY + maxY) / 2];
+        moves.push({ span: tl.toPort, to: { f: center, a: CEN, z: fitZoom, r: 700, dim: 0 } });
+      } else {
+        const center = BTN && g === 1 ? midpoint([bx, by], PORT.top) : PORT.top;
+        moves.push({ span: tl.toPort, to: closeUp(center, 1.1, 190) });
+      }
     }
+    if (tl.toSwitch && SW) moves.push({ span: tl.toSwitch, to: closeUp(SW, 1.1, 150) });
+    if (tl.back) moves.push({ span: tl.back, to: closeUp([bx, by], 1.16, 90) });
   }
-  if (tl.toSwitch && SW) moves.push({ span: tl.toSwitch, to: closeUp(SW, 1.1, 150) });
-  if (tl.back) moves.push({ span: tl.back, to: closeUp([bx, by], 1.16, 90) });
   moves.sort((a, b) => a.span.start - b.span.start);
   const last = moves.length ? moves[moves.length - 1]!.to : cam0;
   moves.push({ span: { start: tl.out - 0.8, end: tl.out }, to: { ...last, a: last.f, z: 1, dim: 0 } });
@@ -481,7 +515,7 @@ ${uartNote}
     svg.querySelectorAll('.kr-halo').forEach((h) => h.setAttribute('opacity', sc && t < coverStart ? '0.8' : '0'));
     if (tl.cover) {
       const c = ease(seg(t, tl.cover.start, tl.cover.end));
-      set('cover', 'transform', `translate(${40 * c} ${-110 * c})`);
+      set('cover', 'transform', `translate(${(uplight ? 24 : 40) * c} ${(uplight ? -68 : -110) * c})`);
       set('cover', 'opacity', (1 - c).toFixed(3));
     }
     const rv = tl.reveal ?? never;
@@ -574,6 +608,65 @@ ${uartNote}
     if (b !== lastBeat) { lastBeat = b; onBeat?.(b); }
   }
 
+  function drawStaticPose(kind: Exclude<RecoveryPose, 'play'>) {
+    // Show the full device standing on the lit line with cover/screws/stand already off.
+    SCREWS.forEach(({ out }, i) => {
+      set('s' + i, 'transform', `translate(${out[0]} ${out[1]})`);
+      set('s' + i, 'opacity', '0');
+    });
+    if (st) set('stand', 'opacity', '0');
+    svg.querySelectorAll('.kr-halo').forEach((h) => { h.setAttribute('opacity', '0'); });
+    if (tl.cover) set('cover', 'opacity', '0');
+    set('sweep', 'x', String(Wu + 40));
+    set('spotRect', 'opacity', '0');
+    set('zoom', 'transform', '');
+    if (uart) {
+      uart.pins.forEach((_, i) => {
+        set('lead' + i, 'opacity', '1');
+        set('lead' + i, 'transform', 'translate(0 0)');
+      });
+      set('uartNote', 'opacity', '0');
+    }
+    const pressed = kind === 'waiting';
+    if (pads) {
+      set('bridge', 'opacity', pressed ? '1' : '0');
+      pads.forEach((_, i) => { set('pad' + i, 'opacity', '0'); });
+      if (resistorText) set('resistor', 'opacity', '0');
+    } else if (BTN) {
+      [0, 1, 2].forEach((i) => {
+        set('r' + i, 'r', ((14 + i * 7) * g).toFixed(1));
+        set('r' + i, 'opacity', pressed && i === 0 ? '0.75' : '0');
+      });
+      const btnEl = $('btn');
+      if (btnEl && 'style' in btnEl) {
+        (btnEl as { style: CSSStyleDeclaration }).style.setProperty('fill', pressed ? 'var(--ember-b)' : M.button);
+      }
+    }
+    if (PORT) {
+      const approached = kind === 'stopped';
+      set('guide', 'd', approached ? 'M8 0H54' : 'M8 0H8');
+      set('guide', 'opacity', approached ? '0.45' : '0');
+      set('portGlow', 'opacity', pressed ? '0.55' : '0');
+      set('click', 'opacity', '0');
+      set('plug', 'transform', `translate(${approached ? '34' : '0'} 0)`);
+      set('plug', 'opacity', '1');
+    }
+    if (CORD) {
+      set('guideC', 'opacity', '0');
+      set('cordGlow', 'opacity', '0');
+      set('cordClick', 'opacity', '0');
+      set('plugC', 'transform', 'translate(0 0)');
+      set('plugC', 'opacity', '1');
+    }
+    if (SW) {
+      set('swGlow', 'opacity', '0');
+      set('swClick', 'opacity', '0');
+    }
+    set('hold', 'opacity', '0');
+    set('ready', 'opacity', '0');
+    set('all', 'opacity', '1');
+  }
+
   let raf = 0;
   let position = 0.5;
   function stop() {
@@ -581,7 +674,7 @@ ${uartNote}
     raf = 0;
   }
   function play() {
-    if (raf) return;
+    if (pose !== 'play' || raf) return;
     const start = performance.now() - position * 1000;
     const loop = (now: number) => {
       position = Math.max(0, (now - start) / 1000) % tl.T;
@@ -591,6 +684,7 @@ ${uartNote}
     raf = requestAnimationFrame(loop);
   }
   function seek(index: number) {
+    if (pose !== 'play') return;
     if (!Number.isInteger(index) || index < 0 || index >= tl.beats.length) return;
     const span = tl.beats.at(index);
     if (!span) return;
@@ -601,6 +695,10 @@ ${uartNote}
     draw(position);
     if (playing) play();
   }
-  draw(position);
+  if (pose !== 'play') {
+    drawStaticPose(pose);
+  } else {
+    draw(position);
+  }
   return { draw, play, stop, seek, duration: tl.T, beat };
 }

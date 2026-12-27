@@ -80,12 +80,21 @@ function wizardStage(
       return <DevicePreviewStage frameId={frame.id} label={frame.name} />;
     }
     const waiting = s.busy === 'connect' || s.loaderRestart?.phase === 'busy';
-    return <RecoveryStage data={frame.recovery} lamp={{ height: waiting ? 0.58 : 0.48 }} />;
+    return (
+      <RecoveryStage
+        data={frame.recovery}
+        pose={waiting ? 'waiting' : 'play'}
+        lamp={{ height: waiting ? 0.68 : 0.56 }}
+      />
+    );
   }
   if (s.screen === 'firing') {
-    const writesLoader = !!frame.recipe.fel.writes;
+    const writesLoader = Boolean(frame.recipe.fel.writes);
     if (isFoundState(s, writesLoader)) {
-      return <RecoveryStage data={frame.recovery} lamp={{ height: 0.82 }} />;
+      if (!connectShowsRecovery) {
+        return <DevicePreviewStage frameId={frame.id} label={frame.name} />;
+      }
+      return <RecoveryStage data={frame.recovery} pose="found" lamp={{ height: 0.92 }} />;
     }
     const overall = s.progress.overall;
     if (s.flow === 'undo') {
@@ -132,9 +141,12 @@ function wizardStage(
   }
   // Error / stopped screen: fire goes out
   if (s.failure?.at === 1 && !s.failure.wrote) {
-    return <RecoveryStage data={frame.recovery} lamp={{ off: true }} dim />;
+    if (!connectShowsRecovery) {
+      return <DevicePreviewStage frameId={frame.id} dim off label={frame.name} />;
+    }
+    return <RecoveryStage data={frame.recovery} pose="stopped" lamp={{ off: true }} dim />;
   }
-  const hasBackup = !!(s.failure?.wrote || s.failure?.backup || s.backup);
+  const hasBackup = Boolean(s.failure?.wrote || s.failure?.backup || s.backup);
   return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasBackup ? 'kept' : 'none'} />;
 }
 
@@ -159,12 +171,18 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const unsupported = chip?.kind === 'bad';
   const stage = wizardStage(s, frame, unsupported, connectShowsRecovery, t);
   const isConnectHowto = !unsupported && !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
+  const foundHandoff = !unsupported && !s.wrongFrame && isFoundState(s, Boolean(frame.recipe.fel.writes));
+  const rawSteps = wizardNav(s, session);
+  // Display-only rail adjustment: keep Connect highlighted on the transient Found screen until Installing begins.
+  const displaySteps = foundHandoff && rawSteps.length >= 3
+    ? rawSteps.map((st, idx) => (idx === 1 ? { ...st, mark: 'now' as const } : idx === 2 ? { ...st, mark: 'todo' as const } : st))
+    : rawSteps;
 
   return (
     <Shell
       bench={bench}
       diagnostic={wizardDiagnostic(s)}
-      steps={wizardNav(s, session)}
+      steps={displaySteps}
       lock={lock}
       level={stackLevel(s)}
       error={s.screen === 'error' || !!s.wrongFrame}

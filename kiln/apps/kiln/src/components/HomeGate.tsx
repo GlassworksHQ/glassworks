@@ -38,7 +38,7 @@ export function HomeGate() {
   if (mode === 'picker') return <Picker />;
   return (
     <AndroidLanding
-      onBrowseAll={() => setMode('picker')}
+      onBrowseAll={() => { setMode('picker'); }}
       initialGot={mode === 'android-got'}
       load={mode === 'android-demo' || mode === 'android-got' ? demoLoad : undefined}
     />

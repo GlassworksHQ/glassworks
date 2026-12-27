@@ -1270,7 +1270,7 @@
   "connect.found.lede": "Rien n’est encore écrit.",
   "connect.found.copying": "Copie et vérification du logiciel d’origine…",
   "connect.found.auto": "Passe à la suite dès que la copie est vérifiée.",
-  "wrongFrame.heading": "Ceci est {name}.",
+  "wrongFrame.heading": "C’est le {name}.",
   "wrongFrame.lede": "Vous aviez choisi {expected}, alors Kiln s’est arrêté avant de modifier quoi que ce soit. Rien n’a été écrit.",
   "wrongFrame.detectedOverUsb": "Détecté en USB",
   "wrongFrame.hasInstaller": "possède son propre installateur",
@@ -1290,7 +1290,6 @@
   "done.backup.inBrowser": "Dans ce navigateur",
   "failure.eyebrow.stopped": "L’installation s’est arrêtée",
   "failure.eyebrow.notPicked": "Aucun appareil choisi",
-  "failure.usbGuide": "Guide USB",
   "stage.yourOriginal": "Votre original",
   "stage.noCopyYet": "Pas encore de copie",
   "stage.newSoftware": "Nouveau logiciel",
@@ -1310,5 +1309,9 @@
   "landing.android.browseAll": "Voir tous les appareils",
   "landing.android.brandPrefix": "Glassworks",
   "landing.android.brandName": "Kiln",
-  "firing.keepPluggedIn": "Laissez-le branché"
+  "firing.keepPluggedIn": "Laissez-le branché",
+  "failure.whatToDo": "Que faire",
+  "failure.notPicked.step1": "Débranche le câble et branche-le directement sur cet ordinateur, sans hub.",
+  "failure.notPicked.step2": "Répète les étapes de récupération sur le panneau, puis relâche après 2 secondes.",
+  "failure.notPicked.step3": "Sous Windows ou Linux, vérifie l’installation unique du pilote USB s’il n’apparaît toujours pas."
 }

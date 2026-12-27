@@ -535,8 +535,148 @@
   flex: 1;
 }
 
-/* ---- YourTurn modal sheet (Uplight: neutral edge, 8 px pulsing amber dot, no amber border) ---- */
+/* ---- Connect bottom row: quiet underlined text links (Back left; muted time + Show me a photo right), credits quietly below ---- */
+.connectFoot {
+  margin-top: auto;
+  padding-top: 16px;
+  display: grid;
+  gap: 10px;
+}
+
+.connectFoot :global(.foot) {
+  position: static;
+  margin: 0;
+  padding: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+}
+
+.connectFoot :global(.foot-main) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  margin-left: auto;
+  gap: 12px 18px;
+}
+
+.connectFoot :global(.foot .btn.back),
+.connectFoot :global(.foot .btn.ghost.quietPhoto),
+.connectFoot .quietPhoto {
+  min-height: 0;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+  font-size: 14.5px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.connectFoot :global(.foot .btn.back:hover),
+.connectFoot :global(.foot .btn.ghost.quietPhoto:hover),
+.connectFoot .quietPhoto:hover {
+  background: transparent;
+  color: var(--fg);
+  border-color: transparent;
+}
+
+.connectFoot :global(.btn.back svg) {
+  display: none;
+}
+
+.connectFoot :global(.usual) {
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.connectCredits {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---- Nothing found (con=3): 3 numbered steps matching c3 ---- */
+.notPickedSteps {
+  display: grid;
+  gap: 10px;
+}
+
+.notPickedSteps > b {
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.stepList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.stepList li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  font-size: 14.5px;
+  line-height: 1.45;
+  color: var(--fg);
+}
+
+.stepNum {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--track);
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.failureFootRow {
+  gap: 10px 20px;
+}
+
+.failureFootRow :global(.trouble-report) {
+  width: auto;
+}
+
+.failureFootRow :global(.trouble-report .report-problem) {
+  min-height: 36px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.failureFootRow :global(.trouble-report .report-problem:hover) {
+  background: none;
+  color: var(--fg);
+}
+
+/* ---- YourTurn modal sheet (Uplight: neutral edge, 8 px pulsing amber dot, no amber wash/border) ---- */
 .turnSheet {
+  background: var(--bg-2) !important;
   border-color: var(--edge) !important;
 }
 
