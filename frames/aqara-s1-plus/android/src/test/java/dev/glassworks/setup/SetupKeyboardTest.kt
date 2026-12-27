@@ -93,4 +93,19 @@ class SetupKeyboardTest {
         setup.render(offline.copy(step = SetupFlow.SIGNIN, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour")))
         assertFalse(shadowOf(keyboard).isSoftInputVisible)
     }
+
+    @Test fun changingStepsDismissesTheKeyboardEvenWhenBothAskForTheHomeAddress() {
+        val online = offline.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI),
+            wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"))
+        setup.render(online)
+        Mockup.idle()
+        SetupEyes.tap(setup, "Type the address instead")
+        val field = SetupEyes.views(setup).filterIsInstance<EditText>().first { it.isShown }
+        typeHere(field)
+        field.append("homeassistant.local")
+        setup.render(online)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+        setup.render(online.copy(step = SetupFlow.HA))
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
 }
