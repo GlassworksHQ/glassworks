@@ -179,9 +179,9 @@ internal fun TileCardView.buildMushroomTemplate() {
     val secondary: TextView = if (multiline) manyLines(ctx, secondaryStyle, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", secondaryStyle).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    // When the lines outgrow the row, snap their baselines from the same origin as wrapped text.
-    // Rounding each line separately puts the second baseline a pixel low at 1.5x (#4721).
-    val stackLines = multiline || (!fixedInfo && primaryHeight + secondaryHeight > 56f)
+    // Theme line heights can cross the row minimum even when only their rounded sum does (#4721).
+    // Keep HA's ordinary single-line layout and the separate boxes in fixed sections rows.
+    val stackLines = multiline || (!fixedInfo && hasCustomLines())
     val primaryLine = if (stackLines) geckoLines(primary, primaryHeight * dp) else null
     val secondaryLine = if (stackLines) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
@@ -194,21 +194,28 @@ internal fun TileCardView.buildMushroomTemplate() {
     }
     fun labelTop(): Float {
         if (vertical) return if (avatarFrame.visibility == GONE) 10 * dp else 56 * dp
-        // A wrapped block starts below the 10 px padding. How much room is left to center a
-        // short one is known only after wrapping, so leave that part to the layout pass.
-        if (multiline) return 10 * dp
-        // A template can hide either line on any update. Center just the lines still on screen.
         val lines = (if (primary.visibility == GONE) 0f else primaryHeight) +
-            (if (secondary.visibility == GONE) 0f else secondaryHeight)
-        return maxOf(0f, (56 - lines) / 2) * dp
+            (if (secondary.visibility == GONE) 0f else secondaryHeight * secondary.lineCount.coerceAtLeast(1))
+        // A short block centers in 56 px even with multiline enabled. Taller ones keep its 10 px padding.
+        return maxOf(if (multiline) 10f else 0f, (56 - lines) / 2) * dp
     }
-    fun exactTop() = (containerMarginPx + labelTop()).toDouble()
-    val labels = (if ((vertical || stackLines) && !fixedInfo) CssLinesColumn(ctx.context).apply {
+    fun exactTop(): Double {
+        val pad = activeCardMod.paddingInsets?.top ?: activeCardMod.paddingDp
+        val lost = if (pad != null && ctx.px(pad) == paddingTop) pad * dp - paddingTop else 0f
+        return ExactOrigin.ofY(this).toDouble() + lost + containerMarginPx + labelTop()
+    }
+    val column = when {
+        fixedInfo -> null
+        stackLines -> CssLinesColumn.FromOrigin(ctx.context)
+        vertical -> CssLinesColumn(ctx.context)
+        else -> null
+    }
+    val labels = (column?.apply {
         // placeInBorder and the row already place the whole pixels. Only the fraction enters the line boxes.
         if (stackLines) originPx = { ExactOrigin.fraction(exactTop()) }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
-    } else LinearLayout(ctx.context)).apply {
+    } ?: LinearLayout(ctx.context)).apply {
         orientation = LinearLayout.VERTICAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
         if (fixedInfo) {
@@ -274,11 +281,7 @@ internal fun TileCardView.buildMushroomTemplate() {
     if (stackLines && !fixedInfo) mushroom?.placeLabels = {
         // The row has already moved by the whole margin. Keep the extra space of a stretched row.
         val start = ExactOrigin.roundHalfUp(exactTop()) - Math.round(containerMarginPx)
-        val extra = when {
-            vertical -> 0
-            multiline -> row.height - labels.height - 2 * linesPad
-            else -> row.height - maxOf(row.minimumHeight, labels.height)
-        }
+        val extra = if (vertical) 0 else row.height - maxOf(row.minimumHeight, labels.height + 2 * linesPad)
         labels.offsetTopAndBottom(start + maxOf(0, extra) / 2 - labels.top)
     }
     if (interactiveIcon) {
@@ -359,6 +362,8 @@ internal fun TileCardView.buildMushroomTemplate() {
     fun refreshAvatar() {
         // template-card.ts renders `ha-tile-icon` only for `icon || picture`: with neither, no shape at all.
         val noIcon = iconName.isBlank() && pictureValue.isBlank()
+        // In the vertical column the icon changes the origin of its sibling, even at the same width.
+        if (vertical && (avatarFrame.visibility == GONE) != noIcon) labels.requestLayout()
         avatarFrame.visibility = if (noIcon) GONE else VISIBLE
         refreshContent()
         // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so

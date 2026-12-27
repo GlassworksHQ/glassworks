@@ -232,6 +232,10 @@ internal fun TileCardView.tileExactCardHeightPx(): Double {
 internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle): Pair<Float, Float> =
     ctx.scaledSp(style.primary.line) * ctx.dp to ctx.scaledSp(style.secondary.line) * ctx.dp
 
+/** A theme can change the line boxes through either font size or line height. */
+internal fun TileCardView.hasCustomLines(): Boolean =
+    cardContext.scaledSp(infoStyle.primary.line) != 22.4f || cardContext.scaledSp(infoStyle.secondary.line) != 14.4f
+
 /**
  * The secondary line's box, whole px. Under a primary, when the lines set the tile's height, it ends where they do
  * together: 33.6 and 21.6 px at 1.5x are 55.2, 55 and not 34 + 22. The tile over them is 153.2 px in a stack, where 154
@@ -239,7 +243,7 @@ internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle): Pair<Float
  */
 internal fun TileCardView.tileSecondaryBoxPx(underPrimary: Boolean): Int {
     val (first, second) = tileLinePx(cardContext, infoStyle)
-    val together = underPrimary && isTile && (verticalInfo || first + second > 56 * cardContext.dp)
+    val together = underPrimary && isTile && (verticalInfo || hasCustomLines())
     return if (together) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
 }
 

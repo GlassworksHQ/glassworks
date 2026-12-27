@@ -39,10 +39,12 @@ internal fun TileCardView.mushroomExactHeightPx(): Float {
  * icon and lines each lost a part of one. For HA's tile only tall labels need this correction.
  */
 internal fun TileCardView.infoLostPx(): Int {
-    if (isTile && (fixedInfoTitle || cardContext.scaledSp(infoStyle.primary.line + infoStyle.secondary.line) <= 56f)) return 0
+    if (isTile && (fixedInfoTitle || !hasCustomLines())) return 0
     val exact = exactHeightPx
     if (exact.isNaN()) return 0
     val by = ExactOrigin.roundHalfUp(exact.toDouble()) - measuredHeight
+    // With no content left the row disappears, including its margins. Only the borders and padding remain.
+    if (mushroom?.row?.let { it.visibility == GONE && it.parent === this } == true) return by
     // More than its sizes can lose: something in it has a height this doesn't know, and the card keeps its own.
     return if (abs(by) > 4) 0 else by
 }
