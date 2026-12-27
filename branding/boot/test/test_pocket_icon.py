@@ -32,9 +32,13 @@ class PocketIconTest(unittest.TestCase):
 
     def test_a_png_at_every_density(self):
         for density, px in app_icon.PNGS.items():
-            with open(os.path.join(app_icon.RES, f"mipmap-{density}", "ic_launcher_pocket.png"), "rb") as f:
+            with open(os.path.join(app_icon.LEGACY_RES, f"mipmap-{density}", "ic_launcher_pocket.png"), "rb") as f:
                 head = f.read(24)
             self.assertEqual((b"\x89PNG", (px, px)), (head[:4], struct.unpack(">II", head[16:24])), density)
+            self.assertFalse(
+                os.path.exists(os.path.join(app_icon.RES, f"mipmap-{density}", "ic_launcher_pocket.png")),
+                f"mipmap-{density}/ic_launcher_pocket.png belongs in src/legacy/res, not src/main/res",
+            )
 
     def test_it_stays_inside_what_android_shows(self):
         x, y, w, h, _ = pocket_icon.PLATE
