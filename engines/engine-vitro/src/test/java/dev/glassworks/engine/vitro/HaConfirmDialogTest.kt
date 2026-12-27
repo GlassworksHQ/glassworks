@@ -16,6 +16,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN
+import dev.glassworks.engine.hideBars
 import dev.glassworks.engine.vitro.cards.ConfirmView
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.data.EntityState
@@ -109,19 +110,20 @@ class HaConfirmDialogTest {
         assertEquals(FLAG_FULLSCREEN, HaConfirmDialog.lastShown!!.window!!.attributes.flags and FLAG_FULLSCREEN)
     }
 
-    @Test fun confirmationKeepsThePhoneHostsVisibleBars() = checkHostBars(status = true, navigation = true)
+    @Test fun confirmationKeepsThePhoneHostsVisibleBars() = checkHostBars(panel = false, status = true, navigation = true)
 
-    @Test fun confirmationKeepsThePanelHostsHiddenBars() = checkHostBars(status = false, navigation = false)
+    @Test fun confirmationKeepsThePanelHostsHiddenBars() = checkHostBars(panel = true, status = false, navigation = false)
 
-    @Test fun confirmationKeepsTheHostsVisibleNavigationBarOnly() = checkHostBars(status = false, navigation = true)
+    @Test fun confirmationHidesPanelBarsEvenWhenTransientNavBarIsVisible() = checkHostBars(panel = true, status = false, navigation = true)
 
-    private fun checkHostBars(status: Boolean, navigation: Boolean) {
+    private fun checkHostBars(panel: Boolean, status: Boolean, navigation: Boolean) {
+        if (panel) activity.window.hideBars()
         activity.hostBarVisibility(status, navigation)
         openAlert()
         val bars = HaConfirmDialog.lastShown!!.window!!.insetsController!!
         val requested = bars.javaClass.getMethod("getRequestedVisibleTypes").invoke(bars) as Int
-        assertEquals(status, requested and WindowInsets.Type.statusBars() != 0)
-        assertEquals(navigation, requested and WindowInsets.Type.navigationBars() != 0)
+        assertEquals(!panel, requested and WindowInsets.Type.statusBars() != 0)
+        assertEquals(!panel, requested and WindowInsets.Type.navigationBars() != 0)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)

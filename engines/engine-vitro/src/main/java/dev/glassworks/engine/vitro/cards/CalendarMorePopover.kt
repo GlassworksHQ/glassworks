@@ -20,6 +20,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -112,7 +113,7 @@ internal class CalendarMorePopover(
             shownCell = null
             open = null
         }
-        window.showAtLocation(cardHost, Gravity.NO_GRAVITY, 0, 0)
+        window.showForPanel(ctx.context) { showAtLocation(cardHost, Gravity.NO_GRAVITY, 0, 0) }
         cardHost.addOnAttachStateChangeListener(this)
         OpenWindows.add(OpenWindows.Window(ctx.context, cardHost, showing = window::isShowing, close = window::dismiss))
     }

@@ -21,7 +21,7 @@ import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
 import dev.glassworks.engine.vitro.cards.asksForInput
-import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
+import dev.glassworks.engine.vitro.cards.showPanelDialog
 import dev.glassworks.engine.vitro.cards.showLightColorInput
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.ActionConfirmation
@@ -98,9 +98,8 @@ class DialogInputTest {
         }
         val dialog = Dialog(panel, android.R.style.Theme_Translucent_NoTitleBar)
         dialog.setContentView(content)
-        dialog.window!!.keepPanelFullscreen(panel)
         dialog.window!!.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-        dialog.show()
+        dialog.showPanelDialog(panel)
         ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
         fun tap() = listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP).forEach {
             touch({ e -> dialog.window!!.callback.dispatchTouchEvent(e) }, it, 200f, 200f)
@@ -132,7 +131,7 @@ class DialogInputTest {
         }
     }
 
-    /** The color input is Android's own dialog, and has no part in the panel's fullscreen ([keepPanelFullscreen]). */
+    /** The color input is Android's own AlertDialog; its touches still go by the activity. */
     @Test
     fun theColorInputsTouchesGoByItToo() {
         val panel = panel()

@@ -11,6 +11,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import android.widget.Space
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -87,7 +88,7 @@ internal class StateTimesTip(private val ctx: VitroCardContext, private val time
                 isOutsideTouchable = true
                 elevation = 4f * ctx.dp
                 setOnDismissListener { popup = null }
-                showAtLocation(time, Gravity.TOP or Gravity.LEFT, x, y)
+                showForPanel(time.context) { showAtLocation(time, Gravity.TOP or Gravity.LEFT, x, y) }
                 OpenWindows.add(OpenWindows.Window(ctx.context, time, showing = ::isShowing, close = ::dismiss))
             }
         }
