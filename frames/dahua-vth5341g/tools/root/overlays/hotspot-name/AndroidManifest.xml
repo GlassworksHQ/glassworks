@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Dahua VTH5341G-W's setup hotspot name: a static resource overlay of one framework string, so Android 8.1's
+     local-only hotspot is called Glassworks_NNNN instead of AndroidShare_NNNN. Android 8.1 applies framework overlays
+     from /vendor/overlay's top level (zygote's idmap scan). Package name does not start with the app's so
+     `pm list packages dev.glassworks.dahua_vth5341g` stays one line. No code, no permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.glassworks.overlay.dahua_vth5341g.hotspotname">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" android:label="Glassworks hotspot name" />
+</manifest>
