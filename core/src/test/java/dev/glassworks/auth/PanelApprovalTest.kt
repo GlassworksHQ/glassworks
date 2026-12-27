@@ -477,15 +477,29 @@ class PanelApprovalTest {
             afterStart = { screen = null }
             add()
             assertEquals(listOf("POST", "DELETE/mine"), writes)
-            assertEquals(1, changes)
+            assertEquals(2, changes)
         }
         Home().apply {
             offer()
-            afterAccept = { screen = PanelApproval.Window { changes++ } }
+            val first = requireNotNull(screen)
+            afterAccept = { screen = PanelApproval.Window { error("the new screen heard the previous add") } }
             add()
-            assertEquals(1, changes)
+            assertEquals(2, changes)
+            assertEquals(null, first.notice)
             assertEquals(null, screen!!.notice)
         }
+    }
+
+    @Test fun aDifferentDeviceReportedAfterBackReachesTheWindowThatAcceptedTheAdd() = with(Home()) {
+        identity = other
+        offer()
+        val first = requireNotNull(screen)
+        afterAccept = { screen = null }
+        add()
+        assertEquals("Garden <light>", (first.notice as PanelApproval.Notice.Different).entry)
+        assertTrue(html().contains("Garden &lt;light&gt;"))
+        assertEquals(null, gate.begin("again", host, site.base))
+        assertEquals(listOf("POST", "POST/mine"), writes)
     }
 
     @Test fun aSubscriptionDoesNotPreventReadingBackTheNewEntry() = with(Home()) {

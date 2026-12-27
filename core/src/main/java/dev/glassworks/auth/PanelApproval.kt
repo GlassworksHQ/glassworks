@@ -155,7 +155,8 @@ internal class PanelApproval(
                 invite != null && pending(g) -> PanelPage.State.OFFER
                 else -> PanelPage.State.MANUAL
             }
-            if (offer != null && window() === g.attempt.screen) {
+            if (offer != null) {
+                // Back closes the offer, but the screen that accepted it may still need the entry's name.
                 g.attempt.screen.show(g.entry?.let { Notice.Different(it) })
             }
         }

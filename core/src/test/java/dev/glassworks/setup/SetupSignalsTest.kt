@@ -64,7 +64,11 @@ class SetupSignalsTest {
         }
     }
 
-    @Test fun backAndContinueKeepTheRemovalWarningButCloseTheInvitation() {
+    @Test fun backAndContinueKeepTheRemovalWarningButCloseTheInvitation() = backAndContinue(late = false)
+    @Test fun continueShowsTheRemovalWarningThatArrivedAfterBack() = backAndContinue(late = true)
+    @Test fun addingTheRightPanelAfterBackShowsNoWarning() = backAndContinue(late = true, different = false)
+
+    private fun backAndContinue(late: Boolean, different: Boolean = true) {
         val marker = Any()
         val controller = Robolectric.buildActivity(Activity::class.java).setup()
         val activity = controller.get()
@@ -83,21 +87,53 @@ class SetupSignalsTest {
             refresh()
             val qr = requireNotNull(SetupSignals.invitation)
             assertTrue(qr.atSteps)
-            qr.show(PanelApproval.Notice.Different("Garden light"))
+            fun result() = qr.show(if (different) PanelApproval.Notice.Different("Garden light") else null)
+            qr.show(PanelApproval.Notice.Working)
+            if (!late) result()
             refresh()
-            assertTrue(shown("Garden light").isNotEmpty())
+            assertEquals(!late && different, shown("Garden light").isNotEmpty())
             assertTrue(screen.back())
             assertEquals(null, SetupSignals.invitation)
             refresh()
+            if (late) result()
+            refresh()
             assertTrue(shown("Continue").single().performClick())
             refresh()
-            assertTrue(shown("Garden light").isNotEmpty())
+            assertEquals(different, shown("Garden light").isNotEmpty())
             assertEquals(null, SetupSignals.invitation)
             screen.finish {}
             assertEquals(null, SetupSignals.differentEntry(marker))
         } finally {
             SetupSignals.screen(marker, ApprovalStep.END)
             controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun aResultAfterBackCannotFollowSomeoneToAnotherCodeHomeOrSetup() {
+        val marker = Any()
+        val other = Any()
+        val away = PanelApproval.Notice.Different("Garden light")
+        for (leave in listOf<() -> Unit>(
+            { SetupSignals.screen(marker, ApprovalStep.CODE) },
+            { SetupSignals.screen(other, ApprovalStep.CODE) },
+            { SetupSignals.otherHome() },
+            { SetupSignals.screen(marker, ApprovalStep.END) },
+        )) {
+            try {
+                SetupSignals.screen(marker, ApprovalStep.CODE)
+                val qr = requireNotNull(SetupSignals.invitation)
+                SetupSignals.screen(marker, ApprovalStep.STEPS)
+                qr.show(PanelApproval.Notice.Working)
+                SetupSignals.screen(marker, ApprovalStep.AWAY)
+                leave()
+                qr.show(away)
+                assertEquals(null, SetupSignals.differentEntry(marker))
+                assertEquals(null, SetupSignals.differentEntry(other))
+                assertEquals(null, SetupSignals.invitation?.notice)
+            } finally {
+                SetupSignals.screen(marker, ApprovalStep.END)
+                SetupSignals.screen(other, ApprovalStep.END)
+            }
         }
     }
 

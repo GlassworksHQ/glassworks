@@ -24,6 +24,8 @@ object SetupSignals {
     @Volatile internal var invitation: PanelApproval.Window? = null
         private set
 
+    /** Back ends permission to add. The result of a tap already accepted still belongs to this setup. */
+    private var closed: PanelApproval.Window? = null
     private var removal: String? = null
 
     @Synchronized internal fun differentEntry(marker: Any) = removal.takeIf { owner === marker }
@@ -35,17 +37,21 @@ object SetupSignals {
                 if (owner === marker && invitation?.atSteps == false) return
                 if (owner !== marker) removal = null
                 owner = marker
+                closed = null
                 invitation = PanelApproval.Window(::notice)
             }
             ApprovalStep.STEPS -> invitation?.atSteps = true
-            ApprovalStep.AWAY -> invitation = null
+            ApprovalStep.AWAY -> invitation?.let {
+                closed = it
+                invitation = null
+            }
             ApprovalStep.END -> forgetApproval()
         }
     }
 
     /** The add finishes on a worker. A result from a closed invitation mustn't reach the next setup. */
     @Synchronized private fun notice(window: PanelApproval.Window) {
-        if (window !== invitation) return
+        if (window !== invitation && window !== closed) return
         removal = (window.notice as? PanelApproval.Notice.Different)?.entry
         changed()
     }
@@ -53,6 +59,7 @@ object SetupSignals {
     private fun forgetApproval() {
         owner = null
         invitation = null
+        closed = null
         removal = null
     }
 
