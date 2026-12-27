@@ -38,4 +38,23 @@ describe('Dahua VTH5341G-W provisioning & Undo', () => {
     expect(res.inRecovery).toBeUndefined();
     expect(panel.loaderRebootQueued).toBe(false);
   });
+
+  it('treats Magisk-masked Dahua packages (Unknown package) cleanly during Undo', async () => {
+    const panel = new FakeVthAndroid();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const origRun = panel.run.bind(panel);
+    panel.run = async (cmd: string) => {
+      if (cmd.startsWith('pm enable ')) {
+        return { out: `Error: java.lang.IllegalArgumentException: Unknown package: ${cmd.slice('pm enable '.length)}`, code: 1 };
+      }
+      return origRun(cmd);
+    };
+    const details: string[] = [];
+    const res = await unprovision(panel, (_step, detail) => { if (detail) details.push(detail); }, async () => {}, 5000, { rebootToLoader: true });
+    expect(res.app).toBe('removed');
+    expect(res.inRecovery).toBe(true);
+    expect(panel.debloatModulePresent).toBe(false);
+    expect(details.some((d) => d.includes('masked'))).toBe(true);
+    expect(details.some((d) => d.includes('skip/err'))).toBe(false);
+  });
 });

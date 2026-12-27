@@ -106,7 +106,12 @@ export async function unprovision(
   await r.try(`su -c "rm -rf ${DEBLOAT_MODULE_DIR} ${OVERLAYS_MODULE_DIR}"`);
   for (const pkg of [...VENDOR_APPS].reverse()) {
     const res = await p.run(`pm enable ${pkg}`);
-    r.detail(`${res.out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
+    const label = res.out.includes(`Package ${pkg} new state: enabled`)
+      ? 'enabled  '
+      : /Unknown package/i.test(res.out)
+        ? 'masked   '
+        : 'skip/err ';
+    r.detail(`${label} ${pkg}`);
   }
   if (options.rebootToLoader) {
     const reboot = await p.run('su -c "sync; (nohup sh -c \'sleep 1; svc power reboot loader || reboot loader\' >/dev/null 2>&1 < /dev/null &)"');
