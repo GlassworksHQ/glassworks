@@ -48,10 +48,8 @@ import dev.glassworks.ui.Inter
  */
 class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config), HidesItself {
     private val words = Words()
-    private val alert: LinearLayout
-    private var stopWaiting: (() -> Unit)? = null
 
-    /** Whether the wrapper occupies a slot, including the initial empty cell in a section. */
+    /** Whether there's a comparison to show. */
     override var wantsToShow = false
         private set
     override var onWantsToShow: ((snap: Boolean) -> Unit)? = null
@@ -60,7 +58,7 @@ class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: 
         dropSurface()
         val info = ctx.theme.color("info-color")
         // `ha-alert` without a title is left to right on any page.
-        alert = LinearLayout(ctx.context).apply {
+        val row = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
@@ -75,28 +73,8 @@ class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: 
                 setGuardedClickListener { compare(CompareMode.NONE) }
             }, LinearLayout.LayoutParams(ctx.px(36f), ctx.px(36f)))
         }
-        addView(alert, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         visibility = View.GONE
-    }
-
-    /**
-     * In a grid section the alert starts hidden but hui-card's wrapper is still present. Its empty auto row
-     * keeps the grid gap until hui-card gets a new hass or the comparison changes visibility. A visibility
-     * condition on the wrapper still applies. Only listen for the first change.
-     */
-    internal fun keepInitialGridCell() {
-        alert.visibility = View.GONE
-        visibility = View.VISIBLE
-        wantsToShow = true
-        stopWaiting = ctx.store.subscribeAny {
-            ctx.main.post { if (stopWaiting != null) appear(false) }
-        }
-        track { endWait() }
-    }
-
-    private fun endWait() {
-        stopWaiting?.invoke()
-        stopWaiting = null
     }
 
     /**
@@ -111,7 +89,7 @@ class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: 
     override fun show(d: EnergyData) {
         val other = d.compared
         if (other == null) {
-            if (stopWaiting == null) appear(false)
+            appear(false)
             return
         }
         appear(true)
@@ -132,8 +110,6 @@ class EnergyCompareCardView internal constructor(ctx: VitroCardContext, config: 
     }
 
     private fun appear(shown: Boolean) {
-        endWait()
-        if (shown) alert.visibility = View.VISIBLE
         if (wantsToShow == shown) return
         wantsToShow = shown
         onWantsToShow?.let { return it(true) }

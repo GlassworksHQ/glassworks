@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, islandLoad, MAX_ISLAND_AREA, MAX_ISLAND_LOAD, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchSlots, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, islandLoad, MAX_ISLAND_AREA, MAX_ISLAND_LOAD, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { devicePlan, heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -183,6 +183,31 @@ test('a screen holds so much island work at most: Bubble Card and mini-media-pla
   assert.ok(islandLoad(stack) > MAX_ISLAND_LOAD);
   assert.deepEqual(plan([stack, ...native.slice(1, 3)], { groupBy: () => '' }).flatMap((b) => b.cases).sort(), ['c-01', 'c-02', 'stack']);
   for (const bad of [NaN, 0, -1]) assert.throws(() => plan([], { maxIslandLoad: bad }), /maxIslandLoad/);
+});
+
+test('only panels asking for a transition change, with one slot before and after', () => {
+  const panels = aliasTransitions(loadCases(corpusDir).filter((c) => c.panel));
+  const plan = (cases) => planBatches(cases, { heightOf: () => 100 });
+  const plain = plan(panels.map(({ transition, ...c }) => c));
+  const screens = plan(panels);
+  const byId = new Map(panels.map((c) => [c.id, c]));
+  assert.equal(screens.length, plain.length);
+  assert.ok(panels.some((c) => c.transition));
+  assert.ok(panels.some((c) => !c.transition));
+  for (const [i, batch] of screens.entries()) {
+    const c = byId.get(batch.cases[0]);
+    const noCards = () => assert.fail('a panel never counts individual cards');
+    assert.deepEqual(batchSlots(batch, c, noCards, noCards), { expectSlots: 1, expectBefore: c.transition ? 1 : null });
+    if (!c.transition) {
+      assert.deepEqual(batch, plain[i], c.id);
+      continue;
+    }
+    assert.deepEqual(batch.transition, c.transition.states, c.id);
+    assert.deepEqual(batch.fixture, plain[i].fixture, c.id);
+    for (const engine of ['web', 'vitro']) {
+      assert.deepEqual(fixtureForEngine(batch, engine).states, batch.fixture.states, c.id);
+    }
+  }
 });
 
 test('the corpus loses no case and draws none twice for its island work', () => {

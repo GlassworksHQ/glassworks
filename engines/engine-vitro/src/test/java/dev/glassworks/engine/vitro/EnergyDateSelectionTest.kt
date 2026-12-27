@@ -377,26 +377,7 @@ class EnergyDateSelectionTest {
         }
     }
 
-    @Test
-    fun anEmptyCompareCellKeepsOneGridGapUntilTheFirstStateChange() {
-        val owner = VitroView(activity, ctx.store, android.graphics.Color.BLACK)
-        owner.useTestSession(haConfig = { JSONObject().put("time_zone", "America/Chicago") }, callWs = ::answer, now = { now })
-        val view = JSONObject("""{"type":"sections","sections":[{"type":"grid","cards":[
-            {"type":"energy-compare"},
-            {"type":"energy-compare","visibility":[{"condition":"state","entity":"light.a","state":"off"}]},
-            {"type":"energy-date-selection"}
-        ]}]}""")
-        owner.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
-        activity.setContentView(owner)
-        idle()
-        val picker = all(owner).filterIsInstance<EnergyDateSelectionCardView>().single()
-        assertEquals("one empty row, the other card hidden by its condition", px(8f), picker.top)
-        ctx.store.putLocal(EntityState("light.unrelated", "on", emptyMap()))
-        idle()
-        assertEquals("hui-card checked the comparison's hidden attribute", 0, picker.top)
-    }
-
-    /** Dismissing a comparison hides its section. The card still follows its collection (connectedWhileHidden). */
+    /** A section of only the compare card is hidden with it, and the card still follows its collection (`connectedWhileHidden`). */
     @Test
     fun theComparisonComesBackInASectionOfItsOwnThatItHides() {
         fun section(vararg cards: String) = JSONObject().put("type", "grid").put("cards", JSONArray().also { a -> cards.forEach { a.put(JSONObject(it)) } })
@@ -414,8 +395,7 @@ class EnergyDateSelectionTest {
             val picker = all(owner).filterIsInstance<EnergyDateSelectionCardView>().single()
             val card = all(owner).filterIsInstance<EnergyCompareCardView>().single()
             val cell = generateSequence(card.parent) { it.parent }.filterIsInstance<HaGridLayout>().first()
-            assertEquals("the initial empty section still has a grid cell", View.VISIBLE, cell.visibility)
-            assertEquals(0, cell.height)
+            assertEquals("the section isn't there without a comparison", View.GONE, cell.visibility)
             for (time in 1..2) {
                 tap(menu(picker), "Compare data")
                 assertTrue("$time: the card and its section are there", card.isShown && cell.isShown && card.height > 0)

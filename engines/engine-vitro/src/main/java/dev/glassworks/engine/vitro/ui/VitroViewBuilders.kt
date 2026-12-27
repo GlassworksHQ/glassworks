@@ -17,7 +17,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.EnergyCompareCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
@@ -517,7 +516,6 @@ internal fun VitroView.buildSection(
             planned.columns,
         )
         val built = buildCard(card, ctx, fillViewport = false, layout = "grid", islandGrid = islandGrid)
-        if (built is EnergyCompareCardView) built.keepInitialGridCell()
         val inIsland = collapsible && !islandAnswered && islandsIn(built).isNotEmpty()
         // A card that failed to build takes hui-error-card's size (its grid_options still apply), as in HA: never what
         // the card answered in its island before (IslandCardSizes, by its config), which isn't the error card's.
