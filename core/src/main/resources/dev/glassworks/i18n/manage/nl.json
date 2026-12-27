@@ -369,8 +369,6 @@
   "manage.shards.abi": "Hij bevat geen native code voor dit paneel.",
   "manage.shards.available": "Versie {version} is beschikbaar.",
   "manage.shards.busy": "Er wordt al een andere shard geüpload of gedownload. Probeer het opnieuw als dat klaar is.",
-  "manage.shards.codeLabel": "{name} installeren",
-  "manage.shards.codeUpdate": "{name} bijwerken",
   "manage.shards.cut": "Het uploaden is niet afgerond. Probeer het opnieuw.",
   "manage.shards.expired": "Het installatiescherm is verlopen. Haal het pakket opnieuw op.",
   "manage.shards.failed": "De shard kon niet worden geïnstalleerd. Probeer het opnieuw.",
