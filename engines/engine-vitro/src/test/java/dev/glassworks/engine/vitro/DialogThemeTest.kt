@@ -24,7 +24,14 @@ import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
+import dev.glassworks.engine.vitro.cards.DateRangePicker
 import dev.glassworks.engine.vitro.cards.DialogSurface
+import dev.glassworks.engine.vitro.cards.MoreInfoUpdateView
+import dev.glassworks.engine.vitro.cards.PickerPlacement
+import dev.glassworks.engine.vitro.cards.VacuumCleanAreasView
+import dev.glassworks.engine.vitro.energy.DateRangeSelection
+import dev.glassworks.engine.vitro.panels.TargetPickerItems
+import dev.glassworks.engine.vitro.panels.TargetPickerView
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.cards.UpdateBackupDialog
 import dev.glassworks.engine.vitro.data.EntityState
@@ -109,7 +116,7 @@ class DialogThemeTest {
     /** [root]'s dialog is drawn in [theme]: its surface, its corners and its title. */
     private fun assertDrawn(what: String, theme: ResolvedTheme, root: View, corners: Float) {
         val seen = all(root)
-        val surface = seen.mapNotNull { it.background as? GradientDrawable }.filter { it.color?.defaultColor == dialogSurface(theme) }
+        val surface = seen.mapNotNull { it.background as? GradientDrawable }.filter { it.color?.defaultColor == dialogSurface(theme, wide = true) }
         assertTrue("$what: its surface", surface.isNotEmpty())
         assertEquals("$what: its corners", corners, surface.first().let { it.cornerRadii?.first() ?: it.cornerRadius })
         assertTrue("$what: its text", seen.filterIsInstance<TextView>().any { it.currentTextColor == theme.primaryTextColor })
@@ -131,22 +138,22 @@ class DialogThemeTest {
     @Test fun onlyARealSurfaceBlurHidesTheDashboard() {
         for (css in listOf(null, "none", "", "saturate(2)", "blur()", "blur(0.0px)", "blur(-1px)", "blur(4)",
             "blur(4px) contrast(bad)", "blur(3px", "blu blur(0px)r(3px)", "blur(4px) blur(calc(0 * garbage))")) {
-            assertEquals(css, 0x80FFFFFF.toInt(), dialogSurface(glass(css)))
+            assertEquals(css, 0x80FFFFFF.toInt(), dialogSurface(glass(css), wide = true))
         }
         for (css in listOf("blur(12px)", "BLUR(.5rem)", "blur(2px) saturate(170%)", "var(--popup) blur(calc(0 * var(--ha-space-1)))")) {
-            assertEquals(css, 0xFF808080.toInt(), dialogSurface(glass(css)))
+            assertEquals(css, 0xFF808080.toInt(), dialogSurface(glass(css), wide = true))
         }
     }
 
     @Test fun evenAClearSurfaceHasAnOpaqueBaseInBothModes() {
         val blur = "blur(5px)"
-        assertEquals(0xFF123456.toInt(), dialogSurface(glass(blur, "#123456")))
-        assertEquals(0xFF02060B.toInt(), dialogSurface(glass(blur, "transparent", "#02060b", wallpaper = "url(/local/photo.jpg)")))
-        assertEquals(0xFFEEEEEE.toInt(), dialogSurface(glass(blur, "transparent", "#eeeeee", wallpaper = "linear-gradient(red, blue)", dark = false)))
-        assertEquals(0xFF334455.toInt(), dialogSurface(glass(blur, "transparent", wallpaper = "#334455")))
-        assertEquals(0xFF111111.toInt(), dialogSurface(glass(blur, "transparent", "transparent")))
-        assertEquals(0xFFFAFAFA.toInt(), dialogSurface(glass(blur, "transparent", "transparent", dark = false)))
-        assertEquals(0xFF010101.toInt(), dialogSurface(glass(blur, "rgba(255, 255, 255, 0.004)")))
+        assertEquals(0xFF123456.toInt(), dialogSurface(glass(blur, "#123456"), wide = true))
+        assertEquals(0xFF02060B.toInt(), dialogSurface(glass(blur, "transparent", "#02060b", wallpaper = "url(/local/photo.jpg)"), wide = true))
+        assertEquals(0xFFEEEEEE.toInt(), dialogSurface(glass(blur, "transparent", "#eeeeee", wallpaper = "linear-gradient(red, blue)", dark = false), wide = true))
+        assertEquals(0xFF334455.toInt(), dialogSurface(glass(blur, "transparent", wallpaper = "#334455"), wide = true))
+        assertEquals(0xFF111111.toInt(), dialogSurface(glass(blur, "transparent", "transparent"), wide = true))
+        assertEquals(0xFFFAFAFA.toInt(), dialogSurface(glass(blur, "transparent", "transparent", dark = false), wide = true))
+        assertEquals(0xFF010101.toInt(), dialogSurface(glass(blur, "rgba(255, 255, 255, 0.004)"), wide = true))
     }
 
     @Test fun theSheetHasItsOwnFilterThenFallsBackToTheDialog() {
@@ -160,8 +167,53 @@ class DialogThemeTest {
         assertEquals(0xFF808080.toInt(), drawn(glass(null, sheet = blur), false))
         assertEquals(0xFF808080.toInt(), drawn(glass(blur), false))
         assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "none"), false))
-        assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "blur(bad)"), false))
+        for (invalid in listOf("initial", "unset", "blur(bad)", "var(--missing)")) {
+            assertEquals(invalid, 0xFF808080.toInt(), drawn(glass(blur, sheet = invalid), false))
+        }
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "blur(0px)"), false))
         assertEquals(0xFF800000.toInt(), drawn(glass(blur, sheetColor = "rgba(255,0,0,0.5)"), false))
+    }
+
+    @Test fun otherFilterFunctionsAndLengthUnitsStillGiveABlur() {
+        for (css in listOf("blur(+10px)", "blur(1vw)", "blur(calc(12px))", "blur(1cm) blur(calc(4px * 0))",
+            "blur(2px) opacity(90%) invert(1) sepia() hue-rotate(-10deg)", "drop-shadow(1px 2px red) blur(2px)")) {
+            assertEquals(css, 0xFF808080.toInt(), dialogSurface(glass(css), wide = true))
+        }
+        for (css in listOf("blur(2px) unknown(3)", "blur(1not)", "blur(calc(0px))", "blur(calc(4px * 0))", "blur(10px) garbage")) {
+            assertEquals(css, 0x80FFFFFF.toInt(), dialogSurface(glass(css), wide = true))
+        }
+    }
+
+    @Test fun aTranslucentPageLiesOverThePrimaryBackgroundOnce() {
+        val blur = "blur(5px)"
+        assertEquals(0xFF1018A0.toInt(), dialogSurface(glass(blur, "transparent", "#203040", wallpaper = "rgba(0,0,255,0.5)"), wide = true))
+        assertEquals(0xFF080888.toInt(), dialogSurface(glass(blur, "transparent", "rgba(0,0,255,0.5)"), wide = true))
+    }
+
+    @Test fun updateAndVacuumFootersUseTheBottomSheetColor() {
+        val ctx = testContext(activity, theme = glass(null, sheet = "blur(4px)", sheetColor = "rgba(255,0,0,0.5)"))
+        val update = MoreInfoUpdateView(ctx, "update.device", wide = false) {}
+        val vacuum = VacuumCleanAreasView(ctx, "vacuum.cleaner", false, {}) {}
+        assertEquals(0xFF800000.toInt(), (update.footer.background as GradientDrawable).color!!.defaultColor)
+        val layers = vacuum.footer.background as android.graphics.drawable.LayerDrawable
+        assertEquals(0xFF800000.toInt(), (layers.getDrawable(0) as GradientDrawable).color!!.defaultColor)
+    }
+
+    @Test fun pickersUseTheSheetColorOnlyInSheetMode() {
+        val ctx = testContext(activity, theme = glass(null, sheet = "blur(4px)", sheetColor = "rgba(255,0,0,0.5)"))
+        val day = LocalDate.of(2026, 12, 24)
+        val days = DateRangeSelection(day, day, java.time.DayOfWeek.MONDAY, day)
+        val picker = DateRangePicker(ctx, View(activity), PickerPlacement(), emptyList(), days, {}, { _, _ -> }, {})
+        val inputs = TargetPickerItems.Inputs(emptyMap(), JSONObject(), JSONObject(), JSONObject(), JSONObject(),
+            org.json.JSONArray(), emptyMap(), { key, _ -> key })
+        for (sheet in listOf(true, false)) {
+            val date = picker.Layer(sheet, false).getChildAt(0)
+            val target = TargetPickerView(ctx, sheet, null, { inputs }, { _, _ -> }, {}).sheetSurface
+            for (surface in listOf(date, target)) {
+                val color = (surface.background as GradientDrawable).color!!.defaultColor
+                if (sheet) assertEquals(0xFF800000.toInt(), color) else assertNotEquals(0xFF800000.toInt(), color)
+            }
+        }
     }
 
     @Test fun anOpenDialogKeepsItsSurfaceAndTheNextUsesTheNewTheme() {
@@ -224,7 +276,7 @@ class DialogThemeTest {
         open("Both", dark = false, view = "Night")
         tap()
         assertDrawn("light", resolved("Both", dark = false), HaConfirmDialog.lastView!!, corners = 24f)
-        assertEquals(0xFFFAFBFC.toInt(), dialogSurface(resolved("Both", dark = false)))
+        assertEquals(0xFFFAFBFC.toInt(), dialogSurface(resolved("Both", dark = false), wide = true))
         HaConfirmDialog.lastShown!!.dismiss(); HaConfirmDialog.forget()
         open("Both", dark = true, view = null, card = """"theme": "Page",""")
         tap()

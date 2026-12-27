@@ -148,20 +148,21 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
 internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 
 /** Keep dashboard text from showing through a surface that HA would blur (#4648). */
-internal fun dialogSurface(theme: ResolvedTheme, wide: Boolean = true): Int {
+internal fun dialogSurface(theme: ResolvedTheme, wide: Boolean, unfiltered: Int? = null): Int {
     val vars = theme.vars
     val dialog = ThemeResolver.parseColor(vars["ha-dialog-surface-background"])
         ?: ThemeResolver.parseColor(vars["card-background-color"])
         ?: theme.plainCardColor
-    val filter = if (wide) null else vars["ha-bottom-sheet-surface-backdrop-filter"]
-    if (!BackdropFilter.hasBlur(filter ?: vars["ha-dialog-surface-backdrop-filter"])) return dialog
+    val sheetBlur = if (wide) null else BackdropFilter.hasBlur(vars["ha-bottom-sheet-surface-backdrop-filter"])
+    if ((sheetBlur ?: BackdropFilter.hasBlur(vars["ha-dialog-surface-backdrop-filter"])) != true) return unfiltered ?: dialog
     val surface = if (wide) dialog else ThemeResolver.parseColor(vars["ha-bottom-sheet-surface-background"]) ?: dialog
     if (Color.alpha(surface) == 255) return surface
 
     // A picture or gradient has the theme's page color underneath. Even that color can be transparent.
-    val page = (theme.background as? ThemeBackground.Solid)?.color ?: theme.color("primary-background-color")
     val base = ThemeDefaults.color("primary-background-color", theme.dark)!!
-    return ThemeResolver.over(surface, ThemeResolver.over(page, base))!!
+    val primary = ThemeResolver.over(theme.color("primary-background-color"), base)
+    val page = (theme.background as? ThemeBackground.Solid)?.takeIf { theme.backgroundCss != null }
+    return ThemeResolver.over(surface, if (page == null) primary else ThemeResolver.over(page.color, primary))!!
 }
 
 /**
