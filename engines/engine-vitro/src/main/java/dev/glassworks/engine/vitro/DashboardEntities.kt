@@ -17,8 +17,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
  * switches ask HA for nothing and wait for no snapshot. On a cold dashboard open (or switching to a disjoint
  * dashboard), however, the active view's own entities (plus sidebar items and runtime lookups) go out first, and the
  * remaining views' `subscribe_entities` waits until:
- * - the active view finishes building, draws its final frame, and settles ([USABLE_SETTLE_MS]) on an authenticated
- *   connection, OR
+ * - the active view finishes building and commits its final layout/draw frame on an authenticated connection, OR
  * - the user switches to another view (asks immediately, with the tapped view's entities prioritized first), OR
  * - the page leaves the dashboard for History/Logbook/fallback while the client is live (releases immediately), OR
  * - [HARD_LIMIT_MS] passes since authentication (or deferral when already authenticated).
@@ -416,8 +415,12 @@ internal class DashboardEntities(
     }
 
     companion object {
-        /** Quiet settle after the active view's final draw frame (past Clarity's 500 ms free window). */
-        internal const val USABLE_SETTLE_MS = 600L
+        /**
+         * Extra settle after the active view's final layout/draw frame before releasing other views' entities.
+         * Measured on the emulator (50/200 ms RTT): 0 ms (releasing right after the final draw frame commits)
+         * preserves first-view usable time while avoiding the +196 ms blank wait a 600 ms delay added to a 0.3 s tap.
+         */
+        internal const val USABLE_SETTLE_MS = 0L
 
         /** Upper bound on deferring other views' entities after authentication if the active view never settles. */
         internal const val HARD_LIMIT_MS = 5_000L
