@@ -35,6 +35,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.SetupPieces
 import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.HeadingWidth
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
@@ -65,7 +66,7 @@ private val T = Catalog("onboarding")
  * 3. [leave] with the place of the next scene's stack, whose words come at `next`; [mark] is where its own stands until then.
  * 4. [gone], at any time: nothing of it is left. [onPlain]: it draws no background after all ([drawsAll]).
  */
-class WelcomeScene(context: Context) : ViewGroup(context) {
+class WelcomeScene(context: Context, private val fitTitleWords: Boolean = false) : ViewGroup(context) {
     /** "Get started" was tapped. */
     var onStart: (() -> Unit)? = null
 
@@ -475,13 +476,20 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val shape = WelcomeShape.of(w / dp, h / dp)
         val sp = (shape.size * shape.scale(w / dp, h / dp)).coerceIn(30f, 64f)
         val key = Triple(said, sp, shape.lines)
-        if (title.tag != key) { title.tag = key; for (v in arrayOf(title, name)) write(v, sp, shape.lines) }
-        val wide = MeasureSpec.makeMeasureSpec((w - 2 * SIDES * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
+        if (title.tag != key) {
+            title.tag = key
+            for (v in arrayOf(title, name)) write(v, sp, shape.lines)
+            headingWidth = if (fitTitleWords && resources.configuration.fontScale > 1f) HeadingWidth(title, sp) else null
+        }
+        val room = (w - 2 * SIDES * dp).toInt().coerceAtLeast(0)
+        headingWidth?.fit(room, name)
+        val wide = MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST)
         for (v in arrayOf(title, name, start)) v.measure(wide, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         bar.measure(exact((BAR_W * dp).toInt()), exact((BAR_H * dp).toInt().coerceAtLeast(2)))
         setMeasuredDimension(w, h)
     }
 
+    private var headingWidth: HeadingWidth? = null
     private var said = ""
 
     /** Both have all of the title, so both break and stand alike; each shows its own part of it. */

@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.ListView
 import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.DialogCorners
+import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.ScrollableFades
@@ -136,7 +137,8 @@ internal class TargetPickerView(
         if (sheet) setBackgroundColor(0x52000000)
         surface.isClickable = true
         surface.background = GradientDrawable().apply {
-            setColor(color("card-background-color", theme.plainCardColor))
+            val fill = color("card-background-color", theme.plainCardColor)
+            setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = fill) else fill)
             if (sheet) cornerRadii = FloatArray(8) { if (it < 4) DialogCorners.sheet(theme) * ctx.dp else 0f }
             else {
                 cornerRadius = DialogCorners.menu(theme) * ctx.dp
