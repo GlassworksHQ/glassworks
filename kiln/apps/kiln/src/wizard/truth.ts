@@ -3,6 +3,10 @@
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { translator } from '@glassworks/i18n';
 import type { ImageRecipe, KilnFrame } from '@glassworks/kiln-core';
+import type { AppState } from '../device/appSession';
+import type { ImageState } from '../device/imageSession';
+import type { TabletScreen } from '../device/onDevice/model';
+import type { UsbState } from '../device/usbSession';
 import en from '../i18n/catalogs/kiln/en.json';
 import { madeFrom } from '../i18n/made';
 import type { useKilnT } from '../i18n/kiln';
@@ -295,6 +299,201 @@ export function choiceTruth(
     community: Boolean(recipe.community),
     stageAside: fromReplaced ? 'none' : keepsSystem ? 'kept' : 'missing',
   };
+}
+
+export type DeviceStageSpec =
+  | { kind: 'device'; dim: boolean; off: boolean }
+  | { kind: 'recovery'; off: boolean; wait: boolean }
+  | { kind: 'panel'; screen: 'awake' | 'welcome' | 'dark'; lamp: 'warm' | 'cool' | 'off'; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original' | 'not-kept' }
+  | { kind: 'stack'; ember: readonly [number, number, number]; off: boolean; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original'; coolTop?: boolean; undoReturn?: 'mid' | 'done' };
+
+export interface OnDeviceStageSpec {
+  lamp: 'warm' | 'cool' | 'off';
+  coolTop: boolean;
+}
+
+/**
+ * Single source of truth for the stage across every screen of an image/in-place device flow.
+ * Never claims a saved restore point before `restorePoint.status === 'ready'`, never shows `"No copy yet"` beside a
+ * refused or unreadable restore point, keeps the device's drawing consistent with the choice, uses a dark screen while
+ * waiting in fastboot/adb or for community images, and keeps the Glassworks layer stack empty for community images.
+ */
+export function imageStageTruth(
+  s: Pick<ImageState, 'screen' | 'resumed' | 'round' | 'work' | 'fastboot' | 'restarted' | 'connectError' | 'connecting' | 'receive' | 'restorePoint' | 'undo' | 'key'>,
+  recipe: Pick<ImageRecipe, 'mode' | 'community'>,
+  from?: Pick<ImageRecipe, 'mode' | 'community'>,
+  hasRecovery = false,
+): DeviceStageSpec {
+  const inPlace = recipe.mode === 'in-place';
+  const savedRestore = inPlace && s.restorePoint?.status === 'ready';
+
+  if (s.resumed) {
+    return {
+      kind: 'stack',
+      ember: s.resumed === 'flashed' ? [1, 1, 0] : [1, 0, 0],
+      off: false,
+      aside: savedRestore ? 'kept' : 'none',
+      asideLabel: 'original',
+    };
+  }
+
+  switch (s.screen) {
+    case 'choose': {
+      const ct = choiceTruth(recipe, from);
+      return {
+        kind: 'panel',
+        screen: recipe.community ? 'dark' : 'awake',
+        lamp: 'warm',
+        aside: ct.stageAside,
+        asideLabel: ct.keepsSystem ? 'original' : 'not-kept',
+      };
+    }
+    case 'image':
+      return { kind: 'panel', screen: 'awake', lamp: 'warm', aside: 'none' };
+    case 'download':
+      return { kind: 'panel', screen: recipe.community ? 'dark' : 'awake', lamp: 'warm', aside: 'none' };
+    case 'keep': {
+      const unreachable = s.key?.state === 'unreachable' && !s.key.restarted;
+      const off = unreachable || Boolean(s.connectError);
+      // Once Kiln has restarted it, its dashboard is gone: the screen is dark until fastboot answers.
+      const restarted = s.key?.state === 'held' || s.key?.state === 'none' || (s.key?.state === 'unreachable' && s.key.restarted === true)
+        || (s.key?.state === 'reading' && s.key.at === 2);
+      return { kind: 'panel', screen: restarted ? 'dark' : 'awake', lamp: off ? 'off' : 'warm', aside: 'none' };
+    }
+    case 'fastboot': {
+      if (s.fastboot && !s.fastboot.ok) return { kind: 'panel', screen: 'dark', lamp: 'off', aside: 'none' };
+      const again = inPlace && s.round === 2;
+      if (!s.restarted && !again && hasRecovery) {
+        return { kind: 'recovery', off: Boolean(s.connectError), wait: Boolean(s.connecting) };
+      }
+      return { kind: 'panel', screen: 'dark', lamp: s.connectError ? 'off' : 'warm', aside: 'none' };
+    }
+    case 'confirm':
+      if (recipe.community) return { kind: 'panel', screen: 'dark', lamp: 'warm', aside: 'none' };
+      return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' };
+    case 'receive': {
+      const st = s.receive?.stage ?? 'waiting-boot';
+      if (st === 'error' || st === 'lna-denied' || st === 'wifi-unreachable') {
+        return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+      }
+      if (st === 'transferring' || st === 'verifying' || st === 'cache-hit' || st === 'connecting') {
+        return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none' };
+      }
+      return { kind: 'panel', screen: 'dark', lamp: 'warm', aside: 'none' };
+    }
+    case 'restore-point': {
+      const st = s.restorePoint?.status ?? 'saving';
+      if (st === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+      return {
+        kind: 'stack',
+        ember: [1, 0, 0],
+        off: false,
+        aside: st === 'ready' ? 'kept' : 'missing',
+        asideLabel: 'original',
+      };
+    }
+    case 'working': {
+      if (recipe.community) return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' };
+      const step = s.work?.step ?? '';
+      const ember: readonly [number, number, number] = step === 'app-install' || step === 'first-boot' || step === 'hand-back'
+        ? [1, 1, 1]
+        : step.startsWith('flash') || step === 'restart'
+          ? [1, 1, 0]
+          : [1, 0, 0];
+      return { kind: 'stack', ember, off: false, aside: savedRestore ? 'kept' : 'none', asideLabel: 'original' };
+    }
+    case 'adb':
+      return {
+        kind: 'panel',
+        screen: 'dark',
+        lamp: s.connectError ? 'off' : 'warm',
+        aside: savedRestore ? 'kept' : 'none',
+        asideLabel: 'original',
+      };
+    case 'done':
+      return { kind: 'panel', screen: recipe.community ? 'dark' : 'awake', lamp: recipe.community ? 'warm' : 'cool', aside: 'none' };
+    case 'undo': {
+      const u = s.undo ?? { at: 'start' as const };
+      if (u.at === 'done') return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' };
+      if (u.at === 'working') return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' };
+      if (u.refused) return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+      if (u.at === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: u.source ? 'kept' : 'none', asideLabel: 'original' };
+      if (u.at === 'fastboot') {
+        const failed = Boolean(u.error || s.connectError);
+        if (!u.restarted && hasRecovery) return { kind: 'recovery', off: failed, wait: Boolean(s.connecting) };
+        return { kind: 'panel', screen: 'dark', lamp: failed ? 'off' : 'warm', aside: 'none' };
+      }
+      return {
+        kind: 'stack',
+        ember: [0, 0, 0],
+        off: false,
+        coolTop: true,
+        aside: u.error ? 'none' : u.source ? 'kept' : 'missing',
+        asideLabel: 'original',
+      };
+    }
+    default:
+      return { kind: 'stack', ember: [0, 0, 0], off: true, aside: savedRestore ? 'kept' : 'none', asideLabel: 'original' };
+  }
+}
+
+/** Single source of truth for the stage across every screen of the app-only flow. */
+export function appStageTruth(s: Pick<AppState, 'screen' | 'flow' | 'report' | 'connectError'>): DeviceStageSpec {
+  switch (s.screen) {
+    case 'off':
+      return { kind: 'panel', screen: 'dark', lamp: 'off', aside: 'none' };
+    case 'pick':
+      return { kind: 'panel', screen: 'dark', lamp: s.connectError ? 'off' : 'warm', aside: 'none' };
+    case 'checks': {
+      const bad = Boolean(s.report && !s.report.ok);
+      return { kind: 'panel', screen: 'dark', lamp: bad ? 'off' : 'warm', aside: 'none' };
+    }
+    case 'working':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' }
+        : { kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' };
+    case 'done':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' }
+        : { kind: 'panel', screen: 'awake', lamp: 'cool', aside: 'none' };
+    default:
+      return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+  }
+}
+
+/** Single source of truth for the stage across every screen of the USB-debugging flow. */
+export function usbStageTruth(s: Pick<UsbState, 'screen' | 'flow' | 'granted' | 'findError' | 'connectError' | 'own'>): DeviceStageSpec {
+  switch (s.screen) {
+    case 'off':
+      return { kind: 'device', dim: true, off: true };
+    case 'find':
+    case 'named':
+    case 'brand':
+    case 'debug':
+    case 'allow': {
+      const failed = Boolean(s.findError || s.connectError);
+      return { kind: 'device', dim: failed, off: failed };
+    }
+    case 'working':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' }
+        : { kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' };
+    case 'done':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' }
+        : { kind: 'panel', screen: 'awake', lamp: 'cool', aside: 'none' };
+    default:
+      return s.own
+        ? { kind: 'device', dim: true, off: true }
+        : { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+  }
+}
+
+/** Single source of truth for the stage lamp across the on-device tablet flow (one consistent device drawing per flow). */
+export function onDeviceStageTruth(screen: TabletScreen, releaseFailed: boolean): OnDeviceStageSpec {
+  if (screen === 'too-old' || releaseFailed) return { lamp: 'off', coolTop: false };
+  if (screen === 'setup' || screen === 'kiln') return { lamp: 'cool', coolTop: true };
+  return { lamp: 'warm', coolTop: false };
 }
 
 /** Frame- and OS-specific step texts for Nothing found, shared by Failure and announce(). */

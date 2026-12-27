@@ -18,7 +18,7 @@ class OfficialCatalogTest {
 
     private fun entry(id: String = "chime", version: String = "0.2.0", gwp: Any? = JSONObject.NULL) = JSONObject()
         .put("id", id).put("name", "Chime").put("description", "Rings.").put("version", version)
-        .put("publisher", "Glassworks").put("apiVersion", 1).put("minApp", "1.2.0").put("minSdk", 26)
+        .put("publisher", "Glassworks").put("apiVersion", 1).put("minSdk", 26)
         .put("abis", listOf("arm64-v8a")).put("uses", listOf("network", "speaker")).put("requires", listOf("speaker"))
         .put("key", key).put("license", "MIT").put("source", "https://github.com/GlassworksHQ/glassworks/tree/main/shards/$id")
         .put("gwp", gwp)
@@ -36,11 +36,23 @@ class OfficialCatalogTest {
 
     @Test fun `the app carries the repo's catalog, each shard signed with Glassworks' key`() {
         val shipped = OfficialCatalog.shipped
-        assertEquals(listOf("photos", "intercom", "nowplaying", "gestures"), shipped.entries.map { it.id })
+        assertEquals(listOf("photos", "intercom", "nowplaying", "gestures", "mcp"), shipped.entries.map { it.id })
         val intercom = shipped.entry("intercom")!!
         assertEquals(listOf("microphone", "speaker"), intercom.requires)
         assertEquals("shards/intercom/v${intercom.version}", intercom.tag)
-        for (e in shipped.entries) assertTrue(e.id, OfficialShards.keys.any { it.fingerprint == e.key })
+        val mcp = shipped.entry("mcp")!!
+        assertEquals(2, mcp.apiVersion)
+        assertEquals(listOf("network"), mcp.uses)
+        assertNull(mcp.gwp)
+        for (e in shipped.entries) {
+            assertTrue(e.id, OfficialShards.keys.any { it.fingerprint == e.key })
+            val bytes = dev.glassworks.settings.ShardCatalogRows.Card(
+                e.id, e.name, dev.glassworks.pane.SettingsItem.Note { e.description },
+                dev.glassworks.pane.SettingsItem.Info({ "Uses" }, { "" }),
+                dev.glassworks.pane.SettingsItem.Info({ "" }, { "" }),
+            ).artwork()?.use { it.readBytes() }
+            assertTrue("${e.id} has no card artwork", bytes != null && bytes.isNotEmpty())
+        }
     }
 
     @Test fun `a released entry's package is its URL on its own release, its SHA-256 and size`() {
@@ -67,6 +79,8 @@ class OfficialCatalogTest {
     @Test fun `another format, an unknown or missing field, or an id twice is refused`() {
         refused(JSONObject().put("format", 2).put("shards", listOf(entry())).toString(), "format 2")
         refused(catalog(entry().put("rating", 5)), "unknown field")
+        refused(catalog(entry().put("minApp", "1.2.0")), "unknown field")
+        assertEquals("chime", OfficialCatalog.parse(catalog(entry().put("minApp", "1.2.0")), allowRetired = true).entry("chime")!!.id)
         refused(catalog(entry().apply { remove("requires") }), "no requires")
         refused(catalog(entry(), entry()), "listed twice")
         refused(JSONObject().put("format", 1).put("shards", listOf(entry())).put("catalogs", listOf<String>()).toString(), "{format, shards}")

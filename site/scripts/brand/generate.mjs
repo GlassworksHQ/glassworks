@@ -32,6 +32,7 @@ import { fileURLToPath } from "node:url";
 import { measure, text } from "./text.mjs";
 import { BH, BW, PART, VITRO_EDGE, cellGuides, markBody, markIcon, partBanner, partMark, vitroBody } from "./banner.mjs";
 import { frameBanner } from "./frame.mjs";
+import { genericShardBanner, shardBanner } from "./shard.mjs";
 import { statusMarker } from "./status.mjs";
 import { existsSync, readdirSync } from "node:fs";
 import {
@@ -61,6 +62,13 @@ const frames = readdirSync(FRAMES, { withFileTypes: true })
   .filter((f) => f.tagline)
   .sort((a, b) => a.id.localeCompare(b.id));
 const infoBadges = readJson("src/lib/info-badges.json");
+const shardCatalog = JSON.parse(readFileSync(join(root, "../shards/catalog.json"), "utf8")).shards;
+const shardTaglines = readJson("src/lib/shard-banners.json");
+const officialShards = shardCatalog.map((s) => ({
+  ...s,
+  tagline: shardTaglines[s.id],
+  icon: readFileSync(join(root, "../shards", s.id, "src/main/shard/icon.svg"), "utf8"),
+}));
 
 const EMBER = "#f43f5e";
 
@@ -589,11 +597,13 @@ for (const t of Object.values(THEMES)) {
   write(`banner-glassworks-${on}.svg`, glassworksBanner(t));
   write(`banner-core-${on}.svg`, coreBanner(t));
   write(`banner-pane-${on}.svg`, paneBanner(t));
+  write(`banner-shard-${on}.svg`, genericShardBanner(t));
   write(`banner-kiln-${on}.svg`, kilnBanner(t));
   write(`banner-vitro-${on}.svg`, vitroBanner(t));
   write(`banner-principles-${on}.svg`, principlesBanner(t));
   for (const lib of libraries) write(`banner-library-${lib.name}-${on}.svg`, libraryBanner(t, lib));
   for (const f of frames) write(`banner-frame-${f.id}-${on}.svg`, frameBanner(t, f));
+  for (const sh of officialShards) write(`banner-shard-${sh.id}-${on}.svg`, shardBanner(t, sh, sh.tagline, sh.icon));
 }
 
 // A frame that was removed, or lost its tagline, keeps its old banner files: READMEs may still link them.

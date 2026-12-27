@@ -491,8 +491,9 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
 }
 
 /**
- * Android 6 and 11 can keep a SurfaceView alive under a hidden parent. Hide the surface itself while
- * the other page is in front. Leave surfaces that were already hidden alone.
+ * Android 6 to 9 can keep a SurfaceView alive under a hidden parent, and a SurfaceView cannot fade
+ * with its parent during hand-off. Hide the surface itself while the other page is in front. Leave
+ * surfaces that were already hidden by unrelated code alone.
  */
 internal class IslandSurfaces {
     private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
@@ -524,10 +525,13 @@ internal class IslandSurfaces {
     }
 
     fun hide(root: View) {
-        if (root is SurfaceView && root.visibility == View.VISIBLE) {
+        if (root is SurfaceView && (root.visibility == View.VISIBLE || IslandLoad.hidesSurface(root))) {
             hidden.getOrPut(root) { watch(root) }
-            root.visibility = View.INVISIBLE
-            IslandLoad.surfaceShown(root, false)
+            root.setTag(R.id.vitro_surface_curtain, this)
+            if (root.visibility == View.VISIBLE) {
+                root.visibility = View.INVISIBLE
+                IslandLoad.surfaceShown(root, false)
+            }
         } else if (root is android.view.ViewGroup) {
             for (i in 0 until root.childCount) hide(root.getChildAt(i))
         }
@@ -554,9 +558,13 @@ internal class IslandSurfaces {
     }
 
     private fun release(restore: Boolean) {
-        for ((view, callback) in hidden) {
+        if (hidden.isEmpty()) return
+        val entries = hidden.entries.toList()
+        hidden.clear()
+        for ((view, callback) in entries) {
             view.holder.removeCallback(callback)
-            if (restore) {
+            if (view.getTag(R.id.vitro_surface_curtain) === this) view.setTag(R.id.vitro_surface_curtain, null)
+            if (restore && !IslandLoad.restoreSurface(view)) {
                 if (view.visibility == View.INVISIBLE) {
                     // Mark shown before setVisibility: Android can invoke surfaceChanged synchronously inside it.
                     IslandLoad.surfaceShown(view, true)
@@ -566,11 +574,14 @@ internal class IslandSurfaces {
                 }
             }
         }
-        hidden.clear()
     }
 
     /** How many it hides now (tests). */
     internal val count: Int get() = hidden.size
     /** How many live island loads are tracked (tests). */
     internal val trackedCount: Int get() = loads.size
+
+    companion object {
+        fun isHeld(surface: View): Boolean = surface.getTag(R.id.vitro_surface_curtain) != null
+    }
 }

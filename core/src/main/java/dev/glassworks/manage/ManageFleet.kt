@@ -18,11 +18,11 @@ import kotlin.math.roundToInt
 
 /**
  * What All panels asks of one panel beyond its settings: how it's doing, a picture of its screen, to show which one it is,
- * its settings as a backup file, and the actions its own Overview has. [ManageApi] checks the sign-in first, with this
- * panel's own Home Assistant: administrators only.
+ * its settings as a backup file, and safe operational actions (reloading, restarting, updating, rebooting, and opening or
+ * closing network setup). [ManageApi] checks the sign-in first, with this panel's own Home Assistant: administrators only.
  *
- * Anything that needs someone at the panel stays off this list (a reboot, a reset, setup over the network): those ask for
- * the code the panel shows, on its own Manage page.
+ * Destructive or credential-bearing actions (factory reset, untrusted shard installs, Network ADB, Wi-Fi credentials) stay
+ * Manage-UI-only and off this API.
  */
 class ManageFleet(
     private val host: ManageHost,
@@ -56,33 +56,69 @@ class ManageFleet(
 
     fun takes(path: String) = path in PATHS
 
-    fun handle(req: HttpRequest, who: String): Answer = when {
-        req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status()))
+    /** The [ManageScope] required to call [req] on this fleet handler. */
+    fun requiredScope(req: HttpRequest, fields: Map<String, String> = req.form): ManageScope = when (req.path) {
+        HEALTH, BACKUP -> ManageScope.DIAGNOSTICS
+        SCREEN -> ManageScope.SCREEN
+        IDENTIFY -> ManageScope.ACTIONS
+        SHARDS -> ManageScope.SOFTWARE
+        ACTION -> when (fields["action"]) {
+            OverviewAction.UPDATE.key, INSTALL, INSTALL_FRAME -> ManageScope.SOFTWARE
+            else -> ManageScope.ACTIONS
+        }
+        else -> ManageScope.DIAGNOSTICS
+    }
+
+    /** Operations exposed on `/manage/api/action` for live HA administrators only (never delegated to scoped clients). */
+    fun requiresHaAdmin(req: HttpRequest, fields: Map<String, String> = req.form): Boolean =
+        req.path == ACTION && fields["action"] in HA_ADMIN_ACTIONS
+
+    fun handle(req: HttpRequest, who: String, fields: Map<String, String> = req.form, redactForClient: Boolean = false): Answer = when {
+        req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status(), redactForClient))
         req.path == BACKUP && req.method == "GET" -> backup(who)
-        req.path == SCREEN && req.method == "POST" -> picture(if (req.form["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
-        req.path == IDENTIFY && req.method == "POST" -> identify(req.form["name"].orEmpty(), who)
-        req.path == ACTION && req.method == "POST" -> action(req.form["action"].orEmpty(), who)
-        req.path == SHARDS && req.method == "POST" -> shard(req.form["id"].orEmpty(), req.form["offer"].orEmpty(), req.form["uses"].orEmpty(), who)
-        else -> problem(405, manageText("manage.error.notAllowed"))
+        req.path == SCREEN && req.method == "POST" -> picture(if (fields["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
+        req.path == IDENTIFY && req.method == "POST" -> identify(fields["name"].orEmpty(), who)
+        req.path == ACTION && req.method == "POST" -> action(fields["action"].orEmpty(), who)
+        req.path == SHARDS && req.method == "POST" -> shard(fields["id"].orEmpty(), fields["offer"].orEmpty(), fields["uses"].orEmpty(), who)
+        else -> problem(405, manageText("manage.error.notAllowed"), "method_not_allowed")
     }
 
     // ------------------------------------------------------------------ how it's doing
 
-    private fun health(s: PanelStatus): JSONObject {
+    private fun health(s: PanelStatus, redactForClient: Boolean): JSONObject {
         fun tone(t: Tile.Tone?) = when (t) {
             Tile.Tone.OK -> "ok"
             Tile.Tone.WORKING -> "work"
             Tile.Tone.PROBLEM -> "bad"
             Tile.Tone.OFF, null -> "off"
         }
+        fun safe(text: String) = if (redactForClient) Redact.text(text, keepAdbKeys = false) else text
         val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
             .put("aspect", (s.aspect * 1000).roundToInt() / 1000.0)
-        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.note ?: it.detail).put("tone", tone(it.tone)) }))
-        o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
+        o.put(
+            "tiles",
+            JSONArray(
+                s.tiles.map {
+                    val value = if (redactForClient) safe(it.inFile ?: it.value) else it.value
+                    val detail = safe(it.note ?: it.detail)
+                    JSONObject().put("label", it.label).put("value", value).put("detail", detail).put("tone", tone(it.tone))
+                },
+            ),
+        )
+        o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", safe(it.state.detail)) }))
         o.put("screen", host.screen != null).put("backup", true)
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
+        host.frameUpdate()?.let { u -> o.put("frameUpdate", JSONObject().put("version", u.version ?: "").put("installing", u.installing)) }
         o.put("shards", JSONArray(offered(s).map(::shard)))
-        return o.put("actions", JSONArray(ACTIONS.filter { it != INSTALL || host.actions.canInstallUpdate }))
+        return o.put("actions", JSONArray(ACTIONS.filter { actionAvailable(it) && (!redactForClient || it !in HA_ADMIN_ACTIONS) }))
+    }
+
+    private fun actionAvailable(name: String): Boolean = when (name) {
+        INSTALL -> host.actions.canInstallUpdate
+        INSTALL_FRAME -> host.actions.canInstallFrameUpdate
+        REBOOT -> host.actions.canReboot
+        OPEN_SETUP, CLOSE_SETUP -> host.actions.canControlSetup
+        else -> true
     }
 
     // ------------------------------------------------------------------ the screen
@@ -90,8 +126,8 @@ class ManageFleet(
     /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageRemote]). [awake]: only of a
      * screen that's on, not what a dark one would show. */
     fun picture(maxSide: Int, who: String?, awake: Boolean = false): Answer {
-        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
-        val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
+        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"), "screen_unavailable")
+        val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), "screen_busy", mapOf("Retry-After" to "1"))
         val shot = AtomicReference<PanelScreen.Shot>()
         val drawn = CountDownLatch(1)
         screen.picture(maxSide) {
@@ -101,23 +137,23 @@ class ManageFleet(
         }
         drawn.await(pictureMs, TimeUnit.MILLISECONDS)
         return when (val s = shot.get()) {
-            is PanelScreen.Shot.Picture -> if (awake && s.asleep) problem(409, manageText("manage.screen.dark")) else {
+            is PanelScreen.Shot.Picture -> if (awake && s.asleep) problem(409, manageText("manage.screen.dark"), "screen_dark") else {
                 who?.let { log("$it looked at the panel's screen") }
                 Answer(200, bytes = s.jpeg, type = "image/jpeg", headers = mapOf(ASLEEP to if (s.asleep) "1" else "0"))
             }
-            PanelScreen.Shot.Private -> problem(409, manageText("manage.screen.private"))
-            PanelScreen.Shot.Nothing -> problem(409, manageText("manage.screen.nothing"))
-            null -> problem(503, manageText("manage.screen.slow"))
+            PanelScreen.Shot.Private -> problem(409, manageText("manage.screen.private"), "screen_private")
+            PanelScreen.Shot.Nothing -> problem(409, manageText("manage.screen.nothing"), "screen_empty")
+            null -> problem(503, manageText("manage.screen.slow"), "screen_timeout")
         }
     }
 
     private fun identify(name: String, who: String): Answer {
-        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
+        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"), "screen_unavailable")
         // Drawn as text on the panel: one line, no control characters, never longer than it can show.
         val shown = name.filter { !it.isISOControl() }.trim().take(PanelScreen.MAX_NAME).ifEmpty { host.name }
         val why = screen.identify(shown)
         log(if (why == null) "$who had the panel show which one it is" else "$who asked the panel to show which one it is: $why")
-        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
+        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why, "action_unavailable")
     }
 
     // ------------------------------------------------------------------ its settings as a file, and its actions
@@ -128,22 +164,30 @@ class ManageFleet(
     }
 
     private fun action(name: String, who: String): Answer {
-        val run = OverviewAction.entries.firstOrNull { it.key == name }?.run ?: PanelActions::installUpdate.takeIf { name == INSTALL }
-            ?: return problem(404, manageText("manage.error.notFound"))
-        val why = run(host.actions)
-        log(if (why == null) "$who ran $name" else "$who couldn't run $name: $why")
-        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
+        val run: (PanelActions) -> String? = OverviewAction.entries.firstOrNull { it.key == name }?.run ?: when (name) {
+            INSTALL -> PanelActions::installUpdate
+            INSTALL_FRAME -> PanelActions::installFrameUpdate
+            REBOOT -> PanelActions::reboot
+            OPEN_SETUP -> PanelActions::openSetup.takeIf { host.actions.canControlSetup }
+            CLOSE_SETUP -> PanelActions::closeSetup.takeIf { host.actions.canControlSetup }
+            else -> null
+        } ?: return problem(404, manageText("manage.error.notFound"), "action_not_found")
+        return when (val why = run(host.actions)) {
+            null -> { log("$who ran $name"); Answer(200, JSONObject().put("ok", true).put("action", name)) }
+            pending -> { log("$who ran $name (still starting)"); Answer(202, JSONObject().put("pending", true).put("action", name)) }
+            else -> { log("$who couldn't run $name: $why"); problem(409, why, "action_unavailable") }
+        }
     }
 
     // ------------------------------------------------------------------ official shards
 
     /** The official shards this panel's Shards page lists ("Add a shard"); none where it takes no packages. */
-    private fun offered(s: PanelStatus): List<ShardCatalogRows.Card> =
+    internal fun offered(s: PanelStatus): List<ShardCatalogRows.Card> =
         if (refusesShardPost("/$SHARDS_PAGE")) emptyList()
         else (s.sections.firstOrNull { it.id == SHARDS_PAGE }?.items as? ShardCatalogRows)?.cards.orEmpty()
 
     /** What [card]'s button does now: install it, or update it; null when there's nothing to do, or it can't run here. */
-    private fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
+    internal fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
 
     private fun shard(card: ShardCatalogRows.Card): JSONObject {
         val offer = offer(card)
@@ -160,16 +204,17 @@ class ManageFleet(
      */
     private fun shard(id: String, title: String, uses: String, who: String): Answer {
         val card = offered(host.status()).firstOrNull { it.id == id }
-        val offer = card?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"))
-        if (offer.title != title || card.usesLine != uses) return problem(409, manageText("manage.shards.changed"))
+        val offer = card?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"), "shard_not_offered")
+        if (offer.title != title || card.usesLine != uses) return problem(409, manageText("manage.shards.changed"), "shard_offer_changed")
         return when (val why = apply(offer, SettingsItem.Action.RUN)) {
-            null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true)) }
-            pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true)) }
-            else -> { log("$who: $title failed: $why"); problem(409, why) }
+            null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true).put("status", "applied")) }
+            pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true).put("status", "pending")) }
+            else -> { log("$who: $title failed: $why"); problem(409, why, "apply_failed") }
         }
     }
 
-    private fun problem(status: Int, why: String, headers: Map<String, String> = emptyMap()) = Answer(status, JSONObject().put("problem", why), headers = headers)
+    private fun problem(status: Int, why: String, code: String? = null, headers: Map<String, String> = emptyMap()) =
+        Answer(status, JSONObject().put("problem", why).also { if (code != null) it.put("code", code) }, headers = headers)
 
     companion object {
         const val HEALTH = "/manage/api/health"
@@ -186,9 +231,17 @@ class ManageFleet(
         /** Says that the screen is dark now: the picture is what it shows once it wakes. */
         const val ASLEEP = "X-Glassworks-Asleep"
 
-        /** Installs the update the panel found; the others are [OverviewAction]'s. */
+        /** Operational actions beyond [OverviewAction]: app/frame updates, reboot, and network setup control. */
         const val INSTALL = "install"
-        private val ACTIONS = OverviewAction.entries.map { it.key } + INSTALL
+        const val INSTALL_FRAME = "install-frame"
+        const val REBOOT = "reboot"
+        const val OPEN_SETUP = "open-setup"
+        const val CLOSE_SETUP = "close-setup"
+        private val ACTIONS = OverviewAction.entries.map { it.key } + listOf(INSTALL, INSTALL_FRAME, REBOOT, OPEN_SETUP, CLOSE_SETUP)
+        private val HA_ADMIN_ACTIONS = setOf(OPEN_SETUP, CLOSE_SETUP)
+
+        /** Sentinel returned while an asynchronous action is still starting (answers `202 {"pending": true}`). */
+        const val PENDING = "\u0000pending"
 
         private const val LOST_MS = 60_000L
     }

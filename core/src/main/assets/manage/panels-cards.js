@@ -30,10 +30,10 @@ export function cards(ctx) {
   const of = (p) => more.get(p.origin) ?? more.set(p.origin, {}).get(p.origin);
   const picked = () => ctx.panels().filter((p) => usable(p) && !out.has(p.origin));
 
-  const ACTIONS = [['reload', 'reloadIt'], ['update', 'findUpdate'], ['install', 'install'], ['restart', 'restartApp']];
-  const DID = { reload: 'didReload', update: 'didUpdate', install: 'didInstall', restart: 'didRestart' };
+  const ACTIONS = [['reload', 'reloadIt'], ['update', 'findUpdate'], ['install', 'install'], ['install-frame', 'installFrame'], ['restart', 'restartApp'], ['reboot', 'rebootPanel']];
+  const DID = { reload: 'didReload', update: 'didUpdate', install: 'didInstall', 'install-frame': 'didInstallFrame', restart: 'didRestart', reboot: 'didReboot' };
   /** When to ask a panel again after an action, in ms: once it has had the time to do it. */
-  const AGAIN = { update: [6_000], install: [20_000, 60_000], restart: [15_000, 40_000] };
+  const AGAIN = { update: [6_000], install: [20_000, 60_000], 'install-frame': [45_000, 90_000], restart: [15_000, 40_000], reboot: [45_000, 90_000] };
 
   /** Runs [what] on [list], each on its own, and says on each card how it went. */
   async function each(list, what) {
@@ -51,7 +51,7 @@ export function cards(ctx) {
   const act = (list, action) => each(list, async (p, access, stale) => {
     const r = await run(p, access, action, undefined, undefined, undefined, stale);
     if (r.ok) for (const ms of AGAIN[action] || []) setTimeout(() => ctx.again(p), ms);
-    return r.ok ? { ok: true, text: words[action === 'install' && p.health.update?.tap ? 'didInstallTap' : DID[action]] } : r;
+    return r.ok ? { ok: true, text: r.pending ? words.pending : words[action === 'install' && p.health.update?.tap ? 'didInstallTap' : DID[action]] } : r;
   });
 
   const show = (list) => each(list, async (p, access, stale) => ({ text: words.didIdentify, ...(await identify(p, access, undefined, undefined, undefined, stale)) }));
@@ -178,6 +178,7 @@ export function cards(ctx) {
         v.notes.length ? h('ul', { class: 'fnotes' }, ...v.notes.map((n) => h('li', {}, dot(n.tone), h('span', {}, n.text)))) : null,
         m.said ? h('p', { class: 'fsaid', role: 'status' }, dot(m.said.tone), h('span', {}, m.said.text)) : null),
       h('div', { class: 'facts' }, up && can(p, 'install') ? button('install', words.install, [p], p.origin) : null,
+        up && can(p, 'install-frame') ? button('install-frame', words.installFrame, [p], p.origin) : null,
         h('button', { class: 'pill sm mg' + (main ? ' primary' : ''), type: 'button', 'data-f': p.origin + ':open', disabled: !up, onclick: () => ctx.open(p) }, words.manage),
         menu([p], p.origin + ':menu')));
   }

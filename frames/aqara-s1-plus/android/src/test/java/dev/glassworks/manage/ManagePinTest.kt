@@ -249,6 +249,29 @@ class ManagePinTest {
         assertEquals("The settings PIN was turned off by Alex", log.last())
     }
 
+    @Test fun aStaleOrDemotedHaSessionCantChangeOrClearThePin() {
+        lock.set("2580")
+        val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        assertEquals(403, stale.change(mapOf("clear" to "1")).status)
+        assertTrue(lock.isSet)
+        val b = admin()
+        f.user = HaUser("Alex", isAdmin = false)
+        assertEquals(403, b.change(mapOf("clear" to "1")).status)
+        assertTrue(lock.isSet)
+    }
+
+    @Test fun fleetSetupActionsRespectThePinTrustedHome() {
+        lock.set("2580")
+        val headers = mapOf("authorization" to "Bearer ACCESS", "origin" to "http://192.0.2.41:8099")
+        assertEquals(200, f.Browser().post(ManageFleet.ACTION, mapOf("action" to ManageFleet.OPEN_SETUP), headers).status)
+        assertEquals(200, f.Browser().post(ManageFleet.ACTION, mapOf("action" to ManageFleet.CLOSE_SETUP), headers).status)
+        assertEquals(listOf("open-setup", "close-setup"), f.ran)
+        // If HA's address moved away from the PIN's trusted home, the API refuses open-setup/close-setup.
+        f.haBase = "http://192.0.2.66:8123"
+        assertTrue(f.Browser().post(ManageFleet.ACTION, mapOf("action" to ManageFleet.OPEN_SETUP), headers).status >= 400)
+        assertEquals(2, f.ran.size)
+    }
+
     /** Someone pointed the panel at a Home Assistant of their own (the setup page, or one that announces itself): it opens nothing. */
     @Test fun anotherHomeAssistantGetsNobodyAroundThePin() {
         val before = admin()

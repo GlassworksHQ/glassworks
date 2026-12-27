@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
 private val T = Catalog("vitro")
@@ -88,13 +89,26 @@ internal fun VitroView.iconSetReason(names: Set<String>): String? =
 
 /** Check theme-dependent options here, outside the view's cached config verdict. */
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (themeCatalog.themes.isEmpty()) return null
-    for ((override, colors) in view.iconColors) {
-        val parent = viewTheme(view)
-        val theme = override?.let { themes().card(parent, it) } ?: parent
-        if (theme.themeDeclared.isEmpty()) continue
+    if (view.iconColors.isEmpty()) return null
+    for ((around, colors) in view.iconColors) {
+        var theme = viewTheme(view)
+        var outer = emptyMap<String, String>()
+        var parent: CardConfig? = null
+        for (card in around) {
+            val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
+            if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
+            val built = card.asRefused() ?: card
+            val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
+                val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
+                ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
+            } else null
+            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
+            theme = next
+            parent = card
+        }
+        if (theme.themeDeclared.isEmpty() && outer.isEmpty()) continue
         // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
-        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key) == null }?.let {
+        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
         }
     }

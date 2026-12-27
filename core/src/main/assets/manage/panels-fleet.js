@@ -14,7 +14,7 @@ export const HEALTH_MS = 15_000;
 export const PICTURE_MS = 20_000;
 
 /** The actions a person confirms with a second click: the panel's screen goes away for a moment. */
-export const ASKS = new Set(['restart', 'install']);
+export const ASKS = new Set(['restart', 'install', 'install-frame', 'reboot']);
 
 const auth = (access) => ({ Authorization: 'Bearer ' + access });
 
@@ -52,6 +52,9 @@ export function verdict(p) {
     const u = h.update;
     if (u && u.installing) notes.push({ tone: 'work', text: words.updating });
     else if (u && u.version) notes.push({ tone: 'work', text: fill(words.updateReady, { version: u.version }) });
+    const f = h.frameUpdate;
+    if (f && f.installing) notes.push({ tone: 'work', text: words.updatingFrame });
+    else if (f && f.version) notes.push({ tone: 'work', text: fill(words.frameUpdateReady, { version: f.version }) });
   }
   return { tone: notes.some((n) => n.tone === 'bad') ? 'bad' : notes.length ? 'work' : 'ok', notes };
 }
@@ -103,15 +106,17 @@ export function can(p, what) {
   if (!usable(p) || !p.health) return false;
   if (what === 'screen' || what === 'backup') return p.health[what] === true;
   if (what === 'install' && !(p.health.update && p.health.update.version && !p.health.update.installing)) return false;
+  if (what === 'install-frame' && !(p.health.frameUpdate && p.health.frameUpdate.version && !p.health.frameUpdate.installing)) return false;
   return (p.health.actions || []).includes(what);
 }
 
-/** One POST to [p] as `{ ok: true }` or `{ why }`. */
+/** One POST to [p] as `{ ok: true }`, `{ ok: true, pending: true }` or `{ why }`. */
 async function send(p, access, path, form, fetchFn, ms, sleep, stop) {
   if (!usable(p)) return { why: fill(words.untrusted, { name: p.name }) };
   try {
     const r = await retrying(() => timed(fetchFn, p.origin + path, { method: 'POST', headers: auth(access), body: new URLSearchParams(form) }, ms), sleep, stop);
     if (r.status === 200) return { ok: true };
+    if (r.status === 202) return { ok: true, pending: true };
     return { why: (r.body && r.body.problem) || fill(words.notTaken, { status: r.status }) };
   } catch {
     return { why: fill(words.cantReach, { name: p.name }) };
@@ -122,7 +127,7 @@ async function send(p, access, path, form, fetchFn, ms, sleep, stop) {
 export const identify = (p, access, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = undefined) =>
   send(p, access, '/manage/api/identify', { name: p.name }, fetchFn, ms, sleep, stop);
 
-/** Runs [action] on [p]: `reload`, `restart`, `update` (look for one) or `install`. */
+/** Runs [action] on [p]: `reload`, `restart`, `reboot`, `update` (look for one), `install` or `install-frame`. */
 export const run = (p, access, action, fetchFn = fetch, ms = HEALTH_MS, sleep = undefined, stop = undefined) =>
   send(p, access, '/manage/api/action', { action }, fetchFn, ms, sleep, stop);
 

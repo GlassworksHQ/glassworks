@@ -17,7 +17,7 @@ scratch_git.leave_the_real_one()
 PUBLIC = 'a1' * 32 + ' ' + 'b2' * 32
 BYTES = b'a package'
 ENTRY = {
-    'id': 'doorbell', 'name': 'Doorbell', 'description': 'Rings.', 'category': 'doorbell', 'version': '1.0.0', 'publisher': 'Ada', 'apiVersion': 1, 'minApp': '1.2.0',
+    'id': 'doorbell', 'name': 'Doorbell', 'description': 'Rings.', 'category': 'doorbell', 'version': '1.0.0', 'publisher': 'Ada', 'apiVersion': 1,
     'minSdk': 26, 'abis': [], 'uses': ['speaker'], 'requires': [], 'key': m.fingerprint(*PUBLIC.split(' ')), 'publicKey': PUBLIC, 'license': 'MIT',
     'source': 'https://github.com/ada/doorbell-shard',
     'gwp': {'url': 'https://github.com/ada/doorbell-shard/releases/download/v1.0.0/doorbell-1.0.0.gwp', 'sha256': hashlib.sha256(BYTES).hexdigest(), 'size': len(BYTES)},

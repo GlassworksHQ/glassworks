@@ -166,7 +166,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(radioNames('Aqara')).toEqual(['Aqara S1 Plus']);
     expect(radioNames('Shelly')).toEqual([
       'X1i, Shelly Wall Display X1i',
-      'X2i, Shelly Wall Display X2i, Alpha',
+      'X2i, Shelly Wall Display X2i',
       'XL, Shelly Wall Display XL',
     ]);
     expect(radioNames('SONOFF')).toEqual([
@@ -188,7 +188,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
 
     // Visible row pills match short frame-data labels (X1i/X2i/XL, Mirror/Mirror 1.1, Any tablet or phone)
     expect(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' }).textContent).toBe('X1i');
-    expect(screen.getByRole('radio', { name: 'X2i, Shelly Wall Display X2i, Alpha' }).textContent).toBe('X2iAlpha');
+    expect(screen.getByRole('radio', { name: 'X2i, Shelly Wall Display X2i' }).textContent).toBe('X2i');
     expect(screen.getByRole('radio', { name: 'XL, Shelly Wall Display XL' }).textContent).toBe('XL');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }).textContent).toBe('Mirror');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Alpha' }).textContent).toBe('Mirror 1.1Alpha');

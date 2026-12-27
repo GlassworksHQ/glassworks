@@ -47,7 +47,7 @@ class ShardHost(
     },
 ) {
     /** What this panel offers a shard: what a package is checked against, and the catalog's entries ([CatalogPage]). */
-    val panel: ShardPanel get() = ShardPanel(ShardSdk.API_VERSION, build.versionName, Platform.apiLevel, Platform.processAbi)
+    val panel: ShardPanel get() = ShardPanel(ShardSdk.API_VERSION, Platform.apiLevel, Platform.processAbi)
 
     /** The installed shards. Made on first use; making it reads nothing. */
     val store: ShardStore by lazy {
@@ -115,7 +115,8 @@ class ShardHost(
             if (!removed) done = false
         }
         if (!ShardFiles.open(context, SENTINEL).edit().clear().commit()) done = false
-        for (kept in listOf(ShardUpdates.PREFS, OfficialUpdates.PREFS)) if (!ShardFiles.open(context, kept).edit().clear().commit()) done = false
+        for (kept in listOf(ShardUpdates.PREFS, OfficialUpdates.PREFS, HostedCatalog.PREFS)) if (!ShardFiles.open(context, kept).edit().clear().commit()) done = false
+        File(context.cacheDir, HostedCatalog.ART_DIR).deleteRecursively()
         return done
     }
 

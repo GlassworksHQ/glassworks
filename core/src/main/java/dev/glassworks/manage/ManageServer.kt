@@ -34,7 +34,8 @@ import java.util.concurrent.atomic.AtomicReference
  * ([SessionStore]): an HttpOnly, SameSite=Strict cookie, for 30 days when remembered.
  *
  * Every POST must come from this page: its `Origin` is the panel's own, and a signed-in one carries the
- * session's CSRF token. A dangerous action (reboot) also needs the code the panel shows at that moment.
+ * session's CSRF token. Sensitive actions re-verify that a Home Assistant session still belongs to an administrator
+ * (no panel code needed); sessions signed in with the panel's code still confirm with a code on the panel.
  * Pure JVM; tests drive [handle].
  */
 class ManageServer(
@@ -73,6 +74,12 @@ class ManageServer(
     private val shards: ManageExtensions? = null,
     /** The PIN the code sign-in asks for too, while one is set; null for none. */
     pin: PinLock? = null,
+    /** Enrolled per-panel API clients (#4812); in-memory by default for tests that don't persist them. */
+    private val clients: ClientStore = ClientStore(null),
+    /** Persistent idempotency journal for Manage API retries (#4812). */
+    private val idempotency: ApiIdempotency = ApiIdempotency(null),
+    /** Wall clock for client/enrollment expiry and API timestamps. */
+    private val wallClock: () -> Long = System::currentTimeMillis,
 ) {
     private val random = SecureRandom()
 
@@ -121,7 +128,16 @@ class ManageServer(
     /** How many times Home Assistant said no ([noLonger]). */
     private val refusals = java.util.concurrent.atomic.AtomicLong()
 
-    private val api = ManageApi(host, tokens, haBase, ::apply, PENDING, event, ::ask, ::answered, fleet)
+    /** Pending owner-approved Manage API client enrollment requests (#4812). */
+    internal val pendingEnrollments = PendingEnrollments(clock = wallClock)
+
+    private val api = ManageApi(
+        host = host, check = tokens, haBase = haBase, apply = ::apply, pending = PENDING, event = event,
+        ask = ::ask, answered = ::answered, fleet = fleet,
+        checkAnswer = ::checkAnswer, askTicket = ::askWithExpiry,
+        clients = clients, enrollments = pendingEnrollments, idempotency = idempotency,
+        log = log, clock = wallClock, monoMs = monoMs,
+    )
 
     private val backup = ManageBackup(host, pages, event, ::apply, PENDING, ::ask, ::answered, monoMs)
 
@@ -130,17 +146,32 @@ class ManageServer(
 
     /** The questions the page has shown, by their one-shot token. */
     private val asked = java.util.concurrent.ConcurrentHashMap<String, Asked>()
+    /** Bounded set of recently expired confirmation tokens so API clients get `approval_expired` instead of generic mismatch. */
+    private val expiredAsked = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
     /** A token for the question about [value] at [key]: the dialog's form sends it back with the answer. */
-    private fun ask(session: String, section: String, key: String, value: String): String {
+    private fun ask(session: String, section: String, key: String, value: String): String =
+        askWithExpiry(session, section, key, value).first
+
+    private fun askWithExpiry(session: String, section: String, key: String, value: String): Pair<String, Long> {
         val now = monoMs()
-        asked.entries.removeIf { it.value.untilMs < now }
+        val expired = asked.entries.filter { it.value.untilMs < now }.map { it.key }
+        for (k in expired) {
+            if (asked.remove(k) != null) rememberExpiredAsk(k)
+        }
         // A browser can't pile questions up: the oldest go first.
         while (asked.size >= MAX_ASKED) asked.entries.minByOrNull { it.value.untilMs }?.let { asked.remove(it.key) } ?: break
         val b = ByteArray(18).also(random::nextBytes)
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(b)
         asked[token] = Asked(session, section, key, value, now + ASK_MS)
-        return token
+        return token to (wallClock() + ASK_MS)
+    }
+
+    private fun rememberExpiredAsk(token: String) {
+        synchronized(expiredAsked) {
+            expiredAsked += token
+            while (expiredAsked.size > MAX_ASKED) expiredAsked.remove(expiredAsked.first())
+        }
     }
 
     /**
@@ -337,8 +368,11 @@ class ManageServer(
     fun signOutAll(): Boolean {
         val (ids, saved) = sessions.revokeAll()
         ids.forEach { endSession(it) }
+        val (_, clientsSaved) = clients.revokeAll()
+        pendingEnrollments.clear()
+        idempotency.clear()
         event("Every browser was signed out (factory reset)")
-        return saved != SessionStore.Revoked.NOT_SAVED
+        return saved != SessionStore.Revoked.NOT_SAVED && clientsSaved != SessionStore.Revoked.NOT_SAVED
     }
 
     /** How many sessions are marked as having their sign-in left at an old address (tests). */
@@ -354,10 +388,28 @@ class ManageServer(
      * Whether [token] answers the question about exactly this change for this session. Used up either way: a
      * replayed or a stale answer asks again. A form with `confirmed=1` and no token is no answer.
      */
-    private fun answered(token: String?, session: String, section: String, key: String, value: String): Boolean {
-        if (token.isNullOrEmpty()) return false
-        val a = asked.remove(token) ?: return false
-        return a.untilMs >= monoMs() && a == a.copy(session = session, section = section, key = key, value = value)
+    private fun answered(token: String?, session: String, section: String, key: String, value: String): Boolean =
+        checkAnswer(token, session, section, key, value) == ManageApi.AnswerState.OK
+
+    private fun checkAnswer(token: String?, session: String, section: String, key: String, value: String): ManageApi.AnswerState {
+        if (token.isNullOrEmpty()) return ManageApi.AnswerState.MISSING
+        val a = asked.remove(token) ?: return if (synchronized(expiredAsked) { token in expiredAsked }) {
+            ManageApi.AnswerState.EXPIRED
+        } else {
+            ManageApi.AnswerState.MISMATCH
+        }
+        if (a.untilMs < monoMs()) {
+            synchronized(expiredAsked) {
+                expiredAsked += token
+                while (expiredAsked.size > MAX_ASKED) expiredAsked.remove(expiredAsked.first())
+            }
+            return ManageApi.AnswerState.EXPIRED
+        }
+        return if (a == a.copy(session = session, section = section, key = key, value = value)) {
+            ManageApi.AnswerState.OK
+        } else {
+            ManageApi.AnswerState.MISMATCH
+        }
     }
 
     fun handle(req: HttpRequest): HttpResponse {
@@ -603,36 +655,48 @@ class ManageServer(
     private fun remoteAction(req: HttpRequest, s: Session): HttpResponse {
         if (s.with != SignedInWith.HOME_ASSISTANT) return json(403, JSONObject().put("problem", manageText("manage.remote.admin")))
         // Stopping never waits for Home Assistant.
-        if (req.path != ManageRemote.STOP) stillAdministrator(s, watches = req.form[ManageRemote.WATCH] != null)?.let { return json(403, JSONObject().put("problem", it)) }
+        if (req.path != ManageRemote.STOP) stillAdministrator(s, if (req.form[ManageRemote.WATCH] != null) CheckFor.REMOTE_WATCH else CheckFor.REMOTE_CONTROL)?.let { return json(403, JSONObject().put("problem", it)) }
         val a = remote.handle(req, s.id, who(s))
         val json = a.json ?: return HttpResponse(a.status, mapOf("Content-Type" to a.type, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff") + a.headers, a.bytes!!)
         return json(a.status, json)
     }
 
+    /** What [stillAdministrator] checks for: Remote control bridges an HA outage briefly; live view and sensitive actions don't. */
+    private enum class CheckFor { REMOTE_CONTROL, REMOTE_WATCH, ACTION }
+
+    /** Re-verifies that a Home Assistant session still belongs to an administrator before a sensitive action. */
+    internal fun checkAdministrator(s: Session): String? = stillAdministrator(s, CheckFor.ACTION)
+
+    /** Panel codes are only required when [flag] is set and the browser signed in offline with the panel's code. */
+    private fun needsCode(s: Session, flag: Boolean): Boolean = flag && s.with != SignedInWith.HOME_ASSISTANT
+
     /**
      * Whether Home Assistant still has [s]'s person as an administrator: null, or what to say. Asked with the sign-in kept
-     * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one,
-     * and this one shows what's on the panel's screen. No sign-in kept (the app restarted since): signing in again gives one.
-     * [watches]: for the live view, which no outage is bridged for ([unsure]): only a yes of its own counts, not control's extra time.
+     * for the session, and again after [CONFIRM_MS]: a session lives for up to 30 days, longer than someone may stay one.
+     * No sign-in kept (the app restarted since): signing in again gives one.
+     * [check]: only [CheckFor.REMOTE_CONTROL] bridges an outage ([unsure]); [CheckFor.REMOTE_WATCH] and [CheckFor.ACTION]
+     * require a fresh yes within [CONFIRM_MS].
      */
-    private fun stillAdministrator(s: Session, watches: Boolean): String? {
+    private fun stillAdministrator(s: Session, check: CheckFor, fresh: Boolean = false): String? {
         val now = monoMs()
-        if (confirmed[s.id]?.let { now < it.againAt && (!watches || now - it.atMs < CONFIRM_MS) } == true) return null
-        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, manageText("manage.remote.again"))
-        if (!haCalls.tryAcquire()) return unsure(s, now, watches)
+        val strict = check != CheckFor.REMOTE_CONTROL
+        if (!fresh && confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
+        val again = if (check == CheckFor.ACTION) manageText("manage.auth.reverify") else manageText("manage.remote.again")
+        val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, again)
+        if (!haCalls.tryAcquire()) return unsure(s, now, check)
         val before = refusals.get()
         val who = try {
             val access = if (k.longLived) k.refreshToken else when (val t = signIn.gateway.refresh(k.haBase, k.clientId, k.refreshToken)) {
                 is HaGateway.Tokens.Ok -> t.accessToken
-                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, manageText("manage.remote.again")) else unsure(s, now, watches)
+                is HaGateway.Tokens.Failed -> return if (t.refused || t.denied) noLonger(s, again) else unsure(s, now, check)
             }
             signIn.gateway.whoIs(k.haBase, access)
         } finally {
             haCalls.release()
         }
         return when (who) {
-            WhoIs.NoAnswer -> unsure(s, now, watches)
-            WhoIs.Refused -> noLonger(s, manageText("manage.remote.again"))
+            WhoIs.NoAnswer -> unsure(s, now, check)
+            WhoIs.Refused -> noLonger(s, again)
             is WhoIs.Known -> if (who.user.isAdmin) {
                 // A no that came while this yes was on its way is the newer answer: this one isn't kept.
                 synchronized(confirmed) { if (refusals.get() == before) confirmed[s.id] = Confirmed(now, minOf(now + CONFIRM_MS, k.untilMs)) }
@@ -643,10 +707,12 @@ class ManageServer(
 
     /**
      * Home Assistant unreachable, or its calls all busy, says nothing about the person: whoever is in control goes on, for
-     * [OUTAGE_MS] after its last yes at most, and nobody new starts. One who [watches], or wants to, has none of that time, and
-     * doesn't end a control by asking.
+     * [OUTAGE_MS] after its last yes at most, and nobody new starts. One who watches, or runs a sensitive action, has none
+     * of that time, and neither ends an ongoing control by asking.
      */
-    private fun unsure(s: Session, now: Long, watches: Boolean): String? = synchronized(confirmed) {
+    private fun unsure(s: Session, now: Long, check: CheckFor): String? = synchronized(confirmed) {
+        if (check == CheckFor.ACTION) return manageText("manage.remote.unsure")
+        val watches = check == CheckFor.REMOTE_WATCH
         val last = confirmed[s.id]
         if (!watches && last != null && remote.holds(s.id) && now - last.atMs < OUTAGE_MS) {
             confirmed[s.id] = Confirmed(last.atMs, minOf(now + AGAIN_MS, last.atMs + OUTAGE_MS))
@@ -780,6 +846,12 @@ class ManageServer(
 
     /** The PIN's dialog on the Security page ([SettingsItem.SignIn.digits]): a new one twice, or Turn off. */
     private fun changePin(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String, key: String): HttpResponse {
+        if (s.with == SignedInWith.HOME_ASSISTANT) {
+            stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                logEvent("${who(s)} couldn't change Settings PIN: $problem")
+                return settingsPage(host.status(), viewer, page.removePrefix("/"), ManagePages.Dialog.Edit(key, problem), code = 403, mine = s.id)!!
+            }
+        }
         val problem = pin.change(req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT)
             ?: run { sessions.gavePin(s.id, pin.id); return HttpResponse.seeOther(page) }
         return settingsPage(host.status(), viewer, page.removePrefix("/"), ManagePages.Dialog.Edit(key, problem), code = 422, mine = s.id)!!
@@ -847,7 +919,12 @@ class ManageServer(
     private fun securityResponse(code: Int, status: PanelStatus, viewer: ManagePages.Viewer, mine: String, notice: String?,
                                  usbQuery: String? = null, netQuery: String? = null, dialog: ManagePages.Dialog? = null,
                                  problem: String? = null): HttpResponse {
-        val body = pages.security(status, viewer, sessions.list(haBase()), mine, notice, more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem)
+        val body = pages.security(
+            status, viewer, sessions.list(haBase()), mine, notice,
+            more = usb?.cards(viewer, usbQuery, netQuery).orEmpty(), dialog = dialog, problem = problem,
+            clients = clients.list(haBase()),
+            pendingClients = pendingEnrollments.pending(),
+        )
         if (usb == null) return html(code, body)
         return HttpResponse.html(code, body.inPanelLanguage(), PageShell.securityHeaders() + mapOf("Content-Security-Policy" to SECURITY_CSP))
     }
@@ -910,16 +987,23 @@ class ManageServer(
         // SettingsChange.change trims it, so a padded value (" run ") can't skip the question (CodeRabbit on #331).
         val raw = (if (item is SettingsItem.TimeRange) (if (req.form["on"] == "1") "${req.form["from"].orEmpty()}-${req.form["to"].orEmpty()}" else "")
             else req.form["value"].orEmpty()).trim()
+        // High-impact actions skip the panel code for HA admins, so re-verify the 30-day session against Home Assistant.
+        if (item is SettingsItem.Action && (item.needsCode || item.needsHomeAssistant) && raw == SettingsItem.Action.RUN && s.with == SignedInWith.HOME_ASSISTANT) {
+            stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                logEvent("${who(s)} couldn't run $what: $problem")
+                return settingsPage(status, viewer, page.removePrefix("/"), problem = problem, code = 403, mine = s.id)!!
+            }
+        }
         // A change that asks first on the panel asks here too, and runs only with the answer to that question:
         // a one-shot token the dialog carries, for this session and this exact change (#269 verifier).
         val question = ManageApi.question(item, raw)
         val fromOverview = req.form[ManagePages.FROM] == ManagePages.FROM_OVERVIEW
-        val atPanel = item is SettingsItem.Action && item.needsCode && raw == SettingsItem.Action.RUN
+        val atPanel = item is SettingsItem.Action && needsCode(s, item.needsCode) && raw == SettingsItem.Action.RUN
         val confirmed = (question != null || atPanel) && answered(req.form["answer"], s.id, id, key, raw)
         if (question != null && !confirmed) {
             return settingsPage(status, viewer, page.removePrefix("/"), ManagePages.Dialog.Confirm(key, raw, question, ask(s.id, id, key, raw), from = ManagePages.FROM_OVERVIEW.takeIf { fromOverview }), mine = s.id)!!
         }
-        // Then, for an action that needs someone at the panel, the code it shows: the same one-shot answer binds the code to this change.
+        // Then, for an offline code session on an action that needs someone at the panel, the code it shows.
         if (atPanel) codeGate(req, s, viewer, id, key, page, item as SettingsItem.Action, confirmed)?.let { return it }
         val problem = apply(item, raw)
         val did = if (item is SettingsItem.Action) "ran" else "changed"
@@ -1007,16 +1091,23 @@ class ManageServer(
     private fun changeWifi(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, section: String, page: String,
                            key: String, what: String, item: SettingsItem.Wifi): HttpResponse {
         val purpose = "$PURPOSE_ACTION:$section/$key"
+        val askCode = needsCode(s, item.needsCode)
         // The sheet's own fields say it was sent: with nothing nearby there is no `pick`, and a blank name is a mistake to
         // point out, not the row's Change again (which would replace the code just typed).
         val sent = "network" in req.form || "pick" in req.form
         val network = req.form["network"]?.takeIf { it.isNotBlank() } ?: req.form["pick"].orEmpty()
         fun sheet(problem: String?, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"),
-            ManagePages.Dialog.Wifi(key, ask(s.id, section, key, WIFI_JOIN), item.needsCode, problem, network), code = status, mine = s.id)!!
+            ManagePages.Dialog.Wifi(key, ask(s.id, section, key, WIFI_JOIN), askCode, problem, network), code = status, mine = s.id)!!
         fun refused(problem: String, status: Int) = settingsPage(host.status(), viewer, page.removePrefix("/"), problem = problem, code = status, mine = s.id)!!
+        if (s.with == SignedInWith.HOME_ASSISTANT) {
+            stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                logWifi("${who(s)} couldn't start a Wi-Fi change: $problem")
+                return refused(problem, 403)
+            }
+        }
         /** A code for this browser and the sheet with it, or why not. */
         fun withCode(problem: String?, status: Int): HttpResponse {
-            if (!item.needsCode) return sheet(problem, status)
+            if (!askCode) return sheet(problem, status)
             return when (val shown = code.show(purpose, manageText("manage.wifi.codeFor"), s.id)) {
                 is PanelCode.Show.Ok -> sheet(problem, status)
                 is PanelCode.Show.Locked -> sheet(lockedText(), 429)
@@ -1028,10 +1119,10 @@ class ManageServer(
             }
         }
         if (!runCatching { item.open() }.getOrDefault(false)) return refused(SettingsChange.WIFI_BUSY, 409)
-        // Change on the row (no network yet), or a stale answer: the sheet, with the panel's code.
+        // Change on the row (no network yet), or a stale answer: the sheet, with the panel's code for offline sessions.
         if (!sent || !answered(req.form["answer"], s.id, section, key, WIFI_JOIN)) return withCode(null, 200)
         SettingsChange.wifiProblem(item, network, req.form["password"].orEmpty())?.let { return sheet(it, 422) }
-        if (item.needsCode) when (val c = code.check(purpose, s.id, req.form["code"].orEmpty())) {
+        if (askCode) when (val c = code.check(purpose, s.id, req.form["code"].orEmpty())) {
             PanelCode.Check.Ok -> {}
             is PanelCode.Check.Wrong -> {
                 logWifi("Wrong code typed for $what")
@@ -1057,6 +1148,9 @@ class ManageServer(
     /** A line for the Log about a Wi-Fi change: never the network's name, since the Log goes into the diagnostics. */
     private fun logWifi(line: String) = event(line)
 
+    /** A line for the Log (named `log*` so i18n's UI-literal check recognizes it as a log line). */
+    private fun logEvent(line: String) = event(line)
+
     /**
      * A sign-in's dialog: a user name and a new password, or Clear. The password is passed on to the item's
      * save and nowhere else: not to the Log, not back into the page when it didn't save. No route reads a
@@ -1065,6 +1159,12 @@ class ManageServer(
     private fun changeSignIn(req: HttpRequest, s: Session, viewer: ManagePages.Viewer, page: String,
                              key: String, what: String, item: SettingsItem.SignIn): HttpResponse {
         if (item.digits != null) return changePin(req, s, viewer, page, key)
+        if (s.with == SignedInWith.HOME_ASSISTANT) {
+            stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                logEvent("${who(s)} couldn't change $what: $problem")
+                return settingsPage(host.status(), viewer, page.removePrefix("/"), ManagePages.Dialog.Edit(key, problem), code = 403, mine = s.id)!!
+            }
+        }
         val clear = req.form["clear"] == "1"
         val problem = onMain { done ->
             if (clear) SettingsChange.clear(item, done) else SettingsChange.signIn(item, req.form["user"].orEmpty(), req.form["password"].orEmpty(), done)
@@ -1094,14 +1194,23 @@ class ManageServer(
             event(if (problem == null) "${who(s)}: $what" else "${who(s)}: $what failed: $problem")
             return HttpResponse.seeOther(if (problem == null) "/?done=$name" else "/?done=failed")
         }
+        fun runReboot(): HttpResponse = run("reboot", "reboot the panel", a::reboot)
         return when (req.path) {
             "/action/reload" -> run("reload", "reload the dashboard", a::reloadDashboard)
             "/action/restart" -> run("restart", "restart the app", a::restartApp)
             "/action/update" -> run("update", "check for updates", a::checkForUpdates)
             "/action/reboot" -> {
                 if (!a.canReboot) return HttpResponse.seeOther("/")
-                // Rebooting takes the radio's network down for everyone: someone must be at the panel.
-                when (val shown = code.show(PURPOSE_REBOOT, manageText("manage.code.reboot"), s.id)) {
+                if (s.with == SignedInWith.HOME_ASSISTANT) {
+                    stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                        logEvent("${who(s)}: reboot refused: $problem")
+                        return html(403, pages.overview(host.status(), viewer, a, null, host.update(), problem = problem))
+                    }
+                    if (!answered(req.form["answer"], s.id, "overview", "reboot", SettingsItem.Action.RUN)) {
+                        return html(200, rebootConfirmDialog(host.status(), viewer, ask(s.id, "overview", "reboot", SettingsItem.Action.RUN)))
+                    }
+                    runReboot()
+                } else when (val shown = code.show(PURPOSE_REBOOT, manageText("manage.code.reboot"), s.id)) {
                     is PanelCode.Show.Ok -> HttpResponse.seeOther("/confirm/reboot")
                     is PanelCode.Show.Locked -> html(429, rebootDialog(host.status(), viewer, lockedText()))
                     is PanelCode.Show.Busy -> { capped(req, shown); html(429, rebootDialog(host.status(), viewer, busyText(shown))) }
@@ -1112,7 +1221,7 @@ class ManageServer(
                 }
             }
             "/confirm/reboot" -> when (val c = code.check(PURPOSE_REBOOT, s.id, req.form["code"].orEmpty())) {
-                PanelCode.Check.Ok -> run("reboot", "reboot the panel", a::reboot)
+                PanelCode.Check.Ok -> runReboot()
                 is PanelCode.Check.Wrong -> html(401, rebootDialog(host.status(), viewer,
                     if (c.triesLeft > 0) manageText("manage.code.wrong", "count" to c.triesLeft) else manageText("manage.code.retry")))
                 PanelCode.Check.NoCode -> html(401, rebootDialog(host.status(), viewer, manageText("manage.code.timeout")))
@@ -1135,8 +1244,16 @@ class ManageServer(
                 Ended.NOT_CONFIRMED -> json(502, JSONObject().put("problem", manageText("manage.auth.logout")))
             }
             in shards?.actions.orEmpty() -> shardsPost(req, s, viewer)
-            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE, ManageUsbDebugging.NET_ENABLE, ManageUsbDebugging.NET_DISABLE ->
-                usb?.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
+            ManageUsbDebugging.ALLOW, ManageUsbDebugging.REMOVE, ManageUsbDebugging.NET_ENABLE, ManageUsbDebugging.NET_DISABLE -> {
+                val u = usb ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
+                if (s.with == SignedInWith.HOME_ASSISTANT) {
+                    stillAdministrator(s, CheckFor.ACTION)?.let { problem ->
+                        logEvent("${who(s)}: ADB change refused: $problem")
+                        return securityResponse(403, host.status(), viewer, s.id, null, problem = problem)
+                    }
+                }
+                u.post(req.path, req.form, who(s), homeAssistant = s.with == SignedInWith.HOME_ASSISTANT) ?: HttpResponse.text(404, manageText("manage.error.notFound"))
+            }
             "/security/signout" -> {
                 val id = req.form["id"].orEmpty()
                 val target = sessions.list(haBase()).firstOrNull { it.id == id }
@@ -1145,6 +1262,47 @@ class ManageServer(
                 target?.let { event("${who(s)} signed out ${it.browser}") }
                 if (id == s.id) HttpResponse.seeOther("/", mapOf("Set-Cookie" to clearCookie(SESSION)))
                 else HttpResponse.seeOther("/security?done=signedout")
+            }
+            "/security/clients/approve" -> {
+                if (s.with != SignedInWith.HOME_ASSISTANT) {
+                    logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
+                    securityResponse(403, host.status(), viewer, s.id, null, problem = manageText("manage.security.clientAdminApprove"))
+                } else {
+                    val checkedHa = kept[s.id]?.haBase
+                    val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
+                    val currentHa = haBase()?.trim()?.trimEnd('/')
+                    if (denied != null || checkedHa == null || currentHa != checkedHa) {
+                        logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
+                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied ?: manageText("manage.api.changed"))
+                    } else {
+                        val id = req.form["id"].orEmpty()
+                        val approved = pendingEnrollments.approve(id, clients, who(s), checkedHa)
+                        if (approved != null) {
+                            logClients("${who(s)} approved API client ${approved.name} (${approved.id}, scopes: ${approved.scopes.map { it.wire }.sorted().joinToString(", ")})")
+                            HttpResponse.seeOther("/security?done=clientapproved")
+                        } else {
+                            securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.enrollmentExpired"))
+                        }
+                    }
+                }
+            }
+            "/security/clients/deny" -> {
+                val id = req.form["id"].orEmpty()
+                val denied = pendingEnrollments.deny(id)
+                denied?.let { logClients("${who(s)} denied API client request ${it.name}") }
+                HttpResponse.seeOther("/security?done=clientdenied")
+            }
+            "/security/clients/revoke" -> {
+                val id = req.form["id"].orEmpty()
+                val target = clients.list(haBase()).firstOrNull { it.id == id }
+                when (clients.revoke(id)) {
+                    SessionStore.Revoked.NOT_SAVED -> notSaved()
+                    SessionStore.Revoked.NONE -> securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.clientNotFound"))
+                    SessionStore.Revoked.DONE -> {
+                        target?.let { logClients("${who(s)} revoked API client ${it.name} (${it.id})") }
+                        HttpResponse.seeOther("/security?done=clientrevoked")
+                    }
+                }
             }
             else -> HttpResponse.text(404, manageText("manage.error.notFound"))
         }
@@ -1194,6 +1352,9 @@ class ManageServer(
     /** A line for the Log about shards. */
     internal fun logShards(line: String) = event(line)
 
+    /** A line for the Log about Manage API clients. */
+    private fun logClients(line: String) = event(line)
+
     /** The panel couldn't store a sign-out: it holds until the app restarts, and the person should know. */
     private fun notSaved(): HttpResponse {
         event("A sign-out couldn't be saved; it holds until the app restarts")
@@ -1204,6 +1365,12 @@ class ManageServer(
         pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.restart"),
             "/confirm/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf), problem, danger = true,
             // The overview the reboot was asked from, dimmed behind the dialog.
+            behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
+
+    private fun rebootConfirmDialog(status: PanelStatus, viewer: ManagePages.Viewer, answer: String): String =
+        pages.confirmDialog(name(), manageText("manage.overview.rebootAsk"), manageText("manage.overview.rebootDetail"),
+            "/action/reboot", manageText("manage.code.reboot"), "/", mapOf("csrf" to viewer.csrf, "answer" to answer), danger = true,
+            // The overview the reboot was asked from, dimmed behind the dialog (no live-screen script).
             behindHtml = pages.overview(status, viewer, host.actions, null, host.update()).substringAfter("<body>").substringBeforeLast("</body>"))
 
     internal fun busyText(b: PanelCode.Show.Busy): String = when (b.why) {
@@ -1238,6 +1405,9 @@ class ManageServer(
     private fun notice(done: String?): String? = OverviewAction.entries.firstOrNull { it.key == done }?.started ?: when (done) {
         "reboot" -> manageText("manage.change.reboot")
         "signedout" -> manageText("manage.change.logout")
+        "clientapproved" -> manageText("manage.security.clientApproved")
+        "clientdenied" -> manageText("manage.security.clientDenied")
+        "clientrevoked" -> manageText("manage.security.clientRevoked")
         "failed" -> manageText("manage.change.failed")
         "nocode" -> manageText("manage.code.rebootRequired")
         else -> null
@@ -1353,7 +1523,7 @@ class ManageServer(
         const val HANDOFF = "/manage/ha/token"
 
         /** [apply]'s answer while a change is still running. */
-        private const val PENDING = "\u0000pending"
+        private const val PENDING = ManageFleet.PENDING
         const val PURPOSE_SIGN_IN = "signin"
         const val PURPOSE_REBOOT = "reboot"
         /** A settings action that needs someone at the panel; the code's purpose names its section and key. */

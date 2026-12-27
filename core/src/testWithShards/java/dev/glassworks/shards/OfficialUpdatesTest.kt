@@ -37,7 +37,7 @@ import java.nio.file.Files
 class OfficialUpdatesTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val work = Files.createTempDirectory("official-updates").toFile()
-    private var panel = ShardPanel(1, "1.2.0", 34, "arm64-v8a")
+    private var panel = ShardPanel(1, 34, "arm64-v8a")
     private val state = app.getSharedPreferences("store-test", Context.MODE_PRIVATE)
     private val served = HashMap<String, ByteArray>()
     private val fetched = ArrayList<String>()
@@ -83,7 +83,7 @@ class OfficialUpdatesTest {
 
     private fun gwp(version: String, key: ShardSigningKey = KEY, id: String = "chime", uses: List<String> = listOf("network"), api: Int = 1): ByteArray {
         val src = File(work, "$id-$version").apply { mkdirs() }
-        val m = ShardManifest(id, id.replaceFirstChar(Char::uppercase), version, "Glassworks", "com.example.Chime", api, "1.2.0", 26, emptyList(), uses)
+        val m = ShardManifest(id, id.replaceFirstChar(Char::uppercase), version, "Glassworks", "com.example.Chime", api, 26, emptyList(), uses)
         val files = linkedMapOf("classes.dex" to "dex\n035\u0000 $id $version", "icon.svg" to "<svg/>", "words/en.json" to "{}")
             .mapValuesTo(LinkedHashMap()) { (n, text) -> File(src, n).apply { parentFile!!.mkdirs(); writeText(text) } }
         return File(work, "$id-$version-${System.nanoTime()}.gwp").also { ShardPackageWriter.write(it, m, files, key) }.readBytes()
@@ -161,6 +161,21 @@ class OfficialUpdatesTest {
         assertEquals(1, fetched.size)
     }
 
+    @Test fun `a persisted offer saved before minApp was retired still loads after an app upgrade`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        val saved = org.json.JSONObject(offers.getString("chime.entry", null)!!)
+        saved.getJSONArray("shards").getJSONObject(0).put("minApp", "1.2.0")
+        val legacy = saved.toString()
+        assertTrue(legacy.contains("\"minApp\":\"1.2.0\""))
+        org.junit.Assert.assertThrows(OfficialCatalog.Refused::class.java) {
+            OfficialCatalog.parse(legacy, official = { true })
+        }
+        offers.edit().putString("chime.entry", legacy).commit()
+        assertEquals("1.1.0", Panel().start().entity().seen().latest)
+    }
+
     @Test fun `only bytes that were checked install`() {
         val p = Panel()
         p.store.install(gwp("1.0.0").inputStream())
@@ -187,7 +202,7 @@ class OfficialUpdatesTest {
     @Test fun `the Shards page offers the checked version, and installs it`() {
         val p = Panel()
         p.store.install(gwp("1.0.0").inputStream())
-        val shipped = OfficialCatalog(listOf(OfficialCatalog.Entry("chime", "Chime", "Rings.", "1.0.0", "Glassworks", 1, "1.2.0", 26, emptyList(),
+        val shipped = OfficialCatalog(listOf(OfficialCatalog.Entry("chime", "Chime", "Rings.", "1.0.0", "Glassworks", 1, 26, emptyList(),
             listOf("network"), emptyList(), KEY.publicKey.fingerprint, "MIT", "https://github.com/x", OfficialCatalog.Gwp(OfficialCatalog.url("chime", "1.0.0"), ByteArray(32), 1))))
         val updates = OfficialUpdates({ shipped }, p.store, links, { p.installer }, panel, { true },
             { app.getSharedPreferences("offers-test", Context.MODE_PRIVATE) }, { it() }, { 8L shl 30 }, official = { it == KEY.publicKey })
@@ -215,7 +230,7 @@ class OfficialUpdatesTest {
         p.device.listed(list)
         assertEquals("each refused once", listOf("chime-1.3.0.gwp", "chime-1.2.0.gwp", "chime-1.1.0.gwp"), fetched)
         // A newer Glassworks looks again at what the older one couldn't run.
-        panel = ShardPanel(2, "1.3.0", 34, "arm64-v8a")
+        panel = ShardPanel(2, 34, "arm64-v8a")
         val newer = Panel().start()
         newer.device.listed(list)
         assertEquals("1.2.0", newer.entity().seen().latest)
@@ -290,7 +305,7 @@ class OfficialUpdatesTest {
     }
 
     @Test fun `a version that needs hardware the panel lacks doesn't hide one that runs`() {
-        shipped = listOf(OfficialCatalog.Entry("chime", "Chime", "Rings.", "1.0.0", "Glassworks", 1, "1.2.0", 26, emptyList(),
+        shipped = listOf(OfficialCatalog.Entry("chime", "Chime", "Rings.", "1.0.0", "Glassworks", 1, 26, emptyList(),
             listOf("network", "microphone"), listOf("microphone"), KEY.publicKey.fingerprint, "MIT", "https://github.com/x", OfficialCatalog.Gwp(OfficialCatalog.url("chime", "1.0.0"), ByteArray(32), 1)))
         hardware = { it != "microphone" }
         val p = Panel()

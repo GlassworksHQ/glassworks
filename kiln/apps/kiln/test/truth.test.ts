@@ -26,7 +26,7 @@ import { kilnText } from '../src/i18n/kiln';
 import { ENGLISH, madeFrom, upperFirst } from '../src/i18n/made';
 import { explain, type Written } from '../src/wizard/explain';
 import { firingSteps, initial, milestones, reduce, type Action, type Changed, type Flow, type WizardState } from '../src/wizard/state';
-import { backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, undoTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
+import { appStageTruth, backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, imageStageTruth, onDeviceStageTruth, undoTruth, usbStageTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
 import { frame as s1PlusFrame } from './s1-frame';
 
 const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
@@ -766,5 +766,65 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASS_PANES_IMAGE).stageAside).toBe('none');
     expect(choiceTruth(GLASSWORKS_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
     expect(choiceTruth(GLASS_PANES_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+  });
+
+  it('imageStageTruth, appStageTruth, usbStageTruth, and onDeviceStageTruth enforce stage & backup-plate honesty', () => {
+    const baseImg = {
+      screen: 'confirm' as const,
+      round: 1 as const,
+      connecting: false,
+    };
+    // Confirm before restore point is saved -> never claims "Your original"
+    // keep: its dashboard until Kiln restarts it, then a dark screen
+    for (const key of [undefined, { state: 'reading', at: 0 }, { state: 'reading', at: 1 }, { state: 'unreachable', why: 'no-adb' }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'awake' });
+    }
+    for (const key of [{ state: 'reading', at: 2 }, { state: 'held', fingerprint: 'ae21' }, { state: 'none' }, { state: 'unreachable', why: 'old-app', restarted: true }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'dark', lamp: 'warm' });
+    }
+    expect(imageStageTruth(baseImg, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    // Restore point saving vs ready vs error
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'saving', digest: null, downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'missing', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'ready', digest: 'abc', downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'kept', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'error', digest: null, downloaded: false, error: 'e', filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: true });
+
+    // Point 1: adb first connect after write always shows a dark screen (never Welcome to Glassworks)
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASSWORKS_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+
+    // Point 4: community image screens (choose, download, confirm, adb, done) show dark screen, never Glassworks dashboard; working keeps stack empty
+    for (const screen of ['choose', 'download', 'confirm', 'adb', 'done'] as const) {
+      expect(imageStageTruth({ ...baseImg, screen }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark' });
+    }
+    expect(imageStageTruth({ ...baseImg, screen: 'working', work: { step: 'flash-system', x: 0.5 } }, GLASS_PANES_IMAGE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+
+    // Point 5: in-place undo refused or start with undo.error never shows "No copy yet"
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', refused: 'bad' } }, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', error: 'read failed' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'done' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
+
+    // Point 6: Mirror keeps panel drawing on image/download/keep/restarted fastboot/adb; by-hand fastboot uses RecoveryStage
+    expect(imageStageTruth({ ...baseImg, screen: 'image' }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'awake' });
+    expect(imageStageTruth({ ...baseImg, screen: 'keep' }, GLASSWORKS_IMAGE)).toMatchObject({ kind: 'panel', screen: 'awake' });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', restarted: true }, GLASSWORKS_IMAGE, undefined, true)).toMatchObject({ kind: 'panel', screen: 'dark' });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot' }, GLASSWORKS_IN_PLACE, undefined, true)).toEqual({ kind: 'recovery', off: false, wait: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', fastboot: { ok: false, checks: [], userdataBytes: 0, info: [] } }, GLASSWORKS_IN_PLACE, undefined, true)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'off' });
+
+    // Points 2 & 3: app-only & USB install lights ONLY top (Glassworks) plate; app-only & USB undo never shows silver plate / "Your original"
+    expect(appStageTruth({ screen: 'off', flow: 'install' })).toEqual({ kind: 'panel', screen: 'dark', lamp: 'off', aside: 'none' });
+    expect(appStageTruth({ screen: 'working', flow: 'install' })).toEqual({ kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' });
+    expect(appStageTruth({ screen: 'working', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(appStageTruth({ screen: 'done', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'working', flow: 'install', granted: { grants: [], silentUpdates: { state: 'allowed', line: '' } } })).toEqual({ kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'working', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'install' })).toEqual({ kind: 'panel', screen: 'awake', lamp: 'cool', aside: 'none' });
+
+    // Point 6: on-device keeps one consistent device drawing and varies only the lamp
+    expect(onDeviceStageTruth('device', false)).toEqual({ lamp: 'warm', coolTop: false });
+    expect(onDeviceStageTruth('too-old', false)).toEqual({ lamp: 'off', coolTop: false });
+    expect(onDeviceStageTruth('setup', false)).toEqual({ lamp: 'cool', coolTop: true });
+    expect(onDeviceStageTruth('get', true)).toEqual({ lamp: 'off', coolTop: false });
   });
 });
