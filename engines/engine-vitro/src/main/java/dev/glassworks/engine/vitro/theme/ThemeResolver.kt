@@ -1044,7 +1044,7 @@ object ThemeResolver {
     }
 
     /** [top] drawn over [under]: null, as [under] is, where nothing of [top] shows. */
-    private fun over(top: Int, under: Int?): Int? {
+    internal fun over(top: Int, under: Int?): Int? {
         val a = top ushr 24
         val b = (under ?: 0) ushr 24
         if (a == 0) return under
