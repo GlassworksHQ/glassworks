@@ -256,10 +256,15 @@ class DashboardThemesTest {
             "#112233 var(--photo)",
             "no-repeat center/cover var(--photo)",
             "center / 50% 50% fixed var(--photo)",
+            "var(--photo) var(--len) center",
         )) {
-            val mod = ThemeResolver.parseCardMod("ha-card { --photo: url('/local/a.png'); background: $decl; }")
+            val mod = ThemeResolver.parseCardMod("ha-card { --photo: url('/local/a.png'); --len: 10vi; background: $decl; }")
             assertNull(decl, mod.backgroundColor)
         }
+        val sys = ThemeResolver.parseCardMod("ha-card { --c: CanvasText; background-color: var(--c); }")
+        assertNull("CanvasText", sys.backgroundColor)
+        val urlInColor = ThemeResolver.parseCardMod("ha-card { --img: url('/local/a.png'); background-color: var(--img); }")
+        assertEquals(0, urlInColor.backgroundColor)
         val invalid = ThemeResolver.parseCardMod("ha-card { --bad: banana; background: #112233 var(--bad); }")
         assertEquals(0, invalid.backgroundColor)
     }

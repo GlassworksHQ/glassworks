@@ -567,12 +567,15 @@ class CardTextColorsTest {
     }
 
     @Test fun maskedOuterVariablesKeepBubbleNativeAndUseTheirFallbacks() {
-        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{"brand":"#226633","bubble-button-border":"1px dashed red","modes":{"light":{},"dark":{}}}}}""")))
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{"brand":"#226633",
+            "bubble-button-border":"1px dashed red","card-background-color":"red","ha-card-background":"blue",
+            "modes":{"light":{},"dark":{}}}}}""")))
         view.setUserTheme("Page", true)
         val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{
             "type":"vertical-stack",
             "card_mod":{"style":":host { --bubble-button-border: var(--missing); --bubble-box-shadow: var(--missing); --brand: var(--missing); }"},
             "cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.desk",
+                "card_mod":{"style":":host { --bubble-button-border: var(--brand, 1px solid green); }"},
                 "styles":".bubble-button-card-container { background: var(--brand, #112233); }"}]}]}]}"""))
         val v = dash.views.single()
         assertEquals(emptyList<ThemedBubbles.Web>(), ThemedBubbles.of(v, IslandScripts.of(emptyList())).web(view.themes(), v))
@@ -582,16 +585,19 @@ class CardTextColorsTest {
         val look = BubbleLook.of(bubble, theme, mapOf("brand" to "initial"))
         assertFalse(look.unreadable)
         assertEquals(0xff112233.toInt(), look.background(BubbleStyles.CONTAINER))
+        val maskedIcon = ctx.withTheme(theme).apply { cardVars = mapOf("card-background-color" to "initial") }
+        assertEquals(Color.BLUE, BubbleColors(maskedIcon).iconBackground())
     }
 
     @Test fun maskedCardVarsDoNotLeakToButtonMarkdownMushroomOrBubbleRows() {
         view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{
             "brand":"#226633","markdown-link-color":"#226633","primary-color":"#112233",
-            "mush-rgb-disabled":"10, 20, 30","ha-section-grid-row-height":"70px",
+            "mush-rgb-disabled":"10, 20, 30","row-height":"90px","ha-section-grid-row-height":"64px",
             "modes":{"light":{},"dark":{}}}}}""")))
         view.setUserTheme("Page", true)
         val themed = ctx.withTheme(view.themes().profile)
         themed.viewType = "sections"
+        assertEquals(64f, bubbleRowHeight(themed))
         themed.cardVars = mapOf(
             "brand" to "initial",
             "markdown-link-color" to "initial",
@@ -605,6 +611,6 @@ class CardTextColorsTest {
         val mdCustom = MarkdownRenderer(themed).defaultRootStyle().custom
         assertEquals("#112233", MdCascade.resolveVars("var(--markdown-link-color, var(--primary-color))", mdCustom, themed.theme.vars))
         assertEquals(Color.rgb(111, 111, 111), mushroomDisabledColor(themed))
-        assertEquals(70f, bubbleRowHeight(themed))
+        assertEquals(64f, bubbleRowHeight(themed))
     }
 }

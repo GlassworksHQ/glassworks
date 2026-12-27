@@ -76,7 +76,17 @@ internal object CardModUnset {
         "repeat", "repeat-x", "repeat-y", "space", "round", "no-repeat",
         "scroll", "fixed", "local", "border-box", "padding-box", "content-box", "text",
     )
-    private val BG_LENGTH = Regex("""[+-]?(?:0*\.?0+|\d*\.?\d+(?:%|px|r?em|pt|pc|cm|mm|in|q|[sld]?v[wh]|vmin|vmax|ch|ex|cap|ic|r?lh|cq[whib]|cqmin|cqmax))""")
+    private val SYSTEM_COLORS = setOf(
+        "accentcolor", "accentcolortext", "activetext", "buttonborder", "buttonface", "buttontext",
+        "canvas", "canvastext", "field", "fieldtext", "graytext", "highlight", "highlighttext",
+        "linktext", "mark", "marktext", "selecteditem", "selecteditemtext", "visitedtext",
+        "activeborder", "activecaption", "appworkspace", "background", "buttonhighlight", "buttonshadow",
+        "captiontext", "inactiveborder", "inactivecaption", "inactivecaptiontext", "infobackground",
+        "infotext", "menu", "menutext", "scrollbar", "threeddarkshadow", "threedface", "threedhighlight",
+        "threedlightshadow", "threedshadow", "window", "windowframe", "windowtext",
+    )
+    private val BG_IMAGE_FN = Regex("""^(?:url|image|image-set|-webkit-image-set|cross-fade|element|paint|(?:repeating-)?(?:linear|radial|conic)-gradient)\(""")
+    private val BG_LENGTH = Regex("""[+-]?(?:0*\.?0+|\d*\.?\d+(?:%|px|r?em|pt|pc|cm|mm|in|q|[sld]?v[whib]|vmin|vmax|ch|ex|cap|ic|r?lh|cq[whib]|cqmin|cqmax))""")
 
     /**
      * True only when [result] after `var()` substitution on `background` or `background-color` is certainly
@@ -88,8 +98,11 @@ internal object CardModUnset {
         if (lower.isEmpty()) return true
         if ("var(" in lower || lower in RESET || lower == "inherit" || lower == "revert-layer" || lower == "currentcolor") return false
         val tokens = ThemeResolver.splitTopLevelSpaces(lower)
-        if (name == "background-color") return tokens.size != 1 || ('(' !in tokens[0] && CssColors.parse(tokens[0]) == null)
-        if (tokens.size == 1) return tokens[0] != "none" && '(' !in tokens[0] && CssColors.parse(tokens[0]) == null
+        if (name == "background-color") {
+            return tokens.size != 1 || BG_IMAGE_FN.containsMatchIn(tokens[0]) ||
+                ('(' !in tokens[0] && CssColors.parse(tokens[0]) == null && tokens[0] !in SYSTEM_COLORS)
+        }
+        if (tokens.size == 1) return tokens[0] != "none" && '(' !in tokens[0] && CssColors.parse(tokens[0]) == null && tokens[0] !in SYSTEM_COLORS
         for (layer in CssBackground.splitTopLevel(lower, ',')) {
             val parts = ThemeResolver.splitTopLevelSpaces(layer.trim())
             if (parts.isEmpty()) return true
@@ -97,7 +110,7 @@ internal object CardModUnset {
                 if (raw == "/") { if (parts.size == 1) return true; continue }
                 for (part in CssBackground.splitTopLevel(raw, '/')) {
                     if (part.isEmpty() || '(' in part) continue
-                    if (part in BG_KEYWORDS || CssColors.parse(part) != null || BG_LENGTH.matches(part)) continue
+                    if (part in BG_KEYWORDS || part in SYSTEM_COLORS || CssColors.parse(part) != null || BG_LENGTH.matches(part)) continue
                     return true
                 }
             }

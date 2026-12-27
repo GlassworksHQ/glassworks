@@ -60,10 +60,10 @@ internal class BubbleColors(
     fun mainBackground(): Int = paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
         ?: ctx.theme.secondaryBackgroundColor
 
-    /** `--bubble-button-icon-background-color` … `--card-background-color`, which Home Assistant's page always has, so Bubble's `--ha-card-background` after it is never used. */
+    /** `--bubble-button-icon-background-color` … `--card-background-color`, then `--ha-card-background` when masked. */
     fun iconBackground(): Int = paint(
         mine("icon-background-color"), "bubble-icon-background-color", "bubble-secondary-background-color",
-        "card-background-color",
+        "card-background-color", "ha-card-background",
     ) ?: ctx.theme.plainCardColor
 
     // ---- a media player's (cards/media-player/styles.css)
@@ -73,7 +73,8 @@ internal class BubbleColors(
     fun mediaRadius(rowHeight: Float): Float = buttonRadius(rowHeight)
     fun mediaButtonBackground(): Int = paint("bubble-media-player-button-background-color") ?: NONE
     fun mediaSliderBackground(): Int = paint(
-        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color",
+        "bubble-media-player-slider-background-color", "bubble-icon-background-color", "bubble-secondary-background-color",
+        "card-background-color", "ha-card-background",
     ) ?: ctx.theme.plainCardColor
 
     /** `var(--bubble-accent-color, var(--bubble-default-color))`. */

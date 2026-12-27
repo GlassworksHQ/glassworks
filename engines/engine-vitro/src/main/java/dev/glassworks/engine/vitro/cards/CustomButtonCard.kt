@@ -213,9 +213,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
         val page = if ("var(" !in asWritten) cardVars else {
-            val masked = ctx.cardVars.filter { (k, v) -> v.equals("initial", true) && k !in cardVars }
             val base = CssVariables.page(cardVars, ctx.theme)
-            if (masked.isEmpty()) base else CssVariables(base, masked)
+            if (ctx.cardVars.isEmpty() || ctx.cardVars.values.none { it.equals("initial", true) }) base else {
+                val masked = ctx.cardVars.filter { (k, v) -> v.equals("initial", true) && k !in cardVars }
+                if (masked.isEmpty()) base else CssVariables(base, masked)
+            }
         }
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)
