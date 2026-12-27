@@ -29,13 +29,15 @@ function Celebration() {
 export function Outcome({ children, stopped = false, eyebrow }: { children: ReactNode; stopped?: boolean; eyebrow?: string }) {
   const { uplight, outcomeLabels } = useContext(NavContext);
   if (uplight) {
-    const label = eyebrow ?? (stopped ? (outcomeLabels?.stopped ?? 'Stopped') : (outcomeLabels?.complete ?? 'Complete'));
+    const label = eyebrow ?? (stopped ? outcomeLabels?.stopped : outcomeLabels?.complete);
     return (
       <>
-        <p className="u-eyebrow">
-          <i className={stopped ? 'u-dot u-dot-bad' : 'u-dot'} aria-hidden="true" />
-          {label}
-        </p>
+        {label && (
+          <p className="u-eyebrow">
+            <i className={stopped ? 'u-dot u-dot-bad' : 'u-dot'} aria-hidden="true" />
+            {label}
+          </p>
+        )}
         <h2 id="h">{children}</h2>
       </>
     );

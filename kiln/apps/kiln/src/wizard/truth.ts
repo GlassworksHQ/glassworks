@@ -315,7 +315,7 @@ export interface OnDeviceStageSpec {
 /**
  * Single source of truth for the stage across every screen of an image/in-place device flow.
  * Never claims a saved restore point before `restorePoint.status === 'ready'`, never shows `"No copy yet"` beside a
- * refused or unreadable restore point, keeps the Mirror's drawing consistent with the choice, uses a dark screen while
+ * refused or unreadable restore point, keeps the device's drawing consistent with the choice, uses a dark screen while
  * waiting in fastboot/adb or for community images, and keeps the Glassworks layer stack empty for community images.
  */
 export function imageStageTruth(

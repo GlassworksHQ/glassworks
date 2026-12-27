@@ -608,7 +608,7 @@
   animation: none;
 }
 
-/* Neutralize Progress step lists across Mirror, USB, and Resume to match Part 1's Installing list. */
+/* Neutralize Progress step lists across image, USB, and resume screens to match Part 1's Installing list. */
 .page .col :global(.prow) {
   padding: 7px 0;
 }
