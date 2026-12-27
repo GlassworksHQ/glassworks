@@ -23,7 +23,13 @@ internal object CssVarCalls {
     }
 
     private fun isIdentChar(c: Char): Boolean =
-        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' || (c >= '\u0080' && !c.isWhitespace())
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' || c >= '\u0080'
+
+    /** Advances past a CSS backslash escape starting at [slash], treating CRLF as one newline. */
+    private fun skipEscape(s: CharSequence, slash: Int, end: Int = s.length): Int {
+        if (slash + 1 >= end) return end
+        return if (s[slash + 1] == '\r' && slash + 2 < end && s[slash + 2] == '\n') slash + 3 else slash + 2
+    }
 
     /** True when [s] starts with ASCII case-insensitive `var(` at [offset]. */
     fun startsWith(s: CharSequence, offset: Int = 0): Boolean =
@@ -49,7 +55,7 @@ internal object CssVarCalls {
         var i = start + 1
         while (i < s.length) {
             val c = s[i]
-            if (c == '\\') { i += 2; continue }
+            if (c == '\\') { i = skipEscape(s, i); continue }
             if (c == quote || c == '\n' || c == '\r' || c == '\u000c') return i + 1
             i++
         }
@@ -91,6 +97,7 @@ internal object CssVarCalls {
                 when {
                     c == '"' || c == '\'' -> i = skipString(s, i)
                     c == '/' && i + 1 < len && s[i + 1] == '*' -> i = skipComment(s, i)
+                    c == '\\' -> i = skipEscape(s, i)
                     c == '(' -> { depth++; i++ }
                     c == ')' -> { depth--; i++ }
                     else -> i++
@@ -101,7 +108,7 @@ internal object CssVarCalls {
         // Unquoted url(...): CSS Syntax 3 §4.3.6 / §4.3.14 ends at the first unescaped ')'.
         while (i < len) {
             when (s[i]) {
-                '\\' -> i += 2
+                '\\' -> i = skipEscape(s, i)
                 ')' -> return i + 1
                 else -> i++
             }
@@ -122,6 +129,7 @@ internal object CssVarCalls {
             when {
                 c == '"' || c == '\'' -> i = skipString(s, i)
                 c == '/' && i + 1 < len && s[i + 1] == '*' -> i = skipComment(s, i)
+                c == '\\' -> i = skipEscape(s, i)
                 (c == 'u' || c == 'U') && isUrlAt(s, i) -> i = skipUrl(s, i + 4)
                 (c == 'v' || c == 'V') && isVarAt(s, i) -> return i
                 else -> i++
@@ -140,6 +148,7 @@ internal object CssVarCalls {
             when {
                 c == '"' || c == '\'' -> i = skipString(s, i)
                 c == '/' && i + 1 < len && s[i + 1] == '*' -> i = skipComment(s, i)
+                c == '\\' -> i = skipEscape(s, i)
                 (c == 'u' || c == 'U') && isUrlAt(s, i) -> i = skipUrl(s, i + 4)
                 c == '(' -> { depth++; i++ }
                 c == ')' -> {
@@ -162,6 +171,7 @@ internal object CssVarCalls {
             when {
                 c == '"' || c == '\'' -> i = skipString(s, i).coerceAtMost(end)
                 c == '/' && i + 1 < end && s[i + 1] == '*' -> i = skipComment(s, i).coerceAtMost(end)
+                c == '\\' -> i = skipEscape(s, i, end)
                 (c == 'u' || c == 'U') && isUrlAt(s, i) -> i = skipUrl(s, i + 4).coerceAtMost(end)
                 c == '(' -> { depth++; i++ }
                 c == ')' -> { depth--; i++ }
@@ -195,7 +205,9 @@ internal object CssVarCalls {
                         cp = (cp shl 4) or hexValue(s[hexEnd])
                         hexEnd++
                     }
-                    if (hexEnd < end && isCssSpace(s[hexEnd])) hexEnd++
+                    if (hexEnd < end && isCssSpace(s[hexEnd])) {
+                        hexEnd += if (s[hexEnd] == '\r' && hexEnd + 1 < end && s[hexEnd + 1] == '\n') 2 else 1
+                    }
                     if (cp in 1..0x10FFFF && cp !in 0xD800..0xDFFF) out.appendCodePoint(cp) else out.append('\uFFFD')
                     i = hexEnd
                 } else {
@@ -264,5 +276,31 @@ internal object CssVarCalls {
         var matched = false
         forEachName(s) { if (!matched && predicate(it)) matched = true }
         return matched
+    }
+
+    /** Visits every custom property name (without `--`, preserving exact case) declared as `--<ident>:` in [s]. */
+    fun forEachDeclaredName(s: CharSequence, action: (String) -> Unit) {
+        val len = s.length
+        var i = 0
+        while (i < len) {
+            val c = s[i]
+            when {
+                c == '"' || c == '\'' -> i = skipString(s, i)
+                c == '/' && i + 1 < len && s[i + 1] == '*' -> i = skipComment(s, i)
+                c == '\\' -> i = skipEscape(s, i)
+                c == '-' && i + 2 < len && s[i + 1] == '-' && (i == 0 || !isIdentChar(s[i - 1])) -> {
+                    val read = readCustomName(s, i, len)
+                    if (read != null) {
+                        val (name, end) = read
+                        val after = skipSpaceAndComments(s, end, len)
+                        if (after < len && s[after] == ':') action(name)
+                        i = end
+                    } else {
+                        i += 2
+                    }
+                }
+                else -> i++
+            }
+        }
     }
 }

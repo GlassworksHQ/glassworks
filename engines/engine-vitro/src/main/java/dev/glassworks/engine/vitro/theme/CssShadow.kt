@@ -23,7 +23,7 @@ internal class CssShadow private constructor(val lengths: List<Float>, val color
         fun read(css: String?, em: Float = CssLength.HA_ROOT_FONT_PX): List<CssShadow>? = parse(css.orEmpty(), em).second
 
         private fun parse(css: String, em: Float): Pair<Kind, List<CssShadow>?> {
-            val value = css.trim().lowercase(Locale.ROOT)
+            val value = ThemeResolver.stripCssComments(css).trim().lowercase(Locale.ROOT)
             if (value in NONE) return Kind.READ to emptyList()
             if (value.endsWith(',')) return Kind.INVALID to null
             var kind = Kind.READ

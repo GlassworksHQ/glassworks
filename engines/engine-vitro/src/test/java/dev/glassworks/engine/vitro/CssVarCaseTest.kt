@@ -269,4 +269,81 @@ class CssVarCaseTest {
         )
         assertTrue(CardCompat.cardModReasons(urlCard).any { "background images" in it })
     }
+
+    @Test
+    fun refusedBackgroundReasonOmitsDeclarationValue() {
+        val signedCard = CardConfig(
+            type = "tile",
+            raw = JSONObject().put("type", "tile").put("entity", "light.a")
+                .put(
+                    "card_mod",
+                    JSONObject().put(
+                        "style",
+                        """ha-card { background: url(/local/a.png), \75rl(https://192.0.2.10/cam/front.jpg?sig=secret-token-99) "var(--x)"; }""",
+                    ),
+                ),
+        )
+        val reasons = CardCompat.cardModReasons(signedCard)
+        assertTrue(reasons.any { "background images" in it })
+        assertTrue(reasons.none { "192.0.2.10" in it || "secret-token-99" in it || "front.jpg" in it || "sig=" in it || "var(--x)" in it })
+    }
+
+    @Test
+    fun cssShadowStripsCommentsBeforeParsing() {
+        val withComment = "0px 2px 6px red /* var( */"
+        assertEquals(CssShadow.Kind.READ, CssShadow.kind(withComment))
+        assertEquals(1, CssShadow.read(withComment)?.size)
+        assertEquals(5f, ThemeResolver.parseBoxShadowElevationDp(withComment), 0.01f)
+    }
+
+    @Test
+    fun viewImageBackgroundRefusesNestedUnquotedUrl() {
+        val fallback = 0xFF112233.toInt()
+        assertEquals(ThemeBackground.Solid(fallback), ThemeResolver.parseBackground("url(/local/url(bg.png))", fallback))
+        assertEquals(ThemeBackground.Solid(fallback), ThemeResolver.parseBackground("center url(/local/url(bg.png))", fallback))
+    }
+
+    @Test
+    fun escapesCrlfAndUnicodeIdentifiersWorkAcrossScanner() {
+        // Escaped quotes, commas, and parens inside var() names don't split boundaries
+        assertEquals("red", ThemeResolver.resolveValue("""var(--a\'b, red)""", emptyMap(), 0))
+        assertEquals("#112233", ThemeResolver.resolveValue("""var(--a\'b, red)""", mapOf("a'b" to "#112233"), 0))
+        assertEquals("red", ThemeResolver.resolveValue("""VAR(--a\,b, red)""", emptyMap(), 0))
+        assertEquals("#445566", ThemeResolver.resolveValue("""VAR(--a\,b, red)""", mapOf("a,b" to "#445566"), 0))
+        assertEquals("red", ThemeResolver.resolveValue("""var(--a\)b, red)""", emptyMap(), 0))
+        assertEquals("red", ThemeResolver.resolveValue("""var(--a\(b, red)""", emptyMap(), 0))
+
+        // Backslash + CRLF in strings and after hex escapes
+        val crlfQuoted = "\"hello\\\r\nvar(--x)\""
+        assertFalse(CssVarCalls.contains(crlfQuoted))
+        val names = ArrayList<String>()
+        CssVarCalls.forEachName("$crlfQuoted var(--after)", names::add)
+        assertEquals(listOf("after"), names)
+        assertEquals("abc", CssVarCalls.singleName("VAR(--a\\62\r\nc)"))
+        assertEquals("abc", CssVarCalls.singleName("VAR(--a\\62\nc)"))
+
+        // Unicode chars >= U+0080 (including U+1680 and U+00A0 NBSP) stay valid inside property names
+        assertEquals("#123456", ThemeResolver.resolveValue("var(--a\u1680b, red)", mapOf("a\u1680b" to "#123456"), 0))
+        assertEquals("#654321", ThemeResolver.resolveValue("var(--a\u00a0b, red)", mapOf("a\u00a0b" to "#654321"), 0))
+        // Outer trimming before `--` keeps existing NBSP behavior
+        assertEquals("red", ThemeResolver.resolveValue("var(\u00a0--x, red)", emptyMap(), 0))
+    }
+
+    @Test
+    fun miniGraphCompatDecodesEscapedOwnCardModAndThemeVarNames() {
+        val escapedOwn = JSONObject().put("type", "custom:mini-graph-card")
+            .put("entities", org.json.JSONArray().put("sensor.t"))
+            .put("line_color", "VAR(--foo)")
+            .put("card_mod", JSONObject().put("style", """ha-card { --\66 oo: red; }"""))
+        val ownReasons = LinkedHashSet<String>()
+        MiniGraphCompat.check(escapedOwn, ownReasons)
+        assertTrue(ownReasons.any { "own card_mod" in it })
+
+        val escapedTheme = JSONObject().put("type", "custom:mini-graph-card")
+            .put("entities", org.json.JSONArray().put("sensor.t"))
+            .put("line_color", """VAR(--my\2d color)""")
+        val themeReasons = LinkedHashSet<String>()
+        MiniGraphCompat.check(escapedTheme, themeReasons)
+        assertTrue(themeReasons.isEmpty())
+    }
 }

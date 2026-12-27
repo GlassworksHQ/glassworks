@@ -693,7 +693,7 @@ object CardCompat {
                     // Offsets without a position do nothing in the browser either.
                     name in OFFSETS && (position == null || position == "static") -> Unit
                     name == "font-weight" && surface && ignoresFontWeight -> Unit
-                    else -> reasons += unsupportedHere(key, shown())
+                    else -> reasons += unsupportedHere(key, if (name in BACKGROUND_PROPERTIES) "`$name`" else shown())
                 }
                 continue
             }
@@ -701,7 +701,10 @@ object CardCompat {
             val problem = if (asCard || asStack && name != "display") checkCardValue(name, value, pinned, position, shown, notes)
             else if (asCascade || asStack) checkCascadeValue(sheet, name, value, position, shown, notes)
             else null
-            problem?.let { reasons += "card_mod `$key` ${shown()} $it" }
+            problem?.let {
+                val subject = if (name in BACKGROUND_PROPERTIES) "`$name`" else shown()
+                reasons += "card_mod `$key` $subject $it"
+            }
         }
     }
 
@@ -790,6 +793,8 @@ object CardCompat {
             if (value in setOf("hidden", "clip", "visible", "initial", "unset")) null else "isn't drawn natively (no scrolling inside a card)"
         else -> null
     }
+
+    private val BACKGROUND_PROPERTIES = setOf("background", "background-image", "background-color")
 
     private fun backgroundProblem(value: String, allowGradient: Boolean): String? = when {
         "url(" in value || "image-set(" in value -> "isn't drawn natively (background images)"

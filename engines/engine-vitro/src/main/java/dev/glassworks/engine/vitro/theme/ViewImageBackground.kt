@@ -332,12 +332,12 @@ data class ViewImageBackground(
             return out
         }
 
-        private val FALLBACK_URL = Regex("""url\(\s*(?:"([^"]*)"|'([^']*)'|([^()\s"']+))\s*\)""", RegexOption.IGNORE_CASE)
-
         /** Parses a CSS `background` string via [parseCss], falling back to extracting a bare `url(...)` with default styling. */
         fun parseCssOrUrl(spec: String, fallbackColor: Int): ViewImageBackground? =
-            parseCss(spec, fallbackColor) ?: FALLBACK_URL.find(spec)?.let { m ->
-                val url = (m.groupValues[1].ifEmpty { m.groupValues[2].ifEmpty { m.groupValues[3] } }).trim()
+            parseCss(spec, fallbackColor) ?: run {
+                val m = MULTI_URL.find(spec) ?: return@run null
+                val tok = URL_TOKEN.matchAt(spec, m.range.first) ?: return@run null
+                val url = (tok.groupValues[1].ifEmpty { tok.groupValues[2].ifEmpty { tok.groupValues[3] } }).trim()
                 url.takeIf { it.isNotEmpty() }?.let { ViewImageBackground(it, fallbackColor) }
             }
 
