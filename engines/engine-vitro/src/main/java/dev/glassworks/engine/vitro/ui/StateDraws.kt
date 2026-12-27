@@ -81,10 +81,21 @@ internal class StateDraws(private val main: Handler, private val clock: () -> Lo
 
     private fun answering(now: Long) = fingerDown || now < answersUntil
 
+    /** Only the most recent Home layout is needed. Dispatch UP or CANCEL to the old card before replacing it. */
+    private var afterTouch: Runnable? = null
+
+    fun replaceAfterTouch(replace: Runnable) {
+        afterTouch = replace
+    }
+
     /** A finger is on the page ([down]), or left it. */
     fun touched(down: Boolean) {
         fingerDown = down
         acted()
+        if (!down) afterTouch?.let {
+            afterTouch = null
+            main.post(it)
+        }
     }
 
     /** Whether nobody did anything here for [ms], nor does now. Any thread. */
