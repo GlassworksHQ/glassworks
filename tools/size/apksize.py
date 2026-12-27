@@ -145,6 +145,8 @@ def owner_of_file(path, parts, lint):
             return ("engine", k), "other"
     for k, v in parts["libraries"].items():
         if any(path.startswith(p) for p in v.get("files", [])):
+            if path.startswith(("org/bouncycastle/pqc/crypto/picnic/", "org/bouncycastle/x509/CertPathReviewerMessages")):
+                lint.append(f"{path}: unused Bouncy Castle resource (should be excluded in root build.gradle.kts)")
             return ("library", k), "other"
     # A pane's Java resources: its catalog (dev/glassworks/i18n/<pane>/, docs/i18n.md).
     for k, v in parts["panes"].items():
