@@ -54,7 +54,6 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.names
 import dev.glassworks.pocket.setup.SetupStage.Pose
-import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.welcome.WelcomeScene
@@ -333,7 +332,7 @@ class PocketSetupActivity : Activity() {
             Step.PICK -> showPick(0)
             Step.LAUNCH -> Unit // launch() has it
         }
-        stage.sky.light(if (to >= Step.HELLO) account?.look?.primary ?: Glass.SKY else Glass.SKY, if (to >= Step.HELLO) account?.look?.accent ?: Glass.VIOLET else Glass.VIOLET)
+        stage.theme(if (to >= Step.HELLO) account?.look else null)
     }
 
     /** [block] in [ms], unless something else has come up by then. */
@@ -623,7 +622,7 @@ class PocketSetupActivity : Activity() {
     }
 
     private fun greet(who: HomeAccount) {
-        stage.sky.light(who.look.primary, who.look.accent)
+        stage.theme(who.look)
         stage.show(scenes.hello(who, who.homeName.ifEmpty { home?.name.orEmpty() }.ifEmpty { T("pocket.setup.homeAssistant") }), Pose.HELLO)
         later(HELLO_MS) { if (who.dashboards.size > 1) go(Step.PICK) else whenSeen(::launch) }
     }
@@ -656,7 +655,7 @@ class PocketSetupActivity : Activity() {
         turn++
         val art = OutlineArt(this, SetupScenes.titleOf(chosen), chosen.outline, who.look)
         if (!moves) return whenSeen { finishSetup(chosen.path, art) }
-        val leaf = DashboardLeaf(this, art)
+        val leaf = DashboardLeaf(this, art, stage.sky.lamp.colors)
         val spot = IntArray(2)
         val from = IntArray(2)
         card?.getLocationInWindow(spot)
