@@ -44,14 +44,15 @@ internal class HaGridLayout(
     // A sections view can give this grid the same whole-pixel bounds with different fractional
     // edges, e.g. when the sidebar is toggled. Its tracks and the cells' fractions then change too.
     private var sectionStart = 0.0
-    private var sectionWidth = Float.NaN
+    private var sectionWidth = Double.NaN
 
-    fun sectionBounds(start: Double, width: Double) {
+    fun sectionBounds(start: Double, width: Double): Boolean {
         val fraction = start - ExactOrigin.roundHalfUp(start)
-        if (sectionStart == fraction && sectionWidth == width.toFloat()) return
+        if (sectionStart == fraction && sectionWidth == width) return false
         sectionStart = fraction
-        sectionWidth = width.toFloat()
+        sectionWidth = width
         forceLayout()
+        return true
     }
 
     /**
@@ -198,13 +199,12 @@ internal class HaGridLayout(
     /** The items (by index) that report no exact height, gathered as the grid measures them; kept to allocate once. */
     private val unreported = HashSet<Int>()
     private var contentLeft = 0
-    private var colWidth = 0f
 
     /** A column as GeckoView lays it out: the nearest whole app units ([LayoutParams.exactWidthCss]), device px. Cells start and end on it. */
     private var trackPx = 0.0
 
     /** The gap measuring and placing use: the configured one, or less when the gaps alone outgrow the content. */
-    private var gap = 0f
+    private var gap = 0.0
 
     /**
      * A child threw in its measure, layout or draw past its own guards ([CardSurface]'s, or the [ContainedCard] round
@@ -271,7 +271,7 @@ internal class HaGridLayout(
     }
 
     /** The content box's width, px, as the grid last measured it. */
-    private var contentPx = 0f
+    private var contentPx = 0.0
 
     /** Whether the columns run from the right, as CSS grid lays them out under `direction: rtl` ([pageRtl]). */
     private var rtl = false
@@ -360,21 +360,21 @@ internal class HaGridLayout(
         val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val content = min(avail, maxContentWidth)
         contentLeft = paddingLeft + (avail - content) / 2
-        contentPx = if (sectionWidth.isNaN()) content.toFloat() else
-            (sectionWidth - paddingLeft - paddingRight).coerceIn(0f, maxContentWidth.toFloat())
+        contentPx = if (sectionWidth.isNaN()) content.toDouble() else
+            (sectionWidth - paddingLeft - paddingRight).coerceIn(0.0, maxContentWidth.toDouble())
         rtl = pageRtl(this)
-        val spacing = if (sectionWidth.isNaN() && stretch) colGap.toInt().toFloat() else colGap
+        val spacing = colGap.toDouble()
         gap = if (columns > 1) minOf(spacing, contentPx / (columns - 1)) else spacing
-        colWidth = (contentPx - (columns - 1) * gap).coerceAtLeast(0f) / columns
+        val colWidth = (contentPx - (columns - 1) * gap).coerceAtLeast(0.0) / columns
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
         // one quantity for the exact width, where cells start and where they end. Ties go up.
         val density = resources.displayMetrics.density
         // When the outer view supplies the exact section edges, divide that same span here.
         // Rounding a 320.5 px track to app units at 420 dpi moves its RTL half-pixel tie.
         val trackCss = if (sectionWidth.isNaN()) {
-            floor(colWidth.toDouble() / density * 60.0 + 0.5) / 60.0
+            floor(colWidth / density * 60.0 + 0.5) / 60.0
         } else {
-            colWidth.toDouble() / density
+            colWidth / density
         }
         trackPx = trackCss * density
         val origin = ExactOrigin.of(this).toDouble()
@@ -403,7 +403,7 @@ internal class HaGridLayout(
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
-            val exactCss = span * trackCss.toFloat() + (span - 1) * gap / density
+            val exactCss = (span * trackCss + (span - 1) * gap / density).toFloat()
             // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
             // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
             if (lp != null && lp.exactWidthCss != exactCss) {
