@@ -52,6 +52,7 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
 
   const prevIdRef = useRef<string | undefined>(shown?.id);
   const prevCompactRef = useRef<boolean>(compact);
+  const hasSwitchedRef = useRef<boolean>(false);
 
   // React state only for mounting/unmounting the outgoing screen & button slots when a transition starts/ends.
   const [outgoingId, setOutgoingId] = useState<string | null>(null);
@@ -125,7 +126,8 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
     if (newImg) {
       const src = activeScreenRef.current;
       const failed = src ? imgStateRef.current.get(src) === 'failed' : false;
-      const ready = isScreenReady(src);
+      // Keep the SSR-rendered initial screen visible without a hydration blink until the user switches devices.
+      const ready = isScreenReady(src) || (!hasSwitchedRef.current && !failed && Boolean(src));
       const silveredDim = f.silvered > 0.5 ? 0.92 : 1;
       newImg.style.visibility = failed ? 'hidden' : '';
       newImg.style.opacity = ready ? String(f.newScreenOpacity * silveredDim) : '0';
@@ -185,6 +187,7 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
     }
 
     // Retarget from current live geometry & velocity — never jumps or queues.
+    hasSwitchedRef.current = true;
     const reduced = prefersReducedMotion();
     const first = engine.retarget(targetPose, reduced);
     setOutgoingId(first.outgoingId);
@@ -380,11 +383,10 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
                 if (engine && activeScreenRef.current === activeScreen) applyFrame(engine.snapshot());
               }}
               style={{
-                opacity: isScreenReady(activeScreen)
+                opacity: (!hasSwitchedRef.current || isScreenReady(activeScreen))
                   ? (initialFrame?.newScreenOpacity ?? 1)
                     * ((initialFrame?.silvered ?? targetPose.silvered) > 0.5 ? 0.92 : 1)
                   : 0,
-                visibility: imgStateRef.current.get(activeScreen) === 'failed' ? 'hidden' : undefined,
               }}
             />
           )}

@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
@@ -599,6 +601,87 @@ describe('DeviceMorphStage reduced-motion and image error resilience', () => {
     } finally {
       if (origDecode) Object.defineProperty(HTMLImageElement.prototype, 'decode', origDecode);
       else delete (HTMLImageElement.prototype as unknown as { decode?: unknown }).decode;
+    }
+  });
+});
+
+describe('SSR hydration without mismatches or initial flicker', () => {
+  it('hydrates Picker with S1 Plus and a second device with zero console errors when Image.prototype.decode exists on the client', () => {
+    const mirror = FRAMES.find((f) => f.id === 'lululemon-mirror')!;
+    const mirrorOnlyGroup = [mirror];
+    const cases: Array<{ name: string; frames?: readonly FrameDesign[]; expectedId: string; expectedOpacity: string; reduced: boolean }> = [
+      { name: 'S1 Plus default', frames: undefined, expectedId: 'aqara-s1-plus', expectedOpacity: '1', reduced: false },
+      { name: 'S1 Plus reduced motion', frames: undefined, expectedId: 'aqara-s1-plus', expectedOpacity: '1', reduced: true },
+      { name: 'lululemon Studio Mirror first', frames: mirrorOnlyGroup, expectedId: 'lululemon-mirror', expectedOpacity: '0.92', reduced: false },
+    ];
+
+    const origImageDesc = Object.getOwnPropertyDescriptor(globalThis, 'Image');
+    const origDecodeDesc = Object.getOwnPropertyDescriptor(Image.prototype, 'decode');
+    const pending = new Promise<void>(() => {});
+
+    for (const c of cases) {
+      const errors: string[] = [];
+      const errSpy = vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+        errors.push(args.map(String).join(' '));
+      });
+      const warnSpy = vi.spyOn(console, 'warn').mockImplementation((...args: unknown[]) => {
+        errors.push(args.map(String).join(' '));
+      });
+
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const roots: Root[] = [];
+
+      try {
+        window.matchMedia = ((q: string) => ({
+          matches: q.includes('reduce') ? c.reduced : false,
+          media: q,
+          addEventListener() {},
+          removeEventListener() {},
+        })) as never;
+
+        // Server render: no browser Image constructor, matching Node SSR.
+        Object.defineProperty(globalThis, 'Image', { configurable: true, value: undefined });
+        const html = renderToString(c.frames ? <Picker frames={c.frames} /> : <Picker />);
+        container.innerHTML = html;
+
+        // Restore browser Image with pending decode() before client hydration.
+        if (origImageDesc) Object.defineProperty(globalThis, 'Image', origImageDesc);
+        Object.defineProperty(Image.prototype, 'decode', { configurable: true, value: () => pending });
+
+        expect(container.querySelector('[data-morph-device]')?.getAttribute('data-morph-device'), `${c.name} SSR device`).toBe(c.expectedId);
+        const imgBefore = container.querySelector<HTMLImageElement>('[data-morph-device] img');
+        expect(imgBefore?.style.opacity, `${c.name} SSR`).toBe(c.expectedOpacity);
+
+        act(() => {
+          roots.push(
+            hydrateRoot(
+              container,
+              c.frames ? <Picker frames={c.frames} /> : <Picker />,
+              {
+                onRecoverableError(err) {
+                  errors.push(err instanceof Error ? err.message : String(err));
+                },
+              },
+            ),
+          );
+        });
+
+        expect(errors, c.name).toEqual([]);
+        const imgAfter = container.querySelector<HTMLImageElement>('[data-morph-device] img');
+        expect(imgAfter, `${c.name} keeps SSR img node`).toBe(imgBefore);
+        expect(imgAfter?.style.opacity, `${c.name} stays visible after hydration`).toBe(c.expectedOpacity);
+      } finally {
+        for (const r of roots) {
+          act(() => { r.unmount(); });
+        }
+        container.remove();
+        if (origImageDesc) Object.defineProperty(globalThis, 'Image', origImageDesc);
+        if (origDecodeDesc) Object.defineProperty(Image.prototype, 'decode', origDecodeDesc);
+        else delete (Image.prototype as unknown as { decode?: unknown }).decode;
+        errSpy.mockRestore();
+        warnSpy.mockRestore();
+      }
     }
   });
 });
