@@ -31,7 +31,7 @@
     "photoAlt": "Back of the Shelly Wall Display X1i showing the USB-C cable at the bottom and the small pinhole button just above the crossed-out bin icon.",
     "asks": {
       "fastboot": {
-        "title": "Quick click to keep going",
+        "title": "One quick click to keep going",
         "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },

@@ -31,7 +31,7 @@
     "photoAlt": "Close-up of the top-right bezel rocker on the Shelly Wall Display XL, with the white LED lit at the top press point (Button 1).",
     "asks": {
       "fastboot": {
-        "title": "Quick click to keep going",
+        "title": "One quick click to keep going",
         "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:350a)"
       },

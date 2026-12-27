@@ -31,7 +31,7 @@
     "photoAlt": "The S1 Plus board with the back cover off. The recovery button is circled: right of the shield's notch, below the round sensor window.",
     "asks": {
       "fastboot": {
-        "title": "Quick click to keep going",
+        "title": "One quick click to keep going",
         "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "USB download gadget"
       },

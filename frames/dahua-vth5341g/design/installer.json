@@ -30,7 +30,7 @@
     "photoAlt": "Mainboard of the Dahua VTH5341G-W showing the Rockchip PX30 SoC, Toshiba eMMC, TP1/TP2 MaskROM pads, Micro-USB OTG port J2, and PoE Ethernet jack.",
     "asks": {
       "fastboot": {
-        "title": "Quick click to keep going",
+        "title": "One quick click to keep going",
         "body": "Your panel restarted into its stock Rockchip Loader.",
         "pick": "Rockchip Loader (2207:330d)"
       },

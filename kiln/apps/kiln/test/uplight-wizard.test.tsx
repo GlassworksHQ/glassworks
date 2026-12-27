@@ -558,7 +558,7 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
 
     // Mirror 1.1 Connect and Installing avoid claiming "original"
     await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain("First, Kiln saves a backup of what's on your panel now so you can always go back.");
+    expect(document.body.textContent).toContain("First, Kiln saves a backup of what's on your panel now so you can go back.");
     expect(document.body.textContent).not.toContain('original software');
     cleanup();
     await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
@@ -882,7 +882,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     cleanup();
 
     await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(screen.getByRole('heading', { name: 'Put your saved backup back' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Go back to your saved backup' })).toBeTruthy();
     expect(document.body.textContent).toContain('Turns the Mirror\'s own apps back on, removes Glassworks, and puts the start-up software from your backup back.');
     expect(document.body.textContent).not.toContain('0x400000');
     expect(document.body.textContent).not.toContain('boot_b');

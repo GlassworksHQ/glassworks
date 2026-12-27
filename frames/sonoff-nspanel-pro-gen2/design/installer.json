@@ -106,7 +106,7 @@
     "photoAlt": "Inside the SONOFF NSPanel Pro (Gen 2) with the back plate removed: the UBOOT button is the lower of the two tactile switches in the upper right next to the Zigbee chip, and the internal USB-C port is on the lower right edge.",
     "asks": {
       "fastboot": {
-        "title": "Quick click to keep going",
+        "title": "One quick click to keep going",
         "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },

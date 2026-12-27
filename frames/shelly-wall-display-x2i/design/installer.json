@@ -31,7 +31,7 @@
     "photoAlt": "Back of the Shelly Wall Display X2i showing the recessed 12-pin power-base connector and the USB-C port on the right edge.",
     "asks": {
       "fastboot": {
-        "title": "Quick click to keep going",
+        "title": "One quick click to keep going",
         "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },
