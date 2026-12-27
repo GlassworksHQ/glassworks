@@ -647,12 +647,17 @@ export function UndoRemove({ s, session, frame }: P) {
 }
 
 /** 9 · When something fails: what happened, whether anything was written, the most likely fix. */
-/** `help`: the frame's help links (the wizard's install frames have them). */
-export function Failure({ s, session, help }: { s: WizardState; session: StandardSession; help?: KilnFrame['help'] }) {
+/** `help`: the frame's help links; `frame`: the frame's recovery and driver help, shown when Connect failed. */
+export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Pick<KilnFrame, 'drivers' | 'help' | 'recoveryHelp'> }) {
   const t = useKilnT();
   const tx = useText();
   const f = s.failure!;
   const [open, setOpen] = useState(false);
+  const os = useMemo(() => hostOs(), []);
+  const driver = f.connectHelp && frame && os !== 'other'
+    ? (os === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
+    : undefined;
+  const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
@@ -668,6 +673,10 @@ export function Failure({ s, session, help }: { s: WizardState; session: Standar
           <span>{tx(f.fix)}</span>
         </div>
       </> : <p className="lede">{tx(f.body)}</p>}
+      {recoveryHelp && (
+        <Note tone="info" title={recoveryHelp.title}>{recoveryHelp.body}</Note>
+      )}
+      <DriverNote os={os} line={driver} guide={frame?.help.drivers ?? help?.drivers} />
       {f.backup && (
         <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
           <BackupDownload backup={f.backup} session={session} stopped />

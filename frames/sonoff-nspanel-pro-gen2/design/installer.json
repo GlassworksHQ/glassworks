@@ -129,6 +129,10 @@
       "title": "Keep mains power disconnected",
       "body": "Detach the display from its rear mains relay base before opening the cover. Power the panel only through the internal USB-C cable from this computer."
     },
+    "recoveryHelp": {
+      "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
+      "body": "The panel either missed the UBOOT button or didn't see a USB data connection from this computer. Unplug USB-C, try another USB-C data cable or computer port, and hold UBOOT while plugging back in."
+    },
     "recoverySteps": [
       "**Disconnect all power** and detach the display from the rear relay base.",
       "**Remove the 4 corner screws** and lift off the back plate.",
@@ -138,7 +142,8 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open) once the screen stays dark, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
       "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
     },
     "help": {

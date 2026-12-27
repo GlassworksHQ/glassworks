@@ -53,7 +53,8 @@
       "**Retire le pont après 3 à 5 secondes.** L’écran reste noir en RockUSB Loader."
     ],
     "drivers": {
-      "win": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas) alors que l’écran reste éteint, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 330D, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver), puis débranche-le et rebranche-le. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
+      "win": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), donne-lui une fois le pilote WinUSB avec Zadig, puis débranche-le et rebranche-le. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
+      "winHelp": "Une fois que l’écran reste éteint en mode de récupération, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 330D, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver), puis débranche-le et rebranche-le. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
       "linux": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), ajoute une fois une règle udev pour 2207:330d, puis débranche-le et rebranche-le."
     },
     "undo": {

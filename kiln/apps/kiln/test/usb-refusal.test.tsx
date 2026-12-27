@@ -3,13 +3,17 @@
 // the wrong driver on Windows), or whose interface another program holds (NetworkError "Unable to claim interface":
 // often adb): calm words, not "the panel disconnected" or the browser's message, and the frame's one-time USB setup
 // for this computer on its fastboot screens (installer.json `device.drivers`).
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
+import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
+import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
 import { explain, usbRefusal, usbRefusalText } from '../src/wizard/explain';
+import { demoSession, enterDemo } from '../src/wizard/demo';
+import { Wizard } from '../src/wizard/Wizard';
 import { ImageSession } from '../src/device/imageSession';
 import { ImageFlow } from '../src/device/DevicePage';
 import { AppSession } from '../src/device/appSession';
@@ -98,5 +102,38 @@ describe('the Mirror\'s fastboot screen', () => {
     as('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0');
     const { image } = await imageDemo(mirrorEntry, 'flash-fastboot-denied', true);
     expect(image.state).toMatchObject({ screen: 'fastboot', connectError: usbRefusalText('denied', mirrorFrame.the, true) });
+  });
+});
+
+describe('Connect failure help on wizard frames (#4666)', () => {
+  const xlDemo = { frame: xlFrame, sim: xlSim };
+
+  it('keeps Connect short and shows the detailed Zadig and "No command" help only after Connect fails', async () => {
+    as('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/154.0');
+    const connect = demoSession(xlDemo, 'connect');
+    render(<Wizard session={connect} frame={xlFrame} base="/shelly-wall-display-xl" />);
+    await act(() => enterDemo(connect, xlDemo, 'connect'));
+    expect(screen.getByText(xlFrame.drivers.win)).toBeTruthy();
+    expect(screen.queryByText(xlFrame.drivers.winHelp!)).toBeNull();
+    expect(screen.queryByText(xlFrame.recoveryHelp!.title)).toBeNull();
+    connect.close();
+    cleanup();
+
+    const failed = demoSession(xlDemo, 'error-no-recovery');
+    render(<Wizard session={failed} frame={xlFrame} base="/shelly-wall-display-xl" />);
+    await act(() => enterDemo(failed, xlDemo, 'error-no-recovery'));
+    expect(screen.getByText(xlFrame.recoveryHelp!.title)).toBeTruthy();
+    expect(screen.getByText(xlFrame.recoveryHelp!.body)).toBeTruthy();
+    expect(screen.getByText(xlFrame.drivers.winHelp!)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Setup guide' }).getAttribute('href')).toBe(xlFrame.help.drivers);
+    failed.close();
+    cleanup();
+
+    const disconnect = demoSession(xlDemo, 'error');
+    render(<Wizard session={disconnect} frame={xlFrame} base="/shelly-wall-display-xl" />);
+    await act(() => enterDemo(disconnect, xlDemo, 'error'));
+    expect(screen.queryByText(xlFrame.recoveryHelp!.title)).toBeNull();
+    expect(screen.queryByText(xlFrame.drivers.winHelp!)).toBeNull();
+    disconnect.close();
   });
 });

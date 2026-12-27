@@ -37,6 +37,9 @@ describe('installer.json words', () => {
     expect(() => frameWords({ ...w, time: { steps: { 'first-boot': '' } } }, states)).toThrow('words.time.steps.first-boot: missing');
     expect(() => frameWords({ ...w, recoverySteps: [] }, states)).toThrow('words.recoverySteps');
     expect(() => frameWords({ ...w, recoverySteps: ['**Unplug it**', ''] }, states)).toThrow('words.recoverySteps');
+    expect(() => frameWords({ ...w, drivers: { ...w.drivers, winHelp: '' } }, states)).toThrow('words.drivers.winHelp: missing');
+    expect(() => frameWords({ ...w, recoveryHelp: { title: '', body: 'x' } }, states)).toThrow('words.recoveryHelp.title: missing');
+    expect(() => frameWords({ ...w, recoveryHelp: { title: 'x', body: '' } }, states)).toThrow('words.recoveryHelp.body: missing');
     expect(() => frameWords({ ...w, recoveryMethods: [] }, states)).toThrow('words.recoveryMethods: at least one method');
     expect(() => frameWords({
       ...w,

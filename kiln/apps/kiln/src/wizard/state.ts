@@ -90,6 +90,8 @@ export interface Failure {
   raw: string;
   /** the rail step it failed on */
   at: number;
+  /** true when Connect failed to find or open the device, so Failure shows recovery and driver help */
+  connectHelp?: boolean;
 }
 
 export interface UndoState {

@@ -39,7 +39,7 @@ export interface FrameWords {
   asks: Record<AskKind, AskCopy>;
   /** The device in recovery mode, as the browser lists it. */
   felPick: string;
-  drivers: { win: string; linux: string };
+  drivers: { win: string; winHelp?: string; linux: string };
   help: { recovery: string; undo: string; undoCli: string; drivers: string; learn: string };
   /**
    * Undo's two depths (UndoDepth), and `giveBack`, the step before recovery mode that puts the device back on its own
@@ -65,6 +65,8 @@ export interface FrameWords {
   recoverySteps?: string[];
   /** Optional hardware warning shown prominently on the Connect screen (e.g. a USB cable requirement). */
   recoveryNote?: { title: string; body: string; link?: { text: string; href: string } };
+  /** Optional troubleshooting note shown on the error screen only after Connect fails (e.g. Android "No command"). */
+  recoveryHelp?: { title: string; body: string };
   /**
    * Optional selectable ways to enter recovery mode (e.g. USB debugging on older vendor firmware vs. a hardware
    * bridge for any version). The first entry is selected by default.
@@ -235,6 +237,7 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   const o = w as FrameWords;
   for (const k of ['fastboot', 'adb', 'connect'] satisfies AskKind[]) need(o.asks?.[k], `asks.${k}.`, ['title', 'body', 'pick']);
   need(o.drivers, 'drivers.', ['win', 'linux']);
+  if (o.drivers.winHelp !== undefined) need(o.drivers, 'drivers.', ['winHelp']);
   need(o.help, 'help.', ['recovery', 'undo', 'undoCli', 'drivers', 'learn']);
   need(o.undo?.factory, 'undo.factory.', ['title', 'detail', 'restored']);
   need(o.undo?.keep, 'undo.keep.', ['title', 'detail', 'restored']);
@@ -254,6 +257,9 @@ export function frameWords(w: unknown, silent: readonly string[]): FrameWords {
   if (o.recoveryNote !== undefined) {
     need(o.recoveryNote, 'recoveryNote.', ['title', 'body']);
     if (o.recoveryNote.link !== undefined) need(o.recoveryNote.link, 'recoveryNote.link.', ['text', 'href']);
+  }
+  if (o.recoveryHelp !== undefined) {
+    need(o.recoveryHelp, 'recoveryHelp.', ['title', 'body']);
   }
   if (o.recoveryMethods !== undefined) {
     if (!Array.isArray(o.recoveryMethods) || !o.recoveryMethods.length) {

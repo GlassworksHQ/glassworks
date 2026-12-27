@@ -39,16 +39,21 @@
     },
     "recoveryNote": {
       "title": "Usa un cavo dati da USB-C a USB-A e una porta USB abbastanza potente",
-      "body": "Evita i cavi da USB-C a USB-C e quelli solo di ricarica: possono impedire l’avvio in modalità di ripristino o provocare un calo di tensione durante l’installazione. Inoltre, molte porte USB dei computer non bastano quando Android accende lo schermo. Se in quel momento il pannello continua a riavviarsi, collegalo tramite un hub USB alimentato da 5 V / 3 A, oppure rimettilo sulla base a parete alimentata lasciando collegato il cavo USB-C."
+      "body": "Evita i cavi da USB-C a USB-C. Possono provocare un calo di tensione sul pannello durante l’installazione. Inoltre, molte porte USB dei computer non bastano quando Android accende lo schermo. Se in quel momento il pannello continua a riavviarsi, collegalo tramite un hub USB alimentato da 5 V / 3 A, oppure rimettilo sulla base a parete alimentata lasciando collegato il cavo USB-C."
+    },
+    "recoveryHelp": {
+      "title": "Lo schermo ha mostrato il logo Shelly o un robot Android («No command»)?",
+      "body": "Il pulsante ha funzionato, ma il pannello non ha rilevato una connessione dati USB da questo computer. Scollegalo, staccalo dalla base a parete e prova un altro cavo dati da USB-C a USB-A o un’altra porta del computer."
     },
     "recoverySteps": [
       "**Spegni il pannello**. Staccalo dalla base a parete e scollega il cavo USB-C.",
       "**Tieni premuta l’estremità superiore del pulsante più in alto sulla cornice**, accanto al LED superiore a destra dello schermo.",
       "Senza rilasciare il pulsante, **collega il cavo dati da USB-C a USB-A** di questo computer.",
-      "**Rilascia il pulsante dopo circa 2 secondi.** È normale che lo schermo resti spento. Se vedi il logo Shelly seguito da un robot Android («No command»), il cavo o la porta non trasportano dati USB: scollegalo e prova un altro cavo dati da USB-C a USB-A o un’altra porta del computer."
+      "**Rilascia il pulsante dopo circa 2 secondi.** È normale che lo schermo resti spento."
     ],
     "drivers": {
-      "win": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca Rockchip Loader (2207:350a). Se non compare o non si apre quando lo schermo resta spento, apri Zadig (zadig.akeo.ie), attiva Options → List All Devices, scegli il dispositivo con USB ID 2207 350A, seleziona WinUSB e fai clic su Install Driver (o Replace Driver), poi scollega e ricollega il pannello.",
+      "win": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca Rockchip Loader (2207:350a). Se non compare o non si apre, usa Zadig per assegnargli il driver WinUSB (basta una volta), poi scollega e ricollega il pannello.",
+      "winHelp": "Quando lo schermo resta spento in modalità di ripristino, apri Zadig (zadig.akeo.ie), attiva Options → List All Devices, scegli il dispositivo con USB ID 2207 350A, seleziona WinUSB e fai clic su Install Driver (o Replace Driver), poi scollega e ricollega il pannello.",
       "linux": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca Rockchip Loader (2207:350a). Se non compare o non si apre, aggiungi una regola udev per 2207:350a (basta una volta), poi scollega e ricollega il pannello."
     },
     "undo": {

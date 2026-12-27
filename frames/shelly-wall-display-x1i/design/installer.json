@@ -54,15 +54,20 @@
       "title": "Use a USB-C to USB-A data cable",
       "body": "USB-C to USB-C cables do not power or enumerate this panel — use a USB-C to USB-A data cable."
     },
+    "recoveryHelp": {
+      "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",
+      "body": "The pinhole button worked, but the panel didn't see a USB data connection from this computer. Unplug it, detach it from its power base, and try another USB-C to USB-A data cable or computer port."
+    },
     "recoverySteps": [
       "**Detach the display from its power base** and unplug USB-C.",
       "**Press and hold the small pinhole button** on the back (just above the crossed-out bin icon, under the \"when base-powered\" text).",
       "**Plug the USB-C to USB-A data cable in** from this computer while you hold it.",
-      "**Let go after about 2 seconds.** The screen stays dark, which is normal. If you see the Shelly logo and an Android robot (\"No command\"), the cable or port isn't carrying USB data — unplug it and try another USB-C to USB-A data cable or computer port."
+      "**Let go after about 2 seconds.** The screen stays dark, which is normal."
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open) once the screen stays dark, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
       "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
     },
     "help": {

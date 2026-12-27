@@ -121,6 +121,7 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     : changed
       ? t('explain.fix.undo')
       : rule?.fix ?? (installed ? t('explain.fix.installed') : t('explain.fix.startAgain'));
+  const connectHelp = !installed && (named('NotFoundError')(e) || usbRefusal(e) !== undefined);
   return {
     title: rule?.title ?? (changed ? t('explain.title.writing') : t('explain.title.other')),
     body: t('explain.body', { said, fix }, ['said', 'fix']),
@@ -130,5 +131,6 @@ export function explain(e: unknown, at: number, written: Written, installed = fa
     tips: changed ? writtenTips() : cleanTips(),
     raw: rule && named('NotFoundError')(e) ? '' : raw,
     at,
+    ...(connectHelp ? { connectHelp: true } : {}),
   };
 }
