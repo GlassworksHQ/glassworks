@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.DataImageLoader
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ViewBackdropController
 import dev.glassworks.engine.vitro.ui.ViewBackgroundDrawable
@@ -104,6 +105,10 @@ class SharpBackdropTest {
             if (!until()) Thread.sleep(10)
         }
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun flushDebounce() {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ViewBackdropController.RESIZE_DEBOUNCE_MS))
     }
 
     @Test
@@ -254,11 +259,12 @@ class SharpBackdropTest {
         assertEquals(600f, pctDrawable.drawnRectForTests.width(), 0.5f)
         assertEquals(600f, pctDrawable.drawnRectForTests.height(), 0.5f)
 
-        // Long scrolling cover upgrades cleanly once the tall surface is laid out, bounded by MAX_BACKDROP_PIXELS.
+        // Long scrolling cover upgrades cleanly once the tall surface settles (250 ms debounce), bounded by MAX_BACKDROP_PIXELS.
         vv.openViewAsTab("cov")
         val scrollCov = (vv.viewCache[1] as ScrollView).getChildAt(0)
         drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 960 }
         scrollCov.layout(0, 0, 1280, 2400)
+        flushDebounce()
         drainMain { (vv.backdropController.activeImageDrawableForTests?.bitmap?.width ?: 0) > 960 }
         val covBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
         assertEquals(1664, covBmp.width)
@@ -307,12 +313,13 @@ class SharpBackdropTest {
             assertEquals("portrait 80% of 800 = 640 <= cap/2 uses 800x800", 800, firstBmp.width)
             assertEquals(1, hits.get())
 
-            // Rotate to 1280x800 (80% of 1280 = 1024 > 800): keeps firstBmp visible while 1024x1024 loads.
+            // Rotate to 1280x800 (80% of 1280 = 1024 > 800): keeps firstBmp visible while 1024x1024 loads after debounce.
             activity.resources.displayMetrics.widthPixels = 1280
             activity.resources.displayMetrics.heightPixels = 800
             vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
             vv.layout(0, 0, 1280, 800)
             vv.viewportChanged()
+            flushDebounce()
             assertTrue("replacement fetch started", secondStarted.await(5, TimeUnit.SECONDS))
             assertSame("current picture must remain on screen while replacement loads", firstBmp, vv.backdropController.activeImageDrawableForTests?.bitmap)
             releaseSecond.countDown()
@@ -331,13 +338,14 @@ class SharpBackdropTest {
             vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY))
             vv.layout(0, 0, 800, 1280)
             vv.viewportChanged()
-            shadowOf(Looper.getMainLooper()).idle()
+            flushDebounce()
             assertEquals("no reload when current bitmap is already sharp enough", 2, hits.get())
 
-            // Density change updates drawable dp without reloading.
+            // Density change updates drawable dp immediately and without reloading.
             activity.resources.displayMetrics.density = 1.5f
             vv.viewportChanged()
             assertEquals(1.5f, vv.backdropController.activeImageDrawableForTests!!.dp, 0.001f)
+            flushDebounce()
             assertEquals(2, hits.get())
         } finally {
             releaseSecond.countDown()
@@ -553,31 +561,31 @@ class SharpBackdropTest {
             vv.layout(0, 0, 1280, 800)
             val scroll = (vv.viewCache[0] as ScrollView).getChildAt(0)
             scroll.layout(0, 0, 1280, 800)
+            flushDebounce()
             drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 1472 }
             val afterInitial = hits.get()
 
             // Small growth within the same 64-px step (800 -> 801 -> 802 -> 810 all want 1472) starts zero downloads.
             for (h in listOf(801, 802, 810)) {
                 scroll.layout(0, 0, 1280, h)
-                shadowOf(Looper.getMainLooper()).idle()
             }
+            flushDebounce()
             assertEquals("same 64-px step must not download again", afterInitial, hits.get())
 
-            // Growth crossing steps while a download is in flight must keep at most one load running, then re-check once.
+            // Rapid growth across multiple steps debounces into a single download for the settled height (1200 -> 1664).
             val beforeGrow = hits.get()
             holdNext.set(true)
-            scroll.layout(0, 0, 1280, 900)
-            assertTrue("upgrade download started", secondStarted.await(5, TimeUnit.SECONDS))
-            for (h in listOf(901, 902, 1200)) {
+            for (h in listOf(900, 901, 902, 1200)) {
                 scroll.layout(0, 0, 1280, h)
-                shadowOf(Looper.getMainLooper()).idle()
             }
+            flushDebounce()
+            assertTrue("single settled upgrade download started", secondStarted.await(5, TimeUnit.SECONDS))
             assertEquals("at most one load running while page grows", 1, maxConcurrent.get())
-            assertEquals("no parallel downloads started while in flight", beforeGrow + 1, hits.get())
+            assertEquals("debounced growth starts exactly one download", beforeGrow + 1, hits.get())
             releaseSecond.countDown()
             drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 1664 }
             assertEquals(1664, vv.backdropController.activeImageDrawableForTests!!.bitmap.width)
-            assertEquals(beforeGrow + 2, hits.get())
+            assertEquals(beforeGrow + 1, hits.get())
         } finally {
             releaseSecond.countDown()
             workers.shutdownNow()
@@ -637,6 +645,7 @@ class SharpBackdropTest {
             activity.resources.displayMetrics.density = 2f
             vv.viewportChanged()
             assertEquals("density must apply to shown drawable immediately", 2f, vv.backdropController.activeImageDrawableForTests!!.dp, 0.001f)
+            flushDebounce()
             assertTrue("sharper copy for new density started", secondStarted.await(5, TimeUnit.SECONDS))
             releaseSecond.countDown()
             drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 960 }
@@ -658,6 +667,7 @@ class SharpBackdropTest {
             vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
             vv.layout(0, 0, 1280, 800)
             vv.viewportChanged()
+            flushDebounce()
             drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 960 }
             assertEquals(960, vv.backdropController.activeImageDrawableForTests!!.bitmap.width)
         } finally {
@@ -667,33 +677,21 @@ class SharpBackdropTest {
     }
 
     @Test
-    fun threeWidePagesFitOnTwoGigPanelsAndSwitchHoldsPreviousPictureWhileLoading() = withDisplay(1280, 800, 1f) {
+    fun threeWidePagesFitOnTwoGigPanelsWhileOneGigStaysAtTwelveMib() = withDisplay(1280, 800, 1f) {
         val photos = listOf(
             softPhotoJpeg(1920, 1080, 0xFF102850.toInt(), 0xFF6098D0.toInt()),
             softPhotoJpeg(1920, 1080, 0xFF184828.toInt(), 0xFF80C888.toInt()),
             softPhotoJpeg(1920, 1080, 0xFF501830.toInt(), 0xFFD88898.toInt()),
         )
         val hits = Array(3) { AtomicInteger() }
-        val holdReload = CountDownLatch(1)
-        val reloadStarted = CountDownLatch(1)
-        val workers = Executors.newFixedThreadPool(2)
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            executor = workers
             for (i in 0..2) {
                 createContext("/local/w16x9-$i.jpg") { ex ->
-                    val n = hits[i].incrementAndGet()
-                    if (i == 0 && n == 2) {
-                        reloadStarted.countDown()
-                        holdReload.await(10, TimeUnit.SECONDS)
-                    }
+                    hits[i].incrementAndGet()
                     ex.responseHeaders.add("Content-Type", "image/jpeg")
                     ex.sendResponseHeaders(200, photos[i].size.toLong())
                     ex.responseBody.use { it.write(photos[i]) }
                 }
-            }
-            createContext("/local/missing.jpg") { ex ->
-                ex.sendResponseHeaders(503, -1)
-                ex.close()
             }
             start()
         }
@@ -706,8 +704,7 @@ class SharpBackdropTest {
                         "views": [
                             {"title": "W0", "path": "w0", "background": {"image": "/local/w16x9-0.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "0"}]},
                             {"title": "W1", "path": "w1", "background": {"image": "/local/w16x9-1.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "1"}]},
-                            {"title": "W2", "path": "w2", "background": {"image": "/local/w16x9-2.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "2"}]},
-                            {"title": "Fail", "path": "fail", "background": {"image": "/local/missing.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "F"}]}
+                            {"title": "W2", "path": "w2", "background": {"image": "/local/w16x9-2.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "2"}]}
                         ]
                     }""",
                 ),
@@ -737,9 +734,8 @@ class SharpBackdropTest {
             shadowOf(Looper.getMainLooper()).idle()
             for (i in 0..2) assertEquals(1, hits[i].get())
 
-            // 1 GB panel: stays at 12 MiB (2 of 3 fit); switching back to evicted view 0 keeps view 2's picture visible while reloading.
+            // 1 GB panel: stays at 12 MiB (2 of 3 fit).
             VitroImageCache.clearBackdrops()
-            for (h in hits) h.set(0)
             ImageBody.largestRead = BigPictures.largestRead(BigPictures.limitOf(1_000L * 1024 * 1024, null))
             assertEquals(VitroImageCache.MAX_BACKDROP_BYTES, VitroImageCache.maxBackdropBytes())
             val vv1g = VitroView(activity, EntityStore(), Color.BLACK).apply {
@@ -757,25 +753,135 @@ class SharpBackdropTest {
             }
             assertEquals(2, VitroImageCache.backdropCountForTests())
             assertTrue(VitroImageCache.backdropBytesForTests() <= VitroImageCache.MAX_BACKDROP_BYTES)
-
-            // Switch back to evicted w0: outgoing w2 picture stays visible on backdrop until w0 lands.
-            vv1g.openViewAsTab("w0")
-            assertTrue("evicted view 0 reload started", reloadStarted.await(5, TimeUnit.SECONDS))
-            assertEquals("backdrop stays visible with outgoing picture while loading", View.VISIBLE, vv1g.backdrop.visibility)
-            assertSame(bmps1g[2], (vv1g.backdrop.background as? ViewBackgroundDrawable)?.bitmap)
-            holdReload.countDown()
-            drainMain { vv1g.backdropController.activeImageDrawableForTests?.bitmap?.width == 1472 }
-            assertEquals(2, hits[0].get())
-
-            // Switching to a failing image drops the held outgoing picture back to fallback color.
-            vv1g.openViewAsTab("fail")
-            drainMain { vv1g.backdrop.visibility == View.GONE }
-            assertNull(vv1g.backdrop.background)
-            assertNull(vv1g.backdropController.activeImageDrawableForTests)
         } finally {
-            holdReload.countDown()
-            workers.shutdownNow()
             ImageBody.largestRead = prevLimit
+        }
+    }
+
+    @Test
+    fun resizeThenFailureKeepsExistingPictureVisible() = withDisplay(800, 1280, 1f) {
+        val photo = softPhotoJpeg(1600, 1600, 0xFF183050.toInt(), 0xFF88B8E0.toInt())
+        val hits = AtomicInteger()
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/rf.jpg") { ex ->
+                if (hits.incrementAndGet() == 1) {
+                    ex.responseHeaders.add("Content-Type", "image/jpeg")
+                    ex.sendResponseHeaders(200, photo.size.toLong())
+                    ex.responseBody.use { it.write(photo) }
+                } else {
+                    ex.sendResponseHeaders(503, -1)
+                    ex.close()
+                }
+            }
+            start()
+        }
+        server = srv
+        val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            useTestSession(haBase = "http://127.0.0.1:${srv.address.port}")
+        }
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [
+                        {"title": "R", "path": "r", "background": "0 0 / 80% auto no-repeat fixed url('/local/rf.jpg')", "cards": [{"type": "markdown", "content": "R"}]}
+                    ]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, "r")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 800, 1280)
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 800 }
+        val firstBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+
+        // Rotate to 1280x800 -> reload fails with 503 -> existing 800x800 copy stays visible without flashing flat color.
+        activity.resources.displayMetrics.widthPixels = 1280
+        activity.resources.displayMetrics.heightPixels = 800
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        vv.viewportChanged()
+        flushDebounce()
+        drainMain { hits.get() == 2 && "backdrop" !in dev.glassworks.engine.vitro.ui.ImageLoads.describe() }
+        assertEquals("resize reload must have fired", 2, hits.get())
+        assertSame("failed resize reload must keep the existing picture on screen", firstBmp, vv.backdropController.activeImageDrawableForTests?.bitmap)
+        assertEquals(View.VISIBLE, vv.backdrop.visibility)
+    }
+
+    @Test
+    fun smallTileThenCoverWithSamePictureRejectsSmallCachedCopy() = withDisplay(1280, 800, 1f) {
+        val wide = softPhotoJpeg(1920, 1080, 0xFF103050.toInt(), 0xFF80C0E0.toInt())
+        val other = softPhotoJpeg(16, 16, 0xFF404040.toInt(), 0xFF606060.toInt())
+        val hits = AtomicInteger()
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/shared.jpg") { ex ->
+                hits.incrementAndGet()
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            createContext("/local/other.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, other.size.toLong())
+                ex.responseBody.use { it.write(other) }
+            }
+            start()
+        }
+        server = srv
+        val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            useTestSession(haBase = "http://127.0.0.1:${srv.address.port}")
+        }
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [
+                        {"title": "Tile", "path": "tile", "background": "0 0 / 8px auto repeat fixed url('/local/shared.jpg')", "cards": [{"type": "markdown", "content": "T"}]},
+                        {"title": "Other", "path": "other", "background": {"image": "/local/other.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "O"}]},
+                        {"title": "Cover", "path": "cover", "background": {"image": "/local/shared.jpg", "size": "cover", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "C"}]}
+                    ]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, "tile")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 960 }
+        assertEquals(960, vv.backdropController.activeImageDrawableForTests!!.bitmap.width)
+
+        // Switch away so cover hits the cache lookup path (not sameShown), then switch to cover: must reject 960 and decode 1472.
+        vv.openViewAsTab("other")
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 16 }
+        vv.openViewAsTab("cover")
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 1472 }
+        assertEquals(1472, vv.backdropController.activeImageDrawableForTests!!.bitmap.width)
+        assertEquals(2, hits.get())
+    }
+
+    @Test
+    fun inlineSvgBackdropEnforcesAreaLimitOnBothPrimaryAndFallbackPaths() {
+        val svgUri = "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'><rect width='200' height='200' fill='%23336699'/></svg>"
+        val maxBytes = VitroImageCache.MAX_BACKDROP_BYTES / 2
+        val unlaid = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Cover, 0, 0, 1f, 2048)
+        val cover = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Cover, 1920, 1200, 1f, 2048)
+        for (target in listOf(unlaid, cover)) {
+            var got: Bitmap? = null
+            val latch = CountDownLatch(1)
+            DataImageLoader.load(
+                uri = svgUri,
+                fullColor = true,
+                pool = java.util.concurrent.Executor { it.run() },
+                main = android.os.Handler(Looper.getMainLooper()),
+                context = activity,
+                maxDim = target.maxDim,
+                box = target.box,
+                needsFrontend = { _, _ -> },
+            ) { bmp ->
+                got = bmp
+                latch.countDown()
+            }
+            drainMain { latch.count == 0L }
+            val bmp = got!!
+            assertTrue("inline SVG bytes (${bmp.allocationByteCount}) <= 6 MiB", bmp.allocationByteCount <= maxBytes)
+            assertTrue("inline SVG long side <= 1254", maxOf(bmp.width, bmp.height) <= 1254)
         }
     }
 }

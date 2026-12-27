@@ -217,7 +217,7 @@ internal object VitroImageCache {
             if (exact.entityStamp != entityStamp || exact.decoded.bitmap.isRecycled) {
                 backdrops.remove(key)
                 backdropBytes = (backdropBytes - exact.bytes).coerceAtLeast(0)
-            } else {
+            } else if (accept == null || accept(exact.decoded)) {
                 return@synchronized exact.decoded
             }
         }

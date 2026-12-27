@@ -344,9 +344,9 @@ internal object ImageBody {
                         regions?.recycle()
                     }
                 }
-                // Non-strip decode: when the caller sets an area cap ([PictureBox.maxPixels]), also bound the
-                // intermediate allocation by [largestRead] so tall/large pictures never decode tens of MiB before
-                // scaling (#4153). Non-JPEG formats with alpha decode at 4 B/px.
+                // Non-strip decode: when the caller sets an area cap ([PictureBox.maxPixels]), bound the decoded
+                // intermediate itself by [largestRead] (12 MiB on 1 GB panels, 18 MiB on 2 GB; holding intermediate
+                // plus scaled result briefly during createBitmap matches how other sharp pictures decode, #4153).
                 if (box.maxPixels > 0) {
                     val rawBpp = if (read.full || !jpeg) 4 else 2
                     opts.inSampleSize = fittedSampleOf(bounds.outWidth, bounds.outHeight, target, rawBpp)
