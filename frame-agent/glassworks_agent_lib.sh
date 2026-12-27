@@ -80,6 +80,7 @@ gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists, a
 }
 
 gw_announce_agent() { # publishes the running agent's contract version and source
+  trap gw_agent_term TERM
   setprop sys.glassworks.agent.version "$CONTRACT"
   setp sys.glassworks.agent.source "$SOURCE"
 }
@@ -993,15 +994,104 @@ adb_sleep() { # sleep up to $1 seconds (default ${GWA_SLEEP:-5}), waking within 
   s_=${1:-${GWA_SLEEP:-5}}
   case "$s_" in
     ''|0) return 0 ;;
-    *[!0-9]*) sleep "$s_"; return 0 ;;
+    *[!0-9]*) gw_sleep "$s_"; return 0 ;;
   esac
-  if [ "$s_" -le 1 ]; then sleep "$s_"; return 0; fi
+  if [ "$s_" -le 1 ]; then gw_sleep "$s_"; return 0; fi
   req_="$APP_DATA/files/$APP_ADB_REQ"
   while [ "$s_" -gt 0 ]; do
     [ -e "$req_" ] && return 0
-    sleep 1
+    gw_sleep 1
     s_=$((s_ - 1))
   done
 }
 
 loops_stop() { tz_stop; portal_stop; adb_stop; }
+
+# init sends TERM to the service group. An ordinary service restart must leave Magisk and
+# all mounts alone. Only handle full shutdown or reboot, never a userspace restart.
+gw_shutdown() {
+  [ -x "$OV_MAGISK_BB" ] || return 0
+  # Bound the entire operation, including process lookup and all unmounts. No retries.
+  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" <<'SHUTDOWN' 2>/dev/null
+bb=$1
+module=$2
+part=$3
+entries=$4
+flat=$5
+case "$(getprop sys.powerctl)" in
+  reboot,userspace|reboot,userspace,*) exit 0 ;;
+  reboot|reboot,*|shutdown|shutdown,*) ;;
+  *) exit 0 ;;
+esac
+ns=$(readlink /proc/self/ns/mnt) && [ -n "$ns" ] && [ "$ns" = "$(readlink /proc/1/ns/mnt)" ] || exit 0
+mi=/proc/self/mountinfo
+dev=$("$bb" awk '$5=="/data" && $4=="/" {print $3}' "$mi") || exit 0
+case "$dev" in ''|*[!0-9:]*) exit 0 ;; esac
+
+# A bind's root in mountinfo is relative to the filesystem, not to /data. Match both ends
+# against the frame's own overlay layout. Skip stacks and anything with child mounts.
+owned() {
+  "$bb" awk -v dev="$dev" -v mod="$module" -v part="$part" -v entries="$entries" -v flat="$flat" '
+    BEGIN { n=split(entries,e," ") }
+    { paths[$5]++ }
+    $3==dev {
+      if (($4=="/glassworks/bundle/current/bootanimation.zip" || $4=="/glassworks/dev/bootanimation.zip") &&
+          $5 ~ /^\/(system|odm|product|oem)\/media\/bootanimation[.]zip$/) own[$5]=$4
+      for (i=1;i<=n;i++) {
+        split(e[i],pair,":")
+        name=pair[2]
+        if (name !~ /^[A-Za-z0-9_]+$/) continue
+        base="/" part "/" name
+        apk=base (flat==1 ? "" : "/" name) ".apk"
+        if ($4=="/adb/modules/" mod apk) p=apk
+        else if (flat!=1 && $4=="/adb/modules/" mod base) p=base
+        else continue
+        if ($5==p || $5==substr(p,8)) own[$5]=$4
+      }
+    }
+    END {
+      for (t in own) {
+        if (paths[t]!=1) continue
+        child=0
+        for (u in paths) if (index(u,t "/")==1) child=1
+        if (child) continue
+        print split(t,a,"/"),own[t],t
+      }
+    }' "$mi"
+}
+
+pid=$(pidof magiskd 2>/dev/null)
+if [ -n "$pid" ]; then
+  case "$pid" in *[!0-9]*) exit 0 ;; esac
+  [ "$pid" -gt 1 ] && [ "$(cat "/proc/$pid/comm")" = magiskd ] || exit 0
+  case "$(readlink "/proc/$pid/exe")" in */magisk|*/magisk32|*/magisk64) ;; *) exit 0 ;; esac
+  [ "$(pidof magiskd)" = "$pid" ] && "$bb" kill -TERM "$pid" || exit 0
+fi
+list=$(owned | sort -rn)
+[ -n "$list" ] || exit 0
+while read -r depth src dst; do
+  # Recheck ownership just before detaching. Never unmount /data or a partition root.
+  owned | grep -Fxq "$depth $src $dst" || break
+  inode=$(stat -Lc '%d:%i' "/data$src") && [ -n "$inode" ] &&
+    [ ! -L "/data$src" ] && [ ! -L "$dst" ] && [ "$inode" = "$(stat -Lc '%d:%i' "$dst")" ] || break
+  "$bb" timeout -s KILL 1 umount -l "$dst" || break
+done <<MOUNTS
+$list
+MOUNTS
+SHUTDOWN
+}
+
+gw_agent_stop() { loops_stop; }
+
+gw_agent_term() {
+  trap '' TERM INT
+  gw_agent_stop
+  gw_shutdown
+  exit 0
+}
+
+# Both dash and mksh defer traps during foreground commands. wait is interruptible.
+gw_sleep() {
+  sleep "$1" &
+  wait "$!" || :
+}

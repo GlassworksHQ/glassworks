@@ -1580,7 +1580,7 @@ while true; do
     WANT=""; enforce; br_net_off; fw_off
     status error "radio firmware missing after an interrupted flash: flash Aqara stock"
     if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
-    sleep ${GWA_SLEEP:-3}; continue
+    gw_sleep ${GWA_SLEEP:-3}; continue
   fi
   # Re-enforce every 3 s, in every mode incl. off: Aqara's boot sequence (zigbee_cpcd_factory ->
   # sys.gateway.config=10, sys.svc.gateway=5 -> ha_matter) and its watchdog (sys.gateway.config=11)
@@ -1607,5 +1607,5 @@ while true; do
   fi
   if [ $FAILS -gt 20 ]; then status error "giving up after repeated failures"; exec sleep 2147483647; fi
   if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
-  sleep ${GWA_SLEEP:-3}
+  gw_sleep ${GWA_SLEEP:-3}
 done

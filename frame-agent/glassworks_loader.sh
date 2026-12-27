@@ -433,8 +433,22 @@ run)
       quick=0
       while :; do
         t0=$(uptime_s)
-        GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh"
-        rc=$?
+        if [ "$slot" = agent ]; then
+          # Keep the service leader alive until the agent finishes its TERM handler.
+          # init can signal the entire group, or only the leader on older vendor builds.
+          agent_pid=""
+          trap 'trap "" TERM
+                if [ -n "$agent_pid" ]; then kill -TERM "$agent_pid" 2>/dev/null; wait "$agent_pid"; fi
+                exit 0' TERM
+          GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh" &
+          agent_pid=$!
+          wait "$agent_pid"
+          rc=$?
+          trap - TERM
+        else
+          GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh"
+          rc=$?
+        fi
         [ -n "$GW_LOADER_ONCE" ] && exit $rc   # tests only
         if [ $(( $(uptime_s) - t0 )) -lt 60 ]; then quick=$((quick + 1)); else quick=0; fi
         say "$slot from bundle $FV exited ($rc), quick exits in a row: $quick"

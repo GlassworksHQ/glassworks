@@ -203,6 +203,12 @@ va_check() {
 }
 
 [ "$(getprop ro.glassworks.frame.id)" = sonoff-nspanel-pro-gen2 ] || exit 1
+gw_agent_stop() {
+  if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi
+  loops_stop
+}
+trap 'gw_agent_stop; exit 0' INT
+
 gw_prepare_dir
 gw_announce_agent
 gen2_relay_perms
@@ -221,7 +227,6 @@ if [ -n "$GWA_ONCE" ]; then
   exit 0
 fi
 
-trap 'if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0' TERM INT
 tz_start
 portal_start
 if [ "$HAS_RADIO" = 1 ]; then zr_start; fi
@@ -238,6 +243,6 @@ while true; do
   adb_list
   bt_publish
   va_check
-  if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi; loops_stop; exit 0; }; fi
+  if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { gw_agent_stop; exit 0; }; fi
   adb_sleep "${GWA_SLEEP:-5}"
 done

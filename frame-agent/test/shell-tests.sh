@@ -743,5 +743,101 @@ eq "pub label: gw_prepare_dir skips symlinks in PUB_DIR" "$(grep -c sneaky "$T/c
 has "pub label: adb_put labels staged file before rename" "$chcon_out" "u:object_r:system_file:s0 $T/pub/.adb-asking.tmp"
 rm -rf "$T"
 
+
+# Shutdown uses the real handler and loader, with synthetic mountinfo and no privileged operations.
+fresh
+write_frame_conf
+mkdir -p "$T/root-owned/run" "$T/bundle/services" "$T/proc/42"
+echo "$T/bundle 1.0.0" > "$T/root-owned/run/active"
+echo magiskd > "$T/proc/42/comm"
+mock pidof 'if [ "$1" = magiskd ] && [ -e "$T/daemon" ]; then echo 42; else exit 1; fi'
+mock stat 'if [ "$2" = %u ]; then echo 0; else echo 5:27; fi'
+mock readlink 'case "$1" in */exe) echo /sbin/magisk64 ;; *) echo mnt ;; esac'
+mock umount 'echo "$*" >> "$T/actions"; if [ -f "$T/hang" ]; then exec sleep 10; fi'
+mock bb 'cmd=$1; shift
+case "$cmd" in
+  kill) echo "$*" >> "$T/actions" ;;
+  timeout)
+    if [ "$4" = /system/bin/sh ]; then shift 4; exec /usr/bin/timeout -s KILL 2 "$SH" "$@"; fi
+    exec /usr/bin/timeout "$@" ;;
+  awk) exec awk "$@" ;;
+  *) exit 1 ;;
+esac'
+sed -e "s|mi=/proc/self/mountinfo|mi=$T/mountinfo|" -e "s|/proc/\\\$pid/comm|$T/proc/\\\$pid/comm|" \
+  "$FA_DIR/glassworks_agent_lib.sh" > "$T/lib"
+cat > "$T/mountinfo" <<'EOF'
+1 0 8:1 / /data rw - ext4 fake rw
+2 0 8:1 /glassworks/bundle/current/bootanimation.zip /odm/media/bootanimation.zip ro - ext4 fake ro
+3 0 8:1 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ro - ext4 fake ro
+4 0 8:1 /adb/modules/other/system/product/overlay/Other.apk /product/overlay/Other.apk ro - ext4 fake ro
+5 0 8:1 /adb/modules/glassworks_adbd_auth/system/bin/adbd /system/bin/adbd ro - ext4 fake ro
+6 0 8:1 /glassworks/dev/bootanimation.zip /data/other rw - ext4 fake rw
+7 0 8:2 /glassworks/dev/bootanimation.zip /system/media/bootanimation.zip ro - ext4 fake ro
+8 0 8:1 /glassworks/dev/bootanimation.zip /oem/media/bootanimation.zip ro - ext4 fake ro
+9 0 8:1 /other /oem/media/bootanimation.zip ro - ext4 fake ro
+EOF
+cat > "$T/bundle/services/agent.sh" <<'EOF'
+OV_MOD_ID=glassworks_xl_overlays
+CONTRACT=1
+. "$T/lib"
+gw_announce_agent
+if [ -f "$T/radio" ]; then
+  HAS_RADIO=1
+  zr_stop() { echo radio >> "$T/stopped"; }
+  loops_stop() { echo loops >> "$T/stopped"; }
+  . "$T/radio"
+fi
+touch "$T/ready"
+adb_sleep 20
+EOF
+cp "$FA_DIR/glassworks_loader.sh" "$T/boot/"
+shutdown_trial() {
+  setp sys.powerctl "$1"
+  : > "$T/actions"
+  rm -f "$T/ready"
+  GW_RUN="$T/root-owned/run" GW_ROOT="$T/root-owned/gw" GW_KMSG="$T/kmsg" GW_SH="$SH" SH="$SH" \
+    GWA_MAGISK_BB="$T/bin/bb" python3 - "$2" <<'PY' || no "shutdown signal or time limit"
+import os, signal, subprocess, sys, time
+t = os.environ["T"]
+cmd = [os.environ["SH"], t+"/boot/glassworks_loader.sh", "run", "agent"]
+p = subprocess.Popen(cmd, start_new_session=True)
+try:
+    for _ in range(200):
+        if os.path.exists(t+"/ready"): break
+        time.sleep(.01)
+    else: raise RuntimeError("no agent")
+    if sys.argv[1] == "leader": p.terminate()
+    else: os.killpg(p.pid, signal.SIGTERM)
+    assert p.wait(timeout=2.8) == 0
+finally:
+    # Like init, reap all surviving children as soon as the service leader exits.
+    try: os.killpg(p.pid, signal.SIGKILL)
+    except ProcessLookupError: pass
+    p.wait()
+PY
+}
+touch "$T/daemon"
+shutdown_trial "" leader
+eq "agent restart leaves mounts and daemon alone" "$(cat "$T/actions")" ""
+shutdown_trial reboot,userspace group
+eq "userspace restart leaves mounts and daemon alone" "$(cat "$T/actions")" ""
+expected=$(printf '%s\n' '-l /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' '-l /odm/media/bootanimation.zip')
+shutdown_trial reboot,adb leader
+eq "loader forwards TERM, waits, detaches only own binds deepest first" "$(cat "$T/actions")" "$(printf '%s\n' '-TERM 42' "$expected")"
+rm "$T/daemon"
+shutdown_trial shutdown group
+eq "group TERM still handles owned binds without magiskd" "$(cat "$T/actions")" "$expected"
+touch "$T/hang"
+shutdown_trial shutdown group
+eq "a hanging detach ends the attempt" "$(cat "$T/actions")" "${expected%%$'\n'*}"
+for model in 120 gen2; do
+  agent="$FA_DIR/../frames/sonoff-nspanel-pro-$model/tools/root/glassworks_agent.sh"
+  sed -n '/^gw_agent_stop() {/,/^}/p' "$agent" > "$T/radio"
+  : > "$T/stopped"
+  shutdown_trial "" leader
+  eq "NSPanel $model still stops radio and loops on TERM" "$(cat "$T/stopped")" "$(printf 'radio\nloops')"
+done
+rm -rf "$T"
+
 echo "# $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
