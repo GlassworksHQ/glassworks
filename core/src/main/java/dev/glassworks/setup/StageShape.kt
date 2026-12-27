@@ -89,11 +89,20 @@ class StageShape private constructor(private val on: Laid, val width: Float, val
             val on = when {
                 width >= height * 1.2f -> if (height >= 640f) { if (large) WIDE_XL else WIDE } else if (large) WALL_XL else WALL
                 width > height * 0.8f -> if (large) SQUARE_XL else SQUARE
-                width >= 600f -> if (large) TALL_XL else TALL
-                else -> if (large) PHONE_XL else PHONE
+                else -> column(width, large)
             }
             return StageShape(on, width.coerceAtLeast(1f), height.coerceAtLeast(1f))
         }
+
+        /** On a tablet Pocket still puts its words below the stack. Only a low window puts them beside it. */
+        internal fun pocket(width: Float, height: Float, letters: Float, beside: Boolean): StageShape {
+            val large = letters >= LARGE_LETTERS
+            val on = if (beside) { if (large) WALL_XL else WALL } else column(width, large)
+            return StageShape(on, width.coerceAtLeast(1f), height.coerceAtLeast(1f))
+        }
+
+        private fun column(width: Float, large: Boolean) =
+            if (width >= 600f) { if (large) TALL_XL else TALL } else if (large) PHONE_XL else PHONE
 
         private val WALL = Laid(
             960f, 480f, Spot(236f, 240f, 1.9f), Spot(236f, 240f, 2.25f), Spot(236f, 404f, 1.1f), Point(236f, 184f), 228f, Point(150f, 268f), Point(372f, 186f),
