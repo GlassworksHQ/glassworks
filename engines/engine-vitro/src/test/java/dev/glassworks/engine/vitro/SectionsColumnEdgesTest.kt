@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.SidebarColumn
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONObject
@@ -33,7 +34,7 @@ import kotlin.math.roundToInt
 class SectionsColumnEdgesTest {
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
 
-    private val densities = listOf(213, 160, 240, 280, 320, 360, 420, 480, 560)
+    private val densities = listOf(213, 160, 240, 280, 320, 360, 420, 480, 520, 560)
 
     @Test fun columnCountStillFollowsTheWidthLeftByTheNavigationDock() {
         val dashboard = LovelaceParser.parseDashboard(JSONObject("""
@@ -107,6 +108,75 @@ class SectionsColumnEdgesTest {
         }
     }
 
+    private fun View.drawAt(width: Int) {
+        measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        layout(0, 0, width, measuredHeight)
+    }
+
+    @Test fun partialCardsInTheSidebarUseItsActualEdges() {
+        RuntimeEnvironment.setQualifiers("+213dpi")
+        val context = RuntimeEnvironment.getApplication()
+        val dp = 213 / 160f
+        for (mode in listOf("docked", "stacked", "tabs")) {
+            val side = SidebarColumn(context, 8)
+            val grid = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+            for (span in listOf(6, 6, 6, 3)) grid.addView(View(context), HaGridLayout.LayoutParams(span, fixedHeight = 40))
+            side.addView(grid, ViewGroup.LayoutParams(-1, -2))
+            val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, View(context), null, side, mode == "tabs")
+            page.singleColumn = mode != "docked"
+            page.columnCount = if (page.singleColumn) 1 else 4
+            page.sidebarTab = mode == "tabs"
+            page.drawAt(if (page.singleColumn) 437 else 1620)
+            // 1620 − 5 × 42.6 leaves four 351.75 px columns. One starts at 1225.65.
+            // The stacked and tabbed section starts at 42.6 and spans 351.8 px.
+            assertEquals(mode, 181, grid.getChildAt(1).left)
+            assertEquals(mode, 170, grid.getChildAt(1).width)
+            assertEquals(mode, 80, grid.getChildAt(3).width)
+        }
+    }
+
+    @Test fun resizingATabCanChangeOnlyTheGridFraction() {
+        RuntimeEnvironment.setQualifiers("+213dpi")
+        val context = RuntimeEnvironment.getApplication()
+        val dp = 213 / 160f
+        val grid = HaGridLayout(context, 1, 8 * dp, 8, stretch = false)
+        val section = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+        section.addView(View(context), HaGridLayout.LayoutParams(6, fixedHeight = 40))
+        grid.addView(section, HaGridLayout.LayoutParams(1))
+        val page = SectionsViewLayout(context, 8 * dp, 8, 480 * dp, grid, null, View(context), true)
+        page.singleColumn = true
+        page.columnCount = 1
+        for (w in listOf(700, 701, 700)) {
+            page.drawAt(w)
+            assertEquals(639, grid.width)
+            val lp = section.layoutParams as HaGridLayout.LayoutParams
+            assertEquals("width=$w", if (w == 700) -.5f else 0f, lp.originFraction, .001f)
+        }
+    }
+
+    @Test fun wideSectionsKeepHalfPixelTiesInBothDirections() {
+        val saved = HaLocale.current
+        try {
+            RuntimeEnvironment.setQualifiers("+420dpi")
+            val context = RuntimeEnvironment.getApplication()
+            for (rtl in listOf(false, true)) {
+                HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+                val grid = HaGridLayout(context, 4, 84, 8, stretch = false)
+                val section = HaGridLayout(context, 36, 21, 8, stretch = true)
+                val card = View(context)
+                section.addView(card, HaGridLayout.LayoutParams(36, fixedHeight = 40))
+                grid.addView(section, HaGridLayout.LayoutParams(3))
+                val page = SectionsViewLayout(context, 84f, 8, 1312.5f, grid, null, null)
+                page.columnCount = 4
+                page.drawAt(if (rtl) 4258 else 4250)
+                assertEquals(0, card.left)
+                assertEquals(if (rtl) 3046 else 3041, card.right)
+            }
+        } finally {
+            HaLocale.set(saved, notify = false)
+        }
+    }
+
     @Test fun eachSpanEndsAtItsOwnEdge() {
         val saved = HaLocale.current
         try {
@@ -115,8 +185,10 @@ class SectionsColumnEdgesTest {
                 for (rtl in listOf(false, true)) {
                     HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
                     for (cols in 1..4) for (sidebar in listOf(false, true)) {
-                        checkEdges(dpi, rtl, cols, sidebar, true)
-                        checkEdges(dpi, rtl, cols, sidebar, false)
+                        for (capped in listOf(true, false)) {
+                            checkEdges(dpi, rtl, cols, sidebar, capped, 24, 150)
+                            checkEdges(dpi, rtl, cols, sidebar, capped, 32, 500)
+                        }
                     }
                 }
             }
@@ -125,13 +197,13 @@ class SectionsColumnEdgesTest {
         }
     }
 
-    private fun checkEdges(dpi: Int, rtl: Boolean, cols: Int, sidebar: Boolean, capped: Boolean) {
+    private fun checkEdges(dpi: Int, rtl: Boolean, cols: Int, sidebar: Boolean, capped: Boolean, spacing: Int, limit: Int) {
         val context = RuntimeEnvironment.getApplication()
         val dp = dpi / 160.0
-        val gap = 24 * dp
-        val max = 150 * dp
+        val gap = spacing * dp
+        val max = limit * dp
         val count = cols + if (sidebar) 1 else 0
-        val width = ((if (capped) 1080 else count * 146 + 24) * dp).roundToInt()
+        val width = ((if (capped) count * (limit + spacing) + 101 else count * (limit - 39) + spacing) * dp).roundToInt() + 1
         val grid = HaGridLayout(context, cols, gap.toFloat(), 8, stretch = false)
         val side = if (sidebar) View(context) else null
         val page = SectionsViewLayout(context, gap.toFloat(), 8, max.toFloat(), grid, null, side)
@@ -149,7 +221,7 @@ class SectionsColumnEdgesTest {
         }
         page.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         page.layout(0, 0, width, page.measuredHeight)
-        val id = "$dpi dpi rtl=$rtl columns=$cols sidebar=$sidebar capped=$capped"
+        val id = "$dpi dpi rtl=$rtl columns=$cols sidebar=$sidebar capped=$capped width=$width gap=$spacing"
         val track = minOf(max, (width - (count + 1) * gap) / count)
         val inset = (width - count * track - (count - 1) * gap) / 2
         fun check(col: Int, span: Int, left: Int, right: Int) {
