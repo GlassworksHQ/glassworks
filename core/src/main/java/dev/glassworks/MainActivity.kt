@@ -727,7 +727,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val now = SystemClock.elapsedRealtime()
         if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
         if (w.online && !w.ethernet && !prefs.wifiSeen) prefs.wifiSeen = true
-        val steps = paneSteps.map { PaneStepFacts(it.id, it.done(), it.reason, wanted = setupOverlay.wanted(it.id)) }
+        val steps = paneSteps.map(setupOverlay::paneFacts)
         val moved = HaAuth.movedAway
         if (moved != movedLogged) {
             movedLogged = moved
