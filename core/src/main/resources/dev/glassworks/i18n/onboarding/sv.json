@@ -221,7 +221,7 @@
   "onboarding.wifi.more.cable": "Med kabel",
   "onboarding.wifi.more.cable.text": "Har panelen ett nätverksuttag, sätt i kabeln. Inställningen fortsätter av sig själv.",
   "onboarding.pin": "Inställningarna är låsta med PIN-kod. Ändra detta i Inställningar på panelen eller slå på ”Tillåt konfiguration via nätverket” där under Säkerhet.",
-  "onboarding.offline.no_bluetooth": "{why}. Prova med Kiln på en dator i stället. Om inget annat fungerar finns en Wi-Fi-sida under {settings} i panelens meny, men när den öppnas glömmer panelen sina sparade nätverk.",
+  "onboarding.offline.no_bluetooth": "{why}. Prova med Kiln på en dator i stället. Om inget annat fungerar finns en wifi-sida under {settings} i panelens meny, men när den öppnas glömmer panelen sina sparade nätverk.",
   "onboarding.wifi.reason.kept_password": "En annan app sparade nätverket, så panelen kan inte ändra lösenordet, och det sparade fungerade inte. Välj ett annat nätverk.",
   "onboarding.connecting": "Ansluter till {home}",
   "onboarding.find.still.title": "Letar fortfarande",
