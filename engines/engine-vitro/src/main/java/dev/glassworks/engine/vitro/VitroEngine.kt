@@ -1291,10 +1291,10 @@ class VitroEngine(
             // The island server stays up: a locked-down fallback allows its port, and only it, for the process.
             follows.settle()
             retireClient()
-            vitroView.clearHomeViews()
-            clearTransientState()
             client?.close()
             client = null
+            vitroView.clearHomeViews()
+            clearTransientState()
             displayedDashboard = null
             currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }
@@ -1570,7 +1570,7 @@ class VitroEngine(
                 if (!shown.sameRole(ownClient?.currentUser)) {
                     pendingHome = null
                     vitroView.clearHomeViews()
-                    forgetDisplayed(HomeDashboardStrategy.PANEL)
+                    displayedDashboard = null
                 }
             }
 
@@ -1615,7 +1615,7 @@ class VitroEngine(
                     // Its reader has stopped: a load starts a new client. Still signed in, the page tries again itself.
                     dropClient(base)
                     vitroView.clearHomeViews()
-                    forgetDisplayed(HomeDashboardStrategy.PANEL)
+                    displayedDashboard = null
                     host.onLocationChange("$base/auth/authorize")
                     if (tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
                         if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }

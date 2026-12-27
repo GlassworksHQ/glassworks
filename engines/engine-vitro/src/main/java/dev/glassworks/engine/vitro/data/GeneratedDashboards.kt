@@ -167,6 +167,16 @@ internal class GeneratedDashboards(
     private var securitySeen: Any? = UNREAD
     private var securityValue: JSONObject? = null
 
+    /** The confirmed user or role changed: drop cached area, registry and security copies from the previous user. */
+    fun userChanged() = lock.locked {
+        lastAreas = null
+        registries = null
+        securitySeen = UNREAD
+        securityValue = null
+        delivered = null
+        homeRead = null
+    }
+
     /** The connection dropped: transport cleared its subscriptions, so followed alert states are no longer live. */
     fun connectionEnded() {
         val detach = lock.locked {
@@ -449,8 +459,7 @@ internal class GeneratedDashboards(
                     if (read != null) beforeHomeDelivery?.invoke()
                     val parsed = LovelaceParser.parseDashboard(config, text)
                     when {
-                        overview -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
-                        panel == null -> if (account === access()) deliver(parsed)
+                        panel == null -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
                         else -> deliver(parsed)
                     }
                 }

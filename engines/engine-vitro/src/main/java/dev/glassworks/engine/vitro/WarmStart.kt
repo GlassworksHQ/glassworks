@@ -166,6 +166,9 @@ internal class WarmStart(
             val account = config.homeAccess ?: return
             val home = homeKey(account) ?: return
             if (home == readableHome(account)) cache?.putHome(home, config) else cache?.removeDashboard(home, urlPath)
+        } else if (config.homeAccess != null) {
+            // Role-dependent generated dashboards (original-states) do not share the role-free sign-in slot.
+            keep { removeDashboard(it, urlPath) }
         } else {
             config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
         }

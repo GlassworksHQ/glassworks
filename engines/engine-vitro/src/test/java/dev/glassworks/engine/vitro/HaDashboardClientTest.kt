@@ -3959,18 +3959,27 @@ class HaDashboardClientTest {
         server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
         val c = started("wall-test")
         awaitCondition("initial admin original-states") { listener.configs.size == 1 }
+        c.roundTrip()
         assertEquals(1, listener.configs.single().second.views.single().cards.single().raw.getJSONArray("buttons").length())
+        val beforeEntities = server.answered.count { it == "config/entity_registry/list_for_display" }
+        val beforeDevices = server.answered.count { it == "config/device_registry/list" }
+        val beforeAreas = server.answered.count { it == "config/area_registry/list" }
+        val beforeStates = server.commands("get_states").size
         server.holdTypes += "auth/current_user"
         server.dropConnection()
-        awaitCondition("registries answered on reconnect before auth/current_user") {
+        awaitCondition("reconnect's own registries answered before auth/current_user") {
             server.commands("auth/current_user").size == 2 &&
-                server.answered.count { it == "config/entity_registry/list_for_display" } >= 2
+                server.answered.count { it == "config/entity_registry/list_for_display" } > beforeEntities &&
+                server.answered.count { it == "config/device_registry/list" } > beforeDevices &&
+                server.answered.count { it == "config/area_registry/list" } > beforeAreas
         }
         c.roundTrip()
         assertEquals("no member empty state before the new connection confirms the role", 1, listener.configs.size)
+        assertEquals("get_states waits for the reconnect's role too", beforeStates, server.commands("get_states").size)
         server.release("auth/current_user")
         awaitCondition("admin original-states after role confirmed") { listener.configs.size == 2 }
         assertEquals(1, listener.configs.last().second.views.single().cards.single().raw.getJSONArray("buttons").length())
+        assertEquals(true, listener.configs.last().second.homeAccess?.admin)
     }
 
     @Test fun aRenameWhileConnectingGeneratesHomeOnceWithTheNewRoom() {

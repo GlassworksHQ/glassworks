@@ -479,7 +479,7 @@ internal class HaBootstrapMetadata(
         if (registryWatchers.isEmpty() || !transport.isAuthenticated || registryGen == gen) return
         registryGen = gen
         val epoch = ++registryEpoch
-        registryParts.clear()
+        registryParts.clear(); registriesNow = null
         // The registries native cards draw with have their events on every connection ([watchDisplayRegistries]), and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
         registrySubs = HassRegistries.Kind.values().filter { it !in DISPLAY_REGISTRIES }.map { kind ->
@@ -603,7 +603,7 @@ internal class HaBootstrapMetadata(
      */
     fun connectionEnded() {
         clearConnectionAccess()
-        registryLock.locked { displayCount.reset(); displayChanged.set(false) }
+        registryLock.locked { displayCount.reset(); displayChanged.set(false); registriesNow = null }
         generated.connectionEnded()
     }
 
@@ -803,13 +803,16 @@ internal class HaBootstrapMetadata(
             if (isTransportError(res)) return@request
             val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
             val confirmed = HomeAccess(user ?: JSONObject(), connection)
-            accessLock.locked {
+            val roleChanged = accessLock.locked {
                 // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
                 if (closed.get() || connection != transport.generation) return@request
+                val prev = lastAccount
                 account = confirmed
                 lastAccount = confirmed
+                prev != null && !prev.sameRole(confirmed.user)
             }
-            if (user != null) listener.onCurrentUser(user)
+            if (roleChanged) generated.userChanged()
+            listener.onCurrentUser(confirmed.user)
             releaseHeldForAccess()
         }
         // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object

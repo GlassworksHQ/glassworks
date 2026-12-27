@@ -941,6 +941,7 @@ class VitroView(
     /** Clears generated Home views when the authenticated user, role, or sign-in changes. */
     internal fun clearHomeViews() {
         if (dashboard?.homeAccess == null) return refreshHeader()
+        scheduler.forgetWaits()
         header.menu.close()
         closeMoreInfo()
         header.clear()

@@ -380,6 +380,135 @@ class WarmStartTest {
         awaitMain("member room on new server") { roomButtons(view) == 0 }
     }
 
+    @Test fun refusedCurrentUserClearsAdminRoomBeforePanelsAnswer() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        dashboardUrl = "$base/home/areas-empty"
+        val fallback = RecordingEngine()
+        val page = open(engine(fallback = fallback))
+        val view = vitroView(page)
+        view.hideHeader = false
+        page.load(dashboardUrl)
+        awaitMain("admin room") { roomButtons(view) == 2 }
+        val client = homeClient(page)
+        server.holdPanels = true
+        server.currentUser = null
+        server.dropConnection()
+        awaitMain("refused auth/current_user answered while get_panels is still held") {
+            server.answered.count { it == "auth/current_user" } == 2 && view.dashboard == null
+        }
+        assertFalse("get_panels is still held", client.accessKnown())
+        assertNull("admin room cleared before get_panels", roomButtons(view))
+        assertTrue(view.statusShowing)
+        for (narrow in listOf(false, true)) {
+            val actions = HeaderActions.forView(view, narrow)
+            assertFalse((actions.buttons + actions.overflow).any { it == HeaderAction.ADD || it == HeaderAction.EDIT_AREA })
+        }
+        view.setThemes(ThemeCatalog(themes = mapOf("Night" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#112233")))))
+        view.setUserTheme("Night", true)
+        idle()
+        assertNull("theme update cannot redraw cleared admin room", roomButtons(view))
+        server.releasePanels()
+    }
+
+    @Test fun refusedAreaListAfterRoleChangeDoesNotReuseOrSavePreviousUsersRooms() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Secret room"}]""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        dashboardUrl = "$base/home/areas-empty"
+        val fallback = RecordingEngine()
+        val page = open(engine(fallback = fallback))
+        val view = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("admin room") { roomButtons(view) == 2 }
+        server.currentUser = JSONObject(server.currentUser.toString()).put("id", "second-user").put("is_admin", false)
+        server.failAreaRegistry = true
+        server.dropConnection()
+        awaitMain("refused area list sends Home to HA's frontend instead of reusing the previous user's areas") {
+            fallback.pages.any { it.loads.isNotEmpty() }
+        }
+        assertNull(roomButtons(view))
+        assertNull(view.dashboard)
+        flushCache()
+        val key = WarmDashboardCache.Key.of(base, VitroCardContext.tokenSignIn(TOKEN))!!.home("second-user", false, false, server.haVersion)!!
+        var saved: dev.glassworks.engine.vitro.model.DashboardConfig? = null
+        WarmDashboardCache.of(warmDir).loadHome(key) { saved = it }
+        flushCache()
+        assertNull("nothing from the previous user's areas is saved for the new user", saved)
+    }
+
+    @Test fun originalStatesClearsAdminEmptyStateOnDemotionAndNeverCachesItRoleFree() {
+        server.initialEntities = JSONObject()
+        server.entityRegistryDisplay = JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = JSONArray()
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        dashboardUrl = "$base/wall-test"
+        val page = open(engine())
+        val view = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("admin original-states empty state") { roomButtons(view) == 1 }
+        assertEquals(true, view.dashboard?.homeAccess?.admin)
+        flushCache()
+        var kept: WarmDashboardCache.Bundle? = null
+        WarmDashboardCache(warmDir, io = { it.run() }).load(WarmDashboardCache.Key.of(base, SIGN_IN)!!, "wall-test") { kept = it }
+        assertNull("original-states is never written to the role-free warm slot", kept?.config)
+
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        server.holdTypes += "get_states"
+        server.dropConnection()
+        awaitMain("demotion clears admin original-states before get_states answers") {
+            server.answered.count { it == "auth/current_user" } == 2 && view.dashboard == null
+        }
+        assertNull(roomButtons(view))
+        assertTrue(view.statusShowing)
+        server.release("get_states")
+        awaitMain("member original-states empty state") { roomButtons(view) == 0 }
+        assertEquals(false, view.dashboard?.homeAccess?.admin)
+    }
+
+    @Test fun restartClosesOldClientBeforeClearingTheEntityStore() {
+        val page = open(engine())
+        val view = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("initial states loaded") { view.store["light.lounge_lamp"] != null }
+        val oldClient = homeClient(page)
+        var closedBeforeClear: Boolean? = null
+        view.store.subscribe("light.lounge_lamp") { state ->
+            if (state == null && closedBeforeClear == null) {
+                closedBeforeClear = oldClient.currentUser.length() == 0 && !oldClient.accessKnown()
+            }
+        }
+        server.refuseConnections = true
+        page.restart()
+        assertEquals("old client must close before store.clear() runs", true, closedBeforeClear)
+        assertNull(view.store["light.lounge_lamp"])
+    }
+
+    @Test fun clearHomeViewsDropsPendingStateWaitListeners() {
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        server.systemData["home"] = JSONObject().put("favorite_entities", JSONArray().put("light.lounge_lamp"))
+        server.holdTypes += "subscribe_entities"
+        dashboardUrl = "$base/home/overview"
+        val page = open(engine(warm = false))
+        val view = vitroView(page)
+        view.holdFirstBuildForStatesMs = 60_000
+        page.load(dashboardUrl)
+        awaitMain("Home overview waiting on initial entity states") {
+            view.dashboard != null && view.store.listenerCount("light.lounge_lamp") > 0
+        }
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        server.holdTypes += "get_states"
+        server.dropConnection()
+        awaitMain("demotion clears Home and drops pending state waits") {
+            server.answered.count { it == "auth/current_user" } == 2 && view.dashboard == null
+        }
+        assertEquals("clearHomeViews must cancel BuildScheduler waits", 0, view.store.listenerCount("light.lounge_lamp"))
+        server.release("subscribe_entities")
+        server.release("get_states")
+    }
+
     @Test fun anotherServerWithTheSameUserAndConnectionNumberCannotReuseAnAdminRoom() {
         server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
         saveHome()
