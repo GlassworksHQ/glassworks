@@ -555,7 +555,7 @@ internal class SectionsViewLayout(
         clipChildren = false
         clipToPadding = false
         header?.let { addView(it) }
-        addView(contentBox)
+        addView(contentBox, CarrierParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         sideBox?.let { addView(it) }
         footer?.let { addView(it) }
     }
@@ -631,6 +631,8 @@ internal class SectionsViewLayout(
         // hui-sections-view's auto margins share the spare width. Gecko snaps a half pixel to the right.
         innerLeft = colGap + (avail - innerWidth + 1) / 2
         contentLeft = innerLeft
+        // The grid snaps its own edges, but a card's text still starts from the unrounded auto margin.
+        ExactOrigin.give(contentBox, (avail - innerWidth) * 0.5f + colGap - innerLeft)
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)

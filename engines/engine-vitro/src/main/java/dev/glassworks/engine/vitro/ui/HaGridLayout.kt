@@ -248,7 +248,7 @@ internal class HaGridLayout(
     }
 
     /** The content box's width, px, as the grid last measured it. */
-    private var contentPx = 0
+    private var contentPx = 0.0
 
     /** Whether the columns run from the right, as CSS grid lays them out under `direction: rtl` ([pageRtl]). */
     private var rtl = false
@@ -337,8 +337,11 @@ internal class HaGridLayout(
         val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val content = min(avail, maxContentWidth)
         contentLeft = paddingLeft + (avail - content) / 2
-        contentPx = content
         rtl = pageRtl(this)
+        // In a nested grid the right side can be half a pixel past the view's right. Start RTL
+        // tracks there, just as the left side follows the parent's exact origin (#4339).
+        val exact = (layoutParams as? LayoutParams)?.exactWidthCss?.times(resources.displayMetrics.density)
+        contentPx = content.toDouble() + if (rtl && exact != null && kotlin.math.abs(exact - width) < 1f && content == avail) exact - width else 0f
         gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
         colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):

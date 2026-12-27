@@ -26,7 +26,9 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.HaGridSize
+import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.CSS_TEXT_FLAGS
@@ -359,6 +361,35 @@ class TileSourcePortTest {
                 }
                 assertEquals(listOf(inset, inset), starts)
             }
+        } finally {
+            HaLocale.set(saved, notify = false)
+        }
+    }
+
+    @Test @Config(qualifiers = "ldpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewTileInACenteredSection() {
+        val saved = HaLocale.current
+        try {
+            HaLocale.set(saved.copy(language = "he"), notify = false)
+            put("switch.fan", "on", mapOf("friendly_name" to "מאוורר"))
+            val grid = HaGridLayout(activity, 6, 18, 18, false)
+            val tiles = listOf(4, 2, 3, 1).map { span ->
+                val tile = TileCardView(ctx(), card("""{"type":"tile","entity":"switch.fan"}"""))
+                val inner = HaGridLayout(activity, 12 * span, 6, 6, false)
+                inner.addView(tile, HaGridLayout.LayoutParams(1, full = true))
+                grid.addView(inner, HaGridLayout.LayoutParams(span))
+                tile
+            }
+            val page = SectionsViewLayout(activity, 18, 18, 112.5f, grid, null, null).apply { columnCount = 6 }
+            page.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+            page.layout(0, 0, 1620, page.measuredHeight)
+            val lines = tiles.map { it.titleView }
+            val ends = paintedStarts(page, lines).zip(lines) { x, line ->
+                x + line.width + (line as GeckoCutText).textOriginPx
+            }
+            // 765 px of tracks and gaps centered at 810. GeckoView's four right edges less 42.25 px.
+            assertEquals(listOf(1150.25f, 628.25f, 1150.25f, 758.75f), ends)
         } finally {
             HaLocale.set(saved, notify = false)
         }
