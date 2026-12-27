@@ -22,11 +22,25 @@ import kotlin.math.min
  * photos would hold several times what it did. Over [limit] the card farthest off screen goes back to a small copy, and is sharp again
  * when it comes within a screen. Main thread.
  *
+ * A flat picture, such as a floor plan, is there in full color, twice the bytes. Over [limit] it gives those up before any picture gives up its
+ * sharpness, and has them back once the page rests and there's room with nobody giving way (#4039).
+ *
  * The card layers have a limit of their own ([LayerPool.budgetBytes], 16 MB on a 2 GB panel), in GPU memory: both can be full at once.
  */
 internal class BigPictures(private val limit: Long) {
-    /** [stuck]: there was no memory for its small copy, so it gives no way to another ([keep]). */
-    private class Hold(val bitmap: Bitmap, val stuck: Boolean = false, val letGo: () -> Unit)
+    /**
+     * [stuck]: there was no memory for its small copy, so it gives no way to another ([keep]). [dim]: has it give up its full color, null for one
+     * that can't, and not before [dimAfter].
+     */
+    private class Hold(val bitmap: Bitmap, val stuck: Boolean = false, val dim: (() -> Unit)? = null, val dimAfter: Long = 0, val letGo: () -> Unit) {
+        /** Count the saving in admission decisions only. The original still counts in [used]. */
+        var dimming = false
+
+        /** Its card gets another one in this very step, so it counts for nothing. */
+        var going = false
+        val canDim: Boolean get() = dim != null && !dimming && SystemClock.uptimeMillis() >= dimAfter
+        val bytes: Long get() = if (going) 0 else bitmap.allocationByteCount.toLong() / if (dimming) 2 else 1
+    }
 
     private val holds = LinkedHashMap<SizedPicture, Hold>()
     private val waiting = LinkedHashSet<SizedPicture>()
@@ -49,6 +63,16 @@ internal class BigPictures(private val limit: Long) {
         }
     }
 
+    /** Those that gave up their full color. */
+    private val dull = LinkedHashSet<SizedPicture>()
+    private val rested = Runnable { brighten() }
+
+    /** The one that's being read, or drawn, in full color again, for all that share its copy. */
+    private var reading: SizedPicture? = null
+
+    /** Till when none is, as the last one didn't come. */
+    private var brightenAfter = 0L
+
     /** Till when no photo that shows as a small one gets a sharp one, not even one on its way: there was no memory for a copy just now ([keep]). */
     private var tightUntil = 0L
     val tight: Boolean get() = SystemClock.uptimeMillis() < tightUntil
@@ -60,10 +84,22 @@ internal class BigPictures(private val limit: Long) {
     private val laidOut = ViewTreeObserver.OnGlobalLayoutListener { soon() }
 
     /** What the pictures held take ([cost]), each counted once however many cards show it. */
-    val used: Long get() = total(holds.values, outgoing)
+    val used: Long get() = total(holds.values, outgoing, actual = true)
 
-    private fun total(of: Collection<Hold>, copies: List<Bitmap> = emptyList()) =
-        (of.map { it.bitmap } + copies).distinct().sumOf { cost(it.allocationByteCount.toLong()) }
+    /** Shared pictures count once, at the largest depth still needed by any owner or outstanding copy. */
+    private fun total(of: Collection<Hold>, copies: List<Bitmap> = emptyList(), allowDim: Boolean = false, actual: Boolean = false): Long {
+        val sizes = HashMap<Bitmap, Long>()
+        for (hold in of) {
+            val bytes = when {
+                actual -> hold.bitmap.allocationByteCount.toLong()
+                allowDim && hold.canDim -> hold.bytes / 2
+                else -> hold.bytes
+            }
+            sizes[hold.bitmap] = maxOf(sizes[hold.bitmap] ?: 0L, bytes)
+        }
+        for (copy in copies) sizes[copy] = copy.allocationByteCount.toLong()
+        return sizes.values.sumOf(::cost)
+    }
 
     /**
      * What a picture of [bytes] takes once it's drawn: its pixels, and the copy Android makes of them for the graphics chip. Twenty photos
@@ -72,16 +108,19 @@ internal class BigPictures(private val limit: Long) {
     private fun cost(bytes: Long) = 2 * bytes
 
     /**
-     * [owner] wants to show [bitmap]: true when it may, with others sent back to a small copy ([letGo]) for it if they're farther off.
+     * [owner] wants to show [bitmap]: true when it may, with others in full color made to do without ([dim]) for it, the farthest first, and
+     * if that isn't enough, others sent back to a small copy ([letGo]) if they're farther off.
      * False: it's the farthest itself, or everything's on screen and there's no room.
      */
-    fun hold(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit): Boolean {
+    fun hold(owner: SizedPicture, bitmap: Bitmap, dim: (() -> Unit)? = null, letGo: () -> Unit): Boolean {
         VitroThreads.assertMain("BigPictures.hold")
         holds.keys.filter { !it.view.isAttachedToWindow && it !== owner }.forEach(holds::remove)
         holds.remove(owner)
-        holds[owner] = Hold(bitmap, letGo = letGo)
-        // Choose what stays. Evicting another can't free a copy that's already on its way out.
+        dull -= owner
+        holds[owner] = Hold(bitmap, dim = dim, letGo = letGo)
+        // Evicting another card won't free a copy already on its way out.
         while (total(holds.values) > limit) {
+            if (dimOne()) continue
             // The last to ask gives way among those as near.
             val far = holds.keys.reversed().maxByOrNull { it.away() } ?: break
             val hold = holds.remove(far) ?: break
@@ -90,15 +129,90 @@ internal class BigPictures(private val limit: Long) {
         }
         waiting -= owner
         listen()
+        rest()
         return true
     }
 
-    /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy: it counts, no other is read sharp in its place ([fits]), and it's asked again in its turn. */
-    fun keep(owner: SizedPicture, bitmap: Bitmap, letGo: () -> Unit) {
+    /** Ask all cards showing the farthest plan to share one copy. */
+    private fun dimOne(): Boolean {
+        val owner = holds.keys.reversed().filter { holds.getValue(it).canDim }.maxByOrNull { it.away() } ?: return false
+        val bitmap = holds.getValue(owner).bitmap
+        for (hold in holds.values) if (hold.bitmap === bitmap && hold.canDim) {
+            hold.dimming = true
+            hold.dim?.invoke()
+        }
+        return true
+    }
+
+    /** [owner] shows [copy] now, in 16 bits, and would have its colors back. */
+    fun dimmed(owner: SizedPicture, copy: Bitmap, letGo: () -> Unit) {
+        if (owner !in holds) return
+        holds[owner] = Hold(copy, letGo = letGo)
+        dull += owner
+        rest()
+    }
+
+    private var triedAgain = false
+
+    /** Looks for room for colors once the page has been still for [REST_MS]: drawing a floor plan again can take a second. */
+    private fun rest() {
+        triedAgain = false
+        main.removeCallbacks(rested)
+        if (dull.isNotEmpty()) main.postDelayed(rested, max(REST_MS, brightenAfter - SystemClock.uptimeMillis()))
+    }
+
+    /** One more look without a scroll or layout. A missing picture must not wake a still page forever. */
+    private fun later() {
+        if (triedAgain || dull.isEmpty()) return
+        triedAgain = true
+        main.removeCallbacks(rested)
+        main.postDelayed(rested, AGAIN_MS)
+    }
+
+    /** The nearest that's on the screen, or nearly, has its colors back if all that's held still fits then. One at a time. */
+    private fun brighten() {
+        dull.removeAll { it !in holds }
+        if (reading != null) return
+        if (tight || SystemClock.uptimeMillis() < brightenAfter || waiting.any { it.view.isAttachedToWindow && it.due() }) return later()
+        val near = dull.filter { it.view.isAttachedToWindow && it.near() }.sortedBy { it.away() }
+        // One whose box isn't known now waits for the next time.
+        for (owner in near) {
+            val copy = holds.getValue(owner).bitmap
+            if (!roomFor(copy)) continue
+            reading = owner
+            if (owner.readAgain { full -> brightened(owner, copy, full) }) return
+            reading = null
+        }
+        if (near.isNotEmpty()) later()
+    }
+
+    /** Whether [copy], in 16 bits, may give way to one in full color: that takes as much again. */
+    private fun roomFor(copy: Bitmap) = used + cost(copy.allocationByteCount.toLong()) <= limit
+
+    /** [full] is there for [owner], null when it didn't come: it goes to all that show [copy] at once, as they share one picture, not two for a while. */
+    private fun brightened(owner: SizedPicture, copy: Bitmap, full: Bitmap?) {
+        if (reading !== owner) return
+        reading = null
+        val cards = dull.filter { holds[it]?.bitmap === copy }
+        if (full == null) brightenAfter = SystemClock.uptimeMillis() + AGAIN_MS
+        if (full == null || owner !in cards) return later()
+        // Something else took the room meanwhile.
+        if (tight || used - cost(copy.allocationByteCount.toLong()) + cost(full.allocationByteCount.toLong()) > limit) return later()
+        cards.forEach { holds.getValue(it).going = true }
+        try {
+            for (card in cards) if (holds[card]?.bitmap === copy) card.brightened(full)
+        } finally {
+            // A callback can run out of memory before the next card has taken the new picture.
+            for (card in cards) holds[card]?.going = false
+        }
+    }
+
+    /** [owner] goes on showing [bitmap], room or not, as there was no memory for a small copy, or for one in 16 bits: it counts, no other is read sharp in its place ([fits]), and it's asked again in its turn. */
+    fun keep(owner: SizedPicture, bitmap: Bitmap, dim: (() -> Unit)? = null, letGo: () -> Unit) {
         waiting -= owner
         if (!owner.view.isAttachedToWindow) return
-        holds[owner] = Hold(bitmap, stuck = true, letGo = letGo)
         tightUntil = SystemClock.uptimeMillis() + TIGHT_MS
+        holds[owner] = Hold(bitmap, stuck = true, dim = dim, dimAfter = tightUntil, letGo = letGo)
         main.removeCallbacks(retry)
         main.postDelayed(retry, TIGHT_MS)
         listen()
@@ -110,7 +224,7 @@ internal class BigPictures(private val limit: Long) {
      */
     private fun leaveBehind() {
         val leaving = holds.filter { (owner, hold) ->
-            owner.view.isShown && if (hold.stuck) !tight && owner.away() > 0 else owner.leftBehind()
+            owner.view.isShown && if (hold.stuck && hold.dim == null) !tight && owner.away() > 0 else owner.leftBehind()
         }
         for (owner in leaving.keys) holds.remove(owner)?.letGo?.invoke()
     }
@@ -123,16 +237,24 @@ internal class BigPictures(private val limit: Long) {
         if (tight) return false
         val away = owner.away()
         // Until the copies finish, even an empty place may be needed by a visible photo still loading.
-        if (away > 0 && reusing == null) return !releasing && used + cost(bytes) <= limit
+        if (away > 0 && reusing == null && releasing) return false
         val nearer = holds.filter { (it, hold) -> it !== owner && it.view.isAttachedToWindow && (hold.stuck || it.away() <= away) }.values
-        return if (reusing != null) total(nearer, listOf(reusing)) <= limit else total(nearer) + cost(bytes) <= limit
+        if (reusing != null) return total(nearer, listOf(reusing), allowDim = true) <= limit
+        // Prefetch leaves every other picture sharp. A visible photo may displace a more distant one.
+        val keep = if (away > 0) holds.values else nearer
+        if (total(keep, allowDim = true) + cost(bytes) > limit) return false
+        // Let the worker make space before starting another decode. copiedFrom wakes the waiting photo.
+        if (used + cost(bytes) > limit && (holds.values.any { it.dimming } || dimOne())) return false
+        return true
     }
 
     fun drop(owner: SizedPicture) {
         val had = holds.remove(owner)
         waiting -= owner
+        dull -= owner
+        if (reading === owner) reading = null
         listen()
-        if (had != null && waiting.isNotEmpty()) soon()
+        if (had != null && waiting.isNotEmpty()) soon() else rest()
     }
 
     /** [owner] shows a small copy until it's near. */
@@ -153,6 +275,7 @@ internal class BigPictures(private val limit: Long) {
 
     /** Looks at who's near now, once a scroll has gone on for [LOOK_MS]: not in each of its frames. */
     private fun soon() {
+        rest()
         if (look != null || anyone() == null) return
         look = Runnable {
             look = null
@@ -168,6 +291,8 @@ internal class BigPictures(private val limit: Long) {
 
     companion object {
         private const val LOOK_MS = 80L
+        internal const val REST_MS = 1_000L
+        private const val AGAIN_MS = 60_000L
         internal const val TIGHT_MS = 10_000L
         private const val MB = 1024L * 1024
 
@@ -219,8 +344,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private var size: Pair<Int, Int>? = null
     private var tried: Pair<Int, Int>? = null
 
-    /** How many bytes a pixel of it takes, by its kind. */
-    private var config: Bitmap.Config? = null
+    /** How many bytes a pixel of a sharp one takes at least: 4 for one that's see-through in parts, 2 for the rest, a flat one too ([PictureColors.canDim]). */
+    private var least = 2
+
+    /** It gave up its full color for want of room. */
+    private var dull = false
 
     /** Counts what's shown and what's on its way to be, so a small copy that comes late isn't shown over a sharp one. */
     private var step = 0
@@ -243,6 +371,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         tried = null
         held = null
         shrinking = null
+        dull = false
         pictures.drop(this)
         unlisten()
         view.addOnLayoutChangeListener(this)
@@ -288,18 +417,71 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val long = max(bitmap.width, bitmap.height)
         val big = long > VitroCardContext.MAX_IMAGE_DIM
         if (big && shown > 0 && pictures.tight) return pictures.await(this)
-        if (big && !pictures.hold(this, bitmap) { small(bitmap) }) return small(bitmap)
+        dull = false
+        if (big && !hold(bitmap)) return small(bitmap)
         put(bitmap)
         held = bitmap.takeIf { big }
         if ((!big || svg != null) && wants()) whenDue()
     }
+
+    private fun hold(bitmap: Bitmap): Boolean = pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null) { small(bitmap) }
+
+    /** Shows a copy of [bitmap] in 16 bits, once that's made: there's no room for its full color. */
+    private fun dim(bitmap: Bitmap) {
+        val ask = asked
+        // Not while the one that asked is still counting what it holds, or before this one is shown itself ([got]).
+        ctx.main.post {
+            if (ask != asked || held !== bitmap) return@post
+            val turn = ++step
+            pictures.copying(bitmap)
+            dimmed(bitmap, ctx.main) { copy ->
+                val due = ask == asked && turn == step && held === bitmap
+                if (due && copy != null) {
+                    svg?.let { VitroImageCache.recordDrawn(copy, it) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h) }
+                    held = copy
+                    dull = true
+                    put(copy)
+                    pictures.dimmed(this, copy) { small(copy) }
+                } else if (due) {
+                    pictures.keep(this, bitmap, dim = { dim(bitmap) }) { small(bitmap) }
+                }
+                pictures.copiedFrom(bitmap, view)
+                due && copy != null
+            }
+        }
+    }
+
+    /**
+     * Reads, or draws, it in full color again, what's shown staying until then, and hands it to [done]: null for one that didn't come, or is
+     * smaller than what's shown. False when that can't be now.
+     */
+    fun readAgain(done: (Bitmap?) -> Unit): Boolean {
+        val url = url ?: return false
+        val at = box() ?: return false
+        val ask = asked
+        // BigPictures owns the one retry, including when a card leaves while this is on its way.
+        ctx.loadImage(url, box = at) { full ->
+            try {
+                if (ask == asked) done(full?.takeIf { !it.isRecycled && PictureColors.canDim(it) && max(it.width, it.height) >= shown })
+            } finally {
+                if (full != null && !full.isRecycled && max(full.width, full.height) > VitroCardContext.MAX_IMAGE_DIM) {
+                    SharpPictures.unused(full, view)
+                }
+            }
+        }
+        return true
+    }
+
+    /** [full] is what it shows in 16 bits. */
+    fun brightened(full: Bitmap) = got(asked, full)
 
     private fun put(bitmap: Bitmap) {
         step++
         shrinking = null
         shown = max(bitmap.width, bitmap.height)
         size = bitmap.width to bitmap.height
-        config = bitmap.config
+        least = if (bitmap.config == Bitmap.Config.ARGB_8888 && bitmap.hasAlpha()) 4 else 2
         show?.invoke(bitmap)
         SharpPictures.shows(this, bitmap.takeIf { shown > VitroCardContext.MAX_IMAGE_DIM })
     }
@@ -313,11 +495,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         shrinking?.let { return pictures.fits(this, it.allocationByteCount.toLong(), it) }
         svg?.let { ratio ->
             val (w, h) = box()?.drawn(ratio) ?: return false
-            return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, 4L * w * h)
+            return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, least.toLong() * w * h)
         }
         val (w, h) = natural ?: return false
         val long = (box() ?: return false).longSide(w, h).toLong()
-        return pictures.fits(this, long * long * min(w, h) / max(w, h) * (if (config == Bitmap.Config.RGB_565) 2 else 4) * 101 / 100)
+        return pictures.fits(this, long * long * min(w, h) / max(w, h) * least * 101 / 100)
     }
 
     /** The key the usual, small picture of this address is cached under, as [VitroCardContext.loadImage] has it; null for one it doesn't cache there. */
@@ -332,13 +514,20 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         shrinking = bitmap.takeIf { held === it }
         held = null
         tried = null
+        // One made of 16 bits is for this card alone, not for the cache.
+        val pale = dull
         val key = smallKey()
         val generation = VitroImageCache.generation
         val trim = VitroImageCache.trimEpoch
         key?.let(VitroImageCache::getBitmap)?.takeIf { max(it.width, it.height) <= VitroCardContext.MAX_IMAGE_DIM }?.let { cached ->
             // Not while the one that asked is still counting what it holds ([BigPictures.hold]).
             val (ask, turn) = asked to ++step
-            postCopy(bitmap) { if (stillSmall(ask, turn)) put(cached) }
+            postCopy(bitmap) {
+                if (stillSmall(ask, turn)) {
+                    dull = false
+                    put(cached)
+                }
+            }
             pictures.copying(bitmap)
             pictures.await(this)
             return
@@ -348,7 +537,6 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val usual = if (ratio != null) VitroCardContext.MAX_IMAGE_DIM else own / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM)
         val scale = usual.toFloat() / max(bitmap.width, bitmap.height)
         if (shrinking == null) shown = (max(bitmap.width, bitmap.height) * scale).toInt()
-        config = bitmap.config
         val ask = asked
         val turn = ++step
         // Ahead of what's being loaded: until it's there the large one is still held.
@@ -360,9 +548,10 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             postCopy(bitmap) {
                 // Unless another picture, or this one sharp again, came first.
                 if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
-                if (copy != null && key != null) VitroImageCache.putBitmap(key, copy, generation, trim)
+                if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
                     natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
+                    if (copy != null) dull = false
                     put(copy ?: bitmap)
                     if (copy == null) {
                         held = bitmap
@@ -411,10 +600,11 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         val at = box() ?: return
         if (!wants()) return
         shrinking?.let { bitmap ->
-            if (pictures.hold(this, bitmap) { small(bitmap) }) {
+            if (hold(bitmap)) {
                 step++
                 shrinking = null
                 held = bitmap
+                if (dull) pictures.dimmed(this, bitmap) { small(bitmap) }
             } else pictures.await(this)
             return
         }
@@ -456,7 +646,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     /** Back on the page: it counts again. */
     override fun onViewAttachedToWindow(v: View) {
         val bitmap = held
-        if (bitmap != null) { if (!pictures.hold(this, bitmap) { small(bitmap) }) small(bitmap) } else if (wants()) whenDue()
+        if (bitmap != null) { if (!hold(bitmap)) small(bitmap) else if (dull) pictures.dimmed(this, bitmap) { small(bitmap) } } else if (wants()) whenDue()
     }
 
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
@@ -465,6 +655,27 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     }
 
     companion object {
+        /** The copies in 16 bits by the picture they're of, so that cards with the same picture share one, and who waits for one. Main thread. */
+        private val DIMMED = java.util.WeakHashMap<Bitmap, java.lang.ref.WeakReference<Bitmap>>()
+        private val DIMMING = java.util.IdentityHashMap<Bitmap, MutableList<(Bitmap?) -> Boolean>>()
+
+        /** Makes a copy in 16 bits, or a test's stand-in. */
+        internal var dimmer: (Bitmap) -> Bitmap? = PictureColors::dimmed
+
+        /** Hands the copy of [bitmap] in 16 bits to [done], null when there's no memory for it. [done] says whether it took it; one nobody did is freed. */
+        private fun dimmed(bitmap: Bitmap, main: Handler, done: (Bitmap?) -> Boolean) {
+            DIMMED[bitmap]?.get()?.takeIf { !it.isRecycled }?.let { done(it); return }
+            DIMMING[bitmap]?.let { it += done; return }
+            DIMMING[bitmap] = mutableListOf(done)
+            ImagePool.runFirst {
+                val copy = try { if (bitmap.isRecycled) null else dimmer(bitmap) } catch (_: OutOfMemoryError) { null }
+                main.post {
+                    val taken = DIMMING.remove(bitmap).orEmpty().count { it(copy) }
+                    if (copy != null && taken > 0) DIMMED[bitmap] = java.lang.ref.WeakReference(copy) else copy?.recycle()
+                }
+            }
+        }
+
         /** Makes a small copy, or a test's stand-in. */
         internal var shrink: (Bitmap, Int, Int) -> Bitmap = { from, w, h -> Bitmap.createScaledBitmap(from, w, h, true) }
     }
