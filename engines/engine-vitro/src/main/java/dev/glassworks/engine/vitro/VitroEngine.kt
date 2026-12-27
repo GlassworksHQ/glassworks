@@ -746,6 +746,7 @@ class VitroEngine(
             c.refreshToken(force = true) { done(islandAuthSession()) }
         }
 
+        @JvmOverloads
         fun tokenFor(origin: String?, signIn: Long? = null): String? =
             cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) && (signIn == null || it.third == signIn) }?.second
 
