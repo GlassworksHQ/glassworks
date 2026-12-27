@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause
+/* SPDX-License-Identifier: MIT AND BSD-2-Clause
  * Adapted from suncalc3 2.0.5, suncalc.js. Copyright (c) 2014, Vladimir Agafonkin.
  * (c) 2011-2015 Vladimir Agafonkin, additional Copyright (c) 2022 Robert Gester.
  * See LICENSES/BSD-2-Clause-suncalc3.txt. The choice of solar day follows Horizon Card v1.5.3,

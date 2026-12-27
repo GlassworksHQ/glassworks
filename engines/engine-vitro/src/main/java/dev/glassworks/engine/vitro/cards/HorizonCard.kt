@@ -38,38 +38,62 @@ internal object HorizonCardSpec : CardSpec(
 
 internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSky, language: String?) : CardSurface(ctx), ExactHeight {
     private val locale = HaLocale.current.let { it.copy(language = language ?: it.language) }
+    private val displayZone = if (locale.timeZone == "local") HaLocale.timeZone(locale) else sky.zone
     private val em = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp
     private val labels = words.optJSONArray(locale.language) ?: words.optJSONArray(locale.language.substringBefore('-')) ?: words.getJSONArray("en")
     private val header = Fields(ctx, em * 1.2f, listOf(labels.getString(0), labels.getString(1)), sky.flip)
     private val footer = Fields(ctx, em, (2..4).map { labels.getString(it) }, sky.flip)
-    private val graph = HorizonGraph(ctx.context, ctx.theme.dark, sky.flip)
+    internal val graphView = HorizonGraph(ctx.context, ctx.theme.dark, sky.flip)
     private var track: HorizonTrack? = null
     private var attached = false
-    private val tick = Runnable { refresh() }
+    internal var timerPending = false
+        private set
+    private val tick = Runnable {
+        timerPending = false
+        refresh()
+    }
 
     init {
         addView(header)
-        addView(graph)
+        addView(graphView)
         addView(footer)
         update()
+        // Invalidate on Home Assistant sun.sun updates; CardSurface pauses subscriptions in cached views.
+        observe("sun.sun") { if (onScreen()) update() }
     }
 
-    private fun update() {
+    private fun onScreen(): Boolean = attached && !paused && isShown && windowVisibility == VISIBLE && failure == null
+
+    internal fun update(): Boolean {
         val now = ctx.now()
         val day = sky.day(now)
         val path = track?.takeIf { it.day === day } ?: HorizonTrack(day, sky.flip, sky.zone).also {
             track = it
-            fun time(ms: Long?) = if (ms == null) "-" else HaFormat.formatTime(ms, locale)
+            fun time(ms: Long?): String {
+                if (ms == null) return "-"
+                val formatted = HaFormat.formatTime(ms, locale, tz = displayZone)
+                return if (locale.language == "bg") formatted.replace(" ч.", "") else formatted
+            }
             header.times(listOf(time(day.rise), time(day.set)))
             footer.times(listOf(time(day.dawn), time(day.noon), time(day.dusk)))
         }
-        graph.update(path, now, sky.position(now))
+        return graphView.update(path, now, sky.position(now))
+    }
+
+    private fun stopTimer(releaseCache: Boolean) {
+        ctx.main.removeCallbacks(tick)
+        timerPending = false
+        if (releaseCache) graphView.releaseCache()
     }
 
     private fun refresh() {
-        ctx.main.removeCallbacks(tick)
-        if (!attached || paused || !isShown || windowVisibility != VISIBLE || failure != null) return
+        stopTimer(releaseCache = false)
+        if (!onScreen()) {
+            graphView.releaseCache()
+            return
+        }
         update()
+        timerPending = true
         ctx.main.postDelayed(tick, 20_000)
     }
 
@@ -81,12 +105,12 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
 
     override fun onDetachedFromWindow() {
         attached = false
-        ctx.main.removeCallbacks(tick)
+        stopTimer(releaseCache = true)
         super.onDetachedFromWindow()
     }
 
-    override fun onCardFailed() { ctx.main.removeCallbacks(tick) }
-    override fun onPausedChanged(paused: Boolean) { if (attached) refresh() }
+    override fun onCardFailed() { stopTimer(releaseCache = true) }
+    override fun onPausedChanged(paused: Boolean) { if (paused) stopTimer(releaseCache = true) else if (attached) refresh() }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
@@ -111,7 +135,7 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
         header.measure(span, free)
         footer.measure(span, free)
         val chart = inner * 150 / 550
-        graph.measure(span, MeasureSpec.makeMeasureSpec(chart.roundToInt(), MeasureSpec.EXACTLY))
+        graphView.measure(span, MeasureSpec.makeMeasureSpec(chart.roundToInt(), MeasureSpec.EXACTLY))
         // Half-em padding and 1em margins. The header and footer rows each reclaim .3em.
         graphTop = paddingTop + 2.2f * em + header.exact
         footerTop = graphTop + chart + em
@@ -126,7 +150,7 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
             child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
         }
         place(header, paddingTop + 1.5f * em)
-        place(graph, graphTop)
+        place(graphView, graphTop)
         place(footer, footerTop)
     }
 

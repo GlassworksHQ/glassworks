@@ -48,8 +48,9 @@ internal class HorizonTrack(val day: SolarDay, flip: Boolean, zone: TimeZone) {
     val scale = 63 / (63 + abs(original.point(sunrise).y - 83))
     private val curve = Curve(scale)
     val horizon = curve.point(sunrise).y
-    val riseX = if (day.rise == null) -10.0 else curve.point(sunrise).x
-    val setX = day.set?.let { curve.point(it - day.noon).x } ?: -10.0
+    private val hasBoth = day.rise != null && day.set != null
+    val riseX = if (hasBoth) curve.point(sunrise).x else -10.0
+    val setX = if (hasBoth) curve.point(checkNotNull(day.set) - day.noon).x else -10.0
     fun sun(now: Long) = curve.point(now - day.noon)
     fun moon(pos: HorizonPosition, flip: Boolean): Point {
         val x = 19 + 512 * pos.moonAzimuth / 360
