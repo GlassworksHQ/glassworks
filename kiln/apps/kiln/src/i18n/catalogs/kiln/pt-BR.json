@@ -1354,5 +1354,15 @@
   "explain.denied.fixSerial": "Feche qualquer terminal serial ou outra aba do navegador usando o adaptador USB-TTL, verifique se este navegador tem permissão para abrir a porta serial, depois desconecte o adaptador, conecte novamente e tente de novo.",
   "explain.tips.clean.serial.title": "Porta serial ocupada ou bloqueada?",
   "explain.tips.clean.serial.body": "Feche qualquer terminal serial (PuTTY, screen, minicom, Arduino IDE) usando o adaptador USB-TTL e não instale o WinUSB no adaptador serial.",
-  "onDevice.tooOld.noVersion": "A versão do Android neste dispositivo é antiga demais para o Glassworks. Nada foi baixado."
+  "onDevice.tooOld.noVersion": "A versão do Android neste dispositivo é antiga demais para o Glassworks. Nada foi baixado.",
+  "connect.install.loader": "O Kiln inicia primeiro um instalador temporário no painel e depois faz o backup do software original antes de alterar o sistema.",
+  "connect.install.neutral": "Nada muda ainda. O Kiln faz primeiro o backup do software no painel.",
+  "wizard.firing.backUpNeutral": "Fazer backup do software do painel e verificar a cópia",
+  "explain.backupRefused.fixLocked": "Este backup não pode ser trocado aqui porque os aplicativos do painel já foram restaurados com base nele. Siga o guia de restauração manual para concluir a restauração do painel.",
+  "explain.backupRefused.fixInstallClean": "Coloque o painel de volta no modo de recuperação e tente novamente.",
+  "explain.tips.written.recoveryRefused.body": "Mesmo que o painel não inicie normalmente, você sempre pode colocá-lo de volta no modo de recuperação e restaurar com o backup da sua primeira instalação ou com o guia de restauração manual.",
+  "explain.tips.written.backupRefused.title": "Este backup não pode ser usado para restaurar.",
+  "explain.tips.written.backupRefused.body": "Escolha o arquivo ZIP de backup da sua primeira instalação se você tiver um, ou siga o guia de restauração manual.",
+  "failure.chooseAnotherBackup": "Escolher outro backup",
+  "failure.chooseRestoreOption": "Escolher opção de restauração"
 }

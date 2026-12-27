@@ -200,6 +200,8 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       <p className="lede">{undo
         ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
         : frame.recipe.fel.checkpoint ? t('connect.install.checkpoint')
+        : frame.recipe.fel.writes ? t('connect.install.loader')
+        : !canProveOriginal(frame) ? t('connect.install.neutral')
         : t('connect.install')}</p>
       {undo && s.undo.appsBack && <Note tone="ok" title={frame.undo.giveBack.back} />}
       {undo && s.undo.appsBack && s.undo.inRecovery && (
@@ -485,7 +487,7 @@ export function Firing({ s, session, frame }: P) {
     );
   }
 
-  const steps = firingSteps(s, frame.short, writesLoader);
+  const steps = firingSteps(s, frame.short, writesLoader, canProveOriginal(frame));
   const at = steps.findIndex((m) => !m.done);
   const undo = s.flow === 'undo';
   const pct = Math.floor(s.progress.overall * 100);
@@ -957,6 +959,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     else session.retryConnection();
   };
   const driverGuide = frame?.help?.drivers ?? help?.drivers;
+  const undoGuide = frame?.help?.undo ?? help?.undo;
   const proveOriginal = canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined);
   return (
     <section className="card err" aria-labelledby="h" role="alert">
@@ -1035,9 +1038,22 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
             </span>
             <span className={x.recoveryActions}>
-              {advice.primaryAction === 'undo'
-                ? <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
-                : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
+              {advice.primaryAction === 'undo' ? (
+                <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
+              ) : advice.primaryAction === 'choose-backup' ? (
+                <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
+              ) : advice.primaryAction === 'choose-undo' ? (
+                <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseRestoreOption')}</button>
+              ) : advice.primaryAction === 'manual-guide' ? (
+                undoGuide
+                  ? <a className="btn ember" href={undoGuide} target="_blank" rel="noopener">{t('undo.check.guide')}</a>
+                  : <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
+              ) : (
+                <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
+              )}
+              {advice.secondaryGuide && undoGuide && (
+                <a className="btn ghost" href={undoGuide} target="_blank" rel="noopener">{t('undo.check.guide')}</a>
+              )}
               {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
               {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             </span>
@@ -1046,7 +1062,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Collapsible.Content className="more">
           <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && session.canUndo && (
+          {help && !f.wrote && session.canUndo && advice.primaryAction !== 'manual-guide' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className="link" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
           {help && <p className="small">{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}

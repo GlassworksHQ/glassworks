@@ -1,17 +1,37 @@
 // One pure module for what is actually true about backup state, identification, and failure advice,
-// shared by the wizard screens, stage illustrations, and live announcements so they never disagree.
+// shared by the wizard screens, stage illustrations, failure log exports, and live announcements so they never disagree.
 import { INSTALLERS } from '@glassworks/frames/catalog';
+import { translator } from '@glassworks/i18n';
 import type { KilnFrame } from '@glassworks/kiln-core';
-import { kilnText, type useKilnT } from '../i18n/kiln';
+import en from '../i18n/catalogs/kiln/en.json';
+import { madeFrom } from '../i18n/made';
+import type { useKilnT } from '../i18n/kiln';
 import type { useText } from '../i18n/I18n';
 import type { DoneState, WizardState } from './state';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'manual-guide';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
 export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'>;
+
+const EN_KEY_BY_TEXT = new Map<string, string>(
+  Object.entries(en as Record<string, string>).map(([k, v]) => [v, k]),
+);
+
+const { t: enTranslator } = translator('en', en, en);
+/** Non-registering English lookup for offline text exports (e.g. failureLog in registry.ts). */
+export const englishKilnT = ((key: string, args?: Parameters<typeof enTranslator>[1]) => enTranslator(key, args)) as unknown as KilnT;
+
+/** Return the Kiln catalog key a string came from without registering anything in made.ts. */
+function madeKey(s: string | undefined): string | undefined {
+  if (!s) return undefined;
+  const m = madeFrom(s);
+  if (m && m.ns === 'kiln') return m.key;
+  return EN_KEY_BY_TEXT.get(s);
+}
 
 /** Detect client OS from navigator.userAgent (never called during SSR render). */
 export function detectClientOs(ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): ClientOs {
@@ -44,8 +64,9 @@ export function hasUniqueLoaderPick(felPick: string): boolean {
 }
 
 /** True when Failure represents a cancelled / empty recovery chooser (NotFoundError), never an empty-message SecurityError or USB refusal. */
-export function isConnectNotFound(f: WizardState['failure']): boolean {
-  return Boolean(f && f.connectHelp && f.at === 1 && !f.wrote && !f.raw && f.title === kilnText('explain.notFound.title'));
+export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['flow'] = 'install'): boolean {
+  const pickAt = flow === 'undo' ? 2 : 1;
+  return Boolean(f && f.connectHelp && f.at === pickAt && !f.wrote && !f.raw && madeKey(f.title) === 'explain.notFound.title');
 }
 
 export interface BackupTruth {
@@ -137,7 +158,8 @@ export function backupHint(
   tx: TextFn,
 ): string {
   if (!proveOriginal && !backup.diagnostic) {
-    if (backup.hint === kilnText('done.backup.original') || backup.hint === kilnText('backup.demoHint')) {
+    const key = madeKey(backup.hint);
+    if (key === 'done.backup.original' || key === 'backup.demoHint') {
       return t('done.backup.savedNeutral');
     }
   }
@@ -187,9 +209,10 @@ export function notFoundStepTexts(
 export interface FailureAdvice {
   connectNotFound: boolean;
   wroteBeforeBackup: boolean;
-  primaryAction: 'undo' | 'retry';
+  primaryAction: FailurePrimaryAction;
   secondaryUndo: boolean;
   secondaryRetry: boolean;
+  secondaryGuide: boolean;
   fix: string;
   announceBody: string;
   driver?: string;
@@ -199,11 +222,13 @@ export interface FailureAdvice {
 }
 
 /**
- * Single source of truth for Failure screen copy, driver note, More help tips, primary CTA, and live announcement.
- * Both Failure and announce() call this so the visible UI and screen reader always agree.
+ * Single source of truth for Failure screen copy, driver note, More help tips, primary CTA, failure log export, and
+ * live announcement. Never registers anything in made.ts so repeated evaluations in any language stay identical.
  */
 export function failureAdvice(
-  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'>,
+  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
+    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'locked'>>;
+  },
   os: ClientOs,
   frame: Partial<TruthFrame> | undefined,
   t: KilnT,
@@ -220,6 +245,7 @@ export function failureAdvice(
       primaryAction: 'retry',
       secondaryUndo: false,
       secondaryRetry: false,
+      secondaryGuide: false,
       fix: '',
       announceBody: '',
       driverOs,
@@ -228,69 +254,120 @@ export function failureAdvice(
     };
   }
 
-  const connectNotFound = isConnectNotFound(f);
-  const isDenied = f.title === kilnText('explain.denied.title');
-  const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === 1);
+  const pickAt = s.flow === 'undo' ? 2 : 1;
+  const titleKey = madeKey(f.title);
+  const happenedKey = madeKey(f.happened);
+  const fixKey = madeKey(f.fix);
+
+  const connectNotFound = isConnectNotFound(f, s.flow);
+  const isDenied = titleKey === 'explain.denied.title';
+  const isClaimed = titleKey === 'explain.claimed.title';
+  const isBackupRefused = titleKey === 'explain.backupRefused.title';
+  const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
+  const isWipeFailed = titleKey === 'explain.wipeFailed.title';
+  const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
+  const serialRefused = isSerialConnect && (isDenied || isClaimed);
+
   const bTruth = backupTruth(s, frame?.recipe ? { recipe: frame.recipe } : undefined);
   const hasRunFullBackup = Boolean((f.backup && !f.backup.diagnostic) || bTruth.hasFullBackup);
-  // An earlier try wrote and this one didn't: its full backup came first, so Undo leads. Only where a loader is written
-  // before the backup may that try have left none; there Undo leads when Kiln knows of a full backup.
-  const earlierOnly = f.happened === kilnText('explain.said.earlierWrote') || f.happened === kilnText('explain.said.earlierApps');
-  const earlierBackup = !frame?.recipe?.fel.writes || Boolean(s.backup && !s.backup.checkpoint);
-  const wroteBeforeBackup = Boolean(s.flow === 'install' && f.wrote && !hasRunFullBackup && !(earlierOnly && earlierBackup));
+  const hasStoredFullBackup = Boolean(s.backup && !s.backup.checkpoint);
+  const hasUndoBackup = Boolean(s.flow === 'undo' && s.undo?.ready && !isBackupRefused);
+  // An earlier try wrote and this one didn't: its full backup came first on frames that don't write a loader first.
+  const earlierOnly = happenedKey === 'explain.said.earlierWrote' || happenedKey === 'explain.said.earlierApps';
+  const earlierGuaranteedBackup = Boolean(earlierOnly && !frame?.recipe?.fel.writes);
+  const backupKnown = hasRunFullBackup || hasStoredFullBackup || hasUndoBackup || earlierGuaranteedBackup;
+  const wroteBeforeBackup = Boolean(f.wrote && !backupKnown);
 
   // Driver note: suppress Windows Fastboot/WinUSB note on a serial-port refusal so it never contradicts serial advice.
-  const driver = f.connectHelp && frame?.drivers && driverOs !== 'other' && !(isSerialConnect && isDenied && driverOs === 'win')
+  const driver = f.connectHelp && frame?.drivers && driverOs !== 'other' && !(serialRefused && driverOs === 'win')
     ? (driverOs === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
     : undefined;
 
-  // Resolve fix text:
-  // 1) Never overwrite an entire recovery fix after a write; replace only the generic driver sentence when present.
-  // 2) On a loader write before any full backup exists, lead with Try again instead of assuming a saved Undo backup.
+  // Resolve fix text without registering anything in made.ts:
+  // 1) Refused backup / refused wipe / failed wipe keep their own specific instructions.
+  // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
+  // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
   let fix = tx(f.fix ?? '');
-  if (isDenied) {
-    const replacement = isSerialConnect
-      ? t('explain.denied.fixSerial')
-      : !driver
-        ? t('explain.denied.fixNoDriver')
-        : undefined;
-    if (replacement) {
-      const genericDriverKey = kilnText('explain.denied.fix');
-      const genericDriverText = tx(genericDriverKey);
-      if (f.fix === genericDriverKey) {
-        fix = replacement;
-      } else if (genericDriverText && fix.includes(genericDriverText)) {
-        fix = fix.replace(genericDriverText, replacement);
-      }
+  if (isBackupRefused) {
+    if (s.flow === 'undo') {
+      fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fix');
+    } else {
+      fix = f.wrote ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
     }
-  } else if (isSerialConnect && f.title === kilnText('explain.claimed.title') && f.fix === kilnText('explain.claimed.fix')) {
-    fix = t('explain.denied.fixSerial');
-  }
-  const undoFixes = [kilnText('explain.fix.undo'), kilnText('explain.fix.thenUndo', { fix: kilnText('explain.notFound.fix') })];
-  if (wroteBeforeBackup && undoFixes.includes(f.fix ?? '')) {
-    fix = t('explain.fix.retryNoBackup');
+  } else if (isWipeRefused) {
+    fix = t('explain.wipeRefused.fix');
+  } else if (isWipeFailed) {
+    fix = t('explain.wipeFailed.fix');
+  } else {
+    if (isDenied) {
+      const replacement = isSerialConnect
+        ? t('explain.denied.fixSerial')
+        : !driver
+          ? t('explain.denied.fixNoDriver')
+          : undefined;
+      if (replacement) {
+        const genericDriverText = t('explain.denied.fix');
+        if (fixKey === 'explain.denied.fix') {
+          fix = replacement;
+        } else if (genericDriverText && fix.includes(genericDriverText)) {
+          fix = fix.replace(genericDriverText, replacement);
+        }
+      }
+    } else if (isSerialConnect && isClaimed && (fixKey === 'explain.claimed.fix' || fixKey === 'explain.otherProgram.fix')) {
+      fix = t('explain.denied.fixSerial');
+    }
+    if (wroteBeforeBackup && (fixKey === 'explain.fix.undo' || fixKey === 'explain.fix.thenUndo')) {
+      fix = t('explain.fix.retryNoBackup');
+    }
   }
 
-  // Tips in "More help": replace WinUSB tip for serial ports and saved-backup tips when no backup exists from this run.
-  const driverTipTitle = kilnText('explain.tips.clean.driver.title');
-  const recoveryTipTitle = kilnText('explain.tips.written.recovery.title');
-  const backupTipTitle = kilnText('explain.tips.written.backup.title');
+  // Tips in "More help": replace WinUSB tip for serial ports and saved-backup tips when no backup exists or was refused.
   const tips: [string, string][] = f.tips.map(([title, body]) => {
-    if (isSerialConnect && title === driverTipTitle) {
+    const tk = madeKey(title);
+    if (isSerialConnect && tk === 'explain.tips.clean.driver.title') {
       return [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')];
     }
-    if (wroteBeforeBackup && title === recoveryTipTitle) {
-      return [tx(title), t('explain.tips.written.recoveryRetry.body')];
+    if (isBackupRefused && s.flow === 'undo') {
+      if (tk === 'explain.tips.written.recovery.title') {
+        return [tx(title), t('explain.tips.written.recoveryRefused.body')];
+      }
+      if (tk === 'explain.tips.written.backup.title') {
+        return [t('explain.tips.written.backupRefused.title'), t('explain.tips.written.backupRefused.body')];
+      }
     }
-    if (wroteBeforeBackup && title === backupTipTitle) {
-      return [t('explain.tips.written.noBackup.title'), t('explain.tips.written.noBackup.body')];
+    if (wroteBeforeBackup || (isBackupRefused && s.flow === 'install')) {
+      if (tk === 'explain.tips.written.recovery.title') {
+        return [tx(title), t('explain.tips.written.recoveryRetry.body')];
+      }
+      if (tk === 'explain.tips.written.backup.title') {
+        return [t('explain.tips.written.noBackup.title'), t('explain.tips.written.noBackup.body')];
+      }
     }
     return [tx(title), tx(body)];
   });
 
-  const primaryAction: 'undo' | 'retry' = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
-  const secondaryUndo = wroteBeforeBackup && canUndo;
-  const secondaryRetry = primaryAction === 'undo';
+  let primaryAction: FailurePrimaryAction;
+  let secondaryUndo = false;
+  let secondaryRetry = false;
+  let secondaryGuide = false;
+
+  if (isBackupRefused && s.flow === 'undo') {
+    if (s.undo?.locked) {
+      primaryAction = 'manual-guide';
+    } else {
+      primaryAction = 'choose-backup';
+      secondaryGuide = true;
+    }
+  } else if (isWipeRefused) {
+    primaryAction = 'choose-undo';
+  } else if (isBackupRefused && s.flow === 'install') {
+    primaryAction = 'retry';
+    secondaryUndo = Boolean(f.wrote && canUndo);
+  } else {
+    primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
+    secondaryUndo = wroteBeforeBackup && canUndo;
+    secondaryRetry = primaryAction === 'undo';
+  }
 
   const announceBody = connectNotFound
     ? `${tx(f.happened ?? '')} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
@@ -304,6 +381,7 @@ export function failureAdvice(
     primaryAction,
     secondaryUndo,
     secondaryRetry,
+    secondaryGuide,
     fix,
     announceBody,
     driver,

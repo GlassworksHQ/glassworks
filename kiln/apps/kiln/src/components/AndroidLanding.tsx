@@ -83,7 +83,7 @@ export function AndroidLanding({
     void (async () => {
       try {
         const [facts, idFn] = await Promise.all([read(), identify ? Promise.resolve(identify) : loadIdentifier()]);
-        if (!active || manualRef.current) return;
+        if (!active) return;
         if (idFn) {
           const on = idFn(facts);
           const detected = buildIndexFromOnDevice(on, facts);
@@ -91,8 +91,10 @@ export function AndroidLanding({
             setTooOld({ form: on.form, release: on.release });
           } else {
             setTooOld(null);
-            setBuildIndex(detected.index);
-            setAbiSure(detected.sure);
+            if (!manualRef.current) {
+              setBuildIndex(detected.index);
+              setAbiSure(detected.sure);
+            }
           }
         }
       } catch {
@@ -235,7 +237,6 @@ export function AndroidLanding({
                 value={buildIndex}
                 onChange={(e) => {
                   manualRef.current = true;
-                  setDetecting(false);
                   setBuildIndex(Number(e.target.value));
                   setAbiSure(true);
                 }}

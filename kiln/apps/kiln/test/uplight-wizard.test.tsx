@@ -22,7 +22,7 @@ import { HomeGate } from '../src/components/HomeGate';
 import { Foot, NavContext } from '../src/components/Nav';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { explain } from '../src/wizard/explain';
-import { registry } from '../src/wizard/registry';
+import { failureLog, registry } from '../src/wizard/registry';
 import { status } from '../src/wizard/routes';
 import type { Session } from '../src/wizard/session';
 import { Wizard } from '../src/wizard/Wizard';
@@ -541,6 +541,76 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
     expect(document.querySelector('.uplight-lamp.cool')).not.toBeNull();
   });
+
+  it('Round 6: XL Connect explains loader-first, Mirror 1.1 Connect and Install avoid "original", and Mirror 1.1 Undo denied uses serial advice', async () => {
+    // XL Connect lede mentions temporary installer before backup
+    await show('connect', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect(document.body.textContent).toContain('starts a temporary installer on the panel first');
+    expect(document.body.textContent).not.toContain('Nothing changes yet. Kiln backs up the original software first.');
+    cleanup();
+
+    // Mirror 1.1 Connect and Installing avoid claiming "original"
+    await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Kiln backs up the software on the panel first.');
+    expect(document.body.textContent).not.toContain('original software');
+    cleanup();
+    await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Back up the panel’s software and check the copy');
+    expect(document.body.textContent).not.toContain('Back up your original software');
+    cleanup();
+
+    // Mirror 1.1 Undo serial port refused on Windows: no WinUSB in fix, driver note, or More help tip
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0');
+    await show('error-undo-denied', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('group', { name: 'How to fix it' }).textContent).toContain('serial terminal');
+    expect(screen.getByRole('group', { name: 'How to fix it' }).textContent).not.toMatch(/WinUSB|Zadig/i);
+    expect(document.querySelector('.note')?.textContent ?? '').not.toMatch(/WinUSB|Zadig/i);
+    fireEvent.click(screen.getByRole('button', { name: 'More help' }));
+    expect(document.body.textContent).toContain('Serial port busy or blocked?');
+  });
+
+  it('Round 6: Undo BackupRefused and WipeRefused never loop back to the refused choice, and failureLog exports screen advice', async () => {
+    // Unlocked Undo BackupRefused: Choose another backup (ember) + Manual restore guide (ghost), no Try again
+    await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    const chooseBtn = screen.getByRole('button', { name: 'Choose another backup' });
+    expect(chooseBtn.className).toContain('ember');
+    expect(screen.getByRole('link', { name: 'Manual restore guide' }).getAttribute('href')).toBe(xlFrame.help.undo);
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    cleanup();
+
+    // Locked Undo BackupRefused: Manual restore guide is the ember action, never reopens the locked choice
+    const lockedSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    await act(async () => {
+      lockedSess.store.dispatch({ type: 'undo', patch: { locked: true, ready: true } });
+    });
+    const guideEmber = screen.getByRole('link', { name: 'Manual restore guide' });
+    expect(guideEmber.className).toContain('ember');
+    expect(screen.queryByRole('button', { name: 'Choose another backup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    cleanup();
+
+    // Undo WipeRefused with Remove Glassworks skipped: Choose restore option leads back to Undo depth screen
+    const wipeSess = await show('error-undo-wipe-refused');
+    const optBtn = screen.getByRole('button', { name: 'Choose restore option' });
+    expect(optBtn.className).toContain('ember');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(optBtn);
+    await waitFor(() => {
+      expect(wipeSess.store.state.screen).toBe('undo');
+    });
+    cleanup();
+
+    // failureLog exports the screen's advice (no stale saved-backup claim after a loader-only write)
+    const xlSess = demoSession({ frame: xlFrame, sim: xlSim }, 'error-loader');
+    open.push(xlSess);
+    registry.set({ base: '/shelly-wall-display-xl', name: xlFrame.name, session: xlSess, frame: xlFrame });
+    await act(() => enterDemo(xlSess, { frame: xlFrame, sim: xlSim }, 'error-loader'));
+    xlSess.retryConnection();
+    const last = registry.lastFailure()!;
+    const exported = failureLog(last);
+    expect(exported).toContain('No full backup was saved from this attempt');
+    expect(exported).not.toContain('use Undo with your saved backup');
+  });
 });
 
 describe('On Android phone landing page', () => {
@@ -623,6 +693,29 @@ describe('On Android phone landing page', () => {
     });
     const getLink = await screen.findByRole('link', { name: 'Get Glassworks' });
     expect(getLink.getAttribute('download')).toBe('glassworks-arm64-v8a-1.0.0.apk');
+    cleanup();
+
+    // Manual pick before detection finishes never bypasses Android 5 version gate
+    let resolveOld!: (f: BrowserFacts) => void;
+    const pendingOld = new Promise<BrowserFacts>((r) => { resolveOld = r; });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={() => pendingOld}
+      />,
+    );
+    const oldSelect = await screen.findByLabelText('Android APK build');
+    fireEvent.change(oldSelect, { target: { value: '1' } });
+    // Download stays blocked while version check is still pending
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    await act(async () => {
+      resolveOld(BROWSERS.LOLLIPOP);
+      await pendingOld;
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Glassworks needs Android 6 or newer' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    expect(screen.queryByLabelText('Android APK build')).toBeNull();
     cleanup();
 
     // Missing release or missing asset never fakes a download

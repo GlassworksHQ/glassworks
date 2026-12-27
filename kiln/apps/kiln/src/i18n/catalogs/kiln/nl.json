@@ -1354,5 +1354,15 @@
   "explain.denied.fixSerial": "Sluit elke seriële terminal of ander browsertabblad dat de USB-TTL-adapter gebruikt, controleer of deze browser de seriële poort mag openen, haal de adapter los, sluit opnieuw aan en probeer het opnieuw.",
   "explain.tips.clean.serial.title": "Seriële poort bezet of geblokkeerd?",
   "explain.tips.clean.serial.body": "Sluit elke seriële terminal (PuTTY, screen, minicom, Arduino IDE) die de USB-TTL-adapter gebruikt en installeer geen WinUSB op de seriële adapter.",
-  "onDevice.tooOld.noVersion": "De Android-versie op dit apparaat is te oud voor Glassworks. Er is niets gedownload."
+  "onDevice.tooOld.noVersion": "De Android-versie op dit apparaat is te oud voor Glassworks. Er is niets gedownload.",
+  "connect.install.loader": "Kiln start eerst een tijdelijk installatieprogramma op het paneel en maakt daarna een back-up van de originele software voordat het systeem wordt gewijzigd.",
+  "connect.install.neutral": "Er verandert nog niets. Kiln maakt eerst een back-up van de software op het paneel.",
+  "wizard.firing.backUpNeutral": "Back-up van de software op het paneel maken en controleren",
+  "explain.backupRefused.fixLocked": "Deze back-up kan hier niet meer worden gewijzigd omdat de apps van het paneel er al mee zijn teruggezet. Volg de handleiding voor handmatig terugzetten om het paneel af te ronden.",
+  "explain.backupRefused.fixInstallClean": "Zet het paneel weer in de herstelmodus en probeer het opnieuw.",
+  "explain.tips.written.recoveryRefused.body": "Ook als het paneel niet normaal opstart, kun je het altijd weer in de herstelmodus zetten en terugzetten met de back-up van je eerste installatie of de handleiding voor handmatig terugzetten.",
+  "explain.tips.written.backupRefused.title": "Deze back-up kan niet worden gebruikt om terug te zetten.",
+  "explain.tips.written.backupRefused.body": "Kies het back-up-ZIP-bestand van je eerste installatie als je dat hebt, of volg de handleiding voor handmatig terugzetten.",
+  "failure.chooseAnotherBackup": "Andere back-up kiezen",
+  "failure.chooseRestoreOption": "Hersteloptie kiezen"
 }

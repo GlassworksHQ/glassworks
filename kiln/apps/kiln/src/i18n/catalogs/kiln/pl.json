@@ -1354,5 +1354,15 @@
   "explain.denied.fixSerial": "Zamknij każdy terminal szeregowy i inne karty przeglądarki używające adaptera USB-TTL, sprawdź uprawnienie tej przeglądarki do portu szeregowego, potem odłącz adapter, podłącz ponownie i spróbuj jeszcze raz.",
   "explain.tips.clean.serial.title": "Port szeregowy zajęty lub zablokowany?",
   "explain.tips.clean.serial.body": "Zamknij każdy terminal szeregowy (PuTTY, screen, minicom, Arduino IDE) używający adaptera USB-TTL i nie instaluj WinUSB dla adaptera szeregowego.",
-  "onDevice.tooOld.noVersion": "Wersja Androida na tym urządzeniu jest zbyt stara dla Glassworks. Nic nie pobrano."
+  "onDevice.tooOld.noVersion": "Wersja Androida na tym urządzeniu jest zbyt stara dla Glassworks. Nic nie pobrano.",
+  "connect.install.loader": "Kiln najpierw uruchamia tymczasowy instalator na panelu, a potem tworzy kopię oryginalnego oprogramowania przed zmianą systemu.",
+  "connect.install.neutral": "Nic się jeszcze nie zmienia. Kiln najpierw tworzy kopię oprogramowania na panelu.",
+  "wizard.firing.backUpNeutral": "Utwórz kopię oprogramowania panelu i sprawdź ją",
+  "explain.backupRefused.fixLocked": "Nie można tu zmienić tej kopii zapasowej, ponieważ aplikacje panelu zostały już na jej podstawie przywrócone. Postępuj zgodnie z instrukcją ręcznego przywracania, aby dokończyć przywracanie panelu.",
+  "explain.backupRefused.fixInstallClean": "Przełącz panel ponownie w tryb przywracania i spróbuj jeszcze raz.",
+  "explain.tips.written.recoveryRefused.body": "Nawet jeśli panel nie uruchamia się normalnie, zawsze możesz przełączyć go z powrotem w tryb przywracania i przywrócić kopię z pierwszej instalacji lub skorzystać z instrukcji ręcznego przywracania.",
+  "explain.tips.written.backupRefused.title": "Tej kopii zapasowej nie można użyć do przywracania.",
+  "explain.tips.written.backupRefused.body": "Wybierz plik ZIP kopii zapasowej z pierwszej instalacji, jeśli go masz, albo skorzystaj z instrukcji ręcznego przywracania.",
+  "failure.chooseAnotherBackup": "Wybierz inną kopię zapasową",
+  "failure.chooseRestoreOption": "Wybierz opcję przywracania"
 }

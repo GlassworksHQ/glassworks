@@ -1354,5 +1354,15 @@
   "explain.denied.fixSerial": "Schließe jedes serielle Terminal und jeden anderen Browser-Tab, der den USB-TTL-Adapter nutzt, prüfe die Berechtigung dieses Browsers für serielle Ports, zieh den Adapter dann ab, steck ihn wieder ein und versuche es erneut.",
   "explain.tips.clean.serial.title": "Serieller Port belegt oder blockiert?",
   "explain.tips.clean.serial.body": "Schließe jedes serielle Terminal (PuTTY, screen, minicom, Arduino IDE), das den USB-TTL-Adapter nutzt, und installiere kein WinUSB auf dem seriellen Adapter.",
-  "onDevice.tooOld.noVersion": "Die Android-Version dieses Geräts ist zu alt für Glassworks. Es wurde nichts heruntergeladen."
+  "onDevice.tooOld.noVersion": "Die Android-Version dieses Geräts ist zu alt für Glassworks. Es wurde nichts heruntergeladen.",
+  "connect.install.loader": "Kiln startet zuerst ein temporäres Installationsprogramm auf dem Panel und sichert dann die Originalsoftware, bevor das System geändert wird.",
+  "connect.install.neutral": "Es wird noch nichts geändert. Kiln sichert zuerst die Software auf dem Panel.",
+  "wizard.firing.backUpNeutral": "Software des Panels sichern und Kopie prüfen",
+  "explain.backupRefused.fixLocked": "Dieses Backup kann hier nicht geändert werden, weil die Apps des Panels bereits damit wiederhergestellt wurden. Folge der Anleitung zur manuellen Wiederherstellung, um das Panel fertig wiederherzustellen.",
+  "explain.backupRefused.fixInstallClean": "Versetze das Panel wieder in den Wiederherstellungsmodus und versuche es erneut.",
+  "explain.tips.written.recoveryRefused.body": "Auch wenn das Panel nicht normal startet, kannst du es jederzeit wieder in den Wiederherstellungsmodus versetzen und mit dem Backup deiner ersten Installation oder nach der Anleitung zur manuellen Wiederherstellung wiederherstellen.",
+  "explain.tips.written.backupRefused.title": "Dieses Backup kann nicht wiederhergestellt werden.",
+  "explain.tips.written.backupRefused.body": "Wähle die Backup-ZIP-Datei deiner ersten Installation, falls du eine hast, oder folge der Anleitung zur manuellen Wiederherstellung.",
+  "failure.chooseAnotherBackup": "Anderes Backup wählen",
+  "failure.chooseRestoreOption": "Wiederherstellungsoption wählen"
 }

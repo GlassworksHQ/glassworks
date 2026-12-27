@@ -436,7 +436,7 @@ export function firstStart(f: Pick<KilnFrame, 'time' | 'the' | 'short'>): Extrac
 }
 
 /** `step`: the install flow's step a row belongs to, where it maps to one (installer.json), so its time can be said. */
-export function firingSteps(s: WizardState, panelName: string, writesLoader = false): { text: string; reached: boolean; done: boolean; step?: string }[] {
+export function firingSteps(s: WizardState, panelName: string, writesLoader = false, proveOriginal = true): { text: string; reached: boolean; done: boolean; step?: string }[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -452,7 +452,7 @@ export function firingSteps(s: WizardState, panelName: string, writesLoader = fa
     : [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
         [writesLoader ? t('wizard.firing.startTemporary') : t('wizard.firing.start'), overall >= 0.01, at >= 1],
-        [t('wizard.firing.backUp'), at >= 1, at >= 2],
+        [proveOriginal ? t('wizard.firing.backUp') : t('wizard.firing.backUpNeutral'), at >= 1, at >= 2],
         [t('wizard.firing.prepare'), at >= 2, at >= 3],
         [t('wizard.firing.write'), at >= 3, restarting],
         [t('wizard.firing.restart'), restarting, false, 'first-boot'],

@@ -1368,5 +1368,15 @@
   "explain.denied.fixSerial": "Close any serial terminal or other browser tab using the USB-TTL adapter, check that this browser has permission to open the serial port, then unplug the adapter, plug it back in, and try again.",
   "explain.tips.clean.serial.title": "Serial port busy or blocked?",
   "explain.tips.clean.serial.body": "Close any serial terminal (PuTTY, screen, minicom, Arduino IDE) using the USB-TTL adapter, and do not install WinUSB on the serial adapter.",
-  "onDevice.tooOld.noVersion": "This device’s Android version is too old for Glassworks. Nothing was downloaded."
+  "onDevice.tooOld.noVersion": "This device’s Android version is too old for Glassworks. Nothing was downloaded.",
+  "connect.install.loader": "Kiln starts a temporary installer on the panel first, then backs up the original software before changing the system.",
+  "connect.install.neutral": "Nothing changes yet. Kiln backs up the software on the panel first.",
+  "wizard.firing.backUpNeutral": "Back up the panel’s software and check the copy",
+  "explain.backupRefused.fixLocked": "This backup can’t be changed here because the panel’s apps were already restored against it. Follow the manual restore guide to finish restoring the panel.",
+  "explain.backupRefused.fixInstallClean": "Put the panel back into recovery mode and try again.",
+  "explain.tips.written.recoveryRefused.body": "Even if the panel doesn’t start normally, you can always put it back into recovery mode and restore with the backup from your first install or the manual restore guide.",
+  "explain.tips.written.backupRefused.title": "This backup can’t be used to restore.",
+  "explain.tips.written.backupRefused.body": "Choose the backup ZIP from your first install if you have one, or follow the manual restore guide.",
+  "failure.chooseAnotherBackup": "Choose another backup",
+  "failure.chooseRestoreOption": "Choose restore option"
 }

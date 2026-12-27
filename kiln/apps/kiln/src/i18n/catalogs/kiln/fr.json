@@ -1354,5 +1354,15 @@
   "explain.denied.fixSerial": "Ferme tout terminal série ou autre onglet utilisant l’adaptateur USB-TTL, vérifie que ce navigateur est autorisé à ouvrir le port série, puis débranche l’adaptateur, rebranche-le et réessaie.",
   "explain.tips.clean.serial.title": "Port série occupé ou bloqué ?",
   "explain.tips.clean.serial.body": "Ferme tout terminal série (PuTTY, screen, minicom, Arduino IDE) qui utilise l’adaptateur USB-TTL, et n’installe pas WinUSB sur l’adaptateur série.",
-  "onDevice.tooOld.noVersion": "La version d’Android de cet appareil est trop ancienne pour Glassworks. Rien n’a été téléchargé."
+  "onDevice.tooOld.noVersion": "La version d’Android de cet appareil est trop ancienne pour Glassworks. Rien n’a été téléchargé.",
+  "connect.install.loader": "Kiln lance d’abord un programme d’installation temporaire sur le panneau, puis sauvegarde le logiciel d’origine avant de modifier le système.",
+  "connect.install.neutral": "Rien ne change encore. Kiln sauvegarde d’abord le logiciel présent sur le panneau.",
+  "wizard.firing.backUpNeutral": "Sauvegarder le logiciel du panneau et vérifier la copie",
+  "explain.backupRefused.fixLocked": "Cette sauvegarde ne peut pas être changée ici car les applications du panneau ont déjà été restaurées à partir d’elle. Suis le guide de restauration manuelle pour terminer la restauration du panneau.",
+  "explain.backupRefused.fixInstallClean": "Remets le panneau en mode récupération et réessaie.",
+  "explain.tips.written.recoveryRefused.body": "Même si le panneau ne démarre pas normalement, tu peux toujours le remettre en mode récupération et restaurer avec la sauvegarde de ta première installation ou le guide de restauration manuelle.",
+  "explain.tips.written.backupRefused.title": "Cette sauvegarde ne peut pas servir à la restauration.",
+  "explain.tips.written.backupRefused.body": "Choisis le fichier ZIP de sauvegarde de ta première installation si tu en as un, ou suis le guide de restauration manuelle.",
+  "failure.chooseAnotherBackup": "Choisir une autre sauvegarde",
+  "failure.chooseRestoreOption": "Choisir une option de restauration"
 }

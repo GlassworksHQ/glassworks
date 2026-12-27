@@ -167,7 +167,7 @@ function wizardStage(
     );
   }
   // Error / stopped screen: fire goes out
-  if (s.failure?.at === 1 && !s.failure.wrote) {
+  if (s.failure?.at === (s.flow === 'undo' ? 2 : 1) && !s.failure.wrote) {
     if (!connectShowsRecovery) {
       return <DevicePreviewStage frameId={frame.id} dim off label={frame.name} />;
     }

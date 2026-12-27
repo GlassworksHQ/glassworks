@@ -1354,5 +1354,15 @@
   "explain.denied.fixSerial": "Stäng eventuella serieterminaler eller andra webbläsarflikar som använder USB-TTL-adaptern, kontrollera att den här webbläsaren får öppna serieporten, koppla ur adaptern, koppla in den igen och försök igen.",
   "explain.tips.clean.serial.title": "Serieporten upptagen eller blockerad?",
   "explain.tips.clean.serial.body": "Stäng eventuella serieterminaler (PuTTY, screen, minicom, Arduino IDE) som använder USB-TTL-adaptern och installera inte WinUSB på serieadaptern.",
-  "onDevice.tooOld.noVersion": "Den här enhetens Android-version är för gammal för Glassworks. Inget laddades ner."
+  "onDevice.tooOld.noVersion": "Den här enhetens Android-version är för gammal för Glassworks. Inget laddades ner.",
+  "connect.install.loader": "Kiln startar först ett tillfälligt installationsprogram på panelen och säkerhetskopierar sedan originalmjukvaran innan systemet ändras.",
+  "connect.install.neutral": "Inget ändras än. Kiln säkerhetskopierar först mjukvaran på panelen.",
+  "wizard.firing.backUpNeutral": "Säkerhetskopiera panelens mjukvara och kontrollera kopian",
+  "explain.backupRefused.fixLocked": "Den här säkerhetskopian kan inte bytas här eftersom panelens appar redan återställdes utifrån den. Följ guiden för manuell återställning för att slutföra återställningen.",
+  "explain.backupRefused.fixInstallClean": "Sätt panelen i återställningsläge igen och försök på nytt.",
+  "explain.tips.written.recoveryRefused.body": "Även om panelen inte startar som vanligt kan du alltid sätta den i återställningsläge igen och återställa med säkerhetskopian från din första installation eller med guiden för manuell återställning.",
+  "explain.tips.written.backupRefused.title": "Den här säkerhetskopian kan inte användas för återställning.",
+  "explain.tips.written.backupRefused.body": "Välj ZIP-filen med säkerhetskopian från din första installation om du har en, eller följ guiden för manuell återställning.",
+  "failure.chooseAnotherBackup": "Välj en annan säkerhetskopia",
+  "failure.chooseRestoreOption": "Välj återställningsalternativ"
 }
