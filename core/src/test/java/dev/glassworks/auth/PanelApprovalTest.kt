@@ -35,6 +35,7 @@ class PanelApprovalTest {
         var first = "user"
         var answer = "create_entry"
         var accepted: String? = null
+        var nullUniqueId = false
         var registryDelay = 0
         var onDiscovery = {}
         var afterStart = {}
@@ -46,6 +47,7 @@ class PanelApprovalTest {
 
         private fun entry(id: String) = JSONObject().put("domain", "esphome").put("source", "user")
             .put("title", "Garden <light>").put("entry_id", id)
+            .apply { if (nullUniqueId) put("unique_id", JSONObject.NULL) }
 
         private fun result(type: String): Any = when (type) {
             "auth/current_user" -> JSONObject().put("is_admin", admin)
@@ -268,7 +270,11 @@ class PanelApprovalTest {
         offer()
         val taps = List(2) { FutureTask { tap() } }
         taps.forEach { Thread(it).start() }
-        assertEquals(listOf(303, 403), taps.map { it.get() }.sorted())
+        assertEquals(listOf(303, 303), taps.map { it.get() })
+        assertEquals(403, tap("later"))
+        assertEquals(403, tap(extra = mapOf("origin" to "")))
+        assertEquals(403, tap(extra = mapOf("cookie" to "")))
+        assertEquals(403, request("POST", "nonce=wrong&action=add").status)
         repeat(2) { assertTrue(html().contains("Adding this panel")) }
         assertEquals(1, queue.size)
         assertTrue(screen!!.notice is PanelApproval.Notice.Working)
@@ -346,6 +352,65 @@ class PanelApprovalTest {
             assertEquals(403, tap())
             assertTrue(queue.isEmpty() && writes.isEmpty())
         }
+    }
+
+    @Test fun theBrowserKeepsItsProofThroughALastSecondAdd() = with(Home()) {
+        val proof = callback(begin()).headers.getValue("Set-Cookie")
+        assertTrue(proof.substringAfter("Max-Age=").substringBefore(';').toLong() >= 180 + 240)
+    }
+
+    @Test fun theOfferClosesAfterThreeMinutesEvenIfRefreshed() = with(Home()) {
+        offer()
+        now = 179_999
+        assertTrue(html().contains("Add this panel?"))
+        now++
+        assertEquals(403, tap())
+        assertTrue(queue.isEmpty() && writes.isEmpty())
+    }
+
+    @Test fun aLastSecondTapCanFinishAndItsResultExpiresFromTheTap() = with(Home()) {
+        offer()
+        now = 179_000
+        var repeatStatus = 0
+        afterAccept = { now += 159_000; repeatStatus = tap() }
+        add()
+        assertEquals(303, repeatStatus)
+        assertTrue(queue.isEmpty())
+        assertEquals(listOf("POST", "POST/mine"), writes)
+        assertTrue(html().contains("Panel added"))
+        now = 179_000 + 239_999
+        assertTrue(html().contains("Panel added"))
+        now++
+        assertEquals(403, request().status)
+    }
+
+    @Test fun aDifferentDeviceAfterTheOfferClosesStillNamesTheEntryOnBothScreens() = with(Home()) {
+        identity = other
+        offer()
+        now = 179_000
+        afterAccept = { now += 2_000 }
+        add()
+        assertTrue(html().contains("Garden &lt;light&gt;"))
+        assertEquals("Garden <light>", (screen!!.notice as PanelApproval.Notice.Different).entry)
+        assertEquals(listOf("POST", "POST/mine"), writes)
+    }
+
+    @Test fun ourUnfinishedFlowIsDeletedEvenAfterTheOfferCloses() = with(Home()) {
+        first = "authenticate"
+        offer()
+        now = 179_000
+        afterStart = { now += 2_000 }
+        add()
+        assertEquals(listOf("POST", "DELETE/mine"), writes)
+        assertTrue(html().contains("three steps"))
+    }
+
+    @Test fun aNullUniqueIdUsesTheDeviceRegistry() = with(Home()) {
+        nullUniqueId = true
+        offer()
+        add()
+        assertTrue("config/device_registry/list" in reads)
+        assertTrue(html().contains("Panel added"))
     }
 
     @Test fun onlyOurUnfinishedFlowIsDeleted() {

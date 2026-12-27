@@ -51,7 +51,7 @@ internal class PanelFlow(
                 val expected = identity(panel.mac)
                 // ConfigEntry.as_json_fragment omits unique_id. ESPHome registers the entry's MAC as
                 // a device connection. Follow only the entry just returned, never a title or list position.
-                val found = saved.optString("unique_id").takeIf { it.isNotBlank() }?.let(::identity)
+                val found = saved.optString("unique_id").takeIf { !saved.isNull("unique_id") && it.isNotBlank() }?.let(::identity)
                     ?: registered(made) ?: return@signedIn Result.Manual
                 if (found == expected) Result.Added else Result.Different(saved.getString("title"))
             } finally {

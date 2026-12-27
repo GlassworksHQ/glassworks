@@ -45,6 +45,7 @@ internal class PanelApproval(
     private class Grant(val attempt: Attempt, val epoch: Long, val start: Long) {
         val cookie = OAuth.randomState()
         val nonce = OAuth.randomState()
+        var expires = start + OFFER_MS
         var offer: PanelFlow.Offer? = null
         var state = PanelPage.State.CHECKING
         var entry: String? = null
@@ -78,7 +79,7 @@ internal class PanelApproval(
         val g = Grant(a, epoch, clock())
         grant = g
         // A same-site navigation from a clean document carries Strict cookies after the cross-site OAuth return.
-        return PanelPage.start("$COOKIE=${g.cookie}; Path=$PATH; HttpOnly; SameSite=Strict; Max-Age=180")
+        return PanelPage.start("$COOKIE=${g.cookie}; Path=$PATH; HttpOnly; SameSite=Strict; Max-Age=$COOKIE_SECONDS")
     }
 
     private fun Request.proves(name: String, secret: String): Boolean {
@@ -86,20 +87,26 @@ internal class PanelApproval(
         return MessageDigest.isEqual(value.substringAfter('=').toByteArray(), secret.toByteArray())
     }
 
-    private fun current(g: Grant) = grant === g && clock() - g.start < 180_000 && generation() == g.epoch && here() == g.attempt.site
+    private fun current(g: Grant, now: Long = clock()) = grant === g && now < g.expires && generation() == g.epoch && here() == g.attempt.site
     private fun pending(g: Grant) = window() === g.attempt.screen && g.attempt.screen.atSteps && waiting()
 
     @Synchronized fun handle(req: Request): Response {
         val g = grant ?: return PanelPage.closed()
         val a = g.attempt
         if (req.headers["host"] != a.site.host || !req.proves(COOKIE, g.cookie) || req.query.isNotEmpty()) return PanelPage.closed()
-        if (!current(g)) { revoke(); return PanelPage.closed() }
+        val now = clock()
+        if (!current(g, now)) { revoke(); return PanelPage.closed() }
         if (req.method == "POST") {
-            if (req.headers["origin"] != "http://${a.site.host}" || req.headers["content-type"]?.substringBefore(';') != "application/x-www-form-urlencoded" ||
-                g.state != PanelPage.State.OFFER || !pending(g)) return PanelPage.closed()
-            when (String(req.body, Charsets.US_ASCII)) {
+            if (req.headers["origin"] != "http://${a.site.host}" ||
+                req.headers["content-type"]?.substringBefore(';') != "application/x-www-form-urlencoded") return PanelPage.closed()
+            val form = String(req.body, Charsets.US_ASCII)
+            val add = "nonce=${g.nonce}&action=add"
+            if (g.state == PanelPage.State.WORKING && form == add) return PanelPage.redirect()
+            if (g.state != PanelPage.State.OFFER || !pending(g)) return PanelPage.closed()
+            when (form) {
                 "nonce=${g.nonce}&action=later" -> g.state = PanelPage.State.LATER
-                "nonce=${g.nonce}&action=add" -> {
+                add -> {
+                    g.expires = now + ADD_MS
                     g.state = PanelPage.State.WORKING
                     a.screen.show(Notice.Working)
                     launch { work(g, g.offer) }
@@ -114,7 +121,7 @@ internal class PanelApproval(
         }
         if (g.state == PanelPage.State.CHECKING && !g.checking) {
             // The sign-in notification and the greeting can still be on the way to the main thread.
-            if (window() !== a.screen || clock() - g.start > 15_000) g.state = PanelPage.State.MANUAL
+            if (window() !== a.screen || now - g.start > 15_000) g.state = PanelPage.State.MANUAL
             else if (a.screen.atSteps) {
                 g.checking = true
                 launch { work(g, null) }
@@ -161,5 +168,11 @@ internal class PanelApproval(
     companion object {
         const val PATH = "/signin/panel"
         private const val COOKIE = "gw_add"
+        private const val OFFER_MS = 180_000L
+        // From the tap, budget 8 s for the token, 16 s to open the socket, twelve 8 s replies
+        // (two for auth, five to check, five to read back), three 12 s HTTP calls and 3 s of retries.
+        // That's 159 s. Cleanup replaces readback. Leave time to read the result on the phone.
+        private const val ADD_MS = 240_000L
+        private const val COOKIE_SECONDS = (OFFER_MS + ADD_MS) / 1_000
     }
 }
