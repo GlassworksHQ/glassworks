@@ -59,13 +59,12 @@ object WelcomeChoice {
     /** Playback frame time above which a frame is under 30 fps. */
     const val SLOW_MS = 34f
 
-    /**
-     * Sustained slow frames before stepping down or giving up: never 1..5 frames (one long GC or burst frame never steps
-     * down), and at most ~400-500 ms even at 10-15 fps (at least 6 slow frames totaling >= 400 ms, or 12 in a row).
-     */
-    const val MIN_SLOW_FRAMES = 6
-    const val MAX_SLOW_FRAMES = 12
-    const val SLOW_WINDOW_MS = 400f
+    /** Average frame time (~15 fps) at which playback is far over budget and skips a level. */
+    const val FAR_SLOW_MS = 68f
+
+    /** Rolling window for playback watching: at least [MIN_SAMPLES] frames spanning >= [SLOW_WINDOW_MS]. */
+    const val MIN_SAMPLES = 5
+    const val SLOW_WINDOW_MS = 480f
 
     private val FULL_AREA = WelcomeLevel.FULL.scale * WelcomeLevel.FULL.scale
     private val BARE_AREA = WelcomeLevel.BARE.scale * WelcomeLevel.BARE.scale
@@ -109,28 +108,75 @@ object WelcomeChoice {
         data object GiveUp : Action
     }
 
-    /** Watches real playback frame intervals, stepping down or giving up if sustained frames fall below 30 fps. */
+    /**
+     * Watches real playback frame intervals in a bounded rolling window, stepping down (or skipping a level when far
+     * over) or giving up if sustained frames fall below 30 fps. Call [reset] on pause and resume; level changes clear
+     * the window automatically.
+     */
     class Watch(initial: WelcomeLevel) {
         var level: WelcomeLevel = initial
             private set
-        private var slowFrames = 0
-        private var slowMs = 0f
+
+        private val window = FloatArray(WINDOW_CAPACITY)
+        private var head = 0
+        private var count = 0
+        private var elapsed = 0f
+
+        /** Clears the rolling history (called on level change, pause, and resume). */
+        fun reset() {
+            head = 0
+            count = 0
+            elapsed = 0f
+        }
 
         fun onFrame(ms: Float): Action {
-            if (!ms.isFinite() || ms <= SLOW_MS) {
-                slowFrames = 0
-                slowMs = 0f
-                return Action.Keep
+            if (!ms.isFinite() || ms <= 0f) return Action.Keep
+            if (count == window.size) {
+                elapsed -= window[head]
+                head = (head + 1) % window.size
+                count--
             }
-            slowFrames++
-            slowMs += ms
-            val sustained = slowFrames >= MAX_SLOW_FRAMES || (slowFrames >= MIN_SLOW_FRAMES && slowMs >= SLOW_WINDOW_MS)
-            if (!sustained) return Action.Keep
-            slowFrames = 0
-            slowMs = 0f
-            val next = WelcomeLevel.entries.getOrNull(level.ordinal + 1) ?: return Action.GiveUp
+            window[(head + count) % window.size] = ms
+            count++
+            elapsed += ms
+            while (count > MIN_SAMPLES) {
+                var peak = 0f
+                for (i in 1 until count) {
+                    val s = window[(head + i) % window.size]
+                    if (s > peak) peak = s
+                }
+                val spanWithoutOldest = (elapsed - window[head] - peak) + minOf(peak, SLOW_MS)
+                if (spanWithoutOldest < SLOW_WINDOW_MS) break
+                elapsed -= window[head]
+                head = (head + 1) % window.size
+                count--
+            }
+            if (ms <= SLOW_MS || count < MIN_SAMPLES) return Action.Keep
+            // Drop the single largest sample so one long stall or an odd 30 fps mixed-vsync boundary never steps down.
+            var sum = 0f
+            var peak = 0f
+            var slow = 0
+            for (i in 0 until count) {
+                val s = window[(head + i) % window.size]
+                sum += s
+                if (s > peak) peak = s
+                if (s > SLOW_MS) slow++
+            }
+            elapsed = sum
+            val trimmed = sum - peak
+            if (trimmed + minOf(peak, SLOW_MS) < SLOW_WINDOW_MS || slow < MIN_SLOW_SAMPLES) return Action.Keep
+            val avg = trimmed / (count - 1)
+            if (avg <= SLOW_MS) return Action.Keep
+            reset()
+            val step = if (avg >= FAR_SLOW_MS) 2 else 1
+            val next = WelcomeLevel.entries.getOrNull(level.ordinal + step) ?: return Action.GiveUp
             level = next
             return Action.Down(next)
+        }
+
+        private companion object {
+            const val WINDOW_CAPACITY = 64
+            const val MIN_SLOW_SAMPLES = 3
         }
     }
 }
@@ -281,7 +327,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     /** When "Get started" comes. */
     val ready get() = motion.ready
-    private val egl = Egl()
+    private val egl by lazy { Egl() }
     private val frames by lazy { Frames() }
 
     /** This device can draw it, at [level]. */
@@ -303,14 +349,15 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             took.append(l).append('=').append(ms).append(' ')
             return ms
         }
-        val picked = asked?.let { l -> if (probe(l).isFinite()) l else null } ?: WelcomeChoice.choose(::probe)
+        val only = asked
+        val picked = pickFor(only, ::probe)
         if (picked != null) {
             level = picked
             motion.level = picked
-        } else if (!failed && work != null) {
+        } else if (only == null && !failed && work != null) {
             why = "too-slow"
         }
-        Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: "none: too slow"}; context ${egl.tookContext} ms, programs ${egl.tookPrograms} ms, level ${SystemClock.uptimeMillis() - from} ms")
+        Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: if (why == "too-slow") "none: too slow" else "none"}; context ${egl.tookContext} ms, programs ${egl.tookPrograms} ms, level ${SystemClock.uptimeMillis() - from} ms")
         return level != null
     }
 
@@ -334,9 +381,9 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private var watcher: WelcomeChoice.Watch? = null
         private var unshown = 0
 
-        fun start() { if (!runs) { runs = true; last = 0L; vsync.postFrameCallback(this) } }
+        fun start() { if (!runs) { runs = true; last = 0L; watcher?.reset(); vsync.postFrameCallback(this) } }
 
-        fun rest() { runs = false; vsync.removeFrameCallback(this) }
+        fun rest() { runs = false; watcher?.reset(); vsync.removeFrameCallback(this) }
 
         fun stop() { rest(); say() }
 
@@ -354,7 +401,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             val flying = time in motion.busy
             if (flying && ms > 0f) {
                 if (flown < took.size) took[flown++] = ms
-                if (!watch(ms)) return
+                if (!leaving && !watch(ms)) return
             }
             val l = level ?: return
             if (egl.scale != (if (flying) l.scale else 1f)) egl.use(l, if (flying) l.scale else 1f)
@@ -378,8 +425,8 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         }
 
         /** Steps down on sustained frames under 30 fps; gives up calmly if even the last level can't hold it. False: stopped. */
-        private fun watch(ms: Float): Boolean {
-            if (asked != null) return true
+        internal fun watch(ms: Float): Boolean {
+            if (leaving || asked != null) return true
             val l = level ?: return false
             val w = watcher ?: WelcomeChoice.Watch(l).also { watcher = it }
             return when (val action = w.onFrame(ms)) {
@@ -529,6 +576,12 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         }
     }
 
+    /** For tests: feeds a busy-window playback frame through the real [Frames.watch] gate. */
+    internal fun watchForTest(initial: WelcomeLevel, ms: Float): Boolean {
+        if (level == null) { level = initial; playing = true }
+        return frames.watch(ms)
+    }
+
     companion object {
         const val TAG = "Glassworks.Welcome"
         private const val ES3 = 0x40
@@ -537,6 +590,15 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         /** The clock never jumps further than this in one frame. */
         private const val LONGEST = 0.05f
         private val MOMENTS = listOf(0.6f, 1.8f, 2.1f, 2.35f, 2.8f, 3.6f, 4.4f, 4.7f, 6f)
+
+        /** Forced level or automatic choice: a failing forced level never falls through to automatic. */
+        internal fun pickFor(only: WelcomeLevel?, measure: (WelcomeLevel) -> Float): WelcomeLevel? =
+            if (only != null) {
+                val ms = measure(only)
+                if (ms.isFinite() && ms >= 0f) only else null
+            } else {
+                WelcomeChoice.choose(measure)
+            }
 
         /** The device says it has OpenGL ES 3. Whether it's fast enough shows on [start]. Not after a try that took the app down ([GlassTry]). */
         fun possible(context: Context): Boolean =

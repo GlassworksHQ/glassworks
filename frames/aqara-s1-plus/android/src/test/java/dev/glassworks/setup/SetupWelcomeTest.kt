@@ -314,7 +314,7 @@ class SetupWelcomeTest {
 
     /** Its time to go on runs in the dark: before its words were there, and after. */
     @Test fun inTheDarkItStillGoesOnByItself() {
-        for (before in listOf(0L, 3_000L)) {
+        for (before in listOf(0L, 500L, 3_000L)) {
             val (s, _) = upIn()
             after(before)
             s.screenChanged(false)
@@ -326,6 +326,7 @@ class SetupWelcomeTest {
             after(500)
             assertTrue("$before: ${SetupEyes.texts(s)}", SetupEyes.sees(s, "Let's get you online"))
             assertFalse(SetupEyes.sees(s, title))
+            assertEquals("$before: lamp lit on next step", 1f, SetupEyes.stage(s).lamp!!.lit, 0f)
         }
     }
 
@@ -477,6 +478,49 @@ class SetupWelcomeTest {
             }
             assertTrue("lamp turned on during welcome (priorStep=$priorStep)", sawLit && lamp.lit > 0.99f)
         }
+    }
+
+    /** Closing a searching setup preview, letting it hide completely, and opening the welcome keeps the lamp centered. */
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
+    fun reopeningWelcomeAfterHiddenSearchingPreviewKeepsLampCentered() {
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.tablet(a))
+        a.setContentView(s, ViewGroup.LayoutParams(1024, 600))
+        after(16)
+        // Lay out once visible so SetupStage has a real width when entering the searching scene.
+        s.render(offline.copy(preview = true))
+        Mockup.layout(s, 1024, 600)
+        after(16)
+        val searching = offline.copy(
+            preview = true,
+            step = SetupFlow.HA,
+            done = setOf(SetupFlow.WIFI),
+            wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi"),
+            haUrl = null,
+        )
+        s.render(searching)
+        Mockup.layout(s, 1024, 600)
+        after(400)
+        assertTrue("searching preview animates the stage", SetupEyes.stage(s).running)
+
+        s.hide()
+        after(500)
+        assertEquals("preview is completely gone", View.GONE, s.visibility)
+        assertFalse("stage stopped when hidden", SetupEyes.stage(s).running)
+
+        s.welcome()
+        s.render(offline.copy(preview = true))
+        Mockup.layout(s, 1024, 600)
+        val scene = SetupEyes.views(s).filterIsInstance<WelcomeScene>().single()
+        val lamp = requireNotNull(SetupEyes.stage(s).lamp)
+        val markCenterX = scene.mark.left + 60f * scene.mark.unit
+        assertEquals("lamp starts dark", 0f, lamp.lit, 0f)
+        assertTrue("frame 0 lamp.x=${lamp.x} vs mark=$markCenterX", abs(lamp.x - markCenterX) <= 1f)
+        for (step in 1..200) {
+            after(16)
+            assertTrue("step $step lamp.x=${lamp.x} vs mark=$markCenterX", abs(lamp.x - markCenterX) <= 1f)
+        }
+        assertTrue("lamp turned on during welcome", lamp.lit > 0.99f)
     }
 
     /** With reduced motion, the finished picture and centered lamp appear at once. */

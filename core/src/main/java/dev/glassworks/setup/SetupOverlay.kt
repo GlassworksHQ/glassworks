@@ -644,7 +644,6 @@ class SetupOverlay(
     private var welcomeSince = 0L
     private var welcomeReady = false
     private var welcomeLamp = false
-    private var stageBound = false
 
     /** Centers the lamp under the welcome mark and keeps it dark until the welcome turns it on. */
     private fun aimWelcomeLamp() {
@@ -677,11 +676,7 @@ class SetupOverlay(
         welcomeLamp = false
         behind = false
         welcomeSince = SystemClock.uptimeMillis()
-        if (stageBound) stage.show(SetupStage.Scene())
-        stage.fold()
-        // Cancel any frame callback left over from a prior step before aiming the lamp for the welcome.
-        stage.awake = false
-        stage.awake = screenOn
+        stage.reset()
         aimWelcomeLamp()
         stage.alpha = 0f
         welcome.screen(screenOn)
@@ -721,7 +716,6 @@ class SetupOverlay(
         removeCallbacks(welcomeEnds)
         arriving = true
         lamp.show(seen) // under the glass, which covers it until it's gone
-        stageBound = true
         stage.show(SetupStage.Scene())
         // The step's words come while the mark is on its way; none do where something else waits for its end.
         fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
@@ -736,7 +730,8 @@ class SetupOverlay(
             afterWelcome = null
             arriving = false
             leavingWelcome = false
-            if (along) stage.alongWelcome(null)
+            if (along) stage.alongWelcome(null) else if (!welcomeLamp || !screenOn) lamp.turn(1f)
+            welcomeLamp = false
             along = false
             stage.alpha = seen
             onWelcomed?.invoke()
@@ -1209,9 +1204,8 @@ class SetupOverlay(
         model = null
         viewing = null
         visibility = View.GONE
-        stageBound = false
         stage.letGo()
-        stage.fold()
+        stage.reset()
         if (SetupLight.now != SetupLight.BRAND) leftIn = SetupLight.now
         SetupLight.now = SetupLight.BRAND
         lamp.rest()
@@ -1435,7 +1429,6 @@ class SetupOverlay(
             else -> 2
         }
         val radio = stepDrawn?.takeIf { it == RADIO && m.step != SetupFlow.DONE }?.let { stepsById[it]?.first }
-        stageBound = true
         stage.show(SetupStage.Scene(
             plates = plates,
             held = held.takeIf { m.step != SetupFlow.DONE && !bare },

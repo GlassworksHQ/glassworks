@@ -665,10 +665,32 @@ class WelcomeScene(context: Context, private val fitTitleWords: Boolean = false)
                 Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - asked} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
             }
             bake()
-            glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain(glass.why) } }
-            glass.onTooSlow = { if (this.glass === glass && stage == Stage.GLASS) plain(glass.why, fadeOutGlass = true) }
+            wireGlass(glass)
             glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain(glass.why) }
         }
+    }
+
+    private fun wireGlass(glass: WelcomeGlass) {
+        glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain(glass.why) } }
+        glass.onTooSlow = {
+            if (this.glass === glass) when (stage) {
+                Stage.GLASS -> plain(glass.why, fadeOutGlass = true)
+                Stage.LEAVING -> finish()
+                else -> {}
+            }
+        }
+    }
+
+    /** For tests: enters [Stage.GLASS] with [glass] wired through [wireGlass], without needing OpenGL ES 3. */
+    internal fun enterGlassForTest(glass: WelcomeGlass) {
+        stop()
+        dropGlass()
+        drawsAll = true
+        this.glass = glass
+        stage = Stage.GLASS
+        visibility = VISIBLE
+        wireGlass(glass)
+        addView(glass, 0)
     }
 
     /** Without the glass, for [why]: the plain one from its start, or calmly into its finished picture when already playing. */
@@ -865,7 +887,7 @@ class WelcomeScene(context: Context, private val fitTitleWords: Boolean = false)
             if (i == 0) p.look.flash = 0.22f * bump(part(ms, SHIMMER_AT, 560f))
         }
         // The lamp rises centered under the mark as the stack begins its glide.
-        if (ms >= LAMP_AT) lampComes(still = stage == Stage.THERE || !moving())
+        if (!lampOn && ms >= LAMP_AT) lampComes(still = stage == Stage.THERE || !moving())
         // Once settled, a subtle ring goes out from under the mark and light climbs through the plates once.
         ring = part(ms, RING_AT, 900f)
         val run = part(ms, LIGHT_AT, LIGHT_MS)

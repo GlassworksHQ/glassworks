@@ -735,6 +735,26 @@ class SetupStage(context: Context) : View(context) {
         settle()
     }
 
+    /** No scene and nothing moving: ready for a fresh welcome or setup run. */
+    fun reset() {
+        frames.cancel()
+        removeCallbacks(ends)
+        clock.clear()
+        opening = false
+        real = null
+        night = null
+        held = null
+        folding = false
+        goesDown = false
+        scene = null
+        lampCame = false
+        rings.clear()
+        devices = emptyList()
+        clock.set(full, 0f); clock.set(lampOn, 1f); clock.set(seeking, 0f); clock.set(floats, 0f); clock.set(sparks, 0f); clock.set(turned, 1f)
+        lamp?.turn(1f)
+        invalidate()
+    }
+
     // ---- the frames
 
     /** A frame after the other for as long as something moves. Nothing here draws a frame for nothing. */
