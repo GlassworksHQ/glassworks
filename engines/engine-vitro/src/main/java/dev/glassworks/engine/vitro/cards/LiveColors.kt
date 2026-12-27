@@ -10,6 +10,8 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.ElementThemes
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardShape
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -27,7 +29,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
 internal class LiveColors(
     private val parent: LiveColors?,
     private var own: Map<String, String>,
-    private val theme: Map<String, String> = emptyMap(),
+    private val theme: ResolvedTheme? = null,
 ) {
     private var inherited: Map<String, String>? = null
     private var resolved: Map<String, String> = emptyMap()
@@ -42,8 +44,11 @@ internal class LiveColors(
             own.isEmpty() -> outer
             own.values.none { "var(" in it } -> outer + own
             else -> {
-                val source = theme + outer
-                val invalid = ThemeResolver.invalidNames(own, source.keys)
+                val source = theme?.elementInputs.orEmpty().toMutableMap()
+                for ((key, value) in outer) {
+                    if (value.equals("initial", true)) source.remove(key) else source[key] = value
+                }
+                val invalid = ElementThemes.invalid(own, source.keys)
                 val scope = (source + own) - invalid
                 outer + own.mapValues { (name, raw) ->
                     if (name in invalid) "initial" else ThemeResolver.resolveValue(raw, scope, 0)
@@ -55,11 +60,16 @@ internal class LiveColors(
 
     operator fun get(name: String): String? = values()[name]
 
+    // A new answer replaces this card's old declarations. Only the surrounding ones still apply.
+    fun surrounding() = parent?.values()
+
     /** A child built after an answer starts with that same radius. Withdrawal restores the built surface. */
     fun refreshSurface(view: CardSurface) {
         val css = view.activeCardCss.orEmpty()
         val live = values()
-        if ("var(" in css || view.cardTheme !== view.cardScope.theme || CardShape.NAMES.any { it in live }) {
+        val applied = view.cardTheme.cardShape
+        val base = view.cardScope.theme.cardShape
+        if ("var(" in css || CardShape.NAMES.any { applied[it] != (live[it] ?: base[it]) }) {
             view.applyStyleCss(css, live)
         }
     }

@@ -70,4 +70,5 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
     }
 }
 
-internal fun VitroView.viewTheme(view: ViewConfig) = themes().view(view.theme, view.background, view.backgroundObject)
+internal fun DashboardThemes.view(view: ViewConfig) = view(view.theme, view.background, view.backgroundObject)
+internal fun VitroView.viewTheme(view: ViewConfig) = themes().view(view)

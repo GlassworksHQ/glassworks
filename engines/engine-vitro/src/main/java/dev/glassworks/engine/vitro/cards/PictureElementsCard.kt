@@ -564,7 +564,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         }
         val local = vars ?: return font
         val scope = font.scope.forChild(font.cardVars + local, font.cardLayout)
-        font.scope.colors?.let { scope.colors = LiveColors(it, local, font.theme.vars) }
+        font.scope.colors?.let { scope.colors = LiveColors(it, local, font.theme) }
         return VitroCardContext(font.session, scope)
     }
 

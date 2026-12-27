@@ -214,7 +214,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
     }
-    colors?.let { result.colors = LiveColors(it, local, theme.elementInputs) }
+    colors?.let { result.colors = LiveColors(it, local, theme) }
     return result
 }
 
@@ -282,7 +282,7 @@ internal fun VitroView.makeCard(
             val inherited = fontCtx.scope.colors
             if (template != null || inherited != null && own.isNotEmpty()) {
                 val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars) }
-                it.scope.colors = LiveColors(parent, if (template == null) stackMod.rawCustomProperties else emptyMap(), fontCtx.theme.vars)
+                it.scope.colors = LiveColors(parent, if (template == null) stackMod.rawCustomProperties else emptyMap(), fontCtx.theme)
             }
             it.scope.corners.templated = waits
             it.scope.corners.inherit(fontCtx.scope, scope)

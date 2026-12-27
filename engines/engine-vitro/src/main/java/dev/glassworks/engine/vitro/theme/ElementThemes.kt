@@ -62,6 +62,13 @@ internal object ElementThemes {
         return inherited
     }
 
+    /** CSS-wide initial hides an inherited name and makes a reference to it take its fallback. */
+    fun invalid(own: Map<String, String>, inherited: Set<String>): Set<String> {
+        val initial = own.filterValues { it.equals("initial", true) }.keys
+        return if (initial.isEmpty()) ThemeResolver.invalidNames(own, inherited)
+            else initial + ThemeResolver.invalidNames(own - initial, inherited - initial)
+    }
+
     /** Inherit computed values. In particular a new --primary-text-color cannot recolor an inherited alias. */
     fun resolve(
         parent: ResolvedTheme, name: String, local: Map<String, String>, around: Map<String, String>,
@@ -70,18 +77,26 @@ internal object ElementThemes {
         if (local.isEmpty() && background == null && image == null) return parent
         val inherited = parent.elementInputs + around
         val own = local.filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
-        // A CSS-wide initial masks the inherited value and makes var(--name, fallback) take its fallback.
-        val initial = own.filterValues { it.equals("initial", true) }.keys
-        val invalid = if (initial.isEmpty()) ThemeResolver.invalidNames(own, inherited.keys)
-            else initial + ThemeResolver.invalidNames(own - initial, inherited.keys - initial)
+        val invalid = invalid(own, inherited.keys)
         val scope = (inherited + own) - invalid
         val resolved = inherited.toMutableMap()
         for ((key, value) in own) {
             if (key in invalid) resolved.remove(key)
             else resolved[key] = CssColorFrom.fillIn(ThemeResolver.resolveValue(value, scope, 0))
         }
-        val declared = parent.themeDeclared.mapValues { parent.vars[it.key] ?: "initial" } + own
+        // card-mod looks up the raw stylesheet by the selected name. Only its ordinary variables
+        // inherit computed values. Selecting a theme with no sheet clears the old one.
+        val sheet = if ("card-mod-theme" in own) own["card-mod-card"] else parent.themeDeclared["card-mod-card"]
+        val declared = parent.themeDeclared.mapValuesTo(mutableMapOf()) { parent.vars[it.key] ?: "initial" }
+        declared.putAll(own)
+        if (sheet == null) {
+            declared.remove("card-mod-card")
+            resolved.remove("card-mod-card")
+        } else {
+            declared["card-mod-card"] = sheet
+            resolved["card-mod-card"] = CssColorFrom.fillIn(ThemeResolver.resolveValue(sheet, scope, 0))
+        }
         return ThemeResolver.finish(name, parent.dark, resolved, declared, parent.themeVarNames.orEmpty() + own.keys,
-            own, local["card-mod-card"] ?: parent.themeDeclared["card-mod-card"], scope, background, image)
+            own, scope, background, image, parent.primaryTextColor)
     }
 }

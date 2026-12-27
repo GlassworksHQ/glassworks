@@ -675,17 +675,16 @@ object ThemeResolver {
         }
 
         return finish(pickedName, dark, resolved, themeDeclared, themeVars.keys, emptyMap(),
-            raw["card-mod-card"], scope, viewBackground, viewBackgroundObject)
+            scope, viewBackground, viewBackgroundObject)
     }
 
     internal fun finish(
         pickedName: String, dark: Boolean, resolved: Map<String, String>, themeDeclared: Map<String, String>,
-        names: Set<String>, local: Map<String, String>, cardSheet: String?, scope: Map<String, String>,
-        viewBackground: String?, viewBackgroundObject: JSONObject?,
+        names: Set<String>, local: Map<String, String>, scope: Map<String, String>,
+        viewBackground: String?, viewBackgroundObject: JSONObject?, inheritedText: Int = android.graphics.Color.BLACK,
     ): ResolvedTheme {
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
-        // An existing value like "banana" instead invalidates color after substitution. The root has no parent
-        // to inherit from, so it takes the initial black even on a dark card. Keep the variable itself intact.
+        // An invalid color after substitution inherits. Only the document root takes initial black.
         val pageFallback = if (dark) PAGE_TEXT_DARK else PAGE_TEXT_LIGHT
         val value = resolved["primary-text-color"]?.trim()?.lowercase(Locale.ROOT)
         val primaryText = when {
@@ -694,15 +693,15 @@ object ThemeResolver {
             else -> CssColors.parse(value) ?: if (COLOR_FUNCTION.containsMatchIn(value) || value == "currentcolor") {
                 ThemeDefaults.color("primary-text-color", dark)!!
             } else {
-                android.graphics.Color.BLACK
+                inheritedText
             }
         }
         // Other unparseable colors take HA's default ([ThemeDefaults]).
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
         // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
-        val sheet = cardSheet?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
-        val cardMod = parseCardMod(if (sheet == null) resolved else mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
+        val sheet = themeDeclared["card-mod-card"]?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
+        val cardMod = if (sheet == null) CardModStyle() else parseCardMod(mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")

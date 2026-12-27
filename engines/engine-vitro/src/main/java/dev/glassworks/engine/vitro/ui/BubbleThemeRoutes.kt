@@ -31,7 +31,7 @@ private const val BUBBLE = "custom:bubble-card"
  */
 internal class ThemedBubbles private constructor(private val cards: List<Themed>) {
     /** [around]: the cards it's in, outermost first, and itself last. */
-    private class Themed(val around: List<CardConfig>, val theme: String?, val where: String)
+    private class Themed(val around: List<CardConfig>, val where: String)
 
     /** A [card] that is a web card now, and [where] it is. */
     class Web(val card: CardConfig, private val where: String) {
@@ -41,15 +41,16 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
     /** The last answer, and the theme it's for. */
     private var known: Pair<Any, List<Web>>? = null
 
-    fun web(themes: DashboardThemes): List<Web> {
+    fun web(themes: DashboardThemes, view: ViewConfig): List<Web> {
         if (cards.isEmpty()) return emptyList()
         known?.let { (asked, answer) -> if (asked === themes.identity) return answer }
-        return cards.filter { unreadable(it, themes) }
+        val theme = themes.view(view)
+        return cards.filter { unreadable(it, themes, theme) }
             .map { Web(it.around.last(), it.where) }.also { known = themes.identity to it }
     }
 
-    private fun unreadable(c: Themed, themes: DashboardThemes): Boolean {
-        var theme = themes.view(c.theme)
+    private fun unreadable(c: Themed, themes: DashboardThemes, viewTheme: ResolvedTheme): Boolean {
+        var theme = viewTheme
         var outer = emptyMap<String, String>()
         var parent: CardConfig? = null
         for (card in c.around) {
@@ -71,19 +72,19 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
 
     companion object {
         fun of(view: ViewConfig, scripts: IslandScripts): ThemedBubbles = ThemedBubbles(
-            CardRouter.viewRoots(view).flatMap { root -> natives(listOf(root.card), view.theme, CompatChecker.position(root), scripts) },
+            CardRouter.viewRoots(view).flatMap { root -> natives(listOf(root.card), CompatChecker.position(root), scripts) },
         )
 
         /** The ones among a pop-up's [cards]. */
-        fun of(cards: List<CardConfig>, theme: String?, scripts: IslandScripts): ThemedBubbles =
-            ThemedBubbles(cards.flatMap { natives(listOf(it), theme, "pop-up", scripts) })
+        fun of(cards: List<CardConfig>, scripts: IslandScripts): ThemedBubbles =
+            ThemedBubbles(cards.flatMap { natives(listOf(it), "pop-up", scripts) })
 
-        private fun natives(around: List<CardConfig>, theme: String?, where: String, scripts: IslandScripts): List<Themed> {
+        private fun natives(around: List<CardConfig>, where: String, scripts: IslandScripts): List<Themed> {
             val card = around.last()
             return when {
                 card.drawsNothing || CardRouter.tier(card, scripts) == CardTier.WEB_ISLAND -> emptyList()
-                card.type == BUBBLE -> listOf(Themed(around, theme, where))
-                else -> CardRouter.producedCards(card, perEntity = false).flatMap { natives(around + it.value, theme, where, scripts) }
+                card.type == BUBBLE -> listOf(Themed(around, where))
+                else -> CardRouter.producedCards(card, perEntity = false).flatMap { natives(around + it.value, where, scripts) }
             }
         }
     }
@@ -91,7 +92,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
 
 /** [view]'s Bubble cards that are web cards in the theme there is now. */
 internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<ThemedBubbles.Web> =
-    bubbles.web(themes())
+    bubbles.web(themes(), view)
 
 /** A pop-up's close button has `background: var(--a, var(--b, …))`: what the theme has there is a gradient or an image, which CSS draws. */
 private fun paintsPopUpButton(theme: ResolvedTheme): Boolean =

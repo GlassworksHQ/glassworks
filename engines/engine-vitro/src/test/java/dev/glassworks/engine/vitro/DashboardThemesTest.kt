@@ -80,7 +80,7 @@ class DashboardThemesTest {
             fun rendered() = cache.view(view.theme, view.background, view.backgroundObject)
             val first = rendered()
             repeat(7) { cache.view("View $it") }
-            ThemedBubbles.of(view, IslandScripts.ANY).web(cache)
+            ThemedBubbles.of(view, IslandScripts.ANY).web(cache, view)
             assertTrue("routing evicted the rendered view for $background", first === rendered())
         }
     }
