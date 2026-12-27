@@ -166,6 +166,6 @@
       "Ein Micro-USB-Datenkabel",
       "Bei der ersten Installation über die Software von lululemon: ein Schraubendreher für die Rückwand"
     ],
-    "wayBack": "Der Bootloader des Mirrors kann seine Software nicht zurücklesen. Das Glassworks-Image hat daher kein Backup, aber Kiln kann jederzeit stattdessen das reine Image von Lemon Glass Panes installieren. Die Installation auf der Originalsoftware behält das System von lululemon und speichert vorher einen Wiederherstellungspunkt."
+    "wayBack": "Zwei Wege zur Installation. Einer behält das System von lululemon und speichert vorher einen Wiederherstellungspunkt. Der andere ersetzt es dauerhaft."
   }
 }

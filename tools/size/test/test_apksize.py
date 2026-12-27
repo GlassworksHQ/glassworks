@@ -208,6 +208,13 @@ class Owners(unittest.TestCase):
             self.assertEqual(len(homes), 1, (pane, homes))
             own = re.fullmatch(r"frames/([^/]+)/android", homes[0])  # in the app itself, not a module of its own
             built = {own.group(1)} if own else {f for f, named in apps.items() if modules[homes[0]] in named}
+            # A shared pane id (e.g. relay) can also have a frame-local implementation in frames/<id>/android.
+            for extra in entry["dex"][1:]:
+                extra_pkg = extra.replace(".", "/")
+                for m in modules:
+                    m_own = re.fullmatch(r"frames/([^/]+)/android", m)
+                    if m_own and glob.glob(os.path.join(ROOT, m, "src/main/java", extra_pkg + "*")):
+                        built.add(m_own.group(1))
             # A pane without `frames` is in every app.
             self.assertEqual(sorted(built), entry.get("frames", sorted(apps)), pane)
 

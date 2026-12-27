@@ -82,10 +82,11 @@ internal class HaDropdownPopup : View.OnAttachStateChangeListener {
         populate: (HaDropdown, PopupWindow) -> Unit,
     ) {
         if (open != null || !OpenWindows.canOpen(anchor.context, anchor)) return
-        val window = PopupWindow(anchor.context).apply { asksForInput(anchor.context) }
+        val window = PopupWindow(anchor.context)
         val menu = HaDropdown(anchor, theme, placement = placement) { window.dismiss() }
         populate(menu, window)
         window.contentView = menu
+        window.asksForInput(anchor.context)
         window.width = MATCH_PARENT
         window.height = MATCH_PARENT
         window.isFocusable = true

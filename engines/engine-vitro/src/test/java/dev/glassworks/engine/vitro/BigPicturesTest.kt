@@ -333,8 +333,8 @@ class BigPicturesTest {
         assertEquals("RGBA file", 6, bytes[25].toInt())
         var plan: Bitmap? = null
         rows[0].load("data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)) { plan = it }
-        until { plan != null }
-        pass(1_000)
+        // The full-color copy shows first. A busy machine takes a while to replace it.
+        until { plan?.config == Bitmap.Config.RGB_565 }
         assertEquals(1440 to Bitmap.Config.RGB_565, plan!!.run { width to config })
     }
 

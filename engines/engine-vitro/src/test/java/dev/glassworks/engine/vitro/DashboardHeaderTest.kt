@@ -520,7 +520,11 @@ class DashboardHeaderTest {
             assertEquals(listOf("Sidebar toggle", "Search Home Assistant", "Edit overview"), buttons())
             navigateToView("areas-bed")
             measureAt(960)
-            assertEquals(listOf("Back", "Search Home Assistant", "Edit area"), buttons())
+            assertEquals(listOf("Back", "Search Home Assistant"), buttons())
+            useTestSession(haUser = { JSONObject().put("is_admin", true) })
+            userChanged()
+            measureAt(960)
+            assertEquals(listOf("Back", "Add to Home Assistant", "Search Home Assistant", "Edit area"), buttons())
             hideHeader = true
             measureAt(960)
             assertEquals(listOf("Back"), buttons())

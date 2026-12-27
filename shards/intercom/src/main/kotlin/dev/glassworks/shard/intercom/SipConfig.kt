@@ -101,6 +101,12 @@ object SipConfig {
 
     private fun host(server: String) = server.trim().removePrefix("sip:")
 
+    /** Match a single SIP user, never the caller's display name, host, or a prefix of another extension. */
+    internal fun matchesCaller(peer: String, caller: String): Boolean {
+        val uri = peer.substringBefore(';').substringBefore('?')
+        return URI.matches(uri) && uri.substringAfter("sip:").substringBefore('@') == caller
+    }
+
     /**
      * How often the account registers again, in seconds. Often enough that a NAT between the panel and its server
      * keeps the way in open for the server's INVITE: at ten minutes an emulator's two NATs had forgotten it and calls

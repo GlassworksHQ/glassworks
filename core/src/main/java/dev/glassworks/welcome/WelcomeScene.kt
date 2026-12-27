@@ -35,6 +35,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.SetupPieces
 import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.HeadingWidth
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
@@ -57,14 +58,15 @@ private val T = Catalog("onboarding")
  * on; each turns, lies back and drops onto the one before, and they are the mark. With animations off it's the finished
  * picture at once. Either way the words and the button are ordinary views.
  *
- * It fills whatever it's put in and knows nothing of who shows it: a panel's setup or the phone's. Main thread. In order:
+ * It fills whatever it's put in. Pocket sets [pocketLampBelowButton] to leave room for the light as the window changes.
+ * Main thread. In order:
  *
  * 1. [warm], as early as its size is known: the glass gets ready beside the app's own start.
  * 2. [show], over the boot screen or whatever else has the stack. [onReady]: its words are there. [onStart]: "Get started".
  * 3. [leave] with the place of the next scene's stack, whose words come at `next`; [mark] is where its own stands until then.
  * 4. [gone], at any time: nothing of it is left. [onPlain]: it draws no background after all ([drawsAll]).
  */
-class WelcomeScene(context: Context) : ViewGroup(context) {
+class WelcomeScene(context: Context, private val fitTitleWords: Boolean = false) : ViewGroup(context) {
     /** "Get started" was tapped. */
     var onStart: (() -> Unit)? = null
 
@@ -425,6 +427,26 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** On a square or upright panel the lamp sits between the mark and the first line, even if the title wraps. */
     val lampLimit: Float get() = title.top - 14f * dp
 
+    private val markFits get() = box.unit * TALL >= 56f * dp
+
+    /** Pocket chooses where the lamp goes from the space inside the system bars. Panels use their own shape. */
+    internal var pocketLampBelowButton: Boolean? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            // The bars can change without changing this view's size.
+            forceLayout()
+        }
+
+    /** Room for a line of light on a phone, clear of the mark, words, button and navigation bar. */
+    internal fun lampY(wanted: Float, foot: Float): Float? {
+        val belowButton = pocketLampBelowButton ?: return null
+        if (!markFits) return null
+        val first = if (belowButton) start.bottom + 8f * dp else box.top + (TOP + TALL) * box.unit + 14f * dp
+        val last = if (belowButton) foot - 8f * dp else title.top - 30f * dp
+        return if (first <= last) wanted.coerceIn(first, last) else null
+    }
+
     /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. A phone has no wordmark. */
     private fun ownBoot(): Boot {
         val w = width / dp; val h = height / dp
@@ -454,13 +476,20 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val shape = WelcomeShape.of(w / dp, h / dp)
         val sp = (shape.size * shape.scale(w / dp, h / dp)).coerceIn(30f, 64f)
         val key = Triple(said, sp, shape.lines)
-        if (title.tag != key) { title.tag = key; for (v in arrayOf(title, name)) write(v, sp, shape.lines) }
-        val wide = MeasureSpec.makeMeasureSpec((w - 2 * SIDES * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
+        if (title.tag != key) {
+            title.tag = key
+            for (v in arrayOf(title, name)) write(v, sp, shape.lines)
+            headingWidth = if (fitTitleWords && resources.configuration.fontScale > 1f) HeadingWidth(title, sp) else null
+        }
+        val room = (w - 2 * SIDES * dp).toInt().coerceAtLeast(0)
+        headingWidth?.fit(room, name)
+        val wide = MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST)
         for (v in arrayOf(title, name, start)) v.measure(wide, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         bar.measure(exact((BAR_W * dp).toInt()), exact((BAR_H * dp).toInt().coerceAtLeast(2)))
         setMeasuredDimension(w, h)
     }
 
+    private var headingWidth: HeadingWidth? = null
     private var said = ""
 
     /** Both have all of the title, so both break and stand alike; each shows its own part of it. */
@@ -527,14 +556,17 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         y = min(y, h - edge - tall)
         top = min(top, y - APART * dp - words)
         // The mark takes what the words leave, up to its size, and goes where that's too little to see it by.
-        val gap = if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        val gap = when (pocketLampBelowButton) {
+            true -> MARK_GAP
+            false -> 54f // 24 dp below the plates and 30 dp above the title
+            null -> if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        }
         val room = top - (EDGE + gap) * dp
         val whole = shape.unit * scale * dp
         val unit = min(whole, room / TALL)
-        val shown = unit * TALL >= 56f * dp
         val middle = min(h * shape.mark, top - gap * dp - (TOP + TALL - BOX / 2f) * unit)
         box = PlateStack.Place(w / 2f - BOX / 2f * unit, middle - BOX / 2f * unit, unit.coerceAtLeast(0.01f))
-        stack.visibility = if (shown && !drawsAll) VISIBLE else INVISIBLE
+        stack.visibility = if (markFits && !drawsAll) VISIBLE else INVISIBLE
         fun put(v: View, top: Float) = v.layout(((w - v.measuredWidth) / 2f).toInt(), top.toInt(), ((w - v.measuredWidth) / 2f).toInt() + v.measuredWidth, top.toInt() + v.measuredHeight)
         put(title, top); put(name, top)
         put(start, y + tall / 2f - start.measuredHeight / 2f)

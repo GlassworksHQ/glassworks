@@ -611,6 +611,28 @@ ${bridgeJs}</script>
     internal fun viewBackdrop(ctx: VitroCardContext): Int? =
         (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
 
+    /** A flat compositor clear is visible over a picture or gradient even after first paint. */
+    internal fun surfaceColor(card: WebIslandCardView, backdrop: Backdrop, fillViewport: Boolean): Int? {
+        if (fillViewport) return card.cardTheme.backgroundColor
+        val under = backdrop.color ?: return null
+        return if (card.seamless) under else coldColor(card, under)
+    }
+
+    /** With a picture or gradient below the card, leave the fill translucent over the actual dashboard. */
+    internal fun coldColor(card: WebIslandCardView, under: Int): Int {
+        val theme = card.cardTheme
+        fun composite(color: Int, base: Int) = ThemeResolver.over(color, base) ?: base
+        val mod = card.activeCardMod
+        val layers = mod.backgroundLayers ?: if (mod.backgroundColor == null && mod.backgroundGradient == null) theme.cardBackgroundLayers else null
+        // A shorthand with no color explicitly sets transparent. A lone background-image keeps its base.
+        val base = theme.cardBackgroundLayers?.let { it.color ?: 0 } ?: theme.cardBackgroundColor
+        val solid = composite(mod.backgroundColor ?: base, under)
+        if (layers != null) return layers.layers.asReversed().fold(solid) { below, layer ->
+            layer.stops.firstOrNull()?.let { composite(it.color, below) } ?: below
+        }
+        return mod.backgroundGradient?.colors?.firstOrNull()?.let { composite(it, solid) } ?: solid
+    }
+
     /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
     internal fun over(top: Int, under: Int): Int {
         val a = android.graphics.Color.alpha(top) / 255f

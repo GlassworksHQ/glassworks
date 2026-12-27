@@ -49,15 +49,14 @@ Walking every `?demo=` state of round one (the screenshots in the branch's repor
    taken, and that it's normal. Past the usual time, calmly, never as an error.
 4. **Say what happens to the device, never how Kiln does it.** "Write the new system", not "flash system.img".
    No bundle, agent, sparse, SHA-256 or Refract on a screen; the technical log keeps them.
-5. **One action per screen, and ember is that action.** Ember is never decoration, a progress bar, or "now".
+5. **One action per screen, and ember is that action.** Ember may also be Kiln's Uplight lamp (the lit line and dark-mode wash under the hardware), while sky to violet appears only where Glassworks itself wakes up. Ember still never means a status, a progress bar, or "now".
 6. **Warn before the browser asks.** Before any device list opens, show what it will look like and which line to pick.
 7. **Physical steps are numbered, illustrated and tickable.** One action per step, the action in bold, the drawing
    beside the steps so both fit the first screen.
 8. **An error says the device's state first.** Then what to do, then the action. The raw error is one click away.
 9. **Safety is visible.** The restore point and its download are the screen's main action until the copy is saved.
    Nothing that writes offers Back, Start over or leaving.
-10. **Color means one thing each.** Ink is progress and "now", ember the one action, sky a link, and green, amber
-    and rose are status only.
+10. **Color means one thing each.** Ink is progress and "now", ember is Kiln's lamp and the one action (never a status or progress), sky is a link (and sky to violet where Glassworks wakes up), and green, amber and rose are status only.
 
 ## The components
 
@@ -175,7 +174,7 @@ timed, and a sum of the parts that were would be a guess.
 
 | | Rule |
 |---|---|
-| Color | Only `@glassworks/brand` tokens (`test/no-hex.test.ts`). `--ink` (the foreground) for progress, "now" and Start over's confirm. Ember for the one primary button. Sky for links and the browser-list drawing. Green, amber, rose for status only |
+| Color | Only `@glassworks/brand` tokens (`test/no-hex.test.ts`). `--ink` (the foreground) for progress, "now" and Start over's confirm. Ember for Kiln's Uplight lamp and the one primary button (never status or progress). Sky for links and the browser-list drawing; sky to violet only where Glassworks itself wakes up. Green, amber, rose for status only |
 | Type | One heading size (30px, 25px on a phone, weight 400). Lede 16px `--muted`. Small text 13.5px `--muted`, never `--faint`, which stays for marks and dividers |
 | Space | A 4/8/12/16/24/32 scale (`--s-1`…`--s-6`). Cards 30×32px padding, 18px between blocks |
 | Shape | Cards `--r-tile`; notes, waits and lists 14–16px; marks round |
