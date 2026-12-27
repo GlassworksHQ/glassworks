@@ -39,6 +39,8 @@ gw_prepare_dir
 gw_announce_agent
 
 dahua_export_gpios
+# Stock Dahua ships auto_time=0 (its own stopped daemon synced NTP); turn on Android's native NTP so clock stays synced.
+[ "$(settings get global auto_time 2>/dev/null)" = 1 ] || settings put global auto_time 1 2>/dev/null || true
 tz_start
 portal_start
 adb_harden

@@ -63,6 +63,7 @@ export async function provision(p: PanelShell, o: ProvisionOptions, onStep: Step
   r.detail(`home: ${home}`);
   o.onPhase?.({ step: 'prefs' });
   o.onPhase?.({ step: 'start' });
+  await r.try('settings put global auto_time 1');
   await applySettings(r, { locale: o.locale, timezone: o.timezone, useTimeZoneAgent: true, clock24: o.clock24, now: o.now }, VTH_APP);
   await compileInBackground(r, VTH_APP);
   return {};
