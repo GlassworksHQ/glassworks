@@ -1,21 +1,21 @@
-// The gate (#621). Public is what the picker offers (Picker.tsx: a shipping status, alpha or later, and a `kiln` route in
-// frame.json): a public frame needs its installer.json and a contract driver for each flow. A `stable` frame must pass
-// the whole forgiveness contract, with no expected failures; an alpha or beta frame may still have some (each names
-// the issue that fixes it, contract.test.ts). Every Kiln page has a contract too: a page with no installer.json, or a
-// flow with no driver, fails here.
+// The gate (#621). Public is what the picker offers (src/frames/catalog.ts offered(): a shipping status, alpha or later,
+// and a `kiln` route in frame.json): a public frame needs its installer.json and a contract driver for each flow. A `stable`
+// frame must pass the whole forgiveness contract, with no expected failures; an alpha or beta frame may still have some
+// (each names the issue that fixes it, contract.test.ts). Every Kiln page has a contract too: a page with no installer.json,
+// or a flow with no driver, fails here.
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { ships, type FrameDesign } from '@glassworks/frame-card';
+import { STAGE_TEXT, ships, type FrameDesign, type Stage } from '@glassworks/frame-card';
 import { describe, expect, it } from 'vitest';
 import { ENGINE, INSTALLERS } from '@glassworks/frames/catalog';
-import { FRAMES, installsAs, kilnRoute } from '../../src/frames/catalog';
+import { FRAMES, installsAs, kilnRoute, offered } from '../../src/frames/catalog';
 import { installers, type InstallerData } from './harness';
 import { DRIVERS, MARKS } from './suite';
 import type { Driver } from './harness';
 
 const APP = join(__dirname, '../../src/app');
 
-/** The picker's rule, word for word (Picker.tsx INSTALLABLE). */
+/** The picker's rule, word for word (src/frames/catalog.ts offered()). */
 const isPublic = (f: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>) => ships(f.status) && !!kilnRoute(f);
 
 /** Why each public frame can't be public at its status yet; empty when the gate passes. */
@@ -43,7 +43,22 @@ export function gate(frames: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status'
 describe('the gate', () => {
   it('reads public the way the picker does', () => {
     const picker = readFileSync(join(__dirname, '../../src/components/Picker.tsx'), 'utf8');
-    expect(picker).toContain('FRAMES.filter((f) => ships(f.status) && kilnRoute(f))');
+    expect(picker).toContain('frames = FRAMES');
+    expect(picker).toContain('offered(');
+    expect(offered(FRAMES)).toEqual(FRAMES.filter(isPublic));
+
+    const statuses = Object.keys(STAGE_TEXT) as Stage[];
+    const publicBase = FRAMES.find(isPublic)!;
+    const synthetic: Pick<FrameDesign, 'id' | 'kind' | 'base' | 'status' | 'kiln'>[] = [
+      ...statuses.flatMap((status) => [
+        { id: `synth-${status}-with-route`, kind: 'device' as const, status, kiln: `/synth-${status}` },
+        { id: `synth-${status}-no-route`, kind: 'device' as const, status },
+      ]),
+      { id: 'synth-tested-public-base', kind: 'tested', base: publicBase.id, status: 'beta' },
+      { id: 'synth-tested-planned-base', kind: 'tested', base: publicBase.id, status: 'planned' },
+      { id: 'synth-tested-unknown-base', kind: 'tested', base: 'no-such-frame', status: 'stable' },
+    ];
+    expect(offered(synthetic)).toEqual(synthetic.filter(isPublic));
   });
 
   it('passes: every frame public in Kiln today has its contract, and a stable one passes all of it', () => {
