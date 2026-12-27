@@ -12,10 +12,12 @@ import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.styleVars
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -161,9 +163,7 @@ internal object HaStateColor {
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (CssVarCalls.contains(v)) {
-            val base = HaRootVars.of(ctx.theme.dark)
-            val scope = if (ctx.theme.themeDeclared.isEmpty()) base + ctx.theme.vars + ctx.cardVars
-            else (base - ctx.theme.themeDeclared.keys) + ctx.theme.vars + ctx.cardVars
+            val scope = CssVariables.page(ctx.styleVars(), ctx.theme)
             val resolved = ThemeResolver.resolveValue(v, scope, 0)
             if (resolved.isNotEmpty() && !CssVarCalls.contains(resolved)) {
                 CssColors.parse(resolved)?.let { return it }
@@ -280,14 +280,7 @@ internal object HaStateColor {
      * A missing resolved value for a declared key means a broken var() chain. Let HA draw it.
      */
     fun badgeColor(theme: ResolvedTheme, value: String): Int? {
-        val varName = CssVarCalls.singleName(value)
-        val name = if (varName != null) {
-            if (!varName.endsWith("-color")) return CssColors.parse(value)
-            varName.removeSuffix("-color")
-        } else {
-            value
-        }
-        if (name !in NAMED && name !in BADGE_THEME_NAMES) return CssColors.parse(value)
+        val name = badgeThemeName(value) ?: return CssColors.parse(value)
         val key = "$name-color"
         theme.vars[key]?.let { return CssColors.parse(it) }
         if (key in theme.themeDeclared) return null
@@ -298,6 +291,15 @@ internal object HaStateColor {
             "secondary-text" -> theme.secondaryTextColor
             else -> haNamed(theme, name)
         }
+    }
+
+    internal fun badgeThemeName(value: String): String? {
+        val varName = CssVarCalls.singleName(value)
+        val name = if (varName != null) {
+            if (!varName.endsWith("-color")) return null
+            varName.removeSuffix("-color")
+        } else value
+        return name.takeIf { it in NAMED || it in BADGE_THEME_NAMES }
     }
 
     private val BADGE_THEME_NAMES = setOf("primary", "accent", "primary-text", "secondary-text")

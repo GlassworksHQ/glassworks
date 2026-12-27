@@ -282,6 +282,20 @@ internal object SvgPicture {
         if (SvgFallback.record(url, reason)) needsFrontend(url, reason)
     }
 
+    /** Pixel dimensions [render] rasterizes an SVG of aspect [ratio] at for [maxDim] and [box] (honoring [PictureBox.maxPixels]). */
+    internal fun targetSize(ratio: Float, maxDim: Int, box: PictureBox?): Pair<Int, Int> {
+        box?.drawn(ratio)?.let { return it }
+        var bw = if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
+        var bh = if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
+        val maxPx = box?.maxPixels ?: 0
+        if (maxPx > 0 && bw.toLong() * bh > maxPx) {
+            val fit = kotlin.math.sqrt(maxPx.toDouble() / (bw.toLong() * bh))
+            bw = (bw * fit).toInt().coerceAtLeast(1)
+            bh = (bh * fit).toInt().coerceAtLeast(1)
+        }
+        return bw to bh
+    }
+
     /** [render] with the root's own size read from the markup ([SvgCheck]): tests. */
     fun render(bytes: ByteArray, length: Int, maxDim: Int): Bitmap? {
         val checked = SvgCheck.check(bytes, length, Long.MAX_VALUE)
@@ -327,10 +341,8 @@ internal object SvgPicture {
         }
         svg.setDocumentWidth("100%")
         svg.setDocumentHeight("100%")
-        val at = box?.drawn(ratio)
-        val bw = at?.first ?: if (ratio >= 1f) maxDim else (maxDim * ratio).toInt().coerceAtLeast(1)
-        val bh = at?.second ?: if (ratio >= 1f) (maxDim / ratio).toInt().coerceAtLeast(1) else maxDim
-        val port = if (at == null) bh.toFloat() else bw / ratio
+        val (bw, bh) = targetSize(ratio, maxDim, box)
+        val port = if (box?.drawn(ratio) == null) bh.toFloat() else bw / ratio
         val natW = when {
             w > 0f -> w
             h > 0f -> h * ratio

@@ -15,6 +15,7 @@ import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssSheet
 import dev.glassworks.engine.vitro.theme.CssSheet.Companion.cssTrim
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -250,8 +251,8 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
         /** [uses]: the parts of the card it's for, or null for all there are. */
         fun of(styles: BubbleStyles?, theme: ResolvedTheme, outer: Map<String, String> = emptyMap(), uses: BubbleUses? = null): BubbleLook {
-            val page = Page(theme)
-            return BubbleLook(styles, uses) { outer[it] ?: page[it] }
+            val vars = if (outer.isEmpty()) Page(theme) else CssVariables(Page(theme), outer)
+            return BubbleLook(styles, uses, vars::get)
         }
 
         /** A card without `styles`. */

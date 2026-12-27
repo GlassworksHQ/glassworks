@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.compat.MushroomTitleCss
 import dev.glassworks.engine.vitro.compat.MushroomTitleCss.Part
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.styleVars
@@ -27,7 +28,7 @@ internal class MushroomTitleStyle(private val ctx: VitroCardContext, css: String
     private val decls = css?.let { MushroomTitleCss.split(ThemeResolver.stripCssComments(it)).first.filterNot(MushroomTitleCss::loses) }.orEmpty()
         .withIndex().sortedWith(compareBy({ it.value.important }, { it.value.weight }, { it.index })).map { it.value }
     private val vars = if (decls.isEmpty()) emptyMap() else ctx.styleVars().let {
-        ThemeResolver.withPageVars(css.orEmpty(), it + ThemeResolver.parseCardMod(css.orEmpty(), it, ctx.theme).customProperties, ctx.theme)
+        CssVariables(CssVariables.page(it, ctx.theme), ThemeResolver.parseCardMod(css.orEmpty(), it, ctx.theme).declarations)
     }
     private val lengths = PageLengths { ctx.viewport }
 

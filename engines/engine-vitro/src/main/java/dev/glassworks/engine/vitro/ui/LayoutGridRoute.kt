@@ -25,7 +25,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 internal fun VitroView.layoutGridDecision(view: ViewConfig): WebFallback.Decision? {
     if (view.layoutGrids.isEmpty()) return null
     val scripts = IslandScripts.of(resourcesList)
-    val theme by lazy { ThemeResolver.resolve(themeCatalog, darkMode, view.theme ?: userThemeName) }
+    val theme by lazy { viewTheme(view) }
     for (grid in view.layoutGrids) {
         // The real card draws itself.
         if (grid.card?.inIsland(scripts) == true) continue
@@ -50,12 +50,12 @@ private fun VitroView.varsAt(grid: LayoutGrid, theme: ResolvedTheme, gap: String
     val sheets = ArrayList<String>()
     var inModCard = false
     for (card in grid.around + listOfNotNull(grid.card)) {
-        val vars = theme.vars + handed
+        val vars = theme.styleVars(handed)
         if (cardModReaches(card, inModCard)) ThemeResolver.cardStyle(card.raw, vars)?.let(sheets::add)
-        handed = handed + cardModAround(card, theme, vars, inModCard).customProperties
+        handed = handed + cardModAround(card, theme, vars, inModCard).declarations
         inModCard = card.type == "custom:mod-card"
     }
-    return if (templated(gap, sheets)) null else theme.vars + handed
+    return if (templated(gap, sheets)) null else theme.styleVars(handed)
 }
 
 /** A variable whose name a template writes: `--{{ 'my-gap' }}: 2vw`. */

@@ -461,8 +461,8 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
         </ol>
 
         <span className={p.topEnd}>
-          <LanguagePicker />
           {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+          <LanguagePicker />
         </span>
       </header>
 

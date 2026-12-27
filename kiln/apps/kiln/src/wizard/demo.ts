@@ -21,7 +21,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -264,7 +264,7 @@ export function demoSession(d: DemoFrame, which: Demo): Session {
     hasAsset: async () => false,
     backups: {
       save: async (meta, files) => { saved.push({ meta, files }); },
-      original: async () => saved.find(s => !s.meta.checkpoint)?.meta ?? (which.startsWith('undo')
+      original: async () => saved.find(s => !s.meta.checkpoint)?.meta ?? (which.startsWith('undo') && which !== 'undo-none' && which !== 'undo-changed'
         ? { id: `${frame.recipe.backup.idPrefix}-20261112-090000`, created: '', bootWasPatched: false, files: parts.map((part) => ({ part, size: 4096, sha256: '' })) }
         : undefined),
       files: async (meta) => {
@@ -423,7 +423,16 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     }
     case 'undo':
+    case 'undo-none':
       await session.openUndo();
+      return;
+    case 'undo-changed':
+      dispatch({ type: 'changed', by: 'written' });
+      await session.openUndo();
+      return;
+    case 'undo-locked': // Backup after Remove Glassworks stopped partway: locked, appsBack false
+      await session.openUndo();
+      dispatch({ type: 'undo', patch: { depth: 'keep', tried: true, locked: true, appsBack: false } });
       return;
     case 'undo-refused': // what Backup shows for a backup undo can't restore: one with only boot
       await session.openUndo();

@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.gapBetweenShown
+import dev.glassworks.engine.vitro.ui.styleVars
 import org.json.JSONObject
 
 /**
@@ -57,9 +58,10 @@ open class StackInCardView(
         val outerPadding = if (keep.has("outer_padding")) keep.optBoolean("outer_padding") else keep.optBoolean("margin", false)
         // The inner stack's gap: `--vertical-stack-card-gap` (or the horizontal one), then `--stack-card-gap`, 8 px.
         // Each name from the stack's own card_mod first, then the enclosing cards' (inherited), then the theme's.
-        val vars = dev.glassworks.engine.vitro.theme.ThemeResolver.cardStyleForLayout(config.raw, ctx.theme.vars, ctx.theme).customProperties
+        val own = dev.glassworks.engine.vitro.theme.ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme).declarations
+        val vars = ctx.styleVars(own)
         val gapVar = listOf(if (horizontal) "horizontal-stack-card-gap" else "vertical-stack-card-gap", "stack-card-gap")
-            .firstNotNullOfOrNull { vars[it] ?: ctx.cardVars[it] ?: ctx.theme.vars[it] }
+            .firstNotNullOfOrNull { vars[it] }
         val gapCss = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f)
         val gap = ctx.px(gapCss)
         // The very stack HA's own `horizontal-stack` or `vertical-stack` is here: a hidden card leaves no gap.
