@@ -221,8 +221,8 @@ internal class LogbookDetailView(
             s != null -> MdiIcons.resolveIconName(entry.icon, HaLogbook.historicState(s, entry.state))
             else -> entry.icon ?: "mdi:puzzle"
         }
-        addView(FrameLayout(ctx.context).apply { addView(icon(name, theme.secondaryTextColor), LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER)) }, LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)))
-        addView(names(f.name, f.context, null, cutContext = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(12f) })
+        addView(FrameLayout(ctx.context).apply { addView(icon(name, theme.secondaryTextColor), LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER)) }, LinearLayout.LayoutParams(ctx.span(36f, 68f), ctx.span(0f, 32f)))
+        addView(names(f.name, f.context, null, cutContext = true), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ctx.span(68f, 80f) })
     }
 
     private fun runIcon(e: LogbookEntry) = if (e.domain == "script" || e.entityId?.startsWith("script.") == true) "mdi:script-text" else "mdi:robot"
@@ -242,10 +242,12 @@ internal class LogbookDetailView(
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = ctx.span(0f, minHeight)
         // Round the pair together so the measured row still agrees with its fractional height.
-        setPadding(ctx.px(12f), ctx.span(0f, padBlock), ctx.px(12f), ctx.span(padBlock, 2 * padBlock))
+        // Count the horizontal edges from the panel, after its 24 px inset and the whole-pixel frame.
+        val pad = ctx.span(24f, 36f)
+        setPadding(pad, ctx.span(0f, padBlock), pad, ctx.span(padBlock, 2 * padBlock))
         fill()
         if (entityId == null) return@apply
-        addView(icon(nextChevron(this), theme.secondaryTextColor), LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { leftMargin = ctx.px(12f) })
+        addView(icon(nextChevron(this), theme.secondaryTextColor), LinearLayout.LayoutParams(ctx.span(48f, 72f), ctx.span(0f, 24f)).apply { leftMargin = ctx.span(36f, 48f) })
         applyHaRipple(this, 0f, theme.dark)
         VitroAccess.role(this, A11yRole.BUTTON)
         setGuardedClickListener { onEntity(entityId) }
@@ -254,8 +256,8 @@ internal class LogbookDetailView(
     /** `.chain-row`: its 32 px node, its words, and its state over its time at the end. A caret from the row before points at the node. */
     private fun FractionalColumn.step(s: LogbookDetailWords.Step, first: Boolean) {
         val row = row(s.entityId, minHeight = 56f, padBlock = 8f) {
-            addView(node(s), LinearLayout.LayoutParams(ctx.px(32f), ctx.px(32f)))
-            addView(names(s.name, s.secondary, s.trace), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(12f) })
+            addView(node(s), LinearLayout.LayoutParams(ctx.span(36f, 68f), ctx.span(0f, 32f)))
+            addView(names(s.name, s.secondary, s.trace), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ctx.span(68f, 80f) })
             if (s.state != null || s.whenSec != null) addView(FractionalColumn(ctx.context).apply {
                 s.state?.let { line(14f, text(14f, theme.primaryTextColor, Inter.REGULAR, it, end = true)) }
                 s.whenSec?.let {
