@@ -306,6 +306,8 @@ data class ParityCase(
     val energyCompare: String? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
+    /** The release the device harness serves for this case, or the default pin. */
+    val haRelease: String? = null,
     /**
      * The case's own theme variables (`theme_vars`, #3438), HA's theme format: over its [theme]'s, as a theme named
      * after the case ([viewTheme], [themesFor]). capture.mjs has the fake HA serve the same theme while it captures the
@@ -428,6 +430,7 @@ data class ParityCase(
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
+                haRelease = o.opt("ha") as? String,
                 frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
                 themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
                     null
@@ -528,6 +531,7 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
+            ParityStrategy.energyRoute(case, root, url)?.let { return it }
             // Without a frame (the route dump), use the case's narrowest frame.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
             val now = frame?.let { ParityReference.find(root, it, case)?.now } ?: dev.glassworks.engine.vitro.VitroClock.now()

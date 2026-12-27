@@ -16,6 +16,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,11 +43,11 @@ class BigPicturesTest {
     }
 
     /** Six photos under each other, each a screen high; [scroll] px down. */
-    private fun page(limit: Long? = null, check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
+    private fun page(limit: Long? = null, session: dev.glassworks.engine.vitro.ui.VitroSession = testSession(), check: (scroll: ScrollView, rows: List<SizedPicture>) -> Unit) = Robolectric.buildActivity(Activity::class.java).also { it.get().setTheme(android.R.style.Theme_Black_NoTitleBar) }.setup().use { a ->
         // A tablet's memory: room for all of them.
         val memory = android.app.ActivityManager.MemoryInfo().apply { totalMem = 7_800 * mb }
         org.robolectric.Shadows.shadowOf(a.get().getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager).setMemoryInfo(memory)
-        val ctx = testContext(a.get(), EntityStore())
+        val ctx = testContext(a.get(), EntityStore(), session = session)
         limit?.let { ctx.session.big = BigPictures(it) }
         val column = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
         val views = List(6) { View(a.get()).also { column.addView(it, LinearLayout.LayoutParams(MATCH_PARENT, 720)) } }
@@ -84,6 +86,16 @@ class BigPicturesTest {
         assertEquals("three still show it", 2 * mb, pictures.used)
     }
 
+    /** Two cards with one plan, one of which had no memory for a small copy: that one goes on showing it in full color, so it counts for all of it. */
+    @Test fun aPlanThatOneCardKeepsCountsInFull() = page { _, rows ->
+        val pictures = BigPictures(5 * mb)
+        val plan = Bitmap.createBitmap(1024, 512, Bitmap.Config.ARGB_8888) // 2 MB
+        assertTrue(pictures.hold(rows[0], plan, dim = {}) {})
+        pictures.keep(rows[1], plan) {}
+        assertFalse("no room for a photo beside it", pictures.hold(rows[2], photo()) {})
+        assertEquals(4 * mb, pictures.used)
+    }
+
     /** A card squeezed to nothing, or hidden: its picture is asked for as before, not waited on for a size it never gets. */
     @Test fun aCardWithoutASizeLoadsAllTheSame() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val ctx = testContext(a.get(), EntityStore())
@@ -98,7 +110,8 @@ class BigPicturesTest {
     }
 
     private val large: String by lazy {
-        val photo = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        // From dark to light: a flat one would be in full color.
+        val photo = Bitmap.createBitmap(IntArray(1920 * 1080) { (it / 1920 / 5).let { c -> android.graphics.Color.rgb(c, c, 40) } }, 1920, 1080, Bitmap.Config.ARGB_8888)
         "data:image/jpeg;base64," + java.io.ByteArrayOutputStream().also { photo.compress(Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray().let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
     }
 
@@ -142,6 +155,335 @@ class BigPicturesTest {
             org.robolectric.shadows.ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         assertEquals("standing still reads nothing", before, sharp.toList())
+    }
+
+    private val planPng: String by lazy {
+        val plan = Bitmap.createBitmap(IntArray(1920 * 1080) { if (it % 1920 % 480 < 8) WALL else ROOM }, 1920, 1080, Bitmap.Config.ARGB_8888).also { it.setHasAlpha(false) }
+        "data:image/png;base64," + java.io.ByteArrayOutputStream().also { plan.compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray().let { android.util.Base64.encodeToString(it, android.util.Base64.NO_WRAP) }
+    }
+
+    private fun planSvg(ground: String) = "data:image/svg+xml;base64," + android.util.Base64.encodeToString(
+        """<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">$ground<rect x="300" y="100" width="8" height="800" fill="#c8cdd2"/></svg>""".toByteArray(), android.util.Base64.NO_WRAP,
+    )
+
+    private fun ScrollView.goTo(row: Int) {
+        scrollTo(0, row * 720)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(viewTreeObserver, "dispatchOnScrollChanged")
+    }
+
+    private fun pass(ms: Long) = repeat((ms / 50).toInt()) { org.robolectric.shadows.ShadowLooper.idleMainLooper(50, java.util.concurrent.TimeUnit.MILLISECONDS); Thread.sleep(2) }
+
+    private fun Bitmap.at() = Triple(width, config, getPixel(700, 400))
+
+    /** Room for a plan in full color, or for the two at 16 bits: the plan does without its colors while a photo is near, and both stay sharp. */
+    @Test fun aPlanGivesUpItsColorsForAPhotoAndHasThemBack() {
+        val inside = """<rect width="1920" height="1080" fill="#1e242c"/>"""
+        for (plan in listOf(planPng, planSvg(inside))) page(limit = 10 * mb) { scroll, rows ->
+            val plans = ArrayList<Bitmap>()
+            var photo: Bitmap? = null
+            rows[0].load(plan) { plans += it!! }
+            rows[4].load(large) { photo = it }
+            until { plans.isNotEmpty() && photo != null }
+            pass(1_500)
+            assertEquals("in full color, exactly", Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plans.last().at())
+            assertEquals(480, photo!!.width)
+
+            scroll.goTo(2)
+            until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 && !rows[0].picturesForTests.releasing }
+            assertEquals("the photo is sharp", 1440, photo!!.width)
+            assertEquals("and so is the plan", 1440 to Bitmap.Config.RGB_565, plans.last().run { width to config })
+            assertTrue(rows[0].picturesForTests.used <= 10 * mb)
+            val shown = plans.size
+            pass(5_000)
+            assertEquals("no room for its colors: nothing's read", shown, plans.size)
+
+            scroll.goTo(0)
+            // The page goes on moving a little: no colors yet, though there's room.
+            repeat(8) { pass(500); scroll.goTo(0) }
+            assertEquals("the photo went back", 480, photo!!.width)
+            assertEquals("not while somebody scrolls", shown, plans.size)
+            until { plans.size > shown }
+            assertEquals("its colors are back", Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plans.last().at())
+            pass(5_000)
+            assertEquals("once", shown + 1, plans.size)
+            assertTrue("none was a small copy", plans.all { it.width == 1440 })
+        }
+    }
+
+    /** A panel with 1 GB: a plan as wide as the screen is sharp in 16 bits, and stays so. */
+    @Test fun aPlanThatNeverFitsInFullColorIsSharpAllTheSame() = page(limit = 8 * mb) { _, rows ->
+        val seen = ArrayList<Bitmap>()
+        rows[0].load(planPng) { seen += it!! }
+        until { seen.lastOrNull()?.config == Bitmap.Config.RGB_565 }
+        pass(5_000)
+        assertEquals(1440 to Bitmap.Config.RGB_565, seen.last().run { width to config })
+        assertTrue("not again and again: ${seen.size}", seen.size <= 2)
+    }
+
+    /** Serves [file] now, and what it's set to later. */
+    private var file = ByteArray(0)
+    private fun served(limit: Long, check: (ScrollView, List<SizedPicture>) -> Unit) {
+        file = android.util.Base64.decode(planPng.substringAfter(','), android.util.Base64.DEFAULT)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/") { ex -> val body = file; ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
+            start()
+        }
+        try { page(limit, testSession(haBase = "http://127.0.0.1:${server.address.port}", accessToken = { "test-token" }), check) } finally { server.stop(0) }
+    }
+
+    /** What a picture of 1440 x 810 counts for, in 16 bits. */
+    private val pale = 2 * 2 * 1440L * 810
+
+    @Test fun aPageAtRestTriesAnUnknownBoxOnceMore() {
+        for (back in listOf(true, false)) page(limit = 10 * mb) { scroll, rows ->
+            val ctx = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(rows[0], "ctx")
+            var known = true
+            var missed = 0
+            val owner = SizedPicture(ctx, rows[0].view) {
+                if (known) PictureBox(1440, 720, fills = true, most = 1440) else { missed++; null }
+            }
+            var plan: Bitmap? = null
+            var photo: Bitmap? = null
+            owner.load(planPng) { plan = it }
+            rows[4].load(large) { photo = it }
+            until { plan != null && photo != null }
+            scroll.goTo(2)
+            until { photo!!.width == 1440 && plan!!.config == Bitmap.Config.RGB_565 }
+            known = false
+            scroll.goTo(0)
+            pass(3_000)
+            assertEquals(1, missed)
+            known = back
+            repeat(3) {
+                org.robolectric.shadows.ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS)
+                pass(2_000)
+            }
+            assertEquals(if (back) 1 else 2, missed)
+            assertEquals(if (back) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565, plan!!.config)
+        }
+    }
+
+    @Test fun anUnusedFullColorReadIsFreedButASharedOneStays() = page { _, rows ->
+        var shown: Bitmap? = null
+        rows[0].load(planPng) { shown = it }
+        until { shown != null }
+        var unused: Bitmap? = null
+        assertTrue(rows[0].readAgain { unused = it })
+        until { unused != null }
+        pass(500)
+        assertTrue(unused!!.isRecycled)
+        assertFalse(shown!!.isRecycled)
+    }
+
+    @Test fun aPlanCountsInFullEvenBeforeTheWorkerStarts() = page(limit = 8 * mb) { _, rows ->
+        var atDelivery = 0L
+        rows[0].load(planPng) { if (atDelivery == 0L) atDelivery = rows[0].picturesForTests.used }
+        until { atDelivery > 0 }
+        pass(500)
+        assertEquals(2 * pale, atDelivery)
+    }
+
+    @Test fun aPhotoWaitsForThePlanToReleaseItsOriginal() = page(limit = 10 * mb) { scroll, rows ->
+        val original = SizedPicture.dimmer
+        val release = CountDownLatch(1)
+        var plan: Bitmap? = null
+        var photo: Bitmap? = null
+        val pictures = rows[0].picturesForTests
+        try {
+            SizedPicture.dimmer = { if (release.await(15, TimeUnit.SECONDS)) original(it) else null }
+            rows[0].load(planPng) { plan = it }
+            rows[4].load(large) { photo = it }
+            until { plan != null && photo != null }
+            scroll.goTo(2)
+            until { pictures.releasing }
+            assertTrue(pictures.releasing)
+            assertEquals(480, photo!!.width)
+            assertEquals(2 * pale, pictures.used)
+        } finally {
+            release.countDown()
+            SizedPicture.dimmer = original
+        }
+        until { photo!!.width == 1440 }
+        assertEquals(1440, photo!!.width)
+        assertFalse(pictures.releasing)
+    }
+
+    @Test fun anInterruptedSharedSwapStillCountsTheOtherCopy() = served(10 * mb) { scroll, rows ->
+        val pictures = rows[0].picturesForTests
+        val seen = List(2) { ArrayList<Bitmap>() }
+        for (i in 0..1) rows[i].load("/plan.png") {
+            seen[i] += it!!
+            if (seen[i].size == 3) pictures.keep(rows[5], photo()) {}
+        }
+        until { seen.all { it.isNotEmpty() } }
+        var other: Bitmap? = null
+        rows[4].load(large) { other = it }
+        until { other != null }
+        scroll.goTo(2)
+        until { seen.all { it.size == 2 } && other!!.width == 1440 }
+        scroll.goTo(0)
+        until { seen.any { it.size == 3 } }
+        assertEquals(listOf(2, 3), seen.map { it.size }.sorted())
+        assertEquals(3 * pale + 2 * mb, pictures.used)
+    }
+
+    @Test fun aPngWithAnUnusedAlphaChannelStaysSharp() = page(limit = 8 * mb) { _, rows ->
+        val png = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(ROOM) }
+        val bytes = java.io.ByteArrayOutputStream().also { png.compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        assertEquals("RGBA file", 6, bytes[25].toInt())
+        var plan: Bitmap? = null
+        rows[0].load("data:image/png;base64," + android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)) { plan = it }
+        until { plan != null }
+        pass(1_000)
+        assertEquals(1440 to Bitmap.Config.RGB_565, plan!!.run { width to config })
+    }
+
+    @Test fun theFullPlanCountsUntilItsCopyArrives() = page(limit = 8 * mb) { _, rows ->
+        val dimmer = SizedPicture.dimmer
+        val release = CountDownLatch(1)
+        val pictures = rows[0].picturesForTests
+        var plan: Bitmap? = null
+        try {
+            SizedPicture.dimmer = { if (release.await(15, TimeUnit.SECONDS)) dimmer(it) else null }
+            rows[0].load(planPng) { plan = it }
+            until { pictures.releasing }
+            assertTrue(pictures.releasing)
+            assertEquals(Bitmap.Config.ARGB_8888, plan?.config)
+            assertEquals(2 * pale, pictures.used)
+        } finally {
+            release.countDown()
+            SizedPicture.dimmer = dimmer
+        }
+        until { !pictures.releasing }
+        assertEquals(Bitmap.Config.RGB_565, plan?.config)
+        assertEquals(pale, pictures.used)
+    }
+
+    /** The same plan twice, with room for it in full color but not for a copy beside it: they do without their colors together, and have them back together. */
+    @Test fun aPlanInTwoCardsIsOnePicture() = served(10 * mb) { scroll, rows ->
+        val seen = List(5) { ArrayList<Bitmap>() }
+        for (i in listOf(0, 1)) rows[i].load("/plan.png") { seen[i] += it!! }
+        until { seen[0].isNotEmpty() && seen[1].isNotEmpty() }
+        assertTrue("one picture, in full color", seen[0].last() === seen[1].last())
+        assertEquals(Bitmap.Config.ARGB_8888, seen[0].last().config)
+        rows[4].load(large) { seen[4] += it!! }
+        until { seen[4].isNotEmpty() }
+        scroll.goTo(2)
+        until { seen[4].last().width == 1440 }
+        pass(500)
+        assertEquals(listOf(1440, 1440, 1440), listOf(0, 1, 4).map { seen[it].last().width })
+        assertTrue("one copy for both", seen[0].last() === seen[1].last())
+        assertEquals(Bitmap.Config.RGB_565, seen[0].last().config)
+        assertEquals(2 * pale, rows[0].picturesForTests.used)
+        scroll.goTo(0)
+        until { seen[0].last().config == Bitmap.Config.ARGB_8888 }
+        assertTrue("both at once", seen[0].last() === seen[1].last())
+        pass(5_000)
+        assertEquals("for good: ${seen.map { it.size }}", listOf(3, 3), seen.take(2).map { it.size })
+        assertTrue(seen[0].last() === seen[1].last())
+        assertEquals(2 * pale, rows[0].picturesForTests.used)
+    }
+
+    /** No memory for the copy: the plan stays in full color, counts for all of it, and isn't asked again at once. Later it is. */
+    @Test fun aPlanThatCantGiveUpItsColorsCountsInFull() {
+        val before = SizedPicture.dimmer
+        var asked = 0
+        SizedPicture.dimmer = { asked++; null }
+        try {
+            page(limit = 10 * mb) { scroll, rows ->
+                var plan: Bitmap? = null
+                var photo: Bitmap? = null
+                rows[0].load(planPng) { plan = it }
+                rows[4].load(large) { photo = it }
+                until { plan != null && photo != null }
+                scroll.goTo(2)
+                until { asked > 0 }
+                pass(5_000)
+                assertEquals(Triple(1440, Bitmap.Config.ARGB_8888, ROOM), plan!!.at())
+                assertEquals("the photo waits for room", 480, photo!!.width)
+                assertEquals("the plan's four bytes a pixel", 2 * pale, rows[0].picturesForTests.used)
+                assertEquals("asked once", 1, asked)
+                SizedPicture.dimmer = before
+                scroll.goTo(0)
+                pass(BigPictures.TIGHT_MS + 1_000)
+                scroll.goTo(2)
+                until { plan!!.config == Bitmap.Config.RGB_565 }
+                assertEquals(1440 to Bitmap.Config.RGB_565, plan!!.run { width to config })
+            }
+        } finally {
+            SizedPicture.dimmer = before
+        }
+    }
+
+    /** The plan was replaced by a small one, or something else came in its place: the sharp one in 16 bits stays, and goes on counting. */
+    @Test fun aSmallerPictureDoesntReplaceASharpOne() = served(10 * mb) { scroll, rows ->
+        val plans = ArrayList<Bitmap>()
+        var photo: Bitmap? = null
+        rows[0].load("/plan.png") { plans += it!! }
+        rows[4].load(large) { photo = it }
+        until { plans.isNotEmpty() && photo != null }
+        scroll.goTo(2)
+        until { photo!!.width == 1440 && plans.last().config == Bitmap.Config.RGB_565 }
+        file = java.io.ByteArrayOutputStream().also { Bitmap.createScaledBitmap(plans.first().let { if (it.isRecycled) plans.last() else it }, 480, 270, false).compress(Bitmap.CompressFormat.PNG, 90, it) }.toByteArray()
+        scroll.goTo(0)
+        pass(5_000)
+        assertEquals(1440 to Bitmap.Config.RGB_565, plans.last().run { width to config })
+        assertEquals("nothing else was shown", 2, plans.size)
+        assertEquals(pale, rows[0].picturesForTests.used)
+    }
+
+    /** One plan in the page and one in a dialog over it, and one of them goes while somebody scrolls: the other doesn't get its colors in the middle of it. */
+    @Test fun thePageHasToRestThoughAPlanInADialogWentMeanwhile() { for (gone in 0..1) restsAfter(gone) }
+
+    private fun restsAfter(gone: Int) = page(limit = 10 * mb) { scroll, rows ->
+        // A window of its own has its own queue.
+        val view = View(scroll.context)
+        val dialog = android.app.Dialog(scroll.context, android.R.style.Theme_Black_NoTitleBar).apply { setContentView(view); show() }
+        org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        assertTrue(view.isAttachedToWindow)
+        view.rootView.run { measure(MeasureSpec.makeMeasureSpec(1440, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(720, MeasureSpec.EXACTLY)); layout(0, 0, 1440, 720) }
+        val ctx = org.robolectric.util.ReflectionHelpers.getField<dev.glassworks.engine.vitro.ui.VitroCardContext>(rows[0], "ctx")
+        val plans = listOf(rows[0], SizedPicture(ctx, view) { PictureBox(1440, 720, fills = true, most = 1440) })
+        val stays = 1 - gone
+        val seen = List(2) { ArrayList<Bitmap>() }
+        plans[0].load(planPng) { it?.let(seen[0]::add) }
+        plans[1].load(planSvg("<rect width=\"1920\" height=\"1080\" fill=\"#1e242c\"/>")) { it?.let(seen[1]::add) }
+        until { seen.all { it.lastOrNull()?.config == Bitmap.Config.RGB_565 } && !plans[0].picturesForTests.releasing }
+        assertEquals("no room for the colors of either", 2 * pale, plans[0].picturesForTests.used)
+        val shown = seen[stays].size
+        pass(500)
+        plans[gone].clear()
+        // Each new layout of the page, or scroll, starts the wait anew.
+        repeat(8) {
+            for (v in listOf(scroll, view)) org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(v.viewTreeObserver, "dispatchOnScrollChanged")
+            pass(500)
+        }
+        assertEquals("$gone went: not while it moves", shown, seen[stays].size)
+        until { seen[stays].size > shown }
+        assertEquals("then it does", Bitmap.Config.ARGB_8888, seen[stays].last().config)
+        dialog.dismiss()
+    }
+
+    /** A plan of another shape than its picture leaves see-through edges, so it needs its four bytes: with 1 GB there's no room for that. */
+    @Test fun aPlanWithSeeThroughEdgesStaysSmallWithOneGb() = page(limit = 8 * mb) { _, rows ->
+        val seen = ArrayList<Bitmap>()
+        rows[0].load("data:image/svg+xml;base64," + android.util.Base64.encodeToString(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1000 1000"><rect width="1000" height="1000" fill="#1e242c"/></svg>""".toByteArray(), android.util.Base64.NO_WRAP,
+        )) { seen += it!! }
+        until { seen.isNotEmpty() }
+        pass(3_000)
+        assertTrue("${seen.last().width}", seen.last().width <= 720)
+        assertTrue(seen.last().hasAlpha())
+        assertTrue("not again and again: ${seen.size}", seen.size <= 2)
+    }
+
+    /** An SVG with nothing behind its walls can't do without its full color: 16 bits have no see-through. */
+    @Test fun aSeeThroughPlanKeepsItsColors() = page(limit = 10 * mb) { _, rows ->
+        val seen = ArrayList<Bitmap>()
+        rows[0].load(planSvg("")) { seen += it!! }
+        until { seen.isNotEmpty() }
+        assertEquals(1440 to Bitmap.Config.ARGB_8888, seen.last().run { width to config })
+        assertTrue(seen.last().hasAlpha())
     }
 
     /** Large ones wait for each other, but never on every thread: an icon asked for behind twenty photos comes at once. */
@@ -203,5 +545,10 @@ class BigPicturesTest {
         assertEquals(listOf(false, false, false, true, true, true), rows.map { it.near() })
         rows[5].view.visibility = View.GONE
         assertFalse("one that doesn't show isn't near", rows[5].near())
+    }
+
+    private companion object {
+        val ROOM = 0xFF1E242C.toInt()
+        val WALL = 0xFFC8CDD2.toInt()
     }
 }

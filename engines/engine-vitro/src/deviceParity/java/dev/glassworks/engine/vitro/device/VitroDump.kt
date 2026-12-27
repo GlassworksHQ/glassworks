@@ -677,7 +677,13 @@ object VitroDump {
             emitSurfaceContent(view.panel, density, texts, charts, described)
             if (detail.isReading) dialogPending = 1
         }
-        if (panel && vv != null) {
+        if (panel && vv != null && vv.drawnDashboard() == "energy") {
+            if (!vv.header.isShown || slots(vv).isEmpty()) panelPending = 1
+            val at = screen(vv)
+            slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", vv.width).put("h", vv.height)
+                .put("type", "EnergyPanel").put("section", -1).put("island", false).put("islandIds", JSONArray()))
+            emitSurfaceContent(vv, density, texts, charts, described)
+        } else if (panel && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
                 .filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull()
                 ?.takeIf { it.isShown && it.width > 0 && it.height > 0 }

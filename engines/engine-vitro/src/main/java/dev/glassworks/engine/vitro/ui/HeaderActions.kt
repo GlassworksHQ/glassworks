@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 
 /** hui-root.ts, _renderActionItems (frontend 20261125.1). Keys also identify HA's own dropdown items. */
 internal enum class HeaderAction(val icon: String, val key: String) {
+    BACK("arrow-left", "ui.common.back"),
     NOTIFICATIONS("bell", "ui.notification_drawer.title"),
     SIDEBAR("menu", "ui.sidebar.sidebar_toggle"),
     OVERFLOW("dots-vertical", "ui.panel.lovelace.editor.menu.open"),
@@ -67,7 +68,7 @@ internal data class HeaderActions(
                     overflow += HeaderAction.REFRESH
                     overflow += HeaderAction.UNUSED
                 }
-                if (owner.header.yamlResources) overflow += HeaderAction.RELOAD
+                if (!owner.header.hasBackArrow && owner.header.yamlResources) overflow += HeaderAction.RELOAD
                 if (admin && config?.optBoolean("recovery_mode") != true) {
                     // Edit is the only item with overflow_can_promote.
                     if (overflow.isEmpty()) buttons += HeaderAction.EDIT else overflow += HeaderAction.EDIT

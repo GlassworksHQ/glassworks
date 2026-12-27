@@ -2415,13 +2415,165 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
-    /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
-    @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
-        // The test's user is an admin: the Security panel's pencil makes theirs HA's page too.
+    private fun gridMeter() {
+        server.haConfig.put("version", "2026.12.2").put("components", org.json.JSONArray().put("energy"))
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
+    }
+
+    @Test fun todaysEnergyOpensElectricityWithAnArrowEvenInFullScreen() {
+        gridMeter()
+        server.currentUser = wallUser
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        view.hideHeader = true
+        summaryTile(page, "energy").performClick()
+        awaitMain("the native Electricity view") { view.dashboard?.views?.singleOrNull()?.path == "electricity" }
+        assertEquals("$base/energy/electricity?historyBack=1&backPath=/home", host.locations.last())
+        assertTrue(view.header.isShown)
+        assertEquals("Back", view.header.navigationView?.contentDescription)
+        assertTrue(page.canGoBack)
+        assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
+        view.header.navigationView!!.performClick()
+        awaitMain("Home again") { host.locations.last() == "$base/home/overview" }
+        assertFalse(view.header.isShown)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    fun energyFillsTheSameColumnAsTheWindowGrowsAndShrinks() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        val page = readyPage(RecordingEngine(), "$base/energy?historyBack=1")
+        val frame = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().single()
+        for (width in listOf(400, 600, 360)) {
+            frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals("the same column at $width dp with an 8 dp gap on each side", width - 16, frame.content.measuredWidth)
+        }
+    }
+
+    @Test fun coldEnergyKeepsTheConnectingScreenUntilConfigArrives() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        server.holdTypes += "get_config"
+        val fb = RecordingEngine()
+        val page = page(engine(fb))
+        page.load("$base/energy?historyBack=1")
+        awaitMain("the cold start is waiting for HA") { server.commands("get_panels").isNotEmpty() }
+        val view = vitroView(page)
+        assertTrue(view.statusShowing)
+        assertTrue(fb.opens.isEmpty())
+        server.release("get_config")
+        awaitMain("Electricity is ready") { host.messages("ready").isNotEmpty() }
+        assertEquals("electricity", view.dashboard!!.views.single().path)
+        assertFalse(view.statusShowing)
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun energyBackOnColdEntryUsesTheDecodedPath() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy?historyBack&backPath=%2Fhome")
+        assertEquals("$base/energy/electricity?historyBack&backPath=%2Fhome", host.locations.last())
+        assertTrue(page.canGoBack)
+        page.goBack()
+        awaitMain("Home from cold entry") { host.locations.last() == "$base/home/overview" }
+        assertTrue(fb.opens.isEmpty())
+    }
+
+    @Test fun energyArrowResolvesRelativeBackPathsFromTheSelectedView() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy?historyBack=1&backPath=home")
+        assertEquals("$base/energy/electricity?historyBack=1&backPath=home", host.locations.last())
+        vitroView(page).header.navigationView!!.performClick()
+        awaitMain("the relative path on HA") { fb.opens.isNotEmpty() || host.locations.last() == "$base/home/overview" }
+        assertTrue("the relative path opens the bare Energy panel", fb.opens.isNotEmpty())
+        awaitMain("the selected view's sibling") { fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/energy/home", fb.fallbackPage().loads.single())
+    }
+
+    @Test fun energyArrowLeavesTheDefaultPanelToHAForAnExternalBackPath() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy/unknown?historyBack=1&backPath=%2F%2Fexample.org")
+        val view = vitroView(page)
+        assertEquals("$base/energy/electricity?historyBack=1&backPath=%2F%2Fexample.org", host.locations.last())
+        view.header.navigationView!!.performClick()
+        awaitMain("the HA root") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/", fb.fallbackPage().loads.single())
+        fb.fallbackOpen().host.onLocationChange("$base/")
+        after(1_000)
+        assertFallback(page, fb.fallbackPage())
+        fb.fallbackOpen().host.onLocationChange("$base/home/overview")
+        // HA replaced its root with Home. Taking that redirect back would put the root into Vitro's history.
+        awaitMain("the default dashboard") { host.locations.last() == "$base/home/overview" }
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(0, overviewRequests())
+    }
+
+    @Test fun energyEditOpensTheElectricitySettingsAndBackReturnsToTheSameView() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val url = "$base/energy/electricity?historyBack=1&backPath=/home"
+        val page = readyPage(fb, url)
+        val view = vitroView(page)
+        view.hideHeader = false
+        view.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT)
+        awaitMain("the Energy editor") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals("$base/config/energy/electricity?historyBack=1", fp.loads.single())
+        assertFallback(page, fp)
+        page.goBack()
+        awaitMain("Electricity again") { host.locations.last() == url && view.visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals("electricity", view.dashboard!!.views.single().path)
+    }
+
+    @Test fun aRefusedEnergyReloadLeavesNoNativeViewToReturnTo() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val url = "$base/energy/electricity?historyBack=1&backPath=/home"
+        val page = readyPage(fb, url)
+        assertEquals("electricity", vitroView(page).dashboard!!.views.single().path)
+        server.energyPrefs = null
+        page.reload()
+        awaitMain("HA takes over the refused read") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange(url)
+        after(1_000)
+        assertFallback(page, fp)
+        assertEquals(listOf(url), fp.loads.toList())
+        assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
+    }
+
+    @Test fun energySetupAndItsFirstTabRedirectStayInHomeAssistant() {
+        gridMeter()
+        server.energyPrefs = JSONObject("""{"energy_sources":[],"device_consumption":[]}""")
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        val paths = listOf("/security?historyBack=1",
-            "/energy?historyBack=1&backPath=/home")
+        page.load("/energy?historyBack=1&backPath=/home")
+        awaitMain("HA runs setup") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        fb.fallbackOpen().host.onLocationChange("$base/energy/setup?historyBack=1&backPath=/home")
+        after(1_000)
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(1, fb.fallbackPage().loads.size)
+    }
+
+    /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
+    @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
+        // The admin's Security panel has an editor. Bare Energy uses the sidebar even with a supported meter.
+        gridMeter()
+        val fb = RecordingEngine()
+        val page = homePanel(fb)
+        val paths = listOf("/security?historyBack=1", "/energy?backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
             page.load(path)

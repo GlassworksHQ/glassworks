@@ -167,6 +167,10 @@ class Catalog(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, message):
                 self.check(bad)
 
+    def test_a_numeric_id_reports_the_invalid_field(self):
+        with self.assertRaisesRegex(ValueError, "id must be"):
+            self.check(ENTRY | {"id": 123})
+
     def test_an_id_listed_twice_fails(self):
         with Repo() as repo, self.assertRaisesRegex(ValueError, "listed twice"):
             c.check_catalog({"format": 1, "shards": [ENTRY, ENTRY]}, repo.root, c.official_keys(repo.root))
