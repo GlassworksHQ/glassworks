@@ -193,4 +193,16 @@ class DashboardThemesTest {
         assertSame(a, cache.view("Child", "#123456"))
         assertEquals(ThemeResolver.resolve(catalog, true, "Page"), cache.profile)
     }
+
+    @Test fun aSheetSeesTheStacksDeclaredRadiusEvenWhenItEqualsVitrosDefault() {
+        val themes = ThemeCatalog.parse(JSONObject("""{"themes":{
+            "Page":{"card-mod-theme":"Page","card-mod-card":"ha-card { border-radius: var(--ha-card-border-radius); }"},
+            "Inner":{"primary-color":"#aa6677"}}}"""))
+        val cache = DashboardThemes(themes, false, "Page")
+        for (radius in listOf(20, 12)) {
+            val card = cache.card(cache.profile, "Inner", mapOf("ha-card-border-radius" to "${radius}px"))
+            assertEquals(radius.toFloat(), card.cardBorderRadiusDp)
+        }
+        assertEquals(0f, cache.card(cache.profile, "Inner").cardBorderRadiusDp)
+    }
 }

@@ -362,4 +362,51 @@ class CardTextColorsTest {
         assertEquals(listOf(Color.BLUE, Color.GREEN, Color.RED), root.all<StateLabelView>().map { it.label.currentTextColor })
         assertEquals(listOf(Color.BLUE, Color.CYAN), root.all<MdiIconView>().map { it.tintColor })
     }
+
+    @Test fun aFreshChildAnswerUsesItsFallbackUntilTheStackAnswers() {
+        val root = stack("""{"type":"entities","entities":[],"card_mod":{"style":"ha-card { background: {{ child }}; }"}}""")
+        val card = root.all<CardSurface>().single { it.cardType == "entities" }
+        answer("child", "ha-card { background: var(--brand, red); }")
+        assertEquals(Color.RED, card.activeCardMod.backgroundColor)
+        answer("shade", ":host { --brand: cyan; --ha-card-border-radius: 5px; }")
+        assertEquals(Color.CYAN, card.activeCardMod.backgroundColor)
+        assertEquals(5f, card.cardTheme.cardBorderRadiusDp)
+        answer("child", "ha-card { background: var(--brand, lime); }")
+        assertEquals(Color.CYAN, card.activeCardMod.backgroundColor)
+        answer("shade", "")
+        assertEquals(Color.GREEN, card.activeCardMod.backgroundColor)
+        assertEquals(12f, card.cardTheme.cardBorderRadiusDp)
+    }
+
+    @Test fun aThemedChildKeepsItsInitialSurfaceUntilTheStackChangesItsShape() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Edge":{"ha-card-border-width":"2px"}}}""")))
+        val root = stack("""{"type":"entities","theme":"Edge","entities":[]}""")
+        val card = root.all<CardSurface>().single { it.cardType == "entities" }
+        val initial = card.cardScope.theme
+        assertEquals(2f, initial.cardBorderWidthDp)
+        assertTrue(card.cardTheme === initial)
+        assertEquals(null, card.activeCardCss)
+        answer("shade", ":host { --brand: blue; }")
+        assertTrue(card.cardTheme === initial)
+        assertEquals(null, card.activeCardCss)
+        answer("shade", ":host { --ha-card-border-radius: 7px; }")
+        val applied = card.cardTheme
+        assertEquals(7f, applied.cardBorderRadiusDp)
+        answer("shade", ":host { --ha-card-border-radius: 7px; --brand: red; }")
+        assertTrue("an unrelated answer restyled the card", card.cardTheme === applied)
+    }
+
+    @Test fun aLiveMaskHidesThePagesHeaderColor() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{"ha-card-header-color":"red",
+            "primary-text-color":"#123456"}}}""")))
+        view.setUserTheme("Page", false)
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack","card_mod":{"style":":host { {{ shade }} }"},
+            "cards":[{"type":"entities","title":"Title","entities":[]}]}"""))
+        val root = view.buildCard(config, ctx.withTheme(view.headerTheme()), false)
+        assertEquals(Color.RED, root.text("Title"))
+        answer("shade", ":host { --ha-card-header-color: initial; }")
+        assertEquals(0xff123456.toInt(), root.text("Title"))
+        answer("shade", "")
+        assertEquals(Color.RED, root.text("Title"))
+    }
 }
