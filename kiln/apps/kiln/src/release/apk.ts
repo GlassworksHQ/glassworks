@@ -57,8 +57,6 @@ export type ReleaseApk =
 /** No published release of the line has an APK for the ABI. */
 export class NoRelease extends Error {}
 
-export { RELEASE_STALL_MS };
-
 /** How long to wait and how often to resume a dropped connection before offering Try again. */
 export interface ReleaseFetch {
   stallMs?: number;

@@ -24,6 +24,9 @@ internal object AppWindow {
         return true
     }
 
+    /** Android's launch picture has the app's icon in its middle (Android 12), and isn't only the window's background. */
+    val launchesWithIcon: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     /** The radius of the screen's own corners in pixels, 0 where Android doesn't say (before 12). */
     fun corner(view: View): Float {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f

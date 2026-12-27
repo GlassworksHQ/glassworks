@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.ui.Inter
 import java.lang.ref.WeakReference
 import org.json.JSONArray
@@ -92,7 +93,7 @@ internal object GroupSpeakersDialog {
         val error = HaAlert(ctx).apply { visibility = GONE }
 
         /** Half of the 16 px between two rows, which is theirs: their switches' touch targets reach that far. */
-        private val gap = ctx.px(8f)
+        private val gap = ctx.span(0f, 8f)
         private val list = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         val rows = LinkedHashMap<String, SpeakerRow>()
 
@@ -113,7 +114,7 @@ internal object GroupSpeakersDialog {
             fill(footer(cancel, apply)) {
                 addView(error, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 // 24 px under the header and over the body's end, less what's each row's own.
-                addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(24f) - gap; bottomMargin = -gap })
+                addView(list, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.span(68f, 92f) - gap; bottomMargin = -gap })
             }
             ends += ctx.store.subscribeAny { changed -> if (entityId in changed || mates.any { it in changed }) ctx.main.post { if (!released) bind() } }
             // The registry and its names: they may come after the dialog, or change while it's open.
@@ -159,8 +160,14 @@ internal object GroupSpeakersDialog {
                 val had = HashMap(rows)
                 rows.clear()
                 list.removeAllViews()
-                for (id in ids) {
+                for ((index, id) in ids.withIndex()) {
                     val row = had[id] ?: SpeakerRow(id)
+                    // The two halves of each gap belong to the switches' touch targets. The names
+                    // take whole normal lines, so only the 16 px gaps carry fractions down the list.
+                    val y = 92f + index * 16f
+                    val above = if (index == 0) gap else ctx.span(y - 8f, y)
+                    val below = if (index == ids.lastIndex) gap else ctx.span(y, y + 8f)
+                    row.setPadding(0, above, 0, below)
                     rows[id] = row
                     list.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 }
@@ -223,9 +230,8 @@ internal object GroupSpeakersDialog {
 
             init {
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, gap, 0, gap)
-                addView(icon, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)))
-                addView(parts[1], LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(ctx.px(16f), 0, ctx.px(16f), 0) })
+                addView(icon, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(0f, 24f)))
+                addView(parts[1], LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { setMargins(ctx.span(48f, 64f), 0, ctx.span(0f, 16f), 0) })
                 addView(switch, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 switch.isEnabled = id != entityId
                 if (id != entityId) switch.setGuardedClickListener { toggle(id) }
