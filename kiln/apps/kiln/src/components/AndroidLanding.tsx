@@ -28,8 +28,8 @@ function detectBuildIndex(userAgent: string, bitness?: string, platformVersion?:
   let bits: 64 | 32 | undefined;
   if (bitness === '64') bits = 64;
   else if (bitness === '32') bits = 32;
-  else if (/\b(?:arm64|aarch64|x86_64|wow64)\b/i.test(userAgent)) bits = 64;
-  else if (/\b(?:armeabi|armv7|armv8l|i686)\b/i.test(userAgent)) bits = 32;
+  else if (/\b(?:arm64|aarch64|x86_64|wow64)/i.test(userAgent)) bits = 64;
+  else if (/\b(?:armeabi|armv7|armv8l|i686)/i.test(userAgent)) bits = 32;
   const base = legacy ? 2 : 0;
   return { index: base + (bits === 32 ? 1 : 0), sure: bits !== undefined };
 }

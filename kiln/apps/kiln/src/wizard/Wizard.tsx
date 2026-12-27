@@ -39,6 +39,9 @@ export function announce(
 ): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
+    if (s.flow === 'install' && s.progress.phase === 'boot' && s.progress.overall > 0 && s.progress.overall < 0.01) {
+      return t('connect.checking.title');
+    }
     if (!milestone) return '';
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }

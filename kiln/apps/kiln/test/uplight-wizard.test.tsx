@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
 
 import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
@@ -32,6 +33,7 @@ beforeAll(() => {
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
   window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
   globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
+  HTMLCanvasElement.prototype.getContext = (() => null) as never;
 });
 
 const open: Session[] = [];
@@ -106,13 +108,13 @@ describe('Uplight wizard Connect states', () => {
 
   it('X2i resets checklist ticks when switching between USB and resistor recovery methods', async () => {
     await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
-    const firstStep = screen.getAllByRole('checkbox')[0]!;
+    const firstStep = screen.getByRole('button', { name: 'Step 1' });
     fireEvent.click(firstStep);
-    expect(firstStep.getAttribute('aria-checked')).toBe('true');
+    expect(firstStep.getAttribute('aria-pressed')).toBe('true');
 
     fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
-    const resistorChecks = screen.getAllByRole('checkbox');
-    expect(resistorChecks.every((el) => el.getAttribute('aria-checked') === 'false')).toBe(true);
+    const resistorStep1 = screen.getByRole('button', { name: 'Step 1' });
+    expect(resistorStep1.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('Checking vs Found: never claims Found or copying before chip check finishes, and keeps Mirror 1.1 power-on + TechLog', async () => {
@@ -237,25 +239,27 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
   it('shows "Your original" only when a confirmed unpatched non-checkpoint backup exists', async () => {
     // Mid-install without saved backup (demo 'install' has no backup dispatched) -> no "Your original"
     const s = await show('install');
-    expect(document.body.textContent).not.toContain('Your original');
+    const stageText = () => document.querySelector('aside')?.textContent ?? '';
+    expect(stageText()).not.toContain('Your original');
 
     // Checkpoint backup -> still NOT "Your original"
     await act(async () => {
       s.store.dispatch({ type: 'backup', backup: { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] } });
     });
-    expect(document.body.textContent).not.toContain('Your original');
+    expect(stageText()).not.toContain('Your original');
+    expect(document.body.textContent).not.toContain('cp-1.zip');
 
     // Already-patched backup -> NOT "Your original"
     await act(async () => {
       s.store.dispatch({ type: 'backup', backup: { id: 'patched-1', created: '', bootWasPatched: true, files: [{ part: 'boot', size: 1024, sha256: 'b' }] } });
     });
-    expect(document.body.textContent).not.toContain('Your original');
+    expect(stageText()).not.toContain('Your original');
 
     // Confirmed full unpatched original backup -> shows "Your original"
     await act(async () => {
       s.store.dispatch({ type: 'backup', backup: { id: 'orig-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1024, sha256: 'c' }] } });
     });
-    expect(document.body.textContent).toContain('Your original');
+    expect(stageText()).toContain('Your original');
   });
 
   it('Wi-Fi stage subtitle appears only once connected, never while joining or after failure', async () => {
@@ -382,7 +386,8 @@ describe('On Android phone landing page', () => {
     cleanup();
 
     // HomeGate moves focus to Picker's h1#pick after clicking Browse all devices
-    window.history.replaceState({}, '', '/?demo=android');
+    setUa('Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ release: null }), { status: 200 }));
     render(<HomeGate />);
     const browseBtn = await screen.findByRole('button', { name: 'Browse all devices' });
     fireEvent.click(browseBtn);

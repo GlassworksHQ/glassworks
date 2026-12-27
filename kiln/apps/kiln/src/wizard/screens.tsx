@@ -385,7 +385,7 @@ export function YourTurn({ s, session, asks, the = 'the panel' }: { s: WizardSta
     <Dialog.Root open={!!ask}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className={`sheet confirmation ${x.turnSheet}`} onEscapeKeyDown={(e) => e.preventDefault()} onPointerDownOutside={(e) => e.preventDefault()}>
+        <Dialog.Content className={`sheet confirmation ${x.turnSheet}`} onEscapeKeyDown={(e) => { e.preventDefault(); }} onPointerDownOutside={(e) => { e.preventDefault(); }}>
           {copy && <>
             <span className={x.turnEyebrow}><i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />{t('wizard.yourTurn')}</span>
             <Dialog.Title asChild><h3>{copy.title}</h3></Dialog.Title>
@@ -528,7 +528,7 @@ export function Firing({ s, session, frame }: P) {
           : t('firing.note.saved')}</span>
       </p>
 
-      {!undo && s.backupSavedThisRun && s.backup && (
+      {!undo && s.backupSavedThisRun && s.backup && !s.backup.checkpoint && (
         <div className={x.step} role="group" aria-label={t('firing.savedBackup')}>
           <BackupDownload backup={describeBackup(s.backup)} session={session} stopped />
         </div>

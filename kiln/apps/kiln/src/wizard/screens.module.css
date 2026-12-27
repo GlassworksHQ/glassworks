@@ -775,7 +775,7 @@
   }
 
   /* Tidy Connect bottom row on phones: Back left and Show me a photo right on one row, quiet time line below */
-  .connectFoot :global(.foot) {
+  section:global(.card) .connectFoot :global(.foot) {
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -783,23 +783,28 @@
     gap: 8px 16px;
   }
 
-  .connectFoot :global(.foot > .btn.back) {
+  section:global(.card) .connectFoot :global(.foot > .btn.back) {
+    order: 1;
     align-self: center;
     min-height: 36px;
+    width: auto;
+    flex: 0 0 auto;
   }
 
-  .connectFoot :global(.foot-main) {
+  section:global(.card) .connectFoot :global(.foot-main) {
     display: contents;
   }
 
-  .connectFoot :global(.foot-main > .btn.ghost.quietPhoto) {
+  section:global(.card) .connectFoot :global(.foot-main) > :global(.btn.ghost).quietPhoto {
+    order: 2;
     width: auto;
+    flex: 0 0 auto;
     margin-left: auto;
   }
 
-  .connectFoot :global(.foot-main > .usual) {
+  section:global(.card) .connectFoot :global(.foot-main > .usual) {
+    order: 3;
     flex: 0 0 100%;
-    order: 2;
   }
 
   .nums {
