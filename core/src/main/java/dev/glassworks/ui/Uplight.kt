@@ -255,6 +255,7 @@ class Uplight(context: Context) : View(context) {
             finishReveal()
             if (wash.lamp != null && prepared?.wash != wash) {
                 prepared = null
+                preparedSketch = null
                 ready = null
                 prepareFailed = false
             }
@@ -403,7 +404,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** How many bytes of pictures it keeps now (tests): the room's and the lamp's, twice as many while one color becomes another, and what's [prepare]d. */
-    internal val keeps: Int get() = listOfNotNull(light, sketch, ready, front?.baked).distinct().sumOf { it.bytes }
+    internal val keeps: Int get() = listOfNotNull(light, sketch, preparedSketch, ready, front?.baked).distinct().sumOf { it.bytes }
 
     /** How much of the lamp's line and its own light there is: it goes out where it would pass the words. The room stays. */
     var lampShows = 1f
@@ -493,6 +494,7 @@ class Uplight(context: Context) : View(context) {
         sketch = null
         baking = null
         prepared = null
+        preparedSketch = null
         ready = null
         prepareFailed = false
         failed = false
@@ -506,6 +508,8 @@ class Uplight(context: Context) : View(context) {
     private fun lightHeight() = if (stacked) cellHeight() * STACKED_HEIGHT else min(height * HEIGHT, lightWidth() * TALLEST)
 
     private var prepared: Key? = null
+    // A home can start baking before the brand's first light is finished. Its sketch must not replace the one on screen.
+    private var preparedSketch: Baked? = null
     private var ready: Baked? = null
     private var prepareFailed = false
 
@@ -522,6 +526,7 @@ class Uplight(context: Context) : View(context) {
             baking = key
         } else {
             prepared = key
+            preparedSketch = null
             prepareFailed = false
             ready = null
         }
@@ -553,6 +558,8 @@ class Uplight(context: Context) : View(context) {
             prepareFailed = false
             baking = prepared
             prepared = null
+            sketch = preparedSketch
+            preparedSketch = null
             ready?.let(::install)
             ready = null
         } else {
@@ -563,7 +570,8 @@ class Uplight(context: Context) : View(context) {
     }
 
     private fun bake(key: Key) {
-        val first = light?.fits(key) != true && sketch?.key != key
+        val first = light?.fits(key) != true && sketch?.key != key && preparedSketch?.key != key
+        val keep = store?.writer()
         bakeOn(Runnable {
             val began = SystemClock.elapsedRealtime()
             val rough = if (first) paint(key, SKETCH) else null
@@ -572,7 +580,7 @@ class Uplight(context: Context) : View(context) {
             // No memory for a sketch: none for the light either.
             val bmp = if (first && rough == null) null else paint(key, 1)
             if (bmp != null) Log.i("Glassworks", "baked a light of ${key.w}x${key.h} in ${SystemClock.elapsedRealtime() - sketched} ms, its sketch in ${if (first) sketched - began else 0} ms")
-            onMain { baked(key, bmp) }
+            onMain { baked(key, bmp, bmp != null && keep?.invoke(bmp) == true) }
         })
     }
 
@@ -580,12 +588,17 @@ class Uplight(context: Context) : View(context) {
 
     private fun sketched(rough: Baked) {
         val key = rough.key
-        if ((prepared === key || baking === key) && light?.fits(key) != true) { sketch = rough; invalidate() } else rough.recycle()
+        when {
+            light?.fits(key) == true -> rough.recycle()
+            baking === key -> { sketch = rough; invalidate() }
+            prepared === key -> preparedSketch = rough
+            else -> rough.recycle()
+        }
     }
 
-    private fun baked(key: Key, bmp: Baked?) {
-        val kept = bmp != null && store?.put(bmp) == true
+    private fun baked(key: Key, bmp: Baked?, kept: Boolean) {
         if (prepared === key) {
+            if (bmp != null) preparedSketch = null
             ready = bmp
             prepareFailed = bmp == null
         } else if (baking === key || kept && baking == key) {

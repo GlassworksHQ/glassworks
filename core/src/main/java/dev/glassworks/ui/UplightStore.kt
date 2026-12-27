@@ -15,12 +15,13 @@ import android.content.res.Configuration
 class UplightStore(context: Context) {
     private val app = context.applicationContext
     private val lights = LinkedHashMap<Uplight.Key, Uplight.Baked>(8, 0.75f, true)
+    private var generation = 0
 
     var open = false
         set(v) {
             if (field == v) return
             field = v
-            if (v) app.registerComponentCallbacks(memory) else { app.unregisterComponentCallbacks(memory); lights.clear() }
+            if (v) app.registerComponentCallbacks(memory) else { app.unregisterComponentCallbacks(memory); clear() }
         }
 
     /** How many bytes of pictures it keeps (tests). */
@@ -28,9 +29,21 @@ class UplightStore(context: Context) {
 
     internal operator fun get(key: Uplight.Key): Uplight.Baked? = lights[key]
 
-    /** Whether it keeps [light] now. The one it has of the same kind stays: a lamp may be showing it. */
-    internal fun put(light: Uplight.Baked): Boolean {
-        if (!open || light.key in lights || light.bytes > MOST_BYTES) return false
+    /** Let a job finish after a page left, but never refill the store after closing settings or a memory warning. */
+    internal fun writer(): ((Uplight.Baked) -> Boolean)? {
+        if (!open) return null
+        val started = generation
+        return { light -> generation == started && put(light) }
+    }
+
+    private fun clear() {
+        generation++
+        lights.clear()
+    }
+
+    /** The light it has of the same kind stays: a lamp may be showing it. */
+    private fun put(light: Uplight.Baked): Boolean {
+        if (light.key in lights || light.bytes > MOST_BYTES) return false
         lights[light.key] = light
         val oldest = lights.values.iterator()
         var bytes = keeps
@@ -40,9 +53,9 @@ class UplightStore(context: Context) {
     }
 
     private val memory = object : ComponentCallbacks2 {
-        override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) lights.clear() }
+        override fun onTrimMemory(level: Int) { if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) clear() }
         override fun onConfigurationChanged(newConfig: Configuration) {}
-        @Deprecated("Deprecated in Java") override fun onLowMemory() = lights.clear()
+        @Deprecated("Deprecated in Java") override fun onLowMemory() = clear()
     }
 
     companion object {

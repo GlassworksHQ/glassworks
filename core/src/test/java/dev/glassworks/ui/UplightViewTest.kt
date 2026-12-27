@@ -251,6 +251,71 @@ class UplightViewTest {
 
     private val page = UplightMath.Wash(1000f, 330f, 42f, listOf(UplightMath.Layer(0f, 0f, 500f, 360f, .7f, 0xff38bdf8.toInt())), LampLight.GLASSWORKS, UplightMath.Level(.36f, .3f))
 
+    @Test fun theFirstFrameCanUseASketchPreparedBeforeIt() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 200, 100)
+        val brand = UplightMath.setup(200f, 100f)
+        view.lamp(brand, 50f, 100f, 0f)
+        val (seen, pictures) = view.watch(200)
+        view.prepare(brand)
+        assertEquals(2, pictures.size)
+        assertSame(pictures.first(), seen.single()!!.bitmap)
+        assertSame(pictures.last(), view.frame()!!.bitmap)
+    }
+
+    @Test fun preparingHomeDoesNotHideTheSketchThatIsOnScreen() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 200, 100)
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        val brand = UplightMath.setup(200f, 100f)
+        val home = UplightMath.setup(200f, 100f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt()))
+        view.lamp(brand, 50f, 100f, 0f)
+        assertNull(view.frame())
+        view.prepare(home)
+        // Let the next light finish while the foreground has only a sketch.
+        var prepared = false
+        Uplight.picture = { w, h, bytes ->
+            if (w >= 200 && !prepared) {
+                prepared = true
+                val sketch = view.frame()!!
+                jobs[1].run()
+                assertEquals(sketch, view.frame())
+            }
+            picture(w, h, bytes)
+        }
+        jobs[0].run()
+        assertTrue(prepared)
+        view.lamp(home, 50f, 100f, 0f)
+        assertTrue(view.frame() != null)
+        assertEquals(2, jobs.size)
+    }
+
+    @Test fun clearingTheStoreAlsoForgetsLightsStillBeingBaked() {
+        val app = RuntimeEnvironment.getApplication()
+        val store = UplightStore(app).apply { open = true }
+        val view = Uplight(app).apply { this.store = store; layout(0, 0, 1440, 720); lamp(page, 700f, 600f, 200f) }
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        fun leavePage() {
+            assertNull(view.frame())
+            view.release()
+        }
+        leavePage()
+        app.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        jobs.removeAt(0).run()
+        assertEquals(0, store.keeps)
+        leavePage()
+        store.open = false
+        store.open = true
+        jobs.removeAt(0).run()
+        assertEquals(0, store.keeps)
+        leavePage()
+        jobs.single().run()
+        assertTrue(store.keeps > 0)
+        store.open = false
+    }
+
     @Test fun backOnAPageItsLightIsThereInTheFirstFrame() {
         val app = RuntimeEnvironment.getApplication()
         val store = UplightStore(app).apply { open = true }
