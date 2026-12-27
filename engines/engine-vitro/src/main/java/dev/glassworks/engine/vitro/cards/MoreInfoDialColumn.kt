@@ -41,6 +41,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     private val gapAbove: View
     private val gapBelow: View
     private val stepsMargin = ctx.px(10f)
+    // The single-target dialogs wait for a service answer outside the optimistic entity store.
+    private var pendingTarget: DialTarget? = null
     private val pending = HashMap<HaControlSelectMenu, Pick>()
     private var released = false
     private var pickedVersion = -1L
@@ -69,7 +71,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             bottomMargin = stepsMargin
         })
         dial.refresh = {
-            bind(ctx.store[entityId])
+            live(dial)?.let(::bind)
+            dial.discardOutOfRangeSteps()
         }
         dial.currentVersion = { ctx.store.deliveredVersion(entityId) }
         frames += Triple(frame, dial, steps)
@@ -102,12 +105,14 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         val nextUnit = ThermostatCardView.temperatureUnit(ctx)
         if (unit != nextUnit) {
             unit = nextUnit
+            pendingTarget?.unitChanged()
             frames.forEach { (_, dial) -> if (!dial.humidifier) dial.changeUnit(unit) }
         }
         visibility = if (state == null) GONE else VISIBLE
         if (state == null) {
             HaSelectMenuBox.closeOptionsUnder(this)
             frames.forEach { (_, dial) -> dial.clearControl() }
+            pendingTarget?.reset()
             onMissing()
         } else {
             show(state)
@@ -122,12 +127,10 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         }
     }
 
-    protected open fun onMissing() {}
-
     /** Check the live store even when its posted bind has not arrived yet. */
     protected fun live(dial: ThermostatDialView): EntityState? {
         if (released) return null
-        val state = ctx.store[entityId]
+        val state = ctx.store[entityId]?.takeUnless { pendingTarget?.handsOff(it) == true }
         if (state == null || !dial.humidifier && unit != ThermostatCardView.temperatureUnit(ctx)) {
             bind(state)
             return null
@@ -147,6 +150,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         if (released) return
         frames.forEach { (_, dial) -> dial.finishEdits() }
         released = true
+        pendingTarget?.reset()
         clearPicks()
     }
 
@@ -183,7 +187,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         menu.onPick = choose@{ value ->
             if (released) return@choose
             val (s, version) = ctx.store.stateWithVersion(entityId)
-            if (s == null) return@choose
+            if (s == null || pendingTarget?.handsOff(s) == true) return@choose
             val fresh = syncPicks(version)
             if (s.state == "unavailable" || (picked(menu) ?: current(s)) == value || !offered(s, value)) {
                 if (fresh) bind(s)
@@ -228,34 +232,27 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             reported = null
         }
 
-        private fun live(): EntityState? {
-            val state = ctx.store[entityId]
-            if (state == null || presenter.handOff(entityId, state) != null) {
-                reset()
-                dial.clearControl()
-                return null
-            }
-            return state
+        fun handsOff(s: EntityState) = presenter.handOff(entityId, s) != null
+
+        fun unitChanged() {
+            if (!dial.humidifier) reset()
         }
 
         init {
-            dial.refresh = {
-                // Detach flushes real presses, even when the sheet has already released this binding.
-                live()?.let { show(it) }
-                dial.discardOutOfRangeSteps()
-            }
+            pendingTarget = this
             dial.onCommit = commit@{ next ->
-                val s = live() ?: return@commit
+                val s = live(dial) ?: return@commit
                 if (s.state == "unavailable" || read(s) == null || next !in limits(s)) {
-                    show(s)
+                    bind(s)
                     return@commit
                 }
                 val value: Number = if (next % 1.0 == 0.0) next.toInt() else next
                 val data = JSONObject().put("entity_id", entityId).put(attribute, value)
+                reported = s
                 latest = next
                 sync.run({ answer ->
                     // A canceled drag restores the bound target. A key release compares against it.
-                    if (guarded) show(s)
+                    bind(s)
                     ctx.callServiceThen(s.domain, service, data, null, answer)
                 }) {
                     latest = null
@@ -268,13 +265,13 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             val target = read(s)?.toDouble()?.takeUnless { s.state == "unavailable" }
             if (target == null) sync.reset()
             // Rebinding the same state (clock tick or menu pick) is not a report from Home Assistant.
-            if (target == null || s !== reported && sync.synced) latest = null
+            if (target == null || s !== reported && (!guarded || sync.synced)) latest = null
             if (!guarded && s !== reported) dial.followReport(target)
             reported = s
             dial.sliderDescription = if (guarded && target != null) { number ->
                 HaDisplay.attributeName(s, attribute) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())
             } else null
-            return if (guarded) latest ?: target else target
+            return latest ?: target
         }
     }
 

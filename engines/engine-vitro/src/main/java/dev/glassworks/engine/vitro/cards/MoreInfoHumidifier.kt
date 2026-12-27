@@ -67,13 +67,11 @@ private class MoreInfoHumidifierView(ctx: VitroCardContext, entityId: String) : 
     private fun limits(s: EntityState) = ((s.attributes["min_humidity"] as? Number)?.toDouble() ?: 0.0)..
         ((s.attributes["max_humidity"] as? Number)?.toDouble() ?: 100.0)
 
-    override fun onMissing() = target.reset()
-
     init {
         current.addView(reading.root, LayoutParams(0, WRAP_CONTENT, 1f))
         addDial(dial, steps)
         addMenus(power, mode)
-        pick(power, { it.state }) { value, _ -> if (value == "on") "turn_on" else "turn_off" }
+        pick(power, { it.state }, offered = { _, value -> value == "on" || value == "off" }) { value, _ -> if (value == "on") "turn_on" else "turn_off" }
         pick(mode, { it.attributes["mode"] }, offered = { s, value ->
             s.supports(MoreInfoHumidifierPresenter.MODES) && value in MoreInfoSheetLists.list(s, "available_modes")
         }) { value, data ->
