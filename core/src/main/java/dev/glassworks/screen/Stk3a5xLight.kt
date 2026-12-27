@@ -7,6 +7,7 @@ package dev.glassworks.screen
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import androidx.annotation.RequiresApi
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
@@ -15,6 +16,7 @@ import kotlin.concurrent.thread
  * cycle plus scheduling time, then ask the input driver for its current reading once.
  * Only opt in on frames where ABS_MISC reports lux directly.
  */
+@RequiresApi(26)
 class Stk3a5xLight internal constructor(
     private val ambient: LightSource,
     private val read: () -> Float?,
