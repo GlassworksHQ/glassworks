@@ -1,0 +1,519 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.os.Handler
+import android.view.View
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * One picture of a card, shown in [view], read at the size it's drawn at once that's known: after the first layout, and in a card
+ * within a screen of what's seen. One farther down shows a copy as small as before until the page comes near it, and one whose box grows keeps
+ * what it shows until the sharper one is there. [box] says what it's drawn in now, null while that isn't known.
+ */
+internal class SizedPicture(
+    private val ctx: VitroCardContext,
+    val view: View,
+    private val public: Boolean = false,
+    private val box: () -> PictureBox?,
+) : View.OnLayoutChangeListener, View.OnAttachStateChangeListener {
+    private val pictures get() = ctx.session.bigPictures(ctx.context)
+    internal val picturesForTests: BigPictures get() = pictures
+    private var url: String? = null
+    private var show: ((Bitmap?) -> Unit)? = null
+    private var refused: () -> Unit = {}
+    private var asked = 0
+    private var first: (() -> Unit)? = null
+
+    /** The long side of what's shown, and the picture's own size, px. */
+    private var shown = 0
+    private var natural: Pair<Int, Int>? = null
+
+    /** For an SVG, which can be drawn at any size: how many times as wide as high it is, the size of the one shown, and the last asked for. */
+    private var svg: Float? = null
+    private var size: Pair<Int, Int>? = null
+    private var tried: Pair<Int, Int>? = null
+
+    /** A filtered PNG belongs to one box. Wait for a resize to settle before replacing it. */
+    private var plan = false
+    private var resizing = false
+    private val resized = Runnable {
+        resizing = false
+        if (view.isAttachedToWindow && wants()) whenDue()
+    }
+
+    /** The usual copy can stand in for a filtered PNG. Retry once for this size, after the last trim. */
+    private var retryFor: Pair<Int, Int>? = null
+    private val retryPlan = object : Runnable {
+        override fun run() {
+            if (retryFor != tried) return
+            if (PlanPng.cooling) {
+                ctx.main.postAtTime(this, PlanPng.waitUntil)
+                return
+            }
+            tried = null
+            if (view.isAttachedToWindow && wants()) whenDue()
+        }
+    }
+
+    private fun deferPlan(target: Pair<Int, Int>) {
+        tried = target
+        if (retryFor == target) return
+        retryFor = target
+        ctx.main.removeCallbacks(retryPlan)
+        if (PlanPng.cooling) ctx.main.postAtTime(retryPlan, PlanPng.waitUntil)
+        else ctx.main.postDelayed(retryPlan, BigPictures.TIGHT_MS)
+    }
+
+    /** How many bytes a pixel of a sharp one takes at least: 4 for one that's see-through in parts, 2 for the rest, a flat one too ([PictureColors.canDim]). */
+    private var least = 2
+
+    /** It gave up its full color for want of room. */
+    private var dull = false
+
+    /** Loaded in 16-bit while off-screen or tight; eligible to upgrade to full color once budget allows. */
+    private var pale = false
+
+    /** Counts what's shown and what's on its way to be, so a small copy that comes late isn't shown over a sharp one. */
+    private var step = 0
+
+    /** The large one it holds, if it does. */
+    private var held: Bitmap? = null
+
+    /** Still shown while the small copy is made. A quick return cancels the swap without another decode. */
+    private var shrinking: Bitmap? = null
+
+    /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
+    fun load(url: String, refused: () -> Unit = {}, done: (Bitmap?) -> Unit) {
+        val ask = ++asked
+        this.url = url
+        show = done
+        this.refused = refused
+        shown = 0
+        natural = null
+        plan = false
+        svg = null
+        tried = null
+        held = null
+        shrinking = null
+        dull = false
+        pale = false
+        pictures.drop(this)
+        unlisten()
+        view.addOnLayoutChangeListener(this)
+        view.addOnAttachStateChangeListener(this)
+        val go = { if (ask == asked) begin(ask) }
+        // A card being built has no size yet: the layout in the same frame gives it one. One that has none after it (squeezed away)
+        // loads as before.
+        fun waits() = view.isAttachedToWindow && !view.isLaidOut
+        if (view.isLaidOut) go() else if (waits()) first = go else ctx.main.post { if (waits()) first = go else go() }
+    }
+
+    /** Shows nothing more, and lets go of what it holds. */
+    fun clear() {
+        asked++
+        url = null
+        show = null
+        first = null
+        held = null
+        shrinking = null
+        SharpPictures.forget(this)
+        unlisten()
+        pictures.drop(this)
+    }
+
+    private fun unlisten() {
+        ctx.main.removeCallbacks(retryPlan)
+        retryFor = null
+        ctx.main.removeCallbacks(resized)
+        resizing = false
+        view.removeOnLayoutChangeListener(this)
+        view.removeOnAttachStateChangeListener(this)
+    }
+
+    private fun wantsFull(at: PictureBox): Boolean {
+        val fullBytes = svg?.let { ratio ->
+            val (w, h) = at.drawn(ratio) ?: return false
+            4L * w * h
+        } ?: natural?.let { (w, h) ->
+            val long = at.longSide(w, h).toLong()
+            if (long <= 0L) return false
+            4L * long * long * min(w, h) / max(w, h)
+        } ?: run {
+            val estW = min(at.width, at.most).coerceAtLeast(1).toLong()
+            val estH = if (at.height > 0) min(at.height, at.most).coerceAtLeast(1).toLong() else max(1L, estW * 9 / 16)
+            val estPx = if (at.maxPixels > 0) min(estW * estH, at.maxPixels.toLong()) else estW * estH
+            4L * estPx
+        }
+        return pictures.wantsFull(this, fullBytes)
+    }
+
+    private fun usualLong(bitmap: Bitmap? = null): Int {
+        if (svg != null) return VitroCardContext.MAX_IMAGE_DIM
+        val own = natural?.let { (w, h) -> max(w, h) } ?: bitmap?.let { max(it.width, it.height) } ?: return VitroCardContext.MAX_IMAGE_DIM
+        return own / ImageBody.sampleOf(own, VitroCardContext.MAX_IMAGE_DIM)
+    }
+
+    /** Whether [bitmap] holds bytes above the usual small copy (larger dimensions or full color past [ImageBody.FEW_PX]). */
+    private fun isBig(bitmap: Bitmap, fullRequested: Boolean): Boolean {
+        val isPlan = VitroImageCache.isPlan(bitmap)
+        if (isPlan && !VitroImageCache.deferred(bitmap) && max(bitmap.width, bitmap.height) <= PlanPng.MAX_THUMB) return false
+        val ratio = VitroImageCache.drawnRatio(bitmap) ?: svg
+        if (ratio != null) return max(bitmap.width, bitmap.height) > VitroCardContext.MAX_IMAGE_DIM
+        val (nw, nh) = VitroImageCache.naturalSize(bitmap) ?: natural ?: (bitmap.width to bitmap.height)
+        val usual = max(nw, nh) / ImageBody.sampleOf(max(nw, nh), VitroCardContext.MAX_IMAGE_DIM)
+        if (max(bitmap.width, bitmap.height) > usual) return true
+        return fullRequested && bitmap.config == Bitmap.Config.ARGB_8888 && !bitmap.hasAlpha() && nw.toLong() * nh > ImageBody.FEW_PX
+    }
+
+    private fun begin(ask: Int) {
+        val url = url ?: return
+        val at = if ((near() || (!view.isAttachedToWindow && view.isLaidOut)) && !isCamera(url)) box() else null
+        val full = when {
+            at != null -> wantsFull(at)
+            !view.isAttachedToWindow && !isCamera(url) -> pictures.wantsFull(this, 4L * VitroCardContext.MAX_IMAGE_DIM * VitroCardContext.MAX_IMAGE_DIM)
+            else -> false
+        }
+        ctx.loadImage(url, view, public = public, fullColor = full, box = at, refused = { if (ask == asked && shown == 0) refused() }) { got(ask, it, full) }
+    }
+
+    private fun got(ask: Int, bitmap: Bitmap?, fullRequested: Boolean) {
+        if (ask != asked) return
+        // Freed while it was on its way here, as the last card that had it let it go: read again.
+        if (bitmap?.isRecycled == true) return begin(ask)
+        if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
+        val deferred = VitroImageCache.deferred(bitmap)
+        if (deferred && shown > 0) {
+            // A resize can wait. Never replace the good thumbnail with the fallback.
+            planSize(box())?.let(::deferPlan)
+            return
+        }
+        svg = VitroImageCache.drawnRatio(bitmap)
+        natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
+        val big = isBig(bitmap, fullRequested)
+        pale = !fullRequested && bitmap.config == Bitmap.Config.RGB_565
+        if (!view.isAttachedToWindow) {
+            plan = VitroImageCache.isPlan(bitmap)
+            put(bitmap, big)
+            held = bitmap.takeIf { big }
+            return
+        }
+        if (big && shown > 0 && pictures.tight) return pictures.await(this)
+        dull = false
+        if (big && !hold(bitmap)) return small(bitmap)
+        if (!big && held != null) pictures.drop(this)
+        plan = VitroImageCache.isPlan(bitmap)
+        put(bitmap, big)
+        held = bitmap.takeIf { big }
+        if (deferred) {
+            size = null
+            planSize(box())?.let(::deferPlan)
+        } else {
+            ctx.main.removeCallbacks(retryPlan)
+            retryFor = null
+        }
+        if (wants()) whenDue()
+    }
+
+    private fun planSize(at: PictureBox?) = if (plan) natural?.let { PlanPng.size(at, it.first, it.second) } else null
+
+    private fun hold(bitmap: Bitmap): Boolean = pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null) { small(bitmap) }
+
+    /** Shows a copy of [bitmap] in 16 bits, once that's made: there's no room for its full color. */
+    private fun dim(bitmap: Bitmap) {
+        val ask = asked
+        // Not while the one that asked is still counting what it holds, or before this one is shown itself ([got]).
+        ctx.main.post {
+            if (ask != asked || held !== bitmap) return@post
+            val turn = ++step
+            pictures.copying(bitmap)
+            dimmed(bitmap, ctx.main) { copy ->
+                val due = ask == asked && turn == step && held === bitmap
+                if (due && copy != null) {
+                    svg?.let { VitroImageCache.recordDrawn(copy, it) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
+                    val stillBig = isBig(copy, fullRequested = false)
+                    held = copy.takeIf { stillBig }
+                    dull = true
+                    put(copy, stillBig)
+                    if (stillBig) pictures.dimmed(this, copy) { small(copy) } else pictures.drop(this)
+                } else if (due) {
+                    pictures.keep(this, bitmap, dim = { dim(bitmap) }) { small(bitmap) }
+                }
+                pictures.copiedFrom(bitmap, view)
+                due && copy != null
+            }
+        }
+    }
+
+    /**
+     * Reads, or draws, it in full color again, what's shown staying until then, and hands it to [done]: null for one that didn't come, or is
+     * smaller than what's shown. False when that can't be now.
+     */
+    fun readAgain(done: (Bitmap?) -> Unit): Boolean {
+        val url = url ?: return false
+        val at = box() ?: return false
+        val ask = asked
+        // BigPictures owns the one retry, including when a card leaves while this is on its way.
+        ctx.loadImage(url, public = public, fullColor = true, box = at) { full ->
+            try {
+                if (ask == asked) done(full?.takeIf { !it.isRecycled && PictureColors.canDim(it) && max(it.width, it.height) >= shown })
+            } finally {
+                if (full != null && !full.isRecycled && isBig(full, fullRequested = true)) {
+                    SharpPictures.unused(full, view)
+                }
+            }
+        }
+        return true
+    }
+
+    /** [full] is what it shows in 16 bits. */
+    fun brightened(full: Bitmap) = got(asked, full, fullRequested = true)
+
+    private fun put(bitmap: Bitmap, big: Boolean) {
+        step++
+        shrinking = null
+        shown = max(bitmap.width, bitmap.height)
+        size = bitmap.width to bitmap.height
+        least = if (bitmap.config == Bitmap.Config.ARGB_8888 && bitmap.hasAlpha()) 4 else 2
+        show?.invoke(bitmap)
+        SharpPictures.shows(this, bitmap.takeIf { big })
+    }
+
+    /** Is sharp once there's reason and room for it: at once, or as the page comes near. */
+    private fun whenDue() { if (due()) sharpen() else pictures.await(this) }
+
+    /** Whether to read it sharp now: it's near, its box needs it, and it would stay. */
+    fun due(): Boolean {
+        if (!near() || !wants()) return false
+        shrinking?.let { return pictures.fits(this, it.allocationByteCount.toLong(), it) }
+        svg?.let { ratio ->
+            val (w, h) = box()?.drawn(ratio) ?: return false
+            return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, least.toLong() * w * h)
+        }
+        val (w, h) = natural ?: return false
+        if (plan && PlanPng.size(box(), w, h) != null) return !pictures.tight
+        val long = (box() ?: return false).longSide(w, h).toLong()
+        return pictures.fits(this, long * long * min(w, h) / max(w, h) * least * 101 / 100)
+    }
+
+    /** The key the usual, small picture of this address is cached under, as [VitroCardContext.loadImage] has it; null for one it doesn't cache there. */
+    private fun smallKey(): String? = url?.trim()?.takeUnless {
+        it.startsWith("data:", ignoreCase = true) || MediaSourceResolver.isMediaSource(it) || VitroCardContext.isLive(it)
+    }?.let(ctx::absoluteUrl)
+
+    /**
+     * Shows a copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. The one the
+     * cache still has, else a new one, which goes there: twenty photos were in memory twice as small ones (S1, 2026-12-25). Made off the
+     * main thread, as this runs while somebody scrolls. The outgoing picture counts until the swap and its last frame.
+     */
+    private fun small(bitmap: Bitmap) {
+        shrinking = bitmap.takeIf { held === it }
+        held = null
+        tried = null
+        // One made of 16 bits is for this card alone, not for the cache.
+        val pale = dull
+        val key = smallKey()
+        val generation = VitroImageCache.generation
+        val trim = VitroImageCache.trimEpoch
+        val usual = usualLong(bitmap)
+        key?.let(VitroImageCache::getBitmap)?.takeIf { max(it.width, it.height) <= usual && it.allocationByteCount < bitmap.allocationByteCount }?.let { cached ->
+            // Not while the one that asked is still counting what it holds ([BigPictures.hold]).
+            val (ask, turn) = asked to ++step
+            postCopy(bitmap) {
+                if (stillSmall(ask, turn)) {
+                    dull = false
+                    put(cached, false)
+                }
+            }
+            pictures.copying(bitmap)
+            pictures.await(this)
+            return
+        }
+        val ratio = svg
+        val scale = usual.toFloat() / max(bitmap.width, bitmap.height)
+        if (shrinking == null) shown = (max(bitmap.width, bitmap.height) * min(1f, scale)).toInt()
+        val ask = asked
+        val turn = ++step
+        // Ahead of what's being loaded: until it's there the large one is still held.
+        ImagePool.runFirst {
+            // A rejected resize must wake the same waiters as one that ran out of memory.
+            val copy = runCatching {
+                if (scale >= 1f) dimmer(bitmap)
+                else shrink(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()))
+            }.getOrNull()
+            postCopy(bitmap) {
+                // Unless another picture, or this one sharp again, came first.
+                if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
+                if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
+                if (stillSmall(ask, turn)) {
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h, plan) }
+                    if (copy != null) dull = false
+                    put(copy ?: bitmap, copy == null)
+                    if (copy == null) {
+                        held = bitmap
+                        pictures.keep(this, bitmap) { small(bitmap) }
+                    }
+                }
+            }
+        }
+        // Register only once queued. Neither the swap nor recycling can run until this main-thread call returns.
+        pictures.copying(bitmap)
+        pictures.await(this)
+    }
+
+    private inline fun postCopy(bitmap: Bitmap, crossinline swap: () -> Unit) {
+        ctx.main.post {
+            try {
+                swap()
+            } finally {
+                pictures.copiedFrom(bitmap, view)
+            }
+        }
+    }
+
+    /** The copy can arrive after a scroll back but before the next look. Reclaim the original while it's still shown. */
+    private fun stillSmall(ask: Int, turn: Int): Boolean {
+        if (ask != asked || turn != step) return false
+        if (shrinking != null && away() == 0 && due()) sharpen()
+        return turn == step
+    }
+
+    /** Whether its box needs a sharper copy than the one shown. */
+    private fun wants(): Boolean {
+        val (w, h) = natural ?: return false
+        if (shown == 0 || isCamera(url ?: return false)) return false
+        svg?.let { ratio ->
+            val target = box()?.drawn(ratio) ?: return false
+            // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
+            return if (shrinking != null) target == size else target != size && target != tried
+        }
+        val at = box() ?: return false
+        if (plan) {
+            if (resizing) return false
+            PlanPng.size(at, w, h)?.let { return shrinking == null && it != size && it != tried }
+        }
+        val want = if (at.maxPixels > 0) {
+            val bpp = if (least == 4 || wantsFull(at)) 4 else 2
+            ImageBody.decodedLongSide(w, h, VitroCardContext.MAX_IMAGE_DIM, at, bpp)
+        } else {
+            at.longSide(w, h)
+        }
+        val usual = usualLong()
+        if (shrinking == null && pale && !dull && w.toLong() * h > ImageBody.FEW_PX && wantsFull(at)) return true
+        return want > if (shrinking != null) usual else shown + 2
+    }
+
+    /** Reads it at its size now, what's shown staying until it's there. */
+    fun sharpen() {
+        val url = url ?: return
+        val at = box() ?: return
+        if (!wants()) return
+        shrinking?.let { bitmap ->
+            if (hold(bitmap)) {
+                step++
+                shrinking = null
+                held = bitmap
+                if (dull) pictures.dimmed(this, bitmap) { small(bitmap) }
+            } else pictures.await(this)
+            return
+        }
+        val ask = asked
+        val target = svg?.let(at::drawn) ?: planSize(at)
+        tried = target
+        val full = wantsFull(at)
+        ctx.loadImage(url, view, public = public, fullColor = full, box = at) { sharper ->
+            if (ask != asked) return@loadImage
+            if (plan && (resizing || at != box())) {
+                if (sharper != null && !sharper.isRecycled && isBig(sharper, full)) {
+                    SharpPictures.unused(sharper, view)
+                }
+                if (tried === target) tried = null
+                if (!resizing && wants()) whenDue()
+                return@loadImage
+            }
+            if (sharper != null) {
+                if (target != null || max(sharper.width, sharper.height) > shown || (pale && sharper.config == Bitmap.Config.ARGB_8888)) {
+                    got(ask, sharper, full)
+                }
+            } else if (!plan && target != null && tried === target) {
+                // Only this attempt failed. Wait for a scroll or layout, as for a small photo.
+                tried = null
+                if (view.isAttachedToWindow && wants()) pictures.await(this)
+            }
+        }
+    }
+
+    /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */
+    private fun isCamera(url: String) = VitroCardContext.isLive(url) || "/api/camera_proxy" in url
+
+    /** How far off screen, px down or up, 0 for one that's on it; the farthest for one that isn't shown. */
+    fun away(): Int {
+        if (!view.isAttachedToWindow || !view.isShown) return Int.MAX_VALUE
+        val at = IntArray(2).also(view::getLocationInWindow)
+        val window = Rect(0, 0, view.rootView.width, view.rootView.height)
+        return max(0, max(at[1] - window.bottom, -(at[1] + view.height)) + 1)
+    }
+
+    /** Farther off screen than [near], by half a screen: one at the edge doesn't come and go. */
+    fun leftBehind(): Boolean = away() > view.rootView.height * 3 / 2
+
+    /** On screen, or within one screen of it. */
+    fun near(): Boolean = away() <= view.rootView.height + 1
+
+    /** A card that left the page (its view rebuilt) counts for nothing there, and isn't kept for its picture. */
+    override fun onViewDetachedFromWindow(v: View) = pictures.drop(this)
+
+    /** Back on the page: it counts again. */
+    override fun onViewAttachedToWindow(v: View) {
+        val bitmap = held
+        if (bitmap != null) {
+            if (!hold(bitmap)) small(bitmap)
+            else {
+                if (dull) pictures.dimmed(this, bitmap) { small(bitmap) }
+                if (wants()) whenDue()
+            }
+        } else if (wants()) whenDue()
+    }
+
+    override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+        first?.let { first = null; it(); return }
+        if (r - l == or - ol && b - t == ob - ot) return
+        if (plan) {
+            resizing = true
+            ctx.main.removeCallbacks(resized)
+            ctx.main.postDelayed(resized, 150L)
+        } else if (wants()) whenDue()
+    }
+
+    companion object {
+        /** The copies in 16 bits by the picture they're of, so that cards with the same picture share one, and who waits for one. Main thread. */
+        private val DIMMED = java.util.WeakHashMap<Bitmap, java.lang.ref.WeakReference<Bitmap>>()
+        private val DIMMING = java.util.IdentityHashMap<Bitmap, MutableList<(Bitmap?) -> Boolean>>()
+
+        /** Makes a copy in 16 bits, or a test's stand-in. */
+        internal var dimmer: (Bitmap) -> Bitmap? = PictureColors::dimmed
+
+        /** Hands the copy of [bitmap] in 16 bits to [done], null when there's no memory for it. [done] says whether it took it; one nobody did is freed. */
+        private fun dimmed(bitmap: Bitmap, main: Handler, done: (Bitmap?) -> Boolean) {
+            DIMMED[bitmap]?.get()?.takeIf { !it.isRecycled }?.let { done(it); return }
+            DIMMING[bitmap]?.let { it += done; return }
+            DIMMING[bitmap] = mutableListOf(done)
+            ImagePool.runFirst {
+                val copy = try { if (bitmap.isRecycled) null else dimmer(bitmap) } catch (_: OutOfMemoryError) { null }
+                main.post {
+                    val taken = DIMMING.remove(bitmap).orEmpty().count { it(copy) }
+                    if (copy != null && taken > 0) DIMMED[bitmap] = java.lang.ref.WeakReference(copy) else copy?.recycle()
+                }
+            }
+        }
+
+        /** Makes a small copy, or a test's stand-in. */
+        internal var shrink: (Bitmap, Int, Int) -> Bitmap = { from, w, h -> Bitmap.createScaledBitmap(from, w, h, true) }
+    }
+}

@@ -494,7 +494,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val cacheable = snapshot == null && !LIVE_PARAM.containsMatchIn(fullUrl)
         // The same picture at the two depths is two cache entries, and at another size one more ([sizeKey]).
         val depthKey = if (fullColor || box?.small == true) "$fullUrl#argb8888" else fullUrl
-        val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box)
+        val cacheKey = depthKey + VitroImageCache.sizeKey(fullUrl, maxDim) + VitroImageCache.boxKey(fullUrl, box, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(this, fullUrl, depthKey) else null
         if (shape?.waits(again = { fetchImage(rawUrl, public, fullColor, done, maxDim = maxDim, box = box) }, none = done) == true) return
         val load = ImageLoads.start("image", fullUrl)
@@ -538,7 +538,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
                 // The cache is filled under the same lock a new request checks it under: none starts a second fetch
                 // between the two. Each waiter (the first one too) gets the result; a failure gives them all null.
                 val waiters = synchronized(IMAGES_IN_FLIGHT) {
-                    if (got != null) VitroImageCache.putBitmap(depthKey + VitroImageCache.sizeKey(fullUrl, maxDim, got) + VitroImageCache.boxKey(fullUrl, box, got), got, generation, trimEpoch)
+                    if (got != null) VitroImageCache.putBitmap(depthKey + VitroImageCache.sizeKey(fullUrl, maxDim, got) + VitroImageCache.boxKey(fullUrl, box, got, fullColor = fullColor), got, generation, trimEpoch)
                     IMAGES_IN_FLIGHT.finish(key)
                 }
                 waiters.forEach { it(end) }

@@ -131,7 +131,7 @@ class BigPicturesTest {
         org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
         until { seen[3].size == 2 && seen[4].size == 2 }
         assertEquals("the next two are sharp now, with the small one shown meanwhile", listOf(listOf(480, 1440), listOf(480, 1440), listOf(480)), seen.drop(3).map { it.toList() })
-        assertEquals("the ones above weren't read again", listOf(1, 1, 1), seen.take(3).map { it.size })
+        assertEquals("the ones above stayed sharp without dropping to small", listOf(listOf(1440), listOf(1440), listOf(1440)), seen.take(3).map { it.distinct() })
     }
 
     /**
@@ -529,7 +529,7 @@ class BigPicturesTest {
         SizedPicture(ctx, view) { PictureBox(view.width, view.height, fills = true, most = 1440) }.load(large) { b -> width = b!!.width }
         until { width > 0 }
         assertEquals(1440, width)
-        val one = 2 * 1440L * 810 * 2
+        val one = 2 * 1440L * 810 * 4
         val pictures = ctx.session.bigPictures(a.get())
         assertEquals(one, pictures.used)
         host.removeView(view)

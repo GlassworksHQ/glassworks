@@ -4,19 +4,23 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.BitmapDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ErrorCardRow
@@ -27,8 +31,12 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.displayHeightPx
+import dev.glassworks.engine.vitro.ui.displayWidthPx
 import dev.glassworks.engine.vitro.ui.endOnDrop
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -52,6 +60,11 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     /** The sensors followed now, with their handles: dropped on detach, made again for the current ones on attach. */
     private val sensorHandles = HashMap<String, () -> Unit>()
+    private var pictureSized: SizedPicture? = null
+
+    /** Currently shown banner bitmap (tests). */
+    internal var shownPictureForTests: android.graphics.Bitmap? = null
+        private set
 
     /**
      * HA's hui-warning, drawn in place of the whole card while its plant is missing. Declared before [init]: the first
@@ -110,7 +123,11 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     /** HA's error card is in: the sensors are followed no more. */
-    override fun onCardFailed() = dropSensors()
+    override fun onCardFailed() {
+        pictureSized?.clear()
+        pictureSized = null
+        dropSensors()
+    }
 
     private fun dropSensors() {
         sensorHandles.values.forEach { it() }
@@ -135,6 +152,9 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
         val k = key(s)
         if (k == builtFor) { if (s != null) { followSensors(s); fillValues(s) }; return }
         builtFor = k
+        pictureSized?.clear()
+        pictureSized = null
+        shownPictureForTests = null
         root.removeAllViews()
         values.clear()
         missingWarning?.let { removeView(it) }
@@ -189,12 +209,28 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 }
             }
             // A new picture view per build: the last one stays in the band that was just dropped.
-            val picture = android.widget.ImageView(ctx.context).apply { scaleType = android.widget.ImageView.ScaleType.CENTER_CROP }
+            val picture = object : ImageView(ctx.context) {
+                init { scaleType = ScaleType.CENTER_CROP }
+                override fun onDraw(canvas: Canvas) {
+                    if ((drawable as? BitmapDrawable)?.bitmap?.isRecycled == true) return
+                    super.onDraw(canvas)
+                }
+            }
             band.addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             band.addView(strip, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             banner.addView(band, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // A CSS background in HA's card: fetched with no bearer, as the browser fetches it.
-            ctx.loadImage(s.entityPicture!!, owner = picture, public = true) { bmp -> if (bmp != null) picture.setImageBitmap(bmp) }
+            // A CSS background in HA's card: fetched with no bearer, sized to the banner within BigPictures (#4153).
+            val sized = SizedPicture(ctx, picture, public = true) {
+                if (picture.width <= 0 || picture.height <= 0) null
+                else PictureBox(picture.width, picture.height, fills = true, most = max(resources.displayWidthPx, resources.displayHeightPx), maxPixels = BigPictures.MAX_CARD_PIXELS)
+            }
+            pictureSized = sized
+            sized.load(s.entityPicture!!) { bmp ->
+                if (bmp != null && !bmp.isRecycled) {
+                    shownPictureForTests = bmp
+                    picture.setImageBitmap(bmp)
+                }
+            }
         } else {
             banner.setPadding(0, ctx.px(12f), 0, 0)
             banner.addView(header, LayoutParams(MATCH_PARENT, if (name.isEmpty()) ctx.px(16f) else WRAP_CONTENT))

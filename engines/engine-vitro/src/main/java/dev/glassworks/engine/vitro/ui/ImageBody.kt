@@ -255,7 +255,7 @@ internal object ImageBody {
     private const val WHOLE_PX = 1L shl 20
 
     /** A picture that has no more px than this itself is kept in full color, 0.25 MB more at most: stretched over a card, its pattern would be too. */
-    private const val FEW_PX = 128 * 1024
+    internal const val FEW_PX = 128 * 1024
 
     /**
      * How a picture is read: in [full] color, or in 16 bits a pixel, dithered ([PictureColors]) unless it's a camera's, which changes too
@@ -370,7 +370,7 @@ internal object ImageBody {
                 turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
                     ?.let {
                         // An opaque PNG may still have an alpha channel. Check its final pixels on the picture thread.
-                        if (dither && it.hasAlpha() && bounds.outMimeType == "image/png") PictureColors.lookThrough(it)
+                        if (read.still && it.hasAlpha() && bounds.outMimeType == "image/png") PictureColors.lookThrough(it)
                         if (deep) PictureColors.lighter(it) else it
                     }
                     ?: run { stored.recycle(); null }
@@ -409,6 +409,9 @@ internal object ImageBody {
         val upright = stored?.let { turned.apply(it) }
         val few = bounds.outWidth.toLong() * bounds.outHeight <= FEW_PX
         val shown = fitting ?: if (few) upright else read.finish(upright)
+        if (fitting == null && read.still && read.full && !few && shown != null && shown.hasAlpha() && bounds.outMimeType == "image/png") {
+            PictureColors.lookThrough(shown)
+        }
         val swapped = if (fitting != null) turned.quarter else turned.swappedSides(stored, upright)
         val (width, height) = if (swapped) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
         if (naturalSizeOut != null && naturalSizeOut.size >= 2) {

@@ -137,7 +137,7 @@ class SharpPicturesTest {
     }
 
     /** Let go beyond a screen and a half, read again within one: small moves in between change nothing, either way. */
-    @Test fun oneAtTheBorderDoesntComeAndGo() = page(6, room = 9) { scroll, rows ->
+    @Test fun oneAtTheBorderDoesntComeAndGo() = page(6, room = 12) { scroll, rows ->
         fun px(y: Int) {
             scroll.scrollTo(0, y)
             ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")

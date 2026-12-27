@@ -1,0 +1,790 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
+import android.os.Looper
+import android.text.Spanned
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.CssCorners
+import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdImageSpan
+import dev.glassworks.engine.vitro.cards.MdImageView
+import dev.glassworks.engine.vitro.cards.MdPicture
+import dev.glassworks.engine.vitro.cards.MdSheet
+import dev.glassworks.engine.vitro.cards.MediaCover
+import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
+import dev.glassworks.engine.vitro.cards.PictureHeaderFooterView
+import dev.glassworks.engine.vitro.cards.PlantStatusCardView
+import dev.glassworks.engine.vitro.cards.RoundedCoverDrawable
+import dev.glassworks.engine.vitro.cards.drawPicture
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.SharpPictures
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.VitroSession
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
+import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+
+/**
+ * Remaining card image surfaces (#4153 part 2): picture header/footer, Markdown block/inline images, More Info
+ * media cover, mini-media-player full covers, and plant-status banner decode sharp at their drawn size within
+ * [BigPictures], preserve fullColor where it is full color today, bound area/intermediate memory, keep small
+ * pictures unchanged, and guard recycled bitmaps.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class SharpCardsTest {
+    @get:Rule val pictureLoads = PictureLoads(awaitPictures = true)
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
+    private var server: HttpServer? = null
+
+    @After
+    fun tearDown() {
+        server?.stop(0)
+        server = null
+        VitroImageCache.clear()
+    }
+
+    private fun photoJpeg(w: Int, h: Int, top: Int = 0xFF183058.toInt(), bot: Int = 0xFF88C0F0.toInt()): ByteArray {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply {
+            shader = LinearGradient(0f, 0f, w.toFloat(), h.toFloat(), top, bot, Shader.TileMode.CLAMP)
+        }
+        Canvas(bmp).drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
+        return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }.toByteArray()
+    }
+
+    private fun translucentPng(w: Int, h: Int): ByteArray {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.argb(128, 30, 120, 200)) }
+        return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+    }
+
+    private fun makeCtx(port: Int, store: EntityStore = EntityStore(), budget: Long = 16L * 1024 * 1024): VitroCardContext {
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:$port",
+            store = store,
+            accessToken = { "tok" },
+            callService = { _, _, _, _ -> },
+            callWs = { _, done -> done(false, null, null) },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+        ).apply {
+            big = BigPictures(budget)
+        }
+        return testContext(activity, store, session = session)
+    }
+
+    private fun attach(view: View, width: Int, height: Int = ViewGroup.LayoutParams.WRAP_CONTENT) {
+        val host = FrameLayout(activity).apply {
+            addView(view, FrameLayout.LayoutParams(width, height))
+        }
+        activity.setContentView(host)
+        val wSpec = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY)
+        val hSpec = View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY)
+        host.measure(wSpec, hSpec)
+        host.layout(0, 0, 1280, 800)
+    }
+
+    private fun drainMain(until: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!until() && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (!until()) Thread.sleep(10)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun allViews(root: View): List<View> {
+        val out = ArrayList<View>()
+        fun walk(v: View) {
+            out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return out
+    }
+
+    @Test
+    fun pictureHeaderFooterDecodesSharpInFullColorRespectsAreaCapAndGuardsRecycled() {
+        val wide = photoJpeg(1920, 1080)
+        val tiny = photoJpeg(300, 200)
+        val tallPng = translucentPng(2560, 3840)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/header.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            createContext("/local/tiny.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, tiny.size.toLong())
+                ex.responseBody.use { it.write(tiny) }
+            }
+            createContext("/local/tall.png") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, tallPng.size.toLong())
+                ex.responseBody.use { it.write(tallPng) }
+            }
+            start()
+        }
+        server = srv
+        val prevLimit = ImageBody.largestRead
+        try {
+            ImageBody.largestRead = 12L * 1024 * 1024
+            val ctx = makeCtx(srv.address.port)
+
+            // 1. Wide photo header decodes sharp at 1280x720 in ARGB_8888 (fullColor preserved) and counts in BigPictures.
+            val header = PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/header.jpg"}"""))
+            attach(header, 1280)
+            drainMain { header.shownBitmapForTests?.width == 1280 }
+            val bmp = header.shownBitmapForTests!!
+            assertEquals(1280, bmp.width)
+            assertEquals(720, bmp.height)
+            assertEquals("header stays full color ARGB_8888", Bitmap.Config.ARGB_8888, bmp.config)
+            assertTrue("counted in BigPictures", ctx.session.bigPictures(activity).used > 0L)
+
+            // Recycled-bitmap guard on measure and draw.
+            bmp.recycle()
+            header.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            header.draw(Canvas(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)))
+
+            // 2. Small picture stays 300x200 and does not hold BigPictures budget.
+            val ctxSmall = makeCtx(srv.address.port)
+            val smallHeader = PictureHeaderFooterView(ctxSmall, JSONObject("""{"type":"picture","image":"/local/tiny.jpg"}"""))
+            attach(smallHeader, 1280)
+            drainMain { smallHeader.shownBitmapForTests != null }
+            assertEquals(300, smallHeader.shownBitmapForTests!!.width)
+            assertEquals(0L, ctxSmall.session.bigPictures(activity).used)
+
+            // 3. Tall 2560x3840 transparent PNG stays bounded by MAX_CARD_PIXELS (<= 6.0 MiB, 1024x1536 ARGB_8888).
+            val ctxTall = makeCtx(srv.address.port)
+            val tallHeader = PictureHeaderFooterView(ctxTall, JSONObject("""{"type":"picture","image":"/local/tall.png"}"""))
+            attach(tallHeader, 1280)
+            drainMain { tallHeader.shownBitmapForTests != null }
+            val tallBmp = tallHeader.shownBitmapForTests!!
+            assertTrue("tall result bounded to <= 6 MiB (${tallBmp.allocationByteCount})", tallBmp.allocationByteCount <= VitroImageCache.MAX_BACKDROP_BYTES / 2)
+            assertEquals(Bitmap.Config.ARGB_8888, tallBmp.config)
+        } finally {
+            ImageBody.largestRead = prevLimit
+        }
+    }
+
+    @Test
+    fun markdownBlockAndInlineImagesDecodeSharpWithinPageLimitAndGuardRecycled() {
+        val wide = photoJpeg(1920, 1080)
+        val tiny = photoJpeg(24, 24)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/md-block.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            createContext("/local/md-inline.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            createContext("/local/md-tiny.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, tiny.size.toLong())
+                ex.responseBody.use { it.write(tiny) }
+            }
+            start()
+        }
+        server = srv
+
+        // 1. Block <img> decodes sharp at card width (1280 px).
+        val ctxBlock = makeCtx(srv.address.port)
+        val blockHost = LinearLayout(activity)
+        MarkdownRenderer(ctxBlock).render(
+            "![block](/local/md-block.jpg)",
+            blockHost,
+            sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+        )
+        attach(blockHost, 1280)
+        val blockImg = allViews(blockHost).filterIsInstance<MdImageView>().single()
+        drainMain { (blockImg.shownBitmapForTests?.width ?: 0) >= 1200 }
+        assertTrue("block img decoded sharp (${blockImg.shownBitmapForTests!!.width})", blockImg.shownBitmapForTests!!.width >= 1200)
+        assertTrue("counted in BigPictures", ctxBlock.session.bigPictures(activity).used > 0L)
+
+        // 2. Inline natural <img> decodes sharp at available width, while tiny 24x24 stays small.
+        val ctxInline = makeCtx(srv.address.port)
+        val inlineCard = MarkdownCardView(
+            ctxInline,
+            LovelaceParser.parseCard(JSONObject("""{"type":"markdown","content":"![wide](/local/md-inline.jpg)\n\n![tiny](/local/md-tiny.jpg)"}""")),
+        )
+        attach(inlineCard, 1280)
+        val spans = allViews(inlineCard).filterIsInstance<TextView>().flatMap { tv ->
+            (tv.text as? Spanned)?.getSpans(0, tv.text.length, MdImageSpan::class.java)?.toList().orEmpty()
+        }
+        val wideSpan = spans.single { it.src == "/local/md-inline.jpg" }
+        val tinySpan = spans.single { it.src == "/local/md-tiny.jpg" }
+        drainMain { (wideSpan.picture.bitmap?.width ?: 0) >= 1200 && tinySpan.picture.bitmap != null }
+        assertTrue("inline img decoded sharp (${wideSpan.picture.bitmap!!.width})", wideSpan.picture.bitmap!!.width >= 1200)
+        assertEquals(24, tinySpan.picture.bitmap!!.width)
+        assertTrue("counted in BigPictures", ctxInline.session.bigPictures(activity).used > 0L)
+
+        // 3. Recycled-bitmap guards on MdPicture, MdImageView, and MdImageSpan.
+        val dead = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { recycle() }
+        val pic = MdPicture(null).apply { bitmap = dead }
+        pic.draw(Canvas(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)), activity, 0f, 0f, 16f, 16f, 4f)
+        val span = MdImageSpan("/x", 0, 0, 0f, false, pic, activity).apply { natural = true }
+        assertEquals(false, span.applyNaturalSize(1f, 200))
+    }
+
+    @Test
+    fun moreInfoMediaCoverDecodesSharpInFullColorAndGuardsRecycledDrawable() {
+        val wide = photoJpeg(1920, 1080)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/album.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            start()
+        }
+        server = srv
+        val dm = activity.resources.displayMetrics
+        val oldD = dm.density
+        val oldW = dm.widthPixels
+        val oldH = dm.heightPixels
+        dm.density = 2f
+        dm.widthPixels = 1600
+        dm.heightPixels = 1600
+        try {
+            val ctx = makeCtx(srv.address.port)
+            val cover = MediaCover(ctx)
+            cover.bind(EntityState("media_player.hi_fi", "playing", mapOf("entity_picture" to "/local/album.jpg")))
+            attach(cover, 1280, cover.boxHeight)
+            // 320 dp * 2 = 640 px square covering 16:9 -> 640 * 16/9 = 1138 -> 1152x648 ARGB_8888.
+            drainMain { (cover.shownBitmapForTests?.width ?: 0) >= 1152 }
+            val bmp = cover.shownBitmapForTests!!
+            assertEquals(1152, bmp.width)
+            assertEquals(648, bmp.height)
+            assertEquals("More Info cover stays full color ARGB_8888", Bitmap.Config.ARGB_8888, bmp.config)
+            assertTrue("counted in BigPictures", ctx.session.bigPictures(activity).used > 0L)
+
+            cover.clear()
+            assertEquals(0L, ctx.session.bigPictures(activity).used)
+
+            // RoundedCoverDrawable guards recycled bitmaps across construction, bounds, draw, and intrinsic size.
+            val dead = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { recycle() }
+            val d = RoundedCoverDrawable(dead, 2f) { CssCorners.of(4f) }
+            d.bounds = Rect(0, 0, 32, 32)
+            d.draw(Canvas(Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)))
+            assertEquals(-1, d.intrinsicWidth)
+            assertEquals(-1, d.intrinsicHeight)
+        } finally {
+            dm.density = oldD
+            dm.widthPixels = oldW
+            dm.heightPixels = oldH
+        }
+    }
+
+    @Test
+    fun miniMediaPlayerFullCoverDecodesSharpWhileDefaultThumbStaysSmall() {
+        val wide = photoJpeg(1920, 1080)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/cover.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            start()
+        }
+        server = srv
+        val playing = EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/cover.jpg", "media_title" to "Track"))
+
+        // 1. artwork: full-cover decodes sharp at card width (1280x720) within BigPictures.
+        val storeFull = EntityStore().apply { putLocal(playing) }
+        val ctxFull = makeCtx(srv.address.port, storeFull)
+        val fullCard = MiniMediaPlayerCardView(
+            ctxFull,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mini-media-player","entity":"media_player.lr","artwork":"full-cover"}""")),
+        )
+        attach(fullCard, 1280)
+        drainMain { (fullCard.shownArt?.width ?: 0) >= 1280 }
+        assertEquals(1280, fullCard.shownArt!!.width)
+        assertTrue("counted in BigPictures", ctxFull.session.bigPictures(activity).used > 0L)
+
+        // 2. artwork: "" (untinted background) preserves fullColor = true (ARGB_8888).
+        val storeUntinted = EntityStore().apply { putLocal(playing) }
+        val ctxUntinted = makeCtx(srv.address.port, storeUntinted)
+        val untintedCard = MiniMediaPlayerCardView(
+            ctxUntinted,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mini-media-player","entity":"media_player.lr","artwork":""}""")),
+        )
+        attach(untintedCard, 1280)
+        drainMain { (untintedCard.shownArt?.width ?: 0) >= 1280 }
+        assertEquals("untinted artwork stays full color ARGB_8888", Bitmap.Config.ARGB_8888, untintedCard.shownArt!!.config)
+
+        // 3. artwork: default stays compact thumbnail (<= 720) and does not hold BigPictures budget.
+        val storeDefault = EntityStore().apply { putLocal(playing) }
+        val ctxDefault = makeCtx(srv.address.port, storeDefault)
+        val defaultCard = MiniMediaPlayerCardView(
+            ctxDefault,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mini-media-player","entity":"media_player.lr","artwork":"default"}""")),
+        )
+        attach(defaultCard, 1280)
+        drainMain { defaultCard.shownArt != null }
+        assertTrue("default thumb stays small (${defaultCard.shownArt!!.width})", defaultCard.shownArt!!.width <= 720)
+        assertEquals(0L, ctxDefault.session.bigPictures(activity).used)
+
+        // 4. Canvas.drawPicture guards recycled bitmaps.
+        val dead = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { recycle() }
+        Canvas(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)).drawPicture(dead, Matrix(), RectF(0f, 0f, 16f, 16f), 4f, Paint())
+    }
+
+    @Test
+    fun plantStatusBannerDecodesSharpPublicAndClearsOnRebuild() {
+        val wide1 = photoJpeg(1920, 1080, 0xFF184828.toInt(), 0xFF88D090.toInt())
+        val wide2 = photoJpeg(1920, 1080, 0xFF283858.toInt(), 0xFF90B8E8.toInt())
+        val authHeaders = CopyOnWriteArrayList<String?>()
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/fern1.jpg") { ex ->
+                authHeaders += ex.requestHeaders.getFirst("Authorization")
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide1.size.toLong())
+                ex.responseBody.use { it.write(wide1) }
+            }
+            createContext("/local/fern2.jpg") { ex ->
+                authHeaders += ex.requestHeaders.getFirst("Authorization")
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide2.size.toLong())
+                ex.responseBody.use { it.write(wide2) }
+            }
+            start()
+        }
+        server = srv
+        val store = EntityStore().apply {
+            putLocal(EntityState("plant.fern", "ok", mapOf("entity_picture" to "/local/fern1.jpg", "moisture" to 50)))
+        }
+        val ctx = makeCtx(srv.address.port, store)
+        val card = PlantStatusCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"plant-status","entity":"plant.fern"}""")))
+        attach(card, 1280)
+        drainMain { (card.shownPictureForTests?.width ?: 0) >= 1280 }
+        val bmp1 = card.shownPictureForTests!!
+        assertEquals(1280, bmp1.width)
+        assertTrue("public fetch sends no Authorization header", authHeaders.isNotEmpty() && authHeaders.all { it == null })
+        val heldFirst = ctx.session.bigPictures(activity).used
+        assertTrue("counted in BigPictures", heldFirst > 0L)
+
+        // Rebuilding on picture change clears the previous SizedPicture instead of leaking its BigPictures hold.
+        store.putLocal(EntityState("plant.fern", "ok", mapOf("entity_picture" to "/local/fern2.jpg", "moisture" to 50)))
+        drainMain { card.shownPictureForTests != null && card.shownPictureForTests !== bmp1 && card.shownPictureForTests!!.width >= 1280 }
+        assertEquals(1280, card.shownPictureForTests!!.width)
+        assertEquals("rebuild must not double-count previous banner", heldFirst, ctx.session.bigPictures(activity).used)
+
+        // Recycled bitmap does not throw on draw.
+        card.shownPictureForTests!!.recycle()
+        card.draw(Canvas(Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)))
+    }
+
+    @Test
+    fun twentyTranslucent704MarkdownPicturesStayWithinBigPicturesBudgetWhenScrolling() {
+        val pngs = List(20) { i ->
+            val bmp = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(Color.argb(180, (20 + i * 10) and 0xFF, 90, 180))
+            }
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            for (i in pngs.indices) {
+                createContext("/local/t$i.png") { ex ->
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val budget = 8L * 1024 * 1024
+        val ctx = makeCtx(srv.address.port, budget = budget)
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val hosts = List(20) { i ->
+            LinearLayout(activity).also { host ->
+                MarkdownRenderer(ctx).render(
+                    "![t$i](/local/t$i.png)",
+                    host,
+                    sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+                )
+                column.addView(host, LinearLayout.LayoutParams(700, 700))
+            }
+        }
+        val scroll = android.widget.ScrollView(activity).apply { addView(column) }
+        activity.setContentView(scroll)
+        scroll.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 700, 800)
+        }
+        val views = hosts.map { allViews(it).filterIsInstance<MdImageView>().single() }
+        val pictures = ctx.session.bigPictures(activity)
+        drainMain { views.all { it.shownBitmapForTests != null } && !pictures.releasing }
+        assertTrue("704x704 translucent PNGs above 512x512 small copy must count in BigPictures", pictures.used > 0L)
+        assertTrue("budget respected (${pictures.used} > $budget)", pictures.used <= budget)
+        assertTrue("at most 2 sharp 704x704 fit in 8 MiB (${views.count { (it.shownBitmapForTests?.width ?: 0) > 512 }})", views.count { (it.shownBitmapForTests?.width ?: 0) > 512 } <= 2)
+
+        // Scroll through the list under pressure: budget stays bounded, drawing never hits recycled bitmaps, and visible cards sharpen.
+        val canvasBmp = Bitmap.createBitmap(700, 800, Bitmap.Config.ARGB_8888)
+        for (idx in listOf(5, 12, 19, 0)) {
+            scroll.scrollTo(0, idx * 700)
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            val end = System.currentTimeMillis() + 20_000
+            while (((views[idx].shownBitmapForTests?.width ?: 0) < 704 || pictures.releasing) && System.currentTimeMillis() < end) {
+                shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+            }
+            assertEquals("visible card $idx sharpens to 704 (used=${pictures.used}, releasing=${pictures.releasing})", 704, views[idx].shownBitmapForTests?.width)
+            assertTrue("budget bounded after scroll to $idx (${pictures.used})", pictures.used <= budget)
+            assertFalse("no recycled bitmap drawn", views.any { it.shownBitmapForTests?.isRecycled == true })
+            scroll.draw(Canvas(canvasBmp))
+        }
+    }
+
+    @Test
+    fun slowLoadCompletingAfterDetachDoesNotLeakIntoBigPictures() {
+        val wide = photoJpeg(1920, 1080)
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/slow.jpg") { ex ->
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            start()
+        }
+        server = srv
+        val ctx = makeCtx(srv.address.port)
+        val host = FrameLayout(activity)
+        val header = PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/slow.jpg"}"""))
+        host.addView(header, FrameLayout.LayoutParams(1280, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(host)
+        host.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        host.layout(0, 0, 1280, 800)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("request started", started.await(5, TimeUnit.SECONDS))
+
+        // Detach before the slow response completes.
+        host.removeView(header)
+        assertFalse(header.isAttachedToWindow)
+        release.countDown()
+        drainMain { header.shownBitmapForTests != null }
+        shadowOf(Looper.getMainLooper()).idleFor(200, TimeUnit.MILLISECONDS)
+
+        val pictures = ctx.session.bigPictures(activity)
+        val waiting = ReflectionHelpers.getField<Set<*>>(pictures, "waiting")
+        val holds = ReflectionHelpers.getField<Map<*, *>>(pictures, "holds")
+        assertEquals("detached owner must not leak into waiting", 0, waiting.size)
+        assertEquals("detached owner must not leak into holds", 0, holds.size)
+        assertEquals(0L, pictures.used)
+    }
+
+    @Test
+    fun cardPicturesDrawSharpEdgesAndSmoothFullColorGradientsAndDimWhenTight() {
+        // Smooth dark blue gradient (16-bit RGB_565 quantizes blue in steps of 8 and adds Bayer noise).
+        val gradBmp = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        val gradPx = IntArray(1920 * 1080)
+        for (y in 0 until 1080) {
+            for (x in 0 until 1920) {
+                val t = x / 1919f
+                gradPx[y * 1920 + x] = Color.rgb((8 + 16 * t).toInt(), (18 + 22 * t).toInt(), (36 + 36 * t).toInt())
+            }
+        }
+        gradBmp.setPixels(gradPx, 0, 1920, 0, 0, 1920, 1080)
+        val gradPng = ByteArrayOutputStream().also { gradBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+        // High-contrast vertical bars (sharp 1-pixel edge at 1280 px, smeared if downsampled to 480 px).
+        val edgeBmp = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
+        val edgePx = IntArray(1920 * 1080) { i ->
+            val x = i % 1920
+            if ((x / 3) % 2 == 0) Color.WHITE else Color.BLACK
+        }
+        edgeBmp.setPixels(edgePx, 0, 1920, 0, 0, 1920, 1080)
+        val edgePng = ByteArrayOutputStream().also { edgeBmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/grad.png") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, gradPng.size.toLong())
+                ex.responseBody.use { it.write(gradPng) }
+            }
+            createContext("/local/edge.png") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, edgePng.size.toLong())
+                ex.responseBody.use { it.write(edgePng) }
+            }
+            start()
+        }
+        server = srv
+
+        // 1. Markdown, plant-status, and mini-media-player full-cover all decode full-color ARGB_8888 when budget allows.
+        val ctxMd = makeCtx(srv.address.port, budget = 16L * 1024 * 1024)
+        val mdHost = LinearLayout(activity)
+        MarkdownRenderer(ctxMd).render(
+            "![g](/local/grad.png)",
+            mdHost,
+            sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+        )
+        attach(mdHost, 1280)
+        val mdView = allViews(mdHost).filterIsInstance<MdImageView>().single()
+        drainMain { (mdView.shownBitmapForTests?.width ?: 0) >= 1280 }
+        assertEquals("Markdown gets full color while budget allows", Bitmap.Config.ARGB_8888, mdView.shownBitmapForTests!!.config)
+
+        // Check drawn gradient pixels have no 16-bit Bayer checkerboard or 8-level banding.
+        val drawnGrad = Bitmap.createBitmap(1280, mdView.height.coerceAtLeast(100), Bitmap.Config.ARGB_8888)
+        mdView.draw(Canvas(drawnGrad))
+        var maxStep = 0
+        val yRow = drawnGrad.height / 2
+        for (x in 20 until 1260) {
+            val a = drawnGrad.getPixel(x, yRow)
+            val b = drawnGrad.getPixel(x + 1, yRow)
+            maxStep = maxOf(maxStep, abs(Color.red(a) - Color.red(b)), abs(Color.green(a) - Color.green(b)), abs(Color.blue(a) - Color.blue(b)))
+        }
+        assertTrue("drawn gradient must be smooth without 16-bit Bayer steps (maxStep=$maxStep)", maxStep <= 2)
+
+        // Plant-status banner gets full color when budget allows.
+        val storePlant = EntityStore().apply {
+            putLocal(EntityState("plant.fern", "ok", mapOf("entity_picture" to "/local/grad.png", "moisture" to 50)))
+        }
+        val ctxPlant = makeCtx(srv.address.port, storePlant, budget = 16L * 1024 * 1024)
+        val plantCard = PlantStatusCardView(ctxPlant, LovelaceParser.parseCard(JSONObject("""{"type":"plant-status","entity":"plant.fern"}""")))
+        attach(plantCard, 1280)
+        drainMain { (plantCard.shownPictureForTests?.width ?: 0) >= 1280 }
+        assertEquals("plant banner gets full color while budget allows", Bitmap.Config.ARGB_8888, plantCard.shownPictureForTests!!.config)
+
+        // mini-media-player full-cover gets full color when budget allows.
+        val storeMmp = EntityStore().apply {
+            putLocal(EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/grad.png", "media_title" to "Track")))
+        }
+        val ctxMmp = makeCtx(srv.address.port, storeMmp, budget = 16L * 1024 * 1024)
+        val mmpCard = MiniMediaPlayerCardView(
+            ctxMmp,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mini-media-player","entity":"media_player.lr","artwork":"full-cover"}""")),
+        )
+        attach(mmpCard, 1280)
+        drainMain { (mmpCard.shownArt?.width ?: 0) >= 1280 }
+        assertEquals("full-cover gets full color while budget allows", Bitmap.Config.ARGB_8888, mmpCard.shownArt!!.config)
+
+        // 2. Sharp edge pixels: drawn 1280 px bars preserve strong contrast between adjacent white/black stripes.
+        val ctxEdge = makeCtx(srv.address.port, budget = 16L * 1024 * 1024)
+        val edgeHost = LinearLayout(activity)
+        MarkdownRenderer(ctxEdge).render(
+            "![e](/local/edge.png)",
+            edgeHost,
+            sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+        )
+        attach(edgeHost, 1280)
+        val edgeView = allViews(edgeHost).filterIsInstance<MdImageView>().single()
+        drainMain { (edgeView.shownBitmapForTests?.width ?: 0) >= 1280 }
+        val drawnEdge = Bitmap.createBitmap(1280, edgeView.height.coerceAtLeast(100), Bitmap.Config.ARGB_8888)
+        edgeView.draw(Canvas(drawnEdge))
+        var maxEdgeStep = 0
+        for (x in 100 until 200) {
+            val a = Color.red(drawnEdge.getPixel(x, drawnEdge.height / 2))
+            val b = Color.red(drawnEdge.getPixel(x + 2, drawnEdge.height / 2))
+            maxEdgeStep = maxOf(maxEdgeStep, abs(a - b))
+        }
+        assertTrue("drawn stripes preserve sharp high-contrast edges (maxEdgeStep=$maxEdgeStep)", maxEdgeStep >= 150)
+
+        // 3. Tight 1 GB budget (8 MiB): two 1280x720 full-color headers cannot both stay ARGB_8888 (14 MiB > 8 MiB),
+        // so BigPictures dims them to 16-bit RGB_565 rather than dropping sharpness.
+        VitroImageCache.clear()
+        val ctxTight = makeCtx(srv.address.port, budget = 8L * 1024 * 1024)
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val h1 = PictureHeaderFooterView(ctxTight, JSONObject("""{"type":"picture","image":"/local/grad.png"}"""))
+        val h2 = PictureHeaderFooterView(ctxTight, JSONObject("""{"type":"picture","image":"/local/edge.png"}"""))
+        col.addView(h1, LinearLayout.LayoutParams(1280, ViewGroup.LayoutParams.WRAP_CONTENT))
+        col.addView(h2, LinearLayout.LayoutParams(1280, ViewGroup.LayoutParams.WRAP_CONTENT))
+        attach(col, 1280)
+        drainMain {
+            h1.shownBitmapForTests?.width == 1280 && h2.shownBitmapForTests?.width == 1280 &&
+                h1.shownBitmapForTests?.config == Bitmap.Config.RGB_565 && !ctxTight.session.bigPictures(activity).releasing
+        }
+        assertEquals(1280, h1.shownBitmapForTests!!.width)
+        assertEquals(1280, h2.shownBitmapForTests!!.width)
+        assertEquals("tight budget dims to 16-bit instead of dropping sharpness", Bitmap.Config.RGB_565, h1.shownBitmapForTests!!.config)
+        assertTrue("budget respected (${ctxTight.session.bigPictures(activity).used})", ctxTight.session.bigPictures(activity).used <= 8L * 1024 * 1024)
+    }
+
+    @Test
+    fun miniMediaPlayerReleasesBudgetAndSharpEntryWhenArtClearedOrReplacementFails() {
+        val wide = photoJpeg(1920, 1080)
+        val missingGate = CountDownLatch(1)
+        val missingStarted = CountDownLatch(1)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/mmp1.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            createContext("/local/mmp-missing.jpg") { ex ->
+                missingStarted.countDown()
+                missingGate.await(10, TimeUnit.SECONDS)
+                ex.sendResponseHeaders(404, -1)
+                ex.close()
+            }
+            start()
+        }
+        server = srv
+        val playing1 = EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/mmp1.jpg", "media_title" to "Track 1"))
+        val store = EntityStore().apply { putLocal(playing1) }
+        val ctx = makeCtx(srv.address.port, store)
+        val card = MiniMediaPlayerCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mini-media-player","entity":"media_player.lr","artwork":"full-cover"}""")),
+        )
+        attach(card, 1280)
+        drainMain { (card.shownArt?.width ?: 0) >= 1280 }
+        val bmp1 = card.shownArt!!
+        assertTrue(ctx.session.bigPictures(activity).used > 0L)
+
+        // 1. Player turns off / artwork disappears: bitmap, BigPictures hold, and SharpPictures entry are released.
+        store.putLocal(EntityState("media_player.lr", "off", emptyMap()))
+        drainMain { card.shownArt == null }
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        assertNull("art cleared when player off", card.shownArt)
+        assertEquals("BigPictures hold released when art gone", 0L, ctx.session.bigPictures(activity).used)
+        val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
+        assertFalse("SharpPictures entry released when art gone", sharpMap.values.any { it === bmp1 })
+
+        // 2. Reload, then switch to a missing replacement: old art stays while loading, then releases on failure.
+        VitroImageCache.clear()
+        store.putLocal(playing1)
+        drainMain { (card.shownArt?.width ?: 0) >= 1280 }
+        val bmp2 = card.shownArt!!
+        assertTrue(ctx.session.bigPictures(activity).used > 0L)
+
+        store.putLocal(EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/mmp-missing.jpg", "media_title" to "Track 2")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("replacement request started", missingStarted.await(5, TimeUnit.SECONDS))
+        assertTrue("old art stays while replacement loads", card.shownArt === bmp2 && !bmp2.isRecycled)
+
+        missingGate.countDown()
+        drainMain { card.shownArt == null }
+        shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
+        assertNull("art dropped when replacement fails", card.shownArt)
+        assertEquals("BigPictures hold released on replacement failure", 0L, ctx.session.bigPictures(activity).used)
+        assertFalse("SharpPictures entry released on replacement failure", sharpMap.values.any { it === bmp2 })
+    }
+
+    @Test
+    fun resizeDuringFirstLoadTriggersSharperDecodeOnArrival() {
+        val wide = photoJpeg(1920, 1080)
+        val firstStarted = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        var calls = 0
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/grow.jpg") { ex ->
+                if (++calls == 1) {
+                    firstStarted.countDown()
+                    releaseFirst.await(10, TimeUnit.SECONDS)
+                }
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            start()
+        }
+        server = srv
+        val dm = activity.resources.displayMetrics
+        val oldD = dm.density
+        val oldW = dm.widthPixels
+        val oldH = dm.heightPixels
+        dm.density = 2f
+        dm.widthPixels = 1600
+        dm.heightPixels = 1600
+        try {
+            val ctx = makeCtx(srv.address.port)
+            val cover = MediaCover(ctx)
+            // Start paused: 240 dp * 2 = 480 px square -> 16:9 covers at 896x504 (> 720 px).
+            cover.bind(EntityState("media_player.hi_fi", "paused", mapOf("entity_picture" to "/local/grow.jpg")))
+            attach(cover, 1280, cover.boxHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("first load started", firstStarted.await(5, TimeUnit.SECONDS))
+
+            // Switch to playing while first load is in flight: tile grows to 320 dp * 2 = 640 px -> needs 1152x648.
+            cover.bind(EntityState("media_player.hi_fi", "playing", mapOf("entity_picture" to "/local/grow.jpg")))
+            cover.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(cover.boxHeight, View.MeasureSpec.EXACTLY))
+            cover.layout(0, 0, 1280, cover.boxHeight)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            releaseFirst.countDown()
+            drainMain { (cover.shownBitmapForTests?.width ?: 0) >= 1152 }
+            assertEquals("arriving smaller copy upgrades to playing box size", 1152, cover.shownBitmapForTests!!.width)
+            assertEquals(648, cover.shownBitmapForTests!!.height)
+        } finally {
+            dm.density = oldD
+            dm.widthPixels = oldW
+            dm.heightPixels = oldH
+        }
+    }
+
+    @Test
+    fun markdownPictureClearsPaintShaderWhenBitmapChanges() {
+        val pic = MdPicture(null)
+        val bmp1 = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val bmp2 = Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        pic.bitmap = bmp1
+        pic.draw(Canvas(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)), activity, 0f, 0f, 16f, 16f, 0f)
+        val paint = ReflectionHelpers.getField<Paint>(pic, "paint")
+        assertNotNull("shader populated after draw", paint.shader)
+
+        pic.bitmap = bmp2
+        assertNull("paint.shader must clear when bitmap swaps", paint.shader)
+
+        pic.draw(Canvas(Bitmap.createBitmap(16, 16, Bitmap.Config.ARGB_8888)), activity, 0f, 0f, 16f, 16f, 0f)
+        assertNotNull(paint.shader)
+        pic.bitmap = null
+        assertNull("paint.shader must clear when bitmap cleared", paint.shader)
+    }
+}
