@@ -41,7 +41,8 @@ class PlayShardsTest {
         assertNotNull(panelExtensions(runtime))
         for (name in listOf("shards.BuiltInShards", "shards.ShardPane", "shards.ShardEntities", "shard.Shard")) Class.forName("dev.glassworks.$name")
         for (name in listOf("shards.ShardHost", "shards.ShardLoader", "shards.ShardParentLoader", "shards.ShardStore", "shards.ShardLinks",
-            "shards.ShardUpdates", "shards.HostedCatalog", "shards.CommunityCatalogs", "shards.ShardIndex", "manage.ManageShards")) {
+            "shards.ShardUpdates", "shards.HostedCatalog", "shards.CommunityCatalogs", "shards.ShardIndex", "manage.ManageShards",
+            "manage.ManageMarketplace")) {
             assertThrows(name, ClassNotFoundException::class.java) { Class.forName("dev.glassworks.$name") }
         }
     }

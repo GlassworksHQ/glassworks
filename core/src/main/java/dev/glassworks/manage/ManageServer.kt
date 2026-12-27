@@ -1338,11 +1338,11 @@ class ManageServer(
         return sh.post(this, req, s, viewer)
     }
 
-    /** The Shards page's own posts: a link, an update, the install screen's answer. Home Assistant administrators only. */
+    /** The Shards page's own posts: a link, an update, catalog actions, the install screen's answer. Home Assistant administrators only. */
     private fun shardsPost(req: HttpRequest, s: Session, viewer: ManagePages.Viewer): HttpResponse {
         val sh = shards ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
         if (!viewer.homeAssistant) {
-            logShards(ManageUsbDebugging.refusedWithoutHa(who(s), "install or update a shard"))
+            logShards(ManageUsbDebugging.refusedWithoutHa(who(s), if (req.path.startsWith("/$SHARDS_PAGE/catalog/")) "manage shard catalogs" else "install or update a shard"))
             return shardsPage(s, viewer, manageText("manage.action.admin"), 403)
         }
         return sh.post(this, req, s, viewer)

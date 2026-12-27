@@ -83,7 +83,12 @@ class ManageShards(
             ManageShards.LINK -> staged(
                 s,
                 viewer,
-                sh.fromLink(req.form["url"].orEmpty(), s.id, req.form["expected_key"]?.takeIf { it.isNotBlank() }),
+                sh.fromLink(
+                    req.form["url"].orEmpty(),
+                    s.id,
+                    req.form["expected_key"]?.takeIf { it.isNotBlank() },
+                    req.form["expected_id"]?.takeIf { it.isNotBlank() },
+                ),
                 Got.LINK,
             )
             ManageShards.UPDATE -> staged(s, viewer, sh.update(req.form["id"].orEmpty(), s.id), Got.UPDATE)
@@ -102,7 +107,7 @@ class ManageShards(
                 val url = req.form["url"].orEmpty().trim()
                 when (val r = cc.add(url)) {
                     CommunityCatalogs.AddResult.Added -> {
-                        logShards("${who(s)} added custom shard catalog $url")
+                        logShards("${who(s)} added custom shard catalog ${CommunityCatalogs.redactUrl(url)}")
                         HttpResponse.seeOther("$SHARDS?done=catalogAdded")
                     }
                     is CommunityCatalogs.AddResult.Refused -> {
@@ -110,6 +115,7 @@ class ManageShards(
                             CommunityCatalogs.AddResult.Kind.HTTPS -> manageText("manage.shards.https")
                             CommunityCatalogs.AddResult.Kind.DUPLICATE -> manageText("manage.shards.catalog.duplicate")
                             CommunityCatalogs.AddResult.Kind.LIMIT -> manageText("manage.shards.catalog.limit", "max" to CommunityCatalogs.MAX_SOURCES)
+                            CommunityCatalogs.AddResult.Kind.BUSY -> manageText("manage.shards.catalog.busy")
                             CommunityCatalogs.AddResult.Kind.FETCH -> manageText("manage.shards.catalog.fetch")
                             CommunityCatalogs.AddResult.Kind.INVALID -> manageText("manage.shards.catalog.invalid")
                         }
@@ -119,9 +125,14 @@ class ManageShards(
             }
             ManageShards.CATALOG_REMOVE -> {
                 val cc = catalogs ?: return HttpResponse.text(404, manageText("manage.error.notFound"))
-                val url = req.form["url"].orEmpty()
-                if (cc.remove(url)) logShards("${who(s)} removed custom shard catalog $url")
-                HttpResponse.seeOther("$SHARDS?done=catalogRemoved")
+                val keyOrUrl = req.form["id"]?.takeIf { it.isNotBlank() } ?: req.form["url"].orEmpty()
+                val removed = cc.removeByIdOrUrl(keyOrUrl)
+                if (removed != null) {
+                    logShards("${who(s)} removed custom shard catalog $removed")
+                    HttpResponse.seeOther("$SHARDS?done=catalogRemoved")
+                } else {
+                    HttpResponse.seeOther(SHARDS)
+                }
             }
             else -> HttpResponse.text(404, manageText("manage.error.notFound"))
         }
@@ -192,9 +203,9 @@ class ManageShards(
     }
 
     /** A link pasted on the page or picked from the community catalog: HTTPS only, fetched and verified as an upload is. */
-    fun fromLink(raw: String, session: String, expectedKey: String? = null): Result {
+    fun fromLink(raw: String, session: String, expectedKey: String? = null, expectedId: String? = null): Result {
         val link = ShardLinks.checked(raw) ?: return Result.Refused(manageText("manage.shards.https"))
-        return fetch(link, session, expectedKey)
+        return fetch(link, session, expectedKey, expectedId)
     }
 
     /** The update shard [id]'s link has: fetched again, and shown on the install screen like a new install. */
@@ -203,13 +214,13 @@ class ManageShards(
         return fetch(link, session)
     }
 
-    private fun fetch(link: String, session: String, expectedKey: String? = null): Result {
+    private fun fetch(link: String, session: String, expectedKey: String? = null, expectedId: String? = null): Result {
         if (freeSpace() < ShardPackage.MAX_ZIP + SPACE_MARGIN) return Result.Refused(manageText("manage.shards.space"))
         return oneAtATime {
             try {
                 links.fetch(link, null, null).use { f ->
                     val body = f.body ?: throw IOException("nothing to fetch")
-                    stage(body, session, link, expectedKey)
+                    stage(body, session, link, expectedKey, expectedId)
                 }
             } catch (e: ShardRefusal) {
                 Result.Refused(refusal(e))
@@ -231,11 +242,21 @@ class ManageShards(
     }
 
     /** Stages [body] and keeps it for [session], in place of what that browser had waiting. */
-    private fun stage(body: java.io.InputStream, session: String, link: String?, expectedKey: String? = null): Result {
+    private fun stage(
+        body: java.io.InputStream,
+        session: String,
+        link: String?,
+        expectedKey: String? = null,
+        expectedId: String? = null,
+    ): Result {
         val staged = host.store.stage(body)
         if (expectedKey != null && staged.publisher.fingerprint != expectedKey) {
             host.store.discard(staged)
             return Result.Refused(manageText("manage.shards.market.keyMismatch"))
+        }
+        if (expectedId != null && staged.manifest.id != expectedId) {
+            host.store.discard(staged)
+            return Result.Refused(manageText("manage.shards.market.idMismatch"))
         }
         val p = Pending(token(), staged, session, link, now())
         synchronized(pending) {

@@ -9,12 +9,12 @@ import dev.glassworks.shard.format.ShardManifest
 import dev.glassworks.shards.CatalogPage
 import dev.glassworks.shards.CommunityCatalogs
 import dev.glassworks.shards.HostedCatalog
+import dev.glassworks.shards.OfficialCatalog
 import dev.glassworks.shards.OfficialShards
 import dev.glassworks.shards.ShardHost
 import dev.glassworks.shards.ShardIndex
 import dev.glassworks.shards.ShardLinks
 import dev.glassworks.shards.ShardsPage
-import java.net.URI
 import java.net.URLEncoder
 
 private val SHARDS_T = Catalog("shards")
@@ -24,8 +24,8 @@ private val SHARDS_T = Catalog("shards")
  * - pure server-rendered HTML with GET search/category filters (no JS required);
  * - compatibility checks against [ShardHost.panel] and hardware capabilities;
  * - transparent metadata (publisher, key fingerprint, uses, license, source link, "Not reviewed by Glassworks.");
- * - installs route through [ManageShards.LINK] with `expected_key`, keeping the full HA admin + install screen +
- *   6-digit on-panel confirmation code trust gate intact.
+ * - installs route through [ManageShards.LINK] with `expected_key` and `expected_id`, keeping the full HA admin +
+ *   install screen + 6-digit on-panel confirmation code trust gate intact.
  */
 internal object ManageMarketplace {
     private val HTML = Fragments("/dev/glassworks/manage/shards.html")
@@ -41,8 +41,14 @@ internal object ManageMarketplace {
         button: (action: String, csrf: String, fields: Map<String, String>, label: String, primary: Boolean) -> String,
     ): String {
         if (hosted == null && catalogs == null) return ""
-        val all = catalogs?.entries(hosted?.community().orEmpty())
-            ?: hosted?.community().orEmpty().map { CommunityCatalogs.Listed(it, catalogUrl = null) }
+        val hostedIndex = hosted?.cached()
+        val officialIds = buildSet {
+            for (e in OfficialCatalog.shipped.entries) add(e.id)
+            hostedIndex?.official?.forEach { add(it.entry.id) }
+        }
+        val defaultCommunity = hostedIndex?.community.orEmpty()
+        val all = catalogs?.entries(defaultCommunity, extraOfficialIds = officialIds)
+            ?: defaultCommunity.filter { it.id !in officialIds }.map { CommunityCatalogs.Listed(it, catalogUrl = null) }
         val search = query["q"].orEmpty().trim().take(100)
         val selectedCat = query["cat"].orEmpty().trim().lowercase().takeIf { it in ShardIndex.CATEGORIES }
         val filtered = all.filter { item ->
@@ -70,14 +76,15 @@ internal object ManageMarketplace {
                 }
             }
             val keep = selectedCat?.let { HTML.fill("mkeep", "cat" to it) }.orEmpty()
+            val searchPlaceholder = manageText("manage.shards.market.search")
             HTML.fill(
                 "mfilters",
                 "title" to manageText("manage.shards.market.title"),
                 "cats_html" to cats,
                 "keep_html" to keep,
                 "search" to search,
-                "find" to manageText("manage.shards.market.search"),
-                "findlabel" to manageText("manage.shards.market.searchLabel"),
+                "find" to searchPlaceholder,
+                "findlabel" to searchPlaceholder,
             )
         } else ""
 
@@ -118,7 +125,6 @@ internal object ManageMarketplace {
         val cantRun = CatalogPage.cantRun(e.apiVersion, e.minSdk, e.abis, e.requires, host.panel, hasHardware)
         val installed = host.store.installed(e.id)
         val actionHtml = when {
-            cantRun != null -> HTML.fill("mstat", "tone" to " fix", "text" to cantRun)
             installed != null && installed.publisher.fingerprint != e.key ->
                 HTML.fill("mstat", "tone" to "", "text" to SHARDS_T("shards.add.otherKey"))
             installed != null && ShardManifest.compareVersions(e.version, installed.manifest.version) <= 0 ->
@@ -127,13 +133,14 @@ internal object ManageMarketplace {
                     "tone" to "",
                     "text" to "${SHARDS_T("shards.add.installed")} · ${SHARDS_T("shards.add.installedVersion", "version" to installed.manifest.version)}",
                 )
+            cantRun != null -> HTML.fill("mstat", "tone" to " fix", "text" to cantRun)
             !homeAssistant -> HTML.fill("mstat", "tone" to " fix", "text" to manageText("manage.action.admin"))
             else -> {
                 val label = if (installed != null) manageText("manage.shards.update") else manageText("manage.shards.market.review")
                 button(
                     ManageShards.LINK,
                     csrf,
-                    mapOf("url" to e.link, "expected_key" to e.key),
+                    mapOf("url" to e.link, "expected_key" to e.key, "expected_id" to e.id),
                     label,
                     installed != null,
                 )
@@ -146,8 +153,7 @@ internal object ManageMarketplace {
         }
         val meta = manageText("manage.shards.market.meta", "license" to e.license, "uses" to ShardsPage.uses(e.uses))
         val catalogBadge = listed.catalogUrl?.let { url ->
-            val hostName = runCatching { URI(url).host }.getOrNull() ?: url
-            HTML.fill("mcatalogbadge", "label" to manageText("manage.shards.market.fromCatalog", "host" to hostName))
+            HTML.fill("mcatalogbadge", "label" to manageText("manage.shards.market.fromCatalog", "host" to CommunityCatalogs.hostOf(url)))
         }.orEmpty()
         return HTML.fill(
             "mitem",
@@ -176,13 +182,15 @@ internal object ManageMarketplace {
         val rows = sources.joinToString("") { src ->
             val countText = manageText("manage.shards.catalog.count", "count" to src.count)
             val detail = if (src.failed) "$countText · ${manageText("manage.shards.catalog.failed")}" else countText
+            // Never expose query tokens or private paths to non-HA-admin (panel-code-only) viewers.
+            val shownUrl = if (homeAssistant) CommunityCatalogs.redactUrl(src.url) else CommunityCatalogs.hostOf(src.url)
             val removeBtn = if (homeAssistant) {
-                button(ManageShards.CATALOG_REMOVE, csrf, mapOf("url" to src.url), manageText("manage.shards.catalog.remove"), false)
+                button(ManageShards.CATALOG_REMOVE, csrf, mapOf("id" to src.id), manageText("manage.shards.catalog.remove"), false)
             } else ""
             HTML.fill(
                 "msource",
-                "url" to src.url,
-                "tone" to if (src.failed) " class=\"fix\"" else "",
+                "url" to shownUrl,
+                "tone_html" to if (src.failed) " class=\"fix\"" else "",
                 "detail" to detail,
                 "button_html" to removeBtn,
             )

@@ -66,6 +66,12 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
             host.links(runtime.releases.id),
             openPrefs = { ShardFiles.open(app, CommunityCatalogs.PREFS) },
             background = ::inBackground,
+            reservedOfficialIds = {
+                buildSet {
+                    for (e in OfficialCatalog.shipped.entries) add(e.id)
+                    hosted?.cached()?.official?.forEach { add(it.entry.id) }
+                }
+            },
         ).also { catalogs = it }
     }
 
@@ -77,8 +83,12 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
             status = ::statusOf, configurable = { id -> active.any { it.shardId == id && it.section() != null } }).section()
     }
     override fun clear(context: Context): Boolean {
-        val catalogCleared = synchronized(this) { hosted?.clear() ?: true }
-        return host(context).removeAll() && catalogCleared
+        val cachesCleared = synchronized(this) {
+            val h = hosted?.clear() ?: true
+            val c = catalogs?.clear() ?: true
+            h && c
+        }
+        return host(context).removeAll() && cachesCleared
     }
 
     override fun offers(context: Context) = catalogPage(context, liveOfficialCatalog(context)).offers()

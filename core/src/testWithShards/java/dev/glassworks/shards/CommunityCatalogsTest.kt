@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.IOException
 
-/** Custom community shard catalogs (#941): validation, deduplication, conditional refresh, and fail-closed caching. */
+/** Custom community shard catalogs (#941): validation, official-ID isolation, redaction, concurrency, and caching. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class CommunityCatalogsTest {
@@ -62,11 +62,12 @@ class CommunityCatalogsTest {
     private fun catalogJson(vararg entries: JSONObject) =
         JSONObject().put("format", 1).put("shards", JSONArray(entries.toList())).toString()
 
-    @Test fun `adds, lists, deduplicates against default index, and removes custom catalogs`() {
+    @Test fun `adds, lists, blocks official id spoofing, deduplicates, and removes custom catalogs`() {
         val customUrl = "https://shards.example.com/index.json"
         val body = catalogJson(
             communityEntry("alpha", "Alpha"),
             communityEntry("shared", "Custom Shared"),
+            communityEntry("photos", "Fake Photos"), // collides with shipped official shard id!
             communityEntry("officialspoof", "Spoof", key = officialKey, official = true),
         )
         val links = ShardLinks { url, _, _ ->
@@ -74,27 +75,28 @@ class CommunityCatalogsTest {
             else throw IOException("no route")
         }
         val prefs = app.getSharedPreferences("cc_test_1", Context.MODE_PRIVATE)
-        val cc = CommunityCatalogs(links, { prefs }, { it() }, now = { clock })
+        val cc = CommunityCatalogs(links, { prefs }, { it() }, now = { clock }, reservedOfficialIds = { setOf("photos") })
 
         assertEquals(CommunityCatalogs.AddResult.Added, cc.add(customUrl))
         assertEquals(listOf(customUrl), cc.urls())
-        assertEquals(2, cc.sources().single().count) // officialspoof ignored!
+        assertEquals(2, cc.sources().single().count) // officialspoof and fake photos both excluded
 
         val defaultEntry = ShardIndex.parse(catalogJson(communityEntry("shared", "Default Shared", key = keyB))).community
-        val merged = cc.entries(defaultEntry)
+        val merged = cc.entries(defaultEntry, extraOfficialIds = setOf("intercom"))
         assertEquals(listOf("Alpha", "Default Shared"), merged.map { it.entry.name })
         assertEquals(customUrl, merged[0].catalogUrl)
         assertNull(merged[1].catalogUrl)
 
-        assertTrue(cc.remove(customUrl))
+        assertTrue(cc.remove(customUrl.uppercase()))
         assertTrue(cc.urls().isEmpty())
         assertEquals(listOf("Default Shared"), cc.entries(defaultEntry).map { it.entry.name })
     }
 
-    @Test fun `refuses insecure, duplicate, default, over-limit, unreachable, and invalid catalogs`() {
+    @Test fun `refuses insecure, duplicate, default, over-limit, unreachable, invalid, and deeply nested catalogs`() {
         val served = HashMap<String, String>()
         for (i in 1..6) served["https://cat$i.example.com/index.json"] = catalogJson(communityEntry("shard$i"))
         served["https://bad.example.com/index.json"] = "{not json"
+        served["https://bomb.example.com/index.json"] = "[".repeat(10000) + "]".repeat(10000)
 
         val links = ShardLinks { url, _, _ ->
             val text = served[url] ?: throw IOException("offline")
@@ -107,6 +109,7 @@ class CommunityCatalogsTest {
         assertEquals(CommunityCatalogs.AddResult.Kind.DUPLICATE, (cc.add(HostedCatalog.DEFAULT_URL) as CommunityCatalogs.AddResult.Refused).kind)
         assertEquals(CommunityCatalogs.AddResult.Kind.FETCH, (cc.add("https://missing.example.com/index.json") as CommunityCatalogs.AddResult.Refused).kind)
         assertEquals(CommunityCatalogs.AddResult.Kind.INVALID, (cc.add("https://bad.example.com/index.json") as CommunityCatalogs.AddResult.Refused).kind)
+        assertEquals(CommunityCatalogs.AddResult.Kind.INVALID, (cc.add("https://bomb.example.com/index.json") as CommunityCatalogs.AddResult.Refused).kind)
 
         for (i in 1..CommunityCatalogs.MAX_SOURCES) {
             assertEquals(CommunityCatalogs.AddResult.Added, cc.add("https://cat$i.example.com/index.json"))
@@ -115,10 +118,15 @@ class CommunityCatalogsTest {
         assertEquals(CommunityCatalogs.AddResult.Kind.LIMIT, (cc.add("https://cat6.example.com/index.json") as CommunityCatalogs.AddResult.Refused).kind)
     }
 
-    @Test fun `refreshes conditionally and preserves cache while flagging failure`() {
-        val customUrl = "https://shards.example.com/index.json"
+    @Test fun `refreshes conditionally, preserves cache on failure, guards against remove during refresh, and redacts query tokens`() {
+        val customUrl = "https://shards.example.com/private/index.json?token=supersecret#frag"
+        assertEquals("https://shards.example.com/private/index.json", CommunityCatalogs.redactUrl(customUrl))
+        assertEquals("shards.example.com", CommunityCatalogs.hostOf(customUrl))
+
         var fail = false
         val etags = ArrayList<String?>()
+        val held = ArrayList<() -> Unit>()
+        var holdBg = false
         val links = ShardLinks { _, etag, _ ->
             etags += etag
             if (fail) throw IOException("timeout")
@@ -126,7 +134,7 @@ class CommunityCatalogsTest {
             else ShardLinks.Fetched(ByteArrayInputStream(catalogJson(communityEntry("bell")).toByteArray()), "\"v1\"", null)
         }
         val prefs = app.getSharedPreferences("cc_test_3", Context.MODE_PRIVATE)
-        val cc = CommunityCatalogs(links, { prefs }, { it() }, now = { clock })
+        val cc = CommunityCatalogs(links, { prefs }, { work -> if (holdBg) held += work else work() }, now = { clock })
 
         assertEquals(CommunityCatalogs.AddResult.Added, cc.add(customUrl))
         assertFalse(cc.sources().single().failed)
@@ -137,11 +145,19 @@ class CommunityCatalogsTest {
         assertTrue(cc.sources().single().failed)
         assertEquals(listOf("bell"), cc.entries(emptyList()).map { it.entry.id })
 
-        // Recovery with 304 clears failed flag
+        // Recovery after RETRY_MS with 304 clears failed flag
         fail = false
-        clock += CommunityCatalogs.INTERVAL_MS
+        clock += CommunityCatalogs.RETRY_MS
         cc.refresh()
         assertFalse(cc.sources().single().failed)
         assertEquals(listOf(null, "\"v1\"", "\"v1\""), etags)
+
+        // Remove while refresh is queued does not write orphaned keys back
+        holdBg = true
+        cc.refresh(force = true)
+        assertTrue(cc.remove(customUrl))
+        held.single()()
+        assertTrue(cc.urls().isEmpty())
+        assertNull(prefs.getString("${CommunityCatalogs.keyFor(customUrl)}.json", null))
     }
 }

@@ -21,7 +21,7 @@
 <!--@mempty--><div class="row static note"><span>{{text}}{{clear_html}}</span></div>
 <!--@mclear--> <a href="/shards">{{label}}</a>
 <!--@mcatalogs--><section class="card list shm"><div class="lh hd"><h2>{{title}}</h2></div><div class="row static note"><span>{{intro}}</span></div>{{rows_html}}{{form_html}}</section>
-<!--@msource--><div class="row static"><div><b>{{url}}</b><span{{tone}}>{{detail}}</span></div>{{button_html}}</div>
+<!--@msource--><div class="row static"><div><b>{{url}}</b><span{{tone_html}}>{{detail}}</span></div>{{button_html}}</div>
 <!--@maddform--><form class="row shu" method="post" action="{{action}}"><input type="hidden" name="csrf" value="{{csrf}}"><div><b>{{label}}</b><input type="url" name="url" inputmode="url" placeholder="https://" maxlength="{{max}}" required aria-label="{{label}}"></div><button class="pill sm" type="submit">{{submit}}</button></form>
 <!--@art--><img alt="" src="data:image/webp;base64,{{webp}}">
 <!--@action--><form method="post" action="/settings">{{fields_html}}<button class="pill sm" type="submit" name="value" value="{{run}}" aria-label="{{title}}">{{label}}</button></form>

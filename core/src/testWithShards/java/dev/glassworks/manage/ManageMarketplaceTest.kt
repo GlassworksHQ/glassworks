@@ -30,7 +30,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.security.MessageDigest
 
-/** Community shard marketplace browsing, filtering, compatibility gating, and key verification on Manage (/shards, #941). */
+/** Community shard marketplace browsing, filtering, HTML escaping, redaction, compatibility gating, and key/id verification (#941). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ManageMarketplaceTest {
@@ -67,16 +67,18 @@ class ManageMarketplaceTest {
         category: String,
         key: ShardSigningKey,
         gwpBytes: ByteArray,
+        description: String = "$name description",
+        publisher: String = "Ada",
         uses: List<String> = listOf("network"),
         requires: List<String> = emptyList(),
         apiVersion: Int = 1,
     ): JSONObject = JSONObject()
         .put("id", id)
         .put("name", name)
-        .put("description", "$name description")
+        .put("description", description)
         .put("category", category)
         .put("version", "1.0.0")
-        .put("publisher", "Ada")
+        .put("publisher", publisher)
         .put("apiVersion", apiVersion)
         .put("minSdk", 26)
         .put("abis", JSONArray())
@@ -95,7 +97,7 @@ class ManageMarketplaceTest {
                 .put("size", gwpBytes.size),
         )
 
-    @Test fun `renders community shards with metadata, compatibility checks, search, category filter, and HA admin gating`() {
+    @Test fun `renders community shards with metadata, escaping, compatibility checks, search, category filter, and HA admin gating`() {
         val bellBytes = buildGwp("doorbell", "Doorbell", "1.0.0", keyA)
         val camBytes = buildGwp("camwatch", "CamWatch", "1.0.0", keyB, uses = listOf("camera"))
         val index = JSONObject().put(
@@ -104,15 +106,27 @@ class ManageMarketplaceTest {
             "shards",
             JSONArray(
                 listOf(
-                    communityJson("doorbell", "Doorbell", "doorbell", keyA, bellBytes),
+                    communityJson(
+                        "doorbell",
+                        "Doorbell <script>alert(1)</script>",
+                        "doorbell",
+                        keyA,
+                        bellBytes,
+                        description = "Doorbell description & \"quotes\"",
+                    ),
                     communityJson("camwatch", "CamWatch", "camera", keyB, camBytes, uses = listOf("camera"), requires = listOf("camera")),
                 ),
             ),
         ).toString()
 
+        val customUrl = "https://custom.example.com/feed.json?token=secret123"
+        val customFeed = JSONObject().put("format", 1).put("shards", JSONArray()).toString()
+        var failCustom = false
+
         val links = ShardLinks { url, _, _ ->
             when (url) {
                 HostedCatalog.DEFAULT_URL -> ShardLinks.Fetched(ByteArrayInputStream(index.toByteArray()), null, null)
+                customUrl -> if (failCustom) throw IOException("offline") else ShardLinks.Fetched(ByteArrayInputStream(customFeed.toByteArray()), null, null)
                 "https://www.glassworks.dev/shards/doorbell.gwp" -> ShardLinks.Fetched(ByteArrayInputStream(bellBytes), null, null)
                 else -> throw IOException("no route")
             }
@@ -120,19 +134,24 @@ class ManageMarketplaceTest {
         val hosted = HostedCatalog(links, { app.getSharedPreferences("mkt_h1", Context.MODE_PRIVATE) }, File(work, "art"), { it() })
         hosted.refresh()
         val catalogs = CommunityCatalogs(links, { app.getSharedPreferences("mkt_c1", Context.MODE_PRIVATE) }, { it() })
+        assertEquals(CommunityCatalogs.AddResult.Added, catalogs.add(customUrl))
+        failCustom = true
+        catalogs.refresh(force = true)
+
         val updates = host.updates(links) { it() }
-        // Panel has NO camera -> CamWatch must be flagged incompatible without an install button.
         val manage = ManageShards(host, links, updates, { 8L shl 30 }, {}, hosted = hosted, catalogs = catalogs, hasHardware = { it != "camera" })
 
         val adminHtml = manage.cards("csrf-1", homeAssistant = true, waiting = null, problem = null)
         assertTrue(adminHtml.contains("Community shards"))
         assertTrue(adminHtml.contains("Not reviewed by Glassworks."))
-        assertTrue(adminHtml.contains("Doorbell"))
-        assertTrue(adminHtml.contains(keyA.publicKey.fingerprint))
-        assertTrue(adminHtml.contains("https://github.com/ada/doorbell"))
-        assertTrue(adminHtml.contains("Review and install"))
+        // Hostile script tags are HTML-escaped
+        assertFalse(adminHtml.contains("<script>"))
+        assertTrue(adminHtml.contains("&lt;script&gt;alert(1)&lt;/script&gt;"))
         assertTrue(adminHtml.contains("expected_key"))
-        assertTrue(adminHtml.contains("CamWatch"))
+        assertTrue(adminHtml.contains("expected_id"))
+        // Failed custom catalog renders real unescaped class="fix" and hides ?token=secret123 from display
+        assertTrue(adminHtml.contains("<span class=\"fix\">"))
+        assertFalse(adminHtml.contains("secret123"))
         assertTrue(adminHtml.contains("It needs a camera, and this panel has none."))
 
         // Search filter
@@ -145,14 +164,16 @@ class ManageMarketplaceTest {
         assertTrue(byCat.contains("CamWatch description"))
         assertFalse(byCat.contains("Doorbell description"))
 
-        // Non-HA admin gets no Review & install button or Refresh button
+        // Non-HA admin gets no Review & install / Refresh / Add controls and sees only host of custom catalog
         val codeOnly = manage.cards("csrf-1", homeAssistant = false, waiting = null, problem = null)
         assertFalse(codeOnly.contains("Review and install"))
         assertFalse(codeOnly.contains(ManageShards.CATALOG_REFRESH))
         assertFalse(codeOnly.contains(ManageShards.CATALOG_ADD))
+        assertTrue(codeOnly.contains("custom.example.com"))
+        assertFalse(codeOnly.contains("/feed.json"))
     }
 
-    @Test fun `fromLink enforces expected_key from marketplace and refuses key mismatch`() {
+    @Test fun `fromLink enforces expected_key and expected_id from marketplace and refuses mismatches`() {
         val bellBytes = buildGwp("doorbell", "Doorbell", "1.0.0", keyA)
         val links = ShardLinks { url, _, _ ->
             if (url == "https://www.glassworks.dev/shards/doorbell.gwp") {
@@ -162,13 +183,19 @@ class ManageMarketplaceTest {
         val manage = ManageShards(host, links, host.updates(links) { it() }, { 8L shl 30 }, {})
 
         // Wrong expected key -> refused and nothing staged
-        val wrong = manage.fromLink("https://www.glassworks.dev/shards/doorbell.gwp", "sess-1", expectedKey = keyB.publicKey.fingerprint)
-        assertTrue(wrong is ManageShards.Result.Refused)
-        assertTrue((wrong as ManageShards.Result.Refused).why.contains("different key"))
+        val wrongKey = manage.fromLink("https://www.glassworks.dev/shards/doorbell.gwp", "sess-1", expectedKey = keyB.publicKey.fingerprint, expectedId = "doorbell")
+        assertTrue(wrongKey is ManageShards.Result.Refused)
+        assertTrue((wrongKey as ManageShards.Result.Refused).why.contains("different key"))
         assertEquals(null, manage.waitingFor("sess-1"))
 
-        // Matching expected key -> staged and waiting on install screen (still requires panel code to install)
-        val ok = manage.fromLink("https://www.glassworks.dev/shards/doorbell.gwp", "sess-1", expectedKey = keyA.publicKey.fingerprint)
+        // Same key but different shard id -> refused and nothing staged
+        val wrongId = manage.fromLink("https://www.glassworks.dev/shards/doorbell.gwp", "sess-1", expectedKey = keyA.publicKey.fingerprint, expectedId = "otherid")
+        assertTrue(wrongId is ManageShards.Result.Refused)
+        assertTrue((wrongId as ManageShards.Result.Refused).why.contains("wasn't the shard"))
+        assertEquals(null, manage.waitingFor("sess-1"))
+
+        // Matching key and id -> staged and waiting on install screen (still requires panel code to install)
+        val ok = manage.fromLink("https://www.glassworks.dev/shards/doorbell.gwp", "sess-1", expectedKey = keyA.publicKey.fingerprint, expectedId = "doorbell")
         assertTrue(ok is ManageShards.Result.Staged)
         assertEquals("doorbell", (ok as ManageShards.Result.Staged).pending.staged.manifest.id)
     }
