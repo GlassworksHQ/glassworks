@@ -7,10 +7,11 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor } from '@glassworks/bootpatch';
-import { Assets, BackupRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { Assets, BackupRefused, WipeRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { FRAMES, kilnRoute } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
@@ -19,8 +20,8 @@ import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -306,13 +307,45 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'run':
     case 'connect':
       return;
+    case 'connect-waiting':
+      dispatch({ type: 'busy', busy: 'connect' });
+      return;
+    case 'connect-found':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      progress(0.01, 'boot', t('wizard.firing.start'), '');
+      return;
+    case 'wrong-device': {
+      const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))
+        ?? FRAMES.find((f) => f.id !== frame.id && kilnRoute(f));
+      const route = other && kilnRoute(other);
+      if (other && route) {
+        dispatch({ type: 'wrong-frame', detected: { id: other.id, name: other.name, route, hasGlassworks: false } });
+      }
+      return;
+    }
     case 'selftest':
       return selfTest(session);
     case 'ask-fastboot':
       install();
       void session.asks.open('fastboot', () => new Promise(() => {}), never);
       return;
+    case 'install-loader':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 8_000 });
+      progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      return;
+    case 'install-backup':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 18_000 });
+      if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      progress(0.07, 'backup', t('wizard.firing.backUp'), '');
+      return;
+    case 'error-loader':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 18_000 });
+      if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      progress(0.07, 'backup', t('wizard.firing.backUp'), '');
+      dispatch({ type: 'fail', failure: explain(new Error('transfer error'), 2, 'maybe') });
+      return;
     case 'install':
+    case 'install-saved':
       install();
       for (const [i, part] of plan.parts.entries()) {
         dispatch({ type: 'partition', part, state: 'done', info: { size: part === 'boot' ? 32 << 20 : 1 << 20, sha256: `${(0x3a7f + i * 977).toString(16)}…${(0x91c2 - i * 313).toString(16)}` } });
@@ -320,6 +353,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       for (const l of sim.installLog) {
         dispatch({ type: 'log', line: `10:15:00 ${l}` });
       }
+      dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: part === 'boot' ? 32 << 20 : 1 << 20, sha256: '' })) } });
       progress(0.68, 'flash', 'Writing the new software', 'Writing boot');
       return;
     case 'ask-adb':
@@ -454,6 +488,20 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       install();
       dispatch({ type: 'fail', failure: explain(new Error('transfer error: the device was disconnected'), 2, 'none') });
       return;
+    case 'error-undo-backup-refused':
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      dispatch({ type: 'fail', failure: explain(new BackupRefused('this backup has no super partition'), 3, 'maybe', false, undefined, 2) });
+      return;
+    case 'error-undo-wipe-refused':
+      dispatch({ type: 'undo', patch: { depth: 'factory', tried: true, skipped: true } });
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() - 8000 });
+      dispatch({ type: 'fail', failure: explain(new WipeRefused('boot-recovery'), 3, 'none', false, undefined, 2) });
+      return;
+    case 'error-undo-denied':
+      dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      dispatch({ type: 'fail', failure: explain(new Error('access denied'), 2, 'none', false, undefined, 2) });
+      return;
     case 'error-written':
       install();
       dispatch({ type: 'log', line: '10:15:00 vbmeta flashed and verified' });
@@ -466,6 +514,8 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       // every other way explain.ts can put a failure, one demo each (ERRORS)
       const e = ERRORS[which as keyof typeof ERRORS];
       if (!e) return;
+      // an earlier try that got as far as writing the system left its backup
+      if (e.earlier === 'written') dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: 1 << 20, sha256: '' })) } });
       install();
       dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier) });
     }
@@ -475,6 +525,8 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
 /** The failures explain.ts tells apart, as the engine raises them: each its own ?demo=error-…, for the error screen. */
 const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed }>> = {
   'error-no-recovery': { error: new DOMException('No device selected.', 'NotFoundError'), at: 1 },
+  'error-denied': { error: new Error('access denied'), at: 1 },
+  'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },
   'error-not-this-panel': { error: new Error('this does not look like the expected device (product sunxi, boot 0, super 0). Nothing was changed.'), at: 2 },
   'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2 },
