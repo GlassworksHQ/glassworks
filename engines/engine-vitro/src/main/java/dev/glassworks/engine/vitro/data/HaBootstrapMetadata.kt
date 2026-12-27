@@ -336,10 +336,10 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { currentUser }, { panels?.components }, { panelsAnswered }) { ready ->
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { currentUser }, { panels?.components }, { panelsAnswered }, { ready ->
         ensureStrings()
         HaFrontend.afterRead(ready)
-    }
+    }) { listener.onEnergyPrefs(it) }
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath

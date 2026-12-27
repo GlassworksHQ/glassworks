@@ -75,18 +75,19 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    val namedViewsOnly: Boolean = false,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
 
     /**
      * The view a path opens, as HA's router picks it: none (or blank) is the first view, then a view's own `path`,
-     * then an index; anything else the first view. The renderer and the compat warm-up both read it.
+     * then an index (unless [namedViewsOnly], as HA's Energy panel rejects numeric paths); anything else the first view.
      */
     fun viewIndex(path: String?): Int {
         if (views.isEmpty() || path.isNullOrBlank()) return 0
         views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
+        if (!namedViewsOnly) path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
         return 0
     }
 
@@ -97,9 +98,7 @@ data class DashboardConfig(
     fun viewIndex(path: String?, userId: String?): Int {
         if (views.isEmpty()) return 0
         if (path.isNullOrBlank()) return views.indexOfFirst { it.visibleTo(userId) }.coerceAtLeast(0)
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        return viewIndex(path)
     }
 }
 

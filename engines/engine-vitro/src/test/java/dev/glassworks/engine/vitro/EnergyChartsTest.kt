@@ -1194,4 +1194,44 @@ class EnergyChartsTest {
         val none = texts(show(card("energy-usage-graph", ",title:'Usage'")))
         assertTrue("$none", none.none { "0.81" in it })
     }
+
+    @Test
+    fun powerGraphDrawsLivePointRightAfterServerMidnightInAnotherLocalZone() {
+        val prevTz = java.util.TimeZone.getDefault()
+        val prevTimeZone = dev.glassworks.engine.vitro.data.HaLocale.current.timeZone
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"))
+            dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+            dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("time_zone", "server"))
+            // 00:01 in Berlin (23:01 UTC the prior evening): server day spans two UTC calendar dates.
+            val afterServerMidnight = Instant.parse("2026-11-11T23:01:00Z").toEpochMilli()
+            sources = JSONArray().put(JSONObject().put("type", "grid").put("stat_energy_from", "sensor.in").put("stat_rate", "sensor.grid_w"))
+            growth = emptyMap()
+            val store = EntityStore().apply {
+                putLocal(EntityState("sensor.in", "1", mapOf("unit_of_measurement" to "kWh", "friendly_name" to "Grid in")))
+                putLocal(EntityState("sensor.grid_w", "500", mapOf("unit_of_measurement" to "W", "friendly_name" to "Grid power")))
+            }
+            val serverCtx = VitroCardContext(
+                context = activity, haBase = FakeHaServer.BASE, store = store,
+                theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
+                haConfig = { JSONObject().put("time_zone", "Europe/Berlin").put("location_name", "Home").put("currency", "EUR") },
+                accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
+                fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, callWs = ::answer,
+                now = { afterServerMidnight }, pageUrl = { "${FakeHaServer.BASE}/energy/now?historyBack=1&backPath=/home" },
+            )
+            val c = EnergyGraphCardView(
+                serverCtx,
+                LovelaceParser.parseCard(JSONObject("{type:'power-sources-graph',collection_key:'energy_dashboard_now'}")),
+                EnergyGraphCardView.Kind.POWER,
+            )
+            show(c)
+            val words = "There is no data to show. It can take up to 2 hours for new data to arrive after you configure your energy dashboard."
+            assertTrue("live point suppresses no-data message", texts(c).none { it.replace('\n', ' ') == words })
+            assertTrue("live point produces a drawn chart scene", chart(c).builtScene != null)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.applyUserData(JSONObject().put("time_zone", prevTimeZone))
+            java.util.TimeZone.setDefault(prevTz)
+            dev.glassworks.engine.vitro.data.HaLocale.deviceZoneChanged(null)
+        }
+    }
 }

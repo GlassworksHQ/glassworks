@@ -5,7 +5,18 @@
  "route": "native",
  "panel": "/energy/now?historyBack=1&backPath=/home",
  "transition": {
-  "states": {"sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}}
+  "states": {
+   "sensor.fridge_w": {
+    "state": "140",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "W",
+     "device_class": "power",
+     "friendly_name": "Fridge power"
+    }
+   }
+  }
  },
  "fixture": {
   "states": {

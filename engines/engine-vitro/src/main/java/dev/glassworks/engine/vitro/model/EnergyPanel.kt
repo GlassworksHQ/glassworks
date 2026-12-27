@@ -4,7 +4,11 @@
 
 package dev.glassworks.engine.vitro.model
 
+import dev.glassworks.engine.vitro.MAX_RUNTIME_ENTITIES
+import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
+import dev.glassworks.engine.vitro.energy.EnergyRequests
+import dev.glassworks.engine.vitro.energy.EnergyStatIds
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -88,9 +92,48 @@ internal object EnergyPanel {
         }
     }
 
-    /** Null gives the entire page to HA, including setup, unimplemented tabs and missing translations. */
-    fun dashboard(prefs: EnergyPrefs, hidden: Set<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
-        if (!ElectricityView.supported(prefs)) return null
+    private val ENTITY_ID = Regex("[a-z0-9_]+\\.[a-z0-9_]+")
+
+    /** Upper bound on runtime entity subscriptions this Energy setup needs (entities + possible generated cost sensors). */
+    fun runtimeEntityCount(prefs: EnergyPrefs, co2Entities: Collection<String> = emptyList()): Int {
+        val ids = LinkedHashSet<String>()
+        fun add(id: String?) { if (id != null && ENTITY_ID.matches(id)) ids += id }
+        EnergyRequests.metadataIds(prefs, EnergyInfo.EMPTY).forEach(::add)
+        var generatedCosts = 0
+        fun hasPrice(raw: JSONObject, entityKey: String, numberKey: String) =
+            !(raw.opt(entityKey) as? String).isNullOrEmpty() || (raw.opt(numberKey) as? Number) != null
+        for (source in prefs.sources) {
+            when (source.type) {
+                "battery" -> {
+                    EnergyStatIds.batteryFlowPowerIds(source)?.values?.forEach(::add)
+                    add(source.stat("stat_soc"))
+                    add(source.stat("entity_capacity"))
+                }
+                "grid" -> {
+                    if (!source.stat("stat_energy_from").isNullOrEmpty() && source.stat("stat_cost").isNullOrEmpty() &&
+                        hasPrice(source.raw, "entity_energy_price", "number_energy_price")) generatedCosts++
+                    if (!source.stat("stat_energy_to").isNullOrEmpty() && source.stat("stat_compensation").isNullOrEmpty() &&
+                        hasPrice(source.raw, "entity_energy_price_export", "number_energy_price_export")) generatedCosts++
+                }
+                "gas", "water" -> {
+                    if (!source.stat("stat_energy_from").isNullOrEmpty() && source.stat("stat_cost").isNullOrEmpty() &&
+                        hasPrice(source.raw, "entity_energy_price", "number_energy_price")) generatedCosts++
+                }
+            }
+        }
+        co2Entities.forEach(::add)
+        return ids.size + generatedCosts
+    }
+
+    /** Null gives the entire page to HA, including setup, unimplemented tabs, over-limit live sensors and missing translations. */
+    fun dashboard(
+        prefs: EnergyPrefs,
+        hidden: Set<String>,
+        areaOf: (String) -> String?,
+        co2Entities: Collection<String> = emptyList(),
+        text: (String) -> String,
+    ): JSONObject? {
+        if (!ElectricityView.supported(prefs) || runtimeEntityCount(prefs, co2Entities) > MAX_RUNTIME_ENTITIES) return null
         val catalog = Catalog(prefs, hidden)
         val tabs = catalog.views
         val views = JSONArray()

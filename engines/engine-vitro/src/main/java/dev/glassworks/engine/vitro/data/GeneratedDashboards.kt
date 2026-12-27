@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.ClimatePanel
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.HaStringCompare
@@ -57,6 +58,7 @@ internal class GeneratedDashboards(
     /** Whether this connection's `get_panels` has answered: until then [panels] says nothing (null is no list yet). */
     private val panelsKnown: () -> Boolean,
     private val loadEnergyWords: (() -> Unit) -> Unit,
+    private val onEnergyPrefs: (EnergyPrefs) -> Unit = {},
 ) {
     /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
     @Volatile private var registries: JSONObject? = null
@@ -445,7 +447,7 @@ internal class GeneratedDashboards(
                         delivered = text
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
-                    deliver(LovelaceParser.parseDashboard(config, text))
+                    deliver(LovelaceParser.parseDashboard(config, text).let { if (panel == EnergyPanel.PANEL) it.copy(namedViewsOnly = true) else it })
                 }
             }
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
@@ -550,7 +552,7 @@ internal class GeneratedDashboards(
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
                 val config = if (isEnergy) core.answer ?: return@settle done(null, null) else core.current
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
-                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, done)
+                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, reg, { if (lock.locked { epoch == mine }) onEnergyPrefs(it) }, done)
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }

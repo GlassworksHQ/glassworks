@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPart
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyRange
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import org.json.JSONArray
@@ -374,6 +375,39 @@ class EnergyCollectionTest {
         runDue()
         assertEquals(historical, back.single().start)
         assertEquals(CompareMode.PREVIOUS, back.single().compareMode)
+    }
+
+    @Test fun applyPrefsRefreshesOnlyWhenPreferencesActuallyChange() {
+        val c = nowTab()
+        val seen = ArrayList<EnergyData>()
+        val leave = c.subscribe(setOf(EnergyPart.POWER)) { seen += it }
+        runDue()
+        val initial = seen.single().prefs
+        val before = calls.size
+        // Same settings with reordered keys do not refetch.
+        val reordered = EnergyPrefs.parse(JSONObject().put("device_consumption_gas", org.json.JSONArray())
+            .put("device_consumption_water", org.json.JSONArray()).put("device_consumption", org.json.JSONArray())
+            .put("energy_sources", initial.raw.getJSONArray("energy_sources")))
+        c.applyPrefs(reordered)
+        runDue()
+        assertEquals("unchanged prefs do not refetch", before, calls.size)
+        // A changed power sensor refreshes immediately while active.
+        val replaced = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import","stat_rate":"sensor.power_2"}],"device_consumption":[],"device_consumption_water":[],"device_consumption_gas":[]}"""))
+        c.applyPrefs(replaced)
+        runDue()
+        assertEquals(2, seen.size)
+        assertEquals("sensor.power_2", seen.last().prefs.sources.single().stat("stat_rate"))
+        // An inactive collection within grace drops its stale cache and fetches with the new prefs on return.
+        leave()
+        val third = EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import","stat_rate":"sensor.power_3"}],"device_consumption":[],"device_consumption_water":[],"device_consumption_gas":[]}"""))
+        val whileAway = calls.size
+        c.applyPrefs(third)
+        runDue()
+        assertEquals("inactive collection does not fetch while away", whileAway, calls.size)
+        val back = ArrayList<EnergyData>()
+        c.subscribe(setOf(EnergyPart.POWER)) { back += it }
+        runDue()
+        assertEquals("sensor.power_3", back.single().prefs.sources.single().stat("stat_rate"))
     }
 
     @Test fun theLiveDayRollsOverAnHourAfterMidnight() {

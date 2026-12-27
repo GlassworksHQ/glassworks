@@ -275,6 +275,37 @@ class EnergyPanelTest {
         assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs(live)), emptySet(), { null }) { if (it.endsWith("power_sources_graph_title")) "" else it })
     }
 
+    @Test fun over256RuntimeEntitiesFallsBackToHomeAssistant() {
+        fun devices(count: Int) = (1..count).joinToString(",") { i ->
+            """{"stat_consumption":"sensor.dev_$i","stat_rate":"sensor.dev_power_$i"}"""
+        }
+        // 1 grid import + 127 * 2 device sensors = 255 <= 256: stays native.
+        assertTrue(EnergyPanelRead.generate(result(prefs(grid, electric = devices(127))), refused) != null)
+        // 1 grid import + 128 * 2 device sensors = 257 > 256: whole page goes to HA.
+        assertNull(EnergyPanelRead.generate(result(prefs(grid, electric = devices(128))), refused))
+        // Non-entity external statistics (colon instead of dot) are not runtime entity subscriptions.
+        val external = (1..128).joinToString(",") { i ->
+            """{"stat_consumption":"esphome:dev_$i","stat_rate":"sensor.dev_power_$i"}"""
+        }
+        assertTrue(EnergyPanelRead.generate(result(prefs(grid, electric = external)), refused) != null)
+        // CO2 entities from registries and generated cost sensors count toward the 256 limit.
+        val pricedGrid = """{"type":"grid","stat_energy_from":"sensor.import","number_energy_price":0.25}"""
+        val regs = JSONObject().put("entities", JSONObject().put("sensor.co2", JSONObject().put("platform", "co2signal")))
+        // 1 grid + 1 generated cost + 1 co2 + 127 * 2 = 257 > 256.
+        assertNull(EnergyPanelRead.generate(result(prefs(pricedGrid, electric = devices(127))), refused, regs))
+    }
+
+    @Test fun numericPathsOnlyFallBackToFirstTabForEnergy() {
+        val raw = EnergyPanelRead.generate(result(prefs(live)), refused)!!
+        val regular = LovelaceParser.parseDashboard(raw)
+        val energy = regular.copy(namedViewsOnly = true)
+        assertEquals(1, regular.viewIndex("1"))
+        assertEquals(0, energy.viewIndex("1"))
+        assertEquals(0, energy.viewIndex("1", "user-1"))
+        assertEquals(1, energy.viewIndex("electricity", "user-1"))
+        assertEquals(2, energy.viewIndex("now", "user-1"))
+    }
+
     @Test fun onlyListedEnergyPanelsOnTheSupportedReleaseOpenFromHome() {
         val url = "http://homeassistant.local/energy?historyBack=1&backPath=/home"
         val config = JSONObject().put("components", JSONArray().put("energy"))

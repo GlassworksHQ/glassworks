@@ -263,6 +263,18 @@ class EnergyCollection(
         prefs = null
     }
 
+    /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
+    fun applyPrefs(next: EnergyPrefs) {
+        val current = prefs
+        if (current != null && current.sameAs(next)) return
+        prefs = next
+        prefsStale = false
+        if (current == null && state == null) return
+        revision++
+        selectionRevision++
+        if (isActive) refresh()
+    }
+
     /**
      * HA's `subscribe`: [subscriber] gets the data, now if the collection has it for its period and again on every
      * fetch, until the returned handle is called. The first subscriber starts the fetching. Data without a part the

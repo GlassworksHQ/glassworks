@@ -5,7 +5,18 @@
  "route": "native",
  "panel": "/energy/now?historyBack=1&backPath=/home",
  "transition": {
-  "states": {"sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}}
+  "states": {
+   "sensor.grid_power": {
+    "state": "0.80",
+    "last_changed": 0,
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "kW",
+     "device_class": "power",
+     "friendly_name": "Grid power"
+    }
+   }
+  }
  },
  "fixture": {
   "states": {

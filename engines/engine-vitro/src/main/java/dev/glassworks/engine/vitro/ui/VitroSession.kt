@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.energy.EnergyCollection
+import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
@@ -334,6 +335,9 @@ class VitroSession(
             savedCombine = savedCombine(),
             midnightRollover = key == EnergyPanel.NOW && pageUrl()?.let { LovelaceParser.parseRoute(it).first } == EnergyPanel.PANEL,
         ).also { energyCollections[key] = it }
+
+    /** Pushes fresh Energy preferences to open collections, refreshing active ones when settings changed. */
+    internal fun updateEnergyPrefs(prefs: EnergyPrefs) = energyCollections.values.forEach { it.applyPrefs(prefs) }
 
     /**
      * Runs [then] on the main thread once the store has each of [ids]' states or Home Assistant has said it has none:
