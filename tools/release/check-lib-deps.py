@@ -68,12 +68,15 @@ def closure(repo, direct):
     return order
 
 
-def problems(pom, repo):
+def problems(pom, repo, in_batch=()):
+    batch = set(in_batch)
     found = []
     for name in closure(repo, list(pom_deps(pom))):
         v = version(repo, name)
         if v is None:
             found.append(f"{name}: no libs/{name}/gradle.properties with a version")
+            continue
+        if name in batch:
             continue
         tag = f"libs/{name}/v{v}"
         if subprocess.run(["git", "-C", repo, "rev-parse", "-q", "--verify", f"refs/tags/{tag}"],
@@ -94,8 +97,10 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("pom")
     p.add_argument("--repo", default=".")
+    p.add_argument("--in-batch", nargs="*", default=[],
+                   help="libraries being released in this same Central Portal deployment bundle")
     a = p.parse_args()
-    found = problems(a.pom, a.repo)
+    found = problems(a.pom, a.repo, a.in_batch)
     for f in found:
         print(f"::error::{f}", file=sys.stderr)
     if found:

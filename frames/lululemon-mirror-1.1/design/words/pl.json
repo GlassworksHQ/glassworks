@@ -56,12 +56,12 @@
       "factory": {
         "title": "Przywróć oryginalny rozruch Mirrora",
         "detail": "Przywraca oprogramowanie rozruchowe z twojej kopii zapasowej, aby Mirror znów uruchamiał własny system. Dane aplikacji zostają bez zmian, chyba że ręcznie przywrócisz pełną kopię eMMC.",
-        "restored": "Twój Mirror uruchamia się ponownie w oryginalnym Mirror OS z nietkniętego boot_a."
+        "restored": "Twój Mirror uruchamia się ponownie z własnym systemem."
       },
       "keep": {
         "title": "Włącz ponownie aplikacje Mirror i przywróć rozruch",
         "detail": "Ponownie włącza własne aplikacje Mirror, usuwa Glassworks i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej.",
-        "restored": "Twój Mirror uruchamia się ponownie w oryginalnym Mirror OS z włączonymi oryginalnymi aplikacjami."
+        "restored": "Twój Mirror uruchamia się ponownie z własnym systemem i włączonymi aplikacjami."
       },
       "giveBack": {
         "lede": "Zostaw Mirror włączony i podłączony przez USB. Kiln włącza ponownie aplikacje Mirror i usuwa Glassworks, zanim przywróci boot_b i wyczyści środowisko U-Boot.",

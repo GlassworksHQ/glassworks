@@ -83,6 +83,15 @@ interface PanelActions {
     /** An update is there and this panel can install it itself: [installUpdate] does, as Home Assistant's update card. */
     val canInstallUpdate: Boolean get() = false
     fun installUpdate(): String? = null
+
+    /** A frame update is there and this panel can install it itself: [installFrameUpdate] does, as Home Assistant's Frame update card. */
+    val canInstallFrameUpdate: Boolean get() = false
+    fun installFrameUpdate(): String? = manageText("manage.overview.noUpdates")
+
+    /** Whether `/setup` pairing over the network can be opened and closed from here. */
+    val canControlSetup: Boolean get() = false
+    fun openSetup(): String? = manageText("manage.error.notFound")
+    fun closeSetup(): String? = manageText("manage.error.notFound")
 }
 
 /** What the Manage server asks the app. */
@@ -115,4 +124,7 @@ interface ManageHost {
 
     /** What the update service knows; null when it isn't running. */
     fun update(): PanelUpdate? = null
+
+    /** What the update service knows about a self-installing frame update; null when none applies. */
+    fun frameUpdate(): PanelUpdate? = null
 }

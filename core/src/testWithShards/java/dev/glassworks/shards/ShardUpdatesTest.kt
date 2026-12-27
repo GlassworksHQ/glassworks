@@ -27,7 +27,7 @@ import java.nio.file.Files
 class ShardUpdatesTest {
     private val app get() = RuntimeEnvironment.getApplication()
     private val work = Files.createTempDirectory("shard-updates").toFile()
-    private val store = ShardStore(File(work, "shards"), app.getSharedPreferences("store-test", Context.MODE_PRIVATE), ShardPanel(1, "1.2.0", 34, "arm64-v8a"), { true })
+    private val store = ShardStore(File(work, "shards"), app.getSharedPreferences("store-test", Context.MODE_PRIVATE), ShardPanel(1, 34, "arm64-v8a"), { true })
     private var now = 1_700_000_000_000L
     private val asked = ArrayList<Pair<String?, String?>>()
     private var answer: () -> ShardLinks.Fetched = { throw IOException("offline") }
@@ -38,7 +38,7 @@ class ShardUpdatesTest {
 
     private fun gwp(version: String, key: ShardSigningKey = KEY): ByteArray {
         val dex = File(work, "classes-$version.dex").apply { writeText("dex\n035\u0000 $version") }
-        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", 1, "1.2.0", 26, emptyList(), emptyList())
+        val m = ShardManifest("hello", "Hello", version, "Example", "com.example.Hello", 1, 26, emptyList(), emptyList())
         return File(work, "hello-$version-${System.nanoTime()}.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key) }.readBytes()
     }
 

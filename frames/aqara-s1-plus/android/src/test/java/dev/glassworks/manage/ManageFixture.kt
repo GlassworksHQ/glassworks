@@ -122,6 +122,7 @@ class ManageFixture(
     /** Runs while Home Assistant renews a kept sign-in (an address that changes meanwhile). */
     @Volatile var duringRefresh: (() -> Unit)? = null
     var canReboot = true
+    var canControlSetup = true
     val actions = object : PanelActions {
         override fun reloadDashboard(): String? { ran += "reload"; return null }
         override fun restartApp(): String? { ran += "restart"; return null }
@@ -130,10 +131,18 @@ class ManageFixture(
         override fun checkForUpdates(): String? { ran += "update"; return null }
         override val canInstallUpdate get() = update?.version != null
         override fun installUpdate(): String? { ran += "install"; return null }
+        override val canInstallFrameUpdate get() = frameUpdate?.version != null && frameUpdate?.installing == false
+        override fun installFrameUpdate(): String? { ran += "install-frame"; return null }
+        override val canControlSetup get() = this@ManageFixture.canControlSetup
+        override fun openSetup(): String? { ran += "open-setup"; return null }
+        override fun closeSetup(): String? { ran += "close-setup"; return null }
     }
 
     /** What the update service knows; null while it isn't running. */
     var update: PanelUpdate? = null
+
+    /** What the update service knows about a self-installing frame update; null when none applies. */
+    var frameUpdate: PanelUpdate? = null
 
     /** What the panel answers when asked for a picture; never, while null. [asked]: the sizes asked for. */
     @Volatile var shot: PanelScreen.Shot? = PanelScreen.Shot.Picture(byteArrayOf(-1, -40, 7), 640, 320, asleep = false)
@@ -218,6 +227,7 @@ class ManageFixture(
         override val actions = this@ManageFixture.actions
         override val screen get() = this@ManageFixture.screen
         override fun update() = this@ManageFixture.update
+        override fun frameUpdate() = this@ManageFixture.frameUpdate
         override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
         override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
     }

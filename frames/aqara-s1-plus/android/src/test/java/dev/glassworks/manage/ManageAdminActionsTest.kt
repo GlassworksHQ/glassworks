@@ -51,15 +51,19 @@ class ManageAdminActionsTest {
         assertTrue(f.events.any { it.contains("refused, that needs a Home Assistant sign-in") })
     }
 
-    @Test fun anAdministratorConfirmsThenTypesTheCode() {
+    @Test fun anAdministratorConfirmsWithoutAPanelCodeAndStaleSessionIsRefused() {
         val b = f.Browser().also { it.signInWithHa() }
         assertTrue(b.get("/shards").text().contains("""value="${SettingsItem.Action.RUN}">Remove<"""))
         val question = b.post("/settings", form(b))
         assertTrue(question.text().contains("Remove Hello?"))
-        val asked = b.post("/settings", form(b, mapOf("answer" to question.answer()!!)))
-        assertTrue(asked.text().contains("Enter the code shown on the panel"))
+        assertTrue("no panel code", f.shown.isEmpty())
         assertEquals(emptyList<String>(), runs)
-        assertEquals(303, b.post("/settings", form(b, mapOf("answer" to asked.answer()!!, "code" to f.shown.last()!!.code))).status)
+        assertEquals(303, b.post("/settings", form(b, mapOf("answer" to question.answer()!!))).status)
+        assertEquals(listOf("remove"), runs)
+        assertTrue("still no panel code", f.shown.isEmpty())
+
+        val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        assertEquals(403, stale.post("/settings", form(stale)).status)
         assertEquals(listOf("remove"), runs)
     }
 }

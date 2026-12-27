@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { words } from '../../main/assets/manage/panels-core.js';
-import { backupOf, can, drawn, fileName, headline, identify, installShard, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
+import { ASKS, backupOf, can, drawn, fileName, headline, identify, installShard, level, looksFirst, matrix, needs, options, picture, readHealth, run, same, search, shards, spread, takers, tally, verdict, zip } from '../../main/assets/manage/panels-fleet.js';
 
 const english = JSON.parse(readFileSync(new URL('../../main/resources/dev/glassworks/i18n/manage/en.json', import.meta.url)));
 for (const [k, v] of Object.entries(english)) if (k.startsWith('manage.panels.')) words[k.slice('manage.panels.'.length)] = v;
@@ -116,6 +116,7 @@ test('the token goes in a header only, never in an address, and no redirect is f
     assert.equal(c.init.redirect, 'error');
   }
   assert.equal(r.calls[0].body, 'name=Kitchen');
+  assert.deepEqual(await run(panel('Kitchen'), 'SECRET', 'install-frame', answer(202, { pending: true })), { ok: true, pending: true });
 });
 
 test("a picture, a dark screen's picture, or the panel's own reason for none", async () => {
@@ -130,9 +131,18 @@ test("a picture, a dark screen's picture, or the panel's own reason for none", a
 test('an action shows only where the panel can do it', () => {
   assert.ok(can(panel('A'), 'restart') && can(panel('A'), 'screen') && can(panel('A'), 'backup'));
   assert.ok(!can(panel('A'), 'install'), 'no update');
+  assert.ok(!can(panel('A'), 'install-frame'), 'no frame update');
+  assert.ok(!can(panel('A'), 'reboot'), 'reboot not offered');
   const u = (update) => panel('A', [], { health: health({ update, actions: ['install'] }) });
   assert.ok(can(u({ version: '1.3.0', installing: false }), 'install'));
   assert.ok(!can(u({ version: '1.3.0', installing: true }), 'install'), 'installing already');
+  const fr = (frameUpdate) => panel('A', [], { health: health({ frameUpdate, actions: ['install-frame', 'reboot'] }) });
+  assert.ok(can(fr({ version: '1.1.0', installing: false }), 'install-frame'));
+  assert.ok(!can(fr({ version: '1.1.0', installing: true }), 'install-frame'), 'installing frame already');
+  assert.ok(can(fr({ version: '1.1.0', installing: false }), 'reboot'));
+  assert.deepEqual(verdict(fr({ version: '1.1.0', installing: false })), { tone: 'work', notes: [{ tone: 'work', text: 'Frame 1.1.0 is ready' }] });
+  assert.deepEqual(verdict(fr({ version: '1.1.0', installing: true })), { tone: 'work', notes: [{ tone: 'work', text: 'Installing a frame update' }] });
+  assert.ok(ASKS.has('reboot') && ASKS.has('install-frame'));
   assert.ok(!can(panel('A', [], { health: undefined, old: true }), 'restart'), 'an older panel');
 });
 

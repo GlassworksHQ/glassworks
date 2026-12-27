@@ -458,10 +458,10 @@ both.
 ## Install
 
 Owners install a shard on the panel's **Manage page**, signed in with a Home Assistant administrator: they upload the
-`.gwp` or paste an `https://` link to it. The panel checks the package, then shows the install screen with what the
-shard uses, who published it and their key's fingerprint. Installing takes the 6-digit code the panel shows for that
-package. A shard installs turned off; the Shards page, on Manage and in the panel's settings, turns it on (the app
-restarts to load it).
+`.gwp` or paste an `https://` link to it. The panel re-checks their administrator status with Home Assistant, verifies
+the package, and shows the install screen with what the shard uses, who published it, and their key's fingerprint.
+Confirming **Install** on that screen installs the shard turned off; the Shards page, on Manage and in the panel's
+settings, turns it on (the app restarts to load it).
 
 **Updates come from your link.** A shard installed from a link checks it when Manage opens, at most once an hour, with
 `If-None-Match` and `If-Modified-Since`, so serve your `.gwp` with an `ETag` or `Last-Modified` and keep the same URL
@@ -532,8 +532,7 @@ one your shard needs: `shard { apiVersion }`, by default the newest the plugin k
   - `ShardContext` and the hosts, which the panel implements, gain members freely. You only call them.
   - Classes keep every constructor they had.
 - **Set `apiVersion` to the lowest your shard needs** if you want it on older panels. Use only what that version has.
-- **`minApp`** is the oldest Glassworks your shard runs on, 1.2.0 by default, and the manifest's `minSdk` the oldest
-  Android.
+- **`minSdk`** (from `android.defaultConfig.minSdk`) is the oldest Android your shard runs on, 26 (Android 8) or later. Compatibility with Glassworks is determined by `apiVersion` and the package format, not by a frame's app version. The current plugin writes package format 2 even when `apiVersion` is 1, so older preview panels that only read format 1 need an app update before they can install newly built packages.
 
 The SDK's public API is pinned in [`libs/shard-sdk/api/shard-sdk.api`](../libs/shard-sdk/api/shard-sdk.api), and CI
 keeps a hello shard built against each released SDK to check that new panels still read it.

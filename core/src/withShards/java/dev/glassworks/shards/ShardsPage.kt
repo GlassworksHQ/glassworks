@@ -19,8 +19,8 @@ import dev.glassworks.shard.format.ShardKey
  *
  * A shard loads, or stops, only when the app starts, so turning one on or off, or removing one that's on, restarts the
  * app ([restart]); the question before it says so. Uploads and links are the Manage page's alone
- * ([dev.glassworks.manage.ManageShards]): they need a Home Assistant administrator there and the code the panel shows.
- * Removing needs the same on the Manage page ([SettingsItem.Action.needsCode], [SettingsItem.Action.needsHomeAssistant]);
+ * ([dev.glassworks.manage.ManageShards]): they need a live-verified Home Assistant administrator there. Removing needs
+ * the same on the Manage page ([SettingsItem.Action.needsCode], [SettingsItem.Action.needsHomeAssistant]);
  * on the panel, whoever stands at it confirms.
  *
  * Made again each time the page is read: it reads the store's preferences and each shard's manifest then, never at start.

@@ -5,7 +5,9 @@
 package dev.glassworks.ui
 
 import android.animation.ValueAnimator
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
@@ -15,6 +17,8 @@ import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -27,6 +31,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.theme.Themes
+import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.min
@@ -182,27 +187,122 @@ class Uplight(context: Context) : View(context) {
     private val smooth = Paint(Paint.FILTER_BITMAP_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val lit = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val addLit = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val halo = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val addHalo = Paint(Paint.ANTI_ALIAS_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val box = RectF()
     private val place = Matrix()
-    private lateinit var haloA: RadialGradient
-    private lateinit var haloB: RadialGradient
-    private lateinit var line: LinearGradient
-
-    private var tinted: LampLight? = null
-
-    private fun tint(color: LampLight) {
-        if (tinted == color) return
-        tinted = color
-        haloA = halo(color.a, if (wash == null) 120 else 52)
-        haloB = halo(color.b, if (wash == null) 120 else 48)
-        line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(color.paleA(0.65f), Color.WHITE, color.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    private var slitLook: SlitLook? = null
+    private var barLook: BarLook? = null
+    private val blackBar by lazy { BlackBar() }
+    private val blackSlit by lazy { BlackSlit() }
+    private var warming = false
+    private var warmDue = false
+    private var warm: Warm? = null
+    private val warmNext = Runnable {
+        if (!warming || front != null || !awake || !isAttachedToWindow || !AppWindow.movingShaders ||
+            !Motion.animatorsOn(context) || warmedPrograms >= WARM_STEPS) {
+            stopWarm()
+            return@Runnable
+        }
+        warmDue = true
+        invalidate()
     }
 
-    private fun halo(color: Int, alpha: Int): RadialGradient {
-        fun at(a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
-        return RadialGradient(0f, 0f, 1f, intArrayOf(at(alpha), at((alpha * 62f / 120).roundToInt()), Color.TRANSPARENT),
-            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    /** True when this view or any ancestor is faded: fast opaque-night compositing and ADD line blending would leak through. */
+    private fun translucent(): Boolean {
+        if (alpha < 1f) return true
+        var p = parent
+        while (p is View) {
+            if (p.alpha < 1f) return true
+            p = p.parent
+        }
+        return false
+    }
+
+    override fun setAlpha(alpha: Float) {
+        val was = this.alpha < 1f
+        super.setAlpha(alpha)
+        if (front != null && was != (this.alpha < 1f)) invalidate()
+    }
+
+    private class SlitLook(val light: LampLight, val forWash: Boolean) {
+        val haloA = halo(light.a, if (forWash) 52 else 120)
+        val haloB = halo(light.b, if (forWash) 48 else 120)
+        val line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(light.paleA(0.65f), Color.WHITE, light.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    private class BarLook(val light: LampLight) {
+        val hazeA: RadialGradient
+        val hazeB: RadialGradient
+        val line: LinearGradient
+
+        init {
+            fun clear(color: Int, k: Float) = (color and 0xffffff) or ((k * 255).roundToInt() shl 24)
+            fun haze(color: Int, k: Float) = RadialGradient(0f, 0f, 1f, intArrayOf(clear(color, .44f * k), clear(color, .21f * k), clear(color, 0f)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
+            hazeA = haze(light.a, 1f)
+            hazeB = haze(light.b, .9f)
+            val e = light.paleA(.70f)
+            val g = light.paleB(.66f)
+            line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(clear(e, 0f), clear(e, .7f), e, 0xfffafcff.toInt(), g, clear(g, .7f), clear(g, 0f)), floatArrayOf(0f, .07f, .16f, .45f, .84f, .93f, 1f), Shader.TileMode.CLAMP)
+        }
+    }
+
+    /** Black equivalents of [BarLook] with the exact same alpha profile, for filter-free SRC_OVER + ADD crossfades. */
+    private class BlackBar {
+        private fun black(k: Float) = (k * 255).roundToInt() shl 24
+        private fun haze(k: Float) = RadialGradient(0f, 0f, 1f, intArrayOf(black(.44f * k), black(.21f * k), 0), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
+        val hazeA = haze(1f)
+        val hazeB = haze(.9f)
+        val line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, black(.7f), Color.BLACK, Color.BLACK, Color.BLACK, black(.7f), 0), floatArrayOf(0f, .07f, .16f, .45f, .84f, .93f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    /** Black equivalents of wash [SlitLook] with the same multi-stop gradient kinds, for filter-free crossfades. */
+    private class BlackSlit {
+        val haloA = halo(Color.BLACK, 52)
+        val haloB = halo(Color.BLACK, 48)
+        val line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(Color.BLACK, Color.BLACK, Color.BLACK), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+    }
+
+    /**
+     * Four transparent DST_OVER paints matching the four HWUI program keys a color spread needs beyond rest:
+     * 0: masked room with night tint (Compose DST_IN + SRC_ATOP filter + modulate)
+     * 1: masked cast (Compose DST_IN + modulate)
+     * 2: modulated haze/halo (multi-stop Radial + modulate)
+     * 3: modulated AA line (multi-stop Linear + vertex alpha + modulate)
+     * Alpha = 1 passes HWUI's SkPaint::nothingToDraw() and sets modulate = true; DST_OVER multiplies any Android 8
+     * gradient dither by (1 - dst.a) = 0 on opaque night, and transparent pixels change nothing on blank canvases too.
+     */
+    private class Warm(night: Int) {
+        private val clear = Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888)
+        private val compose = ComposeShader(
+            BitmapShader(clear, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP),
+            RadialGradient(0f, 0f, 1f, MASK_COLORS, MASK_STOPS, Shader.TileMode.CLAMP),
+            PorterDuff.Mode.DST_IN,
+        )
+        private val behind = PorterDuffXfermode(PorterDuff.Mode.DST_OVER)
+        val roomTint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            shader = compose
+            colorFilter = PorterDuffColorFilter((night and 0xffffff) or (128 shl 24), PorterDuff.Mode.SRC_ATOP)
+            alpha = 1
+            xfermode = behind
+        }
+        val mask = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            shader = compose
+            alpha = 1
+            xfermode = behind
+        }
+        val haze = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            // Distinct 32-bit stops with alpha = 0 so Skia never collapses the gradient into a solid color shader.
+            shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x00000000, 0x00010101, 0x00020202), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            alpha = 1
+            xfermode = behind
+        }
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x00000000, 0x00010101, 0x00020202), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            alpha = 1
+            xfermode = behind
+        }
     }
 
     init {
@@ -307,67 +407,127 @@ class Uplight(context: Context) : View(context) {
     private inner class Front(val baked: Baked, val was: UplightMath.Wash, next: Baked, ms: Long) {
         val old = baked.room
         val from = was.color
+        // One mask gradient (and its inverse for goes), scaled by local matrix so HWUI's GradientCache never rebuilds a
+        // gradient texture mid-move. Both goes and comes use DST_IN so they share one GPU program key.
+        private val mask = RadialGradient(0f, 0f, 1f, MASK_COLORS, MASK_STOPS, Shader.TileMode.CLAMP)
+        private val inverseMask = RadialGradient(0f, 0f, 1f, INVERSE_MASK_COLORS, MASK_STOPS, Shader.TileMode.CLAMP)
+        private val maskMatrix = Matrix()
         private val image = BitmapShader(next.room, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        private val goes = baked.cast?.let(::Cast)
-        private val comes = next.cast?.let(::Cast)
-        private val colors = IntArray(9) { ((1f - Soft.smoothstep(it / 8f)) * 255).roundToInt() shl 24 }
-        private val stops = FloatArray(colors.size)
-        private val brush = Paint(Paint.FILTER_BITMAP_FLAG)
+        private val goes = baked.cast?.let { Cast(it, inverseMask) }
+        private val comes = next.cast?.let { Cast(it, mask) }
+        private val brush = Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = ComposeShader(image, mask, PorterDuff.Mode.DST_IN) }
+        private val fadedColors = IntArray(MASK_COLORS.size)
+        private var fadedAlpha = -1
+        private var goesFadedMask: RadialGradient? = null
+        private var goesFaded: Paint? = null
+        val barFrom = (was.lamp ?: next.key.wash?.lamp)?.light?.let { barLook?.takeIf { b -> b.light == it } ?: BarLook(it) }
+        val barTo = next.key.wash?.lamp?.light?.let(::BarLook)
+        val slitFrom = if (next.key.wash?.lamp == null) slitLook?.takeIf { it.light == from && it.forWash } ?: SlitLook(from, forWash = true) else null
+        val slitTo = if (next.key.wash?.lamp == null) SlitLook(next.key.color, forWash = true) else null
+        private var tintAlpha = -1
+        private var tint: PorterDuffColorFilter? = null
         var progress = 0f
+        private var fade = 0f
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = ms
             interpolator = LinearInterpolator()
             addUpdateListener {
                 val t = it.animatedFraction
                 progress = Soft.smoothstep(t)
-                brush.alpha = (255 * Soft.smoothstep(t * 3.2f)).roundToInt()
-                val radius = .34f + (1.80f - .34f) * progress
-                // The soft edge stays .62 wide, even as the ellipse grows.
-                for (i in stops.indices) stops[i] = (radius + .62f * (i / 8f - .5f)) / 2.2f
-                val mask = RadialGradient(0f, 0f, 2.2f, colors, stops, Shader.TileMode.CLAMP)
-                place.setScale(.80f * width, 1.15f * height)
-                place.postTranslate(0f, .04f * height)
-                mask.setLocalMatrix(place)
-                brush.shader = ComposeShader(image, mask, PorterDuff.Mode.DST_IN)
-                comes?.through(mask, PorterDuff.Mode.DST_IN)
-                // It fades in at first, and what was there goes as far as that.
-                goes?.through(if (brush.alpha == 255) mask else RadialGradient(0f, 0f, 2.2f, IntArray(9) { ((colors[it] ushr 24) * brush.alpha / 255) shl 24 }, stops, Shader.TileMode.CLAMP).also { it.setLocalMatrix(place) }, PorterDuff.Mode.DST_OUT)
-                if (t >= 1f) front = null
+                fade = Soft.smoothstep(t * 3.2f)
+                val fadeAlpha = (255 * fade).roundToInt()
+                // Hold every masked paint at 254/255 at most so HWUI's modulate flag never flips mid-move.
+                brush.alpha = fadeAlpha.coerceAtMost(MAX_MOVE_ALPHA)
+                val p2 = progress * progress
+                val scale = (.34f + (1.80f - .34f) * progress + MASK_TAIL * p2 * p2) / MASK_MID
+                maskMatrix.setScale(.80f * width * scale, 1.15f * height * scale)
+                maskMatrix.postTranslate(0f, .04f * height)
+                mask.setLocalMatrix(maskMatrix)
+                inverseMask.setLocalMatrix(maskMatrix)
+                // Only during the short fade-in (first ~31%) does the old lamp cast need a faded inverse mask
+                // (alpha = 1 - fade * mask, 1 outside) so pixels outside the mask stay untouched without a double dip.
+                if (goes != null && progress > 0f && fadeAlpha in 1..254) {
+                    if (fadedAlpha != fadeAlpha) {
+                        fadedAlpha = fadeAlpha
+                        for (i in MASK_COLORS.indices) {
+                            fadedColors[i] = (255 - ((MASK_COLORS[i] ushr 24) * fadeAlpha + 127) / 255) shl 24
+                        }
+                        val faded = RadialGradient(0f, 0f, 1f, fadedColors, MASK_STOPS, Shader.TileMode.CLAMP)
+                        goesFadedMask = faded
+                        goesFaded = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+                            shader = ComposeShader(goes.image, faded, PorterDuff.Mode.DST_IN)
+                        }
+                    }
+                    goesFadedMask?.setLocalMatrix(maskMatrix)
+                } else {
+                    fadedAlpha = -1
+                    goesFadedMask = null
+                    goesFaded = null
+                }
+                if (t >= 1f) {
+                    barTo?.let { b -> barLook = b }
+                    slitTo?.let { s -> slitLook = s }
+                    front = null
+                }
                 invalidate()
             }
         }
 
-        fun draw(c: Canvas, alpha: Int) {
-            // Fade the two pictures together, so the level never rises where they overlap.
-            val save = if (alpha < 255) c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), alpha) else c.save()
-            smooth.alpha = 255
-            c.drawBitmap(old, null, box, smooth)
-            if (progress > 0f) {
-                c.translate(lampX, lampY)
-                box.offset(-lampX, -lampY)
-                place.setScale(box.width() / old.width, box.height() / old.height)
-                place.postTranslate(box.left, box.top)
-                image.setLocalMatrix(place)
-                c.drawRect(box, brush)
+        private fun nightTint(alpha: Int): PorterDuffColorFilter? {
+            if (alpha >= 255) return null
+            if (tintAlpha != alpha) {
+                tintAlpha = alpha
+                tint = PorterDuffColorFilter((NIGHT and 0xffffff) or ((255 - alpha) shl 24), PorterDuff.Mode.SRC_ATOP)
             }
+            return tint
+        }
+
+        private fun drawNewRoom(c: Canvas, filter: PorterDuffColorFilter?) {
+            val save = c.save()
+            c.translate(lampX, lampY)
+            box.offset(-lampX, -lampY)
+            place.setScale(box.width() / old.width, box.height() / old.height)
+            place.postTranslate(box.left, box.top)
+            image.setLocalMatrix(place)
+            brush.colorFilter = filter
+            c.drawRect(box, brush)
             c.restoreToCount(save)
+        }
+
+        fun draw(c: Canvas, alpha: Int) {
+            if (alpha <= 0) return
+            if (translucent()) {
+                val layer = if (alpha < 255) c.saveLayerAlpha(0f, 0f, width.toFloat(), height.toFloat(), alpha) else -1
+                smooth.alpha = 255
+                c.drawBitmap(old, null, box, smooth)
+                if (progress > 0f && brush.alpha > 0) drawNewRoom(c, null)
+                if (layer != -1) c.restoreToCount(layer)
+                return
+            }
+            // Draw directly onto opaque night without saveLayerAlpha: old at alpha over night, then new tinted toward
+            // night by (1 - alpha) via SRC_ATOP so SRC_OVER blending matches saveLayerAlpha(alpha) with one FBO flush.
+            smooth.alpha = alpha
+            c.drawBitmap(old, null, box, smooth)
+            if (progress > 0f && brush.alpha > 0) drawNewRoom(c, nightTint(alpha))
         }
 
         /** The lamps on them: the old one goes as the new one comes, behind the same front. */
         fun lamps(c: Canvas, t: UplightThrow, alpha: Float) {
-            if (progress <= 0f) { goes?.whole(c, t, alpha); return }
-            goes?.draw(c, t, alpha)
-            comes?.draw(c, t, alpha * brush.alpha / 255f)
+            if (progress <= 0f || brush.alpha <= 0) { goes?.whole(c, t, alpha); return }
+            val faded = goesFaded
+            if (faded != null) goes?.draw(c, t, alpha, faded) else goes?.draw(c, t, alpha)
+            comes?.draw(c, t, alpha * fade)
         }
     }
 
     /** What a lamp throws, seen through a [Front]'s mask. */
-    private inner class Cast(private val bmp: Bitmap) {
-        private val image = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        private val ink = Paint(Paint.FILTER_BITMAP_FLAG)
-        fun through(mask: Shader, how: PorterDuff.Mode) { ink.shader = ComposeShader(image, mask, how) }
+    private inner class Cast(private val bmp: Bitmap, mask: Shader) {
+        val image = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        private val ink = Paint(Paint.FILTER_BITMAP_FLAG).apply { shader = ComposeShader(image, mask, PorterDuff.Mode.DST_IN) }
 
-        fun draw(c: Canvas, t: UplightThrow, alpha: Float) {
+        fun draw(c: Canvas, t: UplightThrow, alpha: Float, brush: Paint = ink) {
+            val a = (alpha * 255).roundToInt().coerceIn(0, MAX_MOVE_ALPHA)
+            if (a <= 0) return
             throwBox(t)
             val save = c.save()
             c.translate(lampX, lampY)
@@ -375,8 +535,8 @@ class Uplight(context: Context) : View(context) {
             place.setScale(box.width() / bmp.width, box.height() / bmp.height)
             place.postTranslate(box.left, box.top)
             image.setLocalMatrix(place)
-            ink.alpha = (alpha * 255).roundToInt().coerceIn(0, 255)
-            c.drawRect(box, ink)
+            brush.alpha = a
+            c.drawRect(box, brush)
             c.restoreToCount(save)
         }
 
@@ -419,13 +579,70 @@ class Uplight(context: Context) : View(context) {
         set(v) {
             if (field == v) return
             field = v
-            if (v) return
+            if (v) {
+                // After screen off (possibly long enough for HWUI to drop its graphics context), re-arm early linking.
+                warmedPrograms = 0
+                return
+            }
+            stopWarm()
             finishReveal()
             revealNext = 0L // one still being baked comes without its way there
             lamps.forEach { it.stop() }
             washLevel.stop()
             invalidate()
         }
+
+    /**
+     * Links the four HWUI GPU programs a color spread needs beyond rest, at most one a frame, using transparent
+     * DST_OVER draws that change no pixel. Called only by setup and Pocket once setup has opened and settled.
+     */
+    fun warmSpread() {
+        registerTrim(context)
+        if (warmedPrograms >= WARM_STEPS || warming || front != null) return
+        if (!AppWindow.movingShaders || !awake || !isAttachedToWindow || !Motion.animatorsOn(context)) return
+        warming = true
+        warmDue = true
+        invalidate()
+    }
+
+    /** Stops any in-flight early linking; a later [warmSpread] picks up at the remaining steps. */
+    fun cancelWarm() = stopWarm()
+
+    private fun stopWarm() {
+        warming = false
+        warmDue = false
+        removeCallbacks(warmNext)
+        warm = null
+    }
+
+    private fun drawWarm(c: Canvas) {
+        if (!warming || !warmDue) return
+        warmDue = false
+        if (front != null || !awake || !isAttachedToWindow || !AppWindow.movingShaders || !Motion.animatorsOn(context)) {
+            stopWarm()
+            return
+        }
+        if (warmedPrograms >= WARM_STEPS) {
+            stopWarm()
+            return
+        }
+        if (width < 4 || height < 4 || translucent()) {
+            postOnAnimation(warmNext)
+            return
+        }
+        val w = warm ?: Warm(NIGHT).also { warm = it }
+        when (warmedPrograms) {
+            0 -> c.drawRect(0f, 0f, 1f, 1f, w.roomTint)
+            1 -> c.drawRect(0f, 0f, 1f, 1f, w.mask)
+            2 -> c.drawRect(0f, 0f, 1f, 1f, w.haze)
+            3 -> {
+                box.set(0f, 0f, 4f, 2f)
+                c.drawRoundRect(box, 1f, 1f, w.line)
+            }
+        }
+        warmedPrograms++
+        if (warmedPrograms < WARM_STEPS) postOnAnimation(warmNext) else stopWarm()
+    }
 
     private fun finishReveal() {
         front?.animator?.cancel()
@@ -443,7 +660,8 @@ class Uplight(context: Context) : View(context) {
         if (key.wash != null) {
             color = key.color
             if (revealNext > 0 && AppWindow.movingShaders && before != null && before.limit != null && key.wash.limit != null &&
-                old != null && old.room.width == bmp.room.width && old.room.height == bmp.room.height && awake && isAttachedToWindow && Motion.animatorsOn(context)) {
+                old.room.width == bmp.room.width && old.room.height == bmp.room.height && awake && isAttachedToWindow && Motion.animatorsOn(context)) {
+                stopWarm()
                 front = Front(old, before, bmp, revealNext)
                 front?.animator?.start()
             }
@@ -486,11 +704,13 @@ class Uplight(context: Context) : View(context) {
 
     /** Lets go of the picture: nothing shows it for now. */
     fun release() {
+        stopWarm()
         finishReveal()
         revealNext = 0L
         lamps.forEach { it.stop() }
         washLevel.stop()
-        tinted = null
+        slitLook = null
+        barLook = null
         light = null
         sketch = null
         baking = null
@@ -643,6 +863,7 @@ class Uplight(context: Context) : View(context) {
 
     override fun onDraw(c: Canvas) {
         if (lamps.isEmpty() || width == 0 || height == 0) return
+        drawWarm(c)
         wash?.let { drawWash(c, it); return }
         val bmp = if (lamps.any { it.level > 0f }) light() else light
         val swing = swing
@@ -680,45 +901,73 @@ class Uplight(context: Context) : View(context) {
     /** The lamp itself ([UplightThrow]): a lit line that's white in the middle and ends softly, and a little haze around it. */
     private fun bar(c: Canvas, t: UplightThrow, level: Float) {
         if (level <= 0f || slitWidth <= 0f) return
-        val a: Int; val b: Int
         val f = front
-        if (f == null) { a = t.light.a; b = t.light.b } else { val was = f.was.lamp ?: t; a = Themes.mix(was.light.a, t.light.a, f.progress); b = Themes.mix(was.light.b, t.light.b, f.progress) }
-        val now = LampLight(a, b)
-        if (barLight != now) {
-            barLight = now
-            fun clear(color: Int, k: Float) = (color and 0xffffff) or ((k * 255).roundToInt() shl 24)
-            fun haze(color: Int, k: Float) = RadialGradient(0f, 0f, 1f, intArrayOf(clear(color, .44f * k), clear(color, .21f * k), clear(color, 0f)), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP)
-            hazeA = haze(a, 1f)
-            hazeB = haze(b, .9f)
-            val e = now.paleA(.70f)
-            val g = now.paleB(.66f)
-            barLine = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(clear(e, 0f), clear(e, .7f), e, 0xfffafcff.toInt(), g, clear(g, .7f), clear(g, 0f)), floatArrayOf(0f, .07f, .16f, .45f, .84f, .93f, 1f), Shader.TileMode.CLAMP)
+        val from = f?.barFrom
+        val to = f?.barTo
+        if (f != null && from != null && to != null) {
+            val p = f.progress
+            val baseAlpha = (level * 255).roundToInt().coerceIn(0, 255)
+            val toAlpha = (baseAlpha * p).roundToInt().coerceIn(0, baseAlpha)
+            val fromAlpha = baseAlpha - toAlpha
+            when {
+                baseAlpha <= 0 -> Unit
+                toAlpha <= 0 -> drawBar(c, t, from, level)
+                fromAlpha <= 0 -> drawBar(c, t, to, level)
+                translucent() -> {
+                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p))
+                    val look = barLook?.takeIf { it.light == mixed } ?: BarLook(mixed).also { barLook = it }
+                    drawBar(c, t, look, level)
+                }
+                else -> {
+                    // Exact crossfade without a color filter: SRC_OVER black at baseAlpha keeps coverage identical,
+                    // then ADD from at (1 - p) and to at p (both in 1..254, so modulate stays true).
+                    val w = slitWidth
+                    drawHaze(c, blackBar.hazeA, lampX - w * .14f, lineY, w * .56f, baseAlpha, halo)
+                    drawHaze(c, from.hazeA, lampX - w * .14f, lineY, w * .56f, fromAlpha, addHalo)
+                    drawHaze(c, to.hazeA, lampX - w * .14f, lineY, w * .56f, toAlpha, addHalo)
+                    drawHaze(c, blackBar.hazeB, lampX + w * .14f, lineY, w * .56f, baseAlpha, halo)
+                    drawHaze(c, from.hazeB, lampX + w * .14f, lineY, w * .56f, fromAlpha, addHalo)
+                    drawHaze(c, to.hazeB, lampX + w * .14f, lineY, w * .56f, toAlpha, addHalo)
+                    drawBarLine(c, t, blackBar.line, baseAlpha, lit)
+                    drawBarLine(c, t, from.line, fromAlpha, addLit)
+                    drawBarLine(c, t, to.line, toAlpha, addLit)
+                }
+            }
+            return
         }
-        val y = lineY
-        val w = slitWidth
-        for ((shader, x) in arrayOf(hazeA to lampX - w * .14f, hazeB to lampX + w * .14f)) {
-            val rx = w * .56f
-            val ry = HAZE_DP * dp
-            place.setScale(rx, ry)
-            place.postTranslate(x, y)
-            shader!!.setLocalMatrix(place)
-            halo.shader = shader
-            halo.alpha = (level * 255).roundToInt()
-            c.drawRect(x - rx, y - ry, x + rx, y + ry, halo)
-        }
-        box.set(lampX - w / 2, y - t.thick / 2, lampX + w / 2, y + t.thick / 2)
-        place.setScale(w, 1f)
-        place.postTranslate(box.left, 0f)
-        barLine!!.setLocalMatrix(place)
-        lit.shader = barLine
-        lit.alpha = (level * 255).roundToInt()
-        c.drawRoundRect(box, t.thick / 2, t.thick / 2, lit)
+        val look = barLook?.takeIf { it.light == t.light } ?: BarLook(t.light).also { barLook = it }
+        drawBar(c, t, look, level)
     }
 
-    private var barLight: LampLight? = null
-    private var hazeA: RadialGradient? = null
-    private var hazeB: RadialGradient? = null
-    private var barLine: LinearGradient? = null
+    private fun drawBar(c: Canvas, t: UplightThrow, look: BarLook, level: Float) {
+        val alpha = (level * 255).roundToInt()
+        if (alpha <= 0) return
+        val w = slitWidth
+        drawHaze(c, look.hazeA, lampX - w * .14f, lineY, w * .56f, alpha, halo)
+        drawHaze(c, look.hazeB, lampX + w * .14f, lineY, w * .56f, alpha, halo)
+        drawBarLine(c, t, look.line, alpha, lit)
+    }
+
+    private fun drawHaze(c: Canvas, shader: RadialGradient, x: Float, y: Float, rx: Float, alpha: Int, target: Paint) {
+        val ry = HAZE_DP * dp
+        place.setScale(rx, ry)
+        place.postTranslate(x, y)
+        shader.setLocalMatrix(place)
+        target.shader = shader
+        target.alpha = alpha
+        c.drawRect(x - rx, y - ry, x + rx, y + ry, target)
+    }
+
+    private fun drawBarLine(c: Canvas, t: UplightThrow, shader: LinearGradient, alpha: Int, target: Paint) {
+        val w = slitWidth
+        box.set(lampX - w / 2, lineY - t.thick / 2, lampX + w / 2, lineY + t.thick / 2)
+        place.setScale(w, 1f)
+        place.postTranslate(box.left, 0f)
+        shader.setLocalMatrix(place)
+        target.shader = shader
+        target.alpha = alpha
+        c.drawRoundRect(box, t.thick / 2, t.thick / 2, target)
+    }
 
     private fun slit(c: Canvas, i: Int, level: Float) {
         val w = min(cellWidth() * SLIT, SLIT_MOST_DP * dp)
@@ -730,31 +979,69 @@ class Uplight(context: Context) : View(context) {
 
     private fun slit(c: Canvas, w: Float, x: Float, y: Float, level: Float) {
         val h = SLIT_DP * dp
-        if (level > 0f) {
-            tint(colorNow)
-            glow(c, haloA, x - w * 0.14f, y + h / 2, w * 0.56f, level)
-            glow(c, haloB, x + w * 0.14f, y + h / 2, w * 0.56f, level)
+        val f = front
+        val from = f?.slitFrom
+        val to = f?.slitTo
+        val p = f?.progress ?: 0f
+        val baseAlpha = (level * 255).toInt().coerceIn(0, 255)
+        val toAlpha = if (f != null && from != null && to != null) (baseAlpha * p).roundToInt().coerceIn(0, baseAlpha) else 0
+        val fromAlpha = baseAlpha - toAlpha
+        val blending = f != null && from != null && to != null && toAlpha > 0 && fromAlpha > 0 && !translucent()
+        val single = when {
+            baseAlpha <= 0 || blending -> null
+            f != null && from != null && to != null -> when {
+                toAlpha <= 0 -> from
+                fromAlpha <= 0 -> to
+                else -> {
+                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p))
+                    slitLook?.takeIf { it.light == mixed && it.forWash } ?: SlitLook(mixed, forWash = true).also { slitLook = it }
+                }
+            }
+            else -> slitLook?.takeIf { it.light == color && it.forWash == (wash != null) } ?: SlitLook(color, wash != null).also { slitLook = it }
+        }
+        if (baseAlpha > 0) {
+            if (blending) {
+                glow(c, blackSlit.haloA, x - w * 0.14f, y + h / 2, w * 0.56f, baseAlpha, halo)
+                glow(c, from.haloA, x - w * 0.14f, y + h / 2, w * 0.56f, fromAlpha, addHalo)
+                glow(c, to.haloA, x - w * 0.14f, y + h / 2, w * 0.56f, toAlpha, addHalo)
+                glow(c, blackSlit.haloB, x + w * 0.14f, y + h / 2, w * 0.56f, baseAlpha, halo)
+                glow(c, from.haloB, x + w * 0.14f, y + h / 2, w * 0.56f, fromAlpha, addHalo)
+                glow(c, to.haloB, x + w * 0.14f, y + h / 2, w * 0.56f, toAlpha, addHalo)
+            } else if (single != null) {
+                glow(c, single.haloA, x - w * 0.14f, y + h / 2, w * 0.56f, baseAlpha, halo)
+                glow(c, single.haloB, x + w * 0.14f, y + h / 2, w * 0.56f, baseAlpha, halo)
+            }
         }
         box.set(x - w / 2, y, x + w / 2, y + h)
         paint.color = TRACK
         c.drawRoundRect(box, h / 2, h / 2, paint)
-        if (level <= 0f) return
-        place.setScale(w, 1f)
-        place.postTranslate(box.left, 0f)
-        line.setLocalMatrix(place)
-        lit.shader = line
-        lit.alpha = (level * 255).toInt()
-        c.drawRoundRect(box, h / 2, h / 2, lit)
+        if (baseAlpha <= 0) return
+        if (blending) {
+            drawSlitLine(c, blackSlit.line, w, h, baseAlpha, lit)
+            drawSlitLine(c, from.line, w, h, fromAlpha, addLit)
+            drawSlitLine(c, to.line, w, h, toAlpha, addLit)
+        } else if (single != null) {
+            drawSlitLine(c, single.line, w, h, baseAlpha, lit)
+        }
     }
 
-    private fun glow(c: Canvas, shader: RadialGradient, x: Float, y: Float, rx: Float, level: Float) {
+    private fun drawSlitLine(c: Canvas, shader: LinearGradient, w: Float, h: Float, alpha: Int, target: Paint) {
+        place.setScale(w, 1f)
+        place.postTranslate(box.left, 0f)
+        shader.setLocalMatrix(place)
+        target.shader = shader
+        target.alpha = alpha
+        c.drawRoundRect(box, h / 2, h / 2, target)
+    }
+
+    private fun glow(c: Canvas, shader: RadialGradient, x: Float, y: Float, rx: Float, alpha: Int, target: Paint) {
         val ry = HALO_DP * dp
         place.setScale(rx, ry)
         place.postTranslate(x, y)
         shader.setLocalMatrix(place)
-        halo.shader = shader
-        halo.alpha = (level * 255).toInt()
-        c.drawRect(x - rx, y - ry, x + rx, y + ry, halo)
+        target.shader = shader
+        target.alpha = alpha
+        c.drawRect(x - rx, y - ry, x + rx, y + ry, target)
     }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); drift.sync() }
@@ -774,6 +1061,48 @@ class Uplight(context: Context) : View(context) {
         /** The baked bytes as a bitmap. Android keeps them as red, green, blue, alpha; the mock-ups' renderer may not. */
         var picture: (Int, Int, ByteArray) -> Bitmap = { w, h, rgba ->
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(ByteBuffer.wrap(rgba)) }
+        }
+
+        private val NIGHT = Themes.GLASSWORKS.dark.ground
+        private const val MAX_MOVE_ALPHA = 254
+        internal const val WARM_STEPS = 4
+        /** Process-wide count of spread GPU programs linked in the current graphics context. */
+        internal var warmedPrograms = 0
+        private var trimApp: WeakReference<Context>? = null
+
+        private fun registerTrim(context: Context) {
+            val app = context.applicationContext ?: return
+            if (trimApp?.get() === app) return
+            trimApp = WeakReference(app)
+            app.registerComponentCallbacks(object : ComponentCallbacks2 {
+                override fun onTrimMemory(level: Int) {
+                    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) warmedPrograms = 0
+                }
+                override fun onConfigurationChanged(newConfig: Configuration) {}
+                @Deprecated("Deprecated in Java") override fun onLowMemory() { warmedPrograms = 0 }
+            })
+        }
+        /**
+         * Inner edge of [Front]'s single scaled mask gradient: wide enough that the early edge stays soft, with [MASK_TAIL]
+         * nudging the late tail so the solid inner disc clears every corner before t = 1.
+         */
+        private const val MASK_INNER = .48f
+        private const val MASK_MID = (MASK_INNER + 1f) / 2f
+        private const val MASK_TAIL = .42f
+        private val MASK_COLORS = IntArray(9) { i ->
+            if (i == 0) 0xff000000.toInt() else ((1f - Soft.smoothstep((i - 1) / 7f)) * 255).roundToInt() shl 24
+        }
+        private val INVERSE_MASK_COLORS = IntArray(MASK_COLORS.size) { i ->
+            (255 - (MASK_COLORS[i] ushr 24)) shl 24
+        }
+        private val MASK_STOPS = FloatArray(9) { i ->
+            if (i == 0) 0f else MASK_INNER + (1f - MASK_INNER) * ((i - 1) / 7f)
+        }
+
+        private fun halo(color: Int, alpha: Int): RadialGradient {
+            fun at(a: Int) = Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
+            return RadialGradient(0f, 0f, 1f, intArrayOf(at(alpha), at((alpha * 62f / 120).roundToInt()), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
         }
 
         private val main = Handler(Looper.getMainLooper())
