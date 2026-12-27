@@ -886,6 +886,19 @@
    }
   },
   {
+   "name": "lovelace-horizon-card",
+   "repo": "rejuvenate/lovelace-horizon-card",
+   "version": "v1.5.3",
+   "license": "MIT",
+   "main": "lovelace-horizon-card.js",
+   "files": {
+    "lovelace-horizon-card.js": {
+     "url": "https://github.com/rejuvenate/lovelace-horizon-card/releases/download/v1.5.3/lovelace-horizon-card.js",
+     "sha256": "765f6a0d5cc87e5ea5561010aff1155ad62e531866653f5092605f2ce9345433"
+    }
+   }
+  },
+  {
    "name": "better-thermostat-ui-card",
    "repo": "KartoffelToby/better-thermostat-ui-card",
    "version": "3.4.0",
