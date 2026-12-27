@@ -41,6 +41,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PictureColors
 import dev.glassworks.engine.vitro.ui.SharpPictures
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -1055,5 +1057,57 @@ class SharpCardsTest {
         val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
         assertFalse("shared LRU bitmap must never be owned by SharpPictures", sharpMap.values.any { it === shared })
         assertFalse("shared LRU bitmap must stay unrecycled", shared.isRecycled)
+    }
+
+    @Test
+    fun largeOpaqueRgbaPngPropagatesLookThroughAcrossScaleAndFinish() {
+        val softSrc = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).also { bmp ->
+            val paint = Paint().apply {
+                shader = LinearGradient(0f, 0f, 1920f, 1080f, 0xFF183058.toInt(), 0xFF88C0F0.toInt(), Shader.TileMode.CLAMP)
+            }
+            Canvas(bmp).drawRect(0f, 0f, 1920f, 1080f, paint)
+        }
+        val softPng = ByteArrayOutputStream().also { softSrc.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        assertEquals("soft PNG is RGBA color type 6", 6, softPng[25].toInt())
+
+        val flatSrc = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(30, 36, 44)) }
+        val flatPng = ByteArrayOutputStream().also { flatSrc.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        assertEquals("flat PNG is RGBA color type 6", 6, flatPng[25].toInt())
+
+        // Downsampled via smoothly() + half() -> upright -> lookThrough -> read.finish (box = null).
+        for (maxDim in listOf(VitroCardContext.MAX_IMAGE_DIM, 480)) {
+            val softFull = ImageBody.decodeBytes(softPng, fullColor = true, maxDim = maxDim)!!
+            assertTrue("scaled down for maxDim=$maxDim", softFull.width <= maxDim)
+            assertEquals(Bitmap.Config.ARGB_8888, softFull.config)
+            assertFalse("full-color scaled RGBA PNG drops unused alpha", softFull.hasAlpha())
+            assertTrue("full-color scaled RGBA PNG canDim", PictureColors.canDim(softFull))
+
+            val soft16 = ImageBody.decodeBytes(softPng, fullColor = false, maxDim = maxDim)!!
+            assertTrue("scaled down for maxDim=$maxDim", soft16.width <= maxDim)
+            assertEquals("16-bit scaled soft RGBA PNG dithers to RGB_565", Bitmap.Config.RGB_565, soft16.config)
+            assertFalse(soft16.hasAlpha())
+
+            val flat16 = ImageBody.decodeBytes(flatPng, fullColor = false, maxDim = maxDim)!!
+            assertEquals("flat drawing stays ARGB_8888", Bitmap.Config.ARGB_8888, flat16.config)
+            assertTrue("flat drawing keeps canDim after finish", PictureColors.canDim(flat16))
+        }
+
+        // Scaled down via decodeFitting() for a sized box.
+        val box = PictureBox(1280, 0, fills = false, most = 1280, maxPixels = BigPictures.MAX_CARD_PIXELS)
+        val boxFull = ImageBody.decodeBytes(softPng, fullColor = true, box = box)!!
+        assertEquals(1280, boxFull.width)
+        assertEquals(Bitmap.Config.ARGB_8888, boxFull.config)
+        assertFalse(boxFull.hasAlpha())
+        assertTrue("box full-color RGBA PNG canDim", PictureColors.canDim(boxFull))
+
+        val box16 = ImageBody.decodeBytes(softPng, fullColor = false, box = box)!!
+        assertEquals(1280, box16.width)
+        assertEquals("box 16-bit soft RGBA PNG dithers to RGB_565", Bitmap.Config.RGB_565, box16.config)
+        assertFalse(box16.hasAlpha())
+
+        val boxFlat = ImageBody.decodeBytes(flatPng, fullColor = false, box = box)!!
+        assertEquals(1280, boxFlat.width)
+        assertEquals(Bitmap.Config.ARGB_8888, boxFlat.config)
+        assertTrue("box flat RGBA PNG canDim", PictureColors.canDim(boxFlat))
     }
 }
