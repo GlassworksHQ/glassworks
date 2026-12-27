@@ -548,6 +548,8 @@ internal class BuildScheduler(private val view: VitroView) {
             view.onFirstScreenDrawn?.invoke(b.index)
         }
         chunksRun++
+        val offscreenTiming = if (!b.foreground) view.idlePreparer.onTiming else null
+        val sliceStartNs = if (offscreenTiming != null) System.nanoTime() else 0L
         val began = sliceClock()
         // A chunk after the first counts from its own start, on the same reading, so it always makes a card.
         val from = start ?: began
@@ -636,9 +638,11 @@ internal class BuildScheduler(private val view: VitroView) {
                 view.closePooledIslands()
                 view.updateIslandsShown()
                 view.updateCardsHidden()
+                if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
                 view.idlePreparer.onPreparedFinished(b.index)
             }
         } else {
+            if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
             b.schedule()
         }
     }

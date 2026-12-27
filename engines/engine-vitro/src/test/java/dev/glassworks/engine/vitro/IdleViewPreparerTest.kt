@@ -573,6 +573,39 @@ class IdleViewPreparerTest {
         assertNotNull("Prepared view stays ready after 1 hour at rest", vv.viewCache[1])
     }
 
+    @Test fun cachesPlanAcrossTouchesUntilDashboardResourcesOrUserChange() {
+        val store = EntityStore()
+        var userId = "alice"
+        val vv = makeVitro(store, userId = { userId })
+        val views = (0 until 24).map { i -> masonryView("v$i", "View $i", listOf(markdownCard("Card $i"))) }
+        vv.setDashboard(dashboard(views), null)
+
+        // Wait for budget (4 views) to fill on the 24-view dashboard.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_500L)
+        assertEquals(4, vv.viewCache.preparedViews.size)
+        val buildsAfterFill = vv.idlePreparer.planBuilds
+        assertEquals("Plan should be computed once before touches", 1, buildsAfterFill)
+
+        // Repeated touches and 2 s idle periods must NOT recompute the 24-view plan!
+        repeat(3) { i ->
+            val t = 100L + i * 5_000L
+            val down = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 20f, 20f, 0)
+            vv.dispatchTouchEvent(down)
+            down.recycle()
+            val up = MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_UP, 20f, 20f, 0)
+            vv.dispatchTouchEvent(up)
+            up.recycle()
+            idleMs(IdleViewPreparer.IDLE_DELAY_MS + 200L)
+        }
+        assertEquals("Repeated touches must reuse cached plan", buildsAfterFill, vv.idlePreparer.planBuilds)
+
+        // Changing user invalidates the cached plan on the next tick.
+        userId = "bob"
+        vv.idlePreparer.onUserActivity()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 200L)
+        assertEquals("User change must invalidate cached plan", buildsAfterFill + 1, vv.idlePreparer.planBuilds)
+    }
+
     // ---- 7. Astra's 5 off-screen build invariants ----
 
     @Test fun unfinishedOffscreenBuildFinishesLowerCardsWhenOpened() {

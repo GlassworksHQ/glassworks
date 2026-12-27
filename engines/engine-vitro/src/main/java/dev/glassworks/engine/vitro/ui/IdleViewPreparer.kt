@@ -18,9 +18,11 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,14 +50,35 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     internal data class Candidate(val index: Int, val tier: Int)
 
+    private class PlanCache(
+        val dashboard: DashboardConfig,
+        val currentIndex: Int,
+        val resources: List<LovelaceResource>,
+        val userId: String?,
+        val dark: Boolean,
+        val userTheme: String?,
+        val themeCatalog: ThemeCatalog,
+        val hasWebFallback: Boolean,
+        val openVersion: Int,
+        val order: List<Candidate>,
+        val staticEligible: Set<Int>,
+    )
+
     /** Device memory source; tests replace it to exercise headroom and low-memory paths deterministically. */
     internal var memoryInfo: () -> MemorySnapshot = ::readMemoryInfo
 
     /** Monotonic clock for low-memory cooldown; tests replace it. */
     internal var clock: () -> Long = SystemClock::uptimeMillis
 
+    /** Optional timing hook `(phase, viewIndex, durationNs)` used by emulator/panel probes; null in production. */
+    internal var onTiming: ((String, Int, Long) -> Unit)? = null
+
     /** How many times [onIdleTick] has fired (tests: zero after preparation finishes). */
     internal var ticksRun: Int = 0
+        private set
+
+    /** How many times the ranked/eligible plan was recomputed (tests: cached across touches). */
+    internal var planBuilds: Int = 0
         private set
 
     private val tick = Runnable { onIdleTick() }
@@ -63,6 +86,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private var activeTouch = false
     private var cooldownUntil = 0L
     private val openCounts = HashMap<String, Int>()
+    private var openVersion = 0
+    private var planCache: PlanCache? = null
 
     /** Whether an idle check is currently queued on the main handler (tests). */
     internal val isScheduled: Boolean get() = scheduled
@@ -102,6 +127,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val view = owner.dashboard?.views?.getOrNull(index) ?: return
         val key = owner.viewCache.viewKey(view)
         openCounts[key] = (openCounts[key] ?: 0) + 1
+        openVersion++
     }
 
     /** Dashboard/activity visibility, screensaver, sheet, or drawer state changed. */
@@ -116,7 +142,10 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
     /** An off-screen prepared view finished all of its slices. */
     fun onPreparedFinished(index: Int) {
+        val timing = onTiming
+        val t0 = if (timing != null) System.nanoTime() else 0L
         preLayoutPrepared(index)
+        if (timing != null) timing("preLayout", index, System.nanoTime() - t0)
         owner.viewCache.preparedBytes[index] = estimateTreeBytes(index)
         if (canScheduleNow()) scheduleLater(NEXT_VIEW_DELAY_MS)
     }
@@ -155,6 +184,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     /** Memory pressure reported: stop preparing and hold off for [LOW_MEMORY_COOLDOWN_MS]. */
     fun onLowMemory() {
         stop()
+        planCache = null
         cooldownUntil = clock() + LOW_MEMORY_COOLDOWN_MS
     }
 
@@ -169,6 +199,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     fun reset() {
         stop()
         openCounts.clear()
+        openVersion++
+        planCache = null
     }
 
     internal fun currentBudget(): Budget {
@@ -227,9 +259,17 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     private fun scheduleLater(delayMs: Long) {
         cancelTick()
         if (!canScheduleNow()) return
+        val cfg = owner.dashboard ?: return
+        val cached = planCache?.takeIf { matches(it, cfg) }
+        if (cached != null && allStaticViewsBuilt(cached)) return
         scheduled = true
         owner.mainHandler.postDelayed(tick, delayMs)
     }
+
+    private fun allStaticViewsBuilt(plan: PlanCache): Boolean =
+        plan.staticEligible.all { idx ->
+            idx in owner.viewCache && idx !in owner.viewCache.unfinished && idx !in owner.viewCache.staleViews
+        }
 
     private fun canScheduleNow(): Boolean {
         val cfg = owner.dashboard ?: return false
@@ -262,8 +302,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val budget = currentBudget()
         if (budget.maxViews <= 0 || budget.maxBytes < MIN_VIEW_BYTES) return
 
-        val allRanked = priorityOrder(cfg)
-        val ranked = allRanked.filter { isEligible(cfg, it.index) }
+        val timing = onTiming
+        val planT0 = if (timing != null) System.nanoTime() else 0L
+        val plan = cachedPlan(cfg)
+        val ranked = plan.order.filter { it.index in plan.staticEligible && isDynamicallyEligible(cfg, it.index) }
+        if (timing != null) timing("plan", owner.currentViewIndex, System.nanoTime() - planT0)
         if (ranked.isEmpty()) return
 
         // Resume any already-started unfinished prepared view in priority order before starting another.
@@ -277,11 +320,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
         val next = ranked.firstOrNull { it.index !in owner.viewCache || it.index in owner.viewCache.staleViews } ?: return
         refreshPreparedBytes()
-        if (!ensureRoomFor(next, allRanked, budget)) return
+        if (!ensureRoomFor(next, plan.order, budget)) return
 
         val viewCfg = cfg.views.getOrNull(next.index) ?: return
         val theme = owner.resolveViewTheme(viewCfg)
+        val buildT0 = if (timing != null) System.nanoTime() else 0L
         val built = owner.buildView(next.index, viewCfg, theme, sliceAll = true) ?: return
+        if (timing != null) timing("buildView", next.index, System.nanoTime() - buildT0)
         owner.viewCache.preparedBytes[next.index] = estimateTreeBytes(next.index)
         val unfinished = owner.viewCache.unfinished[next.index]
         if (unfinished != null) {
@@ -318,8 +363,44 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         return true
     }
 
-    internal fun rankedCandidates(cfg: DashboardConfig): List<Candidate> =
-        priorityOrder(cfg).filter { isEligible(cfg, it.index) }
+    internal fun rankedCandidates(cfg: DashboardConfig): List<Candidate> {
+        val plan = cachedPlan(cfg)
+        return plan.order.filter { it.index in plan.staticEligible && isDynamicallyEligible(cfg, it.index) }
+    }
+
+    private fun matches(cache: PlanCache, cfg: DashboardConfig): Boolean =
+        cache.dashboard === cfg &&
+            cache.currentIndex == owner.currentViewIndex &&
+            cache.resources === owner.resourcesList &&
+            cache.userId == owner.currentUserId() &&
+            cache.dark == owner.darkMode &&
+            cache.userTheme == owner.userThemeName &&
+            cache.themeCatalog === owner.themeCatalog &&
+            cache.hasWebFallback == (owner.onWebView != null) &&
+            cache.openVersion == openVersion
+
+    private fun cachedPlan(cfg: DashboardConfig): PlanCache {
+        planCache?.takeIf { matches(it, cfg) }?.let { return it }
+        planBuilds++
+        val order = priorityOrder(cfg)
+        val eligible = HashSet<Int>(order.size)
+        for (c in order) {
+            if (isStaticallyEligible(cfg, c.index)) eligible += c.index
+        }
+        return PlanCache(
+            dashboard = cfg,
+            currentIndex = owner.currentViewIndex,
+            resources = owner.resourcesList,
+            userId = owner.currentUserId(),
+            dark = owner.darkMode,
+            userTheme = owner.userThemeName,
+            themeCatalog = owner.themeCatalog,
+            hasWebFallback = owner.onWebView != null,
+            openVersion = openVersion,
+            order = order,
+            staticEligible = eligible,
+        ).also { planCache = it }
+    }
 
     /** Ranks every view on [cfg] except [VitroView.currentViewIndex] by priority tier, including already-cached views. */
     private fun priorityOrder(cfg: DashboardConfig): List<Candidate> {
@@ -366,15 +447,20 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         return openCounts[owner.viewCache.viewKey(view)] ?: 0
     }
 
-    private fun isEligible(cfg: DashboardConfig, index: Int): Boolean {
+    private fun isStaticallyEligible(cfg: DashboardConfig, index: Int): Boolean {
         if (index == owner.currentViewIndex) return false
+        val viewCfg = cfg.views.getOrNull(index) ?: return false
+        if (!viewCfg.visibleTo(owner.currentUserId())) return false
+        if (owner.onWebView != null && owner.fallbackDecision(viewCfg, icons = true) != null) return false
+        if (hasWebCards(viewCfg)) return false
+        return true
+    }
+
+    private fun isDynamicallyEligible(cfg: DashboardConfig, index: Int): Boolean {
         val viewCfg = cfg.views.getOrNull(index) ?: return false
         val cached = owner.viewCache[index] != null && index !in owner.viewCache.staleViews
         val pausedPrepared = cached && index in owner.viewCache.preparedViews && index in owner.viewCache.unfinished
         if (cached && !pausedPrepared) return false
-        if (!viewCfg.visibleTo(owner.currentUserId())) return false
-        if (owner.onWebView != null && owner.fallbackDecision(viewCfg, icons = true) != null) return false
-        if (hasWebCards(viewCfg)) return false
         if (owner.scheduler.wouldHoldForStates(index, viewCfg)) return false
         return true
     }
