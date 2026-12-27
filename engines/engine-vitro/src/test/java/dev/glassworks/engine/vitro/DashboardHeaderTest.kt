@@ -283,7 +283,7 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun strategyPanelBackUsesTheSameVerticalCenterWithFixedInsets() = dashboard(views("subview")) {
         drawnDashboard = { "light" }
-        useTestSession(pageUrl = { "http://192.0.2.10:8123/light?historyBack=1" })
+        useTestSession(testSession(store = store, pageUrl = { "http://192.0.2.10:8123/light?historyBack=1" }))
         navigateToView("home")
         measureAt(1080)
         assertButtonTops(label("Upstairs bedroom").parent as View, 1)
@@ -292,13 +292,13 @@ class DashboardHeaderTest {
     @Test
     fun strategyPanelToolbarFollowsTopAppBarFixedAndMenuButtonInLtrAndRtl() {
         fun check(rtl: Boolean) {
-            val prevLocale = java.util.Locale.getDefault()
+            val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
             try {
-                dev.glassworks.engine.vitro.data.HaLocale.use(if (rtl) "he" else "en")
+                dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale.copy(language = if (rtl) "he" else "en"))
                 var url = "http://192.0.2.10:8123/light"
                 dashboard("""{"title":"Home"},{"title":"Lights","path":"lights","subview":true}""") {
                     drawnDashboard = { "light" }
-                    useTestSession(pageUrl = { url })
+                    useTestSession(testSession(store = store, pageUrl = { url }))
                     header.hideSidebar = false
                     hideHeader = false
                     navigateToView("lights")
@@ -345,7 +345,7 @@ class DashboardHeaderTest {
                     assertEquals(84, startOf(toolbar.titleView, toolbar))
                 }
             } finally {
-                dev.glassworks.engine.vitro.data.HaLocale.use(prevLocale.toLanguageTag())
+                dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
             }
         }
         check(rtl = false)
@@ -354,13 +354,13 @@ class DashboardHeaderTest {
 
     @Test
     fun energyHeaderFollowsHistoryBackAndMirrorsInRtlWithoutSupportsRtl() {
-        val prevLocale = java.util.Locale.getDefault()
+        val prevLocale = dev.glassworks.engine.vitro.data.HaLocale.current
         try {
-            dev.glassworks.engine.vitro.data.HaLocale.use("he")
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale.copy(language = "he"))
             var url = "http://192.0.2.10:8123/energy/electricity"
             dashboard("""{"title":"Energy","path":"electricity"}""") {
                 drawnDashboard = { "energy" }
-                useTestSession(pageUrl = { url })
+                useTestSession(testSession(store = store, pageUrl = { url }))
                 header.hideSidebar = false
                 hideHeader = false
                 header.dockedSidebarRendered = false
@@ -379,7 +379,7 @@ class DashboardHeaderTest {
                 assertEquals(498 - 4 - 48, back.left)
             }
         } finally {
-            dev.glassworks.engine.vitro.data.HaLocale.use(prevLocale.toLanguageTag())
+            dev.glassworks.engine.vitro.data.HaLocale.set(prevLocale)
         }
     }
 
