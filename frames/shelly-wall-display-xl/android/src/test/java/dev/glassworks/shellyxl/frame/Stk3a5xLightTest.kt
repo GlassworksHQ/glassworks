@@ -13,7 +13,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -52,12 +51,12 @@ class Stk3a5xLightTest {
                         0028  : value $raw, min 100, max 65535, fuzz 0, flat 0, resolution 0
         """.trimIndent())
     private var getEvent: () -> Process = { sample(0) }
-    // A made-up conversion makes it visible if a raw value leaks through as lux.
-    private var convert: (Int) -> Float? = Stk3a5xLight.linear(2f)
+    // A made-up conversion makes it visible if a raw value leaks through past toLux.
+    private var convert: (Int) -> Float? = { if (it >= 0) it * 2f else null }
     private val source = Stk3a5xLight(
         ambient,
-        toLux = { convert(it) },
         logTag = "Glassworks.Screen",
+        toLux = { convert(it) },
         findDevice = { if (it == "lightsensor-level") "/dev/input/event8" else null },
         getEvent = { node ->
             check(node == "/dev/input/event8")
@@ -232,73 +231,34 @@ class Stk3a5xLightTest {
         assertTrue(ShadowLog.getLogsForTag("Glassworks.Screen").none { it.msg.contains("initial read") })
     }
 
-    @Test fun linearConversionCoversDirectAndScaledDriverValues() {
-        val direct = Stk3a5xLight.linear(1f)
-        for (raw in listOf(0, 1, 2, 10, 47, 180, 620, 65535)) {
-            assertEquals(raw.toFloat(), direct(raw)!!, 0f)
+    @Test fun defaultConversionMatchesMeasuredXlDaylightOneToOne() {
+        val measuredLevels = listOf(
+            0, 1, 5, 6, 13, 14, 19, 20, 34, 35, 44, 45, 55, 56, 68, 75, 82, 83,
+            96, 106, 107, 117, 132, 145, 146, 147, 165, 166, 167, 168, 169, 173, 174, 175, 176, 177, 178, 65535,
+        )
+        var currentRaw = 0
+        val defaultSource = Stk3a5xLight(
+            ambient,
+            logTag = "Glassworks.Screen",
+            findDevice = { if (it == "lightsensor-level") "/dev/input/event2" else null },
+            getEvent = {
+                workers.add(Thread.currentThread())
+                sample(currentRaw)
+            },
+        )
+        for (raw in measuredLevels) {
+            currentRaw = raw
+            values.clear()
+            ShadowLog.clear()
+            defaultSource.start(app) { values.add(it) }
+            finish(beginRead())
+            main.idle()
+            assertEquals("raw=$raw should seed exact 1:1 lux", listOf(raw.toFloat()), values)
+            assertTrue(ShadowLog.getLogsForTag("Glassworks.Screen").any {
+                it.msg == "light: initial read ${raw.toFloat()} lx (raw=$raw)"
+            })
+            defaultSource.stop(app)
         }
-        assertNull(direct(-1))
-        assertNull(direct(Int.MIN_VALUE))
-
-        val half = Stk3a5xLight.linear(0.5f)
-        assertEquals(0f, half(0)!!, 0f)
-        assertEquals(12.5f, half(25)!!, 0f)
-        assertEquals(32767.5f, half(65535)!!, 0f)
-        assertNull(Stk3a5xLight.linear(Float.MAX_VALUE)(2))
-
-        for (bad in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
-            assertThrows(IllegalArgumentException::class.java) { Stk3a5xLight.linear(bad) }
-        }
-
-        // End-to-end with a fixed factor through getevent -p output and log tagging.
-        convert = Stk3a5xLight.linear(0.5f)
-        getEvent = { sample(120) }
-        start()
-        finish(beginRead())
-        main.idle()
-        assertEquals(listOf(60f), values)
-        assertTrue(ShadowLog.getLogsForTag("Glassworks.Screen").any { it.msg == "light: initial read 60.0 lx (raw=120)" })
-    }
-
-    @Test fun discreteLevelsConversionMapsKnownIndicesAndRejectsOutOfRange() {
-        val rockchip = Stk3a5xLight.levels(10f, 160f, 225f, 320f, 640f, 1280f, 2600f, 10240f)
-        val expected = listOf(10f, 160f, 225f, 320f, 640f, 1280f, 2600f, 10240f)
-        for ((index, lux) in expected.withIndex()) {
-            assertEquals(lux, rockchip(index)!!, 0f)
-        }
-        for (outOfRange in listOf(-1, 8, 9, 100, 65535)) {
-            assertNull("level $outOfRange must fail closed", rockchip(outOfRange))
-        }
-
-        // A table can intentionally leave a level unknown (for example level 0 covering a range).
-        val partial = Stk3a5xLight.levels(null, 160f, 225f)
-        assertNull(partial(0))
-        assertEquals(160f, partial(1)!!, 0f)
-        assertEquals(225f, partial(2)!!, 0f)
-        assertNull(partial(3))
-
-        assertThrows(IllegalArgumentException::class.java) { Stk3a5xLight.levels() }
-        for (bad in listOf(-1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
-            assertThrows(IllegalArgumentException::class.java) { Stk3a5xLight.levels(0f, bad) }
-        }
-
-        // End-to-end: valid level delivers mapped lux; out-of-range level delivers nothing.
-        convert = rockchip
-        getEvent = { sample(3) }
-        start()
-        finish(beginRead())
-        main.idle()
-        assertEquals(listOf(320f), values)
-        stop()
-
-        values.clear()
-        getEvent = { sample(8) }
-        start()
-        finish(beginRead())
-        main.idle()
-        assertTrue(values.isEmpty())
-        ambient.listener!!(500f)
-        assertEquals(listOf(500f), values)
     }
 
     @Test fun multiDeviceGeteventOutputUsesOnlyLightsensorLevel() {

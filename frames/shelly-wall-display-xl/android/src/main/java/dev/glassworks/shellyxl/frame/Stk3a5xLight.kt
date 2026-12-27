@@ -16,13 +16,12 @@ import kotlin.concurrent.thread
 /**
  * Some STK3A5x panels stay silent until the light changes (#4703). Give Android one integration
  * cycle plus scheduling time, then ask the input driver for its current reading once.
- * The axis has no standard unit. Only supply [toLux] (via [linear] or [levels]) once paired
- * readings establish the conversion.
+ * Verified 1:1 (`lux = raw.toFloat()`) on the Shelly Wall Display XL (`research/room-light.md`).
  */
 internal class Stk3a5xLight(
     private val ambient: LightSource,
-    private val toLux: (Int) -> Float?,
     private val logTag: String? = null,
+    private val toLux: (Int) -> Float? = { if (it >= 0) it.toFloat() else null },
     private val findDevice: (String) -> String? = { InputDevices.find(it) },
     private val getEvent: (String) -> Process = { ProcessBuilder("/system/bin/getevent", "-p", it).start() },
 ) : LightSource {
@@ -94,33 +93,6 @@ internal class Stk3a5xLight(
     }
 
     internal companion object {
-        /**
-         * Fixed-factor conversion (`raw * factor`) for a driver whose `ABS_MISC` value scales
-         * linearly with Android lux (including `factor = 1f` when the axis is already in lux).
-         * Negative inputs and non-finite outputs return null.
-         */
-        fun linear(factor: Float): (Int) -> Float? {
-            require(factor.isFinite() && factor > 0f) { "factor must be finite and positive" }
-            return { raw ->
-                if (raw < 0) null
-                else (raw.toDouble() * factor.toDouble()).toFloat().takeIf { it.isFinite() && it >= 0f }
-            }
-        }
-
-        /**
-         * Discrete-level conversion for a driver whose `ABS_MISC` value is a 0-based level index
-         * into Android's lux table. Pass null for any level that should stay unknown; out-of-range
-         * indices return null.
-         */
-        fun levels(vararg luxByLevel: Float?): (Int) -> Float? {
-            require(luxByLevel.isNotEmpty()) { "levels table must not be empty" }
-            val table = luxByLevel.copyOf()
-            for (lux in table) {
-                if (lux != null) require(lux.isFinite() && lux >= 0f) { "level lux must be finite and non-negative" }
-            }
-            return { raw -> if (raw in table.indices) table[raw] else null }
-        }
-
         fun readAxis(process: Process): Int? {
             try {
                 // A single light node prints just a few lines. Bound the wait before reading the pipe.

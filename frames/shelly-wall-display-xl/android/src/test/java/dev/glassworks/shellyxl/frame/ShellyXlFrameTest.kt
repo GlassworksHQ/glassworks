@@ -7,6 +7,7 @@ import dev.glassworks.frame.FrameRelease
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.screen.AmbientLight
 import dev.glassworks.shellyxl.ShellyXlApp
 import dev.glassworks.shellyxl.ShellyXlParts
 import dev.glassworks.shellyxl.relay.RelayDefinition
@@ -45,9 +46,13 @@ class ShellyXlFrameTest {
     }
 
     @Test fun onlyTheXlGetsTheXlFrame() {
-        assertTrue(ShellyXlApp.frame(app, ShellyXlFrame.DEVICE) is ShellyXlFrame)
-        assertTrue(ShellyXlApp.frame(app, "peony") is GenericAndroid)
-        assertTrue("no relay on another device", Capability.RELAY !in ShellyXlApp.frame(app, "peony").provides)
+        val xl = ShellyXlApp.frame(app, ShellyXlFrame.DEVICE)
+        assertTrue(xl is ShellyXlFrame)
+        assertTrue("XL wires the STK3A5x startup fallback", xl.light is Stk3a5xLight)
+        val other = ShellyXlApp.frame(app, "peony")
+        assertTrue(other is GenericAndroid)
+        assertTrue("other devices stay on standard AmbientLight", other.light is AmbientLight)
+        assertTrue("no relay on another device", Capability.RELAY !in other.provides)
     }
 
     @Test fun theRuntimeHasTheRelayPaneOnAndEveryStandardPane() {

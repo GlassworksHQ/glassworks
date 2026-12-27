@@ -5,14 +5,12 @@ evidence: verified
 
 # Why can Room light stay blank after startup?
 
-**Status (2026-12-26) · verified in the dark on one XL.** After two restarts the isolated
-probe waited for Android and ran its fallback on all ten starts. **The unit of `ABS_MISC`
-is open pending daylight measurements.** Keep the app on Android's listener until we know
-how to interpret a nonzero value.
+**Status (2026-12-27) · verified in darkness and daylight on one XL (`vBlake.7a04f24`); wired into `ShellyXlFrame`.**
+After two restarts in the dark, the isolated probe waited for Android and ran its fallback on all ten starts. Paired daylight readings across 36 distinct nonzero raw levels (`1..178`) confirmed an exact **1:1 identity (`lux = float(raw)`)** with `+0.000 s` timestamp match between kernel `ABS_MISC` (`0003 0028`) and Android's `TYPE_LIGHT` sensor. `ShellyXlFrame.light` now wraps `AmbientLight` in `Stk3a5xLight`, seeding once with `raw.toFloat()` if Android stays silent for 350 ms.
 
-[Sopsy, #4703](https://github.com/GlassworksHQ/glassworks/issues/4703) reports the issue on
-Android 11, builds `vBlake.1b8beae` and `vBlake.7a04f24`. The evening trial used a separate
-probe app alongside Glassworks 1.2.0. It did not test both firmware versions.
+[Sopsy, #4703](https://github.com/GlassworksHQ/glassworks/issues/4703) reported the issue on
+Android 11, builds `vBlake.1b8beae` and `vBlake.7a04f24`. Our measurements ran on one XL
+(`vBlake.7a04f24`, Glassworks 1.2.0); `vBlake.1b8beae` was not tested by us.
 
 ## Question
 
@@ -105,17 +103,31 @@ haven't independently checked the library or calibrated that conversion.
    confirm the fallback ran and found the node. They do not tag the winning source if a callback
    races the read. Zero in the dark fits both a level and a lux reading.
 
+6. **Daylight paired readings** (2026-12-27, verified on a real XL, `vBlake.7a04f24`). Speed
+   captured 21 windows across morning light (`06:40`–`10:00` local time, zero missing windows,
+   zero uptime or clock shifts): 18/21 valid snapshots and 62/62 timed `ABS_MISC` (`0003 0028`)
+   transitions across **36 distinct nonzero raw levels (`1..178`)**.
+
+   - Every snapshot (`5, 6, 13, 19, 34, 44, 55, 68, 75, 82, 96, 106, 117, 132, 145, 165, 173`)
+     and every steady-state transition matched **1:1 (`lux = float(raw)`)** with `+0.000 s`
+     timestamp delta between kernel `ABS_MISC` and Android `Light sensor` — no scale factor, no
+     offset, no saturation (tested to 178), and no smoothing.
+   - The first three dark windows (`06:40`–`07:00`) stayed at `raw=0` with zero Android events.
+     On the very first `0 -> 1` kernel transition (`ts=10875.798`), Rockchip's HAL flushed a
+     single synthetic `10.00 lux` event from `setInitialState()`'s old 8-step table, followed
+     1.86 ms later (`ts=10875.800`) by the real `1.00 lux` reading for that same `raw=1` event.
+     All 8 subsequent `raw=1` transitions and all levels `5..178` reported exact 1:1 lux,
+     confirming Sopsy's HAL analysis live on our unit.
+
 ## Result
 
-The [XL reader](../android/src/main/java/dev/glassworks/shellyxl/frame/Stk3a5xLight.kt) is disconnected
-from brightness control. It waits 350 ms, reads once off the main thread and limits the process to
-two seconds. A real event takes precedence. The reader requires an explicit conversion.
-
-- If the raw value matches Android lux or a fixed factor fits across the range, test the conversion
-  against measured pairs, including darkness and a bright room. Enable it only on confirmed builds.
-- If it is a level, the relationship varies, or the sample is inconclusive, keep Android's normal
-  listener. Leave Room light unknown and keep system brightness until a real event arrives. Even
-  level zero might cover a range of light. Do not invent a table or assume zero lux.
+[ShellyXlFrame](../android/src/main/java/dev/glassworks/shellyxl/frame/ShellyXlFrame.kt) now wraps
+`AmbientLight` in [Stk3a5xLight](../android/src/main/java/dev/glassworks/shellyxl/frame/Stk3a5xLight.kt)
+with direct 1:1 conversion (`raw.toFloat()`, rejecting negative values). It waits 350 ms after
+registration; if no Android `TYPE_LIGHT` event arrives, it resolves `lightsensor-level` by name,
+reads `ABS_MISC` once off the main thread (bounded to 2 s), logs `light: initial read <lux> lx (raw=<raw>)`,
+and delivers the initial lux. Any real `SensorManager` event cancels the fallback (even while in
+flight or queued) and takes over. Other frames stay on `AmbientLight` until independently verified.
 
 [Photos](../../../shards/photos/src/main/kotlin/dev/glassworks/shard/photos/RoomLight.kt) listens
 separately while the screensaver shows. The [shard SDK](../../../libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/Panel.kt)
@@ -138,6 +150,6 @@ Remove only the test app when done.
 
 ## Open questions
 
-Do paired nonzero axis values and Android events agree across lighting conditions and builds?
-Does an ordinary app have the same access on the other build? A second app can keep the sensor
-active, so the 15 probe starts alone cannot reproduce every cold boot.
+- Does an ordinary app have the same `/dev/input/event*` + `getevent` access on `vBlake.1b8beae` (we only verified `vBlake.7a04f24`; Sopsy reported both)?
+- Do other STK3A5x frames (X1i, X2i, NSPanel Pro Gen 2) share the same HAL startup gap and 1:1 `ABS_MISC` unit?
+- Sharing the initial reading with the Photos screensaver is tracked separately in [#4710](https://github.com/GlassworksHQ/glassworks/issues/4710).
