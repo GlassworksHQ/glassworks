@@ -68,7 +68,7 @@ internal data class HeaderActions(
                     overflow += HeaderAction.REFRESH
                     overflow += HeaderAction.UNUSED
                 }
-                if (!owner.header.hasBackArrow && owner.header.yamlResources) overflow += HeaderAction.RELOAD
+                if (!owner.header.isEnergyPanel && owner.header.yamlResources) overflow += HeaderAction.RELOAD
                 if (admin && config?.optBoolean("recovery_mode") != true) {
                     // Edit is the only item with overflow_can_promote.
                     if (overflow.isEmpty()) buttons += HeaderAction.EDIT else overflow += HeaderAction.EDIT
@@ -81,7 +81,7 @@ internal data class HeaderActions(
 }
 
 /** Both the ordinary toolbar and the fixed subview row end in the same action items. */
-internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme) : LinearLayout(owner.context) {
+internal class HeaderButtons(private val owner: VitroView, private val theme: ResolvedTheme) : MirrorLinearLayout(owner.context) {
     private var shown: HeaderActions? = null
     private var words = -1L
 
@@ -108,15 +108,20 @@ internal class HeaderButtons(private val owner: VitroView, private val theme: Re
     }
 }
 
-internal fun VitroView.headerButton(action: HeaderAction, theme: ResolvedTheme, click: (View) -> Unit) =
-    MdiIconView(context).apply {
-        setIcon("mdi:" + action.icon, theme.headerText())
-        glyphPx = 24f * dp
-        contentDescription = action.label
-        isFocusable = true
-        applyHaRipple(this, 24f * dp, theme.dark)
-        setOnClickListener(click)
-    }
+internal fun VitroView.headerButton(
+    action: HeaderAction,
+    theme: ResolvedTheme,
+    panel: Boolean = false,
+    click: (View) -> Unit,
+) = MdiIconView(context).apply {
+    val icon = if (action == HeaderAction.BACK && pageRtl(this@headerButton)) "arrow-right" else action.icon
+    setIcon("mdi:$icon", theme.headerText(panel))
+    glyphPx = 24f * dp
+    contentDescription = action.label
+    isFocusable = true
+    applyHaRipple(this, 24f * dp, theme.dark)
+    setOnClickListener(click)
+}
 
 // typography.globals.ts:11-33. The scale is in the default size, so an explicit size replaces it.
 internal fun ResolvedTheme.headerSize(title: Boolean): Float {

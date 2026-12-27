@@ -417,7 +417,7 @@ class IslandSessionsTest {
         assertFalse(iframeLoad.covered)
 
         // Departure covers both slots before fallback shows; quick cancel uncovers immediately.
-        val energy = "$base/energy"
+        val energy = "$base/todo"
         p.load(energy)
         idle()
         val ha = webPages().single()
@@ -546,7 +546,7 @@ class IslandSessionsTest {
         assertFalse(secondLoad.covered)
 
         // Two islands where only one replies through its bridge: first uncovers, second waits for its own 5 s timeout.
-        val energy = "$base/energy"
+        val energy = "$base/todo"
         p.load(energy)
         idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
         val ha = webPages().single()
@@ -647,7 +647,7 @@ class IslandSessionsTest {
         val island = islandPages().single()
         // Never connect the bridge so documentRan == false -> theme rebuild takes the reload=true path.
         hostOf(island).onFirstPaint()
-        val energy = "$base/energy"
+        val energy = "$base/todo"
         p.load(energy)
         idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
         val ha = webPages().single()
@@ -677,7 +677,7 @@ class IslandSessionsTest {
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
         val a = islandPages().single()
 
-        p.load("$base/energy")
+        p.load("$base/todo")
         idle()
         assertFalse("under Home Assistant's own page the islands stop", a.active)
         assertFalse(a.closed)
@@ -1251,7 +1251,7 @@ class IslandSessionsTest {
             settleHandoff()
         }
         card.showWaitingError("late")
-        visit("$base/energy")
+        visit("$base/todo")
         card.scriptArrived()
         assertFalse(page.active)
         assertEquals(View.INVISIBLE, surface.visibility)
@@ -1259,7 +1259,7 @@ class IslandSessionsTest {
         assertTrue(page.active)
         assertEquals(View.VISIBLE, surface.visibility)
 
-        visit("$base/energy")
+        visit("$base/todo")
         card.showWaitingError("late")
         visit("$base/wall-test/a")
         assertTrue(page.active)
@@ -1277,7 +1277,7 @@ class IslandSessionsTest {
         p.load("$base/wall-test/a")
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
         val a = islandPages().single()
-        p.load("$base/energy")
+        p.load("$base/todo")
         idle()
 
         // The island's content process dies while Home Assistant's page is in front: its view is built again behind it.
@@ -1307,7 +1307,7 @@ class IslandSessionsTest {
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
         p.load("$base/wall-test/b")
         awaitMain("view b built") { islandPages().size == 2 }
-        p.load("$base/energy")
+        p.load("$base/todo")
         idle()
         val fallbackPage = fallback.pages[fallback.opens.indexOfFirst { it.background != Color.TRANSPARENT }]
 
@@ -2426,7 +2426,7 @@ class IslandSessionsTest {
         val a = islandPages().single()
 
         // Leave view a to HA, then return to a new view b: cached view a stays hidden after curtain opens.
-        p.load("$base/energy")
+        p.load("$base/todo")
         idle()
         settleHandoff()
         assertEquals(View.INVISIBLE, surface(a).visibility)
@@ -2438,7 +2438,7 @@ class IslandSessionsTest {
         assertEquals(View.VISIBLE, surface(b).visibility)
 
         // Leave view b to HA, then return to cached view a: both wait during return fade, then only a restores.
-        p.load("$base/energy")
+        p.load("$base/todo")
         idle()
         settleHandoff()
         assertEquals(View.INVISIBLE, surface(a).visibility)
@@ -2452,7 +2452,7 @@ class IslandSessionsTest {
         assertEquals("cached view b stays hidden after HA return to view a", View.INVISIBLE, surface(b).visibility)
 
         // Finding 1: curtain opens while the decor is still invisible; waking the decor restores the surface.
-        p.load("$base/energy")
+        p.load("$base/todo")
         idle()
         settleHandoff()
         activity.window.decorView.visibility = View.INVISIBLE

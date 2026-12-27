@@ -1810,8 +1810,14 @@ class VitroEngineTest {
         assertEquals("wall-test" to "Upper%20floor", LovelaceParser.parseRoute("$base/wall-test/Upper%2520floor"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
-        // The Lights panel's one view has no path: its address is the panel's, with its back arrow.
-        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0"))
+        // Single-view summary panels have no view path and preserve their original query string as HA does.
+        assertEquals("$base/light", buildViewUrl("$base/", "light", "0"))
+        assertEquals("$base/light", buildViewUrl("$base/", "light", "0", "$base/light"))
+        assertEquals("$base/light?historyBack=1", buildViewUrl("$base/", "light", "0", "$base/light?historyBack=1"))
+        assertEquals("$base/climate?historyBack", buildViewUrl("$base/", "climate", "0", "$base/climate?historyBack"))
+        assertEquals("$base/energy/electricity", buildViewUrl("$base/", "energy", "electricity", "$base/energy"))
+        assertEquals("$base/energy/electricity?historyBack=1&backPath=/home",
+            buildViewUrl("$base/", "energy", "electricity", "$base/energy?historyBack=1&backPath=/home"))
         assertNull(buildViewUrl(null, "wall-test", "living"))
         assertNull(buildViewUrl("", "wall-test", "living"))
         // And the parser reads it back.

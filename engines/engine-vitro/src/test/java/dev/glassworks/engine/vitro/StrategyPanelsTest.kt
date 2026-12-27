@@ -30,23 +30,31 @@ class StrategyPanelsTest {
         assertEquals("energy", StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
     }
 
-    @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
-        // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
+    @Test fun bareAndHistoryBackPanelsAreNativeExceptOlderEnergy() {
         for (p in listOf("light", "climate", "security", "maintenance")) {
-            assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
-            assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
+            assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBack=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?a=b&historyBack"))
+            assertFalse(StrategyPanels.historyBack("http://192.0.2.10:8123/$p"))
+            assertFalse(StrategyPanels.historyBack("http://192.0.2.10:8123/$p?historyBackish=1"))
+            assertTrue(StrategyPanels.historyBack("http://192.0.2.10:8123/$p?historyBack=1"))
+            assertTrue(StrategyPanels.historyBack("http://192.0.2.10:8123/$p?a=b&historyBack"))
             // Other dashboards aren't the panel's.
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
         }
-        val config = JSONObject("""{"version":"2026.12.2","components":["energy"]}""")
+        val supported = JSONObject("""{"version":"2026.12.2","components":["energy"]}""")
+        val older = JSONObject("""{"version":"2026.11.3","components":["energy"]}""")
         val url = "http://192.0.2.10:8123/energy"
-        assertTrue(StrategyPanels.webOnly(url, config))
-        assertTrue(StrategyPanels.webOnly("$url?historyBackish=1", config))
-        assertFalse(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", config))
-        assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", config))
+        assertFalse(StrategyPanels.webOnly(url, supported))
+        assertFalse(StrategyPanels.webOnly("$url?historyBackish=1", supported))
+        assertFalse(StrategyPanels.webOnly("$url/electricity", supported))
+        assertFalse(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", supported))
+        assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", supported))
+        assertTrue(StrategyPanels.webOnly(url, older))
+        assertTrue(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", older))
+        assertTrue(StrategyPanels.webOnly(url, null))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {

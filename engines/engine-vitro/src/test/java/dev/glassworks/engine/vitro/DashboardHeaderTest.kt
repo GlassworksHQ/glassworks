@@ -283,9 +283,104 @@ class DashboardHeaderTest {
     @Config(qualifiers = "w720dp-h1280dp-port-hdpi")
     fun strategyPanelBackUsesTheSameVerticalCenterWithFixedInsets() = dashboard(views("subview")) {
         drawnDashboard = { "light" }
+        useTestSession(pageUrl = { "http://192.0.2.10:8123/light?historyBack=1" })
         navigateToView("home")
         measureAt(1080)
         assertButtonTops(label("Upstairs bedroom").parent as View, 1)
+    }
+
+    @Test
+    fun strategyPanelToolbarFollowsTopAppBarFixedAndMenuButtonInLtrAndRtl() {
+        fun check(rtl: Boolean) {
+            val prevLocale = java.util.Locale.getDefault()
+            try {
+                dev.glassworks.engine.vitro.data.HaLocale.use(if (rtl) "he" else "en")
+                var url = "http://192.0.2.10:8123/light"
+                dashboard("""{"title":"Home"},{"title":"Lights","path":"lights","subview":true}""") {
+                    drawnDashboard = { "light" }
+                    useTestSession(pageUrl = { url })
+                    header.hideSidebar = false
+                    hideHeader = false
+                    navigateToView("lights")
+
+                    fun bar() = ParityViews.all(this).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
+                    fun xIn(v: View, root: View): Int {
+                        val a = IntArray(2).also { v.getLocationInWindow(it) }[0]
+                        val b = IntArray(2).also { root.getLocationInWindow(it) }[0]
+                        return a - b
+                    }
+                    fun startOf(v: View, root: View) = if (rtl) root.width - (xIn(v, root) + v.width) else xIn(v, root)
+
+                    // Narrow bare /light: menu button at 12 px, title at 12 + 48 + 8 = 68 px.
+                    header.dockedSidebarRendered = false
+                    measureAt(498)
+                    val toolbar = bar()
+                    assertEquals(View.GONE, toolbar.backButton.visibility)
+                    assertEquals(View.VISIBLE, toolbar.sidebarToggle!!.visibility)
+                    assertEquals(12, startOf(toolbar.sidebarToggle!!, toolbar))
+                    assertEquals(68, startOf(toolbar.titleView, toolbar))
+
+                    // Wide bare /light with docked sidebar: no menu button, title at 12 + 24 = 36 px.
+                    header.dockedSidebarRendered = true
+                    measureAt(1080)
+                    assertEquals(View.GONE, toolbar.backButton.visibility)
+                    assertEquals(View.GONE, toolbar.sidebarToggle!!.visibility)
+                    assertEquals(36, startOf(toolbar.titleView, toolbar))
+
+                    // Wide bare /light with always_hidden sidebar: menu button at 12 px, title at 12 + 48 + 24 = 84 px.
+                    header.dockedSidebarRendered = false
+                    measureAt(1080)
+                    assertEquals(View.VISIBLE, toolbar.sidebarToggle!!.visibility)
+                    assertEquals(12, startOf(toolbar.sidebarToggle!!, toolbar))
+                    assertEquals(84, startOf(toolbar.titleView, toolbar))
+
+                    // Switching to ?historyBack=1 flips to the back arrow (mdi:arrow-right in RTL) in place.
+                    url = "http://192.0.2.10:8123/light?historyBack=1"
+                    refreshHeader()
+                    measureAt(1080)
+                    assertEquals(View.VISIBLE, toolbar.backButton.visibility)
+                    assertEquals(View.GONE, toolbar.sidebarToggle!!.visibility)
+                    assertEquals(if (rtl) "mdi:arrow-right" else "mdi:arrow-left", (toolbar.backButton as MdiIconView).icon)
+                    assertEquals(12, startOf(toolbar.backButton, toolbar))
+                    assertEquals(84, startOf(toolbar.titleView, toolbar))
+                }
+            } finally {
+                dev.glassworks.engine.vitro.data.HaLocale.use(prevLocale.toLanguageTag())
+            }
+        }
+        check(rtl = false)
+        check(rtl = true)
+    }
+
+    @Test
+    fun energyHeaderFollowsHistoryBackAndMirrorsInRtlWithoutSupportsRtl() {
+        val prevLocale = java.util.Locale.getDefault()
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.use("he")
+            var url = "http://192.0.2.10:8123/energy/electricity"
+            dashboard("""{"title":"Energy","path":"electricity"}""") {
+                drawnDashboard = { "energy" }
+                useTestSession(pageUrl = { url })
+                header.hideSidebar = false
+                hideHeader = false
+                header.dockedSidebarRendered = false
+                setDashboard(dashboard!!, "electricity")
+                measureAt(498)
+                val toggle = header.navigationView!!
+                assertTrue(toggle is dev.glassworks.engine.vitro.ui.SidebarToggle)
+                // Narrow RTL without FLAG_SUPPORTS_RTL: menu button mirrored to right edge (498 - 4 - 48 = 446).
+                assertEquals(498 - 4 - 48, toggle.left)
+
+                url = "http://192.0.2.10:8123/energy/electricity?historyBack=1"
+                refreshHeader()
+                measureAt(498)
+                val back = header.navigationView as MdiIconView
+                assertEquals("mdi:arrow-right", back.icon)
+                assertEquals(498 - 4 - 48, back.left)
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.use(prevLocale.toLanguageTag())
+        }
     }
 
     @Test

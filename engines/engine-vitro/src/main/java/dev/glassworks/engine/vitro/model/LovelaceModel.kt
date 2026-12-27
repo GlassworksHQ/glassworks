@@ -947,7 +947,7 @@ object LovelaceParser {
         val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
-        if (first in NON_DASHBOARD_PREFIXES || (first == EnergyPanel.PANEL && !StrategyPanels.historyBack(url))) return false
+        if (first in NON_DASHBOARD_PREFIXES) return false
         // hui-root renders this special YAML route outside the dashboard's configured views.
         if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))

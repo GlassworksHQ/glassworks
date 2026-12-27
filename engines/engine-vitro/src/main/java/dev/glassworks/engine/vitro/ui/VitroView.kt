@@ -958,9 +958,8 @@ class VitroView(
 
     internal fun applyKiosk(config: org.json.JSONObject) {
         header.hideSidebar = config.optBoolean("hideSidebar", true)
-        sidebar.refresh()
         hideHeader = config.optBoolean("hideHeader", true)
-        header.requestLayout()
+        refreshHeader()
     }
 
     internal fun refreshHeader() {
@@ -968,9 +967,9 @@ class VitroView(
         header.menu.close()
         header.requestLayout()
         contentHost.requestLayout()
-        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
+        ((viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0) as? SubviewToolbar)?.refresh()
         // During the initial state wait the Back row sits directly in the host.
-        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
+        (contentHost.getChildAt(0) as? SubviewToolbar)?.refresh()
         val cfg = dashboard
         if (cfg == null || (hideHeader && !header.hasBackArrow)) {
             header.visibility = GONE

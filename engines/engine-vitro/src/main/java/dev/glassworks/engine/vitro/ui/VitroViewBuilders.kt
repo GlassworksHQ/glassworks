@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -19,15 +18,12 @@ import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.PinnedPlacement
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
-import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
@@ -36,7 +32,6 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.ui.Inter
-import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.min
@@ -148,125 +143,6 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
         orientation = LinearLayout.VERTICAL
         addView(subviewBackRow(view, ctx), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-    }
-}
-
-/**
- * A subview's toolbar, as HA's `hui-root` draws it (frontend 20261125.1): its back arrow, which goes the way HA's does
- * ([subviewBack]), and the view's title. It shows with the kiosk's header hidden too (#1001): the kiosk's CSS keeps
- * HA's subview toolbar for the same reason (engine-gecko's content.js, `HUI_CSS`), so a panel that opens a subview can
- * always leave it. The kiosk hides the action items. Otherwise the row has the same actions as the main toolbar.
- *
- * HA's geometry: `.toolbar` is `--header-height` (56 px) tall with 12 px padding (4 px when narrow, a viewport up to
- * 870 px wide), on `--app-header-background-color` in `--app-header-text-color`, with its `--app-header-border-bottom`
- * (HA's theme: `1px solid var(--divider-color)`) inside those 56 px (`box-sizing: border-box`); the arrow is a 48 px
- * `ha-icon-button` around a 24 px `mdi:arrow-left`; `.main-title` starts `--ha-space-6` (24 px; narrow `--ha-space-2`,
- * 8 px) after it, in the body font at `--ha-font-size-xl` (20 px), weight 400, on one line with an ellipsis.
- *
- * HA's native summary panels ([StrategyPanels]) draw their view as a subview, whose toolbar is the panel's `ha-top-app-bar-fixed`
- * header: the same geometry, but its `.section` keeps its 12 px (`--ha-space-3`) padding when narrow. Its `.scrolled`
- * shadow, once the view scrolls, isn't drawn (#1893).
- */
-internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
-    val theme = headerTheme()
-    val panel = drawnDashboard() in StrategyPanels.SINGLE
-    val color = theme.headerText(panel)
-    val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
-    val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
-    val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
-    val toolbar = SubviewToolbar(this, panel, border, borderColor, px(height)).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(headerBackground(theme))
-    }
-    toolbar.addView(MdiIconView(context).apply {
-        setIcon("mdi:arrow-left", color)
-        setPadding(px(12f), px(12f), px(12f), px(12f))
-        contentDescription = HaText.ui("ui.common.back").ifEmpty { "Back" }
-        isClickable = true
-        setOnClickListener { subviewBack(ctx.navigateReplace) }
-    }, LinearLayout.LayoutParams(px(48f), px(48f)))
-    val size = if (panel) 20f else theme.headerSize(true)
-    val title = TextView(context).apply {
-        text = view.title
-        textSize = size
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        isSingleLine = true
-        ellipsize = TextUtils.TruncateAt.END
-        includeFontPadding = false
-    }
-    toolbar.addView(title, LinearLayout.LayoutParams(0, (title.textSize * 1.6f).roundToInt(), 1f))
-    if (!panel) toolbar.addView(HeaderButtons(this, theme), LinearLayout.LayoutParams(WRAP_CONTENT, px(48f)))
-    return toolbar
-}
-
-/**
- * `--app-header-border-bottom` as a width in CSS px and a color: `<width>px solid <color>`, else none (0). HA's theme
- * sets it to `1px solid var(--divider-color)`, which a theme that doesn't name it gets ([divider]: `--divider-color`).
- */
-internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
-    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: "1px solid var(--divider-color)"
-    val m = HEADER_BORDER.find(value) ?: return 0f to 0
-    val colorText = m.groupValues[2].trim()
-    val color = ThemeResolver.parseColor(if (colorText.startsWith("var(--divider-color")) divider else colorText)
-    return if (color == null) 0f to 0 else m.groupValues[1].toFloat() to color
-}
-
-private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
-
-// Android floors a centered child's top. Gecko snaps a half-pixel top up, so reserve only
-// whole pairs of divider pixels for centering. Both toolbar implementations draw the full rule.
-internal fun toolbarBottomPadding(border: Int) = border - border % 2
-
-/**
- * HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height ([headerPx],
- * `--header-height`). A subview's keeps hui-root's `.header` below the top inset (`padding-top: inset-top`) and is
- * taller by it (#2973 review), as the safe area [VitroView.contentHost] holds; a strategy panel's waits for the panels'
- * own (#2957).
- */
-internal class SubviewToolbar(
-    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int, private val headerPx: Int,
-) : LinearLayout(owner.context) {
-    private val paint = android.graphics.Paint().apply { color = borderColor }
-
-    /** The top inset this was last measured with. */
-    private var insetTop = 0
-
-    init {
-        minimumHeight = headerPx
-        setWillNotDraw(border <= 0)
-        // A strategy panel has fixed insets, even when rebuilt behind another page before layout.
-        if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), toolbarBottomPadding(border))
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / owner.dp <= 870f
-        if (!panel) {
-            val side = owner.px(if (narrow) 4f else 12f)
-            insetTop = owner.contentHost.safe.top
-            setPaddingRelative(side, insetTop, side, toolbarBottomPadding(border))
-            // setMinimumHeight asks for a layout every time: only on a change.
-            if (minimumHeight != headerPx + insetTop) minimumHeight = headerPx + insetTop
-        }
-        (getChildAt(1).layoutParams as LayoutParams).apply {
-            marginStart = owner.px(if (narrow) 8f else 24f)
-            resolveLayoutDirection(this@SubviewToolbar.layoutDirection)
-        }
-        (getChildAt(2) as? HeaderButtons)?.bind(narrow)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    // A safe area that changes while this is shown: measured again (one built later reads it when it's measured).
-    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
-        if (!panel && SafeArea.of(insets, this).top != insetTop) requestLayout()
-        return super.onApplyWindowInsets(insets)
-    }
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        super.onDraw(canvas)
-        if (border > 0) canvas.drawRect(0f, (height - border).toFloat(), width.toFloat(), height.toFloat(), paint)
     }
 }
 
