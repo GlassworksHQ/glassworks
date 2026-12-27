@@ -149,6 +149,8 @@ CARDS = [
      "main": "apexcharts-card.js", "assets": ["apexcharts-card.js"]},
     {"name": "lovelace-horizon-card", "repo": "rejuvenate/lovelace-horizon-card", "tag": "v1.5.3", "license": "MIT",
      "main": "lovelace-horizon-card.js", "assets": ["lovelace-horizon-card.js"]},
+    {"name": "simple-thermostat", "repo": "nervetattoo/simple-thermostat", "tag": "v2.5.0", "license": "MIT",
+     "main": "simple-thermostat.js", "assets": ["simple-thermostat.js"]},
     # The tablet's blank island (#885). AGPL-3.0: downloaded into the cache for the harness only, never committed or
     # shipped in an app. On demand: served at /hacsfiles/ but not a Lovelace resource of the fake, so the other cases'
     # pages don't load it (it bundles its own Mushroom elements and wraps customElements.define).

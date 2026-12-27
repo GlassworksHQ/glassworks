@@ -899,6 +899,19 @@
    }
   },
   {
+   "name": "simple-thermostat",
+   "repo": "nervetattoo/simple-thermostat",
+   "version": "v2.5.0",
+   "license": "MIT",
+   "main": "simple-thermostat.js",
+   "files": {
+    "simple-thermostat.js": {
+     "url": "https://github.com/nervetattoo/simple-thermostat/releases/download/v2.5.0/simple-thermostat.js",
+     "sha256": "982effe8cb15acb90d82496ce950c06828074f3c399e8615f9539e0b2eb2f97a"
+    }
+   }
+  },
+  {
    "name": "better-thermostat-ui-card",
    "repo": "KartoffelToby/better-thermostat-ui-card",
    "version": "3.4.0",
