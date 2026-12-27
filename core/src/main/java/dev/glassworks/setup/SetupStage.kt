@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.setup.StageClock.Companion.IN
 import dev.glassworks.setup.StageClock.Companion.IN_OUT
 import dev.glassworks.setup.StageClock.Companion.LINEAR
@@ -869,6 +870,10 @@ class SetupStage(context: Context) : View(context) {
         paint.ring(c, pose, alpha, u, tones(0), plain = SetupMove.GLOW !in can)
     }
 
+    // Only a change of size defeats the old renderer's mask cache. On landing, draw each
+    // piece at its own pixel position again, including when the welcome hands us the stack.
+    private val zooming get() = camU.started && camU.now != camU.from && camU.now != camU.goal && AppWindow.subpixelPathMasks
+
     private fun plate(c: Canvas, i: Int, t: Float, u: Float, a: Float, cx: Float, cy: Float) {
         val p = plates[i]
         val float = if (floats.now > 0f) i * .75f * (.5f - .5f * cos(t / 1000f * 1.5f - i * .6f)) * floats.now else 0f
@@ -876,7 +881,8 @@ class SetupStage(context: Context) : View(context) {
         val wave = if (seeking.now > 0f && !rests) (.5f + .5f * cos(t / 1000f * 4.2f - i * 1.15f)).pow(3) * seeking.now else 0f
         val mark = held != null && !folding && from == i && (up.now > 0f || full.now > 0f)
         val lift = if (mark) 0f else p.drop.now + float + 2.2f * wave
-        val pose = paint.plates[i].lie(cx, cy + (1 - i) * gap.now * u - lift * u, u)
+        val pose = if (zooming) paint.changing else paint.plates[i]
+        pose.lie(cx, cy + (1 - i) * gap.now * u - lift * u, u)
         pose.slide(camX.now - cx, camY.now - cy)
         val tone = tones(i)
         val lit = p.lit.now
@@ -908,7 +914,7 @@ class SetupStage(context: Context) : View(context) {
             // Its far corner on the plate, then the middle of a tile that lies there.
             val far = StagePaint.COS30 * (x - y) * u
             val rise = (1 - SETTLE(t)) * 15f - 3f * k.gone.now
-            val pose = paint.tiles[j]
+            val pose = if (zooming) paint.changing else paint.tiles[j]
             pose.lie(lying.v[4] + far, lying.v[5] + (x + y) / 2 * u - 3.2f * u + side * u / 2, u, side, .24f)
             pose.slide(camX.now - cx, camY.now - cy - rise * u)
             paint.chip(c, pose, min(1f, t * 3f) * a * (1 - k.gone.now), u, tone, k.drawn)

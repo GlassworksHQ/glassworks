@@ -4,15 +4,50 @@
 
 package dev.glassworks.setup
 
+import android.graphics.Canvas
+import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.Path
 import dev.glassworks.setup.StagePaint.Pose
+import kotlin.math.sqrt
+
+/** A face and its underside, with the light placed in the coordinates used to draw them. */
+internal interface StageFace {
+    val p: Pose
+    fun draw(c: Canvas, ink: Paint, depth: Float)
+    fun depth(pixels: Float) = pixels
+    fun vertical(m: Matrix, top: Float, bottom: Float) {
+        m.setScale(1f, (bottom - top).coerceAtLeast(1f))
+        m.postTranslate(0f, top)
+    }
+}
+
+/** A lying piece that changes size. Android 8 can draw a tilted square without uploading a mask. */
+internal class StageSquare : StageFace {
+    override val p = Pose()
+
+    override fun draw(c: Canvas, ink: Paint, depth: Float) {
+        val side = p.v[0]
+        val r = side * p.v[6]
+        c.drawRoundRect(depth, depth, side + depth, side + depth, r, r, ink)
+    }
+
+    // Down the screen is along the square's diagonal. One unit along each axis moves
+    // the tilted square down by 1 / cos(30°) pixels.
+    override fun depth(pixels: Float) = pixels * StagePaint.COS30
+    override fun vertical(m: Matrix, top: Float, bottom: Float) {
+        m.setRotate(-45f)
+        m.preScale(1f, (bottom - top) * sqrt(2f))
+        m.postTranslate(top, top)
+    }
+}
 
 /**
  * Android 8 can reuse a path's mask until the path changes. Keep the face and, when needed, the
  * underside of one piece of glass at drawing size. Scaling a smaller mask would soften the edges.
  */
-internal class StageOutline(at: Pose) {
-    val p = Pose().set(at)
+internal class StageOutline(at: Pose) : StageFace {
+    override val p = Pose().set(at)
     val path = Path()
     private var back: Path? = null
     private var depth = Float.NaN
@@ -31,7 +66,11 @@ internal class StageOutline(at: Pose) {
         depth = Float.NaN
     }
 
-    fun under(dy: Float): Path {
+    override fun draw(c: Canvas, ink: Paint, depth: Float) {
+        c.drawPath(if (depth == 0f) path else under(depth), ink)
+    }
+
+    private fun under(dy: Float): Path {
         val side = back ?: Path().also { back = it }
         if (depth != dy) {
             trace(side, dy)

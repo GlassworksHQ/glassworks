@@ -10,7 +10,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
@@ -39,7 +38,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
      * Where a plate is: its top edge, its left edge, the corner they start from, and its corners as parts of the edges. All
      * numbers, so any place blends into any other. Pixels.
      */
-    class Pose {
+    class Pose(val resizing: Boolean = false) {
         val v = FloatArray(8)
         private var mask: StageOutline? = null
 
@@ -56,7 +55,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
         /** Keep the mask sharp where the piece lands, even when first seen in flight. */
         fun slide(dx: Float, dy: Float) {
             if (dx != 0f || dy != 0f) {
-                outline()
+                if (!resizing) outline()
                 v[4] += dx
                 v[5] += dy
             }
@@ -133,7 +132,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
         val rimStanding = down(intArrayOf(fade(Color.WHITE, .42f), fade(nearWhite, .30f), fade(nearWhite, .62f)))
         val foot = down(intArrayOf(fade(pale, 0f), fade(pale, 0f), pale))
         val side = down(intArrayOf(fade(pale, 0f), pale))
-        val ring = ramps.line(0f, 0f, 1f, 1f, intArrayOf(fade(SetupLight.mix(light.b, Color.WHITE, .2f), .16f), fade(pale, .34f), pale))
+        val ring = down(intArrayOf(fade(SetupLight.mix(light.b, Color.WHITE, .2f), .16f), fade(pale, .34f), pale))
         val glow = round(intArrayOf(fade(light.middle, .75f), fade(light.middle, .36f), fade(light.middle, .09f), fade(light.middle, 0f)), floatArrayOf(0f, .35f, .7f, 1f))
         val sideDark = SetupLight.mix(light.middle, 0xFF12131A.toInt(), .30f)
 
@@ -152,9 +151,12 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     private val fill = Paint(flags).apply { isDither = true }
     private val light = Paint(flags).apply { isDither = true; xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val line = Paint(flags).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
-    // One pose per piece. Only the ones drawn acquire paths, all dropped by SetupStage.letGo().
+    // Each settled piece keeps its own mask. The ones changing size share a scratch pose.
+    // SetupStage.letGo() drops them all.
     val plates = Array(3) { Pose() }
     val raised = Pose()
+    val changing = Pose(resizing = true)
+    private val square = StageSquare()
     val tiles = Array(SetupStage.MOST_TILES) { Pose() }
     val sparks = Array(6) { Pose() }
     private val m = Matrix()
@@ -172,11 +174,32 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     private fun part(a: Float) = (a * 255f + .5f).toInt().coerceIn(0, 255)
 
     /** Translate the mask, gradients and picture together from the coordinates where the path was built. */
-    private inline fun outline(c: Canvas, at: Pose, draw: StageOutline.() -> Unit) {
+    private fun translated(c: Canvas, at: Pose): StageOutline {
         val shape = at.outline(AppWindow.subpixelPathMasks || !c.isHardwareAccelerated)
-        val save = c.save()
         c.translate(at.v[4] - shape.p.v[4], at.v[5] - shape.p.v[5])
-        shape.draw()
+        return shape
+    }
+
+    private inline fun outline(c: Canvas, at: Pose, crossinline render: StageOutline.() -> Unit) {
+        val save = c.save()
+        translated(c, at).render()
+        c.restoreToCount(save)
+    }
+
+    private fun projected(c: Canvas, at: Pose): StageSquare {
+        // The horizontal span of a lying edge is also the distance to the opposite edge.
+        // A square of that size keeps the stroke width along both edges after the tilt.
+        val side = at.v[0]
+        at.into(m, scratch, side, side)
+        c.concat(m)
+        square.p.stand(side / 2, side / 2, side, side, side * at.v[6])
+        return square
+    }
+
+    private inline fun face(c: Canvas, at: Pose, project: Boolean = at.resizing, crossinline render: StageFace.() -> Unit) {
+        val save = c.save()
+        val shape = if (project) projected(c, at) else translated(c, at)
+        shape.render()
         c.restoreToCount(save)
     }
 
@@ -188,53 +211,52 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     }
 
     /** [ramp], made from 0 down to 1, from [top] to [bottom]. */
-    private fun down(ramp: Ramp, top: Float, bottom: Float): Shader {
-        m.setScale(1f, (bottom - top).coerceAtLeast(1f)); m.postTranslate(0f, top)
+    private fun StageFace.down(ramp: Ramp, top: Float, bottom: Float): Shader {
+        vertical(m, top, bottom)
         return ramp.at(m)
     }
 
-    private fun Canvas.fill(path: Path, shader: Shader?, a: Float, color: Int = Color.BLACK) {
+    private fun StageFace.fill(c: Canvas, shader: Shader?, a: Float, color: Int = Color.BLACK, dy: Float = 0f) {
         if (a <= .003f) return
         fill.shader = shader
         fill.color = if (shader == null) color else Color.BLACK
         fill.alpha = part(a * if (shader == null) Color.alpha(color) / 255f else 1f)
-        drawPath(path, fill)
+        draw(c, fill, dy)
     }
 
-    private fun Canvas.stroke(path: Path, shader: Shader?, a: Float, width: Float, color: Int = Color.WHITE) {
+    private fun StageFace.stroke(c: Canvas, shader: Shader?, a: Float, width: Float, color: Int = Color.WHITE, dy: Float = 0f) {
         if (a <= .003f) return
         line.shader = shader
         line.color = color
         line.alpha = part(a * Color.alpha(color) / 255f)
         line.strokeWidth = width
-        drawPath(path, line)
+        draw(c, line, dy)
     }
 
     /** How thick a plate is: what's seen of its side, under its near edges. [dark]: what it's filled with; clear glass is only its edge there. */
-    private fun StageOutline.side(c: Canvas, a: Float, u: Float, dark: Int?, t: Tones, low: Float) {
-        val d = THICK * u
+    private fun StageFace.side(c: Canvas, a: Float, u: Float, dark: Int?, t: Tones, low: Float) {
+        val d = depth(THICK * u)
         val v = p.v
         val foot = v[5] + v[1] + v[3] + d
         val half = v[5] + (v[1] + v[3]) * .45f
-        val path = under(d)
-        if (dark != null) { c.fill(path, null, a * .92f, dark); c.fill(path, down(t.side, half, foot), a * (.24f + .30f * low)) }
-        c.stroke(path, down(t.side, half, foot), a * (.30f + .55f * low), .42f * u)
+        if (dark != null) { fill(c, null, a * .92f, dark, d); fill(c, down(t.side, half, foot), a * (.24f + .30f * low), dy = d) }
+        stroke(c, down(t.side, half, foot), a * (.30f + .55f * low), .42f * u, dy = d)
     }
 
     /** A plate with nothing in it yet: clear glass, with what's behind it showing through. [low]: how much light reaches it from below; [wave] passes. */
     fun clear(c: Canvas, at: Pose, a: Float, u: Float, low: Float, wave: Float, t: Tones) {
         if (a <= .004f) return
-        outline(c, at) {
+        face(c, at) {
             side(c, a * .85f, u, null, t, low * .8f)
-            c.fill(path, null, a * .20f, 0xFF0C0E15.toInt())
-            c.fill(path, on(p, t.insideClear, 1.05f, 1.05f, 1.15f), a * (.75f + .25f * wave) * (.34f + .16f * low))
-            c.fill(path, on(p, faint, .26f, .14f, .60f), a)
-            c.fill(path, on(p, glint), a)
-            c.stroke(path, null, a * .11f, 1.5f * u, 0xFFC4CEE2.toInt())
+            fill(c, null, a * .20f, 0xFF0C0E15.toInt())
+            fill(c, on(p, t.insideClear, 1.05f, 1.05f, 1.15f), a * (.75f + .25f * wave) * (.34f + .16f * low))
+            fill(c, on(p, faint, .26f, .14f, .60f), a)
+            fill(c, on(p, glint), a)
+            stroke(c, null, a * .11f, 1.5f * u, 0xFFC4CEE2.toInt())
             val v = p.v
-            c.stroke(path, down(edgeClear, v[5], v[5] + v[1] + v[3]), a, .62f * u)
-            c.stroke(path, down(t.foot, v[5], v[5] + v[1] + v[3]), a * (.24f + .42f * low), .62f * u)
-            c.stroke(path, null, a * .38f * wave, .62f * u)
+            stroke(c, down(edgeClear, v[5], v[5] + v[1] + v[3]), a, .62f * u)
+            stroke(c, down(t.foot, v[5], v[5] + v[1] + v[3]), a * (.24f + .42f * low), .62f * u)
+            stroke(c, null, a * .38f * wave, .62f * u)
         }
     }
 
@@ -244,15 +266,15 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     fun glass(c: Canvas, at: Pose, g: Glass, u: Float, t: Tones) {
         val a = g.a
         if (a <= .003f) return
-        outline(c, at) {
+        face(c, at) {
             val st = g.standing
             if (st < 1f) side(c, a * (1 - st), u, t.sideDark, t, g.low)
-            c.fill(path, null, a * mix(.90f, 1f, st), 0xFF12131A.toInt())
-            c.fill(path, on(p, if (st > .5f) t.standing else t.lying), a * .95f * g.lit)
-            c.fill(path, on(p, sheen, .30f, .15f, .66f), a * mix(.34f, 1f, g.lit))
-            c.fill(path, on(p, t.inside, mix(1.04f, .5f, st), mix(1.04f, 1.14f, st), .95f), a * g.low * .55f)
-            if (g.sweep in 0f..1f) c.fill(path, on(p, band, mix(-.35f, 1.6f, g.sweep), 0f, 1f), a * kotlin.math.sin(PI.toFloat() * g.sweep) * .9f)
-            c.fill(path, null, a * g.flash, Color.WHITE)
+            fill(c, null, a * mix(.90f, 1f, st), 0xFF12131A.toInt())
+            fill(c, on(p, if (st > .5f) t.standing else t.lying), a * .95f * g.lit)
+            fill(c, on(p, sheen, .30f, .15f, .66f), a * mix(.34f, 1f, g.lit))
+            fill(c, on(p, t.inside, mix(1.04f, .5f, st), mix(1.04f, 1.14f, st), .95f), a * g.low * .55f)
+            if (g.sweep in 0f..1f) fill(c, on(p, band, mix(-.35f, 1.6f, g.sweep), 0f, 1f), a * kotlin.math.sin(PI.toFloat() * g.sweep) * .9f)
+            fill(c, null, a * g.flash, Color.WHITE)
             rim(c, a, st, u, g.low, t)
         }
     }
@@ -260,26 +282,26 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     /** The bright edge of a lit plate. */
     fun rim(c: Canvas, at: Pose, a: Float, st: Float, u: Float, low: Float, t: Tones) {
         if (a <= .003f) return
-        outline(c, at) { rim(c, a, st, u, low, t) }
+        face(c, at) { rim(c, a, st, u, low, t) }
     }
 
-    private fun StageOutline.rim(c: Canvas, a: Float, st: Float, u: Float, low: Float, t: Tones) {
+    private fun StageFace.rim(c: Canvas, a: Float, st: Float, u: Float, low: Float, t: Tones) {
         val top = p.top; val bottom = p.bottom
-        c.stroke(path, down(if (st > .5f) t.rimStanding else t.rimLying, top, bottom), a, 1.15f * u)
-        c.stroke(path, down(t.foot, top, bottom), a * .38f * low, 1.15f * u)
+        stroke(c, down(if (st > .5f) t.rimStanding else t.rimLying, top, bottom), a, 1.15f * u)
+        stroke(c, down(t.foot, top, bottom), a * .38f * low, 1.15f * u)
     }
 
     /** Where a plate was, while it's up there. */
     fun mark(c: Canvas, p: Pose, a: Float, u: Float) {
-        outline(c, p) { c.stroke(path, null, a, 1.02f * u, 0xFFF4F4F5.toInt()) }
+        face(c, p) { stroke(c, null, a, 1.02f * u, 0xFFF4F4F5.toInt()) }
     }
 
     /** A band of light at [sweep] and white at [flash] over the plate. */
     fun over(c: Canvas, at: Pose, sweep: Float, flash: Float) {
         if (sweep !in 0f..1f && flash <= 0f) return
-        outline(c, at) {
-            if (sweep in 0f..1f) c.fill(path, on(p, passing, mix(-.4f, 1.5f, sweep), 0f, 1f), kotlin.math.sin(PI.toFloat() * sweep))
-            c.fill(path, null, flash, Color.WHITE)
+        face(c, at) {
+            if (sweep in 0f..1f) fill(c, on(p, passing, mix(-.4f, 1.5f, sweep), 0f, 1f), kotlin.math.sin(PI.toFloat() * sweep))
+            fill(c, null, flash, Color.WHITE)
         }
     }
 
@@ -314,25 +336,11 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     /** A ring over the floor. A slow panel draws one line of it ([plain]), else it has two soft ones under it. */
     fun ring(c: Canvas, at: Pose, a: Float, u: Float, t: Tones, plain: Boolean) {
         if (a <= .004f) return
-        // In a lying plate the horizontal span of one edge is also the distance to the opposite
-        // edge. A square of that size keeps the stroke width and puts its diagonal straight down.
-        val side = at.v[0]
-        val r = side * at.v[6]
-        at.into(m, scratch, side, side)
-        val save = c.save()
-        c.concat(m)
-        m.setScale(side, side)
-        line.shader = t.ring.at(m)
-        line.color = Color.WHITE
-        fun stroke(alpha: Float, width: Float) {
-            if (alpha <= .003f) return
-            line.alpha = part(alpha)
-            line.strokeWidth = width
-            c.drawRoundRect(0f, 0f, side, side, r, r, line)
+        face(c, at, project = true) {
+            val ink = down(t.ring, p.top, p.bottom)
+            if (!plain) { stroke(c, ink, a * .09f, 5.76f * u); stroke(c, ink, a * .17f, 2.45f * u) }
+            stroke(c, ink, a * .90f, .83f * u)
         }
-        if (!plain) { stroke(a * .09f, 5.76f * u); stroke(a * .17f, 2.45f * u) }
-        stroke(a * .90f, .83f * u)
-        c.restoreToCount(save)
     }
 
     /** Light around a point, added to what's there. */
@@ -429,10 +437,10 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     /** A small tile on a plate: its shadow [thick] under it, and [icon] lying on it, drawn for a square of 24. */
     fun chip(c: Canvas, at: Pose, a: Float, u: Float, t: Tones, icon: LineIcon.Tinted) {
         if (a <= .01f) return
-        outline(c, at) {
-            c.fill(under(2.6f * u), null, a * .45f, 0xFF0B0C12.toInt())
-            c.fill(path, null, a, t.chip)
-            c.stroke(path, null, a * .8f, .5f * u)
+        face(c, at) {
+            fill(c, null, a * .45f, 0xFF0B0C12.toInt(), depth(2.6f * u))
+            fill(c, null, a, t.chip)
+            stroke(c, null, a * .8f, .5f * u)
             p.into(m, scratch, 24f, 24f)
             c.concat(m)
             c.translate(4.08f, 4.08f)

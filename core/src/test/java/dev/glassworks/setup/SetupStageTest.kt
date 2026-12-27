@@ -378,6 +378,63 @@ class SetupStageTest {
         assertEquals(148.75f, canvas.drawn.values.last().centerY(), .001f)
     }
 
+    @Test @Config(sdk = [27]) fun onlyTheZoomDrawsTheStackAndTilesWithoutTheirMasks() {
+        val paths = mutableSetOf<Path>()
+        val squares = mutableSetOf<Float>()
+        val canvas = object : Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)) {
+            override fun isHardwareAccelerated() = true
+            override fun drawPath(path: Path, paint: Paint) {
+                if (paint.style == Paint.Style.FILL) paths.add(path)
+            }
+            override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) {
+                if (paint.style == Paint.Style.FILL && left == 0f && right == bottom) squares.add(right)
+            }
+        }
+        fun draw() {
+            paths.clear()
+            squares.clear()
+            stage.draw(canvas)
+        }
+        stage.tiles(listOf(LineIcon.HOME, LineIcon.MUSIC))
+        stage.turnOn(booleanArrayOf(true, true))
+        stage.preview(SetupStage.Scene(plates = 3))
+        stage.previewAfter(2_000f)
+        stage.preview(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.BIG))
+        draw()
+        assertEquals("a face and underside for each plate and tile", 10, paths.size)
+        stage.previewAfter(.01f)
+        draw()
+        assertEquals("still at the starting size", 10, paths.size)
+        stage.previewAfter(400f)
+        draw()
+        assertTrue(paths.isEmpty())
+        assertEquals("both plate and tile faces", 2, squares.size)
+        stage.previewAfter(900f)
+        draw()
+        assertEquals("the pieces land on their own pixels", 10, paths.size)
+    }
+
+    @Test fun theZoomKeepsTheLightAndDepthOfTheGlass() {
+        val paint = StagePaint(Ramp.Factory(pictures = true))
+        val tones = paint.Tones(SetupLight.BRAND)
+        val glass = StagePaint.Glass(sweep = .4f)
+        fun render(pose: StagePaint.Pose) = Bitmap.createBitmap(440, 320, Bitmap.Config.ARGB_8888).also {
+            paint.glass(Canvas(it), pose.lie(220.5f, 160.5f, 4f), glass, 4f, tones)
+        }
+        val still = render(StagePaint.Pose())
+        val moving = render(paint.changing)
+        for (x in 130..310 step 10) for (y in 115..205 step 10) {
+            val a = still.getPixel(x, y)
+            val b = moving.getPixel(x, y)
+            for (shift in 0..24 step 8) {
+                assertEquals("light at $x, $y", (a ushr shift and 255).toFloat(), (b ushr shift and 255).toFloat(), 2f)
+            }
+        }
+        // Halfway along the near edge the face ends at y=220 and the underside at y=228.
+        assertTrue(Color.alpha(moving.getPixel(324, 227)) > 200)
+        assertTrue(Color.alpha(moving.getPixel(324, 229)) < 20)
+    }
+
     @Test fun expandingRingsNeedNoNewPathMasks() {
         val paint = StagePaint()
         val tones = paint.Tones(SetupLight.BRAND)
