@@ -93,7 +93,7 @@ internal object WebIslandPage {
     }
 
     /** The fills that are the page's own code or literals, not values from a config, HA or the user: kept as they are. */
-    private val CODE_FILLS = setOf("overflowJs", "layout", "slotFixed", "fillViewport", "dark")
+    private val CODE_FILLS = setOf("overflowJs", "layout", "slotFixed", "fillViewport", "dark", "hasCardMod")
 
     /**
      * [json] (a JSON value) as it may stand inside a `<script>`: every `<` as `\u003c`, so no `</script` ends the
@@ -191,6 +191,7 @@ internal object WebIslandPage {
                     "layout" to (if (grid != null) "'grid'" else "null"),
                     "slotFixed" to (grid?.heightCss != null).toString(),
                     "fillViewport" to fillViewport.toString(),
+                    "hasCardMod" to IslandScripts.of(ctx.resources).cardMod.toString(),
                     "cardModStyle" to (cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"),
                     "slotId" to JSONObject.quote(slotId),
                     "overflowJs" to ISLAND_OVERFLOW_JS,

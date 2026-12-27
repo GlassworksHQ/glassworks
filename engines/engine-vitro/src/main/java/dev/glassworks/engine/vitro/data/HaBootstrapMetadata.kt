@@ -626,10 +626,19 @@ internal class HaBootstrapMetadata(
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
 
     /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
-    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) { gen ->
-        // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
-        if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
-    }
+    private val requests = DisplayRequests(
+        transport,
+        displayCount,
+        { write -> applyDisplay(write) },
+        ::settleDisplay,
+        { gen ->
+            // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
+            if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
+        },
+        onComponentsSettled = {
+            if (!closed.get() && transport.isAuthenticated) ensureStrings(revalidate = true)
+        },
+    )
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -679,7 +688,9 @@ internal class HaBootstrapMetadata(
     private val origin: String? = runCatching { java.net.URL(haBase).let { "${it.protocol}://${it.authority}" } }.getOrNull()
 
     /** Lovelace resources merged with HA start-page extra modules and Bubble Card module probes. */
-    private val resources = HaResources(haBase, origin, transport, listener, closed, fileProbe)
+    private val resources = HaResources(haBase, origin, transport, listener, closed, fileProbe) {
+        ensureStrings(revalidate = true)
+    }
 
     /** HA's strings for the user's language ([HaFrontend]), then the view draws again; a language HA matched anew too. */
     private fun ensureStrings(revalidate: Boolean = false) {
@@ -704,7 +715,7 @@ internal class HaBootstrapMetadata(
         HaLocale.reset()
         // HA's frontend strings as this HA served them last time, until it answers (or when it can't be reached).
         // This client's requests are the ones that install strings from now on (a retired one's late download doesn't).
-        origin?.let { HaFrontend.claim(requester, it, resources::onExtraModules) }
+        origin?.let { HaFrontend.claim(requester, it, resources::onStartPage) }
         origin?.let { o -> HaFrontend.ensureCached(requester, o, HaLocale.current.language) { if (!closed.get()) localeChanged() } }
     }
 
@@ -714,6 +725,7 @@ internal class HaBootstrapMetadata(
      */
     fun onAuthenticatedBeforeEntities() {
         clearConnectionAccess()
+        resources.onConnectionReset()
         pathLock.locked { hasDelivered = false }
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -739,6 +751,7 @@ internal class HaBootstrapMetadata(
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }
+            if (resources.onCoreConfig(config)) ensureStrings(revalidate = true)
             generated.configChanged()
         }
         // 1. Themes

@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.HaResources
 import dev.glassworks.engine.vitro.data.HaStartPage
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.HaWsTransport
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -28,6 +29,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.web.HaPageData
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,10 +48,15 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.StringReader
+import java.net.InetAddress
+import java.net.ServerSocket
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -524,6 +531,462 @@ class ExtraModulesTest {
         )
         assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(plainBubbleCard, afterNoBubbleModules))
         assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(plainBubbleCard, afterScripts))
+    }
+
+    @Test
+    fun haRestartStartingKeepsKnownModulesAndRereadsOnRunningAndComponentLoadedOnOneConnection() {
+        val keptMod = "/acme_integration/existing.js"
+        val lateMod = "/acme_integration/late.js"
+        val pageRef = AtomicReference(startPage20261125(emptyList()))
+        val fetches = AtomicInteger()
+        HaFrontend.fetch = { url ->
+            if (url == "${FakeHaServer.BASE}/") {
+                fetches.incrementAndGet()
+                pageRef.get()?.toByteArray()
+            } else null
+        }
+
+        val server = FakeHaServer().also { servers += it }
+        server.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"STARTING","unit_system":{"temperature":"°C"}}""")
+        server.resources = JSONArray()
+        val cache = WarmDashboardCache(warmCacheDir)
+        val key = WarmDashboardCache.Key.of(FakeHaServer.BASE, "u1")!!
+
+        val delivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources as LovelaceResourceList
+                    cache.putResources(key, resources)
+                }
+            },
+        ).also { clients += it }
+        client.seedExtraModules(listOf(keptMod))
+        client.start(null)
+
+        awaitCondition("initial delivery while HA is STARTING") { delivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        // `/` returned empty while HA was STARTING: known module MUST NOT be dropped or wiped from warm cache.
+        assertEquals(listOf(LovelaceResource(keptMod, "module")), delivered.last().toList())
+        assertEquals(listOf(keptMod), delivered.last().extraModules)
+
+        // Now HA finishes starting and exposes both modules on `/`, firing core_config_updated -> RUNNING on the SAME connection.
+        awaitCondition("core_config_updated subscribed") { server.eventSubscriptionId("core_config_updated") != null }
+        val fetchesBeforeRunning = fetches.get()
+        pageRef.set(startPage20261125(listOf(keptMod, lateMod)))
+        server.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"RUNNING","unit_system":{"temperature":"°C"}}""")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("re-read / on RUNNING delivers late module on same connection") {
+            delivered.lastOrNull()?.map { it.url } == listOf(keptMod, lateMod)
+        }
+        assertTrue("re-read / after RUNNING", fetches.get() > fetchesBeforeRunning)
+
+        // Even after RUNNING, a dynamically loaded integration firing component_loaded triggers another `/` read on the same connection.
+        awaitCondition("component_loaded subscribed") { server.eventSubscriptionId("component_loaded") != null }
+        val dynamicMod = "/acme_integration/dynamic.js"
+        pageRef.set(startPage20261125(listOf(keptMod, lateMod, dynamicMod)))
+        server.pushEvent(
+            server.eventSubscriptionId("component_loaded")!!,
+            JSONObject().put("event_type", "component_loaded").put("data", JSONObject().put("component", "acme_dynamic")),
+        )
+        awaitCondition("component_loaded settle re-reads / on same connection") {
+            delivered.lastOrNull()?.map { it.url } == listOf(keptMod, lateMod, dynamicMod)
+        }
+        client.close()
+
+        // Also verify a failed initial `/` read is retried once HA transitions to RUNNING.
+        HaFrontend.reset()
+        val failServer = FakeHaServer().also { servers += it }
+        failServer.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"STARTING","unit_system":{"temperature":"°C"}}""")
+        failServer.resources = JSONArray()
+        pageRef.set(null)
+        val retryDelivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val retryClient = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = failServer::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    retryDelivered += resources as LovelaceResourceList
+                }
+            },
+        ).also { clients += it }
+        retryClient.start(null)
+        awaitCondition("initial empty resources") { retryDelivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        awaitCondition("retry server core_config_updated subscribed") { failServer.eventSubscriptionId("core_config_updated") != null }
+        pageRef.set(startPage20261125(listOf(lateMod)))
+        failServer.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"RUNNING","unit_system":{"temperature":"°C"}}""")
+        failServer.pushEvent(failServer.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("failed / retried on RUNNING") {
+            retryDelivered.lastOrNull()?.map { it.url } == listOf(lateMod)
+        }
+        retryClient.close()
+    }
+
+    @Test
+    fun loginPage200WithoutAppHashDoesNotWipeKnownModulesOrLoadItsScripts() {
+        val known = "/acme_integration/known.js"
+        val loginPage = """<!DOCTYPE html><html><head><title>Sign in</title></head><body><script>import("/proxy/evil.js")</script></body></html>"""
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") loginPage.toByteArray() else null }
+
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray()
+        val delivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources as LovelaceResourceList
+                }
+            },
+        ).also { clients += it }
+        client.seedExtraModules(listOf(known))
+        client.start(null)
+        awaitCondition("initial delivery") { delivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("200 login page must not wipe known modules or inject /proxy/evil.js", listOf(known), delivered.last().map { it.url })
+        assertEquals(1, delivered.size)
+        client.close()
+    }
+
+    @Test
+    fun crossOriginRedirectIsRefusedAndNeverFetchesForeignHostOrLoadsForeignScript() {
+        val pool = Executors.newCachedThreadPool()
+        val foreignHit = AtomicBoolean(false)
+        val foreignServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val haServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        try {
+            pool.execute {
+                runCatching {
+                    foreignServer.accept().use { s ->
+                        foreignHit.set(true)
+                        val body = startPage20261125(listOf("http://127.0.0.1:${foreignServer.localPort}/steal.js")).toByteArray()
+                        val resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                        s.getOutputStream().write(resp.toByteArray() + body)
+                    }
+                }
+            }
+            pool.execute {
+                repeat(3) {
+                    runCatching {
+                        haServer.accept().use { s ->
+                            val reqLine = s.getInputStream().bufferedReader().readLine().orEmpty()
+                            val path = reqLine.split(' ').getOrNull(1).orEmpty()
+                            if (path == "/same-origin") {
+                                val resp = "HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                s.getOutputStream().write(resp.toByteArray())
+                            } else if (path == "/ok") {
+                                val body = "ok".toByteArray()
+                                val resp = "HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
+                                s.getOutputStream().write(resp.toByteArray() + body)
+                            } else {
+                                val resp = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:${foreignServer.localPort}/login\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                                s.getOutputStream().write(resp.toByteArray())
+                            }
+                        }
+                    }
+                }
+            }
+            val redirectResult = HaFrontend.httpGet("http://127.0.0.1:${haServer.localPort}/")
+            assertNull("cross-origin redirect must be rejected", redirectResult)
+            assertFalse("foreign host must never even be contacted", foreignHit.get())
+
+            // Same-origin redirect still succeeds.
+            assertEquals("ok", HaFrontend.httpGet("http://127.0.0.1:${haServer.localPort}/same-origin")?.toString(Charsets.UTF_8))
+        } finally {
+            runCatching { haServer.close() }
+            runCatching { foreignServer.close() }
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun sameExtraModulesInDifferentOrderKeepPreviousOrderWithNoRebuild() {
+        val a = "/acme_integration/a.js"
+        val b = "/acme_integration/b.js"
+        val c = "/acme_integration/c.js"
+        // Reversed order on start page (simulating HA's unordered frozenset) against seeded [a, b, c].
+        val permutedPage = startPage20261125(listOf(c, a, b))
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") permutedPage.toByteArray() else null }
+
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray("""[{"url": "/local/lovelace.js", "type": "module"}]""")
+        val delivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources as LovelaceResourceList
+                }
+            },
+        ).also { clients += it }
+        client.seedExtraModules(listOf(a, b, c))
+        client.start(null)
+        awaitCondition("initial delivery") { delivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("reordered same module set must not cause a second delivery/rebuild", 1, delivered.size)
+        assertEquals(listOf(a, b, c), delivered.single().extraModules)
+        assertEquals(listOf(a, b, c, "/local/lovelace.js"), delivered.single().map { it.url })
+        client.close()
+    }
+
+    @Test
+    fun warmSeedArrivingAfterLovelaceResourcesThroughRealWarmStartMergesAndDelivers() {
+        val mod = "/acme_integration/warm-late.js"
+        // Hold `/` so live start page has not answered yet when WarmStart.loaded runs after lovelace/resources.
+        val releaseIndex = CountDownLatch(1)
+        HaFrontend.fetch = { url ->
+            if (url == "${FakeHaServer.BASE}/") {
+                releaseIndex.await(5, TimeUnit.SECONDS)
+                startPage20261125(listOf(mod)).toByteArray()
+            } else null
+        }
+
+        // Pre-populate WarmDashboardCache with the extra module for this origin & JWT sign-in.
+        val jwt = "eyJhbGciOiJIUzI1NiJ9." +
+            android.util.Base64.encodeToString(
+                """{"iss":"signin-extra-warm"}""".toByteArray(),
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP,
+            ) + ".c2ln"
+        val cache = WarmDashboardCache(warmCacheDir)
+        val key = WarmDashboardCache.Key.of(FakeHaServer.BASE, VitroCardContext.tokenSignIn(jwt))!!
+        cache.putResources(
+            key,
+            LovelaceResourceList(
+                listOf(LovelaceResource(mod, "module"), LovelaceResource("/local/card.js", "module")),
+                bubbleModules = false,
+                extraModules = listOf(mod),
+            ),
+        )
+        val flushed = CountDownLatch(1)
+        cache.flush { flushed.countDown() }
+        assertTrue(flushed.await(5, TimeUnit.SECONDS))
+
+        val server = FakeHaServer().also { servers += it }
+        server.acceptedTokens = setOf(jwt)
+        server.resources = JSONArray("""[{"url": "/local/card.js", "type": "module"}]""")
+        val delivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val view = VitroView(RuntimeEnvironment.getApplication(), EntityStore(), 0)
+        lateinit var client: HaDashboardClient
+        lateinit var warm: WarmStart
+        client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(jwt)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources as LovelaceResourceList
+                    warm.resources(resources)
+                    view.resourcesList = resources
+                }
+            },
+        ).also { clients += it }
+        warm = WarmStart(
+            cache = cache,
+            origin = FakeHaServer.BASE,
+            firstPath = null,
+            view = view,
+            current = { true },
+            client = { client },
+            post = { it() },
+            viewPath = { null },
+            follow = { _, _ -> },
+            show = { _, _ -> },
+        )
+
+        // 1. Live lovelace/resources answers FIRST (before WarmStart.token / WarmStart.loaded runs!).
+        client.start(null)
+        awaitCondition("lovelace/resources answered before WarmStart.loaded") { delivered.isNotEmpty() }
+        assertEquals(listOf("/local/card.js"), delivered.first().map { it.url })
+
+        // 2. Now real WarmStart.token -> cache.load -> WarmStart.loaded runs AFTER lovelace/resources!
+        warm.token(jwt)
+        awaitCondition("WarmStart.loaded seeded extra module and delivered merged resources") {
+            delivered.lastOrNull()?.map { it.url } == listOf(mod, "/local/card.js")
+        }
+        assertEquals(listOf(mod), delivered.last().extraModules)
+        assertEquals(listOf(mod, "/local/card.js"), view.resourcesList.map { it.url })
+
+        // 3. When live `/` finally returns the same module, no extra delivery occurs.
+        val countBeforeLive = delivered.size
+        releaseIndex.countDown()
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(countBeforeLive, delivered.size)
+        client.close()
+    }
+
+    @Test
+    fun lateStartPageAnswerAfterHomeSwitchWhileOldClientStillBusyIsDropped() {
+        val homeA = FakeHaServer.BASE
+        val homeB = "http://192.0.2.20:8123"
+        val modA = "/home_a/card.js"
+        val modB = "/home_b/card.js"
+        val homeAStarted = CountDownLatch(1)
+        val releaseHomeA = CountDownLatch(1)
+
+        HaFrontend.fetch = { url ->
+            when (url) {
+                "$homeA/" -> {
+                    homeAStarted.countDown()
+                    releaseHomeA.await(5, TimeUnit.SECONDS)
+                    startPage20261125(listOf(modA)).toByteArray()
+                }
+                "$homeB/" -> startPage20261125(listOf(modB)).toByteArray()
+                else -> null
+            }
+        }
+
+        val serverA = FakeHaServer().also { servers += it }
+        serverA.resources = JSONArray()
+        val serverB = FakeHaServer().also { servers += it }
+        serverB.resources = JSONArray()
+        val deliveredA = CopyOnWriteArrayList<LovelaceResourceList>()
+        val deliveredB = CopyOnWriteArrayList<LovelaceResourceList>()
+
+        val clientA = HaDashboardClient(
+            haBase = homeA,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = serverA::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    deliveredA += resources as LovelaceResourceList
+                }
+            },
+        ).also { clients += it }
+        clientA.start(null)
+        awaitCondition("clientA initial lovelace/resources") { deliveredA.isNotEmpty() }
+        assertTrue("clientA started reading homeA /", homeAStarted.await(5, TimeUnit.SECONDS))
+
+        // Switch to homeB while clientA is still busy and NOT closed yet!
+        val clientB = HaDashboardClient(
+            haBase = homeB,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = serverB::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    deliveredB += resources as LovelaceResourceList
+                }
+            },
+        ).also { clients += it }
+        clientB.start(null)
+        // Release clientA's late `/` answer now that clientB owns HaFrontend.
+        releaseHomeA.countDown()
+        assertTrue(HaFrontend.awaitIdle())
+        awaitCondition("clientB received only homeB's extra module") {
+            deliveredB.lastOrNull()?.map { it.url } == listOf(modB)
+        }
+        assertTrue("clientA must not receive late homeA module after losing ownership", deliveredA.none { it.any { r -> r.url == modA } })
+        assertTrue("clientB must never receive homeA's module", deliveredB.none { it.any { r -> r.url == modA } })
+        clientA.close()
+        clientB.close()
+    }
+
+    @Test
+    fun socketDropDuringBubbleProbeStartDoesNotTurnBubbleModulesOn() {
+        val bubbleUrl = "/hacsfiles/Bubble-Card/bubble-card.js"
+        val delivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val closed = AtomicBoolean(false)
+        // Closed transport: request() returns -1 (socket dropped before probe could be sent).
+        val transport = HaWsTransport(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            connect = { throw java.io.IOException("disconnected") },
+            closed = closed,
+            authTimeoutMs = 5_000,
+            tokenWaitMs = 5_000,
+            keepAliveMs = 30_000,
+            pongTimeoutMs = 5_000,
+            scheduler = null,
+            events = object : HaWsTransport.Events {
+                override fun onAuthenticated(authOk: JSONObject) {}
+                override fun onAuthRequired() {}
+                override fun onDisconnected(reason: String) {}
+                override fun onGenerationEnded(gen: Int) {}
+                override fun onConnectionEnded(gen: Int) {}
+            },
+        )
+        val haResources = HaResources(
+            haBase = FakeHaServer.BASE,
+            origin = FakeHaServer.BASE,
+            transport = transport,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources as LovelaceResourceList
+                }
+            },
+            closed = closed,
+            fileProbe = { BubbleModules.FileProbe(404) },
+        )
+        try {
+            // Directly trigger Bubble probe on a disconnected transport where transport.request returns -1:
+            // previously `if (sent < 0) answer(true)` spuriously delivered bubbleModules=true.
+            val list = listOf(LovelaceResource(bubbleUrl, "module"))
+            haResources.deliverResources(list, listOf(bubbleUrl), revision = 0)
+            assertTrue("disconnected socket must not spuriously deliver bubbleModules=true", delivered.isEmpty())
+        } finally {
+            haResources.close()
+            transport.close()
+        }
+    }
+
+    @Test
+    fun concurrentDeliveriesNeverDeliverOlderRevisionAfterNewer() {
+        val mod1 = "/acme/one.js"
+        val mod2 = "/acme/two.js"
+        val firstEntered = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val delivered = CopyOnWriteArrayList<List<String>>()
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray("""[{"url": "/local/base.js", "type": "module"}]""")
+        HaFrontend.fetch = { null }
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    val urls = resources.map { it.url }
+                    if (urls.contains(mod1) && !urls.contains(mod2)) {
+                        firstEntered.countDown()
+                        releaseFirst.await(5, TimeUnit.SECONDS)
+                    }
+                    delivered += urls
+                }
+            },
+        ).also { clients += it }
+        client.start(null)
+        awaitCondition("base resources delivered") { delivered.isNotEmpty() }
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            pool.execute { client.seedExtraModules(listOf(mod1)) }
+            assertTrue("first delivery entered listener", firstEntered.await(5, TimeUnit.SECONDS))
+            // Second update arrives while first listener invocation is still running.
+            client.seedExtraModules(listOf(mod1, mod2))
+            releaseFirst.countDown()
+            awaitCondition("second delivery lands after first") {
+                delivered.lastOrNull() == listOf(mod1, mod2, "/local/base.js")
+            }
+            assertEquals(listOf(mod1, mod2, "/local/base.js"), delivered.last())
+        } finally {
+            pool.shutdownNow()
+            client.close()
+        }
     }
 
     companion object {

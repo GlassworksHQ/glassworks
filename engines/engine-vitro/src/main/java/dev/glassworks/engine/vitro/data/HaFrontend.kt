@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.data
 
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
@@ -75,8 +76,8 @@ object HaFrontend {
      */
     private var owner: Any? = null
 
-    /** Notified with extra module URLs parsed from HA's start page `/` while [owner] still owns requests. */
-    private var extraModulesListener: ((List<String>) -> Unit)? = null
+    /** Notified with verified start-page extra module URLs, or null when `/` failed or wasn't HA's start page. */
+    private var extraModulesListener: ((List<String>?) -> Unit)? = null
 
     /**
      * What [HaText] holds now as this object put it there: the strings' source ([Loaded.source] with its origin and
@@ -100,7 +101,7 @@ object HaFrontend {
      * [requester] is the client now, for HA at [origin]: only its requests install strings from here on. Strings
      * another HA served are dropped (the built-in words serve until this one's are read or found in the cache).
      */
-    fun claim(requester: Any, origin: String, onExtraModules: ((List<String>) -> Unit)? = null) {
+    fun claim(requester: Any, origin: String, onExtraModules: ((List<String>?) -> Unit)? = null) {
         synchronized(lock) {
             owner = requester
             extraModulesListener = onExtraModules
@@ -228,14 +229,26 @@ object HaFrontend {
     internal fun loadCached(origin: String, language: String): Boolean =
         readCached(origin, language)?.also { apply(it.meta, language, it.strings) } != null
 
+    private fun notifyExtraModules(requester: Any?, urls: List<String>?) {
+        if (requester == null) return
+        val onExtra = synchronized(lock) { if (owner === requester) extraModulesListener else null }
+        if (onExtra != null) runCatching { onExtra(urls) }
+    }
+
     /** Reads [language]'s strings from HA (the cache standing in for files it has); null when HA can't be read. */
     private fun read(requester: Any?, origin: String, language: String): Loaded? {
-        val index = fetch("$origin/")?.toString(Charsets.UTF_8) ?: return null
-        if (requester != null) {
-            val onExtra = synchronized(lock) { if (owner === requester) extraModulesListener else null }
-            if (onExtra != null) runCatching { onExtra(HaStartPage.extraModules(index, origin)) }
+        val index = fetch("$origin/")?.toString(Charsets.UTF_8)
+        if (index == null) {
+            notifyExtraModules(requester, null)
+            return null
         }
-        val app = HaStartPage.appHash(index) ?: return null
+        val app = HaStartPage.appHash(index)
+        if (app == null) {
+            // Not HA's start page (e.g. a reverse proxy's 200 login page): never wipe known modules or load its scripts.
+            notifyExtraModules(requester, null)
+            return null
+        }
+        notifyExtraModules(requester, HaStartPage.extraModules(index, origin))
         val meta = cached("meta-$app.json") ?: run {
             val js = fetch("$origin/frontend_latest/app.$app.js")?.toString(Charsets.UTF_8) ?: return null
             val m = metadataOf(js) ?: return null
@@ -366,6 +379,8 @@ object HaFrontend {
     }
 
     private const val MAX_BYTES = 4 * 1024 * 1024
+    private const val MAX_REDIRECTS = 5
+    private val REDIRECTS = setOf(301, 302, 303, 307, 308)
 
     /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel. */
     private const val STRINGS = "strings-v6"
@@ -387,26 +402,45 @@ object HaFrontend {
         "ui.panel.config.areas.dialog.reorder_failed",
     )
 
-    private fun httpGet(url: String): ByteArray? = runCatching {
-        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 5_000
-            readTimeout = 15_000
-        }
-        try {
-            if (conn.responseCode !in 200..299) return@runCatching null
-            conn.inputStream.use { input ->
-                val out = java.io.ByteArrayOutputStream()
-                val buf = ByteArray(16 * 1024)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, n)
-                    if (out.size() > MAX_BYTES) return@runCatching null
-                }
-                out.toByteArray()
+    /**
+     * Fetches [url] while staying strictly on its initial origin: cross-origin redirects are refused so a reverse
+     * proxy or redirect to another host can never supply start-page scripts or frontend metadata.
+     */
+    internal fun httpGet(url: String): ByteArray? = runCatching {
+        var target = URL(url)
+        val expectedOrigin = VitroIslandServer.originKey(target) ?: return@runCatching null
+        repeat(MAX_REDIRECTS + 1) {
+            val conn = (target.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 5_000
+                readTimeout = 15_000
+                instanceFollowRedirects = false
             }
-        } finally {
-            conn.disconnect()
+            try {
+                val status = conn.responseCode
+                if (status in REDIRECTS) {
+                    val loc = conn.getHeaderField("location") ?: return@runCatching null
+                    val next = URL(target, loc)
+                    if (VitroIslandServer.originKey(next) != expectedOrigin) return@runCatching null
+                    target = next
+                    return@repeat
+                }
+                if (status !in 200..299) return@runCatching null
+                if (VitroIslandServer.originKey(conn.url) != expectedOrigin) return@runCatching null
+                return@runCatching conn.inputStream.use { input ->
+                    val out = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        if (out.size() > MAX_BYTES) return@runCatching null
+                    }
+                    out.toByteArray()
+                }
+            } finally {
+                conn.disconnect()
+            }
         }
+        null
     }.getOrNull()
 }

@@ -20,11 +20,15 @@ import java.util.concurrent.atomic.AtomicInteger
  * `/` ([HaStartPage]), and probes [BubbleModules] whenever Bubble Card is among the merged list.
  *
  * Loading order matches Home Assistant: start-page extra modules first, then `lovelace/resources`
- * entries whose normalized URL is not already loaded as an extra module.
+ * entries whose normalized URL is not already loaded as an extra module. Because HA stores extra
+ * module URLs in a Python `frozenset`, the same set arriving in a different order keeps the
+ * previous order so restarts never cause spurious rebuilds.
  *
  * Startup never waits for the start page: `lovelace/resources` delivers immediately with whatever
- * extra modules are known (empty on cold start, warm-cached on warm start), and a live start page
- * updates the list only when the merged result or cached extra-module set changes.
+ * extra modules are known (empty on cold start, warm-cached on warm start). While HA is starting
+ * (`STARTING` / `NOT_RUNNING`), known extra modules are never dropped; a verified `/` read is
+ * re-run once HA reaches `RUNNING` or a `component_loaded` burst settles, and failed `/` reads are
+ * retried on those same transitions (plus bounded retries while `RUNNING`).
  */
 internal class HaResources(
     private val haBase: String,
@@ -33,8 +37,11 @@ internal class HaResources(
     private val listener: HaDashboardClient.Listener,
     private val closed: AtomicBoolean,
     private val fileProbe: (url: String) -> BubbleModules.FileProbe?,
+    private val onRetryIndex: () -> Unit = {},
 ) {
-    /** Leaf lock guarding resource merge state; never held across transport, listener, or probe calls. */
+    private enum class HaState { UNKNOWN, STARTING, RUNNING }
+
+    /** Leaf lock guarding resource merge and ordered delivery state; never held across transport, listener, or probe calls. */
     private val lock = Any()
 
     private val lovelaceRevision = AtomicInteger()
@@ -42,24 +49,54 @@ internal class HaResources(
 
     private var lovelaceResources: List<LovelaceResource>? = null
     private var extraModules: List<String> = emptyList()
-    private var liveExtraKnown = false
+    private var liveExtraConfirmed = false
+    private var haState = HaState.UNKNOWN
+    private var startPageReadOnConn = false
+    private var startPageReadWhileStarting = false
+    private var startPageFailed = false
+    private var indexRetryAttempt = 0
+    private var pendingRunningIndex: List<String>? = null
     private var lastDelivered: List<LovelaceResource>? = null
     private var lastDeliveredExtra: List<String>? = null
+
+    /** Zero-thread trampoline ensuring [listener.onResources] never runs concurrently or out of order. */
+    private var delivering = false
+    private var pendingDelivery: Pair<Int, LovelaceResourceList>? = null
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "vitro-bubble-probe").apply { isDaemon = true }
     }
 
+    /** Called on each authenticated connection before startup fetches begin; keeps known [extraModules]. */
+    fun onConnectionReset() {
+        synchronized(lock) {
+            haState = HaState.UNKNOWN
+            liveExtraConfirmed = false
+            startPageReadOnConn = false
+            startPageReadWhileStarting = false
+            startPageFailed = false
+            indexRetryAttempt = 0
+            pendingRunningIndex = null
+        }
+    }
+
     /**
-     * Warm-start seed from [WarmDashboardCache] before HA's live start page `/` answers.
-     * Ignored once live `/` or live `lovelace/resources` has already answered.
+     * Warm-start seed from [WarmDashboardCache] before HA's live running start page `/` confirms.
+     * If `lovelace/resources` already answered before disk I/O finished, merges and delivers now.
      */
     fun seedExtraModules(urls: List<String>) {
+        if (closed.get()) return
         val clean = urls.filter { HaStartPage.isAllowedModuleUrl(it, origin) }
-        synchronized(lock) {
-            if (liveExtraKnown || lovelaceResources != null) return
-            extraModules = clean
+        if (clean.isEmpty()) return
+        val pending = synchronized(lock) {
+            if (liveExtraConfirmed) return
+            val next = unionPreservingOrder(extraModules, clean, origin)
+            extraModules = next
+            val lovelace = lovelaceResources ?: return
+            if (!transport.isAuthenticated) return
+            planDeliveryLocked(next, lovelace) ?: return
         }
+        deliverResources(pending.first, pending.second, pending.third)
     }
 
     /** Queries `lovelace/resources` over the live socket and delivers immediately without waiting for `/`. */
@@ -87,24 +124,113 @@ internal class HaResources(
     }
 
     /**
-     * Live start page `/` read by [HaFrontend]. Updates delivered resources only when
-     * `lovelace/resources` has answered, the socket is authenticated, and the merged result
-     * or extra-module list changed.
+     * Core config answer from `get_config` / `core_config_updated`. Returns true when `/` should be
+     * re-read (HA just reached `RUNNING` after starting, or an earlier `/` read failed on this connection).
      */
-    fun onExtraModules(urls: List<String>) {
-        if (closed.get()) return
+    fun onCoreConfig(config: JSONObject?): Boolean {
+        if (closed.get()) return false
+        val state = config?.optString("state", "").orEmpty()
+        val starting = state == "NOT_RUNNING" || state == "STARTING"
+        var shouldRevalidate = false
         val pending = synchronized(lock) {
-            liveExtraKnown = true
-            extraModules = urls
+            if (starting) {
+                haState = HaState.STARTING
+                if (startPageReadOnConn || pendingRunningIndex != null) {
+                    startPageReadWhileStarting = true
+                    pendingRunningIndex = null
+                }
+                null
+            } else {
+                val prev = haState
+                haState = HaState.RUNNING
+                if (prev == HaState.STARTING || startPageReadWhileStarting || startPageFailed) {
+                    startPageReadWhileStarting = false
+                    startPageFailed = false
+                    pendingRunningIndex = null
+                    shouldRevalidate = true
+                    null
+                } else if (pendingRunningIndex != null) {
+                    val deferred = pendingRunningIndex!!
+                    pendingRunningIndex = null
+                    liveExtraConfirmed = true
+                    val next = stabilizeOrder(deferred, extraModules, origin)
+                    extraModules = next
+                    val lovelace = lovelaceResources
+                    if (lovelace != null && transport.isAuthenticated) planDeliveryLocked(next, lovelace) else null
+                } else {
+                    if (startPageReadOnConn) liveExtraConfirmed = true
+                    null
+                }
+            }
+        }
+        if (pending != null) deliverResources(pending.first, pending.second, pending.third)
+        return shouldRevalidate
+    }
+
+    /**
+     * Start page `/` result from [HaFrontend]: non-null when verified as HA's start page (matching
+     * `appHash` on HA's own origin), null on network/HTTP error, non-HA 200 page, or cross-origin redirect.
+     */
+    fun onStartPage(urls: List<String>?) {
+        if (closed.get()) return
+        if (urls == null) {
+            val retryDelayMs = synchronized(lock) {
+                startPageFailed = true
+                if (haState == HaState.RUNNING && indexRetryAttempt < INDEX_RETRY_MS.size) {
+                    INDEX_RETRY_MS[indexRetryAttempt++]
+                } else null
+            }
+            if (retryDelayMs != null) {
+                val gen = transport.generation
+                transport.schedule(retryDelayMs) {
+                    if (!closed.get() && gen == transport.generation && transport.isAuthenticated) {
+                        val stillFailed = synchronized(lock) { startPageFailed }
+                        if (stillFailed) onRetryIndex()
+                    }
+                }
+            }
+            return
+        }
+        val pending = synchronized(lock) {
+            startPageReadOnConn = true
+            startPageFailed = false
+            indexRetryAttempt = 0
+            val next = when (haState) {
+                HaState.RUNNING -> {
+                    liveExtraConfirmed = true
+                    pendingRunningIndex = null
+                    stabilizeOrder(urls, extraModules, origin)
+                }
+                HaState.STARTING -> {
+                    startPageReadWhileStarting = true
+                    pendingRunningIndex = null
+                    unionPreservingOrder(extraModules, urls, origin)
+                }
+                HaState.UNKNOWN -> {
+                    val union = unionPreservingOrder(extraModules, urls, origin)
+                    val stabilized = stabilizeOrder(urls, extraModules, origin)
+                    pendingRunningIndex = if (stabilized.size < union.size) urls else null
+                    union
+                }
+            }
+            extraModules = next
             val lovelace = lovelaceResources ?: return
             if (!transport.isAuthenticated) return
-            val merged = merge(urls, lovelace, origin)
-            if (merged == lastDelivered && urls == lastDeliveredExtra) return
-            lastDelivered = merged
-            lastDeliveredExtra = urls
-            Triple(merged, urls, deliveryRevision.incrementAndGet())
+            planDeliveryLocked(next, lovelace) ?: return
         }
         deliverResources(pending.first, pending.second, pending.third)
+    }
+
+    /** Caller holds [lock]. Returns delivery triple only when merged resources or extra modules changed. */
+    private fun planDeliveryLocked(
+        extra: List<String>,
+        lovelace: List<LovelaceResource>,
+    ): Triple<List<LovelaceResource>, List<String>, Int>? {
+        val merged = merge(extra, lovelace, origin)
+        if (merged == lastDelivered && extra == lastDeliveredExtra) return null
+        lastDelivered = merged
+        lastDeliveredExtra = extra
+        return Triple(merged, extra, deliveryRevision.incrementAndGet())
     }
 
     /**
@@ -112,11 +238,9 @@ internal class HaResources(
      * ([BubbleModules]), which only matters, and is only asked, when a resource loads Bubble Card. The three sources are
      * asked in turn, and the first that may hold modules answers.
      */
-    private fun deliverResources(resources: List<LovelaceResource>, extra: List<String>, revision: Int) {
+    internal fun deliverResources(resources: List<LovelaceResource>, extra: List<String>, revision: Int) {
         if (!BubbleModules.loaded(resources)) {
-            if (!closed.get() && revision == deliveryRevision.get()) {
-                listener.onResources(LovelaceResourceList(resources, bubbleModules = false, extraModules = extra))
-            }
+            emitOrdered(revision, LovelaceResourceList(resources, bubbleModules = false, extraModules = extra))
             return
         }
         val answered = AtomicBoolean(false)
@@ -124,7 +248,7 @@ internal class HaResources(
         val gen = transport.generation
         fun answer(modules: Boolean) {
             if (!closed.get() && gen == transport.generation && revision == deliveryRevision.get() && answered.compareAndSet(false, true)) {
-                listener.onResources(LovelaceResourceList(resources, modules, extra))
+                emitOrdered(revision, LovelaceResourceList(resources, modules, extra))
             }
         }
         fun legacyFile() {
@@ -132,33 +256,110 @@ internal class HaResources(
             try {
                 bubbleProbeExecutor.execute { answer(BubbleModules.fileAnswer(fileProbe(url))) }
             } catch (_: RejectedExecutionException) {
-                answer(true)
+                // Closing: never deliver a stale conservative answer after shutdown.
             }
         }
         fun sensor() {
-            var subId = -1
             val gotFirst = AtomicBoolean(false)
-            subId = transport.subscribeWithId(
+            val subId = transport.subscribeWithId(
                 JSONObject().put("type", "subscribe_entities").put("entity_ids", JSONArray().put(BubbleModules.SENSOR)),
-                onError = { answer(true) },
+                onError = { err -> if (err == null || !isTransportError(err)) answer(true) },
+                expectedGen = gen,
             ) { id, ev ->
                 if (!gotFirst.compareAndSet(false, true)) return@subscribeWithId
                 transport.unsubscribe(id)
                 if (BubbleModules.sensorAnswer(ev)) answer(true) else legacyFile()
             }
-            if (subId < 0) answer(true)
+            // Socket dropped before subscribing: reconnect will fetch and probe cleanly.
+            if (subId < 0) return
         }
-        val sent = transport.request(JSONObject().put("type", BubbleModules.TOOLS_COMMAND)) { res ->
+        val sent = transport.request(JSONObject().put("type", BubbleModules.TOOLS_COMMAND), expectedGen = gen) { res ->
+            if (isTransportError(res)) return@request
             if (BubbleModules.toolsAnswer(res)) answer(true) else sensor()
         }
-        if (sent < 0) answer(true)
+        // Socket dropped before the probe could start: reconnect will fetch and probe cleanly.
+        if (sent < 0) return
+    }
+
+    /** Delivers [list] for [revision] in strict revision order without holding [lock] during [listener.onResources]. */
+    private fun emitOrdered(revision: Int, list: LovelaceResourceList) {
+        synchronized(lock) {
+            if (closed.get() || revision != deliveryRevision.get()) return
+            pendingDelivery = revision to list
+            if (delivering) return
+            delivering = true
+        }
+        while (true) {
+            val next = synchronized(lock) {
+                val item = pendingDelivery
+                pendingDelivery = null
+                if (item == null || closed.get()) {
+                    delivering = false
+                    null
+                } else {
+                    item
+                }
+            } ?: return
+            if (next.first == deliveryRevision.get() && !closed.get()) {
+                listener.onResources(next.second)
+            }
+        }
     }
 
     fun close() {
+        synchronized(lock) { pendingDelivery = null }
         bubbleProbeExecutor.shutdownNow()
     }
 
     internal companion object {
+        private val INDEX_RETRY_MS = longArrayOf(2_000L, 5_000L)
+
+        /**
+         * Keeps every surviving URL from [previous] in its established order, then appends any new URLs
+         * from [incoming] (deduplicated by [HaStartPage.normalizeUrl]). Prevents HA's unordered `frozenset`
+         * from causing rebuilds when the same modules arrive in a different order.
+         */
+        fun stabilizeOrder(
+            incoming: List<String>,
+            previous: List<String>,
+            origin: String?,
+        ): List<String> {
+            if (incoming.isEmpty()) return emptyList()
+            val incomingByKey = LinkedHashMap<String, String>(incoming.size * 2)
+            for (u in incoming) {
+                incomingByKey.putIfAbsent(HaStartPage.normalizeUrl(u, origin), u)
+            }
+            if (previous.isEmpty()) return ArrayList(incomingByKey.values)
+            val out = ArrayList<String>(incomingByKey.size)
+            val added = HashSet<String>(incomingByKey.size * 2)
+            for (u in previous) {
+                val key = HaStartPage.normalizeUrl(u, origin)
+                val matched = incomingByKey[key] ?: continue
+                if (added.add(key)) out += matched
+            }
+            for ((key, raw) in incomingByKey) {
+                if (added.add(key)) out += raw
+            }
+            return out
+        }
+
+        /** Keeps all [existing] URLs in order and appends any normalized URLs from [extra] not already present. */
+        fun unionPreservingOrder(
+            existing: List<String>,
+            extra: List<String>,
+            origin: String?,
+        ): List<String> {
+            val out = ArrayList<String>(existing.size + extra.size)
+            val seen = HashSet<String>((existing.size + extra.size) * 2)
+            for (u in existing) {
+                if (seen.add(HaStartPage.normalizeUrl(u, origin))) out += u
+            }
+            for (u in extra) {
+                if (seen.add(HaStartPage.normalizeUrl(u, origin))) out += u
+            }
+            return out
+        }
+
         /**
          * Merges [extraModules] (loaded first on HA's start page) with [lovelace] (`lovelace/resources`),
          * skipping any non-CSS Lovelace resource whose normalized URL is already present in [extraModules].
